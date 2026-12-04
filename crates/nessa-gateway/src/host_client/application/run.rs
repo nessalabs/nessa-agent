@@ -3,11 +3,11 @@ use super::ports::{
     ReadyFailure, Registry, RegistryFailure, Target, Waits,
 };
 use super::Receipt;
-use crate::host_client::domain::{
+use nessa_host_core::client::{
     newer, Cause, Event, GatewayId, Next, Operation, Phase, Platform, ProbeReading, Registered,
     StatusReading,
 };
-use crate::host_install::domain::{Refusal, VersionName};
+use nessa_host_core::install::{Refusal, VersionName};
 use serde_json::{json, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -303,7 +303,7 @@ impl Run<'_> {
         }
     }
 
-    fn register(&mut self, confirmed: &crate::host_client::domain::Confirmed) -> Event {
+    fn register(&mut self, confirmed: &nessa_host_core::client::Confirmed) -> Event {
         match self.registry.add(NewRemote {
             ssh_alias: self.alias.to_owned(),
             gateway_id: confirmed.gateway_id.as_str().to_owned(),

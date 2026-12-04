@@ -1,5 +1,5 @@
 use super::arguments::ReceiptNonce;
-use crate::host_install::domain::Refusal;
+use nessa_host_core::install::Refusal;
 use serde_json::{json, Value};
 use std::io::Write;
 

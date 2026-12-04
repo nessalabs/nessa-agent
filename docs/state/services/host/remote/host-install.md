@@ -12,7 +12,7 @@ parent: host-remote
 sourceRevision: "602f682685b71eb5d1a989d7431705c0a6b82c73"
 sources:
   - crates/nessa-gateway/src/host_install/application/service.rs
-  - crates/nessa-gateway/src/host_install/domain/plan.rs
+  - crates/nessa-host-core/src/install/plan.rs
   - crates/nessa-gateway/src/host_install/infrastructure/files.rs
   - crates/nessa-gateway/src/host_install/infrastructure/systemd.rs
   - crates/nessa-gateway/src/env/namespace_lock.rs

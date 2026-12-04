@@ -842,3 +842,41 @@ fn the_models_host_in_random_order_never_breaks_its_rules_and_runs_converge() {
         );
     }
 }
+
+#[test]
+fn spec_hostop_003_reinstall_while_waiting() {
+    let run = steps(
+        Operation::start(target(), None),
+        vec![
+            probe(None, None),
+            Event::Fetched,
+            Event::Uploaded,
+            Event::Staged,
+            Event::Activated,
+            status("g1", Some(target())),
+            Event::Claimed,
+            Event::Minted {
+                gateway_id: gid("g1"),
+                credential: "secret".into(),
+            },
+            Event::ReadyAnswered {
+                gateway_id: gid("g1"),
+                build_version: "0.2.2".into(),
+            },
+            Event::Locked,
+            Event::FlockFree,
+            probe(Some(target()), Some("g2")),
+            Event::Claimed,
+            status("g2", Some(target())),
+        ],
+    );
+    assert_eq!(run.pin(), Some(&gid("g2")));
+    assert_eq!(run.confirmed(), None);
+    assert_eq!(run.minted(), None);
+    assert_eq!(
+        run.next(),
+        Next::Mint {
+            gateway_id: gid("g2")
+        }
+    );
+}

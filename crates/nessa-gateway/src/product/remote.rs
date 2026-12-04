@@ -2,10 +2,10 @@ use super::{
     socket::{failure, success},
     state::ProductRouteState,
 };
-use crate::host_client::domain::GatewayId;
 use crate::remote_gateways::application::RemoteCaller;
 use crate::remote_gateways::domain::{NewRemote, RemoteGateway as Entry};
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_host_core::client::GatewayId;
 use nessa_protocol::product::generated::{
     RemoteAddParams, RemoteCredentialResult, RemoteGateway, RemoteIdParams, RemoteListResult,
 };

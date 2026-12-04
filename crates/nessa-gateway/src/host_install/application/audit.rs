@@ -45,7 +45,7 @@ impl Transition {
 
     pub(super) fn outcome(
         &mut self,
-        outcome: &Result<Value, (crate::host_install::domain::Refusal, String)>,
+        outcome: &Result<Value, (nessa_host_core::install::Refusal, String)>,
     ) {
         let recorded = match outcome {
             Ok(fields) => {

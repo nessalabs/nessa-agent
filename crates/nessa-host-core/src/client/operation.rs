@@ -1,5 +1,5 @@
 use super::{Cause, GatewayId};
-use crate::host_install::domain::VersionName;
+use crate::install::VersionName;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -310,18 +310,14 @@ impl Operation {
                 .as_ref()
                 .is_some_and(|seen| *seen != registered.gateway_id);
             if elsewhere || reading.current.is_none() {
-                return Self {
-                    pin: reading.gateway_id,
-                    ..self
-                }
-                .refused(Cause::WrongGateway);
+                return self.repin(reading.gateway_id).refused(Cause::WrongGateway);
             }
         }
         let pin = match &self.registered {
             Some(registered) => Some(registered.gateway_id.clone()),
             None => reading.gateway_id.clone(),
         };
-        let next = Self { pin, ..self };
+        let next = self.repin(pin);
         let after = if reading.locked {
             Phase::Waiting
         } else if reading.needs_repair {
@@ -336,6 +332,19 @@ impl Operation {
             ..next
         };
         next.claim_then(after)
+    }
+
+    fn repin(self, pin: Option<GatewayId>) -> Self {
+        if pin == self.pin {
+            return self;
+        }
+        Self {
+            pin,
+            minted: None,
+            expected_build: None,
+            confirmed: None,
+            ..self
+        }
     }
 
     fn claim_then(self, after: Phase) -> Self {
@@ -394,5 +403,9 @@ impl Operation {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/host_client/operation.rs"]
+#[path = "../../tests/client/operation.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "operation_proofs.rs"]
+mod proofs;

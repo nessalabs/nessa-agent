@@ -3,9 +3,9 @@ use crate::host_install::application::{
     GatewayUnit, Held, HostAudit, HostDisk, HostFailure, HostService, Initiator, IssuedCredential,
     LockRefusal, Pause, Revoked, RunningGateway, StageFailure, UnitReadiness,
 };
-use crate::host_install::domain::{Data, HostState, Refusal, VersionName};
 use crate::host_install::infrastructure::{FileHostDisk, HostPaths};
 use crate::server::listen_record::ListenRecord;
+use nessa_host_core::install::{Data, HostState, Refusal, VersionName};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};

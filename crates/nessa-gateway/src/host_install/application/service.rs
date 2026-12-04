@@ -3,11 +3,11 @@ use super::ports::{
     GatewayUnit, Held, HostDisk, HostFailure, LockRefusal, Pause, Revoked, RunningGateway,
     StageFailure, UnitReadiness,
 };
-use crate::host_install::domain::{
+use crate::server::listen_record::ListenRecord;
+use nessa_host_core::install::{
     activate_start, repair_plan, retained_versions, ActivateStart, Data, HostState, Refusal,
     VersionName,
 };
-use crate::server::listen_record::ListenRecord;
 use serde_json::{json, Value};
 use std::path::Path;
 

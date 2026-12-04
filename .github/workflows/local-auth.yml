@@ -1226,7 +1226,7 @@ jobs:
               exit 0
               ;;
           esac
-          if grep -qE '^(docs/state/|scripts/state-docs/)' changed.txt; then
+          if grep -qE '^(docs/state/|scripts/state-docs/|design/features/|scripts/spec-evidence\.sh$)|_proofs\.rs$' changed.txt; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "No state page or model changed."
@@ -1261,6 +1261,23 @@ jobs:
         env:
           NESSA_DOCS_ROOT: ${{ github.workspace }}/.nessa-docs
         run: node scripts/state-docs/probe-models.mjs --registered > probes.json || { cat probes.json; exit 1; }
+      - uses: taiki-e/install-action@v2
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        continue-on-error: true
+        with:
+          tool: cargo-nextest
+      - name: Install Kani
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        continue-on-error: true
+        run: cargo install --locked kani-verifier --version 0.68.0 && cargo kani setup
+      - name: Rule evidence (advisory)
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        continue-on-error: true
+        env:
+          SPEC_TEST_REF: f881a9a12828db3360b887724fe787d14be28cb9
+          REVISION: ${{ github.sha }}
+          PROBES: probes.json
+        run: scripts/spec-evidence.sh
 
   # A skipped required check counts as a pass. scripts/ci-result.mjs is what
   # refuses that: every job above has to have run and passed, except that a

@@ -1,5 +1,5 @@
 use crate::host_client::application::{HostLink, HostReading, LinkFailure, LocalBundle, Program};
-use crate::host_client::domain::{Cause, Platform};
+use nessa_host_core::client::{Cause, Platform};
 use nessa_ssh_forward::domain::{ForwardNames, OwnerKind, SshAlias};
 use nessa_ssh_forward::infrastructure::{JoinedListener, Master, SshFailure, SshProgram};
 use serde_json::Value;

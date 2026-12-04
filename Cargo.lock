@@ -4139,6 +4139,7 @@ dependencies = [
  "nessa-device-client",
  "nessa-device-pairing",
  "nessa-gateway-endpoint",
+ "nessa-host-core",
  "nessa-images",
  "nessa-issues",
  "nessa-local-database",
@@ -4203,6 +4204,13 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "nessa-host-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
@@ -4423,6 +4431,7 @@ dependencies = [
  "nessa-device-pairing",
  "nessa-gateway",
  "nessa-gateway-endpoint",
+ "nessa-host-core",
  "nessa-images",
  "nessa-issues",
  "nessa-local-database",

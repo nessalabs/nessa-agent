@@ -1,7 +1,7 @@
 use super::ports::{
     BrowserOpener, HostLink, LinkFailure, Program, Registry, RegistryFailure, RemoteRow, SshHosts,
 };
-use crate::host_client::domain::Cause;
+use nessa_host_core::client::Cause;
 use serde_json::{json, Value};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -279,7 +279,7 @@ pub fn open_host(
         return Err(Receipt::refused(
             "open",
             alias,
-            Cause::Host(crate::host_install::domain::Refusal::GatewayNotRunning),
+            Cause::Host(nessa_host_core::install::Refusal::GatewayNotRunning),
             "the host's gateway is not answering; run `nessa host status`".into(),
         ));
     }
@@ -287,7 +287,7 @@ pub fn open_host(
         return Err(Receipt::refused(
             "open",
             alias,
-            Cause::Host(crate::host_install::domain::Refusal::DesktopGatewayNoSocket),
+            Cause::Host(nessa_host_core::install::Refusal::DesktopGatewayNoSocket),
             "the host's gateway published no unix socket".into(),
         ));
     };

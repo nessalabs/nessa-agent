@@ -1,4 +1,4 @@
-use crate::host_install::domain::{Refusal, VersionName};
+use super::{Refusal, VersionName};
 use serde::{Serialize, Serializer};
 
 impl Serialize for VersionName {

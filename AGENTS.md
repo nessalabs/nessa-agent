@@ -41,6 +41,9 @@ examples.
   clock (TypeScript), and start a process only from a process adapter. See
   [what the lints refuse](CODING_STANDARDS.md#what-the-lints-refuse); never add
   an `#[allow]` or an `eslint.config.js` entry to get past them.
+- [Rules and their evidence](CODING_STANDARDS.md#rules-and-their-evidence)
+  — a new feature's plan is a feature file whose rules each name their check
+  (model, Kani proof, test). Write it before the code.
 - [One current contract](CODING_STANDARDS.md#one-current-contract) — no
   compatibility shims, aliases, or version bumps without an explicit request.
 - [Numbering a decision record](docs/adr/README.md#numbering-open-the-issue-first)
