@@ -281,7 +281,11 @@ export const Transcript = memo(function Transcript({
         if (!(child instanceof HTMLElement) || child.dataset.slot !== "virtual-stack")
           now.add(child)
       for (const box of watched) if (!now.has(box)) observer.unobserve(box)
-      for (const box of now) if (!watched.has(box)) observer.observe(box)
+      // The scroller by its border box: a classic scrollbar coming or going as
+      // the turns grow changes its content box inside the stack's report.
+      for (const box of now)
+        if (!watched.has(box))
+          observer.observe(box, box === scroller ? { box: "border-box" } : undefined)
       watched.clear()
       for (const box of now) watched.add(box)
     }

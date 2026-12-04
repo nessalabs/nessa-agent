@@ -1744,15 +1744,19 @@ it("watches no box holding the turns, so WebKit reports no ResizeObserver loop",
   const callbacks: ResizeObserverCallback[] = []
   const watched: Element[] = []
   const observers: Element[][] = []
+  const boxOptions = new Map<Element[], Map<Element, string | undefined>>()
   class LayoutObserver {
     boxes: Element[] = []
     constructor(callback: ResizeObserverCallback) {
       callbacks.push(callback)
       observers.push(this.boxes)
     }
-    observe(element: Element) {
+    observe(element: Element, options?: ResizeObserverOptions) {
       watched.push(element)
       this.boxes.push(element)
+      const byBox = boxOptions.get(this.boxes) ?? new Map<Element, string | undefined>()
+      byBox.set(element, options?.box)
+      boxOptions.set(this.boxes, byBox)
     }
     unobserve() {}
     disconnect() {}
@@ -1775,6 +1779,8 @@ it("watches no box holding the turns, so WebKit reports no ResizeObserver loop",
     const heading = scroller.firstElementChild?.firstElementChild
     const siblings = observers.find((boxes) => heading && boxes.includes(heading))
     expect(siblings).toContain(scroller)
+    // By its border box, which a classic scrollbar coming or going leaves alone.
+    expect(siblings && boxOptions.get(siblings)?.get(scroller)).toBe("border-box")
     const holding = watched.filter((box) => box !== scroller && box.contains(turns))
     expect(holding.map((box) => box.className)).toEqual([])
     await act(async () => {
