@@ -1841,7 +1841,9 @@ it("brings the chat back to its newest turn when the person sends, and only then
     await act(deliver)
     expect(scroller.scrollTop).toBe(100)
     await act(async () => {
-      void store.dispatch(sendMessage({ initiator: "person", sessionId: "b", text: "next" }))
+      void store.dispatch(
+        sendMessage({ initiator: "person", sessionId: "b", text: "next" }),
+      )
       await settle()
     })
     await act(deliver)

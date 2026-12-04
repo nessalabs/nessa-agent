@@ -150,17 +150,16 @@ export default async function longChatStep(run, step, failures) {
   // prompt drawn last is the newest one.
   const opened = await waitFor(async () => {
     const lines = await userLines(transcript)
-    const end = await transcript.evaluate(
-      (element, message) => {
-        const messages = element.querySelectorAll(message)
-        return {
-          atEnd: element.scrollHeight - element.scrollTop - element.clientHeight < 2,
-          last: messages[messages.length - 1]?.getAttribute("data-role") ?? null,
-        }
-      },
-      css.message,
+    const end = await transcript.evaluate((element, message) => {
+      const messages = element.querySelectorAll(message)
+      return {
+        atEnd: element.scrollHeight - element.scrollTop - element.clientHeight < 2,
+        last: messages[messages.length - 1]?.getAttribute("data-role") ?? null,
+      }
+    }, css.message)
+    return (
+      end.atEnd && end.last === "agent" && (lines.length === 0 || lines.at(-1) === newest)
     )
-    return end.atEnd && end.last === "agent" && (lines.length === 0 || lines.at(-1) === newest)
   }, 20_000)
   if (!opened) {
     failures.push("the long chat did not open on its newest turn")
@@ -215,7 +214,11 @@ export default async function longChatStep(run, step, failures) {
     reply = transcript
       .locator(`${css.message}[data-role="agent"]`)
       // "turn 3" must not also match "turn 38", another diff turn near the end.
-      .filter({ hasText: new RegExp(`${FIRST_LINE(diffTurn.text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\d)`) })
+      .filter({
+        hasText: new RegExp(
+          `${FIRST_LINE(diffTurn.text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\d)`,
+        ),
+      })
       .first()
     await wheelUntil(page, transcript, -600, async () => (await reply.count()) > 0)
     await reply.scrollIntoViewIfNeeded()

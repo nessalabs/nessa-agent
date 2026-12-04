@@ -224,12 +224,14 @@ export async function returnToLatest(run, failures) {
         .locator(css.transcript)
         .first()
         .evaluate(
-          (element) => element.scrollHeight - element.scrollTop - element.clientHeight < 2,
+          (element) =>
+            element.scrollHeight - element.scrollTop - element.clientHeight < 2,
         )
         .catch(() => false),
     15_000,
   )
-  if (!landed) failures.push("Jump to Latest did not bring the chat back to its newest turn")
+  if (!landed)
+    failures.push("Jump to Latest did not bring the chat back to its newest turn")
 }
 
 export async function backToMain(run) {
