@@ -488,11 +488,20 @@ async function modelCalls(step, ctx) {
     stream: step.stream,
     retries: step.retries,
   }
-  const one = () => ctx.model(request)
+  const abort = new AbortController()
+  ctx.untilCancelled?.().then(() => abort.abort())
+  const one = () => ctx.model(request, abort.signal)
   let results
   try {
     if (step.parallel)
-      results = await Promise.all(Array.from({ length: step.calls }, one))
+      results = await Promise.all(
+        Array.from({ length: step.calls }, () =>
+          one().catch((error) => {
+            abort.abort()
+            throw error
+          }),
+        ),
+      )
     else {
       results = []
       for (let at = 0; at < step.calls; at += 1) {
@@ -504,10 +513,9 @@ async function modelCalls(step, ctx) {
     if (ctx.cancelled()) return { stopReason: "cancelled" }
     return { fail: `the model call failed: ${error.message}` }
   }
+  if (ctx.cancelled()) return { stopReason: "cancelled" }
   ctx.modelResults ??= []
   ctx.modelResults.push(...results)
-  const facts = ctx.saved.get("credentials")
-  if (facts) facts.modelCredential = results.at(-1).credential
   if (step.save) ctx.saved.set(step.save, step.calls === 1 ? results[0] : results)
   const refused = results.find((result) => result.status < 200 || result.status > 299)
   if (refused && !step.keepErrors) return { fail: `the model answered ${refused.status}` }

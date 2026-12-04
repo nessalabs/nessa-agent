@@ -16,7 +16,7 @@ export function turns() {
           do: "text",
           chunks: [
             SAID.enterpriseSmoke,
-            "status=${smoke.status} provider=${smoke.providerRequestId} credential=${credentials.modelCredential}",
+            "status=${smoke.status} provider=${smoke.providerRequestId} credential=${smoke.credential}",
           ],
         },
         { do: "end" },

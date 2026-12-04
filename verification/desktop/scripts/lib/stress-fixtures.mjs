@@ -76,12 +76,33 @@ export async function startFixtures(names, context, registry = fixtures) {
   }
   try {
     for (const name of order(names, registry)) {
-      const handle = await registry[name].start({
-        ...context,
-        fixtures: { ...handles },
-        environment: { ...environment },
-      })
-      started.push({ name, handle })
+      const deferred = []
+      const closeOwn = async (handle) => {
+        const failures = []
+        for (const step of [
+          ...(handle?.close ? [() => handle.close()] : []),
+          ...deferred.reverse(),
+        ])
+          await Promise.resolve()
+            .then(step)
+            .catch((error) => failures.push(error))
+        if (failures.length) throw new AggregateError(failures, `${name} cleanup failed`)
+      }
+      let handle
+      try {
+        handle = await registry[name].start({
+          ...context,
+          fixtures: { ...handles },
+          environment: { ...environment },
+          defer: (step) => deferred.push(step),
+        })
+      } catch (error) {
+        await closeOwn(null).catch((cleanup) => {
+          error.cleanup = cleanup
+        })
+        throw error
+      }
+      started.push({ name, handle: { close: () => closeOwn(handle) } })
       handles[name] = handle
       for (const [key, value] of Object.entries(handle.environment ?? {})) {
         if (Object.hasOwn(setBy, key))

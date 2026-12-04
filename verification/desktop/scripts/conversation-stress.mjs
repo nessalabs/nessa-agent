@@ -407,22 +407,6 @@ async function startStack(options) {
     rmSync(directory, { recursive: true, force: true })
     throw error
   }
-  let fixtureSet
-  try {
-    fixtureSet = await startFixtures(
-      neededBy(selected.map((step) => ({ plan: stepPlans[step.kind] }))),
-      {
-        directory,
-        postgres: process.env.NESSA_STRESS_POSTGRES_URL,
-        harness: "single",
-        knobs,
-        agent: profile.agent,
-      },
-    )
-  } catch (error) {
-    rmSync(directory, { recursive: true, force: true })
-    throw error
-  }
   const github =
     knobs.githubs > 0
       ? await startFakeGithub({ clockBehindSeconds: GITHUB_CLOCK_BEHIND })
@@ -447,7 +431,7 @@ async function startStack(options) {
   const collector = knobs.telemetries > 0 ? await startFakeOtlp() : null
   const closeFixtures = async () => {
     const outcomes = await Promise.allSettled([
-      fixtureSet.close(),
+      fixtureSet?.close(),
       github?.close(),
       boat?.close(),
       realtime?.close(),
@@ -460,6 +444,21 @@ async function startStack(options) {
       .map((entry) => entry.reason)
     if (failures.length)
       throw new AggregateError(failures, "stress fixture cleanup failed")
+  }
+  let fixtureSet
+  try {
+    fixtureSet = await startFixtures(
+      neededBy(selected.map((step) => ({ plan: stepPlans[step.kind] }))),
+      {
+        directory,
+        postgres: process.env.NESSA_STRESS_POSTGRES_URL,
+        harness: "single",
+        knobs,
+        agent: profile.agent,
+      },
+    )
+  } catch (error) {
+    return closeAfterFailure(error, closeFixtures)
   }
   const environment = {
     ...fixtureSet.environment,

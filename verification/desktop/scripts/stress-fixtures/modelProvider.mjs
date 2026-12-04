@@ -8,7 +8,8 @@ export default {
     const provider = await startFakeModelProvider({
       seed: Number(context.knobs?.seed ?? 1),
     })
+    context.defer(() => provider.close())
     const prices = provider.priceBook(join(context.directory, "model-prices.json"))
-    return Object.assign(provider, { prices, environment: {} })
+    return { ...provider, prices, environment: {}, close: undefined }
   },
 }

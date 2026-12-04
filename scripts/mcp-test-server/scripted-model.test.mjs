@@ -292,7 +292,8 @@ test("a scripted claude turn's model step reaches the provider through the sessi
   const helper = helperScript(t, key)
   const { root, path } = scenarioFile(t, [
     { do: "model", calls: 2, parallel: true, stream: true, say: true, save: "calls" },
-    { do: "text", chunks: ["seen ${credentials.modelCredential}"] },
+    { do: "model", stream: true, save: "last" },
+    { do: "text", chunks: ["seen ${last.credential}"] },
   ])
   const agent = startAgent("claude", path, { ANTHROPIC_BASE_URL: fake.anthropicBaseUrl })
   await agent.request("initialize", { protocolVersion: 1, clientCapabilities: {} })
@@ -315,7 +316,7 @@ test("a scripted claude turn's model step reaches the provider through the sessi
   })
   assert.equal(answer.result.stopReason, "end_turn")
   const seen = fake.seen()
-  assert.equal(seen.length, 2)
+  assert.equal(seen.length, 3)
   assert.ok(seen.every((record) => record.account === "red" && record.status === 200))
   const usage = acpUsage(seen.map((record) => ({ usage: record.usage })))
   assert.deepEqual(answer.result.usage, usage)
@@ -323,7 +324,7 @@ test("a scripted claude turn's model step reaches the provider through the sessi
     .map((note) => note.params?.update)
     .filter((update) => update?.sessionUpdate === "agent_message_chunk")
     .map((update) => update.content.text)
-  assert.ok(said.includes("fake reply to: go"))
+  assert.equal(said.filter((each) => each === "fake reply to: go").length, 2)
   assert.ok(said.includes(`seen ${print(key)}`))
   agent.child.kill()
 })
@@ -383,5 +384,41 @@ test("a model step with no endpoint in the launch fails the turn", async (t) => 
     prompt: [{ type: "text", text: "x" }],
   })
   assert.match(answer.error.message, /no model endpoint/)
+  agent.child.kill()
+})
+
+test("cancelling a turn aborts its held model call", async (t) => {
+  const fake = await provider(t)
+  const key = fake.key("red")
+  const helper = helperScript(t, key)
+  const { root, path } = scenarioFile(t, [{ do: "model", stream: true }])
+  const agent = startAgent("claude", path, { ANTHROPIC_BASE_URL: fake.anthropicBaseUrl })
+  await agent.request("initialize", { protocolVersion: 1, clientCapabilities: {} })
+  const { sessionId } = (
+    await agent.request("session/new", {
+      cwd: root,
+      mcpServers: [],
+      _meta: {
+        claudeCode: {
+          options: {
+            model: FAKE_MODELS.anthropic,
+            settings: { apiKeyHelper: helper.script },
+          },
+        },
+      },
+    })
+  ).result
+  const held = fake.hold("")
+  const answer = agent.request("session/prompt", {
+    sessionId,
+    prompt: [{ type: "text", text: "wait" }],
+  })
+  await held.reached
+  agent.child.stdin.write(
+    `${JSON.stringify({ jsonrpc: "2.0", method: "session/cancel", params: { sessionId } })}\n`,
+  )
+  const settled = await answer
+  assert.equal(settled.result.stopReason, "cancelled")
+  held.release()
   agent.child.kill()
 })

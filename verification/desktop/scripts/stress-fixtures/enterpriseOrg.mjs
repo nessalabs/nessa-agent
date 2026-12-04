@@ -32,18 +32,19 @@ export default {
     if (!context.postgres)
       throw new CannotRun("enterpriseOrg: no Postgres URL (NESSA_STRESS_POSTGRES_URL)")
     const provider = context.fixtures.modelProvider
-    const identity = context.fixtures.oidc ? "oidc" : "local"
+    const identity = "local"
     if (context.harness === "pair") {
-      let seeded = null
+      let seeding = null
+      context.defer(async () => {
+        const seeded = await seeding?.catch(() => null)
+        seeded?.close()
+        seeded?.admin.close()
+      })
       return {
         environment: {},
-        async org(pair) {
-          seeded ??= await seedOn(pair, provider, identity)
-          return seeded
-        },
-        close: () => {
-          seeded?.close()
-          seeded?.admin.close()
+        org(pair) {
+          seeding ??= seedOn(pair, provider, identity)
+          return seeding
         },
       }
     }
@@ -58,22 +59,12 @@ export default {
       instance: INSTANCE,
       environment: context.environment,
     })
-    let org
-    try {
-      org = await seedOn(pair, provider, identity)
-    } catch (error) {
-      await pair.close()
-      throw error
-    }
-    return {
-      pair,
-      org,
-      environment: {},
-      async close() {
-        org.close()
-        org.admin.close()
-        await pair.close()
-      },
-    }
+    context.defer(() => pair.close())
+    const org = await seedOn(pair, provider, identity)
+    context.defer(() => {
+      org.close()
+      org.admin.close()
+    })
+    return { pair, org, environment: {} }
   },
 }

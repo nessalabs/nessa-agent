@@ -7,15 +7,11 @@ export default {
   needs: [],
   async start(context) {
     const github = await startFakeGithub()
-    let slack
-    try {
-      slack = await startFakeSlack({
-        accessTtl: Number(context.knobs?.connectorTtl ?? 3600),
-      })
-    } catch (error) {
-      await github.close()
-      throw error
-    }
+    context.defer(() => github.close())
+    const slack = await startFakeSlack({
+      accessTtl: Number(context.knobs?.connectorTtl ?? 3600),
+    })
+    context.defer(() => slack.close())
     return {
       github,
       slack,
@@ -23,14 +19,6 @@ export default {
       refreshes: () => slack.refreshes(),
       calls: () => slack.calls(),
       environment: {},
-      async close() {
-        const outcomes = await Promise.allSettled([github.close(), slack.close()])
-        const failed = outcomes
-          .filter((outcome) => outcome.status === "rejected")
-          .map((outcome) => outcome.reason)
-        if (failed.length)
-          throw new AggregateError(failed, "connectorHost cleanup failed")
-      },
     }
   },
 }

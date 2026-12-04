@@ -672,7 +672,7 @@ const replies = new Map()
  * `gitPassword` that of the password git's own credential helpers give for
  * https://github.com from the variables alone; `none` where there is none.
  */
-function credentialFacts(env = process.env, model = null) {
+function credentialFacts(env = process.env) {
   const filled = spawnSync("git", ["credential", "fill"], {
     input: "protocol=https\nhost=github.com\n\n",
     // Only what the gateway gave: never this machine's own helpers, such
@@ -693,7 +693,6 @@ function credentialFacts(env = process.env, model = null) {
   return {
     githubToken: print(env.GH_TOKEN),
     gitPassword: print(password),
-    modelCredential: print(model?.credential.last()),
   }
 }
 
@@ -745,7 +744,7 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
         ],
         // Asked only by a turn that says them: git is not run for every turn.
         ...(JSON.stringify(matched.steps).includes("${credentials.")
-          ? [["credentials", credentialFacts(process.env, session.model)]]
+          ? [["credentials", credentialFacts()]]
           : []),
         ["session", session.opened],
       ]),
@@ -858,7 +857,9 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
       openCall: (name) => calls.get(name),
       rememberCall: (name, id) => calls.set(name, id),
       clearCall: (name) => calls.delete(name),
-      model: session.model ? (request) => callModel(session.model, request) : null,
+      model: session.model
+        ? (request, signal) => callModel(session.model, request, { signal })
+        : null,
     })
     if (outcome.fail) throw new Error(outcome.fail)
     return outcome.usage

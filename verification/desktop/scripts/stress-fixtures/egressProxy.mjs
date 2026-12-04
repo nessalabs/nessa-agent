@@ -84,6 +84,7 @@ export default {
       child.kill("SIGKILL")
       await exited
     }
+    context.defer(stop)
     await launch()
     return {
       url,
@@ -97,7 +98,6 @@ export default {
         await stop()
         await launch()
       },
-      close: stop,
     }
   },
 }

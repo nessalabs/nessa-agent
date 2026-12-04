@@ -11,6 +11,7 @@ export default {
       throw new CannotRun("oidc: lib/fake-oidc.mjs is not on this branch yet (P2-4)")
     const { startFakeOidc } = await import(FAKE)
     const idp = await startFakeOidc({ ttl: Number(context.knobs?.oidcTtl ?? 300) })
-    return { idp, environment: idp.environment(), close: () => idp.close() }
+    context.defer(() => idp.close())
+    return { idp, environment: idp.environment() }
   },
 }

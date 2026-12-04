@@ -211,3 +211,28 @@ test("the fixture files load, each named by its file, and their needs resolve", 
     assert.doesNotThrow(() => order([name]))
   }
 })
+
+test("what a fixture defers is closed by the registry, after its handle and newest first, even when its start throws", async () => {
+  const events = []
+  const registered = {
+    a: {
+      name: "a",
+      needs: [],
+      start: async (context) => {
+        context.defer(() => events.push("a first"))
+        context.defer(() => events.push("a second"))
+        return { close: () => events.push("a handle") }
+      },
+    },
+    b: {
+      name: "b",
+      needs: ["a"],
+      start: async (context) => {
+        context.defer(() => events.push("b process"))
+        throw new Error("b never listened")
+      },
+    },
+  }
+  await assert.rejects(startFixtures(["b"], {}, registered), /b never listened/)
+  assert.deepEqual(events, ["b process", "a handle", "a second", "a first"])
+})
