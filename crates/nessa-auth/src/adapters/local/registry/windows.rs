@@ -184,6 +184,7 @@ impl LocalCredentialStore {
                 clock,
                 lifetime_seconds,
             }),
+            self.slot()?,
         )
     }
 }
