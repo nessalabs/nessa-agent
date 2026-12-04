@@ -1,88 +1,131 @@
 import { existsSync, mkdirSync, renameSync, rmdirSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { connectClient, scriptedLaunch } from "../lib/gateway-stack.mjs"
+import { connectClient, waitFor } from "../lib/gateway-stack.mjs"
 import { metadataFile } from "../lib/stress-upgrade.mjs"
-import { refusal } from "../lib/stress-groups.mjs"
-import { explain } from "../lib/stress-shared.mjs"
-import { freePort } from "../lib/server.mjs"
-import { startLocalGateway } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
+import { keys } from "../lib/selectors.mjs"
+import {
+  backToMain,
+  explain,
+  INSTANCE,
+  leaveTerminalSettings,
+} from "../lib/stress-shared.mjs"
+import { openTeams } from "./teams.mjs"
 
 export const plan = {
   knob: "groupStoresOffline",
   default: 1,
-  what: "a group that owns nothing is not deleted while a work store did not open (group_store_unavailable), and is once it opens again",
-  after: 310,
+  what: "a team that owns nothing, deleted from Settings › Teams while the gateway's issue store did not open, is kept and the page says to try again; once the store opens again the same Delete goes through",
+  after: 330,
 }
 
 export default async function groupStoreOfflineStep(run, step, failures) {
-  const launch = scriptedLaunch(run.stack.agent, { scenario: run.stack.scenario })
-  let gateway
-  try {
-    gateway = await startLocalGateway({
-      stage: "ci",
-      agent: run.stack.agent,
-      port: await freePort(),
-      instance: INSTANCE,
-      agentArgv: launch.command.argv,
-      stagedRuntime: launch.command.stagedRuntime,
-      semanticArgs: launch.command.semanticArgs,
-      model: launch.command.model,
-      mcpServers: [],
-    })
-  } catch (error) {
-    failures.push(`the store offline gateway did not start: ${explain(error)}`)
-    return
+  const page = run.page
+  const teamName = `offline-team-${step.index ?? 0}-s${run.knobs.seed}`
+  const store = join(dirname(metadataFile(run.stack.gateway.directory)), "issues.sqlite3")
+  const files = [store, `${store}-wal`, `${store}-shm`]
+  const groups = async () => {
+    const admin = await connectClient(run.stack.gateway, INSTANCE)
+    try {
+      return await admin.groups.list()
+    } finally {
+      admin.close()
+    }
   }
+  let teamId = null
   try {
-    const groupId = await asAdmin(gateway, async (admin) => {
+    const admin = await connectClient(run.stack.gateway, INSTANCE)
+    try {
       const listed = await admin.groups.list()
-      const made = await admin.groups.create(
-        listed.revision,
-        listed.groups[0].id,
-        `offline s${run.knobs.seed} ${step.index}`,
-      )
-      return made.groupId
-    })
-    const store = join(dirname(metadataFile(gateway.directory)), "issues.sqlite3")
-    const files = [store, `${store}-wal`, `${store}-shm`]
-    await gateway.restart("SIGTERM", () => {
+      teamId = (await admin.groups.create(listed.revision, listed.groups[0].id, teamName))
+        .groupId
+    } finally {
+      admin.close()
+    }
+    await restarted(run, failures, () => {
       for (const file of files) if (existsSync(file)) renameSync(file, `${file}.aside`)
       mkdirSync(store)
     })
-    const offline = await asAdmin(gateway, deleteGroup(groupId))
-    if (offline !== "group_store_unavailable")
+    if (failures.length) return
+    await deleteInWindow(page, teamName)
+    const refusal = page.locator(".settings-teams .teams-refusal")
+    if (
+      !(await waitFor(
+        async () => (await refusal.textContent())?.includes("Try again") ?? false,
+        10_000,
+      ))
+    )
       failures.push(
-        `deleting a group while the issue store did not open: ${offline}, not group_store_unavailable`,
+        `deleting a team while the issue store did not open shows ${JSON.stringify(
+          await refusal.textContent(),
+        )}, not a try again`,
       )
-    await gateway.restart("SIGTERM", () => {
+    if (!(await groups()).groups.some((each) => each.id === teamId))
+      failures.push("the team was deleted while the issue store did not open")
+    await leaveTerminalSettings(page)
+    await restarted(run, failures, () => {
       rmdirSync(store)
       for (const file of files)
         if (existsSync(`${file}.aside`)) renameSync(`${file}.aside`, file)
     })
-    const online = await asAdmin(gateway, deleteGroup(groupId))
-    if (online !== "allowed")
-      failures.push(
-        `deleting a group that owns nothing once every store opened: ${online}`,
-      )
+    if (failures.length) return
+    await deleteInWindow(page, teamName)
+    if (
+      !(await waitFor(
+        async () => !(await groups()).groups.some((each) => each.id === teamId),
+        10_000,
+      ))
+    )
+      failures.push("the team that owns nothing stayed once every store opened again")
+    else teamId = null
   } catch (error) {
     failures.push(`the store offline check failed: ${explain(error)}`)
   } finally {
-    await gateway.stop().catch(() => {})
+    if (existsSync(`${store}.aside`) || !existsSync(store)) {
+      failures.push("the issue store was left aside")
+    }
+    await page.keyboard.press(keys.escape).catch(() => {})
+    await leaveTerminalSettings(page).catch(() => {})
+    if (teamId) {
+      const admin = await connectClient(run.stack.gateway, INSTANCE).catch(() => null)
+      if (admin) {
+        const { revision } = await admin.groups.list().catch(() => ({ revision: 0 }))
+        await admin.groups.delete(revision, teamId).catch(() => {})
+        admin.close()
+      }
+    }
+    await backToMain(run)
   }
 }
 
-const INSTANCE = "group-store-offline"
-
-async function asAdmin(gateway, use) {
-  const admin = await connectClient(gateway, INSTANCE)
-  try {
-    return await use(admin)
-  } finally {
-    admin.close()
-  }
+async function restarted(run, failures, whileStopped) {
+  await run.exclusive(async () => {
+    await run.restartConsole.during(run.opened, async () => {
+      const count = failures.length
+      const old = run.client
+      run.restarts += 1
+      await run.stack.gateway.restart("SIGTERM", whileStopped)
+      old.close()
+      run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
+      if (!(await run.restartConsole.readable(30_000)))
+        failures.push("the window did not reconnect after the gateway restarted")
+      return failures.length === count
+    })
+  })
 }
 
-const deleteGroup = (groupId) => async (admin) => {
-  const { revision } = await admin.groups.list()
-  return refusal(admin.groups.delete(revision, groupId))
+async function deleteInWindow(page, teamName) {
+  await openTeams(page)
+  await page
+    .locator(".settings-teams .teams-list")
+    .getByText(teamName, { exact: true })
+    .click({ timeout: 15_000 })
+  await page
+    .locator(".settings-teams .teams-title", { hasText: teamName })
+    .waitFor({ timeout: 10_000 })
+  await page.getByRole("button", { name: "Team actions" }).click()
+  await page.getByRole("menuitem", { name: "Delete team…" }).click()
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Delete", exact: true })
+    .click({ timeout: 10_000 })
 }

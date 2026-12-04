@@ -30,6 +30,7 @@
 //!   the credential registry says what it was issued to: their phone, a token
 //!   on a computer, or another device.
 use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
+use crate::application::AskedOf;
 use nessa_auth::{
     application::pairing::{CredentialDevice, CredentialDeviceSource},
     domain::CredentialId,
@@ -142,7 +143,7 @@ pub enum ChainEnd {
 
 pub(super) struct AnsweredAsk {
     ask_id: String,
-    _asked: crate::application::AskedOf,
+    _asked: AskedOf,
 }
 
 impl AnsweredAsk {

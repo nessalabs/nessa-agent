@@ -223,7 +223,7 @@ export default async function teamsStep(run, step, failures) {
   }
 }
 
-async function openTeams(page) {
+export async function openTeams(page) {
   if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
   await page
     .locator(css.settingsCategory, { hasText: names.teams })

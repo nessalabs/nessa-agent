@@ -10,9 +10,10 @@ use nessa_auth::application::dto::{
     CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
     OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
 };
-use nessa_auth::application::ports::CredentialEvidence;
+use nessa_auth::application::group_admin::{GroupResources, OwnerWorkStores, WorkStore};
+use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::AuthenticateSession;
-use nessa_auth::domain::MembershipRole;
+use nessa_auth::domain::{GroupRefusal, MembershipRole, Owner};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -110,18 +111,13 @@ pub(crate) async fn call(
 }
 
 struct OwnsNothing;
-impl nessa_auth::application::group_admin::GroupResources for OwnsNothing {
-    fn keeps(
-        &self,
-        _: &nessa_auth::domain::Owner,
-    ) -> Result<Option<nessa_auth::domain::GroupRefusal>, nessa_auth::application::ports::AccessError>
-    {
+impl GroupResources for OwnsNothing {
+    fn keeps(&self, _: &Owner) -> Result<Option<GroupRefusal>, AccessError> {
         Ok(None)
     }
 }
 
-pub(crate) fn owning_nothing() -> nessa_auth::application::group_admin::OwnerWorkStores {
-    use nessa_auth::application::group_admin::{OwnerWorkStores, WorkStore};
+pub(crate) fn owning_nothing() -> OwnerWorkStores {
     let nothing = || WorkStore::Open(Arc::new(OwnsNothing));
     OwnerWorkStores {
         conversations: nothing(),
