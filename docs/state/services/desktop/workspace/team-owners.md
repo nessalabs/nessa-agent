@@ -27,7 +27,7 @@ model:
   config: tla/services/desktop/workspace/TeamOwners.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T23:34:17.790Z
+  date: 2026-12-04T00:06:47.555Z
   config: tla/services/desktop/workspace/TeamOwners.cfg
   modelDigest: 9740623ec0c6e3b90ece51d36c33d0802ebea4bc8f6ce691fee0325c9653099d
   states: 1204
@@ -128,8 +128,12 @@ without the owns check, a save from any revision, an answer shown whatever its
 sequence, an answer shown whatever page it was asked for) and each breaks its
 rule.
 
-A page never shows a read it has not had as an empty answer: until the
-people arrive it shows no count, and a failed read says so with Try again.
+A page never shows a read it has not had as an empty answer. Team pages and
+Access take a read as `Shown` (reading, failed with a retry, or read), never
+as a bare list, so the compiler refuses a page that passes an unread list as
+empty: until the people arrive there is no count, and a failed read says so
+with Try again. A refused change, a new team included, shows the gateway's
+reason where it was asked.
 New project asks who should own it even when the owners arrive after every
 other step was answered.
 

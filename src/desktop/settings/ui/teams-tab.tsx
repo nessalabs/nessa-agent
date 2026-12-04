@@ -18,11 +18,16 @@ import {
   TeamPage,
   TeamsList,
   listRefusalText,
+  refusalText,
   sameOwner,
+  shownRead,
   teamTree,
   useTeamRead,
   type OwnedWork,
   type OwnerChoice,
+  type PeopleList,
+  type Shown,
+  type TeamPerson,
 } from "../../teams"
 import {
   readOwnerChoices,
@@ -32,6 +37,7 @@ import {
 } from "../../workspace"
 import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import { moveRefusal } from "../../workspace/ui/move-refusal"
+import { groupRefusal } from "@nessa/client"
 import { DesktopIcon } from "../../ui/icons"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 
@@ -69,6 +75,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
   )
   const [open, setOpen] = useState<{ id: string; made?: boolean } | undefined>()
   const [moving, setMoving] = useState<string | undefined>()
+  const [createRefused, setCreateRefused] = useState<string | undefined>()
   const tree = useMemo(
     () => (list.value ? teamTree(list.value.teams) : undefined),
     [list.value],
@@ -88,7 +95,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
     }
     return byTeam
   }, [channels, sessions])
-  const [people] = useTeamRead(
+  const [people, rereadPeople] = useTeamRead(
     useCallback(
       () => (open ? gateway.people(open.id) : Promise.resolve([])),
       [gateway, open],
@@ -113,7 +120,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
         <TeamPage
           tree={tree}
           teamId={team.id}
-          people={people.value ?? []}
+          people={listedPeople(shownRead(people, rereadPeople))}
           owned={owned.get(team.id) ?? []}
           startRenaming={open.made}
           onOpenTeam={(id) => setOpen(id === undefined ? undefined : { id })}
@@ -132,13 +139,20 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
           tree={tree}
           ownedCounts={new Map([...owned].map(([id, work]) => [id, work.length]))}
           onOpen={(id) => setOpen({ id })}
+          refusal={createRefused}
           onNewTeam={() => {
+            setCreateRefused(undefined)
             void gateway.create(revision, tree.root.id, newTeamName).then(
               (id) => {
                 setOpen({ id, made: true })
                 reread()
               },
-              () => reread(),
+              (error: unknown) => {
+                setCreateRefused(
+                  refusalText({ code: groupRefusal(error), change: "create" }),
+                )
+                reread()
+              },
             )
           }}
         />
@@ -196,4 +210,10 @@ function MoveWork({
       onMove={(to) => dispatch(transferChannelOwner({ channelId, to }))}
     />
   )
+}
+
+function listedPeople(read: Shown<readonly TeamPerson[]>): Shown<PeopleList> {
+  return read.kind === "read"
+    ? { kind: "read", value: { people: read.value, complete: true } }
+    : read
 }

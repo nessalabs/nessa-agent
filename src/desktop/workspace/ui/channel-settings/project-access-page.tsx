@@ -18,9 +18,9 @@ import { moveRefusal } from "../move-refusal"
 import {
   ProjectAccess,
   sameOwner,
+  shownRead,
   useTeamRead,
   type OwnerChoice,
-  type TeamPerson,
 } from "../../../teams"
 
 export function ProjectAccessPage({ channelId }: { channelId: string }) {
@@ -58,19 +58,27 @@ export function ProjectAccessPage({ channelId }: { channelId: string }) {
     ...(each.name === null ? {} : { people: each.people }),
     current: sameOwner(each.owner, owner),
   }))
-  const reached: TeamPerson[] = (people.value?.people ?? []).map((person) => ({
-    principalId: person.principalId,
-    name: person.you ? "You" : person.principalId,
-  }))
+  const reached = shownRead(people, rereadPeople)
   return (
     <div className="channel-settings-rows" data-project-access={channelId}>
       <ProjectAccess
         projectName={channel.name}
         choices={shown}
-        people={reached}
-        complete={people.value?.complete ?? true}
-        peopleRead={people.value ? "read" : people.failed ? "failed" : "reading"}
-        onRetryPeople={rereadPeople}
+        people={
+          reached.kind === "read"
+            ? {
+                kind: "read",
+                value: {
+                  complete: reached.value.complete,
+                  people: reached.value.people.map((person) => ({
+                    principalId: person.principalId,
+                    name: person.you ? "You" : person.principalId,
+                    you: person.you,
+                  })),
+                },
+              }
+            : reached
+        }
         refusal={moveRefusal}
         onMove={async (to) => {
           try {

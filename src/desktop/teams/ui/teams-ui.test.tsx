@@ -36,6 +36,8 @@ if (!built) throw new Error("no root team")
 const tree: TeamTree = built
 
 const person = (n: number): TeamPerson => ({ principalId: `p${n}`, name: `Person ${n}` })
+const listed = (people: readonly TeamPerson[], complete = true) =>
+  ({ kind: "read", value: { people, complete } }) as const
 
 let host: HTMLDivElement
 let root: Root
@@ -94,6 +96,20 @@ describe("TeamsList", () => {
     expect(texts("[role=listitem] .teams-row-name")).toContain("Motion")
   })
 
+  it("shows why a new team was refused", () => {
+    render(
+      <TeamsList
+        tree={tree}
+        onOpen={() => {}}
+        onNewTeam={() => {}}
+        refusal="This organization has as many teams as it can hold."
+      />,
+    )
+    expect(document.querySelector(".teams-refusal")?.textContent).toBe(
+      "This organization has as many teams as it can hold.",
+    )
+  })
+
   it("says when no team matches", () => {
     render(<TeamsList tree={tree} onOpen={() => {}} />)
     type(document.querySelector("input"), "zzz")
@@ -120,13 +136,26 @@ describe("TeamPage", () => {
     <TeamPage
       tree={tree}
       teamId="brand"
-      people={Array.from({ length: 7 }, (_, at) => person(at + 1))}
+      people={listed(Array.from({ length: 7 }, (_, at) => person(at + 1)))}
       owned={[]}
       onOpenTeam={() => {}}
       onChange={() => Promise.resolve()}
       {...overrides}
     />
   )
+
+  it("tells a team's people it could not read them apart from a team with nobody", () => {
+    const retry = vi.fn()
+    render(page({ people: { kind: "reading" } }))
+    expect(document.body.textContent).not.toContain("Nobody yet")
+    render(page({ people: { kind: "failed", retry } }))
+    expect(document.body.textContent).toContain("People couldn’t be read.")
+    expect(document.body.textContent).not.toContain("Nobody yet")
+    click(button("Try again"))
+    expect(retry).toHaveBeenCalledTimes(1)
+    render(page({ people: listed([]) }))
+    expect(document.body.textContent).toContain("Nobody yet")
+  })
 
   const menuItem = async (label: string) => {
     const trigger = button("Team actions")
@@ -207,7 +236,7 @@ describe("TeamPage", () => {
   it("offers Remove only for people the host says can be removed", () => {
     render(
       page({
-        people: [{ ...person(1), removable: false }, person(2)],
+        people: listed([{ ...person(1), removable: false }, person(2)]),
         onRemovePerson: () => {},
       }),
     )
@@ -476,9 +505,7 @@ describe("ProjectAccess", () => {
       <ProjectAccess
         projectName="Atlas"
         choices={choices}
-        people={[]}
-        peopleRead="failed"
-        onRetryPeople={retry}
+        people={{ kind: "failed", retry }}
         onMove={() => Promise.resolve()}
       />,
     )
@@ -500,8 +527,10 @@ describe("ProjectAccess", () => {
             current: true,
           },
         ]}
-        people={Array.from({ length: 128 }, (_, at) => person(at + 1))}
-        complete={false}
+        people={listed(
+          Array.from({ length: 128 }, (_, at) => person(at + 1)),
+          false,
+        )}
         onMove={() => Promise.resolve()}
       />,
     )
@@ -516,7 +545,7 @@ describe("ProjectAccess", () => {
       <ProjectAccess
         projectName="Atlas"
         choices={choices}
-        people={[person(1)]}
+        people={listed([person(1)])}
         onMove={() =>
           new Promise<void>((_, reject) => {
             refuse = () => reject(new Error("no"))
