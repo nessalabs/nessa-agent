@@ -117,7 +117,7 @@ The relay speaks a tiny framed preamble on each TCP connection, then
 either keeps the connection as a serve connection or joins it to another
 and stops framing. Frames are a version byte (2), a type byte, a two-byte
 big-endian length and a body. The join frames have a fixed length and are
-at most 68 bytes. A `Credential` body is 1 to 2048 bytes.
+at most 68 bytes. A `Credential` body is 1 byte up to the largest org-signed statement (16 KiB).
 A published tunnel origin is an Ed25519 signature (64 bytes) by the
 gateway's key and then the origin text, at most 255 bytes together. The
 text alone is at most 191 bytes. Empty clears it. A connection that sends

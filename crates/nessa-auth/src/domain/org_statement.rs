@@ -6,6 +6,7 @@ pub const MAX_REGISTRATION_LIFE_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 pub const CLOCK_SKEW_MS: u64 = 30 * 1000;
 pub const MAX_STATEMENT_GROUPS: usize = 256;
 pub const MAX_ORG_KEYS: usize = 4;
+pub const MAX_STATEMENT_BYTES: usize = 16 * 1024;
 pub const ORG_SUBJECT_PREFIX: &str = "org:";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,5 +1,5 @@
 //! The organization registry's gateway registrations and share offers.
-use super::ports::PortFuture;
+use super::ports::{AccessError, Decision, PortFuture};
 use crate::domain::{pairing::DeviceKey, GroupId, OrganizationId, OwnerRef, PrincipalId};
 
 /// The most live share offers an organization keeps.
@@ -92,6 +92,40 @@ pub enum OfferRefusal {
     Unavailable,
 }
 
+/// Which offer question is asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OfferAction {
+    /// Post an offer from a gateway.
+    Offer,
+    /// Withdraw an offer.
+    Withdraw,
+    /// Whether an offer reaches the person.
+    Reach,
+}
+
+/// What is true when an offer question is asked.
+#[derive(Clone, Copy, Debug)]
+pub struct OfferPolicyFacts<'a> {
+    /// The question.
+    pub action: OfferAction,
+    /// The person behind the caller.
+    pub person: &'a PrincipalId,
+    /// Every team the person is in, ancestors included.
+    pub groups: &'a [GroupId],
+    /// Who holds the live registration of the offer's gateway.
+    pub registration_owner: Option<&'a PrincipalId>,
+    /// Who posted the offer.
+    pub offer_from: Option<&'a PrincipalId>,
+    /// Who the offer names.
+    pub subject: Option<&'a OwnerRef>,
+}
+
+/// Whether a person may post, withdraw or be reached by a share offer.
+pub trait OfferPolicyEvaluator: Send + Sync {
+    /// The policy's answer for `facts`.
+    fn evaluate(&self, facts: &OfferPolicyFacts<'_>) -> Result<Decision, AccessError>;
+}
+
 /// The organization registry's gateway registrations and share offers.
 pub trait OrgOffers: Send + Sync {
     /// Record `registration` as the latest of its gateway key, if the caller
@@ -118,6 +152,7 @@ pub trait OrgOffers: Send + Sync {
         caller: &'a PrincipalId,
         request: OfferRequest,
         now_ms: u64,
+        policy: &'a dyn OfferPolicyEvaluator,
     ) -> PortFuture<'a, String, OfferRefusal>;
 
     /// Remove the caller's offer `offer_id`.
@@ -127,6 +162,7 @@ pub trait OrgOffers: Send + Sync {
         caller: &'a PrincipalId,
         offer_id: &'a str,
         now_ms: u64,
+        policy: &'a dyn OfferPolicyEvaluator,
     ) -> PortFuture<'a, (), OfferRefusal>;
 
     /// The caller's teams and the live offers reaching the caller.
@@ -135,5 +171,6 @@ pub trait OrgOffers: Send + Sync {
         organization: &'a OrganizationId,
         caller: &'a PrincipalId,
         now_ms: u64,
+        policy: &'a dyn OfferPolicyEvaluator,
     ) -> PortFuture<'a, Reaching, OfferRefusal>;
 }

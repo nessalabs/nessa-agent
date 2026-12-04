@@ -2,6 +2,7 @@ use super::pairing::verify_org_statement;
 use crate::domain::{
     org_statement::{
         OrgStatement, StatementBody, StatementKind, StatementRefusal, VerifiedStatement,
+        MAX_STATEMENT_BYTES,
     },
     pairing::DeviceKey,
     GroupId, OrganizationId, PrincipalId,
@@ -9,7 +10,6 @@ use crate::domain::{
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde::{Deserialize, Serialize};
 
-pub const MAX_STATEMENT_BYTES: usize = 16 * 1024;
 const SIGNATURE_BYTES: usize = 64;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -152,11 +152,15 @@ pub fn seal(statement: &OrgStatement, signer: &dyn StatementSigner) -> Result<St
     }
     let body = serde_json::to_vec(&payload(statement)).map_err(|_| SignerError::Unavailable)?;
     let signature = signer.sign(statement.kind(), &body)?;
-    Ok(format!(
+    let sealed = format!(
         "{}.{}",
         URL_SAFE_NO_PAD.encode(&body),
         URL_SAFE_NO_PAD.encode(signature)
-    ))
+    );
+    if sealed.len() > MAX_STATEMENT_BYTES {
+        return Err(SignerError::Unavailable);
+    }
+    Ok(sealed)
 }
 
 pub fn open(sealed: &str) -> Result<VerifiedStatement, StatementRefusal> {

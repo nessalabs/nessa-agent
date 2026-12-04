@@ -32,7 +32,7 @@ use std::{
 pub const VERSION: u8 = 2;
 /// Version, type and a big-endian two-byte body length.
 pub const HEADER: usize = 4;
-pub const MAX_CREDENTIAL: usize = 2048;
+pub const MAX_CREDENTIAL: usize = nessa_auth::domain::org_statement::MAX_STATEMENT_BYTES;
 /// The longest body a relay frame carries. A signed tunnel origin is an
 /// Ed25519 signature ([`ORIGIN_SIGNATURE`] bytes) and then the origin text.
 pub const MAX_PUBLISHED: usize = 255;

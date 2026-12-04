@@ -1,6 +1,9 @@
 use nessa_auth::{
     application::{
-        org_offers::{GatewayRegistration, OfferRefusal, OfferRequest, OrgOffers, ShareOffer},
+        org_offers::{
+            GatewayRegistration, OfferPolicyEvaluator, OfferRefusal, OfferRequest, OrgOffers,
+            ShareOffer,
+        },
         ports::Clock,
     },
     domain::{
@@ -69,6 +72,7 @@ pub struct Sealed {
 pub struct OrgAttest {
     seal: Arc<dyn OrgSeal>,
     offers: Arc<dyn OrgOffers>,
+    policy: Arc<dyn OfferPolicyEvaluator>,
     clock: Arc<dyn Clock>,
     name: Option<String>,
     relay: Option<String>,
@@ -78,6 +82,7 @@ impl OrgAttest {
     pub fn new(
         seal: Arc<dyn OrgSeal>,
         offers: Arc<dyn OrgOffers>,
+        policy: Arc<dyn OfferPolicyEvaluator>,
         clock: Arc<dyn Clock>,
         name: Option<String>,
         relay: Option<String>,
@@ -85,6 +90,7 @@ impl OrgAttest {
         Self {
             seal,
             offers,
+            policy,
             clock,
             name,
             relay,
@@ -174,7 +180,10 @@ impl OrgAttest {
         guest_key: DeviceKey,
     ) -> Result<Sealed, OrgRefusal> {
         let now_ms = self.clock.unix_milliseconds();
-        let reaching = self.offers.reaching(organization, caller, now_ms).await?;
+        let reaching = self
+            .offers
+            .reaching(organization, caller, now_ms, self.policy.as_ref())
+            .await?;
         if !reaching
             .offers
             .iter()
@@ -205,7 +214,7 @@ impl OrgAttest {
         let now_ms = self.clock.unix_milliseconds();
         Ok(self
             .offers
-            .offer(organization, caller, request, now_ms)
+            .offer(organization, caller, request, now_ms, self.policy.as_ref())
             .await?)
     }
 
@@ -218,7 +227,7 @@ impl OrgAttest {
         let now_ms = self.clock.unix_milliseconds();
         Ok(self
             .offers
-            .withdraw(organization, caller, offer_id, now_ms)
+            .withdraw(organization, caller, offer_id, now_ms, self.policy.as_ref())
             .await?)
     }
 
@@ -230,7 +239,7 @@ impl OrgAttest {
         let now_ms = self.clock.unix_milliseconds();
         Ok(self
             .offers
-            .reaching(organization, caller, now_ms)
+            .reaching(organization, caller, now_ms, self.policy.as_ref())
             .await?
             .offers)
     }

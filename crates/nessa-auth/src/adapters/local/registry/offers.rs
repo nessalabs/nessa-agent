@@ -4,13 +4,13 @@ use super::{
 };
 use crate::{
     application::{
-        dto::{MembershipStateDto, PrincipalKindDto},
+        dto::{InitiatorDto, MembershipStateDto, PrincipalKindDto},
         org_offers::{
-            GatewayRegistration, OfferRefusal, OfferRequest, OrgOffers, Reaching, ShareOffer,
-            MAX_OFFERS_PER_SENDER, MAX_OFFER_RELAY, MAX_OFFER_TITLE, MAX_ORG_OFFERS,
-            MAX_ORG_REGISTRATIONS,
+            GatewayRegistration, OfferAction, OfferPolicyEvaluator, OfferPolicyFacts, OfferRefusal,
+            OfferRequest, OrgOffers, Reaching, ShareOffer, MAX_OFFERS_PER_SENDER, MAX_OFFER_RELAY,
+            MAX_OFFER_TITLE, MAX_ORG_OFFERS, MAX_ORG_REGISTRATIONS,
         },
-        ports::PortFuture,
+        ports::{Decision, PortFuture},
     },
     domain::{
         pairing::DeviceKey, GroupId, GroupStatus, MembershipId, OrganizationId, OwnerRef,
@@ -21,8 +21,9 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 const MAX_REQUEST_ID: usize = 200;
+const KEPT_OFFER_TRANSITIONS: usize = 512;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct StoredRegistration {
     organization_id: String,
@@ -32,7 +33,7 @@ pub(super) struct StoredRegistration {
     until_ms: u64,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct StoredOffer {
     id: String,
@@ -49,9 +50,112 @@ pub(super) struct StoredOffer {
     offered_at_ms: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum OfferCause {
+    Registered,
+    Replaced,
+    Offered,
+    Withdrawn,
+    Lapsed,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(super) enum OfferRecord {
+    Registration(StoredRegistration),
+    Offer(StoredOffer),
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct StoredOfferTransition {
+    sequence: u64,
+    revision: u64,
+    cause: OfferCause,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    before: Option<OfferRecord>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    after: Option<OfferRecord>,
+    initiator: InitiatorDto,
+    at: u64,
+}
+
+#[derive(Clone, Copy)]
+struct Causes {
+    added: OfferCause,
+    removed: OfferCause,
+}
+
 pub(super) fn within_bounds(registry: &Registry) -> bool {
     registry.gateway_registrations.len() <= MAX_ORG_REGISTRATIONS
         && registry.share_offers.len() <= MAX_ORG_OFFERS
+        && registry.offer_transitions.len() <= KEPT_OFFER_TRANSITIONS
+        && registry
+            .offer_transitions
+            .windows(2)
+            .all(|pair| pair[0].sequence < pair[1].sequence && pair[0].revision <= pair[1].revision)
+        && registry
+            .offer_transitions
+            .iter()
+            .all(|transition| transition.revision <= registry.revision)
+}
+
+fn records(registry: &Registry) -> Vec<OfferRecord> {
+    registry
+        .gateway_registrations
+        .iter()
+        .cloned()
+        .map(OfferRecord::Registration)
+        .chain(
+            registry
+                .share_offers
+                .iter()
+                .cloned()
+                .map(OfferRecord::Offer),
+        )
+        .collect()
+}
+
+fn journal(
+    registry: &mut Registry,
+    before: &[OfferRecord],
+    causes: Causes,
+    initiator: &PrincipalId,
+    at: u64,
+) {
+    let after = records(registry);
+    let removed = before
+        .iter()
+        .filter(|record| !after.contains(record))
+        .map(|record| (causes.removed, Some(record.clone()), None));
+    let added = after
+        .iter()
+        .filter(|record| !before.contains(record))
+        .map(|record| (causes.added, None, Some(record.clone())));
+    let changes: Vec<_> = removed.chain(added).collect();
+    for (cause, before, after) in changes {
+        let sequence = registry
+            .offer_transitions
+            .last()
+            .map_or(1, |last| last.sequence + 1);
+        registry.offer_transitions.push(StoredOfferTransition {
+            sequence,
+            revision: registry.revision,
+            cause,
+            before,
+            after,
+            initiator: InitiatorDto::Principal {
+                id: initiator.as_str().to_owned(),
+            },
+            at,
+        });
+    }
+    let overflow = registry
+        .offer_transitions
+        .len()
+        .saturating_sub(KEPT_OFFER_TRANSITIONS);
+    registry.offer_transitions.drain(..overflow);
 }
 
 fn person(
@@ -141,17 +245,29 @@ fn subject_live(
     })
 }
 
+fn allowed(
+    policy: &dyn OfferPolicyEvaluator,
+    facts: OfferPolicyFacts<'_>,
+) -> Result<bool, OfferRefusal> {
+    policy
+        .evaluate(&facts)
+        .map(|decision| decision == Decision::Allow)
+        .map_err(|_| OfferRefusal::Unavailable)
+}
+
 fn reaching(
     registry: &Registry,
     organization: &OrganizationId,
     caller: &PrincipalId,
     now_ms: u64,
+    policy: &dyn OfferPolicyEvaluator,
 ) -> Result<Reaching, OfferRefusal> {
     let (person, membership) = person(registry, organization, caller)?;
     let groups: Vec<GroupId> = tree(registry, organization)
         .map_err(|_| OfferRefusal::Unavailable)?
         .closure(&membership);
-    let offers = registry
+    let mut offers = Vec::new();
+    for offer in registry
         .share_offers
         .iter()
         .filter(|stored| stored.organization_id == organization.as_str())
@@ -161,11 +277,22 @@ fn reaching(
         })
         .filter(|stored| active(registry, organization, &stored.from_id))
         .filter_map(offer_of)
-        .filter(|offer| match &offer.subject {
-            OwnerRef::Person(principal) => principal == &person,
-            OwnerRef::Group(group) => groups.contains(group),
-        })
-        .collect();
+    {
+        let reaches = allowed(
+            policy,
+            OfferPolicyFacts {
+                action: OfferAction::Reach,
+                person: &person,
+                groups: &groups,
+                registration_owner: None,
+                offer_from: Some(&offer.from),
+                subject: Some(&offer.subject),
+            },
+        )?;
+        if reaches {
+            offers.push(offer);
+        }
+    }
     Ok(Reaching {
         revision: registry.revision,
         person,
@@ -185,6 +312,8 @@ impl LocalCredentialStore {
     async fn change_offers<T>(
         &self,
         now_ms: u64,
+        caller: &PrincipalId,
+        causes: Causes,
         change: impl FnOnce(&mut Registry) -> Result<T, OfferRefusal>,
     ) -> Result<T, OfferRefusal> {
         let fence = Arc::clone(&self.admission).write_owned().await;
@@ -193,12 +322,20 @@ impl LocalCredentialStore {
             .map_err(|_| OfferRefusal::Unavailable)?;
         let current = slot.as_ref().ok_or(OfferRefusal::Unavailable)?;
         let mut registry = current.clone();
-        prune(&mut registry, now_ms);
-        let answer = change(&mut registry)?;
         registry.revision = registry
             .revision
             .checked_add(1)
             .ok_or(OfferRefusal::Capacity)?;
+        let stored = records(&registry);
+        prune(&mut registry, now_ms);
+        let lapsed = Causes {
+            added: OfferCause::Lapsed,
+            removed: OfferCause::Lapsed,
+        };
+        journal(&mut registry, &stored, lapsed, caller, now_ms);
+        let pruned = records(&registry);
+        let answer = change(&mut registry)?;
+        journal(&mut registry, &pruned, causes, caller, now_ms);
         self.persist(&registry).map_err(|error| match error {
             LocalStoreError::Capacity => OfferRefusal::Capacity,
             _ => OfferRefusal::Unavailable,
@@ -234,32 +371,41 @@ impl OrgOffers for LocalCredentialStore {
         now_ms: u64,
     ) -> PortFuture<'a, (), OfferRefusal> {
         Box::pin(async move {
-            self.change_offers(now_ms, |registry| {
-                let (person, _) = person(registry, organization, caller)?;
-                if person != registration.owner {
-                    return Err(OfferRefusal::NotAMember);
-                }
-                let key = registration.gateway_key.hex();
-                registry.gateway_registrations.retain(|stored| {
-                    !(stored.organization_id == organization.as_str() && stored.gateway_key == key)
-                });
-                registry.share_offers.retain(|offer| {
-                    !(offer.organization_id == organization.as_str()
-                        && offer.gateway_key == key
-                        && offer.from_id != person.as_str())
-                });
-                if registry.gateway_registrations.len() >= MAX_ORG_REGISTRATIONS {
-                    return Err(OfferRefusal::Capacity);
-                }
-                registry.gateway_registrations.push(StoredRegistration {
-                    organization_id: organization.as_str().to_owned(),
-                    gateway_key: key,
-                    owner_id: person.as_str().to_owned(),
-                    issued_at_ms: registration.issued_at_ms,
-                    until_ms: registration.until_ms,
-                });
-                Ok(())
-            })
+            self.change_offers(
+                now_ms,
+                caller,
+                Causes {
+                    added: OfferCause::Registered,
+                    removed: OfferCause::Replaced,
+                },
+                |registry| {
+                    let (person, _) = person(registry, organization, caller)?;
+                    if person != registration.owner {
+                        return Err(OfferRefusal::NotAMember);
+                    }
+                    let key = registration.gateway_key.hex();
+                    registry.gateway_registrations.retain(|stored| {
+                        !(stored.organization_id == organization.as_str()
+                            && stored.gateway_key == key)
+                    });
+                    registry.share_offers.retain(|offer| {
+                        !(offer.organization_id == organization.as_str()
+                            && offer.gateway_key == key
+                            && offer.from_id != person.as_str())
+                    });
+                    if registry.gateway_registrations.len() >= MAX_ORG_REGISTRATIONS {
+                        return Err(OfferRefusal::Capacity);
+                    }
+                    registry.gateway_registrations.push(StoredRegistration {
+                        organization_id: organization.as_str().to_owned(),
+                        gateway_key: key,
+                        owner_id: person.as_str().to_owned(),
+                        issued_at_ms: registration.issued_at_ms,
+                        until_ms: registration.until_ms,
+                    });
+                    Ok(())
+                },
+            )
             .await
         })
     }
@@ -282,6 +428,7 @@ impl OrgOffers for LocalCredentialStore {
         caller: &'a PrincipalId,
         request: OfferRequest,
         now_ms: u64,
+        policy: &'a dyn OfferPolicyEvaluator,
     ) -> PortFuture<'a, String, OfferRefusal> {
         Box::pin(async move {
             if request.request_id.trim().is_empty() || request.request_id.len() > MAX_REQUEST_ID {
@@ -289,50 +436,74 @@ impl OrgOffers for LocalCredentialStore {
             }
             bounded_text(request.title.as_ref(), MAX_OFFER_TITLE)?;
             bounded_text(request.relay.as_ref(), MAX_OFFER_RELAY)?;
-            self.change_offers(now_ms, |registry| {
-                let (person, _) = person(registry, organization, caller)?;
-                let key = request.gateway_key.hex();
-                if let Some(repeat) = registry.share_offers.iter().find(|offer| {
-                    offer.organization_id == organization.as_str()
-                        && offer.from_id == person.as_str()
-                        && offer.request_id == request.request_id
-                }) {
-                    return Ok(repeat.id.clone());
-                }
-                let registered = live_registration(registry, organization, &key, now_ms)
-                    .is_some_and(|live| live.owner_id == person.as_str());
-                if !registered {
-                    return Err(OfferRefusal::NotRegistered);
-                }
-                if !subject_live(registry, organization, &request.subject)? {
-                    return Err(OfferRefusal::SubjectNotFound);
-                }
-                let sent = registry
-                    .share_offers
-                    .iter()
-                    .filter(|offer| {
+            self.change_offers(
+                now_ms,
+                caller,
+                Causes {
+                    added: OfferCause::Offered,
+                    removed: OfferCause::Offered,
+                },
+                |registry| {
+                    let (person, membership) = person(registry, organization, caller)?;
+                    let key = request.gateway_key.hex();
+                    if let Some(repeat) = registry.share_offers.iter().find(|offer| {
                         offer.organization_id == organization.as_str()
                             && offer.from_id == person.as_str()
-                    })
-                    .count();
-                if sent >= MAX_OFFERS_PER_SENDER || registry.share_offers.len() >= MAX_ORG_OFFERS {
-                    return Err(OfferRefusal::Capacity);
-                }
-                let id = format!("offer-{}", registry.revision.saturating_add(1));
-                registry.share_offers.push(StoredOffer {
-                    id: id.clone(),
-                    request_id: request.request_id.clone(),
-                    organization_id: organization.as_str().to_owned(),
-                    gateway_key: key,
-                    relay: request.relay.clone(),
-                    from_id: person.as_str().to_owned(),
-                    subject_kind: request.subject.kind().to_owned(),
-                    subject_id: request.subject.id().to_owned(),
-                    title: request.title.clone(),
-                    offered_at_ms: now_ms,
-                });
-                Ok(id)
-            })
+                            && offer.request_id == request.request_id
+                    }) {
+                        return Ok(repeat.id.clone());
+                    }
+                    let owner = live_registration(registry, organization, &key, now_ms)
+                        .and_then(|live| PrincipalId::new(live.owner_id.clone()).ok());
+                    let groups = tree(registry, organization)
+                        .map_err(|_| OfferRefusal::Unavailable)?
+                        .closure(&membership);
+                    let registered = allowed(
+                        policy,
+                        OfferPolicyFacts {
+                            action: OfferAction::Offer,
+                            person: &person,
+                            groups: &groups,
+                            registration_owner: owner.as_ref(),
+                            offer_from: None,
+                            subject: Some(&request.subject),
+                        },
+                    )?;
+                    if !registered {
+                        return Err(OfferRefusal::NotRegistered);
+                    }
+                    if !subject_live(registry, organization, &request.subject)? {
+                        return Err(OfferRefusal::SubjectNotFound);
+                    }
+                    let sent = registry
+                        .share_offers
+                        .iter()
+                        .filter(|offer| {
+                            offer.organization_id == organization.as_str()
+                                && offer.from_id == person.as_str()
+                        })
+                        .count();
+                    if sent >= MAX_OFFERS_PER_SENDER
+                        || registry.share_offers.len() >= MAX_ORG_OFFERS
+                    {
+                        return Err(OfferRefusal::Capacity);
+                    }
+                    let id = format!("offer-{}", registry.revision);
+                    registry.share_offers.push(StoredOffer {
+                        id: id.clone(),
+                        request_id: request.request_id.clone(),
+                        organization_id: organization.as_str().to_owned(),
+                        gateway_key: key,
+                        relay: request.relay.clone(),
+                        from_id: person.as_str().to_owned(),
+                        subject_kind: request.subject.kind().to_owned(),
+                        subject_id: request.subject.id().to_owned(),
+                        title: request.title.clone(),
+                        offered_at_ms: now_ms,
+                    });
+                    Ok(id)
+                },
+            )
             .await
         })
     }
@@ -343,21 +514,48 @@ impl OrgOffers for LocalCredentialStore {
         caller: &'a PrincipalId,
         offer_id: &'a str,
         now_ms: u64,
+        policy: &'a dyn OfferPolicyEvaluator,
     ) -> PortFuture<'a, (), OfferRefusal> {
         Box::pin(async move {
-            self.change_offers(now_ms, |registry| {
-                let (person, _) = person(registry, organization, caller)?;
-                let before = registry.share_offers.len();
-                registry.share_offers.retain(|offer| {
-                    !(offer.organization_id == organization.as_str()
-                        && offer.from_id == person.as_str()
-                        && offer.id == offer_id)
-                });
-                if registry.share_offers.len() == before {
-                    return Err(OfferRefusal::NotFound);
-                }
-                Ok(())
-            })
+            self.change_offers(
+                now_ms,
+                caller,
+                Causes {
+                    added: OfferCause::Withdrawn,
+                    removed: OfferCause::Withdrawn,
+                },
+                |registry| {
+                    let (person, membership) = person(registry, organization, caller)?;
+                    let at = registry
+                        .share_offers
+                        .iter()
+                        .position(|offer| {
+                            offer.organization_id == organization.as_str() && offer.id == offer_id
+                        })
+                        .ok_or(OfferRefusal::NotFound)?;
+                    let stored =
+                        offer_of(&registry.share_offers[at]).ok_or(OfferRefusal::Unavailable)?;
+                    let groups = tree(registry, organization)
+                        .map_err(|_| OfferRefusal::Unavailable)?
+                        .closure(&membership);
+                    let own = allowed(
+                        policy,
+                        OfferPolicyFacts {
+                            action: OfferAction::Withdraw,
+                            person: &person,
+                            groups: &groups,
+                            registration_owner: None,
+                            offer_from: Some(&stored.from),
+                            subject: Some(&stored.subject),
+                        },
+                    )?;
+                    if !own {
+                        return Err(OfferRefusal::NotFound);
+                    }
+                    registry.share_offers.remove(at);
+                    Ok(())
+                },
+            )
             .await
         })
     }
@@ -367,9 +565,10 @@ impl OrgOffers for LocalCredentialStore {
         organization: &'a OrganizationId,
         caller: &'a PrincipalId,
         now_ms: u64,
+        policy: &'a dyn OfferPolicyEvaluator,
     ) -> PortFuture<'a, Reaching, OfferRefusal> {
         Box::pin(async move {
-            self.read_offers(|registry| reaching(registry, organization, caller, now_ms))
+            self.read_offers(|registry| reaching(registry, organization, caller, now_ms, policy))
         })
     }
 }

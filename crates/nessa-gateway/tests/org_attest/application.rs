@@ -2,7 +2,7 @@ use super::*;
 use crate::org_attest::infrastructure::SignerSeal;
 use crate::relay::{application::OrgAdmission, infrastructure::OrgStatements};
 use nessa_auth::{
-    adapters::pairing::NativeIdentity,
+    adapters::{offer_policy::cedar::CedarOfferPolicyEvaluator, pairing::NativeIdentity},
     application::{org_offers::Reaching, pairing::PrivateKeyMaterial, ports::PortFuture},
     domain::{GroupId, OwnerRef},
 };
@@ -42,6 +42,7 @@ impl Clock for Now {
 struct Offers {
     registered: Mutex<Vec<GatewayRegistration>>,
     reaching: Mutex<Vec<ShareOffer>>,
+    groups: Mutex<Vec<GroupId>>,
 }
 
 impl OrgOffers for Offers {
@@ -75,6 +76,7 @@ impl OrgOffers for Offers {
         _: &'a PrincipalId,
         _: OfferRequest,
         _: u64,
+        _: &'a dyn OfferPolicyEvaluator,
     ) -> PortFuture<'a, String, OfferRefusal> {
         Box::pin(async { Ok("offer-1".to_owned()) })
     }
@@ -85,6 +87,7 @@ impl OrgOffers for Offers {
         _: &'a PrincipalId,
         _: &'a str,
         _: u64,
+        _: &'a dyn OfferPolicyEvaluator,
     ) -> PortFuture<'a, (), OfferRefusal> {
         Box::pin(async { Err(OfferRefusal::NotFound) })
     }
@@ -94,12 +97,13 @@ impl OrgOffers for Offers {
         _: &'a OrganizationId,
         caller: &'a PrincipalId,
         _: u64,
+        _: &'a dyn OfferPolicyEvaluator,
     ) -> PortFuture<'a, Reaching, OfferRefusal> {
         let answer = if caller.as_str() == "reader" {
             Ok(Reaching {
                 revision: 4,
                 person: who("reader"),
-                groups: vec![GroupId::new("design").unwrap()],
+                groups: self.groups.lock().unwrap().clone(),
                 offers: self.reaching.lock().unwrap().clone(),
             })
         } else {
@@ -123,6 +127,7 @@ fn fixture() -> Fixture {
     let attest = OrgAttest::new(
         Arc::new(SignerSeal(org_key.clone())),
         offers.clone(),
+        Arc::new(CedarOfferPolicyEvaluator::new().unwrap()),
         clock.clone(),
         None,
         Some("relay.example:7443".to_owned()),
@@ -267,4 +272,28 @@ async fn offer_refusals_keep_their_meaning() {
         fixture.attest.offers(&org(), &who("eve")).await,
         Err(OrgRefusal::NotAMember)
     );
+}
+
+#[tokio::test]
+async fn a_guest_session_for_a_person_in_every_team_fits_a_relay_credential() {
+    let fixture = fixture();
+    *fixture.offers.groups.lock().unwrap() = (0..64)
+        .map(|n| GroupId::new(format!("group-{n:032x}")).unwrap())
+        .collect();
+    let gateway = key_of(&identity(2));
+    let guest = identity(4);
+    fixture.offer_from(&gateway);
+    let sealed = fixture
+        .attest
+        .attest_session(&org(), &who("reader"), gateway, key_of(&guest))
+        .await
+        .unwrap();
+    assert!(sealed.statement.len() > 2048);
+    let challenge = [6; 32];
+    let proof = guest
+        .sign_guest_relay_challenge(gateway.bytes(), &challenge)
+        .unwrap();
+    assert!(fixture
+        .relay()
+        .guest(gateway.bytes(), &credential(&sealed), &challenge, &proof));
 }

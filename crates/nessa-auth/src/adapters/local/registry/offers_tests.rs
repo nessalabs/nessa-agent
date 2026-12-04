@@ -3,8 +3,14 @@ use super::*;
 use crate::application::group_admin::{GroupAdmin, GroupChangeRequest, OwnerWorkStores, WorkStore};
 use crate::domain::{GroupChange, GroupName};
 
+use crate::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
+
 const NOW: u64 = 1_000_000;
 const DAY: u64 = 24 * 60 * 60 * 1000;
+
+fn policy() -> CedarOfferPolicyEvaluator {
+    CedarOfferPolicyEvaluator::new().unwrap()
+}
 
 fn org() -> OrganizationId {
     OrganizationId::new("org-1").unwrap()
@@ -63,11 +69,11 @@ fn offer(
     request: OfferRequest,
     now: u64,
 ) -> Result<String, OfferRefusal> {
-    ready(store.offer(&org(), &who(from), request, now))
+    ready(store.offer(&org(), &who(from), request, now, &policy()))
 }
 
 fn reaching_ids(store: &LocalCredentialStore, person: &str, now: u64) -> Vec<String> {
-    ready(store.reaching(&org(), &who(person), now))
+    ready(store.reaching(&org(), &who(person), now, &policy()))
         .unwrap()
         .offers
         .into_iter()
@@ -233,7 +239,7 @@ fn a_team_offer_follows_membership_and_the_caller_must_be_active() {
         NOW,
     )
     .unwrap();
-    let reach = ready(store.reaching(&org(), &who("reader"), NOW)).unwrap();
+    let reach = ready(store.reaching(&org(), &who("reader"), NOW, &policy())).unwrap();
     assert!(reach.groups.contains(&design));
     assert_eq!(reach.person, who("reader"));
     assert_eq!(
@@ -268,7 +274,7 @@ fn a_team_offer_follows_membership_and_the_caller_must_be_active() {
         store.publish_snapshot(next).unwrap();
     }
     assert_eq!(
-        ready(store.reaching(&org(), &who("reader"), NOW)),
+        ready(store.reaching(&org(), &who("reader"), NOW, &policy())),
         Err(OfferRefusal::NotAMember)
     );
 }
@@ -291,10 +297,10 @@ fn only_the_sender_withdraws_and_offers_survive_reopen() {
     let store = open_store(&path).unwrap();
     assert_eq!(reaching_ids(&store, "reader", NOW), vec![id.clone()]);
     assert_eq!(
-        ready(store.withdraw(&org(), &who("eve"), &id, NOW)),
+        ready(store.withdraw(&org(), &who("eve"), &id, NOW, &policy())),
         Err(OfferRefusal::NotFound)
     );
-    ready(store.withdraw(&org(), &who("owner"), &id, NOW)).unwrap();
+    ready(store.withdraw(&org(), &who("owner"), &id, NOW, &policy())).unwrap();
     assert!(reaching_ids(&store, "reader", NOW).is_empty());
 }
 
@@ -352,5 +358,77 @@ fn a_sender_and_an_organization_hold_bounded_offers() {
     assert_eq!(
         offer(&store, "owner", long, NOW),
         Err(OfferRefusal::Invalid)
+    );
+}
+
+fn causes(store: &LocalCredentialStore) -> Vec<(OfferCause, bool, bool, String)> {
+    let slot = store.registry().unwrap();
+    slot.as_ref()
+        .unwrap()
+        .offer_transitions
+        .iter()
+        .map(|transition| {
+            let InitiatorDto::Principal { id } = &transition.initiator else {
+                panic!("an offer change names its principal");
+            };
+            (
+                transition.cause,
+                transition.before.is_some(),
+                transition.after.is_some(),
+                id.clone(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn every_offer_change_keeps_what_it_changed_why_and_who_did_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("auth/credentials.v1.json");
+    {
+        let store = store(&directory);
+        register(&store, "owner", 7, NOW + DAY);
+        let id = offer(
+            &store,
+            "owner",
+            request("r1", 7, OwnerRef::Person(who("reader"))),
+            NOW,
+        )
+        .unwrap();
+        ready(store.withdraw(&org(), &who("owner"), &id, NOW, &policy())).unwrap();
+        offer(
+            &store,
+            "owner",
+            request("r2", 7, OwnerRef::Person(who("reader"))),
+            NOW,
+        )
+        .unwrap();
+        register(&store, "eve", 7, NOW + DAY);
+        register(&store, "owner", 8, NOW + 3 * DAY);
+        offer(
+            &store,
+            "owner",
+            request("r3", 8, OwnerRef::Person(who("reader"))),
+            NOW + 2 * DAY,
+        )
+        .unwrap();
+    }
+    let store = open_store(&path).unwrap();
+    let owner = "owner".to_owned();
+    let eve = "eve".to_owned();
+    assert_eq!(
+        causes(&store),
+        vec![
+            (OfferCause::Registered, false, true, owner.clone()),
+            (OfferCause::Offered, false, true, owner.clone()),
+            (OfferCause::Withdrawn, true, false, owner.clone()),
+            (OfferCause::Offered, false, true, owner.clone()),
+            (OfferCause::Replaced, true, false, eve.clone()),
+            (OfferCause::Replaced, true, false, eve.clone()),
+            (OfferCause::Registered, false, true, eve.clone()),
+            (OfferCause::Registered, false, true, owner.clone()),
+            (OfferCause::Lapsed, true, false, owner.clone()),
+            (OfferCause::Offered, false, true, owner.clone()),
+        ]
     );
 }

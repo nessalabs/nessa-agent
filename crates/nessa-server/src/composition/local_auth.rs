@@ -856,6 +856,10 @@ pub(super) async fn product_state(
                         prepared.statement_signer(),
                     )),
                     org_offers,
+                    Arc::new(
+                        nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator::new()
+                            .map_err(setup_error)?,
+                    ),
                     Arc::new(SystemClock),
                     std::env::var("NESSA_ORGANIZATION_NAME")
                         .ok()

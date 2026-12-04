@@ -100,11 +100,13 @@ fn another_version_an_unknown_type_or_a_wrong_length_is_refused_before_its_body(
             length: 256
         })
     );
+    let over = u16::try_from(MAX_CREDENTIAL + 1).unwrap();
+    let [high, low] = over.to_be_bytes();
     assert_eq!(
-        parse_header([VERSION, 21, 8, 1]),
+        parse_header([VERSION, 21, high, low]),
         Err(RelayFrameError::Length {
             kind: 21,
-            length: 2049
+            length: over
         })
     );
     assert_eq!(
