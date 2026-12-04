@@ -28,7 +28,7 @@ export function hostedTokensOf(credential: string): HostedTokens | undefined {
   if (!credential.startsWith(PREFIX)) return undefined
   try {
     const tokens = JSON.parse(credential.slice(PREFIX.length)) as Partial<HostedTokens>
-    if (typeof tokens.idToken !== "string" || typeof tokens.expiresAt !== "number")
+    if (typeof tokens.token !== "string" || typeof tokens.expiresAt !== "number")
       return undefined
     return tokens as HostedTokens
   } catch {

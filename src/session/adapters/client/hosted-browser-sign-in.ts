@@ -28,7 +28,7 @@ export function createHostedBrowserSignIn(deps: {
   /** Go to another page. */
   navigate: (url: string) => void
   /** `/browser/login` with an ID token. */
-  login: (idToken: string) => Promise<void>
+  login: (token: string) => Promise<void>
 }) {
   let signIn: Promise<HostedSignIn | undefined> | undefined
   let stopFresh: (() => void) | undefined
@@ -86,7 +86,7 @@ export function createHostedBrowserSignIn(deps: {
       if (!gateway || !saved) return true
       const signedIn = await gateway
         .complete(JSON.parse(saved) as HostedAuthorizationRequest, back)
-        .then((tokens) => deps.login(tokens.idToken))
+        .then((tokens) => deps.login(tokens.token))
         .then(
           () => true,
           () => false,

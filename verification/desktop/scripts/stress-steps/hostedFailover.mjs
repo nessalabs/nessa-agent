@@ -63,9 +63,7 @@ export default async function hostedFailoverStep(pair, step, failures) {
           "hostedFailover: the new leader made another Nessa person for the same provider user",
         )
       const fresh = await again.signIn.refresh()
-      const renewed = await again.client.auth
-        .refresh(fresh.idToken)
-        .catch((error) => error)
+      const renewed = await again.client.auth.refresh(fresh.token).catch((error) => error)
       if (renewed?.expiresAt !== fresh.expiresAt)
         failures.push(
           `hostedFailover: session.refresh on the new leader answered ${renewed?.code ?? renewed?.expiresAt}`,

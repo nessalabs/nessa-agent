@@ -49,7 +49,7 @@ pub(super) fn hosted_call(method: &str, params: &str, gateway: &str) -> Result<(
     let http = ReqwestHttp::new().map_err(hosted_failure)?;
     let now = SystemClock.unix_milliseconds() / 1000;
     let id_token =
-        Zeroizing::new(hosted::id_token(&http, &store, &origin, now).map_err(hosted_failure)?);
+        Zeroizing::new(hosted::current_token(&http, &store, &origin, now).map_err(hosted_failure)?);
     let mut gateway = LocalGateway::hosted(address, id_token, ProductCaller::CLI)
         .map_err(|error| failure(error.to_string()))?;
     finish(invoke(&mut gateway, method, params))

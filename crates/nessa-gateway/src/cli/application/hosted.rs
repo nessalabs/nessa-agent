@@ -7,11 +7,11 @@
 //!         ──▶ Console: the provider's address (PKCE S256, state)
 //!         ──▶ ReturnAddress: the provider's answer on 127.0.0.1 (RFC 8252 §7.3)
 //!         ──▶ HostedHttp: code + verifier for tokens ──▶ TokenStore (keyed by origin)
-//! id_token ──▶ TokenStore::hold ──▶ refreshed first when near expiry, still held ──▶ the caller
+//! current_token ──▶ TokenStore::hold ──▶ refreshed first when near expiry, still held ──▶ the caller
 //! ```
 //!
 //! Arrows are calls. Tokens are kept under the gateway's origin and handed
-//! only to a connection to that origin: `id_token` takes the origin it is for.
+//! only to a connection to that origin: `current_token` takes the origin it is for.
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -19,19 +19,19 @@ use sha2::{Digest, Sha256};
 use std::fmt;
 use url::Url;
 
-/// Refresh this long before the ID token expires, or a quarter of its life if shorter.
+/// Refresh this long before the presented token expires, or a quarter of its life if shorter.
 pub const REFRESH_LEAD_SECONDS: u64 = 60;
 
 /// The tokens one gateway's sign-in holds, in the shape `@nessa/client` keeps.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostedTokens {
-    pub id_token: String,
+    pub token: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refresh_token: Option<String>,
-    /// The ID token's `exp`, in seconds.
+    /// The token's `exp`, in seconds.
     pub expires_at: u64,
-    /// The ID token's `iat`, when it has one.
+    /// The token's `iat`, when it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issued_at: Option<u64>,
 }
@@ -97,6 +97,24 @@ pub struct Discovery {
     pub scopes: Vec<String>,
     #[serde(default)]
     pub authorize_parameters: Vec<AuthorizeParameter>,
+    /// `id_token` or `access_token`: the field of the token answer to keep.
+    pub presented_token: PresentedToken,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PresentedToken {
+    IdToken,
+    AccessToken,
+}
+
+impl PresentedToken {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::IdToken => "id_token",
+            Self::AccessToken => "access_token",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -297,8 +315,8 @@ pub fn callback_code(
 
 /// The `exp` and `iat` of a JWT, read without verifying it: the gateway
 /// verifies; this only schedules the refresh.
-pub fn token_times(id_token: &str) -> Result<(u64, Option<u64>), HostedError> {
-    let payload = id_token.split('.').nth(1).ok_or(HostedError::Refused)?;
+pub fn token_times(token: &str) -> Result<(u64, Option<u64>), HostedError> {
+    let payload = token.split('.').nth(1).ok_or(HostedError::Refused)?;
     let bytes = URL_SAFE_NO_PAD
         .decode(payload.trim_end_matches('='))
         .map_err(|_| HostedError::Refused)?;
@@ -322,13 +340,13 @@ fn exchange(
         500.. => return Err(HostedError::Unreachable),
         _ => return Err(HostedError::Refused),
     }
-    let id_token = answer.body["id_token"]
+    let token = answer.body[discovery.presented_token.as_str()]
         .as_str()
         .ok_or(HostedError::Refused)?
         .to_owned();
-    let (expires_at, issued_at) = token_times(&id_token)?;
+    let (expires_at, issued_at) = token_times(&token)?;
     Ok(HostedTokens {
-        id_token,
+        token,
         refresh_token: answer.body["refresh_token"].as_str().map(str::to_owned),
         expires_at,
         issued_at,
@@ -365,11 +383,12 @@ pub fn sign_in(
     Ok(tokens)
 }
 
-/// A current ID token for a connection to `origin`, refreshed first when it
+/// A current token (the one the gateway's discovery names) for a
+/// connection to `origin`, refreshed first when it
 /// is near its expiry (`now` in seconds). The tokens are held from the read
 /// through the provider's answer to the write
 /// (`docs/state/services/auth/auth-hosted-token-holder.md`).
-pub fn id_token(
+pub fn current_token(
     http: &dyn HostedHttp,
     store: &dyn TokenStore,
     origin: &str,
@@ -378,11 +397,11 @@ pub fn id_token(
     let mut held = store.hold(origin)?;
     let tokens = held.tokens().cloned().ok_or(HostedError::SignedOut)?;
     if tokens.expires_at.saturating_sub(now) > tokens.lead() {
-        return Ok(tokens.id_token);
+        return Ok(tokens.token);
     }
     let Some(refresh_token) = tokens.refresh_token.clone() else {
         return if tokens.expires_at > now {
-            Ok(tokens.id_token)
+            Ok(tokens.token)
         } else {
             Err(HostedError::SignedOut)
         };
@@ -400,9 +419,9 @@ pub fn id_token(
     ) {
         Ok(mut next) => {
             next.refresh_token.get_or_insert(refresh_token);
-            let id_token = next.id_token.clone();
+            let token = next.token.clone();
             held.replace(Some(next))?;
-            Ok(id_token)
+            Ok(token)
         }
         Err(HostedError::Refused) => {
             held.replace(None)?;

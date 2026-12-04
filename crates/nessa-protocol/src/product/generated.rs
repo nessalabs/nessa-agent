@@ -6917,6 +6917,7 @@ pub struct IdentityProviderDiscovery {
     pub scopes: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authorize_parameters: Option<Vec<AuthorizeParameter>>,
+    pub presented_token: String,
 }
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;

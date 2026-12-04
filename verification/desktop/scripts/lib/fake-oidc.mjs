@@ -25,8 +25,14 @@
  *
  * The directory starts empty. `member(user, role)` adds or changes a
  * membership and `remove(user)` deletes it, each one event, as the
- * provider's admin console would. `token(user)` mints an ID token directly,
- * as the code exchange would, for clients that sign in without a browser.
+ * provider's admin console would. `token(user)` mints the token a client
+ * presents, as the code exchange would, for clients that sign in without a
+ * browser.
+ *
+ * Token shapes follow WorkOS's documented ones: the ID token carries identity
+ * only, and the organization (`org_id`) is in the access token, whose `aud`
+ * is the client id. `role` stands for a JWT-template claim. In plain OIDC
+ * mode the ID token carries the organization and role.
  */
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto"
 import { createServer } from "node:http"
@@ -67,29 +73,50 @@ export async function startFakeOidc({
   let sequence = 0
   let base = ""
 
-  const idToken = (user) => {
-    const now = Math.floor(Date.now() / 1000)
-    const membership = memberships.get(user)
-    const header = base64url(JSON.stringify({ alg: "ES256", typ: "JWT", kid: KID }))
-    const claims = base64url(
-      JSON.stringify({
-        iss: base,
-        sub: user,
-        aud: FAKE_OIDC_CLIENT,
-        azp: FAKE_OIDC_CLIENT,
-        org_id: FAKE_OIDC_ORGANIZATION,
-        role: membership?.role?.slug ?? "member",
-        iat: now,
-        exp: now + lifetime,
-        email: `${user}@stress.example`,
-      }),
-    )
-    const signed = sign("sha256", Buffer.from(`${header}.${claims}`), {
+  const jwt = (typ, claims) => {
+    const header = base64url(JSON.stringify({ alg: "ES256", typ, kid: KID }))
+    const body = base64url(JSON.stringify(claims))
+    const signed = sign("sha256", Buffer.from(`${header}.${body}`), {
       key: privateKey,
       dsaEncoding: "ieee-p1363",
     })
-    return `${header}.${claims}.${base64url(signed)}`
+    return `${header}.${body}.${base64url(signed)}`
   }
+
+  const times = () => {
+    const now = Math.floor(Date.now() / 1000)
+    return { iat: now, exp: now + lifetime }
+  }
+
+  const organization = (user) => ({
+    org_id: FAKE_OIDC_ORGANIZATION,
+    role: memberships.get(user)?.role?.slug ?? "member",
+  })
+
+  const idToken = (user) =>
+    jwt("JWT", {
+      iss: base,
+      sub: user,
+      aud: FAKE_OIDC_CLIENT,
+      email: `${user}@stress.example`,
+      email_verified: true,
+      ...(provider === "workos" ? {} : { azp: FAKE_OIDC_CLIENT, ...organization(user) }),
+      ...times(),
+    })
+
+  const accessToken = (user) =>
+    jwt("at+jwt", {
+      iss: base,
+      sub: user,
+      aud: FAKE_OIDC_CLIENT,
+      client_id: FAKE_OIDC_CLIENT,
+      sid: `consent_${user}`,
+      jti: base64url(randomBytes(9)),
+      ...organization(user),
+      ...times(),
+    })
+
+  const presented = (user) => (provider === "workos" ? accessToken(user) : idToken(user))
 
   const tokens = (user) => {
     const refresh = base64url(randomBytes(24))
@@ -97,7 +124,7 @@ export async function startFakeOidc({
     return {
       token_type: "Bearer",
       id_token: idToken(user),
-      access_token: idToken(user),
+      access_token: accessToken(user),
       refresh_token: refresh,
       expires_in: lifetime,
     }
@@ -294,8 +321,8 @@ export async function startFakeOidc({
     },
     /** Tokens for `user`, as the code exchange returns them. */
     tokens,
-    /** An ID token for `user`, as the code exchange would return it. */
-    token: idToken,
+    /** The token a client presents for `user`, as the code exchange would return it. */
+    token: presented,
     close: () =>
       new Promise((done) => {
         server.closeAllConnections?.()

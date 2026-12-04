@@ -145,7 +145,7 @@ it("never adds the gateway when the sign-in is cancelled while its code is excha
   if (!cancel) throw new Error("no cancel")
   await act(async () => cancel.click())
   await act(async () =>
-    exchanged({ idToken: "e30.e30.sig", expiresAt: 2_000, refreshToken: "r" }),
+    exchanged({ token: "e30.e30.sig", expiresAt: 2_000, refreshToken: "r" }),
   )
   expect(add).not.toHaveBeenCalled()
   expect(onDone).not.toHaveBeenCalled()

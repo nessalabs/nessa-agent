@@ -78,6 +78,7 @@ fn settings() -> OidcSettings {
         admin_role: "admin".into(),
         scopes: vec!["profile".into()],
         authorize_parameters: vec![("organization_id".into(), "org_acme".into())],
+        presented_token: PresentedToken::IdToken,
     }
 }
 
@@ -301,5 +302,43 @@ async fn keys_too_old_to_trust_are_not_used_when_the_provider_does_not_answer() 
             .verify(&evidence(signer.sign(later)), NOW + 400)
             .await,
         Err(AccessError::Unavailable)
+    );
+}
+
+#[tokio::test]
+async fn workos_signs_in_with_its_access_token_and_never_its_id_token() {
+    let signer = Signer::new("k1");
+    let workos = crate::adapters::workos::WorkosSettings {
+        issuer: ISSUER.into(),
+        client_id: "client_123".into(),
+        audience: "acme".into(),
+        organization: "org_acme".into(),
+        admin_role: "admin".into(),
+    };
+    let provider = Arc::new(Provider {
+        discovery: json!({"issuer": ISSUER, "jwks_uri": format!("{ISSUER}/jwks")}),
+        jwks: std::sync::Mutex::new(json!({"keys": [signer.jwk()]})),
+        reads: AtomicUsize::new(0),
+    });
+    let verifier = OidcVerifier::new(workos.oidc(), provider);
+    assert_eq!(
+        verifier.descriptor().presented_token,
+        PresentedToken::AccessToken
+    );
+    let access = signer.sign_with(
+        json!({"alg": "ES256", "kid": "k1", "typ": "at+jwt"}),
+        json!({"iss": ISSUER, "aud": "client_123", "sub": "user_1", "client_id": "client_123",
+               "org_id": "org_acme", "sid": "consent_1", "jti": "j1",
+               "iat": NOW - 10, "exp": NOW + 300}),
+    );
+    let identity = check(&verifier, access).await.unwrap();
+    assert_eq!(identity.organization, "org_acme");
+    assert_eq!(identity.role, ExternalRole::Member);
+    let id_token = signer.sign(json!({"iss": ISSUER, "aud": "client_123", "sub": "user_1",
+        "name": "Ada", "email": "ada@example.com", "email_verified": true,
+        "iat": NOW - 10, "exp": NOW + 300}));
+    assert_eq!(
+        check(&verifier, id_token).await,
+        Err(AccessError::InvalidCredential)
     );
 }

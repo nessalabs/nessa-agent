@@ -39,9 +39,9 @@ function registryWith(connectRemote: RemoteClientConnector) {
   return { registry, credentialStore }
 }
 
-const first = hostedCredential({ idToken: "a.b.c", expiresAt: 2000, refreshToken: "r1" })
+const first = hostedCredential({ token: "a.b.c", expiresAt: 2000, refreshToken: "r1" })
 const renewed = hostedCredential({
-  idToken: "d.e.f",
+  token: "d.e.f",
   expiresAt: 3000,
   refreshToken: "r2",
 })
@@ -61,7 +61,7 @@ describe("a renewed gateway credential (hosted sign-in)", () => {
       credential: first,
     })
     expect(credentialStore.read(added.gatewayId)).toBe(renewed)
-    const later = hostedCredential({ idToken: "g.h.i", expiresAt: 4000 })
+    const later = hostedCredential({ token: "g.h.i", expiresAt: 4000 })
     renew?.(later)
     expect(credentialStore.read(added.gatewayId)).toBe(later)
     renew?.(null)
@@ -80,8 +80,8 @@ describe("a renewed gateway credential (hosted sign-in)", () => {
       return client("gw-team")
     })
     const { registry, credentialStore } = registryWith(connectRemote)
-    const accountA = hostedCredential({ idToken: "a.a.a", expiresAt: 2000 })
-    const accountB = hostedCredential({ idToken: "b.b.b", expiresAt: 2000 })
+    const accountA = hostedCredential({ token: "a.a.a", expiresAt: 2000 })
+    const accountB = hostedCredential({ token: "b.b.b", expiresAt: 2000 })
     await registry.add({
       label: "team",
       url: "wss://team.example.com/",
@@ -95,13 +95,13 @@ describe("a renewed gateway credential (hosted sign-in)", () => {
     })
     expect(credentialStore.read("gw-team")).toBe(accountB)
     for (const renew of renewals.slice(0, fromA)) {
-      renew(hostedCredential({ idToken: "a.late.renewal", expiresAt: 5000 }))
+      renew(hostedCredential({ token: "a.late.renewal", expiresAt: 5000 }))
       expect(credentialStore.read("gw-team")).toBe(accountB)
       renew(null)
       expect(credentialStore.read("gw-team")).toBe(accountB)
     }
     const fromB = renewals.at(-1)
-    const renewedB = hostedCredential({ idToken: "b.renewed.b", expiresAt: 6000 })
+    const renewedB = hostedCredential({ token: "b.renewed.b", expiresAt: 6000 })
     fromB?.(renewedB)
     expect(credentialStore.read("gw-team")).toBe(renewedB)
     registry.dispose()
@@ -109,7 +109,7 @@ describe("a renewed gateway credential (hosted sign-in)", () => {
 
   it("reads back only a hosted credential's tokens", () => {
     expect(hostedTokensOf(first)).toEqual({
-      idToken: "a.b.c",
+      token: "a.b.c",
       expiresAt: 2000,
       refreshToken: "r1",
     })

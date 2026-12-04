@@ -15922,10 +15922,15 @@
           "maxItems": 8,
           "items": { "$ref": "#/$defs/AuthorizeParameter" },
           "description": "Extra parameters the provider needs on the authorization request, such as the organization to sign in to. Clients add them to the authorization URL as they are and read nothing else from them."
+        },
+        "presentedToken": {
+          "type": "string",
+          "enum": ["id_token", "access_token"],
+          "description": "Which token from the provider's token answer the client sends to this gateway: the ID token for plain OpenID Connect, the access token for a provider that names the organization only there (WorkOS). The client keeps and refreshes that token."
         }
       },
-      "required": ["issuer", "clientId", "audience", "scopes"],
-      "description": "What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the resulting ID token to session.authenticate or session.refresh on this host only."
+      "required": ["issuer", "clientId", "audience", "scopes", "presentedToken"],
+      "description": "What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the token named by presentedToken to session.authenticate or session.refresh on this host only."
     }
   }
 }

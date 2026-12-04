@@ -6,15 +6,22 @@
  *   GET <gateway>/.well-known/nessa-identity   which provider, client id, audience
  *   GET <issuer>/.well-known/openid-configuration
  *   browser → authorization endpoint (PKCE S256, state) → redirect with code
- *   POST token endpoint (code + verifier)       ID token + refresh token
- *   session.authenticate(ID token)              on this gateway only
- *   before expiry: POST token endpoint (refresh) → session.refresh(new ID token)
+ *   POST token endpoint (code + verifier)       the presented token + refresh token
+ *   session.authenticate(token)                 on this gateway only
+ *   before expiry: POST token endpoint (refresh) → session.refresh(new token)
  * ```
  *
  * Plain OpenID Connect: nothing here names a vendor. The tokens are held for
  * one gateway, keyed by its origin and audience, and are only ever handed to
  * a connection to that origin: a credential source asked for another host
- * refuses.
+ * refuses. The presented token is the one the gateway's discovery names: the
+ * ID token for plain OIDC, the access token for a provider that names the
+ * organization only there.
+ *
+ * A gateway's tokens have one holder at a time per store
+ * (`docs/state/services/auth/auth-hosted-token-holder.md`): a refresh holds
+ * them from its read through the provider's answer to its write, and a
+ * sign-in or sign-out waits for it rather than being undone by it.
  */
 import type { IdentityProviderDiscovery } from "../generated/product.js"
 import {
@@ -23,12 +30,12 @@ import {
 } from "./credential-source.js"
 import { NessaRpcError } from "./rpc-error.js"
 
-/** The tokens one gateway's sign-in holds. `expiresAt` is the ID token's `exp`, in seconds. */
+/** The tokens one gateway's sign-in holds. `expiresAt` is the presented token's `exp`, in seconds. */
 export type HostedTokens = {
-  idToken: string
+  token: string
   refreshToken?: string
   expiresAt: number
-  /** The ID token's `iat`, when it has one: short-lived tokens refresh sooner. */
+  /** The presented token's `iat`, when it has one: short-lived tokens refresh sooner. */
   issuedAt?: number
 }
 
@@ -36,6 +43,29 @@ export type HostedTokens = {
 export interface HostedTokenStore {
   load(key: string): Promise<HostedTokens | undefined>
   save(key: string, tokens: HostedTokens | undefined): Promise<void>
+}
+
+const holders = new WeakMap<HostedTokenStore, Map<string, Promise<unknown>>>()
+
+/** Run `work` once every earlier holder of `key` in `store` has finished. */
+function holding<T>(
+  store: HostedTokenStore,
+  key: string,
+  work: () => Promise<T>,
+): Promise<T> {
+  let queue = holders.get(store)
+  if (!queue) holders.set(store, (queue = new Map()))
+  const before = queue.get(key) ?? Promise.resolve()
+  const turn = before.then(work, work)
+  const settled = turn.then(
+    () => {},
+    () => {},
+  )
+  queue.set(key, settled)
+  void settled.then(() => {
+    if (queue.get(key) === settled) queue.delete(key)
+  })
+  return turn
 }
 
 /** Keeps tokens for this process only. */
@@ -74,7 +104,7 @@ type ProviderMetadata = {
   tokenEndpoint: string
 }
 
-/** Refresh this long before the ID token expires, or a quarter of its life if that is shorter. */
+/** Refresh this long before the presented token expires, or a quarter of its life if that is shorter. */
 export const HOSTED_REFRESH_LEAD_SECONDS = 60
 
 function refreshLead(tokens: HostedTokens): number {
@@ -123,14 +153,14 @@ async function challengeOf(verifier: string): Promise<string> {
 }
 
 /** The `exp` and `iat` of a JWT, read without verifying it: the gateway verifies, this only schedules. */
-export function tokenTimes(idToken: string): { expiresAt: number; issuedAt?: number } {
-  const payload = idToken.split(".")[1]
+export function tokenTimes(token: string): { expiresAt: number; issuedAt?: number } {
+  const payload = token.split(".")[1]
   if (!payload)
-    throw new HostedSignInError("refused", "the provider's ID token is not a JWT")
+    throw new HostedSignInError("refused", "the provider's token is not a JWT")
   const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
   const claims = JSON.parse(json) as { exp?: unknown; iat?: unknown }
   if (typeof claims.exp !== "number" || !Number.isFinite(claims.exp))
-    throw new HostedSignInError("refused", "the provider's ID token has no expiry")
+    throw new HostedSignInError("refused", "the provider's token has no expiry")
   return {
     expiresAt: claims.exp,
     issuedAt:
@@ -330,7 +360,7 @@ export class HostedSignIn {
       redirect_uri: request.redirectUri,
       code_verifier: request.verifier,
     })
-    await this.store.save(this.key, tokens)
+    await this.hold(tokens)
     return tokens
   }
 
@@ -364,41 +394,62 @@ export class HostedSignIn {
     if (!answer.ok)
       throw new HostedSignInError("refused", "the identity provider refused the sign-in")
     const body = (await answer.json()) as Record<string, unknown>
-    if (typeof body.id_token !== "string")
-      throw new HostedSignInError("refused", "the identity provider returned no ID token")
+    const token = body[this.descriptor.presentedToken]
+    if (typeof token !== "string")
+      throw new HostedSignInError(
+        "refused",
+        "the identity provider returned no token for this gateway",
+      )
     return {
-      idToken: body.id_token,
+      token,
       refreshToken:
         typeof body.refresh_token === "string" ? body.refresh_token : undefined,
-      ...tokenTimes(body.id_token),
+      ...tokenTimes(token),
     }
   }
 
   /** The tokens held now, if any. */
   async tokens(): Promise<HostedTokens | undefined> {
-    return this.store.load(this.key)
+    return holding(this.store, this.key, () => this.store.load(this.key))
   }
 
   /** Hold `tokens` for this gateway (a host that ran the code exchange itself). */
   async hold(tokens: HostedTokens): Promise<void> {
-    await this.store.save(this.key, tokens)
+    await holding(this.store, this.key, () => this.store.save(this.key, tokens))
   }
 
-  /** Forget this gateway's tokens. */
+  /** Forget this gateway's tokens, once any refresh that is out has finished. */
   async signOut(): Promise<void> {
-    await this.store.save(this.key, undefined)
+    await holding(this.store, this.key, () => this.store.save(this.key, undefined))
+  }
+
+  /** Trade the refresh token for new tokens now. */
+  refresh(): Promise<HostedTokens> {
+    return this.current(true)
+  }
+
+  /** A current token, refreshed first when it is near its expiry. */
+  async token(): Promise<string> {
+    return (await this.current(false)).token
   }
 
   /**
-   * Trade the refresh token for new tokens. One refresh at a time: refresh
-   * tokens are often single-use, so two at once would sign the person out.
+   * The held tokens, refreshed first when `force` or near expiry. One
+   * refresh at a time, and the tokens stay held from the read through the
+   * provider's answer to the write: refresh tokens are often single-use.
    */
-  refresh(): Promise<HostedTokens> {
-    this.refreshing ??= (async () => {
-      try {
+  private current(force: boolean): Promise<HostedTokens> {
+    const run = () =>
+      holding(this.store, this.key, async () => {
         const held = await this.store.load(this.key)
-        if (!held?.refreshToken)
+        if (!held)
+          throw new HostedSignInError("signed_out", "sign in to this organization first")
+        const nowSeconds = this.now() / 1000
+        if (!force && held.expiresAt - nowSeconds > refreshLead(held)) return held
+        if (!held.refreshToken) {
+          if (!force && held.expiresAt > nowSeconds) return held
           throw new HostedSignInError("signed_out", "sign in to this organization again")
+        }
         let tokens: HostedTokens
         try {
           tokens = await this.exchange({
@@ -413,27 +464,16 @@ export class HostedSignIn {
         tokens.refreshToken ??= held.refreshToken
         await this.store.save(this.key, tokens)
         return tokens
-      } finally {
-        this.refreshing = undefined
-      }
-    })()
+      })
+    if (!force) return run()
+    this.refreshing ??= run().finally(() => {
+      this.refreshing = undefined
+    })
     return this.refreshing
   }
 
-  /** A current ID token, refreshed first when it is near its expiry. */
-  async idToken(): Promise<string> {
-    const nowSeconds = this.now() / 1000
-    const held = await this.store.load(this.key)
-    if (!held)
-      throw new HostedSignInError("signed_out", "sign in to this organization first")
-    if (held.expiresAt - nowSeconds > refreshLead(held)) return held.idToken
-    if (held.refreshToken) return (await this.refresh()).idToken
-    if (held.expiresAt > nowSeconds) return held.idToken
-    throw new HostedSignInError("signed_out", "sign in to this organization again")
-  }
-
   /**
-   * The credential source a client connects with: a current ID token, and
+   * The credential source a client connects with: a current token, and
    * only for a connection to this gateway's origin.
    */
   credentialSource(): CredentialSource {
@@ -444,7 +484,7 @@ export class HostedSignIn {
             "This sign-in belongs to another gateway; its token is not sent here",
           )
         try {
-          return await this.idToken()
+          return await this.token()
         } catch (error) {
           throw new NessaCredentialUnavailableError(
             error instanceof Error ? error.message : "sign in to this organization again",
@@ -455,7 +495,7 @@ export class HostedSignIn {
   }
 
   /**
-   * Keep a connected session signed in: shortly before the ID token
+   * Keep a connected session signed in: shortly before the token
    * expires, get a new one from the provider and hand it to the gateway with
    * session.refresh. Returns a stop function. `onSignedOut` hears when the
    * provider refuses, so the host can show sign-in again.
@@ -478,7 +518,7 @@ export class HostedSignIn {
     let cancel = () => {}
     const arm = async (afterMs?: number) => {
       if (stopped) return
-      const held = await this.store.load(this.key)
+      const held = await this.tokens()
       if (!held || stopped) return
       const due =
         afterMs ?? Math.max(0, (held.expiresAt - refreshLead(held)) * 1000 - now())
@@ -489,7 +529,7 @@ export class HostedSignIn {
       try {
         const tokens = await this.refresh()
         if (stopped) return
-        await session.refresh(tokens.idToken)
+        await session.refresh(tokens.token)
         await arm()
       } catch (error) {
         if (error instanceof HostedSignInError && error.code !== "provider_unreachable") {
@@ -500,7 +540,7 @@ export class HostedSignIn {
           options.onSignedOut?.(error)
           return
         }
-        const held = await this.store.load(this.key)
+        const held = await this.tokens()
         if (held && held.expiresAt * 1000 > now()) await arm(RETRY_MS)
         else
           options.onSignedOut?.(error instanceof Error ? error : new Error(String(error)))

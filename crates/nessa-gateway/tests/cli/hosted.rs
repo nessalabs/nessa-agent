@@ -1,6 +1,6 @@
 use crate::cli::application::hosted::{
-    gateway_origin, id_token, sign_in, token_times, Answer, HeldTokens, HostedError, HostedHttp,
-    HostedTokens, ReturnAddress, TokenStore,
+    current_token, gateway_origin, sign_in, token_times, Answer, HeldTokens, HostedError,
+    HostedHttp, HostedTokens, ReturnAddress, TokenStore,
 };
 use crate::cli::infrastructure::hosted::{answered_with_code, callback_path, FileTokenStore};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -26,6 +26,7 @@ struct Provider {
     posted: Mutex<Vec<Vec<(String, String)>>>,
     hosted: bool,
     issuer: Option<&'static str>,
+    presented: Option<&'static str>,
 }
 
 impl HostedHttp for Provider {
@@ -37,7 +38,7 @@ impl HostedHttp for Provider {
                     body: Value::Null,
                 });
             }
-            json!({"issuer": ISSUER, "clientId": "client", "audience": "client", "scopes": ["openid", "offline_access"], "authorizeParameters": [{"name": "organization_id", "value": "org"}, {"name": "redirect_uri", "value": "https://evil.example.com/cb"}]})
+            json!({"issuer": ISSUER, "clientId": "client", "audience": "client", "scopes": ["openid", "offline_access"], "presentedToken": self.presented.unwrap_or("id_token"), "authorizeParameters": [{"name": "organization_id", "value": "org"}, {"name": "redirect_uri", "value": "https://evil.example.com/cb"}]})
         } else if url == format!("{ISSUER}/.well-known/openid-configuration") {
             json!({"issuer": self.issuer.unwrap_or(ISSUER), "authorization_endpoint": format!("{ISSUER}/authorize"), "token_endpoint": format!("{ISSUER}/token")})
         } else {
@@ -193,6 +194,35 @@ fn a_sign_in_runs_pkce_and_keeps_the_tokens_under_the_gateway() {
 }
 
 #[test]
+fn a_gateway_that_names_the_access_token_gets_the_access_token() {
+    let http = Provider {
+        hosted: true,
+        presented: Some("access_token"),
+        ..Provider::default()
+    };
+    let identity_only = jwt(2_000, 1_000);
+    let with_organization = jwt(1_600, 1_000);
+    http.answers.lock().unwrap().push(Answer {
+        status: 200,
+        body: json!({"access_token": with_organization, "id_token": identity_only, "refresh_token": "r1", "token_type": "bearer", "expires_in": 600}),
+    });
+    let store = Store::default();
+    let tokens = run_sign_in(&http, &store, |url| {
+        format!(
+            "http://127.0.0.1:4000/callback?code=c1&state={}",
+            query(url, "state")
+        )
+    })
+    .unwrap();
+    assert_eq!(tokens.token, with_organization);
+    assert_eq!(tokens.expires_at, 1_600);
+    assert_eq!(
+        current_token(&http, &store, GATEWAY, 1_100).unwrap(),
+        with_organization
+    );
+}
+
+#[test]
 fn an_answer_for_another_sign_in_is_refused() {
     let http = Provider {
         hosted: true,
@@ -234,22 +264,22 @@ fn a_token_near_its_end_is_refreshed_and_a_refused_refresh_signs_out() {
     };
     let store = Store::default();
     let first = HostedTokens {
-        id_token: jwt(1_100, 1_000),
+        token: jwt(1_100, 1_000),
         refresh_token: Some("r1".into()),
         expires_at: 1_100,
         issued_at: Some(1_000),
     };
     store.save(GATEWAY, Some(&first));
     assert_eq!(
-        id_token(&http, &store, GATEWAY, 1_070).unwrap(),
-        first.id_token
+        current_token(&http, &store, GATEWAY, 1_070).unwrap(),
+        first.token
     );
     let next = jwt(1_200, 1_080);
     http.answers.lock().unwrap().push(Answer {
         status: 200,
         body: json!({"id_token": next}),
     });
-    assert_eq!(id_token(&http, &store, GATEWAY, 1_080).unwrap(), next);
+    assert_eq!(current_token(&http, &store, GATEWAY, 1_080).unwrap(), next);
     let kept = store.load(GATEWAY).unwrap();
     assert_eq!(kept.refresh_token.as_deref(), Some("r1"));
     http.answers.lock().unwrap().push(Answer {
@@ -257,12 +287,12 @@ fn a_token_near_its_end_is_refreshed_and_a_refused_refresh_signs_out() {
         body: json!({"error": "invalid_grant"}),
     });
     assert_eq!(
-        id_token(&http, &store, GATEWAY, 1_190),
+        current_token(&http, &store, GATEWAY, 1_190),
         Err(HostedError::SignedOut)
     );
     assert_eq!(store.load(GATEWAY), None);
     assert_eq!(
-        id_token(&http, &store, GATEWAY, 1_190),
+        current_token(&http, &store, GATEWAY, 1_190),
         Err(HostedError::SignedOut)
     );
 }
@@ -274,14 +304,14 @@ fn tokens_are_only_found_under_their_own_gateway() {
     store.save(
         GATEWAY,
         Some(&HostedTokens {
-            id_token: jwt(9_000, 1_000),
+            token: jwt(9_000, 1_000),
             refresh_token: None,
             expires_at: 9_000,
             issued_at: Some(1_000),
         }),
     );
     assert_eq!(
-        id_token(&http, &store, "https://other.example.com", 2_000),
+        current_token(&http, &store, "https://other.example.com", 2_000),
         Err(HostedError::SignedOut)
     );
 }
@@ -328,7 +358,7 @@ fn only_the_callback_is_taken() {
 
 fn near_its_end() -> HostedTokens {
     HostedTokens {
-        id_token: jwt(1_100, 1_000),
+        token: jwt(1_100, 1_000),
         refresh_token: Some("r1".into()),
         expires_at: 1_100,
         issued_at: Some(1_000),
@@ -408,7 +438,9 @@ fn two_processes_refreshing_at_once_spend_the_refresh_token_once() {
         let runs: Vec<_> = (0..2)
             .map(|_| {
                 let (provider, auth) = (&provider, &auth);
-                scope.spawn(move || id_token(provider, &FileTokenStore::new(auth), GATEWAY, 1_080))
+                scope.spawn(move || {
+                    current_token(provider, &FileTokenStore::new(auth), GATEWAY, 1_080)
+                })
             })
             .collect();
         runs.into_iter().map(|run| run.join().unwrap()).collect()
@@ -424,7 +456,7 @@ fn two_processes_refreshing_at_once_spend_the_refresh_token_once() {
 #[test]
 fn a_sign_out_or_sign_in_while_a_refresh_is_out_waits_for_it_and_stays() {
     let newer = HostedTokens {
-        id_token: jwt(5_000, 1_050),
+        token: jwt(5_000, 1_050),
         refresh_token: Some("r9".into()),
         expires_at: 5_000,
         issued_at: Some(1_050),
@@ -442,8 +474,8 @@ fn a_sign_out_or_sign_in_while_a_refresh_is_out_waits_for_it_and_stays() {
         *provider.started.lock().unwrap() = Some(started);
         *provider.release.lock().unwrap() = Some(on_release);
         let refreshed = std::thread::scope(|scope| {
-            let refresh =
-                scope.spawn(|| id_token(&provider, &FileTokenStore::new(&auth), GATEWAY, 1_080));
+            let refresh = scope
+                .spawn(|| current_token(&provider, &FileTokenStore::new(&auth), GATEWAY, 1_080));
             on_start.recv().unwrap();
             let write = scope.spawn(|| {
                 FileTokenStore::new(&auth)

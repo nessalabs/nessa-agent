@@ -65,6 +65,16 @@ pub struct SignInDescriptor {
     /// organization to sign in to. The adapter fills them; clients pass them
     /// through without reading them.
     pub authorize_parameters: Vec<(String, String)>,
+    /// Which token of the provider's answer clients send to the gateway.
+    pub presented_token: PresentedToken,
+}
+
+/// The token a client takes from the provider's token answer and sends to
+/// the gateway: the one that names the organization.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PresentedToken {
+    IdToken,
+    AccessToken,
 }
 
 /// Verifies identity tokens from one configured provider.

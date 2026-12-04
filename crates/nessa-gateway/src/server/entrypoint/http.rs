@@ -74,6 +74,13 @@ async fn identity_discovery(State(state): State<crate::product::ProductRouteStat
         audience: descriptor.audience.clone(),
         scopes: descriptor.scopes.clone(),
         authorize_parameters: (!parameters.is_empty()).then_some(parameters),
+        presented_token: match descriptor.presented_token {
+            nessa_auth::application::identity_verifier::PresentedToken::IdToken => "id_token",
+            nessa_auth::application::identity_verifier::PresentedToken::AccessToken => {
+                "access_token"
+            }
+        }
+        .to_owned(),
     };
     (
         [(header::CACHE_CONTROL, "no-store"), ANY_ORIGIN],

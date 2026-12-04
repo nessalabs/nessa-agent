@@ -18,7 +18,7 @@ use super::oidc::OidcSettings;
 use crate::application::directory_feed::{
     DirectoryFact, DirectoryFeed, DirectoryRead, DirectorySnapshot, FeedCursor, MembershipChange,
 };
-use crate::application::identity_verifier::ExternalRole;
+use crate::application::identity_verifier::{ExternalRole, PresentedToken};
 use crate::application::ports::{AccessError, PortFuture};
 use serde_json::Value;
 use std::sync::Arc;
@@ -55,8 +55,10 @@ pub struct WorkosSettings {
 }
 
 impl WorkosSettings {
-    /// Plain OIDC settings for AuthKit: the organization is `org_id`, the
-    /// role `role`, and sign-in asks for this organization.
+    /// OIDC settings for AuthKit. AuthKit names the organization (`org_id`)
+    /// only in its access token, whose `aud` is the client id; its ID token
+    /// carries identity alone. So clients present the access token, and
+    /// sign-in asks for this organization. The role comes from the feed.
     pub fn oidc(&self) -> OidcSettings {
         OidcSettings {
             issuer: self.issuer.clone(),
@@ -68,6 +70,7 @@ impl WorkosSettings {
             admin_role: self.admin_role.clone(),
             scopes: vec!["profile".into(), "email".into(), "offline_access".into()],
             authorize_parameters: vec![("organization_id".into(), self.organization.clone())],
+            presented_token: PresentedToken::AccessToken,
         }
     }
 }

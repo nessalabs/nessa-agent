@@ -89,13 +89,13 @@ export default async function hostedSignInStep(run, step, failures) {
     const before = (await admin.client.auth.session()).expiresAt
     await new Promise((done) => setTimeout(done, 1_100))
     const fresh = await admin.signIn.refresh()
-    const renewed = await admin.client.auth.refresh(fresh.idToken)
+    const renewed = await admin.client.auth.refresh(fresh.token)
     if (renewed.expiresAt !== fresh.expiresAt || !(renewed.expiresAt > before))
       failures.push(
         `session.refresh left the session ending at ${renewed.expiresAt} (was ${before})`,
       )
     const member = await hosted.signIn("user_member")
-    const theirs = (await member.signIn.tokens()).idToken
+    const theirs = (await member.signIn.tokens()).token
     const refused = await admin.client.auth.refresh(theirs).then(
       () => "accepted",
       (error) => error.code ?? error.message,
@@ -210,14 +210,14 @@ async function tokenOwnedRoles(run, step, failures) {
   try {
     idp.member("user_lead", "admin")
     const lead = await hosted.signIn("user_lead")
-    const before = (await lead.signIn.tokens()).idToken
+    const before = (await lead.signIn.tokens()).token
     const asAdmin = await changesGroups(lead.client, `lead ${step.index ?? 0} a`)
     if (asAdmin !== "changed")
       failures.push(`a plain OIDC admin could not change groups: ${asAdmin}`)
     idp.member("user_lead", "member")
     await new Promise((done) => setTimeout(done, 1_100))
     const demoted = await lead.signIn.refresh()
-    await lead.client.auth.refresh(demoted.idToken)
+    await lead.client.auth.refresh(demoted.token)
     const asMember = await changesGroups(lead.client, `lead ${step.index ?? 0} b`)
     if (asMember === "changed")
       failures.push("a plain OIDC admin the provider demoted still changed groups")

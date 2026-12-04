@@ -7,7 +7,7 @@ pub mod jwt;
 mod tests;
 
 use crate::application::identity_verifier::{
-    ExternalIdentity, ExternalRole, IdentityVerifier, SignInDescriptor,
+    ExternalIdentity, ExternalRole, IdentityVerifier, PresentedToken, SignInDescriptor,
 };
 use crate::application::ports::{AccessError, CredentialEvidence, PortFuture};
 use jwt::Jwk;
@@ -53,6 +53,8 @@ pub struct OidcSettings {
     /// Extra authorize parameters the provider needs (the organization to
     /// sign in to, for example).
     pub authorize_parameters: Vec<(String, String)>,
+    /// The token clients present: the one carrying `organization_claim`.
+    pub presented_token: PresentedToken,
 }
 
 struct KeyCache {
@@ -239,6 +241,7 @@ impl IdentityVerifier for OidcVerifier {
             audience: self.settings.audience.clone(),
             scopes,
             authorize_parameters: self.settings.authorize_parameters.clone(),
+            presented_token: self.settings.presented_token,
         }
     }
 }
