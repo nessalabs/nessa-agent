@@ -3,6 +3,7 @@ use super::*;
 use crate::application::credential_registry::{CredentialRegistryFault, RegistryInvariant};
 use crate::application::group_admin::{GroupAdmin, GroupChangeRequest, OwnerWorkStores, WorkStore};
 use crate::domain::{GroupChange, GroupName};
+use std::sync::Arc;
 
 use crate::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
 

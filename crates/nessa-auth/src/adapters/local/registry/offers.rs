@@ -21,7 +21,6 @@ use crate::{
     },
 };
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 
 const MAX_REQUEST_ID: usize = 200;
 const KEPT_OFFER_TRANSITIONS: usize = 512;
@@ -574,9 +573,9 @@ impl LocalCredentialStore {
         operation: Operation,
         change: impl FnOnce(&mut Registry, &PrincipalId, &MembershipId) -> Result<T, OfferRefusal>,
     ) -> Result<T, OfferRefusal> {
-        let fence = Arc::clone(&self.admission).write_owned().await;
         let mut slot = self
-            .fenced_slot(fence)
+            .waited_slot()
+            .await
             .map_err(|_| OfferRefusal::Unavailable)?;
         let current = slot.as_ref().ok_or(OfferRefusal::Unavailable)?;
         let mut registry = current.clone();
