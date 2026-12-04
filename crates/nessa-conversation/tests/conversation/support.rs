@@ -1109,6 +1109,7 @@ impl ConversationListing for MemoryListing {
         owner: &nessa_auth::domain::Owner,
         archived: bool,
         _: Option<ObservationCursor>,
+        _: usize,
         _: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations> {
         let records: Vec<Conversation> = self
@@ -1174,6 +1175,7 @@ impl ConversationListing for Unlisted {
         _: &nessa_auth::domain::Owner,
         _: bool,
         _: Option<ObservationCursor>,
+        _: usize,
         _: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations> {
         Box::pin(async { Err(ConversationError::Metadata) })

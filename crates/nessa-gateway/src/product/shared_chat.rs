@@ -2018,6 +2018,7 @@ mod tests {
             _: &nessa_auth::domain::Owner,
             _: bool,
             _: Option<crate::conversation::application::ObservationCursor>,
+            _: usize,
             _: &crate::conversation::application::Reader,
         ) -> crate::conversation::application::ConversationFuture<
             '_,

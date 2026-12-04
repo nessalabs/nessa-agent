@@ -2345,8 +2345,10 @@ impl ConversationListing for LocalConversationStore {
         owner: &Owner,
         archived: bool,
         cursor: Option<ObservationCursor>,
+        max_entries: usize,
         reader: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations> {
+        let max_entries = max_entries.clamp(1, MAX_CATALOGUE_ENTRIES);
         let owner = owner.clone();
         let reader = reader.clone();
         Box::pin(async move {
@@ -2409,7 +2411,7 @@ impl ConversationListing for LocalConversationStore {
                             cursor: pass_cursor,
                             generation: 1,
                         },
-                        max_entries: MAX_CATALOGUE_ENTRIES,
+                        max_entries,
                     },
                 },
             )

@@ -303,6 +303,7 @@ pub use record_read::{
     RecordReadFuture, RecordReadLease, RecordReadOperation, RecordReadResponse, RecordReadSource,
     RecordReadValue,
 };
+pub use service::ObservationPage;
 pub use service::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,
