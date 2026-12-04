@@ -1804,10 +1804,13 @@ sections link to this table rather than restate it.
 
 Scale is by organization and by environments. One conversation authority
 per organization deployment holds the records; environments are added for
-capacity; surfaces are added for people. Replicating one organization's
-conversation authority across gateways is not designed here and is gated
-behind the audience generalization the
-[identity direction](auth/identity-tenancy-and-cloud.md) already requires.
+capacity; surfaces are added for people. That authority may run as several
+gateway processes: one leads at a time under a deployment lease and an
+epoch, every store keeps its own fence, and standby processes relay sockets
+to the leader ([ADR 1705](../adr/todo/1705-logical-gateway-per-organization.md)).
+Splitting one organization's authority per conversation across processes is
+not designed here; it waits until an organization is measured to outgrow
+one leading process.
 
 ## Mediated effects
 

@@ -1,0 +1,81 @@
+[
+  {
+    "id": "S8",
+    "item": "`conversations/background-tasks.sqlite3` + shepherd",
+    "sites": [
+      "crates/nessa-conversation/src/infrastructure/background_tasks/mod.rs",
+      "crates/nessa-server/src/composition/local_auth.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "disabled",
+        "phase": "P2-6"
+      }
+    ],
+    "text": "Disabled hosted until P2-6 (P2-2 composition)",
+    "note": "Background shell tasks are host processes. From P2-6 they run inside the chat's sandbox (plan lead decision)."
+  },
+  {
+    "id": "S18l",
+    "item": "`opencode/sessions.sqlite3`, `kiro/` agent state",
+    "sites": ["crates/nessa-server/src/composition/agent.rs"],
+    "parts": [
+      {
+        "outcome": "disabled",
+        "phase": "P2-6"
+      }
+    ],
+    "text": "Disabled hosted (lives inside the sandbox, P2-6)",
+    "note": "Agent-local state goes with the agent."
+  },
+  {
+    "id": "A21",
+    "item": "Running agent processes; `OwnershipCoordinator`",
+    "sites": [
+      "crates/nessa-sdk/src/application/agent_execution/subagents/coordinator.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["SandboxProvider"],
+        "phase": "P2-6",
+        "what": "running agent processes"
+      },
+      {
+        "outcome": "leader",
+        "what": "OwnershipCoordinator"
+      }
+    ],
+    "text": "Agents: `SandboxProvider`, P2-6. Coordinator: leader-scoped",
+    "note": ""
+  },
+  {
+    "id": "A25",
+    "item": "MCP `ConversationGrants.live` token map **[new]**",
+    "sites": ["crates/nessa-conversation/src/mcp_servers/infrastructure/grants.rs"],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-6"
+      }
+    ],
+    "text": "Leader-scoped; hosted grant bound to (conversation, turn, epoch) on the ACP channel, P2-6",
+    "note": "Decision 4."
+  },
+  {
+    "id": "B15",
+    "item": "MCP stand-in relay `listen` + `ResourceTicketStore::sweep_periodically` **[new]**",
+    "sites": [
+      "crates/nessa-server/src/composition/root.rs",
+      "crates/nessa-conversation/src/mcp_servers/infrastructure/resource_tickets.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "disabled",
+        "phase": "P2-6"
+      }
+    ],
+    "text": "Disabled hosted (replaced by the ACP-channel MCP grant, P2-6)",
+    "note": "Local agents only."
+  }
+]
