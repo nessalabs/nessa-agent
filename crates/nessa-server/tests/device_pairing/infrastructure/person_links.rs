@@ -21,6 +21,7 @@ use nessa_protocol::{
     conversation::domain::{ConversationApprovalMode, ConversationId, ConversationModelId},
     pairing::wire::NativePairingStatus,
 };
+use nessa_server::conversation::domain::Creation;
 use nessa_server::{
     app::dependencies::RuntimeDependencies,
     conversation::{
@@ -166,18 +167,21 @@ fn audit_count(path: &Path) -> i64 {
 fn chat(fixture: &Fixture) -> Conversation {
     Conversation::new(
         ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap(),
-        nessa_auth::domain::Owner::person(
-            fixture.session.context().organization_id().clone(),
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                fixture.session.context().organization_id().clone(),
+                fixture.session.context().principal_id().clone(),
+            ),
             fixture.session.context().principal_id().clone(),
-        ),
-        "panel".into(),
-        "create".into(),
-        1,
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("model").unwrap(),
         ConversationApprovalMode::Ask,
     )
-    .unwrap()
 }
 fn share(
     fixture: &Fixture,
@@ -232,7 +236,7 @@ async fn linked_gateways_keep_distinct_grants_and_a_plain_gateway_reports_no_per
         let party = PairedParty {
             organization: conversation.organization(),
             signed_in_as: &principal,
-            binding_owner: conversation.owner_person().unwrap(),
+            binding_owner: conversation.creation().creator(),
             receiver,
         };
         let access = PairedAccess::new(&policy, party);
@@ -267,7 +271,7 @@ async fn linked_gateways_keep_distinct_grants_and_a_plain_gateway_reports_no_per
         assert_eq!(held.principal_id, principal);
         assert_eq!(
             held.person.as_ref(),
-            choice.then(|| conversation.owner_person()).flatten()
+            choice.then(|| conversation.creation().creator())
         );
         access
             .admit(
@@ -407,7 +411,10 @@ async fn failed_link_write_leaves_active_and_next_grant_write_commits_attributio
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(held.person.as_ref(), conversation.owner_person());
+        assert_eq!(
+            held.person.as_ref(),
+            Some(conversation.creation().creator())
+        );
         assert_eq!(link_count(&path), 1);
         assert_eq!(audit_count(&path), 1);
         metadata.grants(conversation.id()).await.unwrap();
@@ -671,7 +678,7 @@ async fn expiry_removal_is_durable_and_invalid_combined_evidence_has_no_partial_
             .unwrap()
             .person
             .as_ref(),
-        conversation.owner_person()
+        Some(conversation.creation().creator())
     );
     fixture.time.set(111_000);
     raw(&path).execute_batch("CREATE TRIGGER fail_expiry_audit BEFORE INSERT ON person_link_changes BEGIN SELECT RAISE(ABORT,'audit unavailable'); END;").unwrap();
@@ -877,7 +884,7 @@ async fn two_devices_of_one_owner_keep_independent_receiver_grants() {
         assert!(approval.stopped.is_none());
         assert_eq!(
             approval.record.credential_principal().as_ref(),
-            conversation.owner_person()
+            Some(conversation.creation().creator())
         );
         assert!(
             metadata
@@ -896,7 +903,7 @@ async fn two_devices_of_one_owner_keep_independent_receiver_grants() {
     assert!(grants
         .grants
         .iter()
-        .all(|grant| Some(&grant.principal_id) == conversation.owner_person()));
+        .all(|grant| Some(&grant.principal_id) == Some(conversation.creation().creator())));
     let retained = metadata
         .held_grant(conversation.id(), second)
         .await

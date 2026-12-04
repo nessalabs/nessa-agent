@@ -212,9 +212,7 @@ impl ConversationService {
         let Some(parent) = load_conversation(self.inner.metadata.as_ref(), &parent).await? else {
             return Ok(None);
         };
-        let Some(person) = parent.creator() else {
-            return Ok(None);
-        };
+        let person = parent.creation().creator();
         let storage = self.commands().ok_or(ConversationError::Unavailable)?;
         let failure = |error| match error {
             CreationStorageError::Storage(error) => ConversationError::from(error),
@@ -367,8 +365,8 @@ impl CreationTarget for Target {
                     // applies to a saved stage for this request. Lookup of an
                     // unknown request on a live conversation is absent evidence.
                     if stage.is_some()
-                        && (record.creation_action() != self.caller.action_id
-                            || record.creator_surface() != self.caller.surface_id)
+                        && (record.creation().action() != self.caller.action_id
+                            || record.creation().surface() != self.caller.surface_id)
                     {
                         return Err(ConversationError::RequestConflict);
                     }

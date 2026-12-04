@@ -22,7 +22,7 @@ mod receiver;
 mod scheduled_message;
 mod value_objects;
 pub use command_policy::{program_name, CommandPolicy};
-pub use entities::{Conversation, ConversationRefusal};
+pub use entities::{Conversation, ConversationRefusal, Creation};
 pub use receiver::{
     PairedReceiver, ReceiverBinding, ReceiverInitiator, ReceiverIntent, ReceiverTransition,
     ReceiverTransitionError,

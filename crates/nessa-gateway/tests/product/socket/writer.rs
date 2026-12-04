@@ -1,3 +1,4 @@
+use crate::conversation::domain::Creation;
 use super::*;
 use crate::conversation::application::{
     CatalogueReadError, CatalogueReadFuture, CatalogueReadOperation, CatalogueReadSource,
@@ -506,17 +507,8 @@ async fn successful_read_during_held_authority(input: HeldAuthorityInput, stalle
     let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     repository.records.lock().unwrap().insert(
         id.clone(),
-        Conversation::new(
-            id.clone(),
-            nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()),
-            "panel".into(),
-            "create".into(),
-            1,
-            AgentId::Claude,
-            ConversationModelId::new("model").unwrap(),
-            ConversationApprovalMode::Ask,
-        )
-        .unwrap(),
+        Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), "create".into(), 1)
+.unwrap(), AgentId::Claude, ConversationModelId::new("model").unwrap(), ConversationApprovalMode::Ask),
     );
     let effects = Arc::new(HealthEffects(AtomicUsize::new(0)));
     let mut state = state
@@ -987,17 +979,8 @@ async fn held_physical_session() -> (
     let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     repository.records.lock().unwrap().insert(
         id.clone(),
-        Conversation::new(
-            id.clone(),
-            nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()),
-            "panel".into(),
-            "create".into(),
-            1,
-            AgentId::Claude,
-            ConversationModelId::new("model").unwrap(),
-            ConversationApprovalMode::Ask,
-        )
-        .unwrap(),
+        Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), "create".into(), 1)
+.unwrap(), AgentId::Claude, ConversationModelId::new("model").unwrap(), ConversationApprovalMode::Ask),
     );
     let source = Arc::new(HeldPhysicalRead {
         calls: AtomicUsize::new(0),

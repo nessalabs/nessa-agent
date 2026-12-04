@@ -113,6 +113,7 @@ impl Call<'_> {
     async fn set(&self) -> Answer {
         let params: wire::IssueSetSourceParams = self.params()?;
         let repository = repository(&params.source)?;
+        let steady = self.state.owner_moves().steady().await;
         let project = self.project(&params.project_id).await?;
         let view = self
             .sources
@@ -121,6 +122,7 @@ impl Call<'_> {
                 project.clone(),
                 repository,
                 params.source_version,
+                &steady,
             )
             .await
             .map_err(refused)?;
@@ -129,6 +131,7 @@ impl Call<'_> {
 
     async fn sync(&self) -> Answer {
         let params: wire::IssueSyncParams = self.params()?;
+        let _steady = self.state.owner_moves().steady().await;
         let project = self.project(&params.project_id).await?;
         let view = self
             .sources

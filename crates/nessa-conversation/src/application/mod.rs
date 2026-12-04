@@ -222,8 +222,8 @@ mod workspace_windows;
 pub use crate::domain::ReceiverBinding;
 pub use access_policy::{
     setting_change, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
-    AccessSubject, ConversationAccessPolicyEvaluator, OwnerAccess, PairedAccess, PairedParty,
-    PairedRefusal, RequestShape, ShareTarget,
+    AccessSubject, AskedOf, ConversationAccessPolicyEvaluator, OwnerAccess, PairedAccess,
+    PairedParty, PairedRefusal, RequestShape, ShareTarget,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
@@ -321,20 +321,20 @@ pub use service::{
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
-    ChannelStore, ChannelWork, ConversationAgent, ConversationAgentFuture, ConversationAgentSource,
-    ConversationAgents, ConversationCaller, ConversationDeletionBudgets, ConversationDependencies,
-    ConversationLimits, ConversationService, CopyRefusal, DefaultChannel, DeletionsLeft, Drain,
-    FailureBackoff, FailureRetry, FolderPack, FolderRefusal, GatewayActivity, HistoryGeneration,
-    HomeBoxHold, HomeBoxes, HostNoteError, HostNoteGate, HostNoteVerdicts, McpAppCall,
-    McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppResource, OwnerTransferred,
-    PendingReport, PinnedStart, PlaceWrite, PlacedChannel, PlanToken, PreferenceCommandOutcome,
-    PreferenceCommandReceipt, PreferenceReading, PreferenceUpdate, QuestionChoiceInput,
-    ReadOpening, ReconcileRetry, RecordedPreference, ReplyStyleStore, ReportRegistration,
-    RequestedAgent, RequestedConversation, ScheduleActor, ScheduleDraft, ScheduleSettlement,
-    ScheduledCommandEvidence, ScheduledMessage, ScheduledMessageStore, SeedChunk, SeedState,
-    SelectionChange, SelectionRequest, SubmissionMode, ThreadReport, ThreadReportStore, ThreadTurn,
-    TransferredWork, UnsettledEnable, UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS,
-    MAX_RESOURCE_META_BYTES,
+    ChannelStore, ChannelWork, ChannelWorkStore, ChannelWorkStores, ConversationAgent,
+    ConversationAgentFuture, ConversationAgentSource, ConversationAgents, ConversationCaller,
+    ConversationDeletionBudgets, ConversationDependencies, ConversationLimits, ConversationService,
+    CopyRefusal, DefaultChannel, DeletionsLeft, Drain, FailureBackoff, FailureRetry, FolderPack,
+    FolderRefusal, GatewayActivity, HistoryGeneration, HomeBoxHold, HomeBoxes, HostNoteError,
+    HostNoteGate, HostNoteVerdicts, McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead,
+    McpAppResource, OwnerTransferred, PendingReport, PinnedStart, PlaceWrite, PlacedChannel,
+    PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt, PreferenceReading,
+    PreferenceUpdate, QuestionChoiceInput, ReadOpening, ReconcileRetry, RecordedPreference,
+    ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation, ScheduleActor,
+    ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
+    ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest, SubmissionMode,
+    ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork, UnsettledEnable,
+    UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
 };
 pub use service::{ChangesFailure, ConversationChanges};
 pub use service::{CommandStanding, SharedRefusal, SharedUse};

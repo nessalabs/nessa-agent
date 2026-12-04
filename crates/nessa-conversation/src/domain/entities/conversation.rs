@@ -1,5 +1,5 @@
 use crate::domain::{ConversationDeletion, DeletionContradiction};
-use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
+use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId, LATEST_TIME_MS,
@@ -17,20 +17,58 @@ pub enum ConversationRefusal {
     Unavailable,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Creation {
+    owner: Owner,
+    creator: PrincipalId,
+    surface: String,
+    action: String,
+    requested_at_ms: u64,
+}
+
+impl Creation {
+    pub fn new(
+        owner: Owner,
+        creator: PrincipalId,
+        surface: String,
+        action: String,
+        requested_at_ms: u64,
+    ) -> Result<Self, &'static str> {
+        Conversation::check_creator_context(&surface, &action)?;
+        if requested_at_ms > LATEST_TIME_MS {
+            return Err("conversation creation time out of range");
+        }
+        Ok(Self {
+            owner,
+            creator,
+            surface,
+            action,
+            requested_at_ms,
+        })
+    }
+    pub fn owner(&self) -> &Owner {
+        &self.owner
+    }
+    pub fn creator(&self) -> &PrincipalId {
+        &self.creator
+    }
+    pub fn surface(&self) -> &str {
+        &self.surface
+    }
+    pub fn action(&self) -> &str {
+        &self.action
+    }
+    pub fn requested_at_ms(&self) -> u64 {
+        self.requested_at_ms
+    }
+}
+
 /// Durable ownership of one conversation, shared by the owner's authenticated surfaces.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conversation {
     id: ConversationId,
     owner: Owner,
-    /// The person who made it, when that is not its owner: set for work a
-    /// group owns.
-    creator: Option<PrincipalId>,
-    /// The owner it was made under, when that is not its owner now: set once
-    /// it has moved. A creation fact, never changed by a move.
-    created_under: Option<Owner>,
-    creator_surface: String,
-    creation_action: String,
-    creation_requested_at_ms: u64,
+    creation: Creation,
     /// `None` for a record naming an agent this build has no adapter for.
     agent: Option<AgentId>,
     model: ConversationModelId,
@@ -42,37 +80,11 @@ impl Conversation {
     /// Maximum UTF-8 bytes in each persisted creator surface/action field.
     pub const MAX_CREATOR_CONTEXT_BYTES: usize = 256;
 
-    /// Record `creator` as the person who made this conversation. A person
-    /// owner who made it is kept as the owner alone, so a conversation reads
-    /// back equal to the one that was saved.
+    /// This conversation under `to`, its creation kept: what an owner
+    /// transfer writes.
     #[must_use]
-    pub fn with_creator(mut self, creator: PrincipalId) -> Self {
-        self.creator = (self.owner_person() != Some(&creator)).then_some(creator);
-        self
-    }
-
-    /// This conversation under `to`, its creator kept: what an owner transfer
-    /// writes.
-    #[must_use]
-    pub fn transferred_to(mut self, to: Owner) -> Self {
-        let creator = self.creator().cloned();
-        let created_under = self.creation_owner().clone();
-        self.owner = to;
-        self.creator = None;
-        self = self.with_creation_owner(created_under);
-        match creator {
-            Some(creator) => self.with_creator(creator),
-            None => self,
-        }
-    }
-
-    /// Record `owner` as the owner this conversation was made under. The
-    /// owner it has now is kept as that alone, so a conversation never moved
-    /// reads back equal to the one that was saved.
-    #[must_use]
-    pub fn with_creation_owner(mut self, owner: Owner) -> Self {
-        self.created_under = (owner != self.owner).then_some(owner);
-        self
+    pub fn transferred_to(self, to: Owner) -> Self {
+        Self { owner: to, ..self }
     }
 
     /// Bind this conversation to an explicit owning app namespace.
@@ -100,65 +112,47 @@ impl Conversation {
         self.model = model;
         self
     }
-    /// Bind an identity to the authenticated creator. Ownership never comes from prompt data.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the persisted conversation has eight distinct creation facts"
-    )]
+    /// A new conversation, owned by the owner it is made under. Ownership
+    /// and creator come from the authenticated caller, never from prompt
+    /// data.
     pub fn new(
         id: ConversationId,
-        owner: Owner,
-        creator_surface: String,
-        creation_action: String,
-        creation_requested_at_ms: u64,
+        creation: Creation,
         agent: AgentId,
         model: ConversationModelId,
         approval_mode: ConversationApprovalMode,
-    ) -> Result<Self, &'static str> {
-        Self::restore(
+    ) -> Self {
+        Self {
             id,
-            owner,
-            creator_surface,
-            creation_action,
-            creation_requested_at_ms,
-            Some(agent),
+            owner: creation.owner().clone(),
+            creation,
+            agent: Some(agent),
             model,
             approval_mode,
-        )
+            app_namespace: AppNamespace::DEFAULT,
+            deletion: None,
+        }
     }
     /// A conversation read back from its ownership record. `agent` is `None`
     /// for a record naming an agent this build has no adapter for — one a
     /// newer build added, say. Such a conversation is still its owner's: it is
     /// listed, and it can be deleted; it cannot be opened
     /// (`a_conversation_naming_an_unknown_agent_is_listed_and_deleted_but_not_opened`).
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "restoration names every persisted creation fact explicitly"
-    )]
     pub fn restore(
         id: ConversationId,
         owner: Owner,
-        creator_surface: String,
-        creation_action: String,
-        creation_requested_at_ms: u64,
+        creation: Creation,
         agent: Option<AgentId>,
         model: ConversationModelId,
         approval_mode: ConversationApprovalMode,
     ) -> Result<Self, &'static str> {
-        Self::check_creator_context(&creator_surface, &creation_action)?;
-        // Listed as `createdAtMs`: never a time a list could not carry
-        // (`a_record_created_past_the_latest_time_is_refused`).
-        if creation_requested_at_ms > LATEST_TIME_MS {
-            return Err("conversation creation time out of range");
+        if owner.organization() != creation.owner().organization() {
+            return Err("conversation owner outside its creation organization");
         }
         Ok(Self {
             id,
             owner,
-            creator: None,
-            created_under: None,
-            creator_surface,
-            creation_action,
-            creation_requested_at_ms,
+            creation,
             agent,
             model,
             approval_mode,
@@ -187,14 +181,14 @@ impl Conversation {
             Some(stored) => stored.followed_by(&deletion),
             None => deletion,
         };
-        if deletion.organization() != self.owner.organization()
-            || self
-                .owner_person()
-                .is_some_and(|owner| owner != deletion.initiator())
-        {
+        let initiator_contradicts = match self.owner.subject() {
+            OwnerRef::Person(owner) => owner != deletion.initiator(),
+            OwnerRef::Group(_) => false,
+        };
+        if deletion.organization() != self.owner.organization() || initiator_contradicts {
             return Err(DeletionContradiction::InitiatorNotOwner);
         }
-        if deletion.requested_at_ms() < self.creation_requested_at_ms {
+        if deletion.requested_at_ms() < self.creation.requested_at_ms() {
             return Err(DeletionContradiction::BeforeCreation);
         }
         Ok(Self {
@@ -240,28 +234,9 @@ impl Conversation {
     pub fn owner(&self) -> &Owner {
         &self.owner
     }
-    /// The person its agents act as: the owner, while the owner is a person.
-    /// A conversation a group owns has none.
-    pub fn owner_person(&self) -> Option<&PrincipalId> {
-        self.owner.subject().as_person()
-    }
-    /// The person who made it: its recorded creator, else its owner while
-    /// the owner is a person.
-    pub fn creator(&self) -> Option<&PrincipalId> {
-        self.creator.as_ref().or_else(|| self.owner_person())
-    }
-    /// The owner this conversation was made under, whoever owns it now.
-    pub fn creation_owner(&self) -> &Owner {
-        self.created_under.as_ref().unwrap_or(&self.owner)
-    }
-    pub fn creator_surface(&self) -> &str {
-        &self.creator_surface
-    }
-    pub fn creation_action(&self) -> &str {
-        &self.creation_action
-    }
-    pub fn creation_requested_at_ms(&self) -> u64 {
-        self.creation_requested_at_ms
+    /// What it was made as: never changed by a move.
+    pub fn creation(&self) -> &Creation {
+        &self.creation
     }
     /// The agent this conversation runs on, fixed when it was created.
     ///

@@ -5,7 +5,7 @@
 //! ```text
 //! group.* route ──▶ Cedar group.manage ──▶ GroupAdmin::change(base revision)
 //!   ──▶ admission write fence ──▶ revision still the base? ──▶ GroupTree::apply
-//!   ──▶ GroupResources (delete only) ──▶ saved with its transition, revision + 1
+//!   ──▶ OwnerWorkStores (delete only) ──▶ saved with its transition, revision + 1
 //! ```
 use super::ports::{AccessError, PortFuture};
 use crate::domain::{
@@ -102,6 +102,44 @@ pub trait GroupResources: Send + Sync {
     fn keeps(&self, owner: &Owner) -> Result<Option<GroupRefusal>, AccessError>;
 }
 
+#[derive(Clone)]
+pub enum WorkStore {
+    Open(std::sync::Arc<dyn GroupResources>),
+    NotOpened,
+}
+
+impl WorkStore {
+    pub fn keeps(&self, owner: &Owner) -> Result<Option<GroupRefusal>, AccessError> {
+        match self {
+            Self::Open(store) => store.keeps(owner),
+            Self::NotOpened => Err(AccessError::Unavailable),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct OwnerWorkStores {
+    pub conversations: WorkStore,
+    pub channels: WorkStore,
+    pub issues: WorkStore,
+}
+
+impl OwnerWorkStores {
+    pub fn keeps(&self, owner: &Owner) -> Result<Option<GroupRefusal>, AccessError> {
+        let Self {
+            conversations,
+            channels,
+            issues,
+        } = self;
+        for store in [conversations, channels, issues] {
+            if let Some(refusal) = store.keeps(owner)? {
+                return Ok(Some(refusal));
+            }
+        }
+        Ok(None)
+    }
+}
+
 /// Admin commands on an organization's groups. Who may call them is Cedar's
 /// `group.manage`, asked by the caller before it calls. `owners` is the one
 /// read any active member makes: the groups they themself reach.
@@ -126,7 +164,7 @@ pub trait GroupAdmin: Send + Sync {
     fn change<'a>(
         &'a self,
         request: GroupChangeRequest,
-        resources: &'a [std::sync::Arc<dyn GroupResources>],
+        resources: &'a OwnerWorkStores,
     ) -> PortFuture<'a, GroupChangeOutcome, GroupAdminError>;
 }
 

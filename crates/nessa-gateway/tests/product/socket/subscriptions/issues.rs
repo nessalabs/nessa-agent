@@ -1,3 +1,4 @@
+use nessa_auth::application::owner_moves::OwnerMoves;
 use super::*;
 use nessa_issues::application::{CreateIssue, IssueRef, IssuesService, PersonChange};
 use nessa_issues::domain::{Actor, CommentBody, Description, IssueEdit, Labels, Priority, ProjectId, Title};
@@ -74,10 +75,7 @@ impl IssueFixture {
         parent: Option<&nessa_issues::domain::Issue>,
     ) -> nessa_issues::domain::Issue {
         self.service
-            .create(
-                self.owner(),
-                self.author(),
-                CreateIssue {
+            .create(self.owner(), self.author(), CreateIssue {
                     project: ProjectId::new("default").unwrap(),
                     title: Title::new(title).unwrap(),
                     description: Description::default(),
@@ -86,8 +84,7 @@ impl IssueFixture {
                     parent: parent.map(|issue| IssueRef::Id(issue.id.clone())),
                     external: Vec::new(),
                     lead: None,
-                },
-            )
+                }, &OwnerMoves::default().steady().await)
             .await
             .unwrap()
     }
@@ -99,13 +96,7 @@ impl IssueFixture {
             .await
             .unwrap();
         self.service
-            .person_change(
-                self.owner(),
-                self.author(),
-                IssueRef::Id(issue.id.clone()),
-                now.version,
-                PersonChange::Move(nessa_issues::domain::PersonMove::Close),
-            )
+            .person_change(self.owner(), self.author(), IssueRef::Id(issue.id.clone()), now.version, PersonChange::Move(nessa_issues::domain::PersonMove::Close), &OwnerMoves::default().steady().await)
             .await
             .unwrap();
     }
@@ -117,16 +108,10 @@ impl IssueFixture {
             .await
             .unwrap();
         self.service
-            .person_change(
-                self.owner(),
-                self.author(),
-                IssueRef::Id(issue.id.clone()),
-                now.version,
-                PersonChange::Edit(IssueEdit {
+            .person_change(self.owner(), self.author(), IssueRef::Id(issue.id.clone()), now.version, PersonChange::Edit(IssueEdit {
                     title: Some(Title::new(title).unwrap()),
                     ..IssueEdit::default()
-                }),
-            )
+                }), &OwnerMoves::default().steady().await)
             .await
             .unwrap();
     }
@@ -364,10 +349,7 @@ async fn a_parents_sub_issues_page_on_its_feed_and_a_closing_child_moves_the_par
 impl IssueFixture {
     async fn open_in(&self, project: &str, title: &str) -> nessa_issues::domain::Issue {
         self.service
-            .create(
-                self.owner(),
-                self.author(),
-                CreateIssue {
+            .create(self.owner(), self.author(), CreateIssue {
                     project: ProjectId::new(project).unwrap(),
                     title: Title::new(title).unwrap(),
                     description: Description::default(),
@@ -376,8 +358,7 @@ impl IssueFixture {
                     parent: None,
                     external: Vec::new(),
                     lead: None,
-                },
-            )
+                }, &OwnerMoves::default().steady().await)
             .await
             .unwrap()
     }

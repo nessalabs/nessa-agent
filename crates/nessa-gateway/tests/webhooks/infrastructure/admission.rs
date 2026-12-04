@@ -1,3 +1,4 @@
+use crate::conversation::domain::Creation;
 use crate::conversation::{
     application::{
         AccessAction, AccessAsk, AccessDecision, AccessResource, AccessSubject,
@@ -134,19 +135,20 @@ impl Fixture {
         let b = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         for id in [&a, &b] {
             let _created = grants
-                .create(
-                    Conversation::new(
-                        id.clone(),
+                .create(Conversation::new(
+                    id.clone(),
+                    Creation::new(
                         nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                        owner.clone(),
                         "test".into(),
                         format!("create-{id}"),
                         1,
-                        AgentId::Claude,
-                        ConversationModelId::new("synthetic").unwrap(),
-                        ConversationApprovalMode::Ask,
                     )
                     .unwrap(),
-                )
+                    AgentId::Claude,
+                    ConversationModelId::new("synthetic").unwrap(),
+                    ConversationApprovalMode::Ask,
+                ))
                 .await
                 .unwrap();
         }

@@ -2,7 +2,7 @@ use crate::conversation::application::{
     ConversationCaller, ConversationError, ConversationFuture, ConversationService, HostNoteError,
     HostNoteGate, HostNoteVerdicts,
 };
-use nessa_auth::domain::Owner;
+use nessa_auth::domain::{Owner, OwnerRef};
 use nessa_issues::application::{IssuesService, NoteOutbox, OutboxRow, OutboxState};
 use nessa_issues::domain::{AssignmentId, EntryId, IssueId, ThreadId};
 use nessa_protocol::conversation::domain::ConversationId;
@@ -388,7 +388,10 @@ impl IssueNotes {
 fn owner_caller(owner: &Owner) -> Option<ConversationCaller> {
     Some(ConversationCaller {
         organization_id: owner.organization().clone(),
-        principal_id: owner.subject().as_person()?.clone(),
+        principal_id: match owner.subject() {
+            OwnerRef::Person(principal) => principal.clone(),
+            OwnerRef::Group(_) => return None,
+        },
         surface_id: "nessa-issues".into(),
         action_id: "issnote-sweep".into(),
         person: None,

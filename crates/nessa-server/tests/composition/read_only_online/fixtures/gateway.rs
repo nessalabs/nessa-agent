@@ -10,6 +10,7 @@ use crate::conversation::application::{
     RecordReadOperation, RecordReadResponse, RecordReadSource,
 };
 use crate::conversation::domain::Conversation;
+use crate::conversation::domain::Creation;
 use crate::conversation::infrastructure::{
     LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
     NessaRecordReadSource, NessaRecordWatches,
@@ -596,22 +597,23 @@ async fn gateway_child() {
         let id = ConversationId::new(target).unwrap();
         if metadata.load(&id).await.unwrap().is_none() {
             metadata
-                .create(
-                    Conversation::new(
-                        id,
+                .create(Conversation::new(
+                    id,
+                    Creation::new(
                         nessa_auth::domain::Owner::person(
                             OrganizationId::new(setup.organization.clone()).unwrap(),
                             PrincipalId::new(setup.owner.clone()).unwrap(),
                         ),
+                        PrincipalId::new(setup.owner.clone()).unwrap(),
                         "setup".into(),
                         uuid(),
                         SystemClock.unix_milliseconds(),
-                        AgentId::Claude,
-                        ConversationModelId::new("model").unwrap(),
-                        ConversationApprovalMode::Ask,
                     )
                     .unwrap(),
-                )
+                    AgentId::Claude,
+                    ConversationModelId::new("model").unwrap(),
+                    ConversationApprovalMode::Ask,
+                ))
                 .await
                 .unwrap();
             share_with_devices(

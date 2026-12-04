@@ -3,6 +3,7 @@ use super::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState, Reader,
 };
 use crate::domain::{Capabilities, Conversation, ConversationDeletion, ProviderSessionErasure};
+use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationSummary,
@@ -308,11 +309,13 @@ pub trait ConversationRepository: Send + Sync {
     /// Move `id` from `transfer.from` to `transfer.to`, recording the move in
     /// the same write: it enters the new owner's catalogue as new and both
     /// owners' heads move. `false`, and nothing written, when it is not
-    /// `transfer.from`'s now or is deleted.
+    /// `transfer.from`'s now or is deleted. Only an owner move, holding
+    /// `moving`, writes one.
     fn transfer(
         &self,
         id: &ConversationId,
         transfer: &OwnerTransfer,
+        moving: &OwnerMoving,
     ) -> ConversationFuture<'_, bool>;
     /// The conversation and its admission token from one read.
     ///

@@ -1,4 +1,5 @@
 //! Grant-scoped catalogue replacements, through the actual socket owner.
+use crate::conversation::domain::Creation;
 use super::*;
 use crate::conversation::application::{
     ConversationSummaries, ShareGrantChange, ShareGrantTransition, ShareGrants,
@@ -15,17 +16,8 @@ async fn stored_row(fixture: &SubscriptionFixture, at: u64, shared: bool) -> Con
     fixture
         .metadata
         .create(
-            Conversation::new(
-                id.clone(),
-                nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()),
-                "fixture".into(),
-                "seed".into(),
-                1,
-                AgentId::Claude,
-                ConversationModelId::new("test").unwrap(),
-                ConversationApprovalMode::Ask,
-            )
-            .unwrap(),
+            Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "fixture".into(), "seed".into(), 1)
+.unwrap(), AgentId::Claude, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
         )
         .await
         .unwrap();

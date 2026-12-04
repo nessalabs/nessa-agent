@@ -5,6 +5,7 @@ use crate::application::{
 };
 use crate::domain::{CommentBody, Description, Intent, ThreadId, Title};
 use crate::infrastructure::{cedar::CedarIssuePolicyEvaluator, LocalIssueStore};
+use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
@@ -364,7 +365,13 @@ fn repo(name: &str) -> GithubRepo {
 impl World {
     async fn track(&self, name: &str) -> SourceView {
         self.sources
-            .set(owner(), project(), Some(repo(name)), None)
+            .set(
+                owner(),
+                project(),
+                Some(repo(name)),
+                None,
+                &OwnerMoves::default().steady().await,
+            )
             .await
             .unwrap()
     }
@@ -415,6 +422,7 @@ impl World {
                 IssueRef::Id(issue.id.clone()),
                 issue.version,
                 PersonChange::Move(to),
+                &OwnerMoves::default().steady().await,
             )
             .await
             .unwrap()
@@ -594,7 +602,13 @@ async fn a_run_whose_source_moved_on_mid_read_keeps_nothing() {
         if back_to_a {
             world
                 .sources
-                .set(owner(), project(), None, None)
+                .set(
+                    owner(),
+                    project(),
+                    None,
+                    None,
+                    &OwnerMoves::default().steady().await,
+                )
                 .await
                 .unwrap();
             world.track("nessalabs/alpha").await;
@@ -658,7 +672,12 @@ async fn a_github_project_opens_no_top_level_issue_of_its_own_pending_included()
     assert_eq!(
         world
             .service
-            .create(owner(), person(), create())
+            .create(
+                owner(),
+                person(),
+                create(),
+                &OwnerMoves::default().steady().await
+            )
             .await
             .err(),
         Some(IssueError::SourcedElsewhere)
@@ -672,19 +691,35 @@ async fn a_github_project_opens_no_top_level_issue_of_its_own_pending_included()
     assert_eq!(
         world
             .service
-            .create(owner(), person(), create())
+            .create(
+                owner(),
+                person(),
+                create(),
+                &OwnerMoves::default().steady().await
+            )
             .await
             .err(),
         Some(IssueError::SourcedElsewhere)
     );
     world
         .sources
-        .set(owner(), project(), None, None)
+        .set(
+            owner(),
+            project(),
+            None,
+            None,
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     assert!(world
         .service
-        .create(owner(), person(), create())
+        .create(
+            owner(),
+            person(),
+            create(),
+            &OwnerMoves::default().steady().await
+        )
         .await
         .is_ok());
     assert_eq!(
@@ -701,7 +736,13 @@ async fn a_source_change_names_the_version_it_was_decided_on() {
     assert_eq!(
         world
             .sources
-            .set(owner(), project(), None, Some(version + 1))
+            .set(
+                owner(),
+                project(),
+                None,
+                Some(version + 1),
+                &OwnerMoves::default().steady().await
+            )
             .await,
         Err(SourceRefused::Stale)
     );
@@ -712,6 +753,7 @@ async fn a_source_change_names_the_version_it_was_decided_on() {
             project(),
             Some(repo("nessalabs/alpha")),
             Some(version),
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -719,7 +761,13 @@ async fn a_source_change_names_the_version_it_was_decided_on() {
     assert_eq!(
         world
             .sources
-            .set(owner(), project(), Some(repo("nessalabs/nowhere")), None)
+            .set(
+                owner(),
+                project(),
+                Some(repo("nessalabs/nowhere")),
+                None,
+                &OwnerMoves::default().steady().await
+            )
             .await,
         Err(SourceRefused::Source(SourceError::NotFound))
     );
@@ -1117,6 +1165,7 @@ async fn one_owners_default_project_never_joins_anothers() {
             default.clone(),
             Some(repo("nessalabs/alpha")),
             None,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1158,6 +1207,7 @@ async fn a_mirrors_own_link_stays_and_the_lead_splits_under_it() {
                 IssueRef::Id(mirror.id.clone()),
                 mirror.version,
                 PersonChange::Unlink(mirror.external[0].clone()),
+                &OwnerMoves::default().steady().await
             )
             .await
             .err(),
@@ -1173,6 +1223,7 @@ async fn a_mirrors_own_link_stays_and_the_lead_splits_under_it() {
             IssueRef::Id(mirror.id.clone()),
             mirror.version,
             PersonChange::HandTo(ThreadId::new("lead").unwrap()),
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1251,7 +1302,12 @@ async fn a_persons_link_to_the_tracked_repository_is_a_reference_not_a_mirror() 
     };
     let native = world
         .service
-        .create(owner(), person(), own_issue(vec![link(7), link(9)]))
+        .create(
+            owner(),
+            person(),
+            own_issue(vec![link(7), link(9)]),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     world.a.open(7, "Seven on GitHub");
@@ -1290,13 +1346,24 @@ async fn an_old_mirror_behind_five_hundred_newer_issues_is_still_followed() {
     assert_eq!(world.run().await.created, 1);
     world
         .sources
-        .set(owner(), project(), None, None)
+        .set(
+            owner(),
+            project(),
+            None,
+            None,
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     for _ in 0..crate::application::MAX_LIST {
         world
             .service
-            .create(owner(), person(), own_issue(Vec::new()))
+            .create(
+                owner(),
+                person(),
+                own_issue(Vec::new()),
+                &OwnerMoves::default().steady().await,
+            )
             .await
             .unwrap();
     }
