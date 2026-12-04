@@ -276,3 +276,29 @@ fn a_replayed_rotation_is_refused() {
         );
     });
 }
+
+#[test]
+fn an_id_whose_qualified_form_is_too_long_cannot_be_named() {
+    let longest = 256 - "org:acme/".len();
+    let fits = GroupId::new("g".repeat(longest)).unwrap();
+    let over = GroupId::new("g".repeat(longest + 1)).unwrap();
+    let with = |groups: Vec<GroupId>| {
+        OrgStatement::new(
+            org("acme"),
+            key(1),
+            NOW,
+            NOW + 60_000,
+            StatementBody::GuestSession {
+                person: PrincipalId::new("kai").unwrap(),
+                guest_key: key(5),
+                gateway_key: key(9),
+                groups,
+                registry_revision: 1,
+            },
+        )
+    };
+    let accepted = accept(&with(vec![fits]).unwrap(), None, NOW).unwrap();
+    assert_eq!(accepted.qualified_groups().len(), 1);
+    assert_eq!(with(vec![over.clone()]), Err(StatementRefusal::Malformed));
+    assert_eq!(org_qualified(&org("acme"), over.as_str()), None);
+}

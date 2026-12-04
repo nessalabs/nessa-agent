@@ -119,12 +119,12 @@ fn largest_session(
     groups: Vec<GroupId>,
 ) -> Result<OrgStatement, StatementRefusal> {
     OrgStatement::new(
-        OrganizationId::new("o".repeat(256)).unwrap(),
+        OrganizationId::new("o".repeat(64)).unwrap(),
         signer.public_key(),
         1_000,
         61_000,
         StatementBody::GuestSession {
-            person: PrincipalId::new(format!("p{}", "\"".repeat(255))).unwrap(),
+            person: PrincipalId::new(format!("p{}", "\"".repeat(186))).unwrap(),
             guest_key: DeviceKey::new([5; DeviceKey::LENGTH]),
             gateway_key: DeviceKey::new([9; DeviceKey::LENGTH]),
             groups,

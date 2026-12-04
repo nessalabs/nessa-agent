@@ -135,6 +135,7 @@ async fn link(
         .await
         .map_err(|error| match error {
             ConversationError::IdempotencyConflict => OrgLinkErrorCode::OrgMismatch,
+            ConversationError::OrgLinkStale => OrgLinkErrorCode::StatementOlder,
             other => unavailable(other),
         })?;
     Ok(success(

@@ -472,6 +472,13 @@ async fn an_org_subject_is_shared_only_while_that_org_is_linked_and_unlink_drops
         Err(ConversationError::IdempotencyConflict)
     ));
     store.link_org(acme_link(2), &boss, 12).await.unwrap();
+    for stale in [acme_link(2), acme_link(1)] {
+        assert!(matches!(
+            store.link_org(stale, &boss, 13).await,
+            Err(ConversationError::OrgLinkStale)
+        ));
+    }
+    assert_eq!(store.org_link().await.unwrap(), Some(acme_link(2)));
     assert_eq!(store.unlink_org(&boss, 20).await.unwrap(), 2);
     assert_eq!(store.org_link().await.unwrap(), None);
     let left = store
@@ -490,4 +497,33 @@ async fn an_org_subject_is_shared_only_while_that_org_is_linked_and_unlink_drops
     ));
     assert_eq!(store.shares_of(&target("c1")).await.unwrap().len(), 1);
     assert_eq!(store.unlink_org(&boss, 21).await.unwrap(), 0);
+    type Row = (String, Option<i64>, Option<i64>, i64, String, i64);
+    let journal: Vec<Row> = Connection::open(opened.metadata.with_extension("grants.sqlite3"))
+        .unwrap()
+        .prepare(
+            "SELECT change, registration_issued_before_ms, registration_issued_after_ms, \
+                 shares_removed, initiator, changed_at_ms FROM org_link_changes ORDER BY sequence",
+        )
+        .unwrap()
+        .query_map([], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+                row.get(5)?,
+            ))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        journal,
+        [
+            ("link".into(), None, Some(1), 0, "boss".into(), 10),
+            ("replace".into(), Some(1), Some(2), 0, "boss".into(), 12),
+            ("unlink".into(), Some(2), None, 2, "boss".into(), 20),
+        ]
+    );
 }

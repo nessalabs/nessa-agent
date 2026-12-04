@@ -57,7 +57,7 @@ async fn a_version_one_grant_file_keeps_its_rows_and_gains_the_log_and_the_share
     connection
         .execute_batch(
             "DROP TABLE grant_log; DROP TABLE grant_streams; DROP TABLE resource_shares; \
-             DROP TABLE resource_share_changes; DROP TABLE org_links; \
+             DROP TABLE resource_share_changes; DROP TABLE org_links; DROP TABLE org_link_changes; \
              PRAGMA user_version = 1;",
         )
         .unwrap();

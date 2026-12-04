@@ -55,6 +55,55 @@ pub(super) fn org_prefix(organization: &OrganizationId) -> String {
     format!("{ORG_SUBJECT_PREFIX}{}/", organization.as_str())
 }
 
+fn joined_keys(keys: &[DeviceKey]) -> String {
+    keys.iter()
+        .map(DeviceKey::hex)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+struct Change<'a> {
+    organization: &'a str,
+    change: &'static str,
+    before: Option<&'a OrgLink>,
+    after: Option<&'a OrgLink>,
+    shares_removed: usize,
+    initiator: &'a str,
+    at_ms: u64,
+}
+
+fn record(connection: &Connection, change: &Change<'_>) -> Result<(), ConversationError> {
+    let issued = |link: Option<&OrgLink>| {
+        link.map(|link| stored_time(link.registration_issued_at_ms()))
+            .transpose()
+    };
+    connection
+        .execute(
+            "INSERT INTO grants.org_link_changes \
+             (organization_id, change, keys_before, keys_after, \
+              registration_issued_before_ms, registration_issued_after_ms, \
+              registered_until_after_ms, shares_removed, initiator, changed_at_ms) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                change.organization,
+                change.change,
+                change.before.map(|link| joined_keys(link.keys())),
+                change.after.map(|link| joined_keys(link.keys())),
+                issued(change.before)?,
+                issued(change.after)?,
+                change
+                    .after
+                    .map(|link| stored_time(link.registered_until_ms()))
+                    .transpose()?,
+                i64::try_from(change.shares_removed).map_err(|_| ConversationError::Metadata)?,
+                change.initiator,
+                stored_time(change.at_ms)?
+            ],
+        )
+        .map_err(failed)?;
+    Ok(())
+}
+
 impl OrgLinkStore for LocalConversationStore {
     fn org_link(&self) -> ConversationFuture<'_, Option<OrgLink>> {
         self.run(|connection| linked_org(connection))
@@ -71,18 +120,29 @@ impl OrgLinkStore for LocalConversationStore {
             let transaction = connection
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(failed)?;
-            if let Some(held) = linked_org(&transaction)? {
+            let held = linked_org(&transaction)?;
+            if let Some(held) = &held {
                 if held.organization() != link.organization() {
                     return Err(ConversationError::IdempotencyConflict);
                 }
+                if held.registration_issued_at_ms() >= link.registration_issued_at_ms() {
+                    return Err(ConversationError::OrgLinkStale);
+                }
             }
             let parts = link.parts();
-            let keys = parts
-                .keys
-                .iter()
-                .map(DeviceKey::hex)
-                .collect::<Vec<_>>()
-                .join(" ");
+            let keys = joined_keys(&parts.keys);
+            record(
+                &transaction,
+                &Change {
+                    organization: parts.organization.as_str(),
+                    change: if held.is_some() { "replace" } else { "link" },
+                    before: held.as_ref(),
+                    after: Some(&link),
+                    shares_removed: 0,
+                    initiator: by.as_str(),
+                    at_ms,
+                },
+            )?;
             transaction
                 .execute(
                     "INSERT INTO grants.org_links \
@@ -149,6 +209,18 @@ impl OrgLinkStore for LocalConversationStore {
             transaction
                 .execute("DELETE FROM grants.org_links WHERE slot = 1", [])
                 .map_err(failed)?;
+            record(
+                &transaction,
+                &Change {
+                    organization: held.organization().as_str(),
+                    change: "unlink",
+                    before: Some(&held),
+                    after: None,
+                    shares_removed: removed,
+                    initiator: by.as_str(),
+                    at_ms,
+                },
+            )?;
             transaction.commit().map_err(failed)?;
             Ok(removed)
         })

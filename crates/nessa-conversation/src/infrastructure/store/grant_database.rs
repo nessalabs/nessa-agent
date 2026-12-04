@@ -117,6 +117,7 @@ fn validate_shape(connection: &Connection, database: &str) -> Result<(), OpenErr
         ("grant_log","receiver_id, position, conversation_id, capabilities, policy, policy_revision"),
         ("resource_shares","organization_id, resource_kind, resource_id, subject_kind, subject_id, role, ends_at_ms, revision, shared_by, shared_at_ms"),
         ("org_links","slot, organization_id, organization_name, keys, registration, registration_issued_at_ms, registered_until_ms, relay, linked_by, linked_at_ms"),
+        ("org_link_changes","sequence, organization_id, change, keys_before, keys_after, registration_issued_before_ms, registration_issued_after_ms, registered_until_after_ms, shares_removed, initiator, changed_at_ms"),
         ("resource_share_changes","sequence, organization_id, resource_kind, resource_id, subject_kind, subject_id, role_before, role_after, ends_before, ends_after, applied, revision_after, initiator, request, changed_at_ms"),
     ] {
         connection.prepare(&format!("SELECT {columns} FROM {database}{table} LIMIT 0")).map_err(|cause| OpenError::Damaged(format!("grant table {table}: {cause}")))?;
