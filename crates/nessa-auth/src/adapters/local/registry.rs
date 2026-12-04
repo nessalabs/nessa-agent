@@ -69,6 +69,7 @@ use tokio::sync::{OwnedRwLockWriteGuard, RwLock as AdmissionRwLock};
 
 mod app_credentials;
 mod groups;
+mod offers;
 mod windows;
 use windows::{catalogue_membership, check_window, window_credential_ids, WindowCommit};
 #[cfg(test)]
@@ -314,6 +315,10 @@ struct Registry {
     /// The newest group changes, oldest first.
     #[serde(default)]
     group_transitions: Vec<groups::StoredGroupTransition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    gateway_registrations: Vec<offers::StoredRegistration>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    share_offers: Vec<offers::StoredOffer>,
 }
 
 /// One-process owner of a local registry. Opening never bootstraps credentials.
@@ -748,6 +753,8 @@ impl LocalCredentialStore {
             groups: vec![],
             group_members: vec![],
             group_transitions: vec![],
+            gateway_registrations: vec![],
+            share_offers: vec![],
         };
         registry.groups = registry
             .organizations
@@ -2098,6 +2105,7 @@ fn validate_registry(
         || config
             .validate_pairing_count(registry.pairings.len())
             .is_err()
+        || !offers::within_bounds(registry)
     {
         return Err(CredentialRegistryFault::InvalidState(
             RegistryInvariant::Capacity,

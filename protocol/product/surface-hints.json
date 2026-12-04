@@ -35,11 +35,50 @@
     "readOnly": false,
     "destructive": true
   },
-  "share.grant": { "readOnly": false, "destructive": false },
-  "share.revoke": { "readOnly": false, "destructive": true },
-  "share.list": { "readOnly": true, "destructive": false },
-  "share.received": { "readOnly": true, "destructive": false },
-  "share.candidates": { "readOnly": true, "destructive": false },
+  "share.grant": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "share.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "share.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "share.received": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "share.candidates": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "org.keys": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "org.attestGateway": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "org.attestSession": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "share.offer": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "share.offerRevoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "share.offers": {
+    "readOnly": true,
+    "destructive": false
+  },
   "group.list": {
     "readOnly": true,
     "destructive": false

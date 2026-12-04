@@ -1,0 +1,356 @@
+use super::super::tests::{bootstrap, member_issue, open_store, ready};
+use super::*;
+use crate::application::group_admin::{GroupAdmin, GroupChangeRequest, OwnerWorkStores, WorkStore};
+use crate::domain::{GroupChange, GroupName};
+
+const NOW: u64 = 1_000_000;
+const DAY: u64 = 24 * 60 * 60 * 1000;
+
+fn org() -> OrganizationId {
+    OrganizationId::new("org-1").unwrap()
+}
+
+fn who(id: &str) -> PrincipalId {
+    PrincipalId::new(id).unwrap()
+}
+
+fn key(seed: u8) -> DeviceKey {
+    DeviceKey::new([seed; 32])
+}
+
+fn store(directory: &tempfile::TempDir) -> LocalCredentialStore {
+    let store = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
+    store.bootstrap(bootstrap()).unwrap();
+    for name in ["reader", "eve"] {
+        let mut request = member_issue(name, &format!("{name}-credential"));
+        request.principal.id = name.into();
+        request.principal.kind = crate::application::dto::PrincipalKindDto::Human;
+        request.membership.id = format!("{name}-membership");
+        request.membership.principal_id = name.into();
+        store.issue_sync(request).unwrap();
+    }
+    store
+}
+
+fn register(store: &LocalCredentialStore, owner: &str, gateway: u8, until: u64) {
+    ready(store.register(
+        &org(),
+        &who(owner),
+        GatewayRegistration {
+            gateway_key: key(gateway),
+            owner: who(owner),
+            issued_at_ms: NOW,
+            until_ms: until,
+        },
+        NOW,
+    ))
+    .unwrap();
+}
+
+fn request(id: &str, gateway: u8, subject: OwnerRef) -> OfferRequest {
+    OfferRequest {
+        request_id: id.to_owned(),
+        gateway_key: key(gateway),
+        relay: Some("relay.example:7443".to_owned()),
+        subject,
+        title: Some("Launch plan".to_owned()),
+    }
+}
+
+fn offer(
+    store: &LocalCredentialStore,
+    from: &str,
+    request: OfferRequest,
+    now: u64,
+) -> Result<String, OfferRefusal> {
+    ready(store.offer(&org(), &who(from), request, now))
+}
+
+fn reaching_ids(store: &LocalCredentialStore, person: &str, now: u64) -> Vec<String> {
+    ready(store.reaching(&org(), &who(person), now))
+        .unwrap()
+        .offers
+        .into_iter()
+        .map(|offer| offer.id)
+        .collect()
+}
+
+fn holding() -> OwnerWorkStores {
+    let empty = || WorkStore::Open(Arc::new(Nothing));
+    OwnerWorkStores {
+        conversations: empty(),
+        channels: empty(),
+        issues: empty(),
+    }
+}
+
+struct Nothing;
+
+impl crate::application::group_admin::GroupResources for Nothing {
+    fn keeps(
+        &self,
+        _: &crate::domain::Owner,
+    ) -> Result<Option<crate::domain::GroupRefusal>, crate::application::ports::AccessError> {
+        Ok(None)
+    }
+}
+
+fn team(store: &LocalCredentialStore, name: &str, member: Option<&str>) -> GroupId {
+    let view = store.groups_sync(&org()).unwrap();
+    let root = view
+        .groups
+        .iter()
+        .find(|group| group.parent.is_none())
+        .unwrap()
+        .id
+        .clone();
+    let id = GroupId::new(name).unwrap();
+    let mut revision = ready(store.change(
+        GroupChangeRequest {
+            organization: org(),
+            initiator: who("owner"),
+            base_revision: view.revision,
+            change: GroupChange::Create {
+                id: id.clone(),
+                parent: root,
+                name: GroupName::new(name).unwrap(),
+            },
+            at: NOW,
+        },
+        &holding(),
+    ))
+    .unwrap()
+    .revision;
+    if let Some(member) = member {
+        revision = ready(store.change(
+            GroupChangeRequest {
+                organization: org(),
+                initiator: who("owner"),
+                base_revision: revision,
+                change: GroupChange::AddMember {
+                    id: id.clone(),
+                    membership: MembershipId::new(format!("{member}-membership")).unwrap(),
+                },
+                at: NOW,
+            },
+            &holding(),
+        ))
+        .unwrap()
+        .revision;
+    }
+    let _ = revision;
+    id
+}
+
+#[test]
+fn an_offer_reaches_only_its_person_while_the_sender_holds_the_gateway() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    assert_eq!(
+        offer(
+            &store,
+            "owner",
+            request("r1", 7, OwnerRef::Person(who("reader"))),
+            NOW
+        ),
+        Err(OfferRefusal::NotRegistered)
+    );
+    register(&store, "owner", 7, NOW + DAY);
+    let id = offer(
+        &store,
+        "owner",
+        request("r1", 7, OwnerRef::Person(who("reader"))),
+        NOW,
+    )
+    .unwrap();
+    assert_eq!(reaching_ids(&store, "reader", NOW), vec![id.clone()]);
+    assert!(reaching_ids(&store, "eve", NOW).is_empty());
+    assert!(reaching_ids(&store, "reader", NOW + DAY).is_empty());
+    assert_eq!(
+        offer(
+            &store,
+            "owner",
+            request("r1", 7, OwnerRef::Person(who("reader"))),
+            NOW
+        )
+        .unwrap(),
+        id
+    );
+    assert_eq!(
+        offer(
+            &store,
+            "eve",
+            request("e1", 7, OwnerRef::Person(who("eve"))),
+            NOW
+        ),
+        Err(OfferRefusal::NotRegistered)
+    );
+}
+
+#[test]
+fn a_new_registration_takes_the_key_and_its_offers() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    register(&store, "owner", 7, NOW + DAY);
+    offer(
+        &store,
+        "owner",
+        request("r1", 7, OwnerRef::Person(who("reader"))),
+        NOW,
+    )
+    .unwrap();
+    register(&store, "eve", 7, NOW + DAY);
+    assert!(reaching_ids(&store, "reader", NOW).is_empty());
+    assert_eq!(
+        offer(
+            &store,
+            "owner",
+            request("r2", 7, OwnerRef::Person(who("reader"))),
+            NOW
+        ),
+        Err(OfferRefusal::NotRegistered)
+    );
+}
+
+#[test]
+fn a_team_offer_follows_membership_and_the_caller_must_be_active() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    let design = team(&store, "design", Some("reader"));
+    let empty = team(&store, "research", None);
+    register(&store, "owner", 7, NOW + DAY);
+    let to_design = offer(
+        &store,
+        "owner",
+        request("t1", 7, OwnerRef::Group(design.clone())),
+        NOW,
+    )
+    .unwrap();
+    offer(
+        &store,
+        "owner",
+        request("t2", 7, OwnerRef::Group(empty)),
+        NOW,
+    )
+    .unwrap();
+    let reach = ready(store.reaching(&org(), &who("reader"), NOW)).unwrap();
+    assert!(reach.groups.contains(&design));
+    assert_eq!(reach.person, who("reader"));
+    assert_eq!(
+        reach
+            .offers
+            .iter()
+            .map(|offer| offer.id.clone())
+            .collect::<Vec<_>>(),
+        vec![to_design]
+    );
+    assert!(reaching_ids(&store, "eve", NOW).is_empty());
+    assert_eq!(
+        offer(
+            &store,
+            "owner",
+            request("t3", 7, OwnerRef::Group(GroupId::new("gone").unwrap())),
+            NOW
+        ),
+        Err(OfferRefusal::SubjectNotFound)
+    );
+    {
+        let mut slot = store.slot().unwrap();
+        let mut next = slot.as_ref().unwrap().clone();
+        next.memberships
+            .iter_mut()
+            .find(|membership| membership.id == "reader-membership")
+            .unwrap()
+            .state = MembershipStateDto::Disabled;
+        next.revision += 1;
+        store.persist(&next).unwrap();
+        *slot = Some(next.clone());
+        store.publish_snapshot(next).unwrap();
+    }
+    assert_eq!(
+        ready(store.reaching(&org(), &who("reader"), NOW)),
+        Err(OfferRefusal::NotAMember)
+    );
+}
+
+#[test]
+fn only_the_sender_withdraws_and_offers_survive_reopen() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("auth/credentials.v1.json");
+    let id = {
+        let store = store(&directory);
+        register(&store, "owner", 7, NOW + DAY);
+        offer(
+            &store,
+            "owner",
+            request("r1", 7, OwnerRef::Person(who("reader"))),
+            NOW,
+        )
+        .unwrap()
+    };
+    let store = open_store(&path).unwrap();
+    assert_eq!(reaching_ids(&store, "reader", NOW), vec![id.clone()]);
+    assert_eq!(
+        ready(store.withdraw(&org(), &who("eve"), &id, NOW)),
+        Err(OfferRefusal::NotFound)
+    );
+    ready(store.withdraw(&org(), &who("owner"), &id, NOW)).unwrap();
+    assert!(reaching_ids(&store, "reader", NOW).is_empty());
+}
+
+#[test]
+fn a_lapsed_registration_is_pruned_with_its_offers_on_the_next_write() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    register(&store, "owner", 7, NOW + DAY);
+    offer(
+        &store,
+        "owner",
+        request("r1", 7, OwnerRef::Person(who("reader"))),
+        NOW,
+    )
+    .unwrap();
+    register(&store, "owner", 8, NOW + 3 * DAY);
+    offer(
+        &store,
+        "owner",
+        request("r2", 8, OwnerRef::Person(who("reader"))),
+        NOW + 2 * DAY,
+    )
+    .unwrap();
+    let slot = store.registry().unwrap();
+    let registry = slot.as_ref().unwrap();
+    assert_eq!(registry.gateway_registrations.len(), 1);
+    assert_eq!(registry.share_offers.len(), 1);
+}
+
+#[test]
+fn a_sender_and_an_organization_hold_bounded_offers() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    register(&store, "owner", 7, NOW + DAY);
+    for n in 0..MAX_OFFERS_PER_SENDER {
+        offer(
+            &store,
+            "owner",
+            request(&format!("r{n}"), 7, OwnerRef::Person(who("reader"))),
+            NOW,
+        )
+        .unwrap();
+    }
+    assert_eq!(
+        offer(
+            &store,
+            "owner",
+            request("over", 7, OwnerRef::Person(who("reader"))),
+            NOW
+        ),
+        Err(OfferRefusal::Capacity)
+    );
+    let mut long = request("long", 7, OwnerRef::Person(who("reader")));
+    long.title = Some("x".repeat(MAX_OFFER_TITLE + 1));
+    assert_eq!(
+        offer(&store, "owner", long, NOW),
+        Err(OfferRefusal::Invalid)
+    );
+}

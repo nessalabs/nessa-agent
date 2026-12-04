@@ -173,7 +173,10 @@ pub(super) fn root_group(organization_id: &str) -> Result<StoredGroup, LocalStor
 }
 
 /// `organization`'s tree as the registry stores it.
-fn tree(registry: &Registry, organization: &OrganizationId) -> Result<GroupTree, GroupRefusal> {
+pub(super) fn tree(
+    registry: &Registry,
+    organization: &OrganizationId,
+) -> Result<GroupTree, GroupRefusal> {
     let parse = |id: &str| GroupId::new(id).map_err(|_| GroupRefusal::NotFound);
     let groups = registry
         .groups
@@ -245,7 +248,7 @@ fn store(registry: &mut Registry, tree: &GroupTree) {
 }
 
 /// The membership a principal holds in `organization`.
-fn membership_of<'a>(
+pub(super) fn membership_of<'a>(
     registry: &'a Registry,
     organization: &OrganizationId,
     principal: &PrincipalId,
@@ -388,7 +391,7 @@ fn as_person(
 /// The person a membership stands for. A surface is the owner's own window,
 /// and only offline provisioning mints a surface id, so it stands for the
 /// owner.
-fn person_of<'a>(registry: &'a Registry, membership: &'a str) -> &'a str {
+pub(super) fn person_of<'a>(registry: &'a Registry, membership: &'a str) -> &'a str {
     if membership.starts_with(super::SURFACE_PREFIX) {
         &registry.owner_membership_id
     } else {

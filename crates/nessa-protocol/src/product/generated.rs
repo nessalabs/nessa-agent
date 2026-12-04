@@ -6938,6 +6938,114 @@ pub struct IdentityProviderDiscovery {
     pub audience: String,
     pub scopes: Vec<String>,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgKeysResult {
+    pub organization_id: String,
+    pub organization_name: String,
+    pub keys: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgAttestGatewayParams {
+    pub gateway_key: String,
+    pub proof: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgStatementResult {
+    pub statement: String,
+    pub until_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgAttestSessionParams {
+    pub gateway_key: String,
+    pub guest_key: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OfferSubject {
+    pub kind: String,
+    pub id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareOfferParams {
+    pub request_id: String,
+    pub gateway_key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay: Option<String>,
+    pub subject: OfferSubject,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareOfferResult {
+    pub offer_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareOfferRevokeParams {
+    pub offer_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareOfferView {
+    pub offer_id: String,
+    pub gateway_key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay: Option<String>,
+    pub from: String,
+    pub subject: OfferSubject,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub offered_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareOffersResult {
+    pub offers: Vec<ShareOfferView>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum OrgErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "not_a_member")]
+    NotAMember,
+    #[serde(rename = "gateway_proof_invalid")]
+    GatewayProofInvalid,
+    #[serde(rename = "no_offer")]
+    NoOffer,
+    #[serde(rename = "not_registered")]
+    NotRegistered,
+    #[serde(rename = "subject_not_found")]
+    SubjectNotFound,
+    #[serde(rename = "offer_not_found")]
+    OfferNotFound,
+    #[serde(rename = "offer_capacity")]
+    OfferCapacity,
+    #[serde(rename = "org_unavailable")]
+    OrgUnavailable,
+}
+impl OrgErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::NotAMember => "not_a_member",
+            Self::GatewayProofInvalid => "gateway_proof_invalid",
+            Self::NoOffer => "no_offer",
+            Self::NotRegistered => "not_registered",
+            Self::SubjectNotFound => "subject_not_found",
+            Self::OfferNotFound => "offer_not_found",
+            Self::OfferCapacity => "offer_capacity",
+            Self::OrgUnavailable => "org_unavailable",
+        }
+    }
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -7239,6 +7347,12 @@ pub mod product_method {
     pub const SHARE_LIST: &str = "share.list";
     pub const SHARE_RECEIVED: &str = "share.received";
     pub const SHARE_CANDIDATES: &str = "share.candidates";
+    pub const ORG_KEYS: &str = "org.keys";
+    pub const ORG_ATTEST_GATEWAY: &str = "org.attestGateway";
+    pub const ORG_ATTEST_SESSION: &str = "org.attestSession";
+    pub const SHARE_OFFER: &str = "share.offer";
+    pub const SHARE_OFFER_REVOKE: &str = "share.offerRevoke";
+    pub const SHARE_OFFERS: &str = "share.offers";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -7444,7 +7558,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 218
+                items.len() <= 224
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -7688,6 +7802,12 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "share.list",
     "share.received",
     "share.candidates",
+    "org.keys",
+    "org.attestGateway",
+    "org.attestSession",
+    "share.offer",
+    "share.offerRevoke",
+    "share.offers",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -8193,6 +8313,18 @@ pub enum ProductMethod {
     ShareReceived,
     /// `share.candidates`
     ShareCandidates,
+    /// `org.keys`
+    OrgKeys,
+    /// `org.attestGateway`
+    OrgAttestGateway,
+    /// `org.attestSession`
+    OrgAttestSession,
+    /// `share.offer`
+    ShareOffer,
+    /// `share.offerRevoke`
+    ShareOfferRevoke,
+    /// `share.offers`
+    ShareOffers,
 }
 
 impl ProductMethod {
@@ -8417,6 +8549,12 @@ impl ProductMethod {
         ProductMethod::ShareList,
         ProductMethod::ShareReceived,
         ProductMethod::ShareCandidates,
+        ProductMethod::OrgKeys,
+        ProductMethod::OrgAttestGateway,
+        ProductMethod::OrgAttestSession,
+        ProductMethod::ShareOffer,
+        ProductMethod::ShareOfferRevoke,
+        ProductMethod::ShareOffers,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -8648,6 +8786,12 @@ impl ProductMethod {
             "share.list" => Some(ProductMethod::ShareList),
             "share.received" => Some(ProductMethod::ShareReceived),
             "share.candidates" => Some(ProductMethod::ShareCandidates),
+            "org.keys" => Some(ProductMethod::OrgKeys),
+            "org.attestGateway" => Some(ProductMethod::OrgAttestGateway),
+            "org.attestSession" => Some(ProductMethod::OrgAttestSession),
+            "share.offer" => Some(ProductMethod::ShareOffer),
+            "share.offerRevoke" => Some(ProductMethod::ShareOfferRevoke),
+            "share.offers" => Some(ProductMethod::ShareOffers),
             _ => None,
         }
     }
@@ -8876,6 +9020,12 @@ impl ProductMethod {
             ProductMethod::ShareList => "share.list",
             ProductMethod::ShareReceived => "share.received",
             ProductMethod::ShareCandidates => "share.candidates",
+            ProductMethod::OrgKeys => "org.keys",
+            ProductMethod::OrgAttestGateway => "org.attestGateway",
+            ProductMethod::OrgAttestSession => "org.attestSession",
+            ProductMethod::ShareOffer => "share.offer",
+            ProductMethod::ShareOfferRevoke => "share.offerRevoke",
+            ProductMethod::ShareOffers => "share.offers",
         }
     }
 
@@ -9102,6 +9252,12 @@ impl ProductMethod {
             ProductMethod::ShareList => Some("conversation.write"),
             ProductMethod::ShareReceived => Some("conversation.write"),
             ProductMethod::ShareCandidates => Some("conversation.write"),
+            ProductMethod::OrgKeys => Some("conversation.write"),
+            ProductMethod::OrgAttestGateway => Some("conversation.write"),
+            ProductMethod::OrgAttestSession => Some("conversation.write"),
+            ProductMethod::ShareOffer => Some("conversation.write"),
+            ProductMethod::ShareOfferRevoke => Some("conversation.write"),
+            ProductMethod::ShareOffers => Some("conversation.write"),
         }
     }
 
@@ -9327,6 +9483,12 @@ impl ProductMethod {
             ProductMethod::ShareList => ProductLane::Requests,
             ProductMethod::ShareReceived => ProductLane::Requests,
             ProductMethod::ShareCandidates => ProductLane::Requests,
+            ProductMethod::OrgKeys => ProductLane::Requests,
+            ProductMethod::OrgAttestGateway => ProductLane::Requests,
+            ProductMethod::OrgAttestSession => ProductLane::Requests,
+            ProductMethod::ShareOffer => ProductLane::Requests,
+            ProductMethod::ShareOfferRevoke => ProductLane::Requests,
+            ProductMethod::ShareOffers => ProductLane::Requests,
         }
     }
 
@@ -9571,6 +9733,12 @@ impl ProductMethod {
             ProductMethod::ShareList => Some(&["ShareListResult"]),
             ProductMethod::ShareReceived => Some(&["ShareReceivedResult"]),
             ProductMethod::ShareCandidates => Some(&["ShareCandidatesResult"]),
+            ProductMethod::OrgKeys => Some(&["OrgKeysResult"]),
+            ProductMethod::OrgAttestGateway => Some(&["OrgStatementResult"]),
+            ProductMethod::OrgAttestSession => Some(&["OrgStatementResult"]),
+            ProductMethod::ShareOffer => Some(&["ShareOfferResult"]),
+            ProductMethod::ShareOfferRevoke => Some(&["EmptyResult"]),
+            ProductMethod::ShareOffers => Some(&["ShareOffersResult"]),
         }
     }
 
@@ -10296,6 +10464,26 @@ impl ProductMethod {
             ProductMethod::ShareCandidates => ProductParams::ShareCandidates(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::OrgKeys => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::OrgKeys,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::OrgAttestGateway => ProductParams::OrgAttestGateway(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::OrgAttestSession => ProductParams::OrgAttestSession(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ShareOffer => ProductParams::ShareOffer(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ShareOfferRevoke => ProductParams::ShareOfferRevoke(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ShareOffers => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::ShareOffers,
+                _ => return Err(ParamsRefused),
+            },
         })
     }
 }
@@ -10525,6 +10713,12 @@ pub enum ProductParams {
     ShareList(ShareListParams),
     ShareReceived(ShareReceivedParams),
     ShareCandidates(ShareCandidatesParams),
+    OrgKeys,
+    OrgAttestGateway(OrgAttestGatewayParams),
+    OrgAttestSession(OrgAttestSessionParams),
+    ShareOffer(ShareOfferParams),
+    ShareOfferRevoke(ShareOfferRevokeParams),
+    ShareOffers,
 }
 
 impl ProductParams {
@@ -10774,6 +10968,12 @@ impl ProductParams {
             ProductParams::ShareList(_) => ProductMethod::ShareList,
             ProductParams::ShareReceived(_) => ProductMethod::ShareReceived,
             ProductParams::ShareCandidates(_) => ProductMethod::ShareCandidates,
+            ProductParams::OrgKeys => ProductMethod::OrgKeys,
+            ProductParams::OrgAttestGateway(_) => ProductMethod::OrgAttestGateway,
+            ProductParams::OrgAttestSession(_) => ProductMethod::OrgAttestSession,
+            ProductParams::ShareOffer(_) => ProductMethod::ShareOffer,
+            ProductParams::ShareOfferRevoke(_) => ProductMethod::ShareOfferRevoke,
+            ProductParams::ShareOffers => ProductMethod::ShareOffers,
         }
     }
 }

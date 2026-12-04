@@ -1,8 +1,19 @@
 //! The relay's listening socket and its random source.
-use super::application::{Relay, RelayEntropy, RelayProofs};
+use super::application::{OrgAdmission, Relay, RelayEntropy, RelayProofs};
 use crate::timer::Timer;
-use nessa_auth::adapters::pairing::verify_relay_proof;
-use nessa_protocol::relay::GatewayKey;
+use nessa_auth::{
+    adapters::{
+        org_statement::open,
+        pairing::{verify_guest_relay_proof, verify_relay_proof},
+    },
+    application::ports::Clock,
+    domain::{
+        org_statement::{accept_guest_session, accept_registration, OrgTrust, StatementBody},
+        pairing::DeviceKey,
+        OrganizationId,
+    },
+};
+use nessa_protocol::relay::{Credential, GatewayKey};
 use socket2::{SockRef, TcpKeepalive};
 use std::{future::Future, sync::Arc, time::Duration};
 use tokio::{
@@ -34,6 +45,70 @@ pub struct Ed25519Proofs;
 impl RelayProofs for Ed25519Proofs {
     fn verify(&self, key: &GatewayKey, challenge: &[u8; 32], signature: &[u8; 64]) -> bool {
         verify_relay_proof(key, challenge, signature)
+    }
+}
+
+pub struct OrgStatements {
+    organization: OrganizationId,
+    keys: Vec<DeviceKey>,
+    clock: Arc<dyn Clock>,
+}
+
+impl OrgStatements {
+    pub fn new(organization: OrganizationId, keys: Vec<DeviceKey>, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            organization,
+            keys,
+            clock,
+        }
+    }
+
+    fn trust(&self) -> OrgTrust<'_> {
+        OrgTrust {
+            organization: &self.organization,
+            keys: &self.keys,
+        }
+    }
+}
+
+impl OrgAdmission for OrgStatements {
+    fn registration(&self, key: &GatewayKey, credential: &Credential) -> bool {
+        let Some(Ok(verified)) = credential.text().map(open) else {
+            return false;
+        };
+        accept_registration(
+            &verified,
+            &self.trust(),
+            &DeviceKey::new(*key),
+            None,
+            self.clock.unix_milliseconds(),
+        )
+        .is_ok()
+    }
+
+    fn guest(
+        &self,
+        key: &GatewayKey,
+        credential: &Credential,
+        challenge: &[u8; 32],
+        signature: &[u8; 64],
+    ) -> bool {
+        let Some(Ok(verified)) = credential.text().map(open) else {
+            return false;
+        };
+        let StatementBody::GuestSession { guest_key, .. } = verified.statement().body() else {
+            return false;
+        };
+        verify_guest_relay_proof(guest_key.bytes(), key, challenge, signature)
+            && accept_guest_session(
+                &verified,
+                &self.trust(),
+                &DeviceKey::new(*key),
+                guest_key,
+                None,
+                self.clock.unix_milliseconds(),
+            )
+            .is_ok()
     }
 }
 

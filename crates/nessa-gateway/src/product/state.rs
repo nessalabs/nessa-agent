@@ -297,6 +297,7 @@ pub struct AccountRoutes {
     /// Shared vault; each socket attaches a distinct non-owning lease.
     pub vault: Option<Arc<super::VaultRoutes>>,
     pub vault_lease: Option<nessa_vault::application::Lease>,
+    pub org: Option<Arc<crate::org_attest::application::OrgAttest>>,
 }
 
 /// The pre-authentication onboarding route is given one way to ask this machine
@@ -599,6 +600,12 @@ impl ProductRouteState {
     /// runtime. Without them the pairing methods answer `pairing_not_configured`.
     pub fn with_pairing(mut self, pairing: Arc<PairingOwnerCommands>) -> Self {
         self.linking.commands = Some(pairing);
+        self
+    }
+
+    /// Register the organization's `org.*` and `share.offer*` methods.
+    pub fn with_org(mut self, org: Arc<crate::org_attest::application::OrgAttest>) -> Self {
+        self.accounts.org = Some(org);
         self
     }
 
