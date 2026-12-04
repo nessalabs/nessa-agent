@@ -134,7 +134,10 @@ export function endChoices(now: number): readonly { label: string; endsAtMs: num
   return [
     { label: "Until tomorrow", endsAtMs: endOfDay(now + dayMs) },
     { label: `Until ${dayLabel(now + 7 * dayMs)}`, endsAtMs: endOfDay(now + 7 * dayMs) },
-    { label: `Until ${dayLabel(now + 30 * dayMs)}`, endsAtMs: endOfDay(now + 30 * dayMs) },
+    {
+      label: `Until ${dayLabel(now + 30 * dayMs)}`,
+      endsAtMs: endOfDay(now + 30 * dayMs),
+    },
   ]
 }
 
@@ -168,7 +171,9 @@ export function offeredAccess(
     if (share.ended) continue
     const reaches =
       sameWork(share.work, work) ||
-      (project !== undefined && share.work.kind === "channel" && share.work.id === project)
+      (project !== undefined &&
+        share.work.kind === "channel" &&
+        share.work.id === project)
     if (!reaches) continue
     if (best === undefined || rank(share.access) > rank(best)) best = share.access
   }
@@ -194,4 +199,24 @@ export function receivedWork(read: SharesRead): readonly Share[] {
     if (!held || rank(share.access) > rank(held.access)) rows.set(key, share)
   }
   return [...rows.values()]
+}
+
+/**
+ * The share that gives the person the most on one piece of work, by the
+ * newest `share.received` answer: a share on the work itself, or, for a
+ * chat, a share on the project it leads. Ended shares give nothing.
+ */
+export function reachingShare(read: SharesRead, work: SharedWork): Share | undefined {
+  let best: Share | undefined
+  for (const share of read.shares) {
+    if (share.ended) continue
+    const reaches =
+      sameWork(share.work, work) ||
+      (work.kind === "conversation" &&
+        share.work.kind === "channel" &&
+        share.lead === work.id)
+    if (!reaches) continue
+    if (best === undefined || rank(share.access) > rank(best.access)) best = share
+  }
+  return best
 }

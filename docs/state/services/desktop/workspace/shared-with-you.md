@@ -12,16 +12,19 @@ summary: The person work is shared with finds it under Shared with you
 sources:
   - docs/state/tla/services/desktop/workspace/SharedWithYou.tla
   - crates/nessa-gateway/src/product/shares.rs
-  - src/desktop/shares/model/received.ts
+  - src/desktop/shares/model/shares.ts
+  - src/desktop/shares/ui/shares-context.tsx
   - src/desktop/shares/ui/shared-with-you.tsx
   - src/desktop/shares/ui/shared-chat.tsx
+  - src/desktop/shares/ui/shared-issue.tsx
+  - src/desktop/workspace/model/sidebar-view.ts
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/SharedWithYou.tla
   config: tla/services/desktop/workspace/SharedWithYou.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-04T03:41:39.051Z
+  date: 2026-12-04T04:03:11.299Z
   config: tla/services/desktop/workspace/SharedWithYou.cfg
   modelDigest: e919aa473a370cb9127ecd512e7eed137e9e660d96cb1bd71783a3c46dfaa60e
   states: 277

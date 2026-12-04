@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest"
+import {
+  endChoices,
+  endFromDateField,
+  hasEnded,
+  reachingShare,
+  receivedWork,
+  shareStatus,
+  subjectName,
+  type Share,
+  type SharesRead,
+} from "./shares"
+
+const base: Share = {
+  work: { kind: "conversation", id: "c1" },
+  subject: { kind: "person", id: "kai" },
+  access: "read",
+  ended: false,
+  revision: 1,
+  title: "Reconnect after sleep",
+  owner: { kind: "person", id: "mira" },
+}
+
+function read(...shares: Share[]): SharesRead {
+  return { shares, nowMs: 1_000 }
+}
+
+describe("shares as the window reads them", () => {
+  it("ends by the gateway's clock, at its end and after", () => {
+    expect(hasEnded(undefined, 5)).toBe(false)
+    expect(hasEnded(6, 5)).toBe(false)
+    expect(hasEnded(5, 5)).toBe(true)
+  })
+
+  it("says access, then its end, then that it ended", () => {
+    expect(shareStatus(base)).toBe("Can read")
+    const ends = new Date(2026, 11, 10, 23, 59).getTime()
+    expect(shareStatus({ ...base, access: "use", endsAtMs: ends })).toBe(
+      "Can use · until Thu 10 Dec",
+    )
+    expect(shareStatus({ ...base, endsAtMs: ends, ended: true })).toBe("Ended Thu 10 Dec")
+  })
+
+  it("names a team by the organization's list and the person themselves as You", () => {
+    const candidates = {
+      people: [{ id: "me", you: true }],
+      teams: [{ id: "g1", name: "Design", people: 3 }],
+      complete: true,
+    }
+    expect(subjectName({ kind: "group", id: "g1" }, candidates)).toBe("Design")
+    expect(subjectName({ kind: "person", id: "me" }, candidates)).toBe("You")
+    expect(subjectName({ kind: "group", id: "gone" }, candidates)).toBe("A team")
+  })
+
+  it("offers end dates after now, each at the end of its day", () => {
+    const now = new Date(2026, 11, 3, 9).getTime()
+    for (const choice of endChoices(now)) {
+      expect(choice.endsAtMs).toBeGreaterThan(now)
+      expect(new Date(choice.endsAtMs).getHours()).toBe(23)
+    }
+    expect(endFromDateField("2026-12-10")).toBe(
+      new Date(2026, 11, 10, 23, 59, 59, 999).getTime(),
+    )
+    expect(endFromDateField("")).toBeUndefined()
+  })
+
+  it("lists each piece of work once, with the most access, leaving out ended and gone work", () => {
+    const rows = receivedWork(
+      read(
+        base,
+        { ...base, subject: { kind: "group", id: "g1" }, access: "comment" },
+        { ...base, work: { kind: "issue", id: "i1" }, ended: true },
+        { ...base, work: { kind: "issue", id: "i2" }, title: undefined },
+      ),
+    )
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.access).toBe("comment")
+  })
+
+  it("reaches a chat through a share on it or on the project it leads, never an ended one", () => {
+    const project: Share = {
+      ...base,
+      work: { kind: "channel", id: "p1" },
+      access: "use",
+      lead: "c2",
+    }
+    expect(reachingShare(read(project), { kind: "conversation", id: "c2" })?.access).toBe(
+      "use",
+    )
+    expect(
+      reachingShare(read(project), { kind: "conversation", id: "c1" }),
+    ).toBeUndefined()
+    expect(
+      reachingShare(read({ ...project, ended: true }), {
+        kind: "conversation",
+        id: "c2",
+      }),
+    ).toBeUndefined()
+    expect(
+      reachingShare(read(base, project), { kind: "conversation", id: "c1" })?.access,
+    ).toBe("read")
+  })
+})

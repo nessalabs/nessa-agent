@@ -10,10 +10,13 @@
 import type {
   ConversationApi,
   ConversationView,
+  IssueApi,
+  IssueReadResult,
   ShareApi,
   ShareView,
   ThreadSubscription,
 } from "@nessa/client"
+import { prepareSubmission } from "@nessa/client"
 import {
   hasEnded,
   type Candidates,
@@ -27,7 +30,9 @@ import {
 /** What sharing asks of the window's gateway client. */
 export interface SharesClient {
   readonly shares: ShareApi
-  readonly conversation: Pick<ConversationApi, "read" | "message" | "prepare" | "submit">
+  readonly conversation: Pick<ConversationApi, "read" | "submit"> &
+    Partial<Pick<ConversationApi, "message">>
+  readonly issues: Pick<IssueApi, "read" | "comment">
   subscribe(threadId: string): Promise<ThreadSubscription>
 }
 
@@ -55,11 +60,19 @@ export interface SharesGateway {
    * Hears each change to a shared chat until the returned stop is called;
    * `onEnd` hears the stream end (a refusal, or the connection went).
    */
-  followChat(conversationId: string, onChange: () => void, onEnd: (error: unknown) => void): () => void
+  followChat(
+    conversationId: string,
+    onChange: () => void,
+    onEnd: (error: unknown) => void,
+  ): () => void
   /** A comment the person leaves: kept beside the chat, never handed to its agent by this window. */
   comment(conversationId: string, text: string): Promise<void>
   /** A message the person sends to the chat's agent (Can use). */
   send(conversationId: string, text: string): Promise<void>
+  /** A shared issue and its timeline, read on its owner's board. */
+  readIssue(issueId: string, owner: ShareSubject): Promise<IssueReadResult>
+  /** A comment on a shared issue (Can comment or Can use). */
+  commentIssue(issueId: string, owner: ShareSubject, body: string): Promise<void>
 }
 
 function shareFrom(view: ShareView, nowMs: number): Share {
@@ -117,8 +130,15 @@ export function sharesGateway({
       const { shares } = await connected()
       const read = await shares.candidates()
       return {
-        people: read.people.map((person) => ({ id: person.principalId, you: person.you })),
-        teams: read.teams.map((team) => ({ id: team.id, name: team.name, people: team.people })),
+        people: read.people.map((person) => ({
+          id: person.principalId,
+          you: person.you,
+        })),
+        teams: read.teams.map((team) => ({
+          id: team.id,
+          name: team.name,
+          people: team.people,
+        })),
         complete: read.complete,
       }
     },
@@ -168,11 +188,30 @@ export function sharesGateway({
     },
     async comment(conversationId, text) {
       const { conversation } = await connected()
-      await conversation.message(conversationId, text, "next_turn", { requestId: newId() })
+      if (!conversation.message) throw new Error("This gateway takes no comments")
+      await conversation.message(conversationId, text, "record_only", {
+        requestId: newId(),
+      })
     },
     async send(conversationId, text) {
       const { conversation } = await connected()
-      await conversation.submit(conversation.prepare(conversationId, text))
+      await conversation.submit(
+        prepareSubmission({
+          conversationId,
+          text,
+          mode: "queued",
+          executionId: newId(),
+          requestId: newId(),
+        }),
+      )
+    },
+    async readIssue(issueId, owner) {
+      const { issues } = await connected()
+      return issues.read(issueId, { owner })
+    },
+    async commentIssue(issueId, owner, body) {
+      const { issues } = await connected()
+      await issues.comment({ owner, issue: issueId, body })
     },
   }
 }

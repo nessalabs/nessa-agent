@@ -83,7 +83,8 @@ export { selectWaitingDecisions } from "./adapters/store/selectors"
 export type { Decision } from "./model/decisions"
 export { ThreeColumns } from "./ui/layouts/three-columns"
 export { WorkspaceShell, type SidebarRegion } from "./ui/layouts/workspace-shell"
-export { PlaceContentProvider } from "./ui/chrome/sidebar-view"
+export { PlaceContentProvider, useSidebarView } from "./ui/chrome/sidebar-view"
+export { SidebarRow } from "./ui/source-list/sidebar-row"
 export { SidebarFrame } from "./ui/source-list/sidebar-frame"
 export { IdentityFooter } from "./ui/chrome/identity-footer"
 export { shortcutNames, workspaceShortcuts } from "./ui/layouts/shortcuts"
@@ -233,3 +234,10 @@ export {
   selectHasMultipleGateways,
 } from "./adapters/store/selectors"
 export { workspaceActions } from "./adapters/store/slice"
+export { transcriptFrom } from "./adapters/gateway/gateway-views"
+export {
+  SharePeopleProvider,
+  sharedHere,
+  useSharePeople,
+  type ShareableWork,
+} from "./ui/share-people"

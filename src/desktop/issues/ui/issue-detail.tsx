@@ -9,6 +9,13 @@ import {
 import { issueRefusal, type IssueCard, type IssueEntry } from "@nessa/client"
 import { useDispatch } from "react-redux"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  MenuItem,
+} from "../../ui/menu"
+import { sharedHere, useSharePeople } from "../../workspace/ui/share-people"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { openSession } from "../../workspace/adapters/store/commands"
 import { parseQualifiedId, qualifyEntityId } from "../../workspace/model/gateway-id"
@@ -197,7 +204,10 @@ export function IssueDetail({
           </>
         ) : null}
       </p>
-      <h2 className="issue-detail-title">{card.title}</h2>
+      <div className="issue-detail-heading">
+        <h2 className="issue-detail-title">{card.title}</h2>
+        <IssueMenu issueId={issueId} title={`#${card.number} ${card.title}`} />
+      </div>
       <Properties project={project} card={card} />
       <Owner project={project} card={card} onOpenThread={onOpenThread} />
       <Description
@@ -983,4 +993,28 @@ export function useOpenThread(onShown: () => void) {
     dispatch(openSession({ sessionId: threadId }))
     onShown()
   }
+}
+
+function IssueMenu({ issueId, title }: { issueId: string; title: string }) {
+  const share = useSharePeople()
+  const here = sharedHere(issueId)
+  if (!share || here === undefined) return null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="plain" size="icon-sm" aria-label="Issue actions" data-issue-menu>
+          <DesktopIcon name="moreHorizontal" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <MenuItem
+          data-share-people
+          onSelect={() => share({ kind: "issue", id: here, name: title })}
+        >
+          <DesktopIcon name="share" />
+          Share…
+        </MenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 }

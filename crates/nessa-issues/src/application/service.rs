@@ -235,7 +235,6 @@ impl IssuesService {
         ))
     }
 
-    /// Who owns an issue and what it is called now, for a share's view.
     pub async fn shared_issue(
         &self,
         organization: &OrganizationId,

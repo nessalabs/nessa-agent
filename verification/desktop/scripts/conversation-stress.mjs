@@ -652,6 +652,29 @@ await main(
       // The probe's own refusal is the console line it is expected to leave.
       opened.noteHarmless(new RegExp(escapeRegExp(POLICY_PROBE)))
       const run = new Run(stack, opened, knobs, restartConsole, waitFor)
+      // Another person's own window beside this one, signed in with their
+      // credential: what a step that shares work drives as the person it is
+      // shared with. The step closes it.
+      run.windowAs = (credential) =>
+        openPage(browser, {
+          contentPolicy,
+          preparePage: (page) => stack.vault.install(page),
+          url: `${origin}/desktop.html`,
+          layout,
+          lines: { engine, layout, person: "other" },
+          initScripts: [
+            [
+              gatewayHost,
+              {
+                endpoint: stack.endpoint,
+                credential,
+                notices: true,
+                starting: STARTING,
+                zoomSteps: windowZoom.steps,
+              },
+            ],
+          ],
+        })
       run.reviewAnswers = reviewAnswers
       run.reviewAnswerEvidence = []
       run.accessRefusals = accessRefusals

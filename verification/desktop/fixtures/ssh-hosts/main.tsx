@@ -135,6 +135,9 @@ const client = Object.assign(local.client, {
   devices: {} as import("@nessa/client").DevicesApi,
   // Settings › Teams is not opened here.
   groups: {} as import("@nessa/client").GroupApi,
+  shares: {} as import("@nessa/client").ShareApi,
+  issues: {} as import("@nessa/client").IssueApi,
+  subscribe: () => Promise.reject(new Error("not subscribed here")),
   agents: {} as AgentsApi,
   attachments: {} as AttachmentApi,
 })

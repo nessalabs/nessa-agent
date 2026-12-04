@@ -13,6 +13,7 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from "../../ui/menu"
+import { useClock } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { OwnerMark } from "../../teams"
 import {
@@ -50,6 +51,7 @@ export function ShareRow({
   onChange: (change: RowChange) => void
 }) {
   const name = subjectName(share.subject, candidates)
+  const now = useClock()
   const [picking, setPicking] = useState(false)
   const keptEnd = share.ended ? undefined : share.endsAtMs
   return (
@@ -92,13 +94,17 @@ export function ShareRow({
           <MenuSub>
             <MenuSubTrigger>Change end date</MenuSubTrigger>
             <MenuSubContent sideOffset={4}>
-              <MenuItem onSelect={() => onChange({ access: share.access, endsAtMs: undefined })}>
+              <MenuItem
+                onSelect={() => onChange({ access: share.access, endsAtMs: undefined })}
+              >
                 No end date
               </MenuItem>
-              {endChoices(Date.now()).map((choice) => (
+              {endChoices(now()).map((choice) => (
                 <MenuItem
                   key={choice.label}
-                  onSelect={() => onChange({ access: share.access, endsAtMs: choice.endsAtMs })}
+                  onSelect={() =>
+                    onChange({ access: share.access, endsAtMs: choice.endsAtMs })
+                  }
                 >
                   {choice.label}
                 </MenuItem>

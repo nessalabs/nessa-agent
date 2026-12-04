@@ -1,10 +1,5 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  type ReactNode,
-} from "react"
+import { createContext, useCallback, useContext, useEffect, type ReactNode } from "react"
+import { useFeature } from "../../app-mode"
 import { useTeamRead, type Shown } from "../../teams"
 import type { SharesGateway } from "../adapters/shares-gateway"
 import type { Candidates, SharesRead } from "../model/shares"
@@ -34,13 +29,18 @@ const CandidatesContext = createContext<Shown<Candidates>>({ kind: "reading" })
  * answer never replaces a newer one (`teams/model/team-reads.ts`).
  */
 export function SharesProvider({
-  gateway,
+  gateway: given,
   children,
 }: {
   gateway: SharesGateway | undefined
   children: ReactNode
 }) {
-  const [read, reread] = useTeamRead(gateway ? () => gateway.received() : undefined, "received")
+  // Sharing is part of teams, which shows in Advanced (Settings › Workspace).
+  const gateway = useFeature("teams") ? given : undefined
+  const [read, reread] = useTeamRead(
+    gateway ? () => gateway.received() : undefined,
+    "received",
+  )
   const [candidates] = useTeamRead(
     gateway ? () => gateway.candidates() : undefined,
     "candidates",
@@ -57,7 +57,9 @@ export function SharesProvider({
   return (
     <SharesContext.Provider value={gateway}>
       <ReceivedContext.Provider value={{ read, reread }}>
-        <CandidatesContext.Provider value={candidates}>{children}</CandidatesContext.Provider>
+        <CandidatesContext.Provider value={candidates}>
+          {children}
+        </CandidatesContext.Provider>
       </ReceivedContext.Provider>
     </SharesContext.Provider>
   )
@@ -84,7 +86,8 @@ export function useWorkShares(
   id: string,
 ): readonly [Shown<SharesRead>, () => void] {
   const load = useCallback(
-    () => (gateway ? gateway.list({ kind, id }) : Promise.reject(new Error("no gateway"))),
+    () =>
+      gateway ? gateway.list({ kind, id }) : Promise.reject(new Error("no gateway")),
     [gateway, kind, id],
   )
   return useTeamRead(gateway ? load : undefined, `${kind}:${id}`)

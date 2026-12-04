@@ -11,18 +11,19 @@ summary: A project's Access page and the Share dialog read the shares on a piece
 sources:
   - docs/state/tla/services/desktop/workspace/ShareDialog.tla
   - crates/nessa-gateway/src/product/shares.rs
-  - src/desktop/shares/model/share-reads.ts
+  - src/desktop/teams/model/team-reads.ts
   - src/desktop/shares/model/shares.ts
   - src/desktop/shares/adapters/shares-gateway.ts
   - src/desktop/shares/ui/shared-with-section.tsx
   - src/desktop/shares/ui/share-dialog.tsx
+  - src/desktop/shares/ui/share-row.tsx
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ShareDialog.tla
   config: tla/services/desktop/workspace/ShareDialog.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-04T03:41:33.703Z
+  date: 2026-12-04T04:03:10.523Z
   config: tla/services/desktop/workspace/ShareDialog.cfg
   modelDigest: 13f6da3aedd3569d6415dbbeba1e8b72062f95c1ae96eb198d8b879be987499c
   states: 414
@@ -90,7 +91,8 @@ answers arriving in any order:
   answer with an older one, and shows only what was true.
 
 The negative controls in `scripts/state-docs/probes/share-dialog.mjs` remove
-each guard and each breaks its rule. The window code the model describes is
-`share-reads.ts`, whose property test drives seeded answer orders. The person
+each guard and each breaks its rule. The window holds every read through
+`teams/model/team-reads.ts`, whose test drives answers in every order, and
+names the revision it read on each change (`shares/adapters/shares-gateway.ts`). The person
 it is shared with is modelled on
 [Shared with you](shared-with-you.md).

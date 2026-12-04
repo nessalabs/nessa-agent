@@ -29,6 +29,7 @@ import { OverviewRow } from "./overview-row"
 import { PinnedOutputs } from "./pinned-outputs"
 import { useRowFocusKept } from "../row-focus"
 import { SidebarFrame } from "./sidebar-frame"
+import { SidebarTopRows } from "../chrome/sidebar-view"
 
 /**
  * The sidebar's source list: sections of channels on a glass pane, with the
@@ -122,6 +123,7 @@ function ChannelsTop() {
   return (
     <div className="workspace-smart">
       <OverviewRow />
+      <SidebarTopRows />
       <PinnedOutputs />
     </div>
   )
@@ -143,6 +145,7 @@ function TreeTop() {
         {shortcut ? <Kbd>{shortcut}</Kbd> : null}
       </button>
       <OverviewRow />
+      <SidebarTopRows />
       <PinnedOutputs />
     </>
   )

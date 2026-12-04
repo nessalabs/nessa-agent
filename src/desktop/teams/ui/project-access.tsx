@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import type { OwnerChoice, TeamOwner } from "../model/owner"
 import type { Shown } from "../model/team-reads"
 import { MoveOwnerDialog } from "./move-owner-dialog"
@@ -12,12 +12,14 @@ export function ProjectAccess({
   people,
   onMove,
   refusal,
+  shared,
 }: {
   projectName: string
   choices: readonly OwnerChoice[]
   people: Shown<PeopleList>
   onMove: (owner: TeamOwner) => Promise<void>
   refusal?: (error: unknown) => string
+  shared?: ReactNode
 }) {
   const [picking, setPicking] = useState(false)
   const owner = choices.find((choice) => choice.current)
@@ -49,14 +51,16 @@ export function ProjectAccess({
         empty="Nobody yet"
         flat
       />
-      <div className="teams-section">
-        <div className="teams-section-head">
-          <h3>Shared with</h3>
+      {shared ?? (
+        <div className="teams-section">
+          <div className="teams-section-head">
+            <h3>Shared with</h3>
+          </div>
+          <div className="teams-card" data-flat>
+            <p className="teams-empty">No one else</p>
+          </div>
         </div>
-        <div className="teams-card" data-flat>
-          <p className="teams-empty">No one else</p>
-        </div>
-      </div>
+      )}
       {picking ? (
         <MoveOwnerDialog
           workName={projectName}

@@ -17,6 +17,7 @@ import {
   type TeamsClient,
   type TeamsGateway,
 } from "./settings/adapters/teams-gateway"
+import { sharesGateway, type SharesClient, type SharesGateway } from "./shares"
 import {
   installedAppsGateway,
   type InstalledAppsGateway,
@@ -220,6 +221,8 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly installedApps: InstalledAppsGateway | undefined
   /** The organization's teams, for Settings › Teams (Advanced); absent without a gateway. */
   readonly teams: TeamsGateway | undefined
+  /** Sharing work with people and teams, and what others shared; absent without a gateway. */
+  readonly shares: SharesGateway | undefined
   /** Keys for programs outside Nessa, for Settings › Apps; absent without a gateway. */
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly agent37: Agent37Gateway | undefined
@@ -507,6 +510,7 @@ export function createDesktopDependencies(
         : undefined,
     installedApps: source ? installedAppsGateway(() => source.connected()) : undefined,
     teams: source ? teamsGateway({ connected: () => source.connected() }) : undefined,
+    shares: source ? sharesGateway({ connected: () => source.connected() }) : undefined,
     outsideKeys: source ? outsideKeysGateway(() => source.connected()) : undefined,
     agent37: source ? agent37Gateway(() => source.connected()) : undefined,
     github: source ? githubGateway({ connected: () => source.connected() }) : undefined,
@@ -640,7 +644,8 @@ type WindowGatewayClient = {
   WindowPublishClient &
   WindowCommandClient &
   TerminalClient &
-  TeamsClient & {
+  TeamsClient &
+  SharesClient & {
     readonly agents: AgentsApi
     readonly mcpApps: McpAppsApi
     readonly attachments: AttachmentApi

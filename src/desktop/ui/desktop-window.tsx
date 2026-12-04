@@ -23,6 +23,7 @@ import {
 import { useWorkspaceSelector } from "../workspace/adapters/store/hooks"
 import { selectFailure } from "../workspace/adapters/store/selectors"
 import { startupFailureCode } from "../workspace/ui/startup-failure"
+import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
 import { StartupFallback } from "./startup-fallback"
 
@@ -50,7 +51,11 @@ const placeViews = {
       </Suspense>
     </SurfaceBoundary>
   ),
+  shared: <SharedWithYouPage />,
 }
+
+/** The rows features add to the top of the Tasks sidebar. */
+const sidebarRows = <SharedWithYouRow />
 
 /**
  * The window: the workspace in the layout chosen in Settings › Workspace ›
@@ -89,44 +94,46 @@ export function DesktopWindow({
   const issues = layout === "issues"
   return (
     <DecisionAnswersProvider>
-      {/* Settings and Decisions are modal: the window under them takes no focus or pointer while one is open.
+      <ShareHost>
+        {/* Settings and Decisions are modal: the window under them takes no focus or pointer while one is open.
           A startup screen, or the splash while the gateway connects, covers
           both and takes the pointer itself. */}
-      <div
-        className="desktop-window-under"
-        inert={
-          settings.open || decisions.open || startup !== null || connecting || undefined
-        }
-      >
-        <PlaceContentProvider views={placeViews}>
-          {layout === "sidebar" ? (
-            <SessionsInSidebar {...props} />
-          ) : layout === "issues" ? (
-            <SurfaceBoundary place="inline">
-              <Suspense fallback={null}>
-                <issuesLayout.Surface {...props} />
-              </Suspense>
-            </SurfaceBoundary>
-          ) : (
-            <ThreeColumns {...props} />
-          )}
-        </PlaceContentProvider>
-      </div>
-      <SettingsHost
-        {...props}
-        open={settings.open && startup === null && !connecting}
-        tab={settings.tab}
-        onClose={settings.close}
-      />
-      <DecisionsHost
-        open={decisions.open && !settings.open && startup === null && !connecting}
-        on={decisions.on}
-        onClose={decisions.close}
-        title={issues ? "Needs you" : "Decisions"}
-        issueLink={issues ? needsYouLink : undefined}
-      />
-      <ConnectingSplash connecting={connecting} />
-      <StartupFallback />
+        <div
+          className="desktop-window-under"
+          inert={
+            settings.open || decisions.open || startup !== null || connecting || undefined
+          }
+        >
+          <PlaceContentProvider views={placeViews} rows={sidebarRows}>
+            {layout === "sidebar" ? (
+              <SessionsInSidebar {...props} />
+            ) : layout === "issues" ? (
+              <SurfaceBoundary place="inline">
+                <Suspense fallback={null}>
+                  <issuesLayout.Surface {...props} />
+                </Suspense>
+              </SurfaceBoundary>
+            ) : (
+              <ThreeColumns {...props} />
+            )}
+          </PlaceContentProvider>
+        </div>
+        <SettingsHost
+          {...props}
+          open={settings.open && startup === null && !connecting}
+          tab={settings.tab}
+          onClose={settings.close}
+        />
+        <DecisionsHost
+          open={decisions.open && !settings.open && startup === null && !connecting}
+          on={decisions.on}
+          onClose={decisions.close}
+          title={issues ? "Needs you" : "Decisions"}
+          issueLink={issues ? needsYouLink : undefined}
+        />
+        <ConnectingSplash connecting={connecting} />
+        <StartupFallback />
+      </ShareHost>
     </DecisionAnswersProvider>
   )
 }
