@@ -31,9 +31,10 @@ that changes no UI file is reported as not run: add its screen to
 lib/coherence-screens.mjs, or shoot it with --page.
 
 Writes <screen>-<theme>.png, <screen>-<theme>-hover.png and coherence.json
-(screens, findings, files no screen shows) into --shots. Rows are measured in
-the first theme only; the other themes' shots are for the reviewer to look
-at. Each finding fails the check. The visual coherence review (CODING_STANDARDS.md) reads them.
+(screens, findings, files no screen shows) into --shots. Rows are measured
+in the first theme only; the other themes' shots are for the reviewer to
+look at. Each finding fails the check. The visual coherence review
+(CODING_STANDARDS.md) reads them.
 
 Screens: ${screens.map((screen) => screen.name).join(" ")}`,
 }
