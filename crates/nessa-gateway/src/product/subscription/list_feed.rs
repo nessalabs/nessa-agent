@@ -63,6 +63,10 @@ impl ListFeed {
         self.shared_moved = true;
     }
 
+    pub(super) fn shared_owed(&self) -> bool {
+        self.started && self.shared_moved
+    }
+
     pub(super) async fn pass(
         &mut self,
         state: &ProductRouteState,
@@ -121,6 +125,7 @@ impl ListFeed {
             put(wire_summary(entry));
         }
         let mut shared_now = self.shared.clone();
+        let shared_owed = still_owed(shared.as_ref());
         if let Some(shared) = shared {
             let read: HashSet<String> = shared
                 .rows
@@ -195,7 +200,7 @@ impl ListFeed {
         self.marks = read.marks;
         self.held = held;
         self.shared = shared_now;
-        self.shared_moved = false;
+        self.shared_moved = shared_owed;
         self.open = live.open;
         self.started = true;
         Ok(frames)
@@ -273,6 +278,10 @@ impl ListFeed {
         }
         Ok(Some(read))
     }
+}
+
+fn still_owed(read: Option<&Shared>) -> bool {
+    read.is_some_and(|shared| !shared.complete)
 }
 
 fn same_owners(owners: &[Owner], marks: &[(Owner, CatalogueHead)]) -> bool {
@@ -427,6 +436,17 @@ mod tests {
             let text = serde_json::to_string(frame).expect("serializes");
             assert!(text.len() + envelope_bytes() <= MAX_PAYLOAD_BYTES as usize);
         }
+    }
+
+    #[test]
+    fn a_shared_read_that_could_not_finish_is_still_owed() {
+        let read = |complete| Shared {
+            rows: Vec::new(),
+            complete,
+        };
+        assert!(still_owed(Some(&read(false))));
+        assert!(!still_owed(Some(&read(true))));
+        assert!(!still_owed(None));
     }
 
     #[test]

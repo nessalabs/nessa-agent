@@ -89,6 +89,7 @@ pub(super) fn envelope_bytes() -> usize {
 /// second, not one per commit. Changes during the wait still collapse into
 /// the next read. A view never waits (row L4).
 pub const LIST_REREAD_FLOOR: Duration = Duration::from_millis(250);
+const SHARED_RETRY: Duration = Duration::from_secs(5);
 
 /// Reads refused for want of a storage read slot are tried again after a
 /// short wait, this many times, before the subscription is refused: one
@@ -1079,7 +1080,15 @@ pub(super) async fn run(run: Run) {
             // Still replaying a long history: the next bounded read now.
             continue;
         }
-        match sources.changed().await {
+        let wake = if feed.shared_owed() {
+            tokio::select! {
+                wake = sources.changed() => wake,
+                () = clock::sleep(SHARED_RETRY) => Wake::Shared,
+            }
+        } else {
+            sources.changed().await
+        };
+        match wake {
             Wake::Changed => {}
             Wake::Catalogue => {}
             Wake::Shared => feed.shared_moved(),
