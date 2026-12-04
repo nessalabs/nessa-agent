@@ -8,7 +8,9 @@ import {
   viteAliases,
 } from "./scripts/nessa-ui-paths.mjs"
 
-const designSystemEditorDependencies = existsSync(resolve("node_modules/@nessa-ui/react"))
+const designSystemLinked = existsSync(resolve("node_modules/@nessa-ui/react"))
+
+const designSystemEditorDependencies = designSystemLinked
   ? [
       "@nessa-ui/react > @tiptap/core",
       "@nessa-ui/react > @tiptap/react",
@@ -47,7 +49,7 @@ export default defineConfig({
     // This deployment runs Node's test runner with a real local Workers runtime.
     exclude: [...configDefaults.exclude, "packages/github-webhooks/**"],
     environment: "node",
-    globalSetup: ["scripts/vitest-vendor-pin.mjs"],
+    globalSetup: designSystemLinked ? ["scripts/vitest-vendor-pin.mjs"] : [],
     setupFiles: ["src/test/match-media.ts", "src/test/lazy-surfaces.ts"],
     deps: {
       optimizer: {
