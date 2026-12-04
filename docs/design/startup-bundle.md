@@ -82,8 +82,11 @@ overlay, so a new surface cannot get either wrong.
 A window runs on a gateway, on the in-memory sample, or on a seeded
 in-memory workspace (`model/workspace-backend.ts`). Only the last two need the
 sample's code, so `main.tsx` imports `sample-workspace.ts` or
-`seeded-window.ts` dynamically, before composition, and only for that
-backend; `createDesktopDependencies` takes the sample's parts as `sample` and
+`seeded-window.ts` dynamically, only for that backend, and composes the
+window when it arrives (`startWindow`); a gateway window composes at once.
+Not with a top-level `await`: an entry that awaits makes Rollup split its
+startup code into many more chunks (13 files became 21), each one more
+request before the first paint; `createDesktopDependencies` takes the sample's parts as `sample` and
 refuses a window with no workspace, gateway or sample. The sample's modules
 (`adapters/in-memory/`, `fixture/`) are exported from each vertical's
 `sample.ts`, never from its `index.ts`: a barrel the window imports would keep
@@ -114,7 +117,8 @@ serves the window.
 `pnpm bundle:check` (`scripts/bundle-budget.mjs`, run by `frontend:check` in
 CI after the build) sums the gzip size of the scripts and stylesheets each
 page loads before it runs — its module script, module preloads and
-stylesheets — and fails when one passes `scripts/bundle-budget.json`. New code
+stylesheets — and counts those files, and fails when one passes
+`scripts/bundle-budget.json`. New code
 that is not needed for the first paint goes behind `lazySurface`; growth that
 is meant raises the budget in the same pull request, with the reason.
 
