@@ -23,10 +23,7 @@ use crate::{
     },
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::Arc,
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The most live groups an organization keeps, the root included.
 pub const MAX_LIVE_GROUPS: usize = 64;
@@ -591,9 +588,9 @@ impl GroupAdmin for LocalCredentialStore {
         resources: &'a OwnerWorkStores,
     ) -> PortFuture<'a, GroupChangeOutcome, GroupAdminError> {
         Box::pin(async move {
-            let fence = Arc::clone(&self.admission).write_owned().await;
             let mut slot = self
-                .fenced_slot(fence)
+                .waited_slot()
+                .await
                 .map_err(|_| GroupAdminError::Unavailable)?;
             self.change_group_in_slot(request, resources, &mut slot)
         })

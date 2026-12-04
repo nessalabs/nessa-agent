@@ -65,7 +65,8 @@ impl OwnerPhoneStore for LocalCredentialStore {
     ) -> PortFuture<'a, PairingRecord, PairingStoreError> {
         Box::pin(async move {
             let mut slot = self
-                .mutation_registry()
+                .waited_mutation_registry()
+                .await
                 .map_err(|_| PairingStoreError::Unavailable)?;
             let current = slot.as_ref().ok_or(PairingStoreError::Unavailable)?;
             let now = clock.unix_milliseconds();

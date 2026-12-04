@@ -9,12 +9,13 @@ publish = false
 [dependencies]
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-timer = { path = "../nessa-timer" }
 nessa-types = { path = "../nessa-types" }
 serde = { version = "1", features = ["derive"] }
 
 serde_json = "1"
 tracing = "0.1"
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["sync", "time"] }
 cedar-policy = { version = "=4.12.0", default-features = false }
 base64 = "0.22"
 fs2 = "0.4"
@@ -29,6 +30,9 @@ opaque-ke = { version = "=4.0.1", default-features = false, features = ["ristret
 zeroize = "=1.9.0"
 rustls = { version = "=0.23.45", default-features = false, features = ["ring", "std"] }
 ring = "=0.17.14"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["sync", "time", "rt", "rt-multi-thread", "macros"] }
 
 [lints]
 workspace = true
