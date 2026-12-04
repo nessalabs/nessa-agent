@@ -12,6 +12,7 @@ import {
   ownerOf,
   partitionViolations,
   renderOutcomes,
+  stepPath,
   stressViolations,
   titlePhase,
   treeChecks,
@@ -151,6 +152,12 @@ test("a phase is named only at the start of a title", () => {
   assert.equal(titlePhase("P2-3: every other store"), "P2-3")
   assert.equal(titlePhase("Flake after P2-2 merged"), null)
   assert.equal(titlePhase("Fix AP2-3x"), null)
+  assert.equal(titlePhase("P2-H: hosted cell"), "P2-H")
+  assert.equal(titlePhase("P3-1: multi-org cell"), "P3-1")
+  assert.equal(titlePhase("P3-6: org move"), "P3-6")
+  assert.equal(titlePhase("P3-7: no such phase"), null)
+  assert.equal(titlePhase("P3.1: dotted id"), null)
+  assert.equal(titlePhase("P2-5a: build thread"), null)
 })
 
 test("an untitled pull request may not touch what only a phase creates", () => {
@@ -283,6 +290,19 @@ test("check 6: every phase names stress, and a phase's own PR carries its steps"
     stressViolations(silent, null, everything)[0],
     /P2-3: names no stress step/,
   )
+})
+
+test("a step names its file: a stress-steps module, or a path of its own", () => {
+  assert.equal(
+    stepPath("leaderKill"),
+    "verification/desktop/scripts/stress-steps/leaderKill.mjs",
+  )
+  assert.equal(stepPath("two-replica"), "verification/desktop/scripts/two-replica.mjs")
+  assert.equal(
+    stepPath("enterprise-chaos"),
+    "verification/desktop/scripts/enterprise-chaos.mjs",
+  )
+  assert.equal(stepPath("hosted-image"), ".github/workflows/hosted-gateway.yml")
 })
 
 test("the outcome page is rendered from the table", () => {

@@ -13,7 +13,7 @@
         "phase": "P2-H"
       }
     ],
-    "text": "Disabled hosted, except the native TLS listener: P2-H (one L4 address for all replicas, review m7)",
+    "text": "Disabled hosted, the native TLS listener included: P2-H (phones sign in through the identity provider, P2-4)",
     "note": "Peer poller follows S13."
   }
 ]
