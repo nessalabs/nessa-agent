@@ -402,6 +402,7 @@ fn bench_evaluations(count: usize, cedar: &CedarConversationAccessPolicy) {
         },
         action: AccessAction::CatalogueEntry,
         resource: AccessResource::Conversation {
+            id: None,
             owner: &content_owner,
             app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             deleted: false,

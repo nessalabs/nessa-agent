@@ -327,6 +327,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         issueOwners: "0",
         remoteHosts: "0",
         longChats: "0",
+        resourceShares: "0",
         wideIndexes: "0",
       },
       {},
@@ -504,4 +505,22 @@ test("a raise runs from Ask to Full, a switch to Ask first where Full or Auto is
       }
     }
   }
+})
+
+test("the CI stress job's timeout grows with the plan it runs", async () => {
+  const { readFile } = await import("node:fs/promises")
+  const workflow = await readFile(
+    new URL("../../../../.github/workflows/local-auth.yml", import.meta.url),
+    "utf8",
+  )
+  const job = workflow.match(
+    /- name: Run the conversation stress check\n[\s\S]*?timeout-minutes: (\d+)/,
+  )
+  assert.ok(job, "the stress step in local-auth.yml")
+  const steps = plan(knobsFrom({ inputFiles: "0" }, {})).length
+  const needed = Math.ceil(10 + (steps * 15) / 60)
+  assert.ok(
+    Number(job[1]) >= needed,
+    `${steps} steps need at least ${needed} minutes, the job allows ${job[1]}`,
+  )
 })

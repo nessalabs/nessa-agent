@@ -22,6 +22,7 @@ mod publish_file;
 pub use principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 mod records;
 mod reply_styles;
+mod resource_shares;
 mod running;
 mod scheduled_messages;
 mod sign_in;
@@ -1189,6 +1190,7 @@ struct Inner {
     /// The one read of group membership, for lists of work a group owns.
     /// Unbound, a person reaches only their own.
     group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
+    resource_shares: OnceLock<Arc<dyn crate::application::ResourceShares>>,
     /// Written for every change of owner, a channel's with all its
     /// conversations as one: two transfers never interleave, and a
     /// conversation made in a channel follows the owner the channel has once
@@ -1820,6 +1822,7 @@ impl ConversationService {
                 scheduled_messages: OnceLock::new(),
                 credential_devices: OnceLock::new(),
                 group_closure: OnceLock::new(),
+                resource_shares: OnceLock::new(),
                 owner_moves: Arc::new(tokio::sync::RwLock::new(())),
                 channel_work: OnceLock::new(),
                 telemetry: OnceLock::new(),
@@ -3594,9 +3597,16 @@ impl ConversationService {
         opening: ReadOpening,
     ) -> Result<(ConversationView, Option<CommittedCursor>), ConversationError> {
         let setup = self.inner.setup.get().cloned();
-        let (mut view, cursor) = self
-            .read_at_without_setup(id.clone(), caller, opening)
-            .await?;
+        let read = self
+            .read_at_without_setup(id.clone(), caller.clone(), opening)
+            .await;
+        let (mut view, cursor) = match (opening, read) {
+            (ReadOpening::Open, Err(ConversationError::NotFound)) => {
+                self.read_at_without_setup(id.clone(), caller, ReadOpening::LiveOnly)
+                    .await?
+            }
+            (_, read) => read?,
+        };
         // Read after the rest: a step that began during the read is shown,
         // and its change wakes the reader for the next one anyway.
         if let Some(steps) = setup {
@@ -3855,7 +3865,7 @@ impl ConversationService {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        self.access().admit(&record, caller)?;
+        self.access().admit_reader(&record, caller)?;
         // A view does not start an agent, but a deferred restored conversation
         // still has to be fetched before its history is read. A tombstone
         // already on the record is left alone: importing after a finished
@@ -4039,7 +4049,7 @@ impl ConversationService {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        self.access().admit(&record, caller)?;
+        self.access().admit_reader(&record, caller)?;
         let Some(request) = self.inner.metadata.pending_mode_change(id).await? else {
             return Ok(None);
         };
@@ -4120,7 +4130,7 @@ impl ConversationService {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        self.access().admit(&record, caller)?;
+        self.access().admit_reader(&record, caller)?;
         Ok(())
     }
     /// The title a list shows for the conversation, which a read shows too:
@@ -5603,6 +5613,7 @@ impl ConversationService {
             caller,
             AccessAction::Read,
             AccessResource::Conversation {
+                id: None,
                 owner,
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: false,
@@ -8993,6 +9004,10 @@ mod approval_mode_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/model_changes.rs"]
 mod model_change_tests;
+
+#[cfg(test)]
+#[path = "../../tests/conversation/shared_reads.rs"]
+mod shared_reads_tests;
 
 pub struct ObservationPage {
     pub cursor: Option<ConversationObservationCursor>,
