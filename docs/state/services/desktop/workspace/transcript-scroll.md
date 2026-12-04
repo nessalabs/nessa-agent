@@ -47,6 +47,8 @@ A chat can have any number of turns, so the transcript cannot keep every one in 
 
 The anchor is a row and an edge: a row is held by its top, so it can grow downward (a reply streaming, a tool opening) without moving. While earlier turns are being read in, the first row is held by its bottom, because its own earlier part may arrive above what is shown. The anchor is taken again only when a pass settles, so a change is always held against what the reader last saw. Rows under a selection (up to 400) or holding focus stay drawn wherever the reader scrolls.
 
+A row the stack stops drawing is unmounted, so state held inside it would go with it. Two kinds of state therefore live outside the row. What the reader chose in a turn (a tool run opened, the call card and tab picked in it, the retry details shown) is kept by the stack, by the turn's key, through nessa_ui's `useKeptState`, for as long as the turn is listed; scrolled back, the row draws as the reader left it. An MCP app's frame holds its own page, which no store can keep, so a turn that draws one is passed to the stack's `keep` and stays drawn wherever the reader scrolls. The kept choices are not part of the bounded model below: they change only on the reader's input and are read when a row mounts, so they never race the layout pass.
+
 The stack is the only thing that moves the scroller apart from the reader: it turns off the browser's own scroll anchoring inside it (`overflow-anchor: none`), which would otherwise shift the scroller under a growing row and read as the reader moving. Return to latest asks the stack to follow the end; the disclosure hold asks it to recheck from where the reader is.
 
 ```mermaid

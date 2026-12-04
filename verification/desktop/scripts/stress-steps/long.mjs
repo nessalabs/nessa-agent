@@ -129,14 +129,8 @@ export default async function longStep(run, step, failures) {
   )
   // Its view lists only the newest answers. Scrolled back, the window reads
   // the rest a page at a time until the first turn shows.
-  await readBackToStart(run, STRESS.long, step, failures)
+  const drawn = await readBackToStart(run, STRESS.long, step, failures)
   // The oversized answer, joined from its pieces, is drawn whole.
-  const drawn = await run.page
-    .locator(".workspace-message")
-    .filter({ hasText: SAYS.oversized })
-    .first()
-    .textContent()
-    .catch(() => "")
   const pieces = [
     ...(drawn ?? "").matchAll(new RegExp(`(\\d+) x{${LONG_CHUNK_BYTES}}`, "g")),
   ].map((match) => Number(match[1]))
@@ -166,15 +160,26 @@ const reopenGrowthMs = (turns) => 500 + 20 * turns
  * the window reads the turns before those its view lists a page at a time as
  * the reader nears the top. Every turn of `step` (`phrase` … ` t<n>`) is then
  * drawn once, in order. A page that arrives keeps the reader on what they
- * were reading, and nothing says content was left out.
+ * were reading, and nothing says content was left out. The window draws only
+ * the turns near the screen, so the turns are read on a pass from the top
+ * down; that pass also returns the oversized answer's text as drawn.
  */
 async function readBackToStart(run, phrase, step, failures) {
   // The pane showing this conversation: an earlier step can leave other
   // panes open, a hidden one among them.
-  const scroller = run.page
+  // Named once: the window draws only the turns near the screen, so the
+  // phrase is not always in the page to find the pane by.
+  await run.page
+    .locator("[data-stress-long]")
+    .evaluateAll((elements) =>
+      elements.forEach((element) => element.removeAttribute("data-stress-long")),
+    )
+  await run.page
     .locator(`${css.transcript}:visible`)
     .filter({ hasText: phrase })
     .first()
+    .evaluate((element) => element.setAttribute("data-stress-long", ""))
+  const scroller = run.page.locator("[data-stress-long]")
   const turns = () =>
     scroller.evaluate((element, phrase) => {
       const said = [...element.querySelectorAll('.workspace-message[data-role="user"]')]
@@ -183,8 +188,11 @@ async function readBackToStart(run, phrase, step, failures) {
         .map((text) => Number(/ t(\d+) /.exec(`${text} `)?.[1] ?? -1))
       return {
         said,
-        // A page may only lengthen the first turn drawn, adding no message.
-        drawn: element.textContent?.length ?? 0,
+        // A page adds turns above the first drawn, or only lengthens it.
+        first: (() => {
+          const row = element.querySelector("[data-virtual-row]")
+          return `${row?.getAttribute("data-key") ?? ""}:${row?.textContent?.length ?? 0}`
+        })(),
         loading: Boolean(element.querySelector("[data-history-earlier]")),
         omitted: Boolean(element.querySelector('[data-history-extent="omitted"]')),
       }
@@ -194,7 +202,7 @@ async function readBackToStart(run, phrase, step, failures) {
     failures.push(
       `a conversation longer than its view offers no earlier turns (shows ${JSON.stringify(shown.said)})`,
     )
-    return
+    return ""
   }
   // At the top, the first message drawn: where its end is on screen before
   // the next page arrives, and after. A page joins whole turns above it, or
@@ -217,10 +225,10 @@ async function readBackToStart(run, phrase, step, failures) {
   let shown = await turns()
   while (shown.loading && Date.now() < end) {
     const before = await top()
-    const count = shown.drawn
-    if (!(await waitFor(async () => (await turns()).drawn > count, 15_000))) {
+    const count = shown.first
+    if (!(await waitFor(async () => (await turns()).first !== count, 15_000))) {
       failures.push(`scrolled to the top, nothing earlier arrived after ${pages} pages`)
-      return
+      return ""
     }
     pages += 1
     const after = await anchored()
@@ -235,15 +243,19 @@ async function readBackToStart(run, phrase, step, failures) {
     )
     shown = await turns()
   }
+  const { said, oversized } = await readDown(run, scroller, phrase)
   const expected = Array.from({ length: step.turns }, (_, turn) => turn)
-  if (shown.loading || JSON.stringify(shown.said) !== JSON.stringify(expected))
+  if (shown.loading || JSON.stringify(said) !== JSON.stringify(expected))
     failures.push(
-      `read back over ${pages} pages, the window shows turns ${JSON.stringify(shown.said)}${shown.loading ? ", still loading" : ""}`,
+      `read back over ${pages} pages, the window shows turns ${JSON.stringify(said)}${shown.loading ? ", still loading" : ""}`,
     )
   if (shown.omitted) failures.push("the long conversation says some content is not shown")
   log(`long conversation read back to its first turn in ${pages} pages`)
   // Away from the end, the way back floats over words: solid at rest and
   // under the pointer, so nothing shows through it.
+  await scroller.evaluate((element) => {
+    element.scrollTop = 0
+  })
   const jump = scroller
     .locator("xpath=..")
     .getByRole("button", { name: "Jump to Latest" })
@@ -268,7 +280,45 @@ async function readBackToStart(run, phrase, step, failures) {
   // Back at the end, where the person writes next.
   await scroller.evaluate((element) => {
     element.scrollTop = element.scrollHeight
+    element.removeAttribute("data-stress-long")
   })
+  return oversized
+}
+
+/**
+ * From the top of the conversation down to its end most of a screen at a
+ * time: the turns of `phrase` in the order they come into the page, and the
+ * oversized answer's text once it is drawn.
+ */
+async function readDown(run, scroller, phrase) {
+  const said = []
+  let oversized = ""
+  await scroller.evaluate((element) => {
+    element.scrollTop = 0
+  })
+  await run.page.waitForTimeout(100)
+  for (let step = 0; step < 2_000; step += 1) {
+    const seen = await scroller.evaluate(
+      (element, { phrase, marker }) => {
+        const messages = [...element.querySelectorAll(".workspace-message")]
+        const turns = messages
+          .filter((message) => message.getAttribute("data-role") === "user")
+          .map((message) => message.textContent ?? "")
+          .filter((text) => text.includes(phrase))
+          .map((text) => Number(/ t(\d+) /.exec(`${text} `)?.[1] ?? -1))
+        const big = messages.find((message) => message.textContent?.includes(marker))
+        const atEnd = element.scrollHeight - element.scrollTop - element.clientHeight < 2
+        if (!atEnd) element.scrollTop += Math.max(1, element.clientHeight * 0.8)
+        return { turns, big: big?.textContent ?? "", atEnd }
+      },
+      { phrase, marker: SAYS.oversized },
+    )
+    for (const turn of seen.turns) if (!said.includes(turn)) said.push(turn)
+    if (seen.big.length > oversized.length) oversized = seen.big
+    if (seen.atEnd) break
+    await run.page.waitForTimeout(30)
+  }
+  return { said, oversized }
 }
 
 /**

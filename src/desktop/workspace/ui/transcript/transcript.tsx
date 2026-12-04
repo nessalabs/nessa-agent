@@ -43,6 +43,7 @@ import { useTranscriptViewPreference } from "../../adapters/storage/transcript-v
 import "./transcript.css"
 import { readFailureCopy } from "../failure-copy"
 import { watchToolDisclosure } from "./tool-disclosure"
+import { isAppPluginId } from "../../../widgets"
 
 const noMessages: readonly MessageValue[] = []
 
@@ -133,6 +134,25 @@ function sizesFor(chat: string): Map<string, number> {
 const entranceWindow = 1000
 
 const messageKey = (message: MessageValue) => message.id
+
+const runsAnApp = new WeakMap<MessageValue, boolean>()
+/**
+ * Whether a message draws an MCP app in a frame. A frame's page is the app's
+ * own, so drawing the row again would reload it and lose what the person did
+ * there: such rows stay drawn wherever the reader scrolls.
+ */
+function drawsAppFrame(message: MessageValue): boolean {
+  let answer = runsAnApp.get(message)
+  if (answer === undefined) {
+    answer = message.parts.some(
+      (part) => part.kind === "widget" && isAppPluginId(part.widget.plugin),
+    )
+    runsAnApp.set(message, answer)
+  }
+  return answer
+}
+
+const noKeys: readonly string[] = []
 
 /**
  * A session's conversation, read top to bottom: its heading, its messages,
@@ -322,6 +342,15 @@ export const Transcript = memo(function Transcript({
       shownWhileUsageLimit(message, usageLimit.executionId ?? ""),
     )
   }, [held, outbox, refusalId, usageLimit])
+  const appRowsRef = useRef(noKeys)
+  const appRows = useMemo(() => {
+    const found = messages.filter(drawsAppFrame).map(messageKey)
+    const was = appRowsRef.current
+    if (found.length === was.length && found.every((key, at) => key === was[at]))
+      return was
+    return found
+  }, [messages])
+  appRowsRef.current = appRows
   if (stayPut.current === null && transcript) {
     // Initial content and messages already shown while the read was pending
     // stay put. Later additions have their own entrance.
@@ -467,6 +496,7 @@ export const Transcript = memo(function Transcript({
             handleRef={stack}
             firstGrowsUp={reading}
             sizes={sizes}
+            keep={appRows}
           >
             {drawMessage}
           </VirtualStack>

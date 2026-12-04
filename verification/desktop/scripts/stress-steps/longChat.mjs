@@ -14,7 +14,7 @@ export const DRAWN_MESSAGES = LONG_CHAT_TURNS
 export const plan = {
   knob: "longChats",
   default: 1,
-  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the page draws only the turns near the screen, every turn shows once and in order on the way down, the reader's place holds as earlier turns load above it, a diff opens to its changes and takes its colours, and Jump to Latest lands on the newest turn`,
+  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the page draws only the turns near the screen, every turn shows once and in order on the way down, the reader's place holds as earlier turns load above it, a diff opens to its changes and takes its colours and is still open after scrolling away and back, and Jump to Latest lands on the newest turn`,
   after: 320,
 }
 
@@ -172,8 +172,9 @@ export default async function longChatStep(run, step, failures) {
       `the long chat shows ${order.length} turns, not the ${sent.length} sent once each in order`,
     )
   const diffTurn = chat.prompts.find((each) => each.kind === "diff")
+  let reply
   if (diffTurn) {
-    const reply = transcript
+    reply = transcript
       .locator(`${css.message}[data-role="agent"]`)
       .filter({ hasText: FIRST_LINE(diffTurn.text) })
       .first()
@@ -213,6 +214,31 @@ export default async function longChatStep(run, step, failures) {
     15_000,
   )
   if (!latest) failures.push("Jump to Latest did not land at the long chat's end")
+  if (reply && latest) {
+    // The diff turn left the page on the way to the end: what the reader
+    // opened in it is kept with its row, so it comes back open.
+    if (await reply.count())
+      failures.push("the diff turn was still in the page at the long chat's end")
+    else {
+      await wheelUntil(page, transcript, -600, async () => (await reply.count()) > 0)
+      await reply.scrollIntoViewIfNeeded()
+      const kept = await waitFor(
+        async () =>
+          (await reply
+            .locator('[data-slot="tool-trace-line"]')
+            .first()
+            .getAttribute("aria-expanded")) === "true" &&
+          (await reply
+            .locator('[data-slot="tool-call-diff"], [data-slot="tool-call-diff-pending"]')
+            .count()) > 0,
+        5_000,
+      )
+      if (!kept)
+        failures.push(
+          "the diff turn's tool run and edit, opened by the reader, came back closed after scrolling away",
+        )
+    }
+  }
   await backToMain(run)
   log(
     `long chat: ${seeded.turns} turns, ${shown.length} read on the way down, at most ${most} messages in the page, ${moves.length} place moves`,

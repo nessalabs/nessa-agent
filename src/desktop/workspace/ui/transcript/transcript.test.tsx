@@ -1767,31 +1767,36 @@ it("pins after observed layout, respects scrolling away, and rejects late delive
     expect(scroller).not.toBeNull()
     if (!scroller) return
     Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 100 })
-    const deliver = notify as ResizeObserverCallback | null
-    expect(deliver).not.toBeNull()
+    const observed = notify as ResizeObserverCallback | null
+    expect(observed).not.toBeNull()
+    // The stack runs its pass in the frame after the observer delivers.
+    const deliver = async () => {
+      observed?.([], {} as ResizeObserver)
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
     laidOut = true
-    await act(async () => deliver?.([], {} as ResizeObserver))
+    await act(deliver)
     expect(scroller.scrollTop).toBe(400)
     scroller.scrollTop = 0
     scroller.dispatchEvent(new Event("scroll"))
     height = 700
-    await act(async () => deliver?.([], {} as ResizeObserver))
+    await act(deliver)
     expect(scroller.scrollTop).toBe(0)
     scroller.scrollTop = 600
     scroller.dispatchEvent(new Event("scroll"))
     height = 900
-    await act(async () => deliver?.([], {} as ResizeObserver))
+    await act(deliver)
     expect(scroller.scrollTop).toBe(800)
     // The scroll position moves before its listener. Growth in that gap stays
     // where the reader went.
     scroller.scrollTop = 0
     height = 1100
-    await act(async () => deliver?.([], {} as ResizeObserver))
+    await act(deliver)
     expect(scroller.scrollTop).toBe(0)
     await act(async () => root.unmount())
     removed = true
     scroller.scrollTop = 10
-    await act(async () => deliver?.([], {} as ResizeObserver))
+    await act(deliver)
     expect(scroller.scrollTop).toBe(10)
   } finally {
     if (!removed) await act(async () => root.unmount())
@@ -1844,6 +1849,7 @@ it("offers the way back to the latest only half a screen from the end, and retur
     await act(async () =>
       (notify as ResizeObserverCallback | null)?.([], {} as ResizeObserver),
     )
+    await turn(0)
     expect(scroller.scrollTop).toBe(800)
     expect(jump.hasAttribute("data-hidden")).toBe(true)
     expect(jump.tabIndex).toBe(-1)
@@ -1947,10 +1953,12 @@ it("keeps a clicked tool header's top and still follows a later growth at the en
       for (const frame of due) frame(0)
     })
   }
+  // The stack runs its pass in the frame after the observer delivers.
   const deliver = async () => {
     await act(async () =>
       (notify as ResizeObserverCallback | null)?.([], {} as ResizeObserver),
     )
+    await flush()
   }
   try {
     await shown()
