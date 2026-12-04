@@ -244,6 +244,7 @@ pub(super) async fn product_state(
         settings.registry,
         policy.clone(),
         super::credential_registry::RegistryOpenContext::GatewayStartup,
+        &leader.registry_source(),
     )?);
     let identity = store.identity().map_err(|_| {
         RunError::Authentication(

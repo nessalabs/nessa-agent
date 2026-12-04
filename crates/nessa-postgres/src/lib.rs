@@ -4,10 +4,12 @@ mod error;
 mod lease;
 mod pool;
 mod records;
+mod registry;
 mod schema;
 
 pub use error::PostgresError;
 pub use lease::PostgresLease;
 pub use pool::{Pool, PoolOptions, PooledClient};
 pub use records::record_store;
+pub use registry::PostgresRegistry;
 pub use schema::{ensure_schema, DeploymentSchemas, SchemaComponent};
