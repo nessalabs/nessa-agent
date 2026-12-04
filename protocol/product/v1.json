@@ -338,6 +338,7 @@
         },
         "complete": {
           "type": "boolean",
+          "x-continues": "people teams",
           "description": "False when the organization has more people or teams than one answer lists."
         }
       },
