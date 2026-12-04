@@ -1404,6 +1404,24 @@ describe("conversations", () => {
     expect(refusals).toHaveLength(2)
   })
 
+  it("a note sent twice while the first is on its way is kept once", async () => {
+    const { gateway, source, follow } = started()
+    gateway.views.set("shared", view("shared"))
+    follow()
+    await source.index()
+    source.guests([{ conversationId: "shared", access: "comment" }])
+    const answer = deferred<object>()
+    const message = vi.fn(() => answer.promise)
+    Object.assign(gateway.client.conversation, { message })
+    const first = source.comment("shared", "a note")
+    const second = source.comment("shared", "a note")
+    answer.resolve({})
+    await Promise.all([first, second])
+    expect(message).toHaveBeenCalledTimes(1)
+    await source.comment("shared", "a note")
+    expect(message).toHaveBeenCalledTimes(2)
+  })
+
   it("D23, D25: a conversation let go while its open is on its way is subscribed again only after that open is closed, and so is the one that took its place", async () => {
     const { gateway, source, follow } = started()
     const ids = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8"]

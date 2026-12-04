@@ -6,13 +6,14 @@ import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import { lostAccess } from "../adapters/shares-gateway"
 import { subjectName, type Share } from "../model/shares"
 import { AccessEnded, useSharedViewer } from "./shared-access"
-import { useShareCandidates } from "./shares-context"
+import { useReceivedShares, useShareCandidates } from "./shares-context"
 
 /**
  * An issue someone shared with the person, opened in the one issue view on
  * its owner's board (`sharedBoard`), at the access the newest share gives.
- * A refusal reads the shares again; the issue is read again only when the
- * share reaching it changes, since this board has no feed of its own.
+ * This board has no feed of its own: every new read of the shares reads the
+ * issue again, unless the issue was refused, which only a change to the
+ * share reaching it reads again. A refusal reads the shares again.
  */
 export function SharedIssue({
   issueId,
@@ -25,6 +26,7 @@ export function SharedIssue({
 }) {
   const work = { kind: "issue", id: issueId } as const
   const { share, viewer, ended, refuse } = useSharedViewer(work, opened)
+  const { read: received } = useReceivedShares()
   const candidates = useShareCandidates()
   const known = candidates.kind === "read" ? candidates.value : undefined
   const issues = useIssues()
@@ -37,13 +39,17 @@ export function SharedIssue({
     [refuse],
   )
   useFollowProject(board, refused)
+  const sharesRead = received.kind === "read" ? received.value : undefined
   const grant = share ? `${share.revision} ${viewer}` : undefined
-  const grantSeen = useRef(grant)
+  const seen = useRef({ sharesRead, grant })
   useEffect(() => {
-    if (grant === grantSeen.current) return
-    grantSeen.current = grant
-    if (board) issues.refresh(board)
-  }, [grant, board, issues])
+    const was = seen.current
+    if (sharesRead === was.sharesRead && grant === was.grant) return
+    seen.current = { sharesRead, grant }
+    if (!board) return
+    if (grant !== was.grant) issues.refresh(board)
+    else issues.reread(board)
+  }, [sharesRead, grant, board, issues])
   if (ended)
     return (
       <AccessEnded title={share?.title} endsAtMs={share?.endsAtMs} onClose={onClose} />

@@ -967,6 +967,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
    * identity, so the gateway answers the first rather than keeping a second.
    */
   const notes = new Map<string, { text: string; retry: () => Promise<unknown> }>()
+  const notesSending = new Map<string, { text: string; sent: Promise<void> }>()
   const guestRefusalListeners = new Set<
     (conversationId: string, refusal: unknown) => void
   >()
@@ -1856,9 +1857,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       // a workspace, may wait while that workspace is woken or made: the
       // client and this source both wait that out rather than calling a send
       // that is still on its way a failure.
-      const waitsOnWorkspace = start
-        ? Boolean(channelId)
-        : mayWaitOnWorkspace(sessionId)
+      const waitsOnWorkspace = start ? Boolean(channelId) : mayWaitOnWorkspace(sessionId)
       const budgetMs = waitsOnWorkspace ? timing.workspaceCallMs : timing.callMs
       const drafts = (message.images ?? []).map((image) => Object.freeze({ ...image }))
       // An image goes to the model as one; any other file is placed where
@@ -1886,8 +1885,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             mode: "queued",
           })
         } catch (error) {
-          if (error instanceof TypeError)
-            throw new WorkspaceSourceError("not-supported")
+          if (error instanceof TypeError) throw new WorkspaceSourceError("not-supported")
           throw error
         }
       }
@@ -1966,8 +1964,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           }
         })
         // Taken out while it was on its way: sent, but not followed (R8).
-        if (!takenOut(submitted.conversationId))
-          follow(submitted.conversationId, "held")
+        if (!takenOut(submitted.conversationId)) follow(submitted.conversationId, "held")
         publish(submitted.conversationId)
       }
       if (prepared) {
@@ -2433,8 +2430,10 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       guestRefusalListeners.add(listener)
       return () => guestRefusalListeners.delete(listener)
     },
-    comment: (sessionId, text) =>
-      guestStep(sessionId, () =>
+    comment(sessionId, text) {
+      const sending = notesSending.get(sessionId)
+      if (sending?.text === text) return sending.sent
+      const sent = guestStep(sessionId, () =>
         within(async () => {
           const connected = await client("person")
           const { conversation } = connected
@@ -2454,7 +2453,12 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             throw error
           }
         }),
-      ),
+      ).finally(() => {
+        if (notesSending.get(sessionId)?.sent === sent) notesSending.delete(sessionId)
+      })
+      notesSending.set(sessionId, { text, sent })
+      return sent
+    },
     appCall(conversationId, call) {
       // Followed, so the review the call may open is shown (#436); not one taken out (P9).
       if (!takenOut(conversationId)) follow(conversationId, "app")

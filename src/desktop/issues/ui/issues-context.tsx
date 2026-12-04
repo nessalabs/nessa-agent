@@ -36,12 +36,10 @@ export interface IssuesController {
   readonly available: boolean
   gateway(project: string): IssuesGateway | undefined
   gatewayById(gatewayId: string): IssuesGateway | undefined
-  follow(
-    project: string,
-    refused?: (issueId: string, error: unknown) => void,
-  ): () => void
+  follow(project: string, refused?: (issueId: string, error: unknown) => void): () => void
   look(project: string): void
   refresh(project: string): void
+  reread(project: string): void
   move(
     project: string,
     move: { issueId: string; to: IssueStatusId; lead?: LeadPick },
@@ -64,6 +62,7 @@ const unavailable: IssuesController = {
   follow: () => () => undefined,
   look: () => undefined,
   refresh: () => undefined,
+  reread: () => undefined,
   move: async () => ({ made: "not-movable" }),
 }
 
@@ -136,6 +135,9 @@ export function createIssuesController(
     },
     refresh(project) {
       followers.get(project)?.follower.refresh()
+    },
+    reread(project) {
+      followers.get(project)?.follower.reread()
     },
     async move(project, move) {
       const projectGateway = gateway(project)

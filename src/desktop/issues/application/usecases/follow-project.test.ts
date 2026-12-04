@@ -739,5 +739,16 @@ describe("another owner's board, reached through an issue shared with the person
     await settle()
     expect(refusals).toEqual([card!.issueId])
     expect(copy().details[card!.issueId]?.data).toBeDefined()
+    const refusedAt = reads
+    follower.reread()
+    await settle()
+    expect(reads).toBe(refusedAt)
+    refuse = false
+    follower.refresh()
+    await settle()
+    expect(reads).toBe(refusedAt + 1)
+    follower.reread()
+    await settle()
+    expect(reads).toBe(refusedAt + 2)
   })
 })

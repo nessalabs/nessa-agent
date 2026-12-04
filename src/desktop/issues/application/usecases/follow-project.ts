@@ -31,6 +31,7 @@ export interface FollowContext {
 export interface ProjectFollower {
   look(): void
   refresh(): void
+  reread(): void
   stop(): void
 }
 
@@ -117,7 +118,7 @@ export function followProject(context: FollowContext): ProjectFollower {
   const alive = (stamp: number, mine: number) =>
     !stopped && opening === mine && copy().feed === stamp
 
-  function look(force = false) {
+  function look(force = false, fresh = force) {
     if (stopped) return
     const now = copy()
     for (const issueId of asked) {
@@ -136,7 +137,9 @@ export function followProject(context: FollowContext): ProjectFollower {
     for (const issueId of Object.keys(now.details)) {
       if (force) refused.delete(issueId)
       if (refused.has(issueId) || again.waiting(detailKey(issueId))) continue
-      const at = force ? Math.max(now.details[issueId]?.changeSeq ?? 0, 1) : detailNeedsRead(now, issueId)
+      const at = fresh
+        ? Math.max(now.details[issueId]?.changeSeq ?? 0, 1)
+        : detailNeedsRead(now, issueId)
       if (at === undefined) continue
       const stamp = now.feed
       const mine = () => !stopped && copy().feed === stamp
@@ -388,7 +391,12 @@ export function followProject(context: FollowContext): ProjectFollower {
 
   if (opensFeed) void open()
   else look()
-  return { look: () => look(), refresh: () => look(true), stop }
+  return {
+    look: () => look(),
+    refresh: () => look(true),
+    reread: () => look(false, true),
+    stop,
+  }
 }
 
 type EndMark = IssueChangesFrame & { readonly end: SubscriptionEnd; readonly mark: true }
