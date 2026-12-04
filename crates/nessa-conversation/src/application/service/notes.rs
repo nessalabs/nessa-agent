@@ -141,6 +141,12 @@ impl ConversationService {
         let _admission = self.admit().await?;
         let live = self.resolve(&id, &access).await?;
         let manager = live.agent.session_manager();
+        let first = manager.snapshot().await.and_then(|snapshot| {
+            snapshot
+                .note(actor.principal_id(), actor.request_id())
+                .map(|note| note.delivery)
+        });
+        let (_steady, delivery) = self.shared_note(&id, &author, delivery, first).await?;
         let record = manager
             .record_note(NoteRequest {
                 text,

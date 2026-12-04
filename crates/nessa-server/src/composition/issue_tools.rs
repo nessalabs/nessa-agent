@@ -337,7 +337,7 @@ async fn ask(
         Err(_) => return failed(INVALID),
     };
     if let Err(error) = conversations
-        .ask_owner(source.conversation(), &source.caller().principal_id, ask)
+        .ask_owner(source.conversation(), source.asked_of(), ask)
         .await
     {
         return failed(crate::conversation::application::error_code(&error).as_str());

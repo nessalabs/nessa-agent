@@ -192,6 +192,12 @@ export function QuestionEntry({ project, decision, onOpenThread }: QuestionEntry
           Asked again in the chat
         </p>
       )
+    case "withdrawn":
+      return (
+        <p className="issue-question-line" data-question-state="withdrawn">
+          No longer asked: access ended
+        </p>
+      )
     case "forgotten":
       return (
         <p className="issue-question-line" data-question-state="forgotten">

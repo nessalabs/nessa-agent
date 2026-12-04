@@ -56,6 +56,7 @@ async fn retirement_keeps_failed_owner_and_audit_errors_separate() {
                 principal_id: PrincipalId::new("person").unwrap(),
                 surface_id: "panel".into(),
                 action_id: "create".into(),
+                person: None,
             },
             crate::application::RequestedConversation::default(),
         )
@@ -99,6 +100,7 @@ async fn failed_audit_does_not_prevent_cleanup_and_both_failures_are_returned() 
                 principal_id: PrincipalId::new("person").unwrap(),
                 surface_id: "panel".into(),
                 action_id: "create".into(),
+                person: None,
             },
             crate::application::RequestedConversation::default(),
         )
@@ -154,6 +156,7 @@ async fn process_shutdown_still_attempts_cleanup_when_admission_cannot_drain() {
                 principal_id: PrincipalId::new("person").unwrap(),
                 surface_id: "panel".into(),
                 action_id: "create".into(),
+                person: None,
             },
             crate::application::RequestedConversation::default(),
         )
@@ -185,6 +188,7 @@ async fn retirement_joins_an_opening_owner_even_after_its_caller_disconnects() {
                     principal_id: PrincipalId::new("person").unwrap(),
                     surface_id: "panel".into(),
                     action_id: "create".into(),
+                    person: None,
                 },
                 crate::application::RequestedConversation::default(),
             )
@@ -224,6 +228,7 @@ async fn stalled_owner_cannot_starve_other_cleanup_and_retry_retains_original_ca
                     principal_id: PrincipalId::new("person").unwrap(),
                     surface_id: "panel".into(),
                     action_id: "create".into(),
+                    person: None,
                 },
                 crate::application::RequestedConversation::default(),
             )
@@ -267,6 +272,7 @@ async fn stalled_opening_owner_cannot_prevent_another_owner_cleanup_or_later_ret
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "panel".into(),
         action_id: "create".into(),
+        person: None,
     };
     service
         .create(
@@ -403,6 +409,7 @@ async fn data_missing_needs_released_resources_as_well_as_missing_data() {
                     principal_id: PrincipalId::new("person").unwrap(),
                     surface_id: "panel".into(),
                     action_id: "create".into(),
+                    person: None,
                 },
                 crate::application::RequestedConversation::default(),
             )
@@ -463,6 +470,7 @@ async fn an_agent_still_starting_is_never_data_missing() {
                 principal_id: PrincipalId::new("person").unwrap(),
                 surface_id: "panel".into(),
                 action_id: "create".into(),
+                person: None,
             },
             crate::application::RequestedConversation::default(),
         )
@@ -586,6 +594,7 @@ async fn retirement_stops_a_bounded_number_of_owners_at_once() {
                     principal_id: PrincipalId::new("person").unwrap(),
                     surface_id: "panel".into(),
                     action_id: format!("create-{n}"),
+                    person: None,
                 },
                 crate::application::RequestedConversation::default(),
             )
@@ -626,6 +635,7 @@ async fn agents_that_will_not_stop_do_not_hold_back_the_other_stops() {
                     principal_id: PrincipalId::new("person").unwrap(),
                     surface_id: "panel".into(),
                     action_id: format!("create-{n}"),
+                    person: None,
                 },
                 crate::application::RequestedConversation::default(),
             )

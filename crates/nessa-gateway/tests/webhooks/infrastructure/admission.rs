@@ -198,6 +198,7 @@ impl Fixture {
                     principal_id: self.target.owner.clone(),
                     surface_id: "synthetic".into(),
                     action_id: request.into(),
+                    person: None,
                 },
                 at_ms: self.clock.unix_milliseconds(),
             })

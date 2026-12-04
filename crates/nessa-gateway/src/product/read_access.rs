@@ -31,10 +31,10 @@ use super::{
 };
 use crate::conversation::application::{
     binding_of, error_code, load_conversation, paired_facts, AccessAction, AuditedReviewSelection,
-    ConversationAccessPolicyEvaluator, ConversationError, GrantUse, OwnerAccess, PairedAccess,
-    PairedParty, PairedRefusal, Reader, ReceiverBinding, RequestShape, ReviewNoticeAuditCause,
-    ReviewNoticeAuditFailure, SelectReviewNotice, ShareConversation, ShareGrant,
-    MAX_POLICY_REVISION,
+    CommandStanding, ConversationAccessPolicyEvaluator, ConversationError, GrantUse, OwnerAccess,
+    PairedAccess, PairedParty, PairedRefusal, Reader, ReceiverBinding, RequestShape,
+    ReviewNoticeAuditCause, ReviewNoticeAuditFailure, SelectReviewNotice, ShareConversation,
+    ShareGrant, SharedRefusal, SharedUse, MAX_POLICY_REVISION,
 };
 use crate::conversation::domain::{ShareAccess, ToolChoice, ToolPolicy, ToolPreset, ToolRules};
 use crate::conversation::infrastructure::PublishedReview;
@@ -560,10 +560,10 @@ pub(super) async fn admit_request(
         return as_owner().await;
     }
     let Some((_, conversations, grants)) = state.reads.passive_read.as_ref() else {
-        return as_owner().await;
+        return shared_or_owner(state, session, frame).await;
     };
     let Some(binding) = paired_binding(state, session).await? else {
-        return as_owner().await;
+        return shared_or_owner(state, session, frame).await;
     };
     // A device signs in as its owner. A peer gateway signs in as its own
     // principal. Comment and drive are the grant's capability either way,
@@ -645,6 +645,54 @@ fn command_request_id(frame: &RequestFrame) -> String {
 /// The conversation a Drive command or a Comment note names. Its params are
 /// checked in full by the handler; a command naming none, or no valid id, is
 /// refused here as the handler would refuse it.
+/// A person's own surface sending a Drive or Comment command: the owner
+/// when the policy lets them act on the chat, a person a share lets use it
+/// otherwise, and the command saved as theirs. Every other command is
+/// admitted by its method's grant as before.
+async fn shared_or_owner(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: &RequestFrame,
+) -> Result<Initiation, &'static str> {
+    let method = frame.method.as_str();
+    let action = action_for_method(method).ok_or("unknown_method")?;
+    admit_grant(state, session, action).await?;
+    let Some(r#use) = shared_use(method) else {
+        return Ok(Initiation::owner());
+    };
+    let Some(service) = state.conversation.service.as_ref() else {
+        return Ok(Initiation::owner());
+    };
+    let id = drive_target(frame)?;
+    let caller = super::conversation::caller(session, frame.id.clone());
+    match service
+        .command_standing(&id, &caller, r#use, request_shape(frame))
+        .await
+    {
+        Ok(CommandStanding::Owner) => Ok(Initiation::owner()),
+        Ok(CommandStanding::Shared { person, .. }) => Ok(Initiation::shared(person)),
+        Err(SharedRefusal::NotFound) => Err(ConversationErrorCode::ConversationNotFound.as_str()),
+        Err(SharedRefusal::Deleted) => Err(ConversationErrorCode::ConversationDeleted.as_str()),
+        Err(SharedRefusal::Forbidden) => Err("forbidden"),
+        Err(SharedRefusal::Unavailable) => Err("temporarily_unavailable"),
+    }
+}
+
+/// What a command asks of a share, for every command a share can admit:
+/// the Drive and Comment commands, and reading or pausing the decisions a
+/// person's own turns asked them, which are theirs to see while they may
+/// use the chat. Every other command is never admitted through a share.
+fn shared_use(method: &str) -> Option<SharedUse> {
+    match method {
+        "conversation.decisions" | "conversation.pauseAutoPick" => Some(SharedUse::Drive),
+        _ => match paired_action(method) {
+            AccessAction::Drive => Some(SharedUse::Drive),
+            AccessAction::Comment => Some(SharedUse::Comment),
+            _ => None,
+        },
+    }
+}
+
 fn drive_target(frame: &RequestFrame) -> Result<ConversationId, &'static str> {
     frame
         .params

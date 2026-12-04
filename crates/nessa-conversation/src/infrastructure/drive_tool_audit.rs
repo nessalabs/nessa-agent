@@ -1,8 +1,9 @@
-//! Durable evidence of each decision on a gateway tool call of a Drive
-//! grant's turn: one immutable file per conversation, call, tool and outcome.
+//! Durable evidence of each decision on a tool call of a turn a Drive grant
+//! or a share started: one immutable file per conversation, call, tool and
+//! outcome.
 use super::mode_audit::write_once;
 use crate::application::{
-    ConversationError, ConversationFuture, DriveToolAudit, DriveToolAuditRecord,
+    ConversationError, ConversationFuture, DriveAuthority, DriveToolAudit, DriveToolAuditRecord,
 };
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::create_directory;
@@ -44,12 +45,19 @@ impl DriveToolAudit for DurableDriveToolAudit {
                 "reason": record.reason,
             },
             "cause": "tool_call",
-            "initiator": {
-                "kind": "grant",
-                "grant": record.grant,
-                "policyRevision": record.revision,
-                "principalId": record.initiator_principal_id,
-                "surfaceId": record.initiator_surface_id,
+            "initiator": match &record.authority {
+                DriveAuthority::Grant { grant, revision } => json!({
+                    "kind": "grant",
+                    "grant": grant,
+                    "policyRevision": revision,
+                    "principalId": record.initiator_principal_id,
+                    "surfaceId": record.initiator_surface_id,
+                }),
+                DriveAuthority::Share => json!({
+                    "kind": "share",
+                    "principalId": record.initiator_principal_id,
+                    "surfaceId": record.initiator_surface_id,
+                }),
             },
             // When the adapter observed the decision for durable delivery.
             "observedAtMs": self.clock.unix_milliseconds(),
@@ -74,12 +82,14 @@ mod tests {
     fn record(allowed: bool) -> DriveToolAuditRecord {
         DriveToolAuditRecord {
             conversation_id: ConversationId::new("00000000-0000-4000-8000-000000000826").unwrap(),
-            turn: "turn-1".into(),
+            turn: Some("turn-1".into()),
             call: "call-1".into(),
             initiator_principal_id: "driver".into(),
             initiator_surface_id: "panel".into(),
-            grant: "grant-1".into(),
-            revision: 3,
+            authority: DriveAuthority::Grant {
+                grant: "grant-1".into(),
+                revision: 3,
+            },
             tool: "run".into(),
             allowed,
             rules: vec!["grant-allows-tool".into()],

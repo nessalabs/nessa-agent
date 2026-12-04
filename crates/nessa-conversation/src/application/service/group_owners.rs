@@ -157,6 +157,7 @@ impl ConversationService {
                         deleted: record.deletion().is_some(),
                         created_by: None,
                         asked_of: None,
+                        agent: None,
                     },
                 )?;
                 self.admit_channel(

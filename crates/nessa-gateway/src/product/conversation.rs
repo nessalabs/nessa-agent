@@ -6,8 +6,8 @@ use super::{
     state::ProductRouteState,
 };
 use crate::conversation::application::{
-    binding_of, error_code, rule_principal, CatalogueHead, ConversationCaller, ConversationError,
-    ConversationService, FailureRetry, ListedPermissionRule, ObservationPage,
+    binding_of, error_code, rule_principal, CatalogueHead, CommandStanding, ConversationCaller,
+    ConversationError, ConversationService, FailureRetry, ListedPermissionRule, ObservationPage,
     PermissionRuleCatalog, PreferenceUpdate, QuestionChoiceInput, ReadOpening, Reader,
     RequestedAgent, RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom,
     SubmissionMode, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload,
@@ -204,25 +204,48 @@ async fn answer(
     // request, so two peers that reuse one request id each keep their own. The
     // saved initiation stays the grant. The admission audit names the gateway
     // principal.
-    let grantor = if matches!(initiation.initiator(), Initiator::Grant(_)) {
-        match state.reads.passive_read.as_ref() {
+    // A person a share admitted opens the chat as its owner, as a grant's
+    // peer does, and the turn is saved as theirs.
+    let grantor = match initiation.initiator() {
+        Initiator::Grant(_) => match state.reads.passive_read.as_ref() {
             Some((receivers, _, _)) => binding_of(receivers.as_ref(), session.context())
                 .await
                 .ok()
                 .flatten()
                 .map(|binding| binding.owner_id),
             None => None,
+        },
+        Initiator::Shared(_) => {
+            let id = frame
+                .params
+                .get("conversationId")
+                .and_then(serde_json::Value::as_str)
+                .ok_or(ConversationError::InvalidInput)
+                .and_then(conversation_id)?;
+            Some(service.owner_principal(&id).await?)
         }
-    } else {
-        None
+        Initiator::Owner | Initiator::Agent(_) => None,
+    };
+    // A person a share admitted opens the chat as its standing says
+    // (`CommandStanding::opened`), the same as an auto-picked answer of theirs.
+    let standing = match (initiation.initiator(), &grantor) {
+        (Initiator::Shared(person), Some(owner)) => Some(CommandStanding::Shared {
+            person: person.clone(),
+            acting: owner.clone(),
+        }),
+        _ => None,
     };
     let session_caller = |request_id: String| caller(session, request_id);
     let caller = |request_id: String| {
-        let mut acting = session_caller(request_id);
-        if let Some(owner) = &grantor {
-            acting.principal_id = owner.clone();
+        let acting = session_caller(request_id);
+        match (&standing, &grantor) {
+            (Some(standing), _) => standing.opened(acting).0,
+            (None, Some(owner)) => ConversationCaller {
+                principal_id: owner.clone(),
+                ..acting
+            },
+            (None, None) => acting,
         }
-        acting
     };
     let result: Result<OutgoingMessage, ConversationError> = async {
         match frame.method.as_str() {
@@ -742,8 +765,8 @@ async fn answer(
                         initiation.initiator().clone(),
                         params.text,
                         match params.delivery {
-                            ConversationMessageDelivery::RecordOnly => NoteDelivery::RecordOnly,
                             ConversationMessageDelivery::NextTurn => NoteDelivery::NextTurn,
+                            ConversationMessageDelivery::RecordOnly => NoteDelivery::RecordOnly,
                         },
                     )
                     .await?;
@@ -1561,6 +1584,7 @@ pub(super) fn caller(session: &AuthenticatedSession, request_id: String) -> Conv
         principal_id: context.principal_id().clone(),
         surface_id: context.credential_id().as_str().to_owned(),
         action_id: request_id,
+        person: None,
     }
 }
 
@@ -2256,6 +2280,14 @@ fn wire_decision(decision: nessa_protocol::conversation::view::OwnerDecision) ->
                 text: None,
                 choice: None,
                 by: Some(by),
+                auto: None,
+                at_ms,
+            },
+            Outcome::Withdrawn { at_ms } => OwnerDecisionOutcome {
+                state: OwnerDecisionState::Withdrawn,
+                text: None,
+                choice: None,
+                by: None,
                 auto: None,
                 at_ms,
             },

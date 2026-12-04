@@ -35,6 +35,7 @@ async fn thread_report_cleanup_preserves_other_ownership_and_clears_an_absent_ro
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "panel".into(),
         action_id: "report-action".into(),
+        person: None,
     };
     let report = ThreadReport {
         parent,
@@ -85,6 +86,7 @@ async fn an_injected_report_waits_for_its_suspended_hosts_exact_successor() {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "panel".into(),
         action_id: "host".into(),
+        person: None,
     };
     service
         .create(
@@ -303,6 +305,7 @@ async fn unavailable_stop_receipts_cannot_acknowledge_a_declined_failed_report()
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "panel".into(),
         action_id: "report-action".into(),
+        person: None,
     };
     for id in [&child, &parent] {
         service
@@ -460,6 +463,7 @@ async fn an_awaited_report_is_held_and_a_claim_calls_off_one_being_queued() {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "panel".into(),
         action_id: "report-action".into(),
+        person: None,
     };
     service
         .create(

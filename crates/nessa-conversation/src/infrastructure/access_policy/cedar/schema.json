@@ -137,6 +137,14 @@
           "nowMs": {
             "type": "Long",
             "required": false
+          },
+          "agentCredential": {
+            "type": "String",
+            "required": false
+          },
+          "memberNow": {
+            "type": "Boolean",
+            "required": false
           }
         },
         "additionalAttributes": false
@@ -471,7 +479,7 @@
       },
       "conversation.comment": {
         "appliesTo": {
-          "principalTypes": ["Reader", "WebhookReader"],
+          "principalTypes": ["Person", "Reader", "WebhookReader"],
           "resourceTypes": ["Conversation"],
           "context": {
             "type": "Ask"
@@ -480,7 +488,7 @@
       },
       "conversation.drive": {
         "appliesTo": {
-          "principalTypes": ["Reader", "WebhookReader"],
+          "principalTypes": ["Person", "Reader", "WebhookReader"],
           "resourceTypes": ["Conversation"],
           "context": {
             "type": "Ask"

@@ -1,6 +1,7 @@
 //! `conversation.shares` on the wire (`product::read_access`): row J10 of
 //! `docs/design/read-grants.md`.
-use super::share_page;
+use super::{share_page, shared_use};
+use crate::conversation::application::SharedUse;
 use crate::conversation::application::{
     ShareGrant, MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_POLICY_REVISION,
     MAX_SHARE_GRANTS_PER_CONVERSATION,
@@ -182,4 +183,19 @@ fn the_schema_states_the_share_bounds_the_domain_enforces() {
         assert!(MAX_SHARE_GRANTS_PER_CONVERSATION > MAX_SHARE_PAGE as i64);
         assert!(MAX_DRIVE_GRANTS_PER_CONVERSATION <= MAX_SHARE_GRANTS_PER_CONVERSATION);
     }
+}
+
+/// The commands a share can admit are named in one place: Drive and Comment
+/// commands, and reading or pausing a person's own questions. Nothing else.
+#[test]
+fn a_share_admits_only_drive_comment_and_its_persons_questions() {
+    assert_eq!(shared_use("conversation.send"), Some(SharedUse::Drive));
+    assert_eq!(shared_use("conversation.message"), Some(SharedUse::Comment));
+    assert_eq!(shared_use("conversation.decisions"), Some(SharedUse::Drive));
+    assert_eq!(
+        shared_use("conversation.pauseAutoPick"),
+        Some(SharedUse::Drive)
+    );
+    assert_eq!(shared_use("conversation.remove"), None);
+    assert_eq!(shared_use("conversation.setModel"), None);
 }

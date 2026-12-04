@@ -360,7 +360,8 @@ fn hook_attribution(
 /// Why a turn started as `initiation` may not be sent to `attached`, if it
 /// may not. The owner's turns always may. A grant's turn must have been saved
 /// as [`ToolChecking::Checked`], since only then were its grant's tools
-/// checked at admission; one saved before that, and restored, is not sent.
+/// checked at admission; one saved before that, and restored, is not sent. A
+/// shared person's turn is always saved as checked.
 /// A checked turn needs a process that asks about every call, so in
 /// [`ApprovalMode::Ask`] with its own hooks not allowed to answer first.
 pub(super) fn checked_tools_unsupported(
@@ -369,7 +370,12 @@ pub(super) fn checked_tools_unsupported(
     capabilities: OperationCapabilities,
 ) -> Result<(), AgentError> {
     let checked = initiation.tools() == ToolChecking::Checked;
-    if !checked && !matches!(initiation.initiator(), Initiator::Grant(_)) {
+    if !checked
+        && !matches!(
+            initiation.initiator(),
+            Initiator::Grant(_) | Initiator::Shared(_)
+        )
+    {
         return Ok(());
     }
     if !checked {

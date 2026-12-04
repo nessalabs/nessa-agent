@@ -85,6 +85,7 @@ fn caller() -> crate::application::ConversationCaller {
         principal_id: PrincipalId::new("owner").unwrap(),
         surface_id: "receiver".into(),
         action_id: "read".into(),
+        person: None,
     }
 }
 fn id(value: &str) -> Id {

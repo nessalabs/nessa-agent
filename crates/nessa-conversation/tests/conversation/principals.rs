@@ -102,6 +102,7 @@ fn as_principal(principal: &str, action: &str) -> ConversationCaller {
         principal_id: PrincipalId::new(principal).unwrap(),
         surface_id: "credential".into(),
         action_id: action.into(),
+        person: None,
     }
 }
 

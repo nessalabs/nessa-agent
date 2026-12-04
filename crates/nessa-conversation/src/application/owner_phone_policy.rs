@@ -90,6 +90,7 @@ impl OwnerPhoneReader {
                 deleted,
                 created_by: None,
                 asked_of: None,
+                agent: None,
             },
         )
     }

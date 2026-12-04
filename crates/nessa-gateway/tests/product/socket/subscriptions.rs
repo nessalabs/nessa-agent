@@ -2848,6 +2848,7 @@ async fn grant_gateway(
                 principal_id: PrincipalId::new("principal").unwrap(),
                 surface_id: "owner".into(),
                 action_id: uuid::Uuid::new_v4().to_string(),
+                person: None,
             },
             at_ms: 1,
         })

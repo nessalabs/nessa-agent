@@ -1157,6 +1157,16 @@ mod tests {
                 "tools": "Checked"
             })
         );
+        let shared = saved(&record(Initiation::shared(
+            crate::domain::agent_execution::executions::SharedInitiator::new("kai").unwrap(),
+        )));
+        assert_eq!(
+            shared["changes"][0]["InputAccepted"]["metadata"]["initiation"],
+            serde_json::json!({
+                "initiator": {"Shared": {"person": "kai"}},
+                "tools": "Checked"
+            })
+        );
         let grant = |grant: serde_json::Value| {
             serde_json::json!({
                 "initiator": {"Grant": {"grant": grant, "policy_revision": 4}},

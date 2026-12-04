@@ -30,6 +30,7 @@ fn caller(principal: &str) -> ConversationCaller {
         principal_id: PrincipalId::new(principal).unwrap(),
         surface_id: "desktop".into(),
         action_id: Uuid::new_v4().to_string(),
+        person: None,
     }
 }
 

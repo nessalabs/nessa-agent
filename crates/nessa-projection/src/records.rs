@@ -243,7 +243,7 @@ pub fn note(note: &NoteRecord, state: &NoteState) -> ConversationNote {
         author: ConversationNoteAuthor {
             kind: match note.author {
                 Initiator::Owner => ConversationNoteAuthorKind::Owner,
-                Initiator::Grant(_) => ConversationNoteAuthorKind::Grant,
+                Initiator::Grant(_) | Initiator::Shared(_) => ConversationNoteAuthorKind::Grant,
                 Initiator::Agent(_) => ConversationNoteAuthorKind::Agent,
             },
             surface: note.actor.surface_id().into(),

@@ -111,6 +111,7 @@ fn caller() -> crate::application::ConversationCaller {
         principal_id: PrincipalId::new("alice").unwrap(),
         surface_id: "panel".into(),
         action_id: "read".into(),
+        person: None,
     }
 }
 fn scope(incarnation: &str) -> Scope {

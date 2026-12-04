@@ -40,6 +40,7 @@ fn caller(app: &AppActor, purpose: &str) -> Result<ConversationCaller, Conversat
         principal_id: PrincipalId::new(&app.principal_id).map_err(|_| ConversationsUnavailable)?,
         surface_id: app.surface_id.clone(),
         action_id: format!("nessa-apps-{purpose}-{}", uuid::Uuid::new_v4().simple()),
+        person: None,
     })
 }
 

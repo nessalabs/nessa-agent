@@ -1,5 +1,6 @@
 //! A chat shared with a person (phase 8A): they read it as a follower, so
 //! the read never opens its agent, and every command stays the owner's.
+use super::shared_use::SharedToolCall;
 use super::*;
 use crate::application::{
     ConversationFuture, ReceivedCursor, RequestedConversation, ResourceShare, ResourceShareChange,
@@ -12,6 +13,8 @@ use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::resource_shares::SharedKind;
 use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
+use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
+use nessa_sdk::domain::agent_execution::executions::{Initiator, SharedInitiator};
 use std::sync::atomic::Ordering;
 
 struct SharedWithKai;
@@ -30,12 +33,32 @@ impl ShareRows for SharedWithKai {
     }
 }
 
+/// Everyone asked about is an active member in no group.
+struct Members;
+
+impl nessa_auth::application::group_admin::GroupClosureReader for Members {
+    fn closure(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> Result<
+        nessa_auth::application::group_admin::GroupClosure,
+        nessa_auth::application::ports::AccessError,
+    > {
+        Ok(nessa_auth::application::group_admin::GroupClosure {
+            revision: 1,
+            groups: Vec::new(),
+        })
+    }
+}
+
 fn as_person(who: &str, action: &str) -> ConversationCaller {
     ConversationCaller {
         organization_id: OrganizationId::new("org").unwrap(),
         principal_id: PrincipalId::new(who).unwrap(),
         surface_id: "panel".into(),
         action_id: action.into(),
+        person: None,
     }
 }
 
@@ -43,6 +66,7 @@ fn as_person(who: &str, action: &str) -> ConversationCaller {
 async fn a_person_a_chat_is_shared_with_reads_it_without_opening_it_and_changes_nothing() {
     let policy = CedarConversationAccessPolicy::new()
         .unwrap()
+        .with_groups(Arc::new(Members))
         .with_shares(Arc::new(SharedWithKai));
     let (service, provider) = fixture_with_policy(Arc::new(policy));
     let id = ConversationId::new(&uuid::Uuid::from_u128(81).to_string()).unwrap();
@@ -311,5 +335,436 @@ async fn an_owner_stops_a_share_that_names_them_but_never_grants_one() {
         ShareAnswer::Done(_)
     ));
     assert_eq!(shares.0.load(Ordering::SeqCst), 1);
+    service.shutdown().await.unwrap();
+}
+
+/// The role a share names kai in, changed while the test runs; `None` is no
+/// share at all.
+struct KaiShare(std::sync::Mutex<Option<ShareRole>>);
+
+impl ShareRows for KaiShare {
+    fn reaching(
+        &self,
+        _: &OrganizationId,
+        _: SharedResource<'_>,
+    ) -> Result<Vec<ShareRow>, AccessError> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .map(|role| ShareRow {
+                subject: OwnerRef::Person(PrincipalId::new("kai").unwrap()),
+                role,
+                ends_at_ms: None,
+            })
+            .into_iter()
+            .collect())
+    }
+}
+
+async fn kai_notes(
+    service: &ConversationService,
+    id: &ConversationId,
+    request: &str,
+) -> Result<NoteDelivery, ConversationError> {
+    let kai = as_person("kai", request);
+    service
+        .leave_attributed_note(
+            id.clone(),
+            as_person("person", request),
+            kai.actor().unwrap(),
+            Initiator::Shared(SharedInitiator::new("kai").unwrap()),
+            format!("note {request}"),
+            NoteDelivery::NextTurn,
+        )
+        .await
+        .map(|(note, _)| note.delivery)
+}
+
+/// A sharee's note is checked and written under the share guard: a comment
+/// share leaves one that the agent never reads, a revoke waited out refuses
+/// the next, and none is written while a share write holds the guard.
+#[tokio::test]
+async fn a_sharees_note_is_checked_and_written_under_the_share_guard() {
+    let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Comment))));
+    let policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(Members))
+        .with_shares(rows.clone());
+    let (service, _) = fixture_with_policy(Arc::new(policy));
+    let id = ConversationId::new(&uuid::Uuid::from_u128(85).to_string()).unwrap();
+    service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        kai_notes(&service, &id, "n1").await.unwrap(),
+        NoteDelivery::RecordOnly,
+        "a comment share's note is saved and never passed to the agent"
+    );
+
+    let writing = Arc::clone(&service.inner.share_guard).write_owned().await;
+    let waiting = {
+        let service = service.clone();
+        let id = id.clone();
+        tokio::spawn(async move { kai_notes(&service, &id, "n2").await })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    assert!(
+        !waiting.is_finished(),
+        "a note was written during a share write"
+    );
+    *rows.0.lock().unwrap() = None;
+    drop(writing);
+    assert!(matches!(
+        waiting.await.unwrap(),
+        Err(ConversationError::Revoked)
+    ));
+    service.shutdown().await.unwrap();
+}
+
+/// A retry of a sharee's note answers the note it first saved, across a
+/// change of share: a comment note retried after an upgrade to use is still
+/// the saved comment, and a use note retried after a downgrade to comment is
+/// still the note waiting for a turn. A new request is decided by the share
+/// as it is now, and a revoke refuses even a retry.
+#[tokio::test]
+async fn a_sharees_retried_note_answers_its_first_note_across_a_share_change() {
+    let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Comment))));
+    let policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(Members))
+        .with_shares(rows.clone())
+        .with_billings(Arc::new(OnApiKey));
+    let (service, _) = fixture_with_policy(Arc::new(policy));
+    let id = ConversationId::new(&uuid::Uuid::from_u128(88).to_string()).unwrap();
+    service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        kai_notes(&service, &id, "c1").await.unwrap(),
+        NoteDelivery::RecordOnly
+    );
+    *rows.0.lock().unwrap() = Some(ShareRole::Use);
+    assert_eq!(
+        kai_notes(&service, &id, "c1").await.unwrap(),
+        NoteDelivery::RecordOnly,
+        "a retry after an upgrade is its first note"
+    );
+    assert_eq!(
+        kai_notes(&service, &id, "u1").await.unwrap(),
+        NoteDelivery::NextTurn,
+        "a new note under a use share waits for a turn"
+    );
+    *rows.0.lock().unwrap() = Some(ShareRole::Comment);
+    assert_eq!(
+        kai_notes(&service, &id, "u1").await.unwrap(),
+        NoteDelivery::NextTurn,
+        "a retry after a downgrade is its first note"
+    );
+    *rows.0.lock().unwrap() = None;
+    assert!(matches!(
+        kai_notes(&service, &id, "u1").await,
+        Err(ConversationError::Revoked)
+    ));
+    service.shutdown().await.unwrap();
+}
+
+struct OnApiKey;
+
+impl crate::application::AgentBillings for OnApiKey {
+    fn billing(
+        &self,
+        _: Option<&ConversationId>,
+        _: nessa_protocol::agents::AgentId,
+    ) -> Result<crate::application::AgentBilling, AccessError> {
+        Ok(crate::application::AgentBilling::ApiKey)
+    }
+}
+
+/// Every command a share admitted (stop, answer, cancel, pause) applies its
+/// effect under one hold, asked again there: a use share lets it, a share
+/// write waits for it to finish, and after a revoke the next one is refused.
+/// The owner's own commands take no hold.
+#[tokio::test]
+async fn a_shared_commands_effect_is_asked_again_and_applied_under_the_share_guard() {
+    let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Use))));
+    let policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(Members))
+        .with_shares(rows.clone())
+        .with_billings(Arc::new(OnApiKey));
+    let (service, _) = fixture_with_policy(Arc::new(policy));
+    let id = ConversationId::new(&uuid::Uuid::from_u128(86).to_string()).unwrap();
+    service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    let shared = ConversationCaller {
+        person: Some(PrincipalId::new("kai").unwrap()),
+        ..as_person("person", "stop")
+    };
+
+    assert!(service
+        .shared_effect(&id, &as_person("person", "own"))
+        .await
+        .unwrap()
+        .is_none());
+    let hold = service.shared_effect(&id, &shared).await.unwrap();
+    assert!(hold.is_some());
+    let write = {
+        let guard = Arc::clone(&service.inner.share_guard);
+        tokio::spawn(async move { drop(guard.write_owned().await) })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    assert!(
+        !write.is_finished(),
+        "a share write landed during an effect"
+    );
+    drop(hold);
+    write.await.unwrap();
+
+    *rows.0.lock().unwrap() = Some(ShareRole::Comment);
+    assert!(matches!(
+        service.shared_effect(&id, &shared).await,
+        Err(ConversationError::Revoked)
+    ));
+    service.shutdown().await.unwrap();
+}
+
+struct StillRegistry;
+
+impl nessa_auth::application::ports::RegistryFence for StillRegistry {
+    fn steady(&self) -> nessa_auth::application::ports::PortFuture<'_, Box<dyn Send>> {
+        Box::pin(async { Ok(Box::new(()) as Box<dyn Send>) })
+    }
+}
+
+/// A registry whose change notice outlives every service that follows it.
+#[derive(Default)]
+struct LastingNotices(std::sync::Mutex<Vec<std::sync::mpsc::Sender<u64>>>);
+
+impl nessa_auth::application::credential_admin::AuthRevisionSource for LastingNotices {
+    fn revision(&self) -> Result<u64, AccessError> {
+        Ok(1)
+    }
+
+    fn subscribe(&self) -> Result<std::sync::mpsc::Receiver<u64>, AccessError> {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        self.0.lock().unwrap().push(sender);
+        Ok(receiver)
+    }
+}
+
+/// Following the registry's change notice never keeps the runtime from
+/// shutting down, even while the registry lives on: a blocking-pool task
+/// waiting on it would hold the gateway past its shutdown deadline.
+#[test]
+fn following_the_registry_never_holds_the_runtime_open() {
+    let registry = Arc::new(LastingNotices::default());
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime.block_on(async {
+        let (service, _) = fixture_with_policy(crate::conversation_test_support::access_policy());
+        service.bind_shared_use(
+            Arc::new(StillRegistry),
+            registry.clone(),
+            Arc::new(SharedWithKai),
+        );
+        service.shutdown().await.unwrap();
+    });
+    let (stopped, stopping) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        drop(runtime);
+        let _ = stopped.send(());
+    });
+    assert!(
+        stopping
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .is_ok(),
+        "the runtime waited on the registry's change notice"
+    );
+    assert_eq!(registry.0.lock().unwrap().len(), 1);
+}
+
+/// Keeps each Drive tool decision it is handed, or refuses every one.
+#[derive(Default)]
+struct KeptDecisions {
+    kept: std::sync::Mutex<Vec<crate::application::DriveToolAuditRecord>>,
+    refuse: std::sync::atomic::AtomicBool,
+}
+
+impl crate::application::DriveToolAudit for KeptDecisions {
+    fn record(
+        &self,
+        record: crate::application::DriveToolAuditRecord,
+    ) -> ConversationFuture<'_, ()> {
+        let refused = self.refuse.load(Ordering::SeqCst);
+        if !refused {
+            self.kept.lock().unwrap().push(record);
+        }
+        Box::pin(async move {
+            if refused {
+                Err(ConversationError::Audit)
+            } else {
+                Ok(())
+            }
+        })
+    }
+}
+
+struct NoGrants;
+
+impl crate::application::ShareGrants for NoGrants {
+    fn held_grant<'a>(
+        &'a self,
+        _: &'a ConversationId,
+        _: &'a str,
+    ) -> ConversationFuture<'a, Option<crate::application::HeldGrant>> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    fn change(
+        &self,
+        _: crate::application::ShareGrantChange,
+    ) -> ConversationFuture<'_, crate::application::ShareGrantReceipt> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    fn grants<'a>(
+        &'a self,
+        _: &'a ConversationId,
+    ) -> ConversationFuture<'a, crate::application::ShareGrantList> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    fn policy_at<'a>(
+        &'a self,
+        _: &'a ConversationId,
+        _: &'a str,
+        _: u64,
+    ) -> ConversationFuture<'a, Option<crate::domain::ToolPolicy>> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    fn hold_revision<'a>(
+        &'a self,
+        _: &'a ConversationId,
+        _: &'a str,
+        _: u64,
+    ) -> ConversationFuture<'a, crate::application::RevisionHold> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+}
+
+/// Each tool call of a shared turn is decided by Cedar and committed to the
+/// Drive tool audit, with the share as its authority and the policies that
+/// decided it, before it is answered. A decision that cannot be recorded
+/// refuses the call.
+#[tokio::test]
+async fn a_shared_calls_decision_is_recorded_with_its_policies_before_it_answers() {
+    let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Use))));
+    let policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(Members))
+        .with_shares(rows.clone())
+        .with_billings(Arc::new(OnApiKey));
+    let (service, _) = fixture_with_policy(Arc::new(policy));
+    let audit = Arc::new(KeptDecisions::default());
+    service.bind_drive_tools(crate::application::DriveTools {
+        grants: Arc::new(NoGrants),
+        evaluator: Arc::new(crate::infrastructure::CedarToolPolicyEvaluator::new().unwrap()),
+        audit: audit.clone(),
+    });
+    let id = ConversationId::new(&uuid::Uuid::from_u128(87).to_string()).unwrap();
+    service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    let call = |name| SharedToolCall {
+        turn: Some("turn-1"),
+        call: name,
+        tool: "Bash",
+    };
+
+    assert!(service.shared_call(&id, "kai", call("c1")).await.unwrap());
+    *rows.0.lock().unwrap() = Some(ShareRole::Comment);
+    assert!(!service.shared_call(&id, "kai", call("c2")).await.unwrap());
+    {
+        let kept = audit.kept.lock().unwrap();
+        assert_eq!(kept.len(), 2);
+        assert!(kept[0].allowed);
+        assert_eq!(kept[0].authority, crate::application::DriveAuthority::Share);
+        assert_eq!(kept[0].initiator_principal_id, "kai");
+        assert_eq!(kept[0].turn.as_deref(), Some("turn-1"));
+        assert_eq!(kept[0].rules, vec!["share.drive".to_owned()]);
+        assert!(!kept[1].allowed);
+        assert!(kept[1].reason.is_some());
+    }
+
+    *rows.0.lock().unwrap() = Some(ShareRole::Use);
+    audit.refuse.store(true, Ordering::SeqCst);
+    assert!(service.shared_call(&id, "kai", call("c3")).await.is_err());
+    service.shutdown().await.unwrap();
+}
+
+/// A command a share admitted opens the chat in a name that may no longer
+/// act on it (a team chat's creator who left the team): the share, asked
+/// for its person, is what lets it in, and it is refused once no share does.
+#[tokio::test]
+async fn a_shared_command_opens_the_chat_on_its_share_whoever_it_is_opened_as() {
+    let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Comment))));
+    let policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(Members))
+        .with_shares(rows.clone());
+    let (service, _) = fixture_with_policy(Arc::new(policy));
+    let id = ConversationId::new(&uuid::Uuid::from_u128(88).to_string()).unwrap();
+    service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    let opened_as_one_who_left = |request: &str| ConversationCaller {
+        person: Some(PrincipalId::new("kai").unwrap()),
+        ..as_person("left-the-team", request)
+    };
+    let note = |request: &'static str| {
+        let service = service.clone();
+        let id = id.clone();
+        let access = opened_as_one_who_left(request);
+        async move {
+            service
+                .leave_attributed_note(
+                    id,
+                    access,
+                    as_person("kai", request).actor().unwrap(),
+                    Initiator::Shared(SharedInitiator::new("kai").unwrap()),
+                    "hello".into(),
+                    NoteDelivery::RecordOnly,
+                )
+                .await
+        }
+    };
+    assert!(note("n1").await.is_ok());
+    *rows.0.lock().unwrap() = None;
+    assert!(note("n2").await.is_err());
     service.shutdown().await.unwrap();
 }

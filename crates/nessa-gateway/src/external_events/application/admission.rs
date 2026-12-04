@@ -100,6 +100,7 @@ impl EventBinding {
             principal_id: context.principal_id().clone(),
             surface_id: format!("{EVENT_SURFACE_PREFIX}{}", self.id.as_str()),
             action_id: request,
+            person: None,
         };
         let submitted = self
             .service
