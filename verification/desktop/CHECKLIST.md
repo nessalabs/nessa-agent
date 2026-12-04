@@ -2973,6 +2973,10 @@ Contract: [Teams in the desktop window](../../docs/design/teams-desktop.md).
 - [ ] **Rename takes focus as the menu closes.** Text typed right after
   picking Rename lands in the field; after the rename ends, focus is on the ⋯
   button. _Check:_ `teams.mjs` (`rename-focus`).
+- [ ] **A person's Rename takes focus as their ⋯ menu closes.** Nothing else
+  focuses the field: it has focus before any key is pressed, text typed
+  through the keyboard lands in it, and after the rename ends focus is back on
+  that person's ⋯ button. _Check:_ `teams.mjs` (`person-rename-focus`).
 - [ ] **A picker is one tab stop and moves with the arrow keys.** The focused
   choice is the checked one; closing the dialog returns focus to ⋯.
   _Check:_ `teams.mjs` (`move-keys`).

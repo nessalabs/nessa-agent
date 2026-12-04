@@ -57,11 +57,12 @@ function PersonActions({
   person: TeamPerson
   disabled: boolean
   removable: boolean
-  onRename: (revision: number) => void
+  onRename: (revision: number, trigger: HTMLElement | null) => void
   onRemove: (membershipId: string) => void
   onClosed: () => void
 }) {
   const renaming = useRef(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   const { revision, membershipId } = person
   const canRemove = removable && membershipId !== undefined
   if (revision === undefined && !canRemove) return null
@@ -69,6 +70,7 @@ function PersonActions({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
+          ref={trigger}
           variant="plain"
           size="icon-sm"
           aria-label={`Actions for ${person.name}`}
@@ -91,7 +93,7 @@ function PersonActions({
             data-close-immediately
             onSelect={() => {
               renaming.current = true
-              onRename(revision)
+              onRename(revision, trigger.current)
             }}
           >
             Rename
@@ -152,6 +154,7 @@ function OneTeamPage({
   const stateRef = useRef(state)
   stateRef.current = state
   const menuRef = useRef<HTMLButtonElement>(null)
+  const returnTo = useRef<HTMLElement | null>(null)
 
   const wasIdle = useRef(true)
 
@@ -168,8 +171,12 @@ function OneTeamPage({
     wasIdle.current = idle
     if (!settledBack) return
     const timer = setTimeout(() => {
+      const back = returnTo.current
+      returnTo.current = null
       const at = document.activeElement
-      if (at === null || at === document.body) menuRef.current?.focus()
+      if (at !== null && at !== document.body) return
+      if (back?.isConnected) back.focus()
+      else menuRef.current?.focus()
     }, 0)
     return () => clearTimeout(timer)
   }, [state.kind])
@@ -337,14 +344,15 @@ function OneTeamPage({
               person={person}
               disabled={state.kind !== "idle"}
               removable={team.parentId !== null}
-              onRename={(revision) =>
+              onRename={(revision, trigger) => {
+                returnTo.current = trigger
                 dispatch({
                   type: "namePerson",
                   principalId: person.principalId,
                   revision,
                   name: person.displayName,
                 })
-              }
+              }}
               onRemove={(membershipId) => dispatch({ type: "remove", membershipId })}
               onClosed={() => {
                 nameRef.current?.focus()

@@ -107,6 +107,56 @@ await main(
         }
       })
 
+      await attempt(rep, { engine, name: "person-rename-focus" }, async () => {
+        const { page, close } = await open("view=team&team=product-design")
+        try {
+          await page.getByRole("button", { name: "Actions for Mira" }).click()
+          await page.getByRole("menuitem", { name: "Rename" }).click()
+          await page.locator(t.personName).waitFor()
+          await page
+            .waitForFunction(
+              (selector) => document.activeElement?.matches(selector) ?? false,
+              t.personName,
+              { timeout: 2000 },
+            )
+            .catch(() => {})
+          const during = await focused(page)
+          await page.keyboard.press(
+            process.platform === "darwin" ? "Meta+A" : "Control+A",
+          )
+          await page.keyboard.type("Mira Okafor")
+          const typed = await page.locator(t.personName).inputValue()
+          await page.keyboard.press("Enter")
+          await page.locator(t.personName).waitFor({ state: "detached" })
+          await page
+            .waitForFunction(
+              () =>
+                document.activeElement
+                  ?.getAttribute("aria-label")
+                  ?.startsWith("Actions for Mira") ?? false,
+              undefined,
+              { timeout: 5000 },
+            )
+            .catch(() => {})
+          const after = await focused(page)
+          const failures = []
+          if (during.label !== "Person's name")
+            failures.push(`as the menu closes, focus is on ${JSON.stringify(during)}`)
+          if (typed !== "Mira Okafor")
+            failures.push(
+              `typed through the keyboard, the field holds ${JSON.stringify(typed)}`,
+            )
+          if (!after.label?.startsWith("Actions for Mira"))
+            failures.push(`after the rename, focus is on ${JSON.stringify(after)}`)
+          return {
+            failures,
+            measured: { during: during.label, typed, after: after.label },
+          }
+        } finally {
+          await close().catch(() => {})
+        }
+      })
+
       await attempt(rep, { engine, name: "move-keys" }, async () => {
         const { page, close } = await open("view=team&team=product-design")
         try {
