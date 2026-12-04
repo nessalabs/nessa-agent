@@ -1,6 +1,10 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { execFileSync, spawnSync } from "node:child_process"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import test from "node:test"
+import { fileURLToPath } from "node:url"
 
 import { pushedFileProblems } from "./check-pushed-files.mjs"
 import { memberDirectory, packageName, rustCommands } from "./check-rust-changed.mjs"
@@ -159,4 +163,37 @@ test("script tests are the changed tests and the test beside each changed script
       "verification/desktop/scripts/lib/y.test.mjs",
     ],
   )
+})
+
+test("a push whose changed paths cannot be discovered is refused, not read as empty", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "nessa-push-plan-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const env = { ...process.env }
+  for (const name of execFileSync("git", ["rev-parse", "--local-env-vars"], {
+    encoding: "utf8",
+  })
+    .split("\n")
+    .filter(Boolean))
+    delete env[name]
+  const git = (...args) => execFileSync("git", args, { cwd: root, env, stdio: "pipe" })
+  git("init", "--initial-branch=topic")
+  git(
+    "-c",
+    "user.name=t",
+    "-c",
+    "user.email=t@localhost",
+    "commit",
+    "--allow-empty",
+    "-m",
+    "x",
+  )
+  const script = fileURLToPath(new URL("./push-plan.mjs", import.meta.url))
+  const result = spawnSync(process.execPath, [script], {
+    cwd: root,
+    env,
+    encoding: "utf8",
+  })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /no merge base/)
+  assert.equal(result.stdout, "")
 })
