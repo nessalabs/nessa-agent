@@ -1,8 +1,1 @@
-[
-  {
-    "path": "crates/nessa-sdk/src/infrastructure/session_storage/record.rs",
-    "rule": "event-stream-tables",
-    "count": 1,
-    "since": "2026-12-03"
-  }
-]
+[]

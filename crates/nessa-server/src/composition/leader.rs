@@ -22,10 +22,27 @@ enum Records {
     Shared {
         pool: nessa_postgres::Pool,
         schemas: nessa_postgres::DeploymentSchemas,
+        registry: Arc<nessa_postgres::PostgresRegistry>,
     },
 }
 
+const REGISTRY_POLL: Duration = Duration::from_secs(1);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wait {
+    UntilFree,
+    No,
+}
+
 pub(crate) async fn lead(config: &Environment) -> Result<Leader, RunError> {
+    lead_with(config, Wait::UntilFree).await
+}
+
+pub(crate) async fn lead_now(config: &Environment) -> Result<Leader, RunError> {
+    lead_with(config, Wait::No).await
+}
+
+async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError> {
     let Some(shared) = config.shared_deployment() else {
         return lead_locally(config.namespace()).await;
     };
@@ -50,12 +67,39 @@ pub(crate) async fn lead(config: &Environment) -> Result<Leader, RunError> {
         incarnation = leadership.replica().incarnation().get(),
         "waiting for the deployment lease"
     );
-    let term = leadership.lead().await;
+    let term = match wait {
+        Wait::UntilFree => leadership.lead().await,
+        Wait::No => leadership
+            .try_lead()
+            .await
+            .map_err(|error| RunError::Runtime(error.to_string()))?
+            .ok_or_else(|| {
+                RunError::Runtime(
+                    "another replica leads this deployment; run the command there".into(),
+                )
+            })?,
+    };
     tracing::info!(epoch = term.epoch().get(), "leading the deployment");
     if let Some(namespace) = config.namespace() {
         start_older_stores_again(namespace)?;
     }
-    Ok(Leader::new(term, Records::Shared { pool, schemas }))
+    let registry = Arc::new(
+        nessa_postgres::PostgresRegistry::open(
+            &shared.database_url,
+            nessa_postgres::PoolOptions::default(),
+            &schemas.deployment,
+            REGISTRY_POLL,
+        )
+        .map_err(|error| RunError::Runtime(error.to_string()))?,
+    );
+    Ok(Leader::new(
+        term,
+        Records::Shared {
+            pool,
+            schemas,
+            registry,
+        },
+    ))
 }
 
 fn start_older_stores_again(namespace: &Path) -> Result<(), RunError> {
@@ -117,6 +161,26 @@ impl Leader {
         self.term.epoch()
     }
 
+    pub(crate) fn registry_source(&self) -> super::credential_registry::RegistrySource {
+        match &self.records {
+            Records::Local => super::credential_registry::RegistrySource::File,
+            Records::Shared { registry, .. } => {
+                super::credential_registry::RegistrySource::Shared {
+                    store: registry.clone(),
+                    epoch: self.epoch(),
+                }
+            }
+        }
+    }
+
+    pub(crate) async fn release(self) -> Result<(), RunError> {
+        self.tasks.end();
+        self.term
+            .release()
+            .await
+            .map_err(|error| RunError::Runtime(error.to_string()))
+    }
+
     pub(crate) fn scheduler(&self) -> Arc<dyn Scheduler> {
         self.tasks.clone()
     }
@@ -129,7 +193,7 @@ impl Leader {
     {
         let storage = match &self.records {
             Records::Local => RecordStorage::new(root)?,
-            Records::Shared { pool, schemas } => {
+            Records::Shared { pool, schemas, .. } => {
                 RecordStorage::shared(root, nessa_postgres::record_store(pool, schemas))?
             }
         };

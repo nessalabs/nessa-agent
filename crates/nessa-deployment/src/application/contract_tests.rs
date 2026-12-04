@@ -64,3 +64,61 @@ pub async fn lease_contract(lease: &dyn DeploymentLease, ttl: Duration) {
     assert_eq!(lease.keep_alive(&again).await.unwrap(), Held::Yours);
     lease.release(&again).await.unwrap();
 }
+
+pub fn registry_contract(store: &dyn super::RegistryStore, notify: &dyn super::ChangeNotify) {
+    use super::{Applied, RegistryError, RegistryScope, Revision};
+    use crate::Epoch;
+    let one = Epoch::new(1).unwrap();
+    let two = Epoch::new(2).unwrap();
+    let scope = RegistryScope::new("credentials");
+    let other = RegistryScope::new("other");
+
+    store.raise(one).unwrap();
+    assert_eq!(store.load(&scope).unwrap(), None);
+    let changes = notify.subscribe(&scope);
+    let first = match store.apply(one, &scope, None, b"first").unwrap() {
+        Applied::Committed(revision) => revision,
+        other => panic!("a first write to an empty scope commits, not {other:?}"),
+    };
+    assert_eq!(
+        changes
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap(),
+        first
+    );
+    assert_eq!(
+        store.apply(one, &scope, None, b"again").unwrap(),
+        Applied::Conflict,
+        "a write that expects an empty scope loses once it has a document"
+    );
+    assert_eq!(
+        store
+            .apply(one, &scope, Some(Revision::new(first.get() + 7)), b"stale")
+            .unwrap(),
+        Applied::Conflict
+    );
+    let second = match store.apply(one, &scope, Some(first), b"second").unwrap() {
+        Applied::Committed(revision) => revision,
+        other => panic!("a write at the current revision commits, not {other:?}"),
+    };
+    assert!(second > first);
+    let loaded = store.load(&scope).unwrap().unwrap();
+    assert_eq!(
+        (loaded.revision, loaded.body.as_slice()),
+        (second, &b"second"[..])
+    );
+    assert_eq!(store.load(&other).unwrap(), None, "scopes are separate");
+
+    store.raise(two).unwrap();
+    assert_eq!(
+        store.apply(one, &scope, Some(second), b"zombie").unwrap(),
+        Applied::Deposed,
+        "an older epoch's write is refused once a newer one raised the fence"
+    );
+    assert_eq!(store.load(&scope).unwrap().unwrap().body, b"second");
+    assert_eq!(store.raise(one), Err(RegistryError::Deposed));
+    assert!(matches!(
+        store.apply(two, &scope, Some(second), b"third").unwrap(),
+        Applied::Committed(_)
+    ));
+}
