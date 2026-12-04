@@ -321,6 +321,7 @@ impl Leader {
         self.term.epoch()
     }
 
+    #[cfg(unix)]
     pub(crate) fn slot(&self) -> &SlotId {
         self.term.grant().replica.slot()
     }
