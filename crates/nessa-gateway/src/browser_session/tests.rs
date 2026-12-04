@@ -1,7 +1,7 @@
 use super::*;
 use crate::browser_session::{
     adapters::{
-        journal_fixture::{journal, journal_text, write_journal},
+        journal_fixture::{journal, journal_text, private_directory, write_journal},
         MemorySessions, PersistentSessions,
     },
     entrypoint,
@@ -124,7 +124,7 @@ async fn browser_session_verifier_rejects_forged_missing_foreign_and_expired_pro
 
 #[tokio::test]
 async fn current_verifier_cannot_reauthorize_replayed_untrusted_origin() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let path = directory.path().join("historical-origin.jsonl");
     let id = "d".repeat(64);
     let store = PersistentSessions::open(journal(&path), 100).unwrap();
@@ -307,7 +307,7 @@ async fn browser_session_reads_current_membership_role_grants_and_revision() {
 
 #[tokio::test]
 async fn minimal_session_survives_restart_and_rejects_malformed_credential_ids() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let sessions_path = directory.path().join("browser-sessions.sqlite3");
     let (state, _) = fixture(MembershipRole::Admin);
     let credential_id = authenticate(&state).await.context().credential_id().clone();

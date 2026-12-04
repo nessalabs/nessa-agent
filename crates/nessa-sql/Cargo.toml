@@ -18,6 +18,7 @@ tokio = { version = "1", features = ["sync", "rt", "rt-multi-thread"] }
 tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
 
 [dev-dependencies]
+nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 

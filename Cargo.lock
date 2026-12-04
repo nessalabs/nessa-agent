@@ -4466,6 +4466,7 @@ dependencies = [
  "bytes",
  "nessa-deployment",
  "nessa-local-database",
+ "nessa-local-storage",
  "nessa-postgres",
  "tempfile",
  "tokio",

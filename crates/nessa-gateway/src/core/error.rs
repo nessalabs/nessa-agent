@@ -629,7 +629,7 @@ mod tests {
     /// refuses is the same file next time.
     #[test]
     fn a_browser_session_journal_replay_refuses_stops_the_gateway_for_good() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = crate::browser_session::adapters::journal_fixture::private_directory();
         let path = directory.path().join("browser-sessions.sqlite3");
         crate::browser_session::adapters::journal_fixture::write_journal(&path, "not a record\n")
             .unwrap();
@@ -658,7 +658,7 @@ mod tests {
 
     #[test]
     fn a_browser_session_journal_held_by_a_newer_leader_is_still_retried() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = crate::browser_session::adapters::journal_fixture::private_directory();
         let path = directory.path().join("browser-sessions.sqlite3");
         drop(crate::browser_session::adapters::journal_fixture::journal(
             &path,

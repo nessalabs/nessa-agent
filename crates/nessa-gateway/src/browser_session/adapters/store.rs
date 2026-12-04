@@ -864,15 +864,26 @@ pub(crate) mod journal_fixture {
     use super::SCHEMA;
     use nessa_sql::{params, SqlError, SqlStore};
 
+    pub(crate) struct PrivateDirectory {
+        _root: tempfile::TempDir,
+        path: std::path::PathBuf,
+    }
+
+    impl PrivateDirectory {
+        pub(crate) fn path(&self) -> &std::path::Path {
+            &self.path
+        }
+    }
+
+    pub(crate) fn private_directory() -> PrivateDirectory {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("private");
+        nessa_local_storage::create_directory(&path).unwrap();
+        PrivateDirectory { _root: root, path }
+    }
+
     pub(crate) fn journal(path: impl AsRef<std::path::Path>) -> SqlStore {
-        let path = path.as_ref();
-        #[cfg(unix)]
-        std::fs::set_permissions(
-            path.parent().unwrap(),
-            std::os::unix::fs::PermissionsExt::from_mode(0o700),
-        )
-        .unwrap();
-        SqlStore::sqlite(path, SCHEMA, nessa_sql::Epoch::new(1).unwrap()).unwrap()
+        SqlStore::sqlite(path.as_ref(), SCHEMA, nessa_sql::Epoch::new(1).unwrap()).unwrap()
     }
     pub(crate) fn opened_at(
         path: impl AsRef<std::path::Path>,

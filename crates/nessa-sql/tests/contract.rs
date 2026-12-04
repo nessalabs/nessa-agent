@@ -100,13 +100,7 @@ fn suite(open: &Open<'_>, dialect: Dialect) {
 fn a_sqlite_fence_is_read_without_raising_it() {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("private");
-    std::fs::create_dir(&private).unwrap();
-    #[cfg(unix)]
-    std::fs::set_permissions(
-        &private,
-        std::os::unix::fs::PermissionsExt::from_mode(0o700),
-    )
-    .unwrap();
+    nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("fence.sqlite3");
     assert_eq!(SqlStore::sqlite_fence(&path).unwrap(), 0);
     drop(SqlStore::sqlite(&path, SCHEMA, epoch(4)).unwrap());
@@ -118,13 +112,7 @@ fn a_sqlite_fence_is_read_without_raising_it() {
 fn sqlite_store_keeps_the_contract() {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("private");
-    std::fs::create_dir(&private).unwrap();
-    #[cfg(unix)]
-    std::fs::set_permissions(
-        &private,
-        std::os::unix::fs::PermissionsExt::from_mode(0o700),
-    )
-    .unwrap();
+    nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("contract.sqlite3");
     suite(
         &|epoch| SqlStore::sqlite(&path, SCHEMA, epoch),
