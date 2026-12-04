@@ -209,6 +209,7 @@ export { transcriptFrom } from "./adapters/gateway/gateway-views"
 export {
   SharePeopleProvider,
   sharedHere,
+  hereId,
   useSharePeople,
   type ShareableWork,
 } from "./ui/share-people"

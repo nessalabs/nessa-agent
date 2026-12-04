@@ -53,7 +53,6 @@ const settingsParts = {
   // Sharing is not opened here.
   shares: {} as import("@nessa/client").ShareApi,
   issues: {} as import("@nessa/client").IssueApi,
-  subscribe: () => Promise.reject(new Error("not subscribed here")),
 }
 
 describe("the window's widget plugins", () => {

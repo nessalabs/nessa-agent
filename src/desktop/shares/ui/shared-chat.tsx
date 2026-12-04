@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { ConversationView } from "@nessa/client"
-import { lostAccess } from "../adapters/shares-gateway"
+import { lostAccess, type ChatSteps, type SharesGateway } from "../adapters/shares-gateway"
 import { Button } from "@nessa-ui/react/button"
-import { OwnerMark, useTeamRead } from "../../teams"
+import { OwnerMark } from "../../teams"
 import { useClock } from "../../../clock"
-import { ReadOnlyTranscript, transcriptFrom } from "../../workspace"
+import { hereId, ReadOnlyTranscript, transcriptFrom } from "../../workspace"
 import {
   accessLabels,
   dayLabel,
   reachingShare,
   subjectName,
   type Share,
+  type SharedWork,
 } from "../model/shares"
 import { ShareeComposer } from "./sharee-composer"
 import { useReceivedShares, useShareCandidates, useSharesGateway } from "./shares-context"
@@ -18,19 +19,38 @@ import "./shares.css"
 
 /**
  * Whether the view says the person's access ended
- * (`docs/state/services/desktop/workspace/shared-with-you.md`): only after a
- * step of theirs was refused, and only once a newer read of what is shared
- * with them no longer lists a share reaching the work. A refusal alone may be
- * a share lowered under them, which reading again shows as such.
+ * (`docs/state/services/desktop/workspace/shared-with-you.md`): only when a
+ * read of what is shared with them, complete and newer than the view, lists
+ * no share reaching the work. A refused step reads again at once; the
+ * refusal alone may be a share lowered under them, which that read shows.
  */
-export function useEnded(reaches: boolean) {
-  const { reread } = useReceivedShares()
-  const [refused, setRefused] = useState(false)
-  const refuse = useCallback(() => {
-    setRefused(true)
-    reread()
-  }, [reread])
-  return { ended: refused && !reaches, refuse }
+export function useEnded(work: SharedWork) {
+  const { read, reread, asked, askedAt } = useReceivedShares()
+  const [opened] = useState(asked)
+  const value = read.kind === "read" ? read.value : undefined
+  const gone =
+    value !== undefined &&
+    askedAt(value) > opened &&
+    !value.more &&
+    reachingShare(value, work) === undefined
+  return { ended: gone, refuse: reread }
+}
+
+/**
+ * The steps the person takes in the chat they opened, kept for as long as
+ * it stays open: a send whose answer was lost is retried by these steps
+ * with its first identity, so they are state, never a cache.
+ */
+function useChatSteps(
+  gateway: SharesGateway | undefined,
+  conversationId: string,
+): ChatSteps | undefined {
+  const make = () => ({ gateway, conversationId, steps: gateway?.chatSteps(conversationId) })
+  const [held, setHeld] = useState(make)
+  if (held.gateway === gateway && held.conversationId === conversationId) return held.steps
+  const next = make()
+  setHeld(next)
+  return next.steps
 }
 
 /**
@@ -94,31 +114,21 @@ export function SharedChat({
       ? reachingShare(received.value, { kind: "conversation", id: conversationId })
       : opened
   const share = useLastShare(reach ?? opened)
-  const { ended, refuse } = useEnded(received.kind !== "read" || reach !== undefined)
-  const [changes, setChanges] = useState(0)
-  const [view, rereadView] = useTeamRead(
-    gateway ? () => gateway.readChat(conversationId) : undefined,
-    `${conversationId}`,
+  const work = useMemo(
+    () => ({ kind: "conversation", id: conversationId }) as const,
+    [conversationId],
   )
+  const { ended, refuse } = useEnded(work)
+  const [chat, setChat] = useState<ConversationView>()
   const arrived = useRef(new Map<string, number>())
   const reads = useRef(0)
   useEffect(() => {
-    if (!gateway) return
-    return gateway.followChat(
-      conversationId,
-      () => setChanges((count) => count + 1),
-      refuse,
-    )
-  }, [gateway, conversationId, refuse])
-  useEffect(() => {
-    if (changes > 0) rereadView()
-  }, [changes, rereadView])
-  useEffect(() => {
-    if (view.kind === "failed" && lostAccess(view.error)) refuse()
-  }, [view, refuse])
+    if (!gateway || ended) return
+    return gateway.followChat(conversationId, { view: setChat, lost: refuse })
+  }, [gateway, conversationId, ended, refuse])
+  const steps = useChatSteps(gateway, conversationId)
   const transcript = useMemo(() => {
-    if (view.kind !== "read") return undefined
-    const chat: ConversationView = view.value
+    if (!chat) return undefined
     const at = clock()
     reads.current += 1
     return transcriptFrom(
@@ -132,24 +142,26 @@ export function SharedChat({
       },
       at,
     )
-  }, [view, clock])
+  }, [chat, clock])
   const [why, setWhy] = useState<string | null>(null)
-  if (ended || (view.kind === "failed" && lostAccess(view.error) && !reach))
+  if (ended)
     return (
       <AccessEnded title={share?.title} endsAtMs={share?.endsAtMs} onClose={onClose} />
     )
-  if (!gateway) return null
+  if (!gateway || !steps) return null
   const owner = share?.owner ? subjectName(share.owner, known) : "Someone"
   const access = share?.access
   const act = (step: Promise<void>) => {
     setWhy(null)
-    return step.then(rereadView, (error: unknown) => {
-      if (lostAccess(error)) refuse()
-      else setWhy("That didn't go through. Try again.")
+    return step.catch((error: unknown) => {
+      if (lostAccess(error)) {
+        refuse()
+        setWhy("That was refused. Checking what you can still do here.")
+      } else setWhy("That didn't go through. Try again.")
       throw error
     })
   }
-  const title = view.kind === "read" ? (view.value.title ?? share?.title) : share?.title
+  const title = chat?.title ?? share?.title
   return (
     <div className="shared-chat" data-shared-chat={conversationId} data-access={access}>
       <div className="shared-chat-scroll">
@@ -164,16 +176,10 @@ export function SharedChat({
         </header>
         {transcript ? (
           <ReadOnlyTranscript
+            sessionId={hereId(conversationId)}
             messages={transcript.messages}
             activity={transcript.activity}
           />
-        ) : view.kind === "failed" ? (
-          <p className="shared-empty">
-            This chat couldn’t be read.{" "}
-            <button type="button" className="teams-text-button" onClick={view.retry}>
-              Try again
-            </button>
-          </p>
         ) : null}
       </div>
       <div className="shared-chat-foot">
@@ -194,8 +200,8 @@ export function SharedChat({
               onSend={(message) =>
                 act(
                   access === "comment"
-                    ? gateway.comment(conversationId, message)
-                    : gateway.send(conversationId, message),
+                    ? steps.comment(message)
+                    : steps.send(message),
                 )
               }
             />

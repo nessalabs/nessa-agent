@@ -393,7 +393,6 @@ const client = Object.assign(gateway.client, {
   groups: {} as import("@nessa/client").GroupApi,
   shares: {} as import("@nessa/client").ShareApi,
   issues: {} as import("@nessa/client").IssueApi,
-  subscribe: () => Promise.reject(new Error("not subscribed here")),
   attachments,
   agents: {} as AgentsApi,
 })

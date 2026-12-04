@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { OwnerMark, useTeamRead } from "../../teams"
 import { accessLabels, reachingShare, subjectName, type Share } from "../model/shares"
 import { lostAccess } from "../adapters/shares-gateway"
@@ -31,14 +31,19 @@ export function SharedIssue({
       ? reachingShare(received.value, { kind: "issue", id: issueId })
       : opened
   const share = useLastShare(reach ?? opened)
-  const { ended, refuse } = useEnded(received.kind !== "read" || reach !== undefined)
+  const work = useMemo(() => ({ kind: "issue", id: issueId }) as const, [issueId])
+  const { ended, refuse } = useEnded(work)
   const owner = share?.owner
   const [read, reread] = useTeamRead(
     gateway && owner ? () => gateway.readIssue(issueId, owner) : undefined,
     `${issueId} ${owner?.kind}:${owner?.id}`,
   )
+  const refused = read.kind === "failed" && lostAccess(read.error) ? read.error : undefined
+  useEffect(() => {
+    if (refused !== undefined) refuse()
+  }, [refused, refuse])
   const [why, setWhy] = useState<string | null>(null)
-  if (ended || (read.kind === "failed" && lostAccess(read.error) && !reach))
+  if (ended)
     return (
       <AccessEnded title={share?.title} endsAtMs={share?.endsAtMs} onClose={onClose} />
     )
@@ -49,8 +54,10 @@ export function SharedIssue({
   const comment = (body: string) => {
     setWhy(null)
     return gateway.commentIssue(issueId, owner, body).then(reread, (error: unknown) => {
-      if (lostAccess(error)) refuse()
-      else setWhy("That didn't go through. Try again.")
+      if (lostAccess(error)) {
+        refuse()
+        setWhy("That was refused. Checking what you can still do here.")
+      } else setWhy("That didn't go through. Try again.")
       throw error
     })
   }

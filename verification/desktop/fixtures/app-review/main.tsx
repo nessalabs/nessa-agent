@@ -327,7 +327,6 @@ const settingsParts = {
   groups: {} as import("@nessa/client").GroupApi,
   shares: {} as import("@nessa/client").ShareApi,
   issues: {} as import("@nessa/client").IssueApi,
-  subscribe: () => Promise.reject(new Error("not subscribed here")),
   // Read back only for a file a view names; none here does.
   attachments: {} as AttachmentApi,
   agents: {

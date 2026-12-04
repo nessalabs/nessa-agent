@@ -31,7 +31,7 @@ function client() {
     shares,
     conversation,
     issues,
-    subscribe: vi.fn(),
+    subscriptions: { view: vi.fn() },
   } as unknown as SharesClient
   return { value, shares, conversation, issues }
 }
@@ -102,10 +102,9 @@ describe("sharing over the gateway client", () => {
 
   it("leaves a comment as a note the agent is never handed", async () => {
     const { value, conversation } = client()
-    await sharesGateway({ connected: async () => value, newId: () => "r" }).comment(
-      "c1",
-      "hi",
-    )
+    await sharesGateway({ connected: async () => value, newId: () => "r" })
+      .chatSteps("c1")
+      .comment("hi")
     expect(conversation.message).toHaveBeenCalledWith("c1", "hi", "record_only", {
       requestId: "r",
     })
@@ -158,52 +157,76 @@ describe("sharing over the gateway client", () => {
       connected: async () => value,
       newId: () => crypto.randomUUID(),
     })
-    await expect(gateway.send(chat, "hello")).rejects.toThrow()
-    await gateway.send(chat, "hello")
+    const steps = gateway.chatSteps(chat)
+    await expect(steps.send("hello")).rejects.toThrow()
+    await steps.send("hello")
     expect(conversation.submit).toHaveBeenCalledTimes(1)
     expect(repeat).toHaveBeenCalledTimes(1)
     // Settled: the next send is a new one.
-    await gateway.send(chat, "hello")
+    await steps.send("hello")
     expect(conversation.submit).toHaveBeenCalledTimes(2)
+    // A chat opened again holds nothing from before.
+    conversation.submit.mockRejectedValueOnce(
+      new NessaConversationMutationError("c1", "r2", "e2", new Error("closed"), repeat),
+    )
+    await expect(steps.send("again")).rejects.toThrow()
+    await gateway.chatSteps(chat).send("again")
+    expect(conversation.submit).toHaveBeenCalledTimes(4)
+    expect(repeat).toHaveBeenCalledTimes(1)
   })
 
-  it("opens a chat's stream again after it drops, reading the chat again, until access is lost", async () => {
+  it("follows a shared chat by its view, opening again from the last view after a drop, and more slowly after a refusal", async () => {
     vi.useFakeTimers()
     try {
       const { value } = client()
-      const ending = (reason: string, code?: string) =>
-        new NessaThreadSubscriptionError({
-          reason,
-          ...(code ? { code } : {}),
-        } as ConstructorParameters<typeof NessaThreadSubscriptionError>[0])
-      const stream = (end: Error) => ({
-        close: vi.fn(async () => {}),
-        async *[Symbol.asyncIterator]() {
-          yield { events: [] }
-          throw end
+      const view = value.subscriptions.view as unknown as ReturnType<typeof vi.fn>
+      type Handlers = {
+        view: (frame: { cursor: unknown; view: unknown }) => void
+        ended: (end: unknown) => void
+      }
+      const opened: { handlers: Handlers; options: unknown }[] = []
+      view.mockImplementation(
+        async (_id: string, handlers: Handlers, options: unknown) => {
+          opened.push({ handlers, options })
+          return { id: `s${opened.length}`, close: vi.fn(async () => {}) }
         },
-      })
-      const subscribe = value.subscribe as unknown as ReturnType<typeof vi.fn>
-      subscribe
-        .mockResolvedValueOnce(stream(ending("disconnected")))
-        .mockResolvedValueOnce(stream(ending("refused", "forbidden")))
-      const changes = vi.fn()
+      )
+      const views = vi.fn()
       const lost = vi.fn()
-      sharesGateway({ connected: async () => value }).followChat("c1", changes, lost)
+      const stop = sharesGateway({ connected: async () => value }).followChat("c1", {
+        view: views,
+        lost,
+      })
       await vi.advanceTimersByTimeAsync(0)
-      // Opened: read again, then the batch it carried.
-      expect(changes).toHaveBeenCalledTimes(2)
-      expect(lost).not.toHaveBeenCalled()
+      // The first open has no cursor: its first frame is the whole chat.
+      expect(opened[0]?.options).toEqual({ signal: expect.any(AbortSignal) })
+      opened[0]?.handlers.view({ cursor: "k1", view: { title: "one" } })
+      expect(views).toHaveBeenLastCalledWith({ title: "one" })
+      opened[0]?.handlers.ended({ reason: "disconnected" })
       await vi.advanceTimersByTimeAsync(1_000)
-      expect(subscribe).toHaveBeenCalledTimes(2)
-      // Opened again: the same.
-      expect(changes).toHaveBeenCalledTimes(4)
+      // Opened again from the last view it delivered.
+      expect(opened[1]?.options).toMatchObject({ after: "k1" })
+      opened[1]?.handlers.ended({ reason: "refused", code: "forbidden" })
+      await vi.advanceTimersByTimeAsync(0)
       expect(lost).toHaveBeenCalledTimes(1)
+      // A refusal may be a session being renewed: it opens again, slowly.
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(opened).toHaveLength(2)
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(opened).toHaveLength(3)
+      expect(opened[2]?.options).toMatchObject({ after: "k1" })
+      stop()
       await vi.advanceTimersByTimeAsync(60_000)
-      expect(subscribe).toHaveBeenCalledTimes(2)
+      expect(opened).toHaveLength(3)
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it("counts a subscription ended as refused for lost access, and nothing else it ends for", () => {
+    expect(lostAccess({ reason: "refused", code: "forbidden" })).toBe(true)
+    expect(lostAccess({ reason: "refused", code: "rate_limited" })).toBe(false)
+    expect(lostAccess({ reason: "disconnected" })).toBe(false)
   })
 
   it("counts a stream ended as refused for lost access, and nothing else it ends for", () => {

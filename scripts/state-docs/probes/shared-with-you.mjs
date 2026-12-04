@@ -23,13 +23,20 @@ export const probes = [
   },
   {
     document,
-    name: "The view takes a comment the share allowed as a refusal",
-    expectedRules: ["EndedOnlyWhenRefused"],
+    name: "A refused step ends the view without reading again",
+    expectedRules: ["EndedOnlyWhenGone"],
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        "IF Rank(role) >= need",
-        "IF Rank(role) >= need /\\ need # 2",
+        "ELSE UNCHANGED <<acted, ended>>",
+        "ELSE ended' = TRUE /\\ UNCHANGED acted",
       ),
+  },
+  {
+    document,
+    name: "The view ends on a read cut short",
+    expectedRules: ["EndedOnlyWhenGone"],
+    mutate: (spec) =>
+      replaceExactlyOnce(spec, '(a.role = "none" /\\ a.complete)', '(a.role = "none")'),
   },
 ]

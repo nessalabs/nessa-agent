@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react"
@@ -21,12 +22,18 @@ interface Received {
   readonly reread: () => void
   /** Reads further: more pages of what is shared, from then on. */
   readonly showMore: () => void
+  /** How many reads the window has asked for so far. */
+  readonly asked: () => number
+  /** Which read, counted as `asked` counts, answered `value`. */
+  readonly askedAt: (value: SharesRead) => number
 }
 
 const ReceivedContext = createContext<Received>({
   read: { kind: "reading" },
   reread: () => {},
   showMore: () => {},
+  asked: () => 0,
+  askedAt: () => 0,
 })
 
 interface CandidatesRead {
@@ -57,8 +64,19 @@ export function SharesProvider({
   const gateway = useFeature("teams") ? given : undefined
   const [pages, setPages] = useState(RECEIVED_PAGES)
   const showMore = useCallback(() => setPages((count) => count + RECEIVED_PAGES), [])
+  const count = useRef({ asked: 0, at: new WeakMap<SharesRead, number>() })
+  const asked = useCallback(() => count.current.asked, [])
+  const askedAt = useCallback((value: SharesRead) => count.current.at.get(value) ?? 0, [])
   const [read, reread] = useTeamRead(
-    gateway ? () => gateway.received(pages) : undefined,
+    gateway
+      ? async () => {
+          count.current.asked += 1
+          const seq = count.current.asked
+          const value = await gateway.received(pages)
+          count.current.at.set(value, seq)
+          return value
+        }
+      : undefined,
     `received ${pages}`,
   )
   const [candidates, rereadCandidates] = useTeamRead(
@@ -76,7 +94,7 @@ export function SharesProvider({
   }, [gateway, reread])
   return (
     <SharesContext.Provider value={gateway}>
-      <ReceivedContext.Provider value={{ read, reread, showMore }}>
+      <ReceivedContext.Provider value={{ read, reread, showMore, asked, askedAt }}>
         <CandidatesContext.Provider
           value={{ read: candidates, reread: rereadCandidates }}
         >

@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react"
-import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../model/gateway-id"
+import { LOCAL_GATEWAY_ID, parseQualifiedId, qualifyEntityId } from "../model/gateway-id"
 
 /** Work a person can share with people and teams of the organization. */
 export interface ShareableWork {
@@ -37,6 +37,11 @@ export function useSharePeople(): OpenSharing | null {
  * the window's own gateway, which is the one sharing talks to; undefined for
  * work on another gateway, which this window does not share.
  */
+/** The window's own id for a chat on its local gateway: what `sharedHere` reads back. */
+export function hereId(rawId: string): string {
+  return qualifyEntityId(LOCAL_GATEWAY_ID, rawId)
+}
+
 export function sharedHere(id: string): string | undefined {
   const { gatewayId, rawId } = parseQualifiedId(id)
   return gatewayId === LOCAL_GATEWAY_ID ? rawId : undefined

@@ -7,8 +7,8 @@ parent: desktop-workspace
 summary: The person work is shared with finds it under Shared with you
   (share.received). Their view offers only what the newest answer says, the
   gateway admits every read, comment and send by the share it holds at that
-  moment, and a refused step or an answer that no longer reaches them shows that
-  their access ended.
+  moment, and only a newer, complete answer that no longer reaches them shows
+  that their access ended; a refused step reads again.
 sources:
   - docs/state/tla/services/desktop/workspace/SharedWithYou.tla
   - crates/nessa-gateway/src/product/shares.rs
@@ -24,15 +24,15 @@ model:
   config: tla/services/desktop/workspace/SharedWithYou.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-04T04:03:11.299Z
+  date: 2026-12-04T07:35:35.263Z
   config: tla/services/desktop/workspace/SharedWithYou.cfg
-  modelDigest: e919aa473a370cb9127ecd512e7eed137e9e660d96cb1bd71783a3c46dfaa60e
-  states: 277
+  modelDigest: 2d9f39067a18ac1f190db8be4951b3b3e5426a16149dd6410aaaf94eb96ccb55
+  states: 1022
   held:
     - TypeOK
     - ActedWithinShare
     - OfferedIsNewest
-    - EndedOnlyWhenRefused
+    - EndedOnlyWhenGone
   broke: []
   unchecked: []
 ---
@@ -54,17 +54,23 @@ sequenceDiagram
     participant C as Cedar
     S->>G: share.received
     G-->>S: shares with title, owner, access
-    S->>G: conversation.read the shared chat
+    S->>G: view subscription on the shared chat
     G->>C: conversation.read through the share
     C-->>G: allow while the share reaches them
-    G-->>S: the transcript
+    G-->>S: the whole chat, then a view after each change
+    Note over S,G: a dropped subscription opens again from its last view, a refused one more slowly, and reads share.received again
     S->>G: conversation.message (Can comment) or submit (Can use)
     G->>C: comment or drive through the share, now
     alt the share still allows it
         G-->>S: saved
     else stopped, changed or past its end
         G-->>S: refused
-        Note over S: Your access to it ended, Close
+        S->>G: share.received
+        alt no share reaches it any more
+            Note over S: Your access to it ended, Close
+        else a lowered share
+            Note over S: offers what the share allows now
+        end
     end
 ```
 
@@ -76,8 +82,9 @@ the share end at any moment, with answers arriving in any order:
 - `ActedWithinShare`: every step they took was one the share allowed at that
   moment, whatever their window offered.
 - `OfferedIsNewest`: the view offers what the newest answer said.
-- `EndedOnlyWhenRefused`: "Your access ended" shows only after the gateway
-  said so.
+- `EndedOnlyWhenGone`: "Your access ended" shows only when a complete answer
+  said no share reaches them. A refusal alone may be a share lowered under
+  them, and a read cut short may leave their share unlisted.
 
 The negative controls in `scripts/state-docs/probes/shared-with-you.mjs`
 remove each guard and each breaks its rule.
