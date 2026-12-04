@@ -2776,6 +2776,91 @@ async fn startup_retains_attempted_child_creation_without_binding_or_replaying_i
     }
 }
 
+/// A gateway killed after the graph reserved a thread's lifetime and before
+/// its conversation was made leaves that lifetime open with no conversation.
+/// It has no turn to stop: the parent's Stop leaves it out, ends the parent's
+/// turn, and is not refused `NotFound` (`ParentStopChildren.tla`).
+#[tokio::test]
+async fn a_thread_reserved_but_never_made_does_not_block_its_parents_stop() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    service.bind_commands(storage.clone());
+    let owned = Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap());
+    let captured = Arc::new(CaptureReservedOwnership {
+        inner: owned.clone(),
+        reserved: Mutex::new(None),
+    });
+    let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
+        store: captured.clone(),
+        audit: Arc::new(
+            DurableOwnershipAudit::new(root.join("ownership-audit"), Arc::new(TestClock)).unwrap(),
+        ),
+        factory: service.owned_thread_factory(),
+        room: Arc::new(LiveCapacity::new(32)),
+    });
+    coordinator.resume().await.unwrap();
+    service
+        .bind_owned_threads(coordinator.clone(), true)
+        .unwrap();
+    let parent = id();
+    opened(&service, &provider, &parent).await;
+    let parent_release = hold_turn(&service, &provider, &parent, "parent").await;
+    child(&service, &parent, "parent", "reserved-child").await;
+    let mut crash_image = captured
+        .reserved
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("actual acknowledged SDK Reserved prefix");
+    drop(parent_release);
+    retire(service, storage, metadata).await;
+    drop(coordinator);
+    drop(captured);
+    // The crash: the graph saved the reservation, and the gateway died before
+    // the factory made the conversation. Point the reservation at a
+    // conversation nothing made; every other fact is the SDK's own.
+    let never_made = id();
+    let reserved = crash_image.spawns[0].child_lifetime.clone();
+    for row in &mut crash_image.lifetimes {
+        if row.lifetime_id == reserved {
+            row.session_id = conversation_session(&never_made);
+        }
+    }
+    crash_image.spawns[0].child_session = conversation_session(&never_made);
+    owned.write(&crash_image).await.unwrap();
+    drop(owned);
+
+    let provider = Arc::new(ProviderFactory::default());
+    provider.turn_cancel.store(true, Ordering::SeqCst);
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let coordinator = bind(&service, &storage, &root, true).await;
+    assert_eq!(
+        coordinator.lifetime_state(&reserved),
+        Some(LifetimeState::Open),
+        "recovery leaves the reservation it cannot settle"
+    );
+    assert!(metadata.load(&never_made).await.unwrap().is_none());
+    let held = hold_turn(&service, &provider, &parent, "parent-after-restart").await;
+    service
+        .stop_command(
+            storage.clone(),
+            parent.clone(),
+            caller("stop-with-a-reserved-thread"),
+            "parent-after-restart".into(),
+        )
+        .await
+        .expect("a thread never made has no turn to stop and does not refuse the Stop");
+    assert!(provider
+        .cancel_turns
+        .lock()
+        .unwrap()
+        .contains(&"parent-after-restart".to_owned()));
+    drop(held);
+    retire(service, storage, metadata).await;
+}
+
 #[tokio::test]
 async fn restart_preserves_child_capacity_without_preventing_its_cold_reopen() {
     let directory = tempfile::tempdir().unwrap();

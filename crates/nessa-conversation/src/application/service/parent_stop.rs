@@ -287,21 +287,21 @@ impl ConversationService {
                             pending.push(child.lifetime);
                             let child_id = ConversationId::new(child.session.as_str())
                                 .map_err(|_| unavailable())?;
-                            if super::load_conversation(self.inner.metadata.as_ref(), &child_id)
-                                .await
-                                .map_err(MutationFailure::Target)?
-                                .is_some_and(|record| {
-                                    record.deletion().is_some_and(|deletion| deletion.erased())
-                                })
-                            {
+                            // Turns are the conversation's fact: a lifetime never
+                            // made, or erased, has none (`ParentStopChildren.tla`).
+                            let Some(record) =
+                                super::load_conversation(self.inner.metadata.as_ref(), &child_id)
+                                    .await
+                                    .map_err(MutationFailure::Target)?
+                            else {
+                                continue;
+                            };
+                            if record.deletion().is_some_and(|deletion| deletion.erased()) {
                                 continue;
                             }
-                            ensure_live(self, &child_id, access)
-                                .await
-                                .inspect_err(|error| {
-                                    tracing::warn!(conversation_id = %id, child = %child_id, lifetime_state = ?child.state, ?error, "a stop could not reach an owned thread");
-                                })
-                                .map_err(MutationFailure::Target)?;
+                            self.access()
+                                .admit(&record, access)
+                                .map_err(|refusal| MutationFailure::Target(refusal.into()))?;
                             // Read committed identities without opening a provider or
                             // admitting automatic resumption during selection. Each
                             // physical target still receives its ordinary Cedar check.
