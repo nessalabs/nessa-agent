@@ -3,7 +3,11 @@ use crate::org_attest::infrastructure::SignerSeal;
 use crate::relay::{application::OrgAdmission, infrastructure::OrgStatements};
 use nessa_auth::{
     adapters::{offer_policy::cedar::CedarOfferPolicyEvaluator, pairing::NativeIdentity},
-    application::{org_offers::Reaching, pairing::PrivateKeyMaterial, ports::PortFuture},
+    application::{
+        org_offers::{GuestAdmission, Reaching},
+        pairing::PrivateKeyMaterial,
+        ports::PortFuture,
+    },
     domain::{GroupId, OwnerRef},
 };
 use nessa_protocol::relay::Credential;
@@ -43,6 +47,7 @@ struct Offers {
     registered: Mutex<Vec<GatewayRegistration>>,
     reaching: Mutex<Vec<ShareOffer>>,
     groups: Mutex<Vec<GroupId>>,
+    admitted: Mutex<Vec<GuestAdmission>>,
 }
 
 impl OrgOffers for Offers {
@@ -110,6 +115,27 @@ impl OrgOffers for Offers {
             Err(OfferRefusal::NotAMember)
         };
         Box::pin(async move { answer })
+    }
+
+    fn admit_guest<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        caller: &'a PrincipalId,
+        admission: GuestAdmission,
+        now_ms: u64,
+        policy: &'a dyn OfferPolicyEvaluator,
+    ) -> PortFuture<'a, Reaching, OfferRefusal> {
+        Box::pin(async move {
+            let mut found = self.reaching(organization, caller, now_ms, policy).await?;
+            found
+                .offers
+                .retain(|offer| offer.gateway_key == admission.gateway_key);
+            if found.offers.is_empty() {
+                return Err(OfferRefusal::NoOffer);
+            }
+            self.admitted.lock().unwrap().push(admission);
+            Ok(found)
+        })
     }
 }
 
@@ -242,6 +268,14 @@ async fn a_guest_session_is_signed_only_where_an_offer_from_that_gateway_reaches
         .await
         .unwrap();
     assert_eq!(sealed.until_ms, NOW + MAX_SESSION_LIFE_MS);
+    assert_eq!(
+        *fixture.offers.admitted.lock().unwrap(),
+        vec![GuestAdmission {
+            gateway_key: gateway,
+            guest_key: key_of(&guest),
+            until_ms: sealed.until_ms,
+        }]
+    );
     let relay = fixture.relay();
     let challenge = [6; 32];
     let proof = guest

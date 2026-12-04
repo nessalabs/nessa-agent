@@ -88,6 +88,8 @@ One gateway key, two readers, three possible offers, statements and registration
 
 O keeps each registration and offer change as evidence in the registry document. A change's cause fixes what it carries: `registered` holds the new registration and who registered it, `offered` and `withdrawn` hold the offer and its sender, `replaced` holds what a newer registration of the same key displaced, and `lapsed` holds what expired and names no actor. The writer and a reopen check the same rule (`fits` in `registry/offers.rs`). A reopen also refuses an actor the registry does not know, a removed offer that is still live or removed twice, and a replacement with no registration of that key in the same revision.
 
+Each guest session O signs is decided and kept in one save (`admit_guest`): the reader, their own key, the gateway, the offers that reached them, the registry revision and the statement's lapse time. A refusal keeps nothing. O signs only after that save, so every statement it hands out has its issuance on record. A reopen refuses an issuance by an unknown principal, one with no offer behind it, one longer than five minutes, or a malformed key.
+
 ## Negative controls
 
 `scripts/state-docs/probes/org-attest.mjs` removes one check at a time; each must break a rule:

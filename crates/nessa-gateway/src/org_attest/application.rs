@@ -1,8 +1,8 @@
 use nessa_auth::{
     application::{
         org_offers::{
-            GatewayRegistration, OfferPolicyEvaluator, OfferRefusal, OfferRequest, OrgOffers,
-            ShareOffer,
+            GatewayRegistration, GuestAdmission, OfferPolicyEvaluator, OfferRefusal, OfferRequest,
+            OrgOffers, ShareOffer,
         },
         ports::Clock,
     },
@@ -49,6 +49,7 @@ impl From<OfferRefusal> for OrgRefusal {
             OfferRefusal::NotRegistered => Self::NotRegistered,
             OfferRefusal::SubjectNotFound => Self::SubjectNotFound,
             OfferRefusal::NotFound => Self::OfferNotFound,
+            OfferRefusal::NoOffer => Self::NoOffer,
             OfferRefusal::Capacity => Self::Capacity,
             OfferRefusal::Unavailable => Self::Unavailable,
         }
@@ -182,15 +183,18 @@ impl OrgAttest {
         let now_ms = self.clock.unix_milliseconds();
         let reaching = self
             .offers
-            .reaching(organization, caller, now_ms, self.policy.as_ref())
+            .admit_guest(
+                organization,
+                caller,
+                GuestAdmission {
+                    gateway_key,
+                    guest_key,
+                    until_ms: now_ms.saturating_add(MAX_SESSION_LIFE_MS),
+                },
+                now_ms,
+                self.policy.as_ref(),
+            )
             .await?;
-        if !reaching
-            .offers
-            .iter()
-            .any(|offer| offer.gateway_key == gateway_key)
-        {
-            return Err(OrgRefusal::NoOffer);
-        }
         self.sealed(
             organization,
             now_ms,

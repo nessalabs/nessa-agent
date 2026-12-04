@@ -323,6 +323,8 @@ struct Registry {
     offer_transitions: Vec<offers::StoredOfferTransition>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     withdrawn_offers: Vec<offers::StoredWithdrawn>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    guest_issuances: Vec<offers::StoredGuestIssuance>,
 }
 
 /// One-process owner of a local registry. Opening never bootstraps credentials.
@@ -761,6 +763,7 @@ impl LocalCredentialStore {
             share_offers: vec![],
             offer_transitions: vec![],
             withdrawn_offers: vec![],
+            guest_issuances: vec![],
         };
         registry.groups = registry
             .organizations

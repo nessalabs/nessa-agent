@@ -6,15 +6,16 @@ use crate::{
     application::{
         dto::{MembershipStateDto, PrincipalKindDto},
         org_offers::{
-            GatewayRegistration, OfferAction, OfferPolicyEvaluator, OfferPolicyFacts, OfferRefusal,
-            OfferRequest, OrgOffers, Reaching, ShareOffer, MAX_OFFERS_PER_SENDER, MAX_OFFER_RELAY,
-            MAX_OFFER_TITLE, MAX_ORG_OFFERS, MAX_ORG_REGISTRATIONS,
+            GatewayRegistration, GuestAdmission, OfferAction, OfferPolicyEvaluator,
+            OfferPolicyFacts, OfferRefusal, OfferRequest, OrgOffers, Reaching, ShareOffer,
+            KEPT_GUEST_ISSUANCES, MAX_OFFERS_PER_SENDER, MAX_OFFER_RELAY, MAX_OFFER_TITLE,
+            MAX_ORG_OFFERS, MAX_ORG_REGISTRATIONS,
         },
         ports::{Decision, PortFuture},
     },
     domain::{
-        pairing::DeviceKey, GroupId, GroupStatus, MembershipId, OrganizationId, OwnerRef,
-        PrincipalId,
+        org_statement::MAX_SESSION_LIFE_MS, pairing::DeviceKey, GroupId, GroupStatus, MembershipId,
+        OrganizationId, OwnerRef, PrincipalId,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -107,12 +108,27 @@ pub(super) struct StoredOfferTransition {
     at: u64,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct StoredGuestIssuance {
+    sequence: u64,
+    revision: u64,
+    organization_id: String,
+    gateway_key: String,
+    guest_key: String,
+    by: OfferActor,
+    offer_ids: Vec<String>,
+    at: u64,
+    until_ms: u64,
+}
+
 #[derive(Clone, Copy)]
 enum Operation {
     Expiry,
     Register,
     Offer,
     Withdraw,
+    Admit,
 }
 
 fn change_of(
@@ -184,19 +200,43 @@ fn actor_of(change: &OfferChange) -> Option<&OfferActor> {
     }
 }
 
-pub(super) fn history_holds(registry: &Registry) -> bool {
-    let known = |id: &str| {
+fn actor_known(registry: &Registry, by: &OfferActor) -> bool {
+    [&by.principal, &by.person].iter().all(|id| {
         registry
             .principals
             .iter()
-            .any(|principal| principal.id == id)
-    };
+            .any(|principal| &principal.id == *id)
+    })
+}
+
+fn issuances_hold(registry: &Registry) -> bool {
+    let issued = &registry.guest_issuances;
+    issued.len() <= KEPT_GUEST_ISSUANCES
+        && issued
+            .windows(2)
+            .all(|pair| pair[0].sequence < pair[1].sequence && pair[0].revision < pair[1].revision)
+        && issued.iter().all(|issuance| {
+            issuance.revision <= registry.revision
+                && actor_known(registry, &issuance.by)
+                && !issuance.offer_ids.is_empty()
+                && issuance.offer_ids.len() <= MAX_ORG_OFFERS
+                && issuance.until_ms > issuance.at
+                && issuance.until_ms - issuance.at <= MAX_SESSION_LIFE_MS
+                && DeviceKey::from_hex(&issuance.gateway_key).is_some()
+                && DeviceKey::from_hex(&issuance.guest_key).is_some()
+        })
+}
+
+pub(super) fn history_holds(registry: &Registry) -> bool {
+    issuances_hold(registry) && offer_history_holds(registry)
+}
+
+fn offer_history_holds(registry: &Registry) -> bool {
     let transitions = &registry.offer_transitions;
     transitions.iter().enumerate().all(|(at, transition)| {
         let later = &transitions[at + 1..];
         fits(&transition.change, transition.revision)
-            && actor_of(&transition.change)
-                .is_none_or(|by| known(&by.principal) && known(&by.person))
+            && actor_of(&transition.change).is_none_or(|by| actor_known(registry, by))
             && removed_offer(&transition.change).is_none_or(|gone| {
                 registry.share_offers.iter().all(|live| live.id != gone.id)
                     && !later.iter().any(|next| {
@@ -745,6 +785,75 @@ impl OrgOffers for LocalCredentialStore {
             self.read_offers(|registry| reaching(registry, organization, caller, now_ms, policy))
         })
     }
+
+    fn admit_guest<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        caller: &'a PrincipalId,
+        admission: GuestAdmission,
+        now_ms: u64,
+        policy: &'a dyn OfferPolicyEvaluator,
+    ) -> PortFuture<'a, Reaching, OfferRefusal> {
+        Box::pin(async move {
+            if admission.until_ms <= now_ms || admission.until_ms - now_ms > MAX_SESSION_LIFE_MS {
+                return Err(OfferRefusal::Invalid);
+            }
+            self.change_offers(
+                now_ms,
+                organization,
+                caller,
+                Operation::Admit,
+                |registry, person, _| {
+                    let mut found = reaching(registry, organization, caller, now_ms, policy)?;
+                    found
+                        .offers
+                        .retain(|offer| offer.gateway_key == admission.gateway_key);
+                    if found.offers.is_empty() {
+                        return Err(OfferRefusal::NoOffer);
+                    }
+                    let by = OfferActor {
+                        principal: caller.as_str().to_owned(),
+                        person: person.as_str().to_owned(),
+                    };
+                    let ids = found.offers.iter().map(|offer| offer.id.clone()).collect();
+                    keep_issuance(registry, organization, admission, by, ids, now_ms);
+                    found.revision = registry.revision;
+                    Ok(found)
+                },
+            )
+            .await
+        })
+    }
+}
+
+fn keep_issuance(
+    registry: &mut Registry,
+    organization: &OrganizationId,
+    admission: GuestAdmission,
+    by: OfferActor,
+    offer_ids: Vec<String>,
+    at: u64,
+) {
+    let sequence = registry
+        .guest_issuances
+        .last()
+        .map_or(1, |last| last.sequence + 1);
+    registry.guest_issuances.push(StoredGuestIssuance {
+        sequence,
+        revision: registry.revision,
+        organization_id: organization.as_str().to_owned(),
+        gateway_key: admission.gateway_key.hex(),
+        guest_key: admission.guest_key.hex(),
+        by,
+        offer_ids,
+        at,
+        until_ms: admission.until_ms,
+    });
+    let overflow = registry
+        .guest_issuances
+        .len()
+        .saturating_sub(KEPT_GUEST_ISSUANCES);
+    registry.guest_issuances.drain(..overflow);
 }
 
 #[cfg(test)]

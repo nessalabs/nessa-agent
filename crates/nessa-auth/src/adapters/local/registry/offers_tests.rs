@@ -552,3 +552,126 @@ fn a_retried_offer_after_its_withdrawal_answers_the_withdrawn_offer_even_after_r
     assert_ne!(fresh, id);
     assert_eq!(reaching_ids(&store, "reader", NOW), vec![fresh]);
 }
+
+fn admit(
+    store: &LocalCredentialStore,
+    reader: &str,
+    gateway: u8,
+    now: u64,
+) -> Result<Reaching, OfferRefusal> {
+    ready(store.admit_guest(
+        &org(),
+        &who(reader),
+        GuestAdmission {
+            gateway_key: key(gateway),
+            guest_key: key(40),
+            until_ms: now + MAX_SESSION_LIFE_MS,
+        },
+        now,
+        &policy(),
+    ))
+}
+
+fn issued(store: &LocalCredentialStore) -> Vec<(String, String, Vec<String>, u64)> {
+    let slot = store.registry().unwrap();
+    slot.as_ref()
+        .unwrap()
+        .guest_issuances
+        .iter()
+        .map(|issuance| {
+            (
+                issuance.by.principal.clone(),
+                issuance.gateway_key.clone(),
+                issuance.offer_ids.clone(),
+                issuance.until_ms,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_guest_session_is_kept_as_evidence_in_the_save_that_decides_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("auth/credentials.v1.json");
+    {
+        let store = store(&directory);
+        register(&store, "owner", 7, NOW + DAY);
+        assert_eq!(admit(&store, "reader", 7, NOW), Err(OfferRefusal::NoOffer));
+        let id = offer(
+            &store,
+            "owner",
+            request("r1", 7, OwnerRef::Person(who("reader"))),
+            NOW,
+        )
+        .unwrap();
+        assert_eq!(admit(&store, "eve", 7, NOW), Err(OfferRefusal::NoOffer));
+        assert_eq!(admit(&store, "reader", 8, NOW), Err(OfferRefusal::NoOffer));
+        assert_eq!(
+            ready(store.admit_guest(
+                &org(),
+                &who("reader"),
+                GuestAdmission {
+                    gateway_key: key(7),
+                    guest_key: key(40),
+                    until_ms: NOW + MAX_SESSION_LIFE_MS + 1,
+                },
+                NOW,
+                &policy(),
+            )),
+            Err(OfferRefusal::Invalid)
+        );
+        let reaching = admit(&store, "reader", 7, NOW).unwrap();
+        assert_eq!(
+            reaching
+                .offers
+                .iter()
+                .map(|offer| offer.id.clone())
+                .collect::<Vec<_>>(),
+            vec![id.clone()]
+        );
+        let slot = store.registry().unwrap();
+        assert_eq!(reaching.revision, slot.as_ref().unwrap().revision);
+    }
+    let store = open_store(&path).unwrap();
+    let first = issued(&store);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].0, "reader");
+    assert_eq!(first[0].1, key(7).hex());
+    assert_eq!(first[0].3, NOW + MAX_SESSION_LIFE_MS);
+    drop(store);
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    type Tamper = fn(&mut serde_json::Value);
+    let tampered: [(&str, Tamper); 4] = [
+        ("an unknown reader", |value| {
+            value["guestIssuances"][0]["by"]["principal"] = "stranger".into();
+        }),
+        ("a session longer than five minutes", |value| {
+            value["guestIssuances"][0]["untilMs"] = (NOW + MAX_SESSION_LIFE_MS + 1).into();
+        }),
+        ("no offer behind it", |value| {
+            value["guestIssuances"][0]["offerIds"] = serde_json::json!([]);
+        }),
+        ("a key that is not a key", |value| {
+            value["guestIssuances"][0]["guestKey"] = "zz".into();
+        }),
+    ];
+    for (case, tamper) in tampered {
+        let mut value = saved.clone();
+        tamper(&mut value);
+        std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        assert!(
+            matches!(
+                open_store(&path),
+                Err(LocalStoreError::InvalidRegistry {
+                    fault: CredentialRegistryFault::InvalidState(
+                        RegistryInvariant::TransitionHistory
+                    ),
+                    ..
+                })
+            ),
+            "{case}"
+        );
+    }
+    std::fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
+    assert!(open_store(&path).is_ok());
+}

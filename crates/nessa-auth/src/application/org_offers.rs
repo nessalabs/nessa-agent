@@ -12,6 +12,8 @@ pub const MAX_ORG_REGISTRATIONS: usize = 512;
 pub const MAX_OFFER_TITLE: usize = 200;
 /// The longest relay address an offer names, in bytes.
 pub const MAX_OFFER_RELAY: usize = 255;
+/// The most guest-session issuances an organization keeps as evidence.
+pub const KEPT_GUEST_ISSUANCES: usize = 1024;
 
 /// A gateway registration O signed: who owns the gateway key, until when.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,6 +75,17 @@ pub struct Reaching {
     pub offers: Vec<ShareOffer>,
 }
 
+/// A guest session O is asked to sign for the caller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GuestAdmission {
+    /// The gateway the guest reads.
+    pub gateway_key: DeviceKey,
+    /// The reader's own key the statement names.
+    pub guest_key: DeviceKey,
+    /// When the statement lapses.
+    pub until_ms: u64,
+}
+
 /// Why the registry refused an offer or registration change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OfferRefusal {
@@ -86,6 +99,8 @@ pub enum OfferRefusal {
     SubjectNotFound,
     /// No offer of the caller has that id.
     NotFound,
+    /// No live offer from that gateway reaches the caller.
+    NoOffer,
     /// The organization or the sender keeps the most offers it may.
     Capacity,
     /// The registry could not be read or saved.
@@ -170,6 +185,18 @@ pub trait OrgOffers: Send + Sync {
         &'a self,
         organization: &'a OrganizationId,
         caller: &'a PrincipalId,
+        now_ms: u64,
+        policy: &'a dyn OfferPolicyEvaluator,
+    ) -> PortFuture<'a, Reaching, OfferRefusal>;
+
+    /// Decide whether an offer from `admission.gateway_key` reaches the
+    /// caller and, in the same save, keep the issuance as evidence. The
+    /// answer holds only the offers from that gateway.
+    fn admit_guest<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        caller: &'a PrincipalId,
+        admission: GuestAdmission,
         now_ms: u64,
         policy: &'a dyn OfferPolicyEvaluator,
     ) -> PortFuture<'a, Reaching, OfferRefusal>;
