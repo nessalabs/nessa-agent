@@ -385,7 +385,11 @@ impl ConversationService {
     /// written, so a revoke lands before the check or after the note. A
     /// person a share admitted leaves one only while a share still lets them
     /// comment, and it reaches the agent only while one lets them use the
-    /// chat; anyone else's note goes as asked.
+    /// chat; anyone else's note goes as asked. A retry of a request already
+    /// saved (`first`, the delivery it was saved with) keeps that delivery
+    /// whatever the share allows now, so it answers its first note rather
+    /// than conflicting with it; the share is still asked whether the person
+    /// may comment.
     ///
     /// # Errors
     /// `Revoked` when no share lets the person comment any more.
@@ -394,6 +398,7 @@ impl ConversationService {
         id: &ConversationId,
         author: &Initiator,
         delivery: NoteDelivery,
+        first: Option<NoteDelivery>,
     ) -> Result<(Option<SharedSteady>, NoteDelivery), ConversationError> {
         let Initiator::Shared(person) = author else {
             return Ok((None, delivery));
@@ -412,8 +417,14 @@ impl ConversationService {
         )? {
             return Err(ConversationError::Revoked);
         }
-        let delivery = match delivery {
-            NoteDelivery::NextTurn
+        let delivery = match (first, delivery) {
+            (Some(first), asked)
+                if first == asked
+                    || (asked == NoteDelivery::NextTurn && first == NoteDelivery::RecordOnly) =>
+            {
+                first
+            }
+            (_, NoteDelivery::NextTurn)
                 if !self.shares_allow(
                     &record,
                     &person,
@@ -423,7 +434,7 @@ impl ConversationService {
             {
                 NoteDelivery::RecordOnly
             }
-            delivery => delivery,
+            (_, delivery) => delivery,
         };
         Ok((Some(steady), delivery))
     }

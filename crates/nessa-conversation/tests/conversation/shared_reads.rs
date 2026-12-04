@@ -428,6 +428,59 @@ async fn a_sharees_note_is_checked_and_written_under_the_share_guard() {
     service.shutdown().await.unwrap();
 }
 
+/// A retry of a sharee's note answers the note it first saved, across a
+/// change of share: a comment note retried after an upgrade to use is still
+/// the saved comment, and a use note retried after a downgrade to comment is
+/// still the note waiting for a turn. A new request is decided by the share
+/// as it is now, and a revoke refuses even a retry.
+#[tokio::test]
+async fn a_sharees_retried_note_answers_its_first_note_across_a_share_change() {
+    let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Comment))));
+    let policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(Members))
+        .with_shares(rows.clone())
+        .with_billings(Arc::new(OnApiKey));
+    let (service, _) = fixture_with_policy(Arc::new(policy));
+    let id = ConversationId::new(&uuid::Uuid::from_u128(88).to_string()).unwrap();
+    service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        kai_notes(&service, &id, "c1").await.unwrap(),
+        NoteDelivery::RecordOnly
+    );
+    *rows.0.lock().unwrap() = Some(ShareRole::Use);
+    assert_eq!(
+        kai_notes(&service, &id, "c1").await.unwrap(),
+        NoteDelivery::RecordOnly,
+        "a retry after an upgrade is its first note"
+    );
+    assert_eq!(
+        kai_notes(&service, &id, "u1").await.unwrap(),
+        NoteDelivery::NextTurn,
+        "a new note under a use share waits for a turn"
+    );
+    *rows.0.lock().unwrap() = Some(ShareRole::Comment);
+    assert_eq!(
+        kai_notes(&service, &id, "u1").await.unwrap(),
+        NoteDelivery::NextTurn,
+        "a retry after a downgrade is its first note"
+    );
+    *rows.0.lock().unwrap() = None;
+    assert!(matches!(
+        kai_notes(&service, &id, "u1").await,
+        Err(ConversationError::Revoked)
+    ));
+    service.shutdown().await.unwrap();
+}
+
 struct OnApiKey;
 
 impl crate::application::AgentBillings for OnApiKey {
