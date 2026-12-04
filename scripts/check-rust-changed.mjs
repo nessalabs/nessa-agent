@@ -6,14 +6,15 @@
  * Clippy compiles in check mode, without code generation or linking, so on a
  * checkout that has built before it costs seconds to a couple of minutes; the
  * tests, and the crates downstream of a change, are CI's. The desktop host
- * (`src-tauri`) is linted only where WebKitGTK is installed, the same
- * condition `scripts/check-desktop.mjs` asks.
+ * (`src-tauri`) is linted only where `scripts/desktop/host-build.mjs` says
+ * this machine can build it.
  */
 import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { pathToFileURL } from "node:url"
 
 import { changedPaths, gitBase, gitOutput } from "./check-changed.mjs"
+import { canBuildTheHost } from "./desktop/host-build.mjs"
 
 const HOST = "src-tauri"
 
@@ -69,12 +70,6 @@ export function rustCommands(paths, { read, hostLints }) {
     ])
   }
   return commands
-}
-
-function canBuildTheHost() {
-  if (process.platform !== "linux") return true
-  const found = spawnSync("pkg-config", ["--exists", "webkit2gtk-4.1"])
-  return !found.error && found.status === 0
 }
 
 const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
