@@ -132,6 +132,8 @@ pub use directory_grants::{directory_grants_path, SqliteDirectoryGrants};
 mod folder_copies;
 pub use directory_policy::CedarDirectoryPolicyEvaluator;
 mod scheduled_messages;
+mod share_rows;
+pub use share_rows::{LateShareRows, LocalShareRows};
 mod store;
 mod store_reset;
 #[cfg(any(test, feature = "test-support"))]

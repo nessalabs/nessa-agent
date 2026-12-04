@@ -13,6 +13,7 @@ diagramLinks:
   Owner2: "auth-registry-refusal"
   Owner3: "auth-group-registry"
   Owner4: "auth-group-access"
+  Owner5: "auth-resource-shares"
 ---
 
 # Identity and access
@@ -32,6 +33,7 @@ flowchart TB
     Owner2["Registry refusal evidence"]
     Owner3["Change an organization's groups"]
     Owner4["Reach work owned by a group"]
+    Owner5["Share work with a person or another team"]
 ```
 
 ## Browse this area
@@ -41,6 +43,7 @@ flowchart TB
 - [Registry refusal evidence](auth-registry-refusal.md)
 - [Change an organization's groups](auth-group-registry.md) (proposed)
 - [Reach work owned by a group](auth-group-access.md) (proposed)
+- [Share work with a person or another team](auth-resource-shares.md) (proposed)
 
 ## Model coverage
 

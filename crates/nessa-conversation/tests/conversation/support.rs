@@ -2098,7 +2098,53 @@ pub fn fixture_with_listing(
     .0
 }
 
+/// [`fixture`], deciding access with `access_policy`.
+pub fn fixture_with_policy(
+    access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+) -> (ConversationService, Arc<ProviderFactory>) {
+    let summaries = Arc::new(MemorySummaries::default());
+    let repository = Arc::new(MemoryRepository::default());
+    let (service, provider, _, _) = assemble_with(
+        access_policy,
+        ConversationLimits::default(),
+        crate::infrastructure::in_process_environment().into(),
+        Arc::new(MemoryListing {
+            repository: repository.clone(),
+            summaries: summaries.clone(),
+        }),
+        repository,
+        Arc::new(InMemoryStorage::new()),
+        summaries,
+    );
+    (service, provider)
+}
+
 fn assemble(
+    limits: ConversationLimits,
+    environment: crate::application::Environments,
+    listing: Arc<dyn crate::application::ConversationListing>,
+    repository: Arc<MemoryRepository>,
+    storage: Arc<InMemoryStorage>,
+    summaries: Arc<MemorySummaries>,
+) -> (
+    ConversationService,
+    Arc<ProviderFactory>,
+    Arc<MemoryRepository>,
+    Arc<InMemoryStorage>,
+) {
+    assemble_with(
+        crate::conversation_test_support::access_policy(),
+        limits,
+        environment,
+        listing,
+        repository,
+        storage,
+        summaries,
+    )
+}
+
+fn assemble_with(
+    access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
     limits: ConversationLimits,
     environment: crate::application::Environments,
     listing: Arc<dyn crate::application::ConversationListing>,
@@ -2115,7 +2161,7 @@ fn assemble(
     let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
-            access_policy: crate::conversation_test_support::access_policy(),
+            access_policy,
             agents: only(Arc::new(Provider::new(provider.clone()))),
             storage: storage.clone(),
             metadata: repository.clone(),

@@ -11,16 +11,130 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SessionRefreshParams {
-    pub identity_token: String,
+pub struct SharedResourceRef {
+    pub kind: String,
+    pub id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IdentityProviderDiscovery {
-    pub issuer: String,
-    pub client_id: String,
-    pub audience: String,
-    pub scopes: Vec<String>,
+pub struct ShareSubjectRef {
+    pub kind: String,
+    pub id: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ShareAccessLevel {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "comment")]
+    Comment,
+    #[serde(rename = "use")]
+    Use,
+}
+impl ShareAccessLevel {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Comment => "comment",
+            Self::Use => "use",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareGrantParams {
+    pub request_id: String,
+    pub resource: SharedResourceRef,
+    pub subject: ShareSubjectRef,
+    pub access: ShareAccessLevel,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_revision: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareRevokeParams {
+    pub request_id: String,
+    pub resource: SharedResourceRef,
+    pub subject: ShareSubjectRef,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_revision: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareChangeResult {
+    pub request_id: String,
+    pub applied: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareView {
+    pub resource: SharedResourceRef,
+    pub subject: ShareSubjectRef,
+    pub access: ShareAccessLevel,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends_at_ms: Option<u64>,
+    pub shared_by: String,
+    pub shared_at_ms: u64,
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareListParams {
+    pub resource: SharedResourceRef,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareListResult {
+    pub shares: Vec<ShareView>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareReceivedCursor {
+    pub resource: SharedResourceRef,
+    pub subject: ShareSubjectRef,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareReceivedParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ShareReceivedCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareReceivedResult {
+    pub shares: Vec<ShareView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ShareReceivedCursor>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ShareErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "share_not_found")]
+    ShareNotFound,
+    #[serde(rename = "share_subject_not_found")]
+    ShareSubjectNotFound,
+    #[serde(rename = "share_changed")]
+    ShareChanged,
+    #[serde(rename = "share_capacity")]
+    ShareCapacity,
+    #[serde(rename = "share_store_unavailable")]
+    ShareStoreUnavailable,
+}
+impl ShareErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::ShareNotFound => "share_not_found",
+            Self::ShareSubjectNotFound => "share_subject_not_found",
+            Self::ShareChanged => "share_changed",
+            Self::ShareCapacity => "share_capacity",
+            Self::ShareStoreUnavailable => "share_store_unavailable",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -228,6 +342,8 @@ pub enum GroupErrorCode {
     GroupHasChildren,
     #[serde(rename = "group_owns_resources")]
     GroupOwnsResources,
+    #[serde(rename = "group_has_shares")]
+    GroupHasShares,
     #[serde(rename = "group_self_membership")]
     GroupSelfMembership,
     #[serde(rename = "group_member_not_found")]
@@ -253,6 +369,7 @@ impl GroupErrorCode {
             Self::GroupTooDeep => "group_too_deep",
             Self::GroupHasChildren => "group_has_children",
             Self::GroupOwnsResources => "group_owns_resources",
+            Self::GroupHasShares => "group_has_shares",
             Self::GroupSelfMembership => "group_self_membership",
             Self::GroupMemberNotFound => "group_member_not_found",
             Self::GroupAlreadyMember => "group_already_member",
@@ -6742,6 +6859,19 @@ pub struct RemoteCredentialResult {
     pub id: String,
     pub credential: String,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionRefreshParams {
+    pub identity_token: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IdentityProviderDiscovery {
+    pub issuer: String,
+    pub client_id: String,
+    pub audience: String,
+    pub scopes: Vec<String>,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -7036,6 +7166,10 @@ pub mod product_method {
     pub const ISSUE_SUBSCRIBE: &str = "issue.subscribe";
     pub const ISSUE_PAGE: &str = "issue.page";
     pub const ISSUE_UNSUBSCRIBE: &str = "issue.unsubscribe";
+    pub const SHARE_GRANT: &str = "share.grant";
+    pub const SHARE_REVOKE: &str = "share.revoke";
+    pub const SHARE_LIST: &str = "share.list";
+    pub const SHARE_RECEIVED: &str = "share.received";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -7241,7 +7375,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 211
+                items.len() <= 215
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -7478,6 +7612,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "issue.subscribe",
     "issue.page",
     "issue.unsubscribe",
+    "share.grant",
+    "share.revoke",
+    "share.list",
+    "share.received",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -7969,6 +8107,14 @@ pub enum ProductMethod {
     IssuePage,
     /// `issue.unsubscribe`
     IssueUnsubscribe,
+    /// `share.grant`
+    ShareGrant,
+    /// `share.revoke`
+    ShareRevoke,
+    /// `share.list`
+    ShareList,
+    /// `share.received`
+    ShareReceived,
 }
 
 impl ProductMethod {
@@ -8186,6 +8332,10 @@ impl ProductMethod {
         ProductMethod::IssueSubscribe,
         ProductMethod::IssuePage,
         ProductMethod::IssueUnsubscribe,
+        ProductMethod::ShareGrant,
+        ProductMethod::ShareRevoke,
+        ProductMethod::ShareList,
+        ProductMethod::ShareReceived,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -8410,6 +8560,10 @@ impl ProductMethod {
             "issue.subscribe" => Some(ProductMethod::IssueSubscribe),
             "issue.page" => Some(ProductMethod::IssuePage),
             "issue.unsubscribe" => Some(ProductMethod::IssueUnsubscribe),
+            "share.grant" => Some(ProductMethod::ShareGrant),
+            "share.revoke" => Some(ProductMethod::ShareRevoke),
+            "share.list" => Some(ProductMethod::ShareList),
+            "share.received" => Some(ProductMethod::ShareReceived),
             _ => None,
         }
     }
@@ -8631,6 +8785,10 @@ impl ProductMethod {
             ProductMethod::IssueSubscribe => "issue.subscribe",
             ProductMethod::IssuePage => "issue.page",
             ProductMethod::IssueUnsubscribe => "issue.unsubscribe",
+            ProductMethod::ShareGrant => "share.grant",
+            ProductMethod::ShareRevoke => "share.revoke",
+            ProductMethod::ShareList => "share.list",
+            ProductMethod::ShareReceived => "share.received",
         }
     }
 
@@ -8850,6 +9008,10 @@ impl ProductMethod {
             ProductMethod::IssueSubscribe => Some("conversation.write"),
             ProductMethod::IssuePage => Some("conversation.write"),
             ProductMethod::IssueUnsubscribe => Some("conversation.write"),
+            ProductMethod::ShareGrant => Some("conversation.write"),
+            ProductMethod::ShareRevoke => Some("conversation.write"),
+            ProductMethod::ShareList => Some("conversation.write"),
+            ProductMethod::ShareReceived => Some("conversation.write"),
         }
     }
 
@@ -9068,6 +9230,10 @@ impl ProductMethod {
             ProductMethod::IssueSubscribe => ProductLane::Requests,
             ProductMethod::IssuePage => ProductLane::Requests,
             ProductMethod::IssueUnsubscribe => ProductLane::Requests,
+            ProductMethod::ShareGrant => ProductLane::Requests,
+            ProductMethod::ShareRevoke => ProductLane::Requests,
+            ProductMethod::ShareList => ProductLane::Requests,
+            ProductMethod::ShareReceived => ProductLane::Requests,
         }
     }
 
@@ -9305,6 +9471,10 @@ impl ProductMethod {
             ProductMethod::IssueSubscribe => Some(&["IssueSubscribeResult"]),
             ProductMethod::IssuePage => Some(&["IssuePageResult"]),
             ProductMethod::IssueUnsubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::ShareGrant => Some(&["ShareChangeResult"]),
+            ProductMethod::ShareRevoke => Some(&["ShareChangeResult"]),
+            ProductMethod::ShareList => Some(&["ShareListResult"]),
+            ProductMethod::ShareReceived => Some(&["ShareReceivedResult"]),
         }
     }
 
@@ -10008,6 +10178,18 @@ impl ProductMethod {
             ProductMethod::IssueUnsubscribe => ProductParams::IssueUnsubscribe(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ShareGrant => ProductParams::ShareGrant(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ShareRevoke => ProductParams::ShareRevoke(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ShareList => {
+                ProductParams::ShareList(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::ShareReceived => ProductParams::ShareReceived(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
         })
     }
 }
@@ -10230,6 +10412,10 @@ pub enum ProductParams {
     IssueSubscribe(IssueSubscribeParams),
     IssuePage(IssuePageParams),
     IssueUnsubscribe(IssueUnsubscribeParams),
+    ShareGrant(ShareGrantParams),
+    ShareRevoke(ShareRevokeParams),
+    ShareList(ShareListParams),
+    ShareReceived(ShareReceivedParams),
 }
 
 impl ProductParams {
@@ -10472,6 +10658,10 @@ impl ProductParams {
             ProductParams::IssueSubscribe(_) => ProductMethod::IssueSubscribe,
             ProductParams::IssuePage(_) => ProductMethod::IssuePage,
             ProductParams::IssueUnsubscribe(_) => ProductMethod::IssueUnsubscribe,
+            ProductParams::ShareGrant(_) => ProductMethod::ShareGrant,
+            ProductParams::ShareRevoke(_) => ProductMethod::ShareRevoke,
+            ProductParams::ShareList(_) => ProductMethod::ShareList,
+            ProductParams::ShareReceived(_) => ProductMethod::ShareReceived,
         }
     }
 }

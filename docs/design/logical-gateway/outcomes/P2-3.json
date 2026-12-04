@@ -25,7 +25,8 @@
     "sites": [
       "crates/nessa-conversation/src/infrastructure/store/grant_database.rs",
       "crates/nessa-conversation/src/infrastructure/store.rs",
-      "crates/nessa-conversation/src/application/share_grants.rs"
+      "crates/nessa-conversation/src/application/share_grants.rs",
+      "crates/nessa-conversation/src/infrastructure/share_rows.rs"
     ],
     "parts": [
       {
@@ -35,7 +36,8 @@
       }
     ],
     "text": "Port `ConversationStore` (share grants), shape by phase 8, adapter P2-3",
-    "note": "Contract 17. The ATTACH cross-file transaction becomes one write set in one store. Cedar is still asked before the write; the write carries the policy revision."
+    "note": "Contract 17. The ATTACH cross-file transaction becomes one write set in one store. Cedar is still asked before the write; the write carries the policy revision. Share rows (`resource_shares`, read with `channels` ATTACHed) are read through the same port.",
+    "added_sites": "P2-0"
   },
   {
     "id": "S3",

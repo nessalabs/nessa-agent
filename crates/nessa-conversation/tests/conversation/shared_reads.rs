@@ -1,0 +1,315 @@
+//! A chat shared with a person (phase 8A): they read it as a follower, so
+//! the read never opens its agent, and every command stays the owner's.
+use super::*;
+use crate::application::{
+    ConversationFuture, ReceivedCursor, RequestedConversation, ResourceShare, ResourceShareChange,
+    ResourceShareReceipt, ResourceShareTransition, ResourceShares, ShareAnswer, ShareAsk,
+    SharedTarget,
+};
+use crate::conversation_test_support::fixture_with_policy;
+use crate::infrastructure::CedarConversationAccessPolicy;
+use nessa_auth::application::ports::AccessError;
+use nessa_auth::application::resource_shares::SharedKind;
+use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
+use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
+use std::sync::atomic::Ordering;
+
+struct SharedWithKai;
+
+impl ShareRows for SharedWithKai {
+    fn reaching(
+        &self,
+        _: &OrganizationId,
+        _: SharedResource<'_>,
+    ) -> Result<Vec<ShareRow>, AccessError> {
+        Ok(vec![ShareRow {
+            subject: OwnerRef::Person(PrincipalId::new("kai").unwrap()),
+            role: ShareRole::Use,
+            ends_at_ms: None,
+        }])
+    }
+}
+
+fn as_person(who: &str, action: &str) -> ConversationCaller {
+    ConversationCaller {
+        organization_id: OrganizationId::new("org").unwrap(),
+        principal_id: PrincipalId::new(who).unwrap(),
+        surface_id: "panel".into(),
+        action_id: action.into(),
+    }
+}
+
+#[tokio::test]
+async fn a_person_a_chat_is_shared_with_reads_it_without_opening_it_and_changes_nothing() {
+    let policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_shares(Arc::new(SharedWithKai));
+    let (service, provider) = fixture_with_policy(Arc::new(policy));
+    let id = ConversationId::new(&uuid::Uuid::from_u128(81).to_string()).unwrap();
+    service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    service
+        .close(id.clone(), as_person("person", "close"))
+        .await
+        .unwrap();
+    let opens = provider.open_calls.load(Ordering::SeqCst);
+
+    let read = service.read(id.clone(), as_person("kai", "read")).await;
+    assert!(read.is_ok(), "{read:?}");
+    assert_eq!(
+        provider.open_calls.load(Ordering::SeqCst),
+        opens,
+        "a sharee's read never starts the owner's agent"
+    );
+    assert!(matches!(
+        service.read(id.clone(), as_person("ana", "read")).await,
+        Err(ConversationError::NotFound)
+    ));
+    assert!(service
+        .archive(id.clone(), as_person("kai", "archive"), true)
+        .await
+        .is_err());
+    assert!(service
+        .set_approval_mode(
+            id.clone(),
+            as_person("kai", "mode"),
+            ConversationApprovalMode::Auto
+        )
+        .await
+        .is_err());
+
+    assert!(service
+        .read(id.clone(), as_person("person", "read"))
+        .await
+        .is_ok());
+    assert!(
+        provider.open_calls.load(Ordering::SeqCst) > opens,
+        "the owner's read opens it"
+    );
+    service.shutdown().await.unwrap();
+}
+
+#[derive(Default)]
+struct CountedShares(
+    std::sync::atomic::AtomicUsize,
+    std::sync::Mutex<Vec<(String, ResourceShareReceipt)>>,
+);
+
+impl ResourceShares for CountedShares {
+    fn change_share(
+        &self,
+        change: ResourceShareChange,
+    ) -> ConversationFuture<'_, ResourceShareReceipt> {
+        let made = self.0.fetch_add(1, Ordering::SeqCst) as u64 + 1;
+        let receipt = ResourceShareReceipt {
+            applied: true,
+            revision: Some(made),
+        };
+        self.1.lock().unwrap().push((change.request, receipt));
+        Box::pin(async move { Ok(receipt) })
+    }
+
+    fn replayed<'a>(
+        &'a self,
+        _: &'a SharedTarget,
+        _: &'a PrincipalId,
+        request: &'a str,
+    ) -> ConversationFuture<'a, Option<ResourceShareReceipt>> {
+        let stored = self
+            .1
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(made, _)| made == request)
+            .map(|(_, receipt)| *receipt);
+        Box::pin(async move { Ok(stored) })
+    }
+
+    fn shares_of<'a>(&'a self, _: &'a SharedTarget) -> ConversationFuture<'a, Vec<ResourceShare>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn shared_with<'a>(
+        &'a self,
+        _: &'a OrganizationId,
+        _: &'a [OwnerRef],
+        _: Option<&'a ReceivedCursor>,
+        _: usize,
+    ) -> ConversationFuture<'a, Vec<ResourceShare>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+}
+
+/// A share is admitted and written while no owner moves, so the owner it
+/// was checked against is still the owner when it lands.
+#[tokio::test]
+async fn a_share_change_waits_for_an_owner_move_to_finish() {
+    let (service, _) = fixture_with_policy(crate::conversation_test_support::access_policy());
+    let shares = Arc::new(CountedShares::default());
+    service.bind_resource_shares(shares.clone());
+    let id = ConversationId::new(&uuid::Uuid::from_u128(82).to_string()).unwrap();
+    service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    let moving = service.inner.owner_moves.clone().write_owned().await;
+    let ask = ShareAsk {
+        kind: SharedKind::Conversation,
+        id: id.to_string(),
+        subject: OwnerRef::Person(PrincipalId::new("kai").unwrap()),
+        transition: ResourceShareTransition::Grant {
+            role: ShareRole::Read,
+            ends_at_ms: None,
+        },
+        expected_revision: None,
+    };
+    let change = {
+        let service = service.clone();
+        tokio::spawn(async move {
+            service
+                .share_change(&as_person("person", "share"), ask, 1_000, eligible())
+                .await
+        })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    assert_eq!(
+        shares.0.load(Ordering::SeqCst),
+        0,
+        "written during an owner move"
+    );
+    drop(moving);
+    assert!(matches!(
+        change.await.unwrap().unwrap(),
+        ShareAnswer::Done(ResourceShareReceipt { applied: true, .. })
+    ));
+    assert_eq!(shares.0.load(Ordering::SeqCst), 1);
+    service.shutdown().await.unwrap();
+}
+
+async fn eligible() -> Result<bool, ConversationError> {
+    Ok(true)
+}
+
+async fn never_asked() -> Result<bool, ConversationError> {
+    panic!("a retried or revoking request asked whether its subject is eligible")
+}
+
+async fn shared_chat(n: u128) -> (ConversationService, Arc<CountedShares>, ConversationId) {
+    let (service, _) = fixture_with_policy(crate::conversation_test_support::access_policy());
+    let shares = Arc::new(CountedShares::default());
+    service.bind_resource_shares(shares.clone());
+    let id = ConversationId::new(&uuid::Uuid::from_u128(n).to_string()).unwrap();
+    service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    (service, shares, id)
+}
+
+fn ask(id: &ConversationId, who: &str, transition: ResourceShareTransition) -> ShareAsk {
+    ShareAsk {
+        kind: SharedKind::Conversation,
+        id: id.to_string(),
+        subject: OwnerRef::Person(PrincipalId::new(who).unwrap()),
+        transition,
+        expected_revision: None,
+    }
+}
+
+fn read_grant() -> ResourceShareTransition {
+    ResourceShareTransition::Grant {
+        role: ShareRole::Read,
+        ends_at_ms: None,
+    }
+}
+
+/// A retry answers its stored receipt before anything that holds only for
+/// a new change is checked: the subject may have left since.
+#[tokio::test]
+async fn a_retried_grant_answers_its_receipt_before_its_subject_is_checked() {
+    let (service, shares, id) = shared_chat(83).await;
+    let owner = as_person("person", "r1");
+    let made = service
+        .share_change(&owner, ask(&id, "kai", read_grant()), 1_000, eligible())
+        .await
+        .unwrap();
+    assert_eq!(
+        service
+            .share_change(&owner, ask(&id, "kai", read_grant()), 2_000, never_asked())
+            .await
+            .unwrap(),
+        made
+    );
+    assert_eq!(
+        service
+            .share_change(
+                &as_person("person", "r2"),
+                ask(&id, "ana", read_grant()),
+                2_000,
+                async { Ok(false) },
+            )
+            .await
+            .unwrap(),
+        ShareAnswer::SubjectNotFound
+    );
+    assert_eq!(shares.0.load(Ordering::SeqCst), 1);
+    assert!(matches!(
+        service
+            .share_change(
+                &as_person("kai", "r1"),
+                ask(&id, "ana", read_grant()),
+                2_000,
+                eligible()
+            )
+            .await,
+        Err(ConversationError::NotFound)
+    ));
+    service.shutdown().await.unwrap();
+}
+
+/// Cedar refuses an owner a share to themselves (`owner.share_grant`
+/// reads the grant's subject), but they may stop one that names them: it
+/// was made before the work moved to them.
+#[tokio::test]
+async fn an_owner_stops_a_share_that_names_them_but_never_grants_one() {
+    let (service, shares, id) = shared_chat(84).await;
+    assert!(matches!(
+        service
+            .share_change(
+                &as_person("person", "self"),
+                ask(&id, "person", read_grant()),
+                1_000,
+                eligible()
+            )
+            .await,
+        Err(ConversationError::Deleted | ConversationError::NotFound)
+    ));
+    assert!(matches!(
+        service
+            .share_change(
+                &as_person("person", "stop"),
+                ask(&id, "person", ResourceShareTransition::Revoke),
+                1_000,
+                never_asked(),
+            )
+            .await
+            .unwrap(),
+        ShareAnswer::Done(_)
+    ));
+    assert_eq!(shares.0.load(Ordering::SeqCst), 1);
+    service.shutdown().await.unwrap();
+}

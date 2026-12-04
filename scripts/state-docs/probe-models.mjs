@@ -32,6 +32,7 @@ import { probes as appLocalCode } from "./probes/app-local-code.mjs"
 import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 import { probes as directoryGrants } from "./probes/directory-grants.mjs"
 import { probes as groupAccess } from "./probes/group-access.mjs"
+import { probes as resourceShares } from "./probes/resource-shares.mjs"
 import { probes as conversationStoreReset } from "./probes/conversation-store-reset.mjs"
 import { probes as remoteHost } from "./probes/remote-host.mjs"
 import { probes as sshWeb } from "./probes/ssh-web.mjs"
@@ -74,6 +75,7 @@ const probes = [
   ...appPackageTransfer,
   ...directoryGrants,
   ...groupAccess,
+  ...resourceShares,
   ...conversationStoreReset,
   ...remoteHost,
   ...sshWeb,

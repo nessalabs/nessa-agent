@@ -73,7 +73,7 @@ pub enum GroupAdminError {
 /// holds the registry's admission write fence, so a store that gives a group
 /// work must do it under an admission hold that sees the group live.
 pub trait GroupResources: Send + Sync {
-    fn owns_any(&self, owner: &Owner) -> Result<bool, AccessError>;
+    fn keeps(&self, owner: &Owner) -> Result<Option<GroupRefusal>, AccessError>;
 }
 
 /// Admin commands on an organization's groups. Who may call them is Cedar's
