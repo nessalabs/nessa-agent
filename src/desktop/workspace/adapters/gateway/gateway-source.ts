@@ -2422,7 +2422,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         if (chat.access === "ended") {
           stopGuestRetry(sessionId)
           unfollow(sessionId, new WorkspaceSourceError("unavailable"))
-        }
+        } else if (held?.access === "ended" && reads.has(sessionId))
+          followGuest(sessionId)
         publish(sessionId)
       }
     },

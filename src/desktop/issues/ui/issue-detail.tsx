@@ -178,7 +178,8 @@ export function IssueDetail({
       ? (nameOf?.(card.createdBy.id) ?? "you")
       : card.createdBy.kind === "tracker"
         ? "GitHub"
-        : authorOf(project, { author: card.createdBy } as IssueEntry, sessions, nameOf).name
+        : authorOf(project, { author: card.createdBy } as IssueEntry, sessions, nameOf)
+            .name
   const showEarlier = async () => {
     const before = entries[0]?.entryId
     const gateway = issues.gateway(project)
@@ -951,7 +952,7 @@ function useComment(
     setProblem(null)
     try {
       await gateway.comment({ issue: issueId, body: written.text })
-      setText("")
+      setText((now) => (now === text ? "" : now))
       issues.refresh(project)
     } catch (error) {
       if (issueRefusal(error)) onRefused?.(error)

@@ -1359,6 +1359,12 @@ describe("conversations", () => {
     await expect(source.transcript("shared")).rejects.toMatchObject({
       reason: "unavailable",
     })
+    source.guests([{ conversationId: "shared", title: "Theirs", access: "read" }])
+    await flush()
+    expect(gateway.live("shared")).toBe(1)
+    source.guests([{ conversationId: "shared", title: "Theirs", access: "ended" }])
+    await flush()
+    expect(gateway.live("shared")).toBe(0)
     source.guests([])
     expect(updates).toContainEqual(
       expect.objectContaining({ kind: "session-removed", sessionId: "shared" }),
