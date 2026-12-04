@@ -54,6 +54,7 @@ import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
 import { probes as listFeed } from "./probes/list-feed.mjs"
 import { probes as listFirstRows } from "./probes/list-first-rows.mjs"
+import { probes as saveTakeover } from "./probes/save-takeover.mjs"
 
 const probes = [
   ...desktop,
@@ -107,6 +108,7 @@ const probes = [
   ...modelEgress,
   ...listFeed,
   ...listFirstRows,
+  ...saveTakeover,
 ]
 async function main() {
   const args = process.argv.slice(2)
