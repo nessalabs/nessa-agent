@@ -432,3 +432,43 @@ fn every_offer_change_keeps_what_it_changed_why_and_who_did_it() {
         ]
     );
 }
+
+#[test]
+fn a_retried_offer_after_its_withdrawal_answers_the_withdrawn_offer_even_after_reopen() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("auth/credentials.v1.json");
+    let id = {
+        let store = store(&directory);
+        register(&store, "owner", 7, NOW + DAY);
+        let id = offer(
+            &store,
+            "owner",
+            request("r1", 7, OwnerRef::Person(who("reader"))),
+            NOW,
+        )
+        .unwrap();
+        ready(store.withdraw(&org(), &who("owner"), &id, NOW, &policy())).unwrap();
+        id
+    };
+    let store = open_store(&path).unwrap();
+    assert_eq!(
+        offer(
+            &store,
+            "owner",
+            request("r1", 7, OwnerRef::Person(who("reader"))),
+            NOW
+        )
+        .unwrap(),
+        id
+    );
+    assert!(reaching_ids(&store, "reader", NOW).is_empty());
+    let fresh = offer(
+        &store,
+        "owner",
+        request("r2", 7, OwnerRef::Person(who("reader"))),
+        NOW,
+    )
+    .unwrap();
+    assert_ne!(fresh, id);
+    assert_eq!(reaching_ids(&store, "reader", NOW), vec![fresh]);
+}

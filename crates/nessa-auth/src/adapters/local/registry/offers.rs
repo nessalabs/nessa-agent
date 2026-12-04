@@ -50,6 +50,16 @@ pub(super) struct StoredOffer {
     offered_at_ms: u64,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct StoredWithdrawn {
+    organization_id: String,
+    gateway_key: String,
+    from_id: String,
+    request_id: String,
+    offer_id: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) enum OfferCause {
@@ -91,6 +101,7 @@ pub(super) fn within_bounds(registry: &Registry) -> bool {
     registry.gateway_registrations.len() <= MAX_ORG_REGISTRATIONS
         && registry.share_offers.len() <= MAX_ORG_OFFERS
         && registry.offer_transitions.len() <= KEPT_OFFER_TRANSITIONS
+        && registry.withdrawn_offers.len() <= MAX_ORG_OFFERS
         && registry
             .offer_transitions
             .windows(2)
@@ -207,13 +218,48 @@ fn prune(registry: &mut Registry, now_ms: u64) {
         .gateway_registrations
         .retain(|stored| stored.until_ms > now_ms);
     let live = registry.gateway_registrations.clone();
-    registry.share_offers.retain(|offer| {
+    let held = |organization: &str, key: &str, from: &str| {
         live.iter().any(|stored| {
-            stored.organization_id == offer.organization_id
-                && stored.gateway_key == offer.gateway_key
-                && stored.owner_id == offer.from_id
+            stored.organization_id == organization
+                && stored.gateway_key == key
+                && stored.owner_id == from
         })
+    };
+    registry
+        .share_offers
+        .retain(|offer| held(&offer.organization_id, &offer.gateway_key, &offer.from_id));
+    registry
+        .withdrawn_offers
+        .retain(|gone| held(&gone.organization_id, &gone.gateway_key, &gone.from_id));
+}
+
+fn keep_withdrawn(registry: &mut Registry, offer: &StoredOffer) {
+    registry.withdrawn_offers.push(StoredWithdrawn {
+        organization_id: offer.organization_id.clone(),
+        gateway_key: offer.gateway_key.clone(),
+        from_id: offer.from_id.clone(),
+        request_id: offer.request_id.clone(),
+        offer_id: offer.id.clone(),
     });
+    let sender = |gone: &StoredWithdrawn| {
+        gone.organization_id == offer.organization_id && gone.from_id == offer.from_id
+    };
+    if registry
+        .withdrawn_offers
+        .iter()
+        .filter(|gone| sender(gone))
+        .count()
+        > MAX_OFFERS_PER_SENDER
+    {
+        if let Some(oldest) = registry.withdrawn_offers.iter().position(sender) {
+            registry.withdrawn_offers.remove(oldest);
+        }
+    }
+    let overflow = registry
+        .withdrawn_offers
+        .len()
+        .saturating_sub(MAX_ORG_OFFERS);
+    registry.withdrawn_offers.drain(..overflow);
 }
 
 fn offer_of(stored: &StoredOffer) -> Option<ShareOffer> {
@@ -453,6 +499,13 @@ impl OrgOffers for LocalCredentialStore {
                     }) {
                         return Ok(repeat.id.clone());
                     }
+                    if let Some(gone) = registry.withdrawn_offers.iter().find(|gone| {
+                        gone.organization_id == organization.as_str()
+                            && gone.from_id == person.as_str()
+                            && gone.request_id == request.request_id
+                    }) {
+                        return Ok(gone.offer_id.clone());
+                    }
                     let owner = live_registration(registry, organization, &key, now_ms)
                         .and_then(|live| PrincipalId::new(live.owner_id.clone()).ok());
                     let groups = tree(registry, organization)
@@ -552,7 +605,8 @@ impl OrgOffers for LocalCredentialStore {
                     if !own {
                         return Err(OfferRefusal::NotFound);
                     }
-                    registry.share_offers.remove(at);
+                    let withdrawn = registry.share_offers.remove(at);
+                    keep_withdrawn(registry, &withdrawn);
                     Ok(())
                 },
             )
