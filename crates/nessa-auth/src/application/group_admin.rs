@@ -76,8 +76,6 @@ pub trait GroupResources: Send + Sync {
     fn owns_any(&self, owner: &Owner) -> Result<bool, AccessError>;
 }
 
-/// One work store as this gateway has it: opened, so it can be asked, or
-/// not opened, which may still hold work on disk and so cannot tell.
 #[derive(Clone)]
 pub enum WorkStore {
     Open(std::sync::Arc<dyn GroupResources>),
@@ -85,10 +83,6 @@ pub enum WorkStore {
 }
 
 impl WorkStore {
-    /// Whether this store keeps anything for `owner`.
-    ///
-    /// # Errors
-    /// `Unavailable` when it was not opened or cannot answer.
     pub fn owns_any(&self, owner: &Owner) -> Result<bool, AccessError> {
         match self {
             Self::Open(store) => store.owns_any(owner),
@@ -97,9 +91,6 @@ impl WorkStore {
     }
 }
 
-/// Every store that can keep work an owner owns, one field each. A new
-/// store is a new field: every place that builds or walks this stops
-/// compiling until it says whether that store was opened.
 #[derive(Clone)]
 pub struct OwnerWorkStores {
     pub conversations: WorkStore,
@@ -108,11 +99,6 @@ pub struct OwnerWorkStores {
 }
 
 impl OwnerWorkStores {
-    /// Whether any store keeps anything for `owner`.
-    ///
-    /// # Errors
-    /// `Unavailable` when a store was not opened or cannot answer, unless
-    /// another already said yes.
     pub fn owns_any(&self, owner: &Owner) -> Result<bool, AccessError> {
         let Self {
             conversations,

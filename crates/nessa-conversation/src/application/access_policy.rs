@@ -499,17 +499,12 @@ pub fn setting_change(
     })
 }
 
-/// The policy's yes to `ask.answer`: a question asked on this conversation
-/// is the caller's to see and answer. Made only by [`OwnerAccess::asked_of`],
-/// and what records an answer takes one, so no answer is recorded on a
-/// comparison of principals in Rust.
 #[derive(Debug, PartialEq, Eq)]
 pub struct AskedOf {
     conversation: ConversationId,
 }
 
 impl AskedOf {
-    /// The conversation the question was asked on.
     pub fn conversation(&self) -> &ConversationId {
         &self.conversation
     }

@@ -52,29 +52,18 @@ pub trait ChannelWork: Send + Sync {
     fn holds(&self, owner: &Owner, channel: &ChannelId) -> Result<bool, ConversationError>;
 }
 
-/// One store that keeps work under a channel's project: opened, so it can
-/// be asked, or not opened, which may still hold work on disk and so
-/// cannot tell.
 #[derive(Clone)]
 pub enum ChannelWorkStore {
     Open(Arc<dyn ChannelWork>),
     NotOpened,
 }
 
-/// Every store that keeps work under a channel's project that does not move
-/// with the channel, one field each. A new store is a new field: every
-/// place that builds or walks this stops compiling until it says whether
-/// that store was opened.
 #[derive(Clone)]
 pub struct ChannelWorkStores {
     pub issues: ChannelWorkStore,
 }
 
 impl ChannelWorkStores {
-    /// Whether any store keeps work for `owner` under `channel`'s project.
-    ///
-    /// # Errors
-    /// `Unavailable` when a store was not opened or cannot answer.
     fn holds(&self, owner: &Owner, channel: &ChannelId) -> Result<bool, ConversationError> {
         let Self { issues } = self;
         match issues {
@@ -99,11 +88,6 @@ impl ConversationService {
         &self.inner.owner_moves
     }
 
-    /// Who owns `channel` now, for a write made under that owner: read
-    /// while owners are held steady, so no move lands before the write.
-    ///
-    /// # Errors
-    /// When the channel store cannot be read.
     pub(super) async fn channel_owner_now(
         &self,
         channel: &Channel,

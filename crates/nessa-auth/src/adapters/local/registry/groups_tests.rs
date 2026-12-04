@@ -23,7 +23,6 @@ fn empty() -> WorkStore {
     WorkStore::Open(Arc::new(Owns(Mutex::new(vec![]))))
 }
 
-/// Every store owning nothing, but `issues`.
 fn holding(issues: WorkStore) -> OwnerWorkStores {
     OwnerWorkStores {
         conversations: empty(),

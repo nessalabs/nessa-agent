@@ -276,7 +276,6 @@ pub struct AccountRoutes {
     /// `group_store_unavailable`.
     pub groups: Option<Arc<dyn GroupAdmin>>,
     /// Every store that can own work, asked before a group is deleted.
-    /// `None` without groups.
     pub group_resources: Option<OwnerWorkStores>,
     /// The registry's admission fence: held while work is given to a group,
     /// so no membership change, disable or group delete lands in between.
@@ -529,8 +528,6 @@ impl ProductRouteState {
         admission.hold(credential).await.map(Some)
     }
 
-    /// The one boundary owner moves are ordered by. Without conversations
-    /// nothing moves owners, so a boundary of its own is as steady.
     pub(super) fn owner_moves(&self) -> nessa_auth::application::owner_moves::OwnerMoves {
         self.conversation
             .service

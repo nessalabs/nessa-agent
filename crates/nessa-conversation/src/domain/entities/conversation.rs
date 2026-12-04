@@ -17,11 +17,6 @@ pub enum ConversationRefusal {
     Unavailable,
 }
 
-/// What a conversation was made as, fixed when it was made: the owner it
-/// was made under, the person who made it, through which surface and under
-/// which action, and when. No move or later change rewrites any of it; a
-/// fact about who made the work is read here, never derived from who owns
-/// it now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Creation {
     owner: Owner,
@@ -32,13 +27,6 @@ pub struct Creation {
 }
 
 impl Creation {
-    /// `creator` making work under `owner`, through `surface` under
-    /// `action`, at `requested_at_ms`.
-    ///
-    /// # Errors
-    /// A surface or action unfit to be written down
-    /// ([`Conversation::check_creator_context`]), or a time a list could not
-    /// carry (`a_record_created_past_the_latest_time_is_refused`).
     pub fn new(
         owner: Owner,
         creator: PrincipalId,
@@ -58,11 +46,9 @@ impl Creation {
             requested_at_ms,
         })
     }
-    /// The owner it was made under, whoever owns it now.
     pub fn owner(&self) -> &Owner {
         &self.owner
     }
-    /// The person who made it.
     pub fn creator(&self) -> &PrincipalId {
         &self.creator
     }
@@ -152,10 +138,6 @@ impl Conversation {
     /// newer build added, say. Such a conversation is still its owner's: it is
     /// listed, and it can be deleted; it cannot be opened
     /// (`a_conversation_naming_an_unknown_agent_is_listed_and_deleted_but_not_opened`).
-    ///
-    /// # Errors
-    /// An owner outside the organization it was made in: work never moves
-    /// between organizations.
     pub fn restore(
         id: ConversationId,
         owner: Owner,

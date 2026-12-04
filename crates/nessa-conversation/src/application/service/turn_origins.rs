@@ -140,8 +140,6 @@ pub enum ChainEnd {
     Unreadable,
 }
 
-/// The waiting question a person's message answers, with the policy's yes
-/// that it is theirs to answer: what takes the question down.
 pub(super) struct AnsweredAsk {
     ask_id: String,
     _asked: crate::application::AskedOf,

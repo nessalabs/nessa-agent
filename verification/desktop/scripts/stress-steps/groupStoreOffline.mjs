@@ -7,7 +7,6 @@ import { explain } from "../lib/stress-shared.mjs"
 import { freePort } from "../lib/server.mjs"
 import { startLocalGateway } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 
-/** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
   knob: "groupStoresOffline",
   default: 1,
@@ -15,13 +14,6 @@ export const plan = {
   after: 310,
 }
 
-/**
- * groupStoreOffline: a gateway of this step's own makes a group that owns
- * nothing. Started again with its issue store unable to open, the group is
- * not deleted: a store that did not open may still hold the group's work
- * on disk, so it cannot tell. Started again with the store back, the group
- * is deleted.
- */
 export default async function groupStoreOfflineStep(run, step, failures) {
   const launch = scriptedLaunch(run.stack.agent, { scenario: run.stack.scenario })
   let gateway

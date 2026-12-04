@@ -1353,8 +1353,6 @@ async fn contain_mode_terminal<T>(effect: impl Future<Output = T>) -> Result<T, 
         }
     }
 }
-/// Give `id`'s live agent a person's answer to the question `asked` proves
-/// is theirs.
 async fn answer_asked(
     id: &ConversationId,
     live: &LiveConversation,
