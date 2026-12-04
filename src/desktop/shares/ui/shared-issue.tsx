@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from "react"
 import type { IssueEntry } from "@nessa/client"
 import { OwnerMark, useTeamRead } from "../../teams"
-import { accessLabels, reachingShare, subjectName, type Share } from "../model/shares"
+import {
+  accessLabels,
+  joinedPages,
+  reachingShare,
+  subjectName,
+  type Share,
+} from "../model/shares"
 import { lostAccess } from "../adapters/shares-gateway"
 import { AccessEnded, useEnded, useLastShare } from "./shared-chat"
 import { ShareeComposer } from "./sharee-composer"
@@ -39,7 +45,8 @@ export function SharedIssue({
     gateway && owner ? () => gateway.readIssue(issueId, owner) : undefined,
     `${issueId} ${owner?.kind}:${owner?.id}`,
   )
-  const refused = read.kind === "failed" && lostAccess(read.error) ? read.error : undefined
+  const refused =
+    read.kind === "failed" && lostAccess(read.error) ? read.error : undefined
   // Read again whenever what is shared is: on focus and every half minute.
   // Not after a refusal: that read of the shares is the one deciding whether
   // access ended, and reading the issue again would only ask it again.
@@ -57,8 +64,9 @@ export function SharedIssue({
   const [earlier, setEarlier] = useState<{
     readonly entries: readonly IssueEntry[]
     readonly more: boolean
-    readonly page: readonly IssueEntry[] | undefined
-  }>({ entries: [], more: false, page: undefined })
+    /** The entry the held pages end just before: the newest page's oldest when first read. */
+    readonly boundary: string | undefined
+  }>({ entries: [], more: false, boundary: undefined })
   const [reading, setReading] = useState(false)
   if (ended)
     return (
@@ -68,17 +76,11 @@ export function SharedIssue({
   const ownerName = subjectName(owner, known)
   const access = share?.access
   const issue = read.kind === "read" ? read.value.issue : undefined
-  // Earlier pages stay while the newest page is read again: they join it
-  // when its oldest entry is one they hold or follows straight on.
+  // Earlier pages stay while the newest page is read again, as long as it
+  // still holds the entry they end just before: nothing falls between.
   const newest = read.kind === "read" ? read.value.entries : []
-  const joined =
-    read.kind === "read" &&
-    (earlier.page === read.value.entries ||
-      !read.value.moreEntries ||
-      newest.some((entry) => earlier.entries.some((held) => held.entryId === entry.entryId)))
+  const { joined, entries } = joinedPages(earlier, newest)
   const held = joined ? earlier.entries : []
-  const seen = new Set(newest.map((entry) => entry.entryId))
-  const entries = [...held.filter((entry) => !seen.has(entry.entryId)), ...newest]
   const more =
     joined && held.length > 0
       ? earlier.more
@@ -86,11 +88,15 @@ export function SharedIssue({
   const showEarlier = async () => {
     const before = entries[0]?.entryId
     if (!before || reading || read.kind !== "read") return
-    const page = read.value.entries
+    const boundary = held.length > 0 ? earlier.boundary : newest[0]?.entryId
     setReading(true)
     try {
       const answer = await gateway.readIssue(issueId, owner, before)
-      setEarlier({ entries: [...answer.entries, ...held], more: answer.moreEntries, page })
+      setEarlier({
+        entries: [...answer.entries, ...held],
+        more: answer.moreEntries,
+        boundary,
+      })
     } catch (error) {
       if (lostAccess(error)) refuse()
       setWhy("Earlier comments couldn’t be read. Try again.")

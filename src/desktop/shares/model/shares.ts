@@ -231,3 +231,23 @@ export function reachingShare(read: SharesRead, work: SharedWork): Share | undef
   }
   return best
 }
+
+/**
+ * A timeline's earlier pages joined to its newest page, read again: held
+ * only while that page still holds `boundary`, the entry the earlier pages
+ * end just before, so nothing can fall between them. Each entry once.
+ */
+export function joinedPages<T extends { readonly entryId: string }>(
+  earlier: { readonly entries: readonly T[]; readonly boundary: string | undefined },
+  newest: readonly T[],
+): { readonly joined: boolean; readonly entries: readonly T[] } {
+  const joined =
+    earlier.boundary !== undefined &&
+    newest.some((entry) => entry.entryId === earlier.boundary)
+  if (!joined) return { joined, entries: newest }
+  const seen = new Set(newest.map((entry) => entry.entryId))
+  return {
+    joined,
+    entries: [...earlier.entries.filter((entry) => !seen.has(entry.entryId)), ...newest],
+  }
+}
