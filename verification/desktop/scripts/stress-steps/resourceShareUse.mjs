@@ -343,6 +343,25 @@ export default async function resourceShareUseStep(run, step, failures) {
       resource,
       subject: person,
     })
+
+    // The owner deletes a chat that is still shared: the grant stays, but
+    // the person reads no owner for it, which every view takes as gone.
+    await owner.client.shares.grant({
+      requestId: id("deleted-read"),
+      resource,
+      subject: person,
+      access: "read",
+    })
+    run.deleted.add(conversationId)
+    run.checked.splice(run.checked.indexOf(conversationId), 1)
+    await owner.client.conversation.delete(conversationId)
+    const deleted = (await sharee.client.shares.received()).shares.find(
+      (share) => share.resource.id === conversationId,
+    )
+    if (deleted?.owner !== undefined || deleted?.title !== undefined)
+      failures.push(
+        `a deleted shared chat still reads an owner or title for the person: ${JSON.stringify(deleted)}`,
+      )
   } finally {
     await other?.close().catch(() => {})
     await openStressConversation(run.page, run.main.id, run.main.title).catch(() => {})
