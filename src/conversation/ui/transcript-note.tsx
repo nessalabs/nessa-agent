@@ -1,4 +1,5 @@
 import { Card } from "@nessa-ui/react/card"
+import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { StatusLabel, type StatusLabelTone } from "@nessa-ui/react/status-label"
 import { noteAuthorLabel, noteStateLabel, type Note } from "../model"
 
@@ -25,6 +26,8 @@ const stateTones: Record<Note["deliveryState"], StatusLabelTone> = {
  */
 export function TranscriptNote({ note }: { note: Note }) {
   const state = noteStateLabel(note)
+  if (note.author.person !== undefined)
+    return <CommentRow note={note} person={note.author.person} state={state} />
   return (
     <Card
       role="note"
@@ -56,6 +59,51 @@ export function TranscriptNote({ note }: { note: Note }) {
         {note.text}
       </p>
     </Card>
+  )
+}
+
+/**
+ * A comment someone the chat is shared with left: one quiet line under the
+ * turn it follows, their mark and name, then what they said.
+ */
+function CommentRow({
+  note,
+  person,
+  state,
+}: {
+  note: Note
+  person: string
+  state: string | null
+}) {
+  return (
+    <div
+      role="note"
+      data-note={note.id}
+      data-note-state={note.deliveryState}
+      data-note-author={note.author.kind}
+      data-note-comment
+      className="flex min-w-0 items-start gap-2 py-0.5"
+    >
+      <RandomAvatar
+        className="size-4 flex-none translate-y-0.5"
+        seed={person}
+        name={person}
+      />
+      <p className="m-0 min-w-0 flex-1 font-sans nessa-text-1 text-muted-foreground [overflow-wrap:anywhere]">
+        <bdi data-note-label className="font-medium text-foreground">
+          {person}
+        </bdi>{" "}
+        commented:{" "}
+        <span data-note-text dir="auto" className="whitespace-pre-wrap">
+          {note.text}
+        </span>
+      </p>
+      {state === null ? null : (
+        <StatusLabel data-note-status tone={stateTones[note.deliveryState]}>
+          {state}
+        </StatusLabel>
+      )}
+    </div>
   )
 }
 

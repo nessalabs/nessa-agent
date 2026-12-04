@@ -4066,6 +4066,8 @@ export interface ConversationNoteAuthor {
   kind: ConversationNoteAuthorKind
   /** The verified surface it was left from. */
   surface: string
+  /** The person who left it through a share of the conversation, by principal id. Absent for every other note. */
+  person?: string
   /** The verified source turn when kind is agent. */
   agent?: ConversationAgentSource
 }

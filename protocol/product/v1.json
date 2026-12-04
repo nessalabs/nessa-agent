@@ -10317,6 +10317,13 @@
           "x-utf8MaxBytes": 256,
           "description": "The verified surface it was left from."
         },
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The person who left it through a share of the conversation, by principal id. Absent for every other note."
+        },
         "agent": {
           "$ref": "#/$defs/ConversationAgentSource",
           "description": "The verified source turn when kind is agent."

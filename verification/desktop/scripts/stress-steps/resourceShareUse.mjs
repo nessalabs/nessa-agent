@@ -227,6 +227,18 @@ export default async function resourceShareUseStep(run, step, failures) {
     await sendFrom(commenting, remark)
     await expectShown(run.page, remark, failures)
     await expectShown(other.page, remark, failures)
+    for (const [where, page] of [
+      ["owner's", run.page],
+      ["other", other.page],
+    ]) {
+      const line = page
+        .locator("[data-note-comment]")
+        .filter({ hasText: `${sharee.principalId} commented: ${remark}` })
+      if (!(await line.first().isVisible()))
+        failures.push(
+          `the ${where} window does not show the comment as "<person> commented:"`,
+        )
+    }
     await shot(run, other.page, "comment")
     const note = await waitFor(async () => {
       const read = await owner.client.conversation.read(conversationId)
