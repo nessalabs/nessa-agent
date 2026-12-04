@@ -2906,10 +2906,18 @@ mod tests {
         ];
         let mut blocked = Vec::new();
         for file in files {
+            if file.to_string_lossy().ends_with("tests.rs") {
+                continue;
+            }
             let text = std::fs::read_to_string(&file).unwrap();
+            let source = text.split("#[cfg(test)]").next().unwrap();
             let mut depth: Option<i64> = None;
-            for (number, line) in text.lines().enumerate() {
-                if depth.is_none() && line.contains("Box::pin(async") {
+            for (number, line) in source.lines().enumerate() {
+                if depth.is_none()
+                    && (line.contains("async fn ")
+                        || line.contains("async move")
+                        || line.contains("async {"))
+                {
                     depth = Some(0);
                 }
                 if let Some(open) = depth.as_mut() {
