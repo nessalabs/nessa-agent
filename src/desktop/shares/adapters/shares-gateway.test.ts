@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
-import type { ShareView } from "@nessa/client"
-import { sharesGateway, type SharesClient } from "./shares-gateway"
+import { NessaThreadSubscriptionError, type ShareView } from "@nessa/client"
+import { lostAccess, sharesGateway, type SharesClient } from "./shares-gateway"
 
 const view = (over: Partial<ShareView> = {}): ShareView =>
   ({
@@ -119,5 +119,58 @@ describe("sharing over the gateway client", () => {
       issue: "i1",
       body: "looks right",
     })
+  })
+
+  it("opens a chat's stream again after it drops, reading the chat again, until access is lost", async () => {
+    vi.useFakeTimers()
+    try {
+      const { value } = client()
+      const ending = (reason: string, code?: string) =>
+        new NessaThreadSubscriptionError({
+          reason,
+          ...(code ? { code } : {}),
+        } as ConstructorParameters<typeof NessaThreadSubscriptionError>[0])
+      const stream = (end: Error) => ({
+        close: vi.fn(async () => {}),
+        async *[Symbol.asyncIterator]() {
+          yield { events: [] }
+          throw end
+        },
+      })
+      const subscribe = value.subscribe as unknown as ReturnType<typeof vi.fn>
+      subscribe
+        .mockResolvedValueOnce(stream(ending("disconnected")))
+        .mockResolvedValueOnce(stream(ending("refused", "forbidden")))
+      const changes = vi.fn()
+      const lost = vi.fn()
+      sharesGateway({ connected: async () => value }).followChat("c1", changes, lost)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(changes).toHaveBeenCalledTimes(1)
+      expect(lost).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(subscribe).toHaveBeenCalledTimes(2)
+      // Opened again: read again, then the batch it carried.
+      expect(changes).toHaveBeenCalledTimes(3)
+      expect(lost).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(subscribe).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("counts a stream ended as refused for lost access, and nothing else it ends for", () => {
+    const end = (reason: string, code?: string) =>
+      new NessaThreadSubscriptionError({
+        reason,
+        ...(code ? { code } : {}),
+      } as ConstructorParameters<typeof NessaThreadSubscriptionError>[0])
+    expect(lostAccess(end("refused", "forbidden"))).toBe(true)
+    expect(lostAccess(end("refused", "conversation_deleted"))).toBe(true)
+    expect(lostAccess(end("refused", "rate_limited"))).toBe(false)
+    expect(lostAccess(end("disconnected"))).toBe(false)
+    expect(lostAccess(new Error("other", { cause: end("refused", "forbidden") }))).toBe(
+      true,
+    )
   })
 })

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { NessaRpcError, type ConversationView } from "@nessa/client"
+import type { ConversationView } from "@nessa/client"
+import { lostAccess } from "../adapters/shares-gateway"
 import { Button } from "@nessa-ui/react/button"
 import { OwnerMark, useTeamRead } from "../../teams"
 import { useClock } from "../../../clock"
@@ -14,21 +15,6 @@ import {
 import { ShareeComposer } from "./sharee-composer"
 import { useReceivedShares, useShareCandidates, useSharesGateway } from "./shares-context"
 import "./shares.css"
-
-/** A refusal that means the person no longer reaches the work. */
-export function lostAccess(error: unknown): boolean {
-  for (let each: unknown = error; each instanceof Error; each = each.cause)
-    if (each instanceof NessaRpcError) return lostCodes.has(each.code)
-  return false
-}
-
-const lostCodes = new Set([
-  "forbidden",
-  "conversation_not_found",
-  "conversation_deleted",
-  "issue_not_found",
-  "project_not_found",
-])
 
 /**
  * Whether the view says the person's access ended
@@ -121,9 +107,7 @@ export function SharedChat({
     return gateway.followChat(
       conversationId,
       () => setChanges((count) => count + 1),
-      (error) => {
-        if (lostAccess(error)) refuse()
-      },
+      refuse,
     )
   }, [gateway, conversationId, refuse])
   useEffect(() => {

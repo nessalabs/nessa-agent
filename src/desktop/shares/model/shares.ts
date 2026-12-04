@@ -193,7 +193,7 @@ function rank(access: ShareAccess): number {
 export function receivedWork(read: SharesRead): readonly Share[] {
   const rows = new Map<string, Share>()
   for (const share of read.shares) {
-    if (share.ended || share.title === undefined) continue
+    if (share.ended || share.owner === undefined) continue
     const key = `${share.work.kind}:${share.work.id}`
     const held = rows.get(key)
     if (!held || rank(share.access) > rank(held.access)) rows.set(key, share)

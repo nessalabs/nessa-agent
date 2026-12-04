@@ -16,7 +16,11 @@ import type {
   ShareView,
   ThreadSubscription,
 } from "@nessa/client"
-import { prepareSubmission } from "@nessa/client"
+import {
+  NessaRpcError,
+  NessaThreadSubscriptionError,
+  prepareSubmission,
+} from "@nessa/client"
 import {
   hasEnded,
   type Candidates,
@@ -26,6 +30,32 @@ import {
   type SharesRead,
   type ShareSubject,
 } from "../model/shares"
+
+const followRetryMs = 1_000
+const followRetryMaxMs = 30_000
+
+const lostCodes = new Set([
+  "forbidden",
+  "unauthorized",
+  "conversation_not_found",
+  "conversation_deleted",
+  "issue_not_found",
+  "project_not_found",
+])
+
+/**
+ * A refusal that means the person no longer reaches the work: a call the
+ * gateway refused, or a chat's stream it ended as refused, for one of the
+ * codes that say access is gone.
+ */
+export function lostAccess(error: unknown): boolean {
+  for (let each: unknown = error; each instanceof Error; each = each.cause) {
+    if (each instanceof NessaRpcError) return lostCodes.has(each.code)
+    if (each instanceof NessaThreadSubscriptionError)
+      return each.end.reason === "refused" && lostCodes.has(each.end.code ?? "")
+  }
+  return false
+}
 
 /** What sharing asks of the window's gateway client. */
 export interface SharesClient {
@@ -57,13 +87,16 @@ export interface SharesGateway {
   /** The shared chat as the gateway reads it for this person now. */
   readChat(conversationId: string): Promise<ConversationView>
   /**
-   * Hears each change to a shared chat until the returned stop is called;
-   * `onEnd` hears the stream end (a refusal, or the connection went).
+   * Hears each change to a shared chat until the returned stop is called.
+   * A stream that ends for any other reason than lost access is opened
+   * again, with `onChange` so the chat is read again; `onLost` hears the
+   * one refusal that means the person no longer reaches it, and nothing
+   * follows it.
    */
   followChat(
     conversationId: string,
     onChange: () => void,
-    onEnd: (error: unknown) => void,
+    onLost: (error: unknown) => void,
   ): () => void
   /** A comment the person leaves: kept beside the chat, never handed to its agent by this window. */
   comment(conversationId: string, text: string): Promise<void>
@@ -161,28 +194,46 @@ export function sharesGateway({
       const { conversation } = await connected()
       return conversation.read(conversationId)
     },
-    followChat(conversationId, onChange, onEnd) {
+    followChat(conversationId, onChange, onLost) {
       let stopped = false
       let subscription: ThreadSubscription | undefined
+      let wake: (() => void) | undefined
+      const pause = (ms: number) =>
+        new Promise<void>((done) => {
+          const timer = setTimeout(done, ms)
+          wake = () => {
+            clearTimeout(timer)
+            done()
+          }
+        })
       void (async () => {
-        try {
-          const client = await connected()
-          subscription = await client.subscribe(conversationId)
-          if (stopped) {
-            await subscription.close()
+        for (let attempt = 0; !stopped; attempt += 1) {
+          let ended: unknown
+          try {
+            const client = await connected()
+            subscription = await client.subscribe(conversationId)
+            if (stopped) break
+            if (attempt > 0) onChange()
+            for await (const _batch of subscription) {
+              if (stopped) break
+              attempt = 0
+              onChange()
+            }
+          } catch (error) {
+            ended = error
+          }
+          if (stopped) break
+          if (lostAccess(ended)) {
+            onLost(ended)
             return
           }
-          for await (const _batch of subscription) {
-            if (stopped) return
-            onChange()
-          }
-          if (!stopped) onEnd(undefined)
-        } catch (error) {
-          if (!stopped) onEnd(error)
+          await pause(Math.min(followRetryMs * 2 ** attempt, followRetryMaxMs))
         }
+        await subscription?.close()
       })()
       return () => {
         stopped = true
+        wake?.()
         void subscription?.close()
       }
     },

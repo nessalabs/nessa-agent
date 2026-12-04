@@ -106,7 +106,10 @@ function SharedRow({
         )}
       </span>
       <span className="teams-row-text">
-        <span className="teams-row-name">{share.title}</span>
+        <span className="teams-row-name">
+          {share.title ??
+            (share.work.kind === "issue" ? "Untitled issue" : "Untitled chat")}
+        </span>
         <span className="teams-row-detail">
           {owner} · {accessLabels[share.access]}
         </span>

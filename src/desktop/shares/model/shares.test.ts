@@ -70,10 +70,11 @@ describe("shares as the window reads them", () => {
         base,
         { ...base, subject: { kind: "group", id: "g1" }, access: "comment" },
         { ...base, work: { kind: "issue", id: "i1" }, ended: true },
-        { ...base, work: { kind: "issue", id: "i2" }, title: undefined },
+        { ...base, work: { kind: "issue", id: "i2" }, owner: undefined },
+        { ...base, work: { kind: "conversation", id: "untitled" }, title: undefined },
       ),
     )
-    expect(rows).toHaveLength(1)
+    expect(rows.map((row) => row.work.id)).toEqual([base.work.id, "untitled"])
     expect(rows[0]?.access).toBe("comment")
   })
 
