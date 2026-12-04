@@ -50,7 +50,6 @@ async function runChaos({ knobs, chosen, postgres, agent }) {
   let fixtureSet = null
   let pair = null
   let status = 0
-  let playing = false
   try {
     fixtureSet = await startFixtures(
       neededBy(used.map((action) => ({ pair: { needs: action.needs } }))),
@@ -74,7 +73,6 @@ async function runChaos({ knobs, chosen, postgres, agent }) {
     await pair.start("b")
     const world = { pair, fixtures: fixtureSet.handles, knobs }
     let highest = (await pair.leader()).epoch() ?? 0
-    playing = true
     for (const { wave, kind } of waves) {
       const started = Date.now()
       log(`wave ${wave + 1}: ${kind}`)
@@ -106,7 +104,7 @@ async function runChaos({ knobs, chosen, postgres, agent }) {
   } catch (error) {
     if (error instanceof CannotRun) result.notRun = error.message
     else result.failures.push(`could not run: ${error.message}`)
-    status = playing && !(error instanceof CannotRun) ? 1 : 2
+    status = error instanceof CannotRun ? 2 : 1
     if (pair) log(pair.logs())
   } finally {
     await pair?.close().catch((error) => log(`cleanup: ${error.message}`))

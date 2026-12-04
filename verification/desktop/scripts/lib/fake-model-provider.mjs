@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto"
 import { createServer } from "node:http"
 import { writeFileSync } from "node:fs"
+import { print } from "../../../../scripts/mcp-test-server/scripted-model.mjs"
 
 export const FAKE_MODELS = { anthropic: "claude-fake-1", responses: "gpt-fake-1" }
 
@@ -29,8 +30,7 @@ const ROUTES = {
 }
 
 export function fingerprint(credential) {
-  if (!credential) return null
-  return createHash("sha256").update(credential).digest("hex").slice(0, 12)
+  return credential ? print(credential) : null
 }
 
 export function seededUsage(seed, seq, api, textLength) {

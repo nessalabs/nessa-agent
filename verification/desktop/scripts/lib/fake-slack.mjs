@@ -22,7 +22,9 @@ export async function startFakeSlack({ accessTtl = 3600 } = {}) {
       return
     }
     if (request.method === "POST" && url.pathname === "/api/oauth.v2.access") {
-      const [status, body] = oauth.exchange(await bodyOf(request))
+      const form = await bodyOf(request).catch(() => null)
+      if (!form) return send(400, { ok: false, error: "invalid_request" })
+      const [status, body] = oauth.exchange(form)
       send(status, body)
       return
     }

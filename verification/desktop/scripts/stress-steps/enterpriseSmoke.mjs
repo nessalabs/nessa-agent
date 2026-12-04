@@ -9,7 +9,7 @@ export const plan = {
   default: 0,
   what: "a scripted turn whose model call goes through the egress process to the fake provider, which sees a known key and never the agent's own credential",
   after: 900,
-  needs: ["modelProvider", "egressProxy"],
+  needs: ["modelProvider", "egressProxy", "enterpriseOrg"],
 }
 
 export function smokeAnswer(parts) {

@@ -102,10 +102,11 @@ test("a 401 re-runs the helper once and a 403 is not retried", async (t) => {
 
 test("429, 500 and 529 retry up to the asked number, each a new upstream request", async (t) => {
   const fake = await provider(t)
-  const endpoint = modelEndpoint("claude", {
-    ANTHROPIC_BASE_URL: fake.url,
-    ANTHROPIC_API_KEY: fake.key("red"),
-  })
+  const endpoint = modelEndpoint(
+    "claude",
+    { ANTHROPIC_BASE_URL: fake.url },
+    { settings: { apiKeyHelper: helperScript(t, fake.key("red")).script } },
+  )
   fake.fail("", { status: 429, retryAfterSeconds: 0 })
   fake.fail("", { status: 500 })
   const result = await callModel(endpoint, {
@@ -136,10 +137,11 @@ test("429, 500 and 529 retry up to the asked number, each a new upstream request
 
 test("a cut stream is reported cut", async (t) => {
   const fake = await provider(t)
-  const endpoint = modelEndpoint("claude", {
-    ANTHROPIC_BASE_URL: fake.url,
-    ANTHROPIC_API_KEY: fake.key("red"),
-  })
+  const endpoint = modelEndpoint(
+    "claude",
+    { ANTHROPIC_BASE_URL: fake.url },
+    { settings: { apiKeyHelper: helperScript(t, fake.key("red")).script } },
+  )
   fake.cut("", { afterEvents: 2 })
   const result = await callModel(endpoint, {
     model: FAKE_MODELS.anthropic,
@@ -191,6 +193,28 @@ test("codex reads the provider from CODEX_CONFIG and -c overrides, with its auth
 test("no base URL or no credential means no endpoint, and a codex provider must speak responses", () => {
   assert.equal(modelEndpoint("claude", {}), null)
   assert.equal(modelEndpoint("claude", { ANTHROPIC_BASE_URL: "http://x" }), null)
+  assert.equal(
+    modelEndpoint("claude", {
+      ANTHROPIC_BASE_URL: "http://x",
+      ANTHROPIC_API_KEY: "leaked",
+    }),
+    null,
+  )
+  assert.equal(
+    modelEndpoint(
+      "codex",
+      { OPENAI_API_KEY: "leaked" },
+      {
+        config: {
+          model_provider: "p",
+          model_providers: {
+            p: { base_url: "http://x", wire_api: "responses", env_key: "OPENAI_API_KEY" },
+          },
+        },
+      },
+    ),
+    null,
+  )
   assert.equal(modelEndpoint("codex", {}, { config: {} }), null)
   assert.equal(
     modelEndpoint("opencode", { ANTHROPIC_BASE_URL: "http://x", ANTHROPIC_API_KEY: "k" }),
@@ -421,4 +445,91 @@ test("cancelling a turn aborts its held model call", async (t) => {
   assert.equal(settled.result.stopReason, "cancelled")
   held.release()
   agent.child.kill()
+})
+
+test("a cut non-streaming body is reported cut, not thrown", async (t) => {
+  const { createServer } = await import("node:http")
+  const server = createServer((request, response) => {
+    response.writeHead(200, {
+      "content-type": "application/json",
+      "content-length": "100",
+    })
+    response.write('{"id": "msg_')
+    setTimeout(() => response.socket.destroy(), 20)
+  })
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+  t.after(() => new Promise((resolve) => server.close(resolve)))
+  const endpoint = modelEndpoint(
+    "claude",
+    { ANTHROPIC_BASE_URL: `http://127.0.0.1:${server.address().port}` },
+    { settings: { apiKeyHelper: helperScript(t, "k").script } },
+  )
+  const result = await callModel(endpoint, { model: FAKE_MODELS.anthropic, text: "x" })
+  assert.equal(result.status, 200)
+  assert.equal(result.cut, true)
+  assert.equal(result.usage.input, 0)
+})
+
+test("a model step's usage reaches the prompt result through a plain end step", async () => {
+  const { runSteps } = await import("./scripted-scenario.mjs")
+  const usage = {
+    input: 5,
+    output: 7,
+    reasoning: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    webSearches: 0,
+  }
+  const ctx = {
+    agent: "claude",
+    cancelled: () => false,
+    update: () => {},
+    messageId: () => "m",
+    saved: new Map([["prompt", { text: "x" }]]),
+    model: async () => ({ status: 200, usage, text: "", credential: "none" }),
+  }
+  const outcome = await runSteps(
+    [
+      {
+        do: "model",
+        calls: 1,
+        retries: 0,
+        tools: [],
+        parallel: false,
+        stream: false,
+        say: false,
+        keepErrors: false,
+        text: "x",
+      },
+      { do: "end" },
+    ],
+    ctx,
+  )
+  assert.deepEqual(outcome, { stopReason: "end_turn", usage: acpUsage([{ usage }]) })
+  const set = await runSteps(
+    [
+      {
+        do: "model",
+        calls: 1,
+        retries: 0,
+        tools: [],
+        parallel: false,
+        stream: false,
+        say: false,
+        keepErrors: false,
+        text: "x",
+      },
+      {
+        do: "end",
+        usage: { inputTokens: 1, outputTokens: 1, thoughtTokens: 0, cachedReadTokens: 0 },
+      },
+    ],
+    { ...ctx, modelResults: undefined, saved: new Map([["prompt", { text: "x" }]]) },
+  )
+  assert.deepEqual(set.usage, {
+    inputTokens: 1,
+    outputTokens: 1,
+    thoughtTokens: 0,
+    cachedReadTokens: 0,
+  })
 })

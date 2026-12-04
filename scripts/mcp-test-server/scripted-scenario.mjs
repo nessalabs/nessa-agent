@@ -935,11 +935,15 @@ export async function runSteps(steps, ctx) {
   for (const step of steps) {
     if (ctx.cancelled()) return { stopReason: "cancelled" }
     const outcome = await runStep(step, ctx)
-    if (outcome) return outcome
+    if (outcome) return withModelUsage(outcome, ctx)
   }
-  return ctx.modelResults?.length
-    ? { stopReason: "end_turn", usage: acpUsage(ctx.modelResults) }
-    : { stopReason: "end_turn" }
+  return withModelUsage({ stopReason: "end_turn" }, ctx)
+}
+
+function withModelUsage(outcome, ctx) {
+  if (outcome.stopReason !== "end_turn" || outcome.usage || !ctx.modelResults?.length)
+    return outcome
+  return { ...outcome, usage: acpUsage(ctx.modelResults) }
 }
 
 /** ACP protocol 1's reserved refusal, which a signed-out harness answers a prompt with. */

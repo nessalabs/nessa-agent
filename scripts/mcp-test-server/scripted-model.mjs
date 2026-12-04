@@ -86,23 +86,14 @@ function helper(commandLine, args, ttlMs, env) {
   }
 }
 
-function fixed(value) {
-  return { current: async () => value, refresh: async () => value, last: () => value }
-}
-
 export function modelEndpoint(agent, env = process.env, launch = {}) {
   if (agent === "claude") {
     const base = env.ANTHROPIC_BASE_URL
     if (!base) return null
     const command = launch.settings?.apiKeyHelper
     const ttl = Number(env.CLAUDE_CODE_API_KEY_HELPER_TTL_MS ?? DEFAULT_HELPER_TTL_MS)
-    const credential =
-      typeof command === "string" && command !== ""
-        ? helper(command, null, ttl, env)
-        : env.ANTHROPIC_API_KEY
-          ? fixed(env.ANTHROPIC_API_KEY)
-          : null
-    if (!credential) return null
+    if (typeof command !== "string" || command === "") return null
+    const credential = helper(command, null, ttl, env)
     return { api: "anthropic", url: `${base.replace(/\/$/, "")}/v1/messages`, credential }
   }
   if (agent === "codex") {
@@ -113,17 +104,13 @@ export function modelEndpoint(agent, env = process.env, launch = {}) {
     if (provider.wire_api !== "responses")
       throw new Error(`model provider ${id} is not wire_api "responses"`)
     const auth = provider.auth
-    const credential = auth?.command
-      ? helper(
-          auth.command,
-          Array.isArray(auth.args) ? auth.args : [],
-          Number(auth.refresh_interval_ms ?? DEFAULT_HELPER_TTL_MS),
-          env,
-        )
-      : provider.env_key && env[provider.env_key]
-        ? fixed(env[provider.env_key])
-        : null
-    if (!credential) return null
+    if (!auth?.command) return null
+    const credential = helper(
+      auth.command,
+      Array.isArray(auth.args) ? auth.args : [],
+      Number(auth.refresh_interval_ms ?? DEFAULT_HELPER_TTL_MS),
+      env,
+    )
     return {
       api: "responses",
       url: `${provider.base_url.replace(/\/$/, "")}/responses`,
@@ -278,8 +265,12 @@ async function once(endpoint, request, credential, retry, signal) {
     cut = true
   }
   let events = []
-  if (response.ok) {
-    events = request.stream ? parseEvents(raw) : [JSON.parse(raw)]
+  if (response.ok && !cut) {
+    try {
+      events = request.stream ? parseEvents(raw) : [JSON.parse(raw)]
+    } catch {
+      cut = true
+    }
     if (request.stream && !completed(endpoint.api, events)) cut = true
   }
   return {

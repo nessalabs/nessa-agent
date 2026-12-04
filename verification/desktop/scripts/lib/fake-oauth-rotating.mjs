@@ -147,7 +147,9 @@ export async function startFakeOAuthRotating(options = {}) {
       return
     }
     if (request.method === "POST" && url.pathname === "/oauth/token") {
-      const [status, body] = oauth.exchange(await bodyOf(request))
+      const form = await bodyOf(request).catch(() => null)
+      if (!form) return send(400, { ok: false, error: "invalid_request" })
+      const [status, body] = oauth.exchange(form)
       send(status, body)
       return
     }
