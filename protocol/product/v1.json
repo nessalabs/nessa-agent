@@ -17174,7 +17174,13 @@
         },
         "unsplitCeiling": {
           "type": "string",
-          "enum": ["uncached", "cacheWrite5m", "cacheWrite30m", "cacheWrite1h", "cacheWrite12h"],
+          "enum": [
+            "uncached",
+            "cacheWrite5m",
+            "cacheWrite30m",
+            "cacheWrite1h",
+            "cacheWrite12h"
+          ],
           "description": "The costliest bucket the unsplit tokens could be in. Present exactly when unsplitInput is above 0."
         },
         "serverToolUses": {

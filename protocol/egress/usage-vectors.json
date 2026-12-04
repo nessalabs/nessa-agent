@@ -40,9 +40,7 @@
         "output": 8000000,
         "serverToolUse": 0
       },
-      "requestTtls": [
-        "30m"
-      ],
+      "requestTtls": ["30m"],
       "rawUsage": {
         "input_tokens": 1000,
         "input_tokens_details": {
@@ -81,10 +79,7 @@
         "output": 8000000,
         "serverToolUse": 0
       },
-      "requestTtls": [
-        "30m",
-        "12h"
-      ],
+      "requestTtls": ["30m", "12h"],
       "rawUsage": {
         "input_tokens": 1000,
         "input_tokens_details": {
@@ -124,9 +119,7 @@
         "output": 8000000,
         "serverToolUse": 0
       },
-      "requestTtls": [
-        "30m"
-      ],
+      "requestTtls": ["30m"],
       "rawUsage": {
         "input_tokens": 1000,
         "output_tokens": 50
@@ -159,9 +152,7 @@
         "output": 8000000,
         "serverToolUse": 0
       },
-      "requestTtls": [
-        "30m"
-      ],
+      "requestTtls": ["30m"],
       "rawUsage": {
         "input_tokens": 1000,
         "input_tokens_details": {
@@ -197,9 +188,7 @@
         "output": 8000000,
         "serverToolUse": 0
       },
-      "requestTtls": [
-        "30m"
-      ],
+      "requestTtls": ["30m"],
       "rawUsage": {
         "output_tokens": 50
       },
@@ -219,9 +208,7 @@
         "output": 8000000,
         "serverToolUse": 0
       },
-      "requestTtls": [
-        "30m"
-      ],
+      "requestTtls": ["30m"],
       "rawUsage": {
         "input_tokens": 1000,
         "input_tokens_details": {
@@ -290,10 +277,7 @@
         "output": 15000000,
         "serverToolUse": 10000000000
       },
-      "requestTtls": [
-        "5m",
-        "1h"
-      ],
+      "requestTtls": ["5m", "1h"],
       "rawUsage": {
         "input_tokens": 100,
         "cache_read_input_tokens": 700,
@@ -334,10 +318,7 @@
         "output": 15000000,
         "serverToolUse": 10000000000
       },
-      "requestTtls": [
-        "5m",
-        "1h"
-      ],
+      "requestTtls": ["5m", "1h"],
       "rawUsage": {
         "input_tokens": 100,
         "cache_read_input_tokens": 700,
