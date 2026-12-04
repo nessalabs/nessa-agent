@@ -6303,6 +6303,103 @@ export interface IdentityProviderDiscovery {
   /** Scopes the client asks for; always includes openid. */
   scopes: string[]
 }
+/** The caller's organization and the keys its gateway signs statements with. */
+export interface OrgKeysResult {
+  /** The organization's id. */
+  organizationId: string
+  /** What the organization is called; its id when no name is set. */
+  organizationName: string
+  /** Every key a statement may be signed by. At most 4. */
+  keys: string[]
+  /** The organization's relay, when it runs one: where linked gateways serve and guests connect. */
+  relay?: string
+}
+/** Register a gateway to the caller so its owner can link it to the organization. */
+export interface OrgAttestGatewayParams {
+  /** The gateway's Ed25519 public key, lowercase hex. */
+  gatewayKey: string
+  /** The gateway's signature, lowercase hex, that the caller may register it with this organization, made at provedAtMs (org.gatewayProof on that gateway). */
+  proof: string
+  /** When the gateway made the proof, in Unix milliseconds. It must be at most five minutes old and newer than the proof the key is registered with. */
+  provedAtMs: number
+}
+/** A sealed statement and when it lapses. */
+export interface OrgStatementResult {
+  /** A statement the organization's gateway sealed: base64url JSON, a dot, base64url Ed25519 signature. */
+  statement: string
+  /** When the statement lapses, in Unix milliseconds. */
+  untilMs: number
+}
+/** Vouch for the caller on one gateway: a guest-session statement naming the caller, their teams and the guest key their own gateway holds. */
+export interface OrgAttestSessionParams {
+  /** The gateway the statement is for. */
+  gatewayKey: string
+  /** The guest key the caller's own gateway holds. */
+  guestKey: string
+}
+/** Who an offer reaches: one person of the organization, or one team and everyone in it and the teams under it. */
+export interface OfferSubject {
+  /** A person, or a team (group). */
+  kind: "person" | "group"
+  /** The person's principal id or the group's id. */
+  id: string
+}
+/** Tell a person or a team that work on the caller's own gateway is shared with them. The offer is only a pointer; the gateway decides every read. */
+export interface ShareOfferParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The gateway holding the work. The caller must hold its live registration. */
+  gatewayKey: string
+  /** A relay's host:port. */
+  relay?: string
+  subject: OfferSubject
+  /** What the sender calls the work. */
+  title?: string
+}
+/** The offer kept. */
+export interface ShareOfferResult {
+  /** The offer's id. */
+  offerId: string
+}
+/** Withdraw one of the caller's offers. */
+export interface ShareOfferRevokeParams {
+  /** The offer's id. */
+  offerId: string
+}
+/** One offer reaching the caller. */
+export interface ShareOfferView {
+  /** The offer's id. */
+  offerId: string
+  /** The gateway holding the work. */
+  gatewayKey: string
+  /** A relay's host:port. */
+  relay?: string
+  /** The sender's principal id. */
+  from: string
+  subject: OfferSubject
+  /** What the sender calls the work. */
+  title?: string
+  /** When it was posted, in Unix milliseconds. */
+  offeredAtMs: number
+}
+/** Every live offer reaching the caller or a team they are in. */
+export interface ShareOffersResult {
+  /** At most 1024. */
+  offers: ShareOfferView[]
+}
+/** Why the gateway refused an org or offer method; nothing changed. invalid_request: malformed keys, proof, title or relay. not_a_member: the caller is no active person of the organization. gateway_proof_invalid: the proof is not that gateway's for this organization and the caller. no_offer: no live offer for that gateway reaches the caller. not_registered: the caller holds no live registration of that gateway. subject_not_found: no active person or live team has that id. offer_not_found: no offer of the caller has that id. offer_capacity: the caller or the organization keeps the most offers it may. org_unavailable: the registry or signing key could not be used. */
+export const OrgErrorCode = {
+  InvalidRequest: "invalid_request",
+  NotAMember: "not_a_member",
+  GatewayProofInvalid: "gateway_proof_invalid",
+  NoOffer: "no_offer",
+  NotRegistered: "not_registered",
+  SubjectNotFound: "subject_not_found",
+  OfferNotFound: "offer_not_found",
+  OfferCapacity: "offer_capacity",
+  OrgUnavailable: "org_unavailable",
+} as const
+export type OrgErrorCode = (typeof OrgErrorCode)[keyof typeof OrgErrorCode]
 /** Link this personal gateway to an organization, so its people and teams can be shared with. The registration is the organization's signed statement that this gateway is the caller's. Linking again with a newer registration of the same organization renews it. */
 export interface OrgLinkParams {
   /** The organization's id at its org gateway. */
@@ -6456,7 +6553,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 222,
+  maxReadyMethods: 228,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6896,6 +6993,12 @@ export const ProductMethod = {
   ShareList: "share.list",
   ShareReceived: "share.received",
   ShareCandidates: "share.candidates",
+  OrgKeys: "org.keys",
+  OrgAttestGateway: "org.attestGateway",
+  OrgAttestSession: "org.attestSession",
+  ShareOffer: "share.offer",
+  ShareOfferRevoke: "share.offerRevoke",
+  ShareOffers: "share.offers",
   OrgLink: "org.link",
   OrgUnlink: "org.unlink",
   OrgLinkStatus: "org.linkStatus",
@@ -7141,6 +7244,12 @@ export const productReadyMethods = [
   "share.list",
   "share.received",
   "share.candidates",
+  "org.keys",
+  "org.attestGateway",
+  "org.attestSession",
+  "share.offer",
+  "share.offerRevoke",
+  "share.offers",
   "org.link",
   "org.unlink",
   "org.linkStatus",
@@ -7367,6 +7476,12 @@ export const productMethodGrants = {
   "share.list": "conversation.write",
   "share.received": "conversation.write",
   "share.candidates": "conversation.write",
+  "org.keys": "conversation.write",
+  "org.attestGateway": "conversation.write",
+  "org.attestSession": "conversation.write",
+  "share.offer": "conversation.write",
+  "share.offerRevoke": "conversation.write",
+  "share.offers": "conversation.write",
   "org.link": "credential.manage",
   "org.unlink": "credential.manage",
   "org.linkStatus": "conversation.write",

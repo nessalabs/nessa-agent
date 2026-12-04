@@ -1425,6 +1425,48 @@
       "destructive": false
     },
     {
+      "name": "org.keys",
+      "params": null,
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "org.attestGateway",
+      "params": "OrgAttestGatewayParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "org.attestSession",
+      "params": "OrgAttestSessionParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "share.offer",
+      "params": "ShareOfferParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "share.offerRevoke",
+      "params": "ShareOfferRevokeParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "share.offers",
+      "params": null,
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "org.link",
       "params": "OrgLinkParams",
       "grant": "credential.manage",

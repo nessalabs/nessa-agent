@@ -236,14 +236,14 @@ impl Device {
     }
 }
 
-/// Send `Connect{key}` to `relay` and read its three-byte answer; the
+/// Send `Connect{key}` to `relay` and read its one-frame answer; the
 /// stream is returned open, so a joined one keeps its gateway connection.
 fn ask(relay: &RelayAddress, key: [u8; 32]) -> (TcpStream, RelayFrame) {
     let mut stream = TcpStream::connect(relay.as_str()).unwrap();
     stream
         .write_all(&RelayFrame::Connect { key }.encode())
         .unwrap();
-    let mut answer = [0; 3];
+    let mut answer = vec![0; RelayFrame::Joined.encode().len()];
     stream.read_exact(&mut answer).unwrap();
     let frame = [
         RelayFrame::Joined,
@@ -421,10 +421,10 @@ fn tampering_relay_for(
         let tampered = (|| {
             let mut gateway =
                 transport::Stream::connect(upstream.as_str().parse().ok()?, deadline).ok()?;
-            let mut connect = [0; 35];
+            let mut connect = vec![0; RelayFrame::Connect { key: [0; 32] }.encode().len()];
             reader.read_exact(&mut connect).ok()?;
             gateway.write_all(&connect).ok()?;
-            let mut joined = [0; 3];
+            let mut joined = vec![0; RelayFrame::Joined.encode().len()];
             gateway.read_exact(&mut joined).ok()?;
             if joined.as_slice() != RelayFrame::Joined.encode() {
                 return None;
@@ -524,7 +524,7 @@ fn impostor_relay_for(impostor: SocketAddr, budget: Duration) -> (RelayAddress, 
             return false;
         };
         let answered = (|| {
-            let mut connect = [0; 35];
+            let mut connect = vec![0; RelayFrame::Connect { key: [0; 32] }.encode().len()];
             reader.read_exact(&mut connect).ok()?;
             let gateway = transport::Stream::connect(impostor, deadline).ok()?;
             reader.write_all(&RelayFrame::Joined.encode()).ok()?;

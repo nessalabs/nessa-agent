@@ -44,6 +44,30 @@
   "org.unlink": { "readOnly": false, "destructive": true },
   "org.linkStatus": { "readOnly": true, "destructive": false },
   "guest.refresh": { "readOnly": false, "destructive": false },
+  "org.keys": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "org.attestGateway": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "org.attestSession": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "share.offer": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "share.offerRevoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "share.offers": {
+    "readOnly": true,
+    "destructive": false
+  },
   "group.list": {
     "readOnly": true,
     "destructive": false

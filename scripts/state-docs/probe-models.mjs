@@ -35,6 +35,7 @@ import { probes as directoryGrants } from "./probes/directory-grants.mjs"
 import { probes as groupAccess } from "./probes/group-access.mjs"
 import { probes as resourceShares } from "./probes/resource-shares.mjs"
 import { probes as guestSession } from "./probes/guest-session.mjs"
+import { probes as orgAttest } from "./probes/org-attest.mjs"
 import { probes as conversationStoreReset } from "./probes/conversation-store-reset.mjs"
 import { probes as remoteHost } from "./probes/remote-host.mjs"
 import { probes as sshWeb } from "./probes/ssh-web.mjs"
@@ -87,6 +88,7 @@ const probes = [
   ...groupAccess,
   ...resourceShares,
   ...guestSession,
+  ...orgAttest,
   ...conversationStoreReset,
   ...remoteHost,
   ...sshWeb,

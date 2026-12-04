@@ -2596,6 +2596,16 @@ async fn dispatch_authorized(
         | ProductMethod::ShareList
         | ProductMethod::ShareReceived
         | ProductMethod::ShareCandidates => super::shares::dispatch(state, session, frame).await,
+        ProductMethod::OrgKeys
+        | ProductMethod::OrgAttestGateway
+        | ProductMethod::OrgAttestSession => {
+            super::org_attest::dispatch(state, session, method, frame).await
+        }
+        ProductMethod::ShareOffer
+        | ProductMethod::ShareOfferRevoke
+        | ProductMethod::ShareOffers => {
+            super::share_offers::dispatch(state, session, method, frame).await
+        }
         ProductMethod::GuestRefresh => super::guest::refresh(state, session, &frame).await,
         ProductMethod::OrgLink | ProductMethod::OrgUnlink | ProductMethod::OrgLinkStatus => {
             super::org_link::dispatch(state, session, frame).await

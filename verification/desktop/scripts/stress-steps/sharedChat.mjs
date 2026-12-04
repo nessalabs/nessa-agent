@@ -5,7 +5,7 @@ import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { randomUUID } from "node:crypto"
 import { setTimeout as sleep } from "node:timers/promises"
 import { startLocalGateway } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
-import { INSTANCE, dock, sessionRow } from "../lib/stress-shared.mjs"
+import { dock, sessionRow, setWindowLinking } from "../lib/stress-shared.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
@@ -158,42 +158,6 @@ async function startGrantor(run) {
     await gateway?.stop()
     throw error
   }
-}
-
-/**
- * Turn this window's gateway linking on or off, and reconnect the client.
- * The restart is owned by the window: the browser's next conversation read
- * is what says it came back, and that read is what keeps the connection
- * refusal off the console check.
- */
-async function setWindowLinking(run, enabled) {
-  // `during` reclassifies the restart's console lines and then resolves
-  // undefined. The window came back when this flag is set, which is the
-  // browser's next conversation read inside the observation.
-  let held = false
-  await run.restartConsole.during(run.opened, async () => {
-    let result
-    for (let tries = 0; tries < 20; tries += 1) {
-      try {
-        result = await run.client.pairing.setLinking(enabled)
-        break
-      } catch (error) {
-        if (!String(error).includes("pairing_busy") || tries === 19) throw error
-        await sleep(500)
-      }
-    }
-    if (result.applies !== "restarting") {
-      held = true
-      return true
-    }
-    run.client.close()
-    if (!(await run.restartConsole.readable(60_000))) return false
-    run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
-    held = true
-    return true
-  })
-  if (!held)
-    throw new Error(`the window did not come back with linking ${enabled ? "on" : "off"}`)
 }
 
 /**

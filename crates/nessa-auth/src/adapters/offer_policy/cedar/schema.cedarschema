@@ -1,0 +1,14 @@
+entity OfferPerson;
+entity ShareOffer;
+action "offer", "withdraw", "reach" appliesTo {
+    principal: OfferPerson,
+    resource: ShareOffer,
+    context: {
+        person: String,
+        groups: Set<String>,
+        registration_owner: String,
+        offer_from: String,
+        subject_kind: String,
+        subject_id: String
+    }
+};

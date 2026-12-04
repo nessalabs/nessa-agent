@@ -7,6 +7,9 @@ import {
   type ShareChangeResult,
   type ShareGrantParams,
   type ShareListResult,
+  type ShareOfferParams,
+  type ShareOfferResult,
+  type ShareOffersResult,
   type ShareReceivedCursor,
   type ShareReceivedResult,
   type ShareRevokeParams,
@@ -30,6 +33,11 @@ export type ShareApi = {
   received(cursor?: ShareReceivedCursor): Promise<ShareReceivedResult>
   /** The people and teams of the caller's organization, to pick who to share with; with `query`, only those it matches. */
   candidates(query?: string): Promise<ShareCandidatesResult>
+  /** Point a person or team at work on the caller's own registered gateway. */
+  offer(params: ShareOfferParams): Promise<ShareOfferResult>
+  offerRevoke(offerId: string): Promise<void>
+  /** Every live offer reaching the caller or a team they are in. */
+  offers(): Promise<ShareOffersResult>
 }
 
 export function createShareApi(port: RpcRequester): ShareApi {
@@ -51,6 +59,13 @@ export function createShareApi(port: RpcRequester): ShareApi {
         ProductMethod.ShareCandidates,
         query ? { query } : {},
       )) as ShareCandidatesResult,
+    offer: async (params) =>
+      (await session.request(ProductMethod.ShareOffer, params)) as ShareOfferResult,
+    offerRevoke: async (offerId) => {
+      await session.request(ProductMethod.ShareOfferRevoke, { offerId })
+    },
+    offers: async () =>
+      (await session.request(ProductMethod.ShareOffers, {})) as ShareOffersResult,
   }
 }
 
