@@ -139,9 +139,6 @@ fn the_root_team_holds_every_person_in_the_organization() {
     assert_eq!(everyone, people, "the root lists exactly who reaches it");
 }
 
-/// A group holds people: a change naming the owner's window adds the owner,
-/// and the window reaches what the owner reaches, for the closure, the owner
-/// choices and who the root lists alike.
 #[test]
 fn a_window_stands_for_its_person_in_every_group_reading() {
     let directory = tempfile::tempdir().unwrap();
@@ -188,6 +185,25 @@ fn a_window_stands_for_its_person_in_every_group_reading() {
         .members
         .iter()
         .all(|member| !member.principal.as_str().starts_with("surface:")));
+    for (membership, adding) in [("surface:typo", true), ("surface:typo", false)] {
+        let membership = MembershipId::new(membership).unwrap();
+        let change_of = if adding {
+            GroupChange::AddMember {
+                id: id("design"),
+                membership,
+            }
+        } else {
+            GroupChange::RemoveMember {
+                id: id("design"),
+                membership,
+            }
+        };
+        assert_eq!(
+            change(&store, revision, change_of),
+            Err(GroupAdminError::Refused(GroupRefusal::MemberNotFound)),
+            "a surface the registry does not hold names nobody"
+        );
+    }
     let panel = PrincipalId::new("surface:panel").unwrap();
     for principal in [PrincipalId::new("owner").unwrap(), panel.clone()] {
         assert!(store

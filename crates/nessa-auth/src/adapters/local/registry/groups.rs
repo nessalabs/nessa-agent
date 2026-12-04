@@ -354,21 +354,32 @@ fn people_of(
     Ok(people.into_values().collect())
 }
 
-/// A membership change names the person, never one of their surfaces: a
-/// group holds people, and a surface reaches what its person reaches.
-fn as_person(registry: &Registry, change: GroupChange) -> Result<GroupChange, GroupAdminError> {
-    let person = |membership: MembershipId| {
-        MembershipId::new(person_of(registry, membership.as_str()).to_owned())
+fn as_person(
+    registry: &Registry,
+    organization: &OrganizationId,
+    change: GroupChange,
+) -> Result<GroupChange, GroupAdminError> {
+    let person = |membership: MembershipId, adding: bool| {
+        let named = registry
+            .memberships
+            .iter()
+            .find(|candidate| {
+                candidate.id == membership.as_str()
+                    && candidate.organization_id == organization.as_str()
+            })
+            .filter(|candidate| !adding || candidate.state == MembershipStateDto::Active)
+            .ok_or(GroupAdminError::Refused(GroupRefusal::MemberNotFound))?;
+        MembershipId::new(person_of(registry, &named.id).to_owned())
             .map_err(|_| GroupAdminError::Unavailable)
     };
     Ok(match change {
         GroupChange::AddMember { id, membership } => GroupChange::AddMember {
             id,
-            membership: person(membership)?,
+            membership: person(membership, true)?,
         },
         GroupChange::RemoveMember { id, membership } => GroupChange::RemoveMember {
             id,
-            membership: person(membership)?,
+            membership: person(membership, false)?,
         },
         other => other,
     })
@@ -488,7 +499,7 @@ impl LocalCredentialStore {
         slot: &mut RegistrySlot<'_>,
     ) -> Result<GroupChangeOutcome, GroupAdminError> {
         let current = slot.as_ref().ok_or(GroupAdminError::Unavailable)?;
-        request.change = as_person(current, request.change)?;
+        request.change = as_person(current, &request.organization, request.change)?;
         if current.revision != request.base_revision {
             return Err(GroupAdminError::RevisionConflict {
                 revision: current.revision,
@@ -757,12 +768,7 @@ fn transition_is_legal(registry: &Registry, transition: &StoredGroupTransition) 
             StoredGroupChange::AddMember { membership_id }
             | StoredGroupChange::RemoveMember { membership_id },
             Some(before),
-        ) => {
-            !before.deleted
-                && before.parent_id.is_some()
-                && before == after
-                && membership_known(membership_id)
-        }
+        ) => !before.deleted && before == after && membership_known(membership_id),
         _ => false,
     };
     in_organization && initiator_known && legal
