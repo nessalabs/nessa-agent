@@ -4,6 +4,7 @@ use crate::{
     domain::{
         org_statement::StatementKind,
         pairing::{DeviceKey, PublicIntent},
+        OrganizationId, PrincipalId,
     },
 };
 use opaque_ke::rand::{CryptoRng, RngCore};
@@ -141,6 +142,34 @@ impl NativeIdentity {
         bytes.copy_from_slice(signature.as_ref());
         Ok(bytes)
     }
+    /// Sign a guest relay challenge for `gateway` with this key.
+    pub fn sign_guest_relay_challenge(
+        &self,
+        gateway: &[u8; 32],
+        challenge: &[u8; 32],
+    ) -> Result<[u8; 64], PairingCryptoError> {
+        self.sign_message(&guest_relay_message(gateway, challenge))
+    }
+    /// Sign that `person` of `organization` may register this gateway.
+    pub fn sign_gateway_proof(
+        &self,
+        organization: &OrganizationId,
+        person: &PrincipalId,
+    ) -> Result<[u8; 64], PairingCryptoError> {
+        self.sign_message(&gateway_proof_message(
+            &self.public_key(),
+            organization,
+            person,
+        ))
+    }
+    fn sign_message(&self, message: &[u8]) -> Result<[u8; 64], PairingCryptoError> {
+        let pair = Ed25519KeyPair::from_seed_unchecked(self.seed.expose_bytes())
+            .map_err(|_| PairingCryptoError::Unavailable)?;
+        let signature = pair.sign(message);
+        let mut bytes = [0; 64];
+        bytes.copy_from_slice(signature.as_ref());
+        Ok(bytes)
+    }
     fn certified_key(&self) -> Result<Arc<CertifiedKey>, PairingCryptoError> {
         let mut bytes = Zeroizing::new(Vec::with_capacity(48));
         bytes.extend_from_slice(&PKCS8_PREFIX);
@@ -209,6 +238,59 @@ pub fn verify_org_statement(
 ) -> bool {
     UnparsedPublicKey::new(&ED25519, key)
         .verify(&org_statement_message(kind, body), signature)
+        .is_ok()
+}
+/// What every guest relay proof starts with.
+pub const GUEST_RELAY_CONTEXT: &[u8] = b"nessa-relay-guest-v1\0";
+/// What every gateway possession proof starts with.
+pub const GATEWAY_PROOF_CONTEXT: &[u8] = b"nessa-org-gateway-proof-v1\0";
+fn guest_relay_message(gateway: &[u8; 32], challenge: &[u8; 32]) -> Vec<u8> {
+    let mut message = Vec::with_capacity(GUEST_RELAY_CONTEXT.len() + 64);
+    message.extend_from_slice(GUEST_RELAY_CONTEXT);
+    message.extend_from_slice(gateway);
+    message.extend_from_slice(challenge);
+    message
+}
+/// Whether `signature` is `guest_key`'s relay proof for `gateway` and `challenge`.
+pub fn verify_guest_relay_proof(
+    guest_key: &[u8; 32],
+    gateway: &[u8; 32],
+    challenge: &[u8; 32],
+    signature: &[u8; 64],
+) -> bool {
+    UnparsedPublicKey::new(&ED25519, guest_key)
+        .verify(&guest_relay_message(gateway, challenge), signature)
+        .is_ok()
+}
+fn gateway_proof_message(
+    gateway: &[u8; 32],
+    organization: &OrganizationId,
+    person: &PrincipalId,
+) -> Vec<u8> {
+    let organization = organization.as_str().as_bytes();
+    let person = person.as_str().as_bytes();
+    let mut message = Vec::with_capacity(
+        GATEWAY_PROOF_CONTEXT.len() + 32 + organization.len() + 1 + person.len(),
+    );
+    message.extend_from_slice(GATEWAY_PROOF_CONTEXT);
+    message.extend_from_slice(gateway);
+    message.extend_from_slice(organization);
+    message.push(0);
+    message.extend_from_slice(person);
+    message
+}
+/// Whether `signature` is `gateway`'s proof for `organization` and `person`.
+pub fn verify_gateway_proof(
+    gateway: &[u8; 32],
+    organization: &OrganizationId,
+    person: &PrincipalId,
+    signature: &[u8; 64],
+) -> bool {
+    UnparsedPublicKey::new(&ED25519, gateway)
+        .verify(
+            &gateway_proof_message(gateway, organization, person),
+            signature,
+        )
         .is_ok()
 }
 /// The raw key inside a pinned gateway SPKI: the id the gateway is
