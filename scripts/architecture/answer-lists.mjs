@@ -1,8 +1,18 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
-const continuation =
-  /^(?:next|cursor|complete|truncated|earlier|before|hasMore|more[A-Za-z]*)$/
+const continuationNames = [
+  "next",
+  "cursor",
+  "more",
+  "hasMore",
+  "moreEntries",
+  "complete",
+  "truncated",
+  "earlier",
+  "before",
+]
+const continuation = new RegExp(`^(?:${continuationNames.join("|")})$`)
 
 export const knownGaps = {
   "CloudBoxesListResult.boxes": "nessalabs/nessa-agent#1730",
@@ -96,9 +106,9 @@ function capViolation(root, list) {
   if (!existsSync(path)) return `x-whole names ${file}, which does not exist`
   const text = readFileSync(path, "utf8")
   if (file.endsWith(".mjs")) {
-    const field = list.id.split(".").at(-1)
+    const [definition, field] = list.id.split(".")
     const sets = new RegExp(
-      `\\.properties\\.${field}\\.maxItems\\s*=\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
+      `\\$defs\\.${definition}\\.properties\\.${field}\\.maxItems\\s*=\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
     )
     if (sets.test(text)) return undefined
     return `x-whole names ${file}, which does not set ${field}'s maxItems from ${name}`
@@ -152,7 +162,7 @@ export function answerListViolations(root, schema, manifest, gaps = knownGaps) {
     if (list.continued) continue
     if (list.whole === undefined) {
       violations.push(
-        `${list.id} is a list in an answer with no way to say there is more: add a continuation beside it (next, cursor, more, complete) or mark it "x-whole": "<path>#<cap>" naming the write-side cap that keeps every row within maxItems (this check confirms the cap exists and fits, review confirms writes enforce it). When an answer has several lists, a continuation names the lists it covers with "x-continues": "<list> <list>". A list cut short with no marker reads as the whole list`,
+        `${list.id} is a list in an answer with no way to say there is more: add a continuation beside it (${continuationNames.join(", ")}) or mark it "x-whole": "<path>#<cap>" naming the write-side cap that keeps every row within maxItems (this check confirms the cap exists and fits, review confirms writes enforce it). When an answer has several lists, a continuation names the lists it covers with "x-continues": "<list> <list>". A list cut short with no marker reads as the whole list`,
       )
       continue
     }

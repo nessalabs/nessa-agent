@@ -3,6 +3,12 @@ import test from "node:test"
 
 import { streamOwnerViolations } from "./stream-owners.mjs"
 
+const importLine = [
+  "import type { ConversationApi }",
+  "fr" + "om",
+  '"@nessa/client"',
+].join(" ")
+
 const secondChatClient = `
 let subscription: ThreadSubscription | undefined
 export function sharesGateway({ connected }) {
@@ -108,6 +114,9 @@ test("reaching the subscriptions API another way is refused too", () => {
     "const { read } = c.conversation",
     "(await connected()).subscribe(conversationId)",
     "createConversationReadTools({ conversation })",
+    'readonly conversation: Pick<ConversationApi, "shares" | "read">',
+    "connected: () => Promise<{ conversation: ConversationApi }>",
+    "const c = (await connected()).subscriptions\n",
   ])
     assert.ok(
       streamOwnerViolations("src/desktop/shares/adapters/x.ts", line).length > 0,
@@ -120,6 +129,13 @@ test("store subscriptions and code outside src are not gateway streams", () => {
     ["src/desktop/workspace/ui/overview/overview.tsx", "store.subscribe(listener)"],
     ["src/desktop/voice/application/call-chat.ts", "chats.subscribe(onChange)"],
     ["src/desktop/installed-apps/model/outside-keys.ts", 'chats: ["conversation.read"]'],
+    [
+      "src/desktop/settings/adapters/rules.ts",
+      'conversation: Pick<ConversationApi, "permissionRules">',
+    ],
+    ["src/desktop/settings/adapters/rules.ts", importLine],
+    ["src/desktop/settings/adapters/rules.ts", 'type A = ConversationApi["answer"]'],
+    ["src/desktop/voice/adapters/calls.ts", "this.subscriptions.clear()"],
     [
       "packages/nessa-client/src/presentation/nessa-client.ts",
       "openThreadSubscription(s, id)",

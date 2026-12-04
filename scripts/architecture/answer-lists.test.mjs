@@ -135,3 +135,31 @@ test("with several lists, a continuation covers only the lists it names", () => 
   const [only] = answerListViolations(root, two({ "x-continues": "rows" }), manifest, {})
   assert.match(only, /^ThingListResult\.names /)
 })
+
+test("a field that only starts with more is not a continuation", () => {
+  assert.equal(
+    answerListViolations(
+      root,
+      answer(rows(), { moreInfo: { type: "string" } }),
+      manifest,
+      {},
+    ).length,
+    1,
+  )
+})
+
+test("a generator line counts only for its own definition", () => {
+  writeFileSync(
+    join(root, "crates/other.mjs"),
+    "schema.$defs.OtherResult.properties.rows.maxItems = names.length\n",
+  )
+  assert.match(
+    answerListViolations(
+      root,
+      answer(rows({ "x-whole": "crates/other.mjs#names.length" })),
+      manifest,
+      {},
+    )[0],
+    /does not set rows's maxItems/,
+  )
+})

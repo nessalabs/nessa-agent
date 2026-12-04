@@ -9,6 +9,8 @@ export const streamOwners = [
     patterns: [
       /\bsubscriptions\s*\.\s*(?:view|list|events)\s*\(/,
       /\bconversation\s*\.\s*(?:read|readEarlier)\s*\(/,
+      /\bPick<\s*ConversationApi\s*,[^>]*["'`](?:read|readEarlier)["'`]/,
+      /(?<!Pick)<\s*ConversationApi\b(?!\s*\[)|[:=&|]\s*ConversationApi\b(?!\s*\[)/,
       /\{[^}]*\b(?:read|readEarlier)\b[^}]*\}\s*=\s*[^;\n]*\bconversation\b/,
       /\b(?:ThreadSubscription|NessaThreadSubscriptionError|openThreadSubscription|createConversationReadTools)\b/,
       /(?:\b(?:client|nessa|gateway|connected\(\))|\))\s*\.\s*subscribe\s*\(\s*(?:conversationId|threadId|sessionId|chatId)\b/,
@@ -46,7 +48,7 @@ export const streamOwners = [
     },
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
     patterns: [
-      /\.\s*subscriptions\b/,
+      /\.\s*subscriptions\s*(?:\??\.\s*(?:view|list|events|agents|issues)\b|[;\n),]|$)/,
       /\bSubscriptionApi\b/,
       /\{[^}]*\bsubscriptions\b[^}]*\}\s*=/,
     ],
@@ -65,11 +67,12 @@ function ownersFor(owners, path) {
 export function streamOwnerViolations(path, text, table = streamOwners) {
   if (!path.startsWith("src/") || /\.test\.tsx?$|(?:^|\/)testing\.tsx?$/.test(path))
     return []
+  const code = text.replace(/^\s*import\b[^;]*?\bfrom\s*["'`][^"'`]+["'`];?/gms, "")
   const violations = []
   for (const { stream, owners, fakes, patterns } of table) {
     const allowed = ownersFor(owners, path)
     if (allowed === undefined || allowed.includes(path) || fakes.includes(path)) continue
-    if (!patterns.some((pattern) => pattern.test(text))) continue
+    if (!patterns.some((pattern) => pattern.test(code))) continue
     violations.push(
       allowed.length === 0
         ? `opens ${stream}, which no module of this window opens yet. Name the one module that will own it in scripts/architecture/stream-owners.mjs, so a second one is refused. See CODING_STANDARDS.md#authority-review`
