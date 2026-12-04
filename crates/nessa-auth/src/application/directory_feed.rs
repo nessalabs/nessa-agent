@@ -142,7 +142,11 @@ impl FollowDirectory<'_> {
         };
         let mut expected = state.cursor;
         for fact in facts {
-            match self.members.apply(expected.as_ref(), &fact, self.epoch).await? {
+            match self
+                .members
+                .apply(expected.as_ref(), &fact, self.organization, self.epoch)
+                .await?
+            {
                 ApplyOutcome::Applied => {
                     report.applied += 1;
                     expected = Some(fact.cursor);

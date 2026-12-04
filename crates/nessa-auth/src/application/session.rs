@@ -251,7 +251,10 @@ impl RefreshSession<'_> {
         evidence: &CredentialEvidence,
     ) -> Result<AuthenticatedSession, AccessError> {
         let context = session.context();
-        let proof = self.verifier.verify(evidence, context.audience_id()).await?;
+        let proof = self
+            .verifier
+            .verify(evidence, context.audience_id())
+            .await?;
         if &proof.credential_id != context.credential_id() {
             return Err(AccessError::IdentityMismatch);
         }

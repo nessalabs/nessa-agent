@@ -45,7 +45,11 @@ impl DirectoryFeed for Feed {
             Ok(DirectoryRead::Facts(self.facts[start..].to_vec()))
         })
     }
-    fn snapshot<'a>(&'a self, organization: &'a str, now: u64) -> PortFuture<'a, DirectorySnapshot> {
+    fn snapshot<'a>(
+        &'a self,
+        organization: &'a str,
+        now: u64,
+    ) -> PortFuture<'a, DirectorySnapshot> {
         Box::pin(async move {
             Ok(DirectorySnapshot {
                 issuer: "https://idp.example".into(),
@@ -83,6 +87,7 @@ impl ExternalMembers for Registry {
         &'a self,
         expected: Option<&'a FeedCursor>,
         fact: &'a DirectoryFact,
+        organization: &'a str,
         epoch: u64,
     ) -> PortFuture<'a, ApplyOutcome> {
         Box::pin(async move {
@@ -96,7 +101,7 @@ impl ExternalMembers for Registry {
             if state.0.cursor.as_ref() != expected {
                 return Ok(ApplyOutcome::Stale);
             }
-            if fact.organization == ORG {
+            if fact.organization == organization {
                 state.1.insert(fact.subject.clone(), fact.change);
             }
             state.0.cursor = Some(fact.cursor.clone());
@@ -121,7 +126,9 @@ impl ExternalMembers for Registry {
                 *change = MembershipChange::Removed;
             }
             for (subject, role) in &snapshot.members {
-                state.1.insert(subject.clone(), MembershipChange::Active(*role));
+                state
+                    .1
+                    .insert(subject.clone(), MembershipChange::Active(*role));
             }
             state.0 = FeedState {
                 cursor: snapshot.cursor.clone(),
@@ -145,7 +152,12 @@ fn follow<'a>(feed: &'a Feed, registry: &'a Registry, epoch: u64) -> FollowDirec
 async fn facts_land_in_order_and_other_organizations_move_only_the_cursor() {
     let feed = Feed {
         facts: vec![
-            fact("u1", ORG, MembershipChange::Active(ExternalRole::Admin), "e1"),
+            fact(
+                "u1",
+                ORG,
+                MembershipChange::Active(ExternalRole::Admin),
+                "e1",
+            ),
             fact("u9", "org_other", MembershipChange::Removed, "e2"),
             fact("u1", ORG, MembershipChange::Removed, "e3"),
         ],
@@ -155,20 +167,29 @@ async fn facts_land_in_order_and_other_organizations_move_only_the_cursor() {
     let registry = Registry::default();
     let report = follow(&feed, &registry, 1).poll(10).await.unwrap();
     assert_eq!(report.applied, 3);
-    let state = registry.state.lock().unwrap();
-    assert_eq!(state.0.cursor, Some(cursor("e3")));
-    assert_eq!(state.1.get("u1"), Some(&MembershipChange::Removed));
-    assert!(!state.1.contains_key("u9"));
-    drop(state);
+    {
+        let state = registry.state.lock().unwrap();
+        assert_eq!(state.0.cursor, Some(cursor("e3")));
+        assert_eq!(state.1.get("u1"), Some(&MembershipChange::Removed));
+        assert!(!state.1.contains_key("u9"));
+    }
     // Nothing new: the next poll writes nothing.
-    assert_eq!(follow(&feed, &registry, 1).poll(11).await.unwrap(), PollReport::default());
+    assert_eq!(
+        follow(&feed, &registry, 1).poll(11).await.unwrap(),
+        PollReport::default()
+    );
 }
 
 #[tokio::test]
 async fn a_refused_write_ends_the_poll_and_the_next_poll_reads_again() {
     let feed = Feed {
         facts: vec![
-            fact("u1", ORG, MembershipChange::Active(ExternalRole::Member), "e1"),
+            fact(
+                "u1",
+                ORG,
+                MembershipChange::Active(ExternalRole::Member),
+                "e1",
+            ),
             fact("u1", ORG, MembershipChange::Removed, "e2"),
         ],
         expired: false,
@@ -188,13 +209,21 @@ async fn a_refused_write_ends_the_poll_and_the_next_poll_reads_again() {
     // The new leader applies both.
     let report = follow(&feed, &registry, 2).poll(12).await.unwrap();
     assert_eq!(report.applied, 2);
-    assert_eq!(registry.state.lock().unwrap().1.get("u1"), Some(&MembershipChange::Removed));
+    assert_eq!(
+        registry.state.lock().unwrap().1.get("u1"),
+        Some(&MembershipChange::Removed)
+    );
 }
 
 #[tokio::test]
 async fn an_expired_cursor_rebuilds_from_a_snapshot_and_records_when() {
     let feed = Feed {
-        facts: vec![fact("u2", ORG, MembershipChange::Active(ExternalRole::Member), "e7")],
+        facts: vec![fact(
+            "u2",
+            ORG,
+            MembershipChange::Active(ExternalRole::Member),
+            "e7",
+        )],
         expired: true,
         members: vec![("u2".into(), ExternalRole::Admin)],
     };
@@ -209,7 +238,10 @@ async fn an_expired_cursor_rebuilds_from_a_snapshot_and_records_when() {
     assert!(report.resynced);
     let state = registry.state.lock().unwrap();
     assert_eq!(state.1.get("u1"), Some(&MembershipChange::Removed));
-    assert_eq!(state.1.get("u2"), Some(&MembershipChange::Active(ExternalRole::Admin)));
+    assert_eq!(
+        state.1.get("u2"),
+        Some(&MembershipChange::Active(ExternalRole::Admin))
+    );
     assert_eq!(state.0.cursor, Some(cursor("e7")));
     assert_eq!(state.0.resynced_at, Some(50));
 }

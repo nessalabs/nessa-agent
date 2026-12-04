@@ -17,9 +17,8 @@ impl Signer {
     fn new(kid: &str) -> Self {
         let rng = SystemRandom::new();
         let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
-        let pair =
-            EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref(), &rng)
-                .unwrap();
+        let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref(), &rng)
+            .unwrap();
         Self {
             pair,
             kid: kid.into(),
@@ -89,7 +88,9 @@ fn verifier(signers: &[&Signer]) -> (OidcVerifier, Arc<Provider>) {
 fn verifier_with(signers: &[&Signer], discovered_issuer: &str) -> (OidcVerifier, Arc<Provider>) {
     let provider = Arc::new(Provider {
         discovery: json!({"issuer": discovered_issuer, "jwks_uri": format!("{ISSUER}/jwks")}),
-        jwks: std::sync::Mutex::new(json!({"keys": signers.iter().map(|s| s.jwk()).collect::<Vec<_>>()})),
+        jwks: std::sync::Mutex::new(
+            json!({"keys": signers.iter().map(|s| s.jwk()).collect::<Vec<_>>()}),
+        ),
         reads: AtomicUsize::new(0),
     });
     (OidcVerifier::new(settings(), provider.clone()), provider)
@@ -129,14 +130,20 @@ async fn a_valid_token_names_the_person_their_organization_and_expiry() {
             expires_at: NOW + 300,
         }
     );
-    let admin = check(&verifier, signer.sign(with(claims(), "role", json!("admin"))))
-        .await
-        .unwrap();
+    let admin = check(
+        &verifier,
+        signer.sign(with(claims(), "role", json!("admin"))),
+    )
+    .await
+    .unwrap();
     assert_eq!(admin.role, ExternalRole::Admin);
     // An unknown role is a member, never an admin.
-    let odd = check(&verifier, signer.sign(with(claims(), "role", json!("owner"))))
-        .await
-        .unwrap();
+    let odd = check(
+        &verifier,
+        signer.sign(with(claims(), "role", json!("owner"))),
+    )
+    .await
+    .unwrap();
     assert_eq!(odd.role, ExternalRole::Member);
 }
 
@@ -148,7 +155,11 @@ async fn every_claim_check_refuses_its_own_mismatch() {
         with(claims(), "iss", json!("https://idp.example/")),
         with(claims(), "aud", json!("client-2")),
         with(claims(), "aud", json!(["client-1", "client-2"])),
-        with(with(claims(), "aud", json!(["client-1", "client-2"])), "azp", json!("client-2")),
+        with(
+            with(claims(), "aud", json!(["client-1", "client-2"])),
+            "azp",
+            json!("client-2"),
+        ),
         with(claims(), "azp", json!("client-2")),
         with(claims(), "exp", json!(NOW)),
         with(claims(), "nbf", json!(NOW + 61)),
@@ -167,7 +178,11 @@ async fn every_claim_check_refuses_its_own_mismatch() {
     no_org.as_object_mut().unwrap().remove("org_id");
     assert!(check(&verifier, signer.sign(no_org)).await.is_err());
     // Several audiences with this client as the authorized party are fine.
-    let shared = with(with(claims(), "aud", json!(["client-1", "client-2"])), "azp", json!("client-1"));
+    let shared = with(
+        with(claims(), "aud", json!(["client-1", "client-2"])),
+        "azp",
+        json!("client-1"),
+    );
     assert!(check(&verifier, signer.sign(shared)).await.is_ok());
 }
 
@@ -194,7 +209,10 @@ async fn a_forged_or_downgraded_signature_is_refused() {
     );
     assert!(check(&verifier, tampered).await.is_err());
     // A critical header extension is refused.
-    let critical = signer.sign_with(json!({"alg": "ES256", "kid": "k1", "crit": ["b64"]}), claims());
+    let critical = signer.sign_with(
+        json!({"alg": "ES256", "kid": "k1", "crit": ["b64"]}),
+        claims(),
+    );
     assert!(check(&verifier, critical).await.is_err());
 }
 
@@ -220,7 +238,11 @@ async fn an_unknown_kid_reads_the_keys_again_at_most_every_thirty_seconds() {
     assert!(check(&verifier, new.sign(claims())).await.is_err());
     assert_eq!(provider.reads.load(Ordering::SeqCst), 1);
     // After the interval it is.
-    let later = with(with(claims(), "iat", json!(NOW + 20)), "exp", json!(NOW + 400));
+    let later = with(
+        with(claims(), "iat", json!(NOW + 20)),
+        "exp",
+        json!(NOW + 400),
+    );
     assert!(verifier
         .verify(&evidence(new.sign(later)), NOW + 31)
         .await
@@ -232,7 +254,10 @@ async fn an_unknown_kid_reads_the_keys_again_at_most_every_thirty_seconds() {
 fn the_descriptor_always_asks_for_openid_and_names_no_vendor() {
     let (verifier, _) = verifier(&[]);
     let descriptor = verifier.descriptor();
-    assert_eq!(descriptor.scopes, vec!["openid".to_owned(), "profile".to_owned()]);
+    assert_eq!(
+        descriptor.scopes,
+        vec!["openid".to_owned(), "profile".to_owned()]
+    );
     assert_eq!(descriptor.audience, "acme");
     assert_eq!(
         descriptor.authorize_parameters,

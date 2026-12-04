@@ -14,7 +14,9 @@
 //!
 //! The state page is `docs/state/services/auth/auth-hosted-sign-in.md`; its
 //! model is `docs/state/tla/services/auth/HostedSignIn.tla`.
-use super::directory_feed::{ApplyOutcome, DirectoryFact, DirectorySnapshot, FeedCursor, FeedState};
+use super::directory_feed::{
+    ApplyOutcome, DirectoryFact, DirectorySnapshot, FeedCursor, FeedState,
+};
 use super::ports::{
     AccessError, CredentialEvidence, CredentialVerifier, PortFuture, VerifiedCredential,
 };
@@ -110,13 +112,15 @@ pub trait ExternalMembers: Send + Sync {
 
     /// Apply one fact and move the cursor to `fact.cursor` in one write,
     /// refused below `epoch`'s fence (`Deposed`) or when the stored cursor is
-    /// no longer `expected` (`Stale`). A fact for another organization moves
-    /// only the cursor. A removal of a person never seen records them
+    /// no longer `expected` (`Stale`). A fact for an organization other than
+    /// `organization`, the one this deployment follows, moves only the
+    /// cursor. A removal of a person never seen records them
     /// removed. Applying a fact twice leaves the same membership.
     fn apply<'a>(
         &'a self,
         expected: Option<&'a FeedCursor>,
         fact: &'a DirectoryFact,
+        organization: &'a str,
         epoch: u64,
     ) -> PortFuture<'a, ApplyOutcome>;
 

@@ -105,7 +105,10 @@ impl OidcVerifier {
         let mut cache = self.keys.lock().await;
         let find = |keys: &[Jwk]| -> Option<Jwk> {
             match kid {
-                Some(kid) => keys.iter().find(|key| key.kid.as_deref() == Some(kid)).cloned(),
+                Some(kid) => keys
+                    .iter()
+                    .find(|key| key.kid.as_deref() == Some(kid))
+                    .cloned(),
                 // No kid: only an issuer with exactly one key is unambiguous.
                 None if keys.len() == 1 => keys.first().cloned(),
                 None => None,
@@ -128,7 +131,11 @@ impl OidcVerifier {
 
     /// Every claim check after the signature: issuer, audience, authorized
     /// party, lifetime, subject, organization and role.
-    fn identity(&self, claims: &Map<String, Value>, now: u64) -> Result<ExternalIdentity, AccessError> {
+    fn identity(
+        &self,
+        claims: &Map<String, Value>,
+        now: u64,
+    ) -> Result<ExternalIdentity, AccessError> {
         let invalid = AccessError::InvalidCredential;
         let text = |name: &str| claims.get(name).and_then(Value::as_str);
         let number = |name: &str| claims.get(name).and_then(Value::as_u64);
@@ -164,7 +171,9 @@ impl OidcVerifier {
         if issued_at > now.saturating_add(SKEW_SECONDS) {
             return Err(invalid);
         }
-        let subject = text("sub").filter(|sub| !sub.is_empty() && sub.len() <= 256).ok_or(invalid)?;
+        let subject = text("sub")
+            .filter(|sub| !sub.is_empty() && sub.len() <= 256)
+            .ok_or(invalid)?;
         let organization = text(&self.settings.organization_claim).ok_or(invalid)?;
         if organization != self.settings.organization {
             return Err(invalid);

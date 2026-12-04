@@ -9,7 +9,10 @@ use serde_json::{Map, Value};
 /// One public key from the issuer's JWKS.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PublicKey {
-    Rsa { n: Vec<u8>, e: Vec<u8> },
+    Rsa {
+        n: Vec<u8>,
+        e: Vec<u8>,
+    },
     /// Uncompressed P-256 point, 0x04 || x || y.
     P256(Vec<u8>),
 }
@@ -50,7 +53,11 @@ struct RawJwks {
 /// verifier does not support, are skipped rather than failing the set.
 pub fn parse_jwks(bytes: &[u8]) -> Option<Vec<Jwk>> {
     let raw: RawJwks = serde_json::from_slice(bytes).ok()?;
-    let decode = |value: &Option<String>| value.as_deref().and_then(|v| URL_SAFE_NO_PAD.decode(v).ok());
+    let decode = |value: &Option<String>| {
+        value
+            .as_deref()
+            .and_then(|v| URL_SAFE_NO_PAD.decode(v).ok())
+    };
     Some(
         raw.keys
             .into_iter()
@@ -102,13 +109,18 @@ struct Header {
 }
 
 pub fn split(token: &[u8]) -> Option<Unverified<'_>> {
-    let mut dots = token.iter().enumerate().filter(|(_, b)| **b == b'.').map(|(i, _)| i);
+    let mut dots = token
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| **b == b'.')
+        .map(|(i, _)| i);
     let first = dots.next()?;
     let second = dots.next()?;
     if dots.next().is_some() {
         return None;
     }
-    let header: Header = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(&token[..first]).ok()?).ok()?;
+    let header: Header =
+        serde_json::from_slice(&URL_SAFE_NO_PAD.decode(&token[..first]).ok()?).ok()?;
     // A critical extension this verifier does not understand must refuse.
     if header.crit.is_some() {
         return None;
