@@ -398,8 +398,10 @@ jobs:
           mkdir -p "$STRESS_EVIDENCE"
           pnpm test:e2e:stress -- --inputFiles 0 --channel bundled --evidence "$STRESS_EVIDENCE" --out "$STRESS_EVIDENCE/result.json" 2>&1 | tee "$STRESS_EVIDENCE/stress.log"
         # The run builds its VM fixture gateway first (about 4 minutes, with
-        # terminals), then 87 steps in about 16; 20 cut a run that held them all.
-        timeout-minutes: 30
+        # terminals), then each planned step in about 12 seconds; 131 steps
+        # took 30. stress-plan.test.mjs keeps this at least 10 minutes plus
+        # 15 seconds a step of the plan this job runs.
+        timeout-minutes: 45
       - name: Run the Codex and OpenCode conversation stress scenarios
         shell: bash
         run: |
@@ -1197,7 +1199,7 @@ jobs:
         if: ${{ steps.scope.outputs.run != 'false' }}
         with:
           repository: nessalabs/nessa-docs
-          ref: 11ce5f492c73bb6a282a2ec32ce356d88920bad5
+          ref: 4046ef45c8e363303e497e73cbd8003f849b74fa
           path: .nessa-docs
       - uses: actions/setup-node@v4
         if: ${{ steps.scope.outputs.run != 'false' }}
