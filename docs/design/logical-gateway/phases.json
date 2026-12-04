@@ -283,8 +283,6 @@
         "channel",
         "groupChannel",
         "sharedChat",
-        "attachmentGcVsHold",
-        "ownerTransferVsCreate",
         "two-replica"
       ]
     },
