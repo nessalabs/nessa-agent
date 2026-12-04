@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 
+import { canBuildTheHost } from "./desktop/host-build.mjs"
 import { unreachableOffMacos } from "./desktop/platform-gates.mjs"
 
 const tests = [
@@ -55,26 +56,6 @@ if (unreachable.length > 0) {
       "  scripts/desktop/platform-gates.mjs.\n",
   )
   process.exit(1)
-}
-
-/**
- * Whether this machine can build the host at all.
- *
- * Linux needs WebKitGTK and its headers, which a clone does not come with, so
- * this used to skip on Linux by name. That made the skip permanent: CI could
- * install the headers and would still have skipped, and a test whose Rust
- * behaviour differs on Linux — `Path` reads a backslash as an ordinary
- * character there, not a separator — had nowhere to fail. One did, and passed
- * on macOS by accident.
- *
- * Asking pkg-config instead makes the skip about what is missing rather than
- * about which platform this is. A developer without the headers gets the
- * sentence and the command; CI installs them and runs the tests.
- */
-function canBuildTheHost() {
-  if (process.platform !== "linux") return true
-  const found = spawnSync("pkg-config", ["--exists", "webkit2gtk-4.1"])
-  return !found.error && found.status === 0
 }
 
 if (!canBuildTheHost()) {

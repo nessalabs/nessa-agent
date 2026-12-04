@@ -57,17 +57,19 @@ pub struct Term {
     grant: LeaseGrant,
     lease: Arc<dyn DeploymentLease>,
     ended: watch::Receiver<Option<LeadershipEnd>>,
+    end: watch::Sender<Option<LeadershipEnd>>,
     keeper: JoinHandle<()>,
 }
 
 impl Term {
     fn start(lease: Arc<dyn DeploymentLease>, grant: LeaseGrant, sent: Instant) -> Self {
         let (end, ended) = watch::channel(None);
-        let keeper = tokio::spawn(keep(Arc::clone(&lease), grant.clone(), sent, end));
+        let keeper = tokio::spawn(keep(Arc::clone(&lease), grant.clone(), sent, end.clone()));
         Self {
             grant,
             lease,
             ended,
+            end,
             keeper,
         }
     }
@@ -78,6 +80,13 @@ impl Term {
 
     pub fn grant(&self) -> &LeaseGrant {
         &self.grant
+    }
+
+    pub fn standing(&self) -> Standing {
+        Standing {
+            epoch: self.grant.epoch,
+            ended: self.ended.clone(),
+        }
     }
 
     pub fn ended(&self) -> impl std::future::Future<Output = LeadershipEnd> + Send + 'static {
@@ -95,14 +104,37 @@ impl Term {
     }
 
     pub async fn release(self) -> Result<(), LeaseError> {
-        self.keeper.abort();
+        self.stop();
         self.lease.release(&self.grant).await
+    }
+
+    fn stop(&self) {
+        self.keeper.abort();
+        self.end.send_if_modified(|end| {
+            let first = end.is_none();
+            if first {
+                *end = Some(LeadershipEnd::Released);
+            }
+            first
+        });
     }
 }
 
 impl Drop for Term {
     fn drop(&mut self) {
-        self.keeper.abort();
+        self.stop();
+    }
+}
+
+#[derive(Clone)]
+pub struct Standing {
+    epoch: Epoch,
+    ended: watch::Receiver<Option<LeadershipEnd>>,
+}
+
+impl Standing {
+    pub fn leading_at(&self) -> Option<Epoch> {
+        self.ended.borrow().is_none().then_some(self.epoch)
     }
 }
 

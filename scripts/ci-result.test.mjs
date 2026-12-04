@@ -413,7 +413,7 @@ test("a main run that a newer main commit replaced plans nothing and still repor
   )
   assert.match(
     workflow,
-    /newest=\$\(gh api "repos\/\$\{GITHUB_REPOSITORY\}\/commits\/\$\{GITHUB_REF_NAME\}" --jq \.sha\)\r?\n\s+if \[ "\$newest" != "\$GITHUB_SHA" \]; then[\s\S]*?EVENT=superseded node scripts\/ci-plan\.mjs --github-output\r?\n\s+exit 0/,
+    /plan=\$\(node scripts\/ci-main-run\.mjs\)\r?\n\s+if \[ "\$plan" = superseded \]; then\r?\n\s+: \| EVENT=superseded node scripts\/ci-plan\.mjs --github-output\r?\n\s+exit 0/,
   )
   const plan = planChange([], null, { event: "superseded" })
   const outputs = Object.fromEntries(

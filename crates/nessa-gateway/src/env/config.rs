@@ -44,6 +44,16 @@ pub mod key {
     pub const IDENTITY_API_URL: &str = "NESSA_IDENTITY_API_URL";
     /// WorkOS: the API key the directory feed reads with.
     pub const IDENTITY_API_KEY: &str = "NESSA_IDENTITY_API_KEY";
+    /// Where this replica accepts sockets its peers relay to it while it leads
+    /// (default `127.0.0.1:0`).
+    pub const RELAY_LISTEN: &str = "NESSA_RELAY_LISTEN";
+    /// The address peers dial to relay to this replica (default: the address
+    /// the relay listener bound).
+    pub const RELAY_ADDRESS: &str = "NESSA_RELAY_ADDRESS";
+    /// The directory holding this replica's workload certificate (`cert.pem`),
+    /// its key (`key.pem`) and the deployment's trust roots (`ca.pem`);
+    /// required with the database. Read again for every relayed socket.
+    pub const WORKLOAD_IDENTITY_DIR: &str = "NESSA_WORKLOAD_IDENTITY_DIR";
 }
 
 /// Fallback values when a var is unset.

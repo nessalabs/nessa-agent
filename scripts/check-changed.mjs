@@ -2,6 +2,9 @@
 /**
  * Run the local checks that own the paths in a change, or the full local check.
  *
+ * The pre-push hook is not this script either: `scripts/push-plan.mjs` owns
+ * what a push runs, and never falls back to `pnpm check`.
+ *
  * Required CI is not this script. `local-auth.yml` still runs every job unless
  * `scripts/documentation-only.mjs` says the change is Markdown. A narrow plan
  * here is only for a person or an agent waiting on a checkout. An empty list,
@@ -13,7 +16,6 @@
  *   git diff --name-only --no-renames base...head | node scripts/check-changed.mjs --plan
  *   node scripts/check-changed.mjs --plan src/panel/ui/app.tsx
  *   node scripts/check-changed.mjs --plan --git
- *   node scripts/check-changed.mjs --plan --push --git
  *   pnpm check:changed
  *
  * `--plan` prints one JSON object on stdout and runs nothing. Without it, the
@@ -27,11 +29,8 @@ import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
-import { isDeepStrictEqual } from "node:util"
 
-import { filesystemTestsFor } from "./check-frontend-inputs.mjs"
 import { inertPath } from "./documentation-only.mjs"
-import { productOutputs, protocolOutputs } from "./product-protocol/outputs.mjs"
 
 /** One `pnpm <script>` token. The Windows command line is built from this alphabet. */
 const PNPM_SCRIPT = /^pnpm ([A-Za-z0-9:_-]+)$/
@@ -99,200 +98,8 @@ const GROUPS = [
   { prefixes: ["crates/nessa-images/"], commands: ["images:check"] },
 ]
 
-const PUSH_HOOK_FILES = [
-  ".githooks/pre-push",
-  "scripts/check-changed.mjs",
-  "scripts/check-changed.test.mjs",
-  "scripts/check-frontend-changed.mjs",
-  "scripts/check-frontend-changed.test.mjs",
-  "scripts/check-frontend-inputs.mjs",
-  "scripts/documentation-only.mjs",
-  "scripts/documentation-only.test.mjs",
-  "scripts/install-git-hooks.mjs",
-  "scripts/pre-push.mjs",
-  "scripts/pre-push.test.mjs",
-  "scripts/desktop/ci-harness.test.mjs",
-]
-const CLOUD_INPUTS = {
-  prefixes: ["scripts/cloud/", "scripts/cloud-startup."],
-  exact: ["scripts/desktop/install-linux-build-deps.sh", "scripts/ensure-nessa-ui.mjs"],
-}
-const UI_TOOLING_FILES = [
-  "scripts/ensure-nessa-ui.mjs",
-  "scripts/ensure-nessa-ui.test.mjs",
-  "scripts/nessa-ui-paths.mjs",
-  "scripts/nessa-ui-paths.test.mjs",
-]
-const PROTOCOL_TOOLING_FILES = [
-  "scripts/check-product-protocol.mjs",
-  "scripts/check-protocol.mjs",
-  "scripts/generate-product-protocol.mjs",
-  "scripts/generate-protocol-types.mjs",
-  "scripts/product-protocol/outputs.mjs",
-  "scripts/product-protocol/protocol-generation.test.mjs",
-]
-
-const PUSH_GROUPS = [
-  {
-    prefixes: CLOUD_INPUTS.prefixes,
-    exact: [
-      ...PUSH_HOOK_FILES,
-      ...CLOUD_INPUTS.exact,
-      ...UI_TOOLING_FILES,
-      ".github/workflows/local-auth.yml",
-    ],
-    commands: ["frontend:changed"],
-  },
-  {
-    prefixes: ["scripts/eslint/"],
-    exact: ["eslint.config.js"],
-    commands: ["frontend:changed", "lint", "lint:rules"],
-  },
-  {
-    exact: ["prettier.config.js", ".prettierignore"],
-    commands: ["frontend:changed", "format:check"],
-  },
-  {
-    exact: ["tsconfig.json", "vite.config.ts", "vitest.config.ts"],
-    commands: ["frontend:changed", "typecheck", "test"],
-  },
-  {
-    exact: ["typedoc.client.json", "docs/generated/client-api.json"],
-    commands: ["frontend:changed", "client:docs:check"],
-  },
-  {
-    prefixes: ["verification/desktop/fixtures/"],
-    commands: ["frontend:changed", "typecheck"],
-  },
-  {
-    prefixes: ["verification/desktop/"],
-    commands: ["frontend:changed"],
-  },
-  {
-    prefixes: ["packages/github-webhooks/"],
-    commands: ["frontend:changed"],
-  },
-  {
-    prefixes: ["packages/nessa-client/"],
-    commands: ["frontend:changed", "client:typecheck", "typecheck"],
-  },
-  {
-    prefixes: ["src/", "verification/conversation/"],
-    commands: ["frontend:changed", "typecheck"],
-  },
-  {
-    prefixes: ["packages/", "verification/"],
-    commands: ["frontend:changed"],
-  },
-]
-
-const PUSH_OWNERS = [
-  {
-    prefixes: [".github/workflows/", ".github/harnesses/local-auth/"],
-    exact: [
-      "package.json",
-      ...PUSH_HOOK_FILES,
-      "scripts/desktop/check-linux-linger.sh",
-      "scripts/desktop/check-systemd-user-service.sh",
-      "scripts/desktop/check-windows-task-scheduler.ps1",
-      "scripts/desktop/install-linux-build-deps.sh",
-      "scripts/desktop/release-assets.mjs",
-      ...PROTOCOL_TOOLING_FILES,
-      "src-tauri/tauri.conf.json",
-    ],
-    commands: ["scripts:push:test"],
-  },
-  {
-    ...CLOUD_INPUTS,
-    commands: ["scripts:cloud:test"],
-  },
-  {
-    exact: [
-      ...UI_TOOLING_FILES,
-      "scripts/nessa-ui-paths.d.mts",
-      "scripts/write-nessa-ui-paths.mjs",
-      "nessa-ui-revision",
-      "tsconfig.json",
-    ],
-    commands: ["scripts:ui-tooling:test"],
-  },
-  {
-    prefixes: [
-      "verification/desktop/",
-      "src/",
-      "packages/nessa-client/",
-      "crates/nessa-sdk/data/",
-      "crates/nessa-conversation/src/infrastructure/schema_upgrades/",
-      "protocol/defaults/",
-      "scripts/conversation-smoke/",
-      "scripts/mcp-test-server/",
-      "scripts/subagent-contracts/",
-    ],
-    exact: [
-      "crates/nessa-conversation/src/infrastructure/schema.sql",
-      "tsconfig.json",
-      "vite.config.ts",
-    ],
-    commands: ["verify:desktop:test"],
-  },
-  {
-    exact: [
-      ...Object.values(protocolOutputs).map(({ path }) => path),
-      ...Object.values(productOutputs),
-      ...PROTOCOL_TOOLING_FILES,
-    ],
-    commands: ["protocol:check"],
-  },
-  {
-    prefixes: ["packages/github-webhooks/"],
-    commands: ["test:github-webhooks"],
-  },
-]
-
-const PUSH_ORDER = ORDER.flatMap((command) =>
-  command === "frontend:check"
-    ? [
-        "frontend:changed",
-        "format:check",
-        "lint",
-        "lint:rules",
-        "scripts:push:test",
-        "scripts:cloud:test",
-        "scripts:ui-tooling:test",
-        "verify:desktop:test",
-        "protocol:check",
-        "client:docs:check",
-        "client:typecheck",
-        "typecheck",
-        "test",
-        "test:github-webhooks",
-      ]
-    : [command],
-)
-
-const PUSH_MANIFEST_SCRIPTS = [
-  "frontend:changed",
-  ...PUSH_OWNERS.flatMap((owner) => owner.commands),
-]
-
-export function pushManifestChanges(before, after) {
-  if (before === null) return null
-  const previous = JSON.parse(before)
-  const next = JSON.parse(after)
-  const commands = PUSH_MANIFEST_SCRIPTS.filter(
-    (script) => !isDeepStrictEqual(previous.scripts?.[script], next.scripts?.[script]),
-  )
-  for (const manifest of [previous, next]) {
-    if (!manifest.scripts) continue
-    for (const script of PUSH_MANIFEST_SCRIPTS) delete manifest.scripts[script]
-  }
-  return { commands, narrow: commands.length > 0 && isDeepStrictEqual(previous, next) }
-}
-
-function full(reason, required = new Set()) {
-  const direct = orderCommands(required, PUSH_ORDER)
-  if (!direct) throw new Error("A direct push check has no declared order")
-  return { tier: "full", commands: [...direct, "check"], reason }
+function full(reason) {
+  return { tier: "full", commands: ["check"], reason }
 }
 
 function owns(changed, group) {
@@ -332,7 +139,7 @@ export function orderCommands(selected, order = ORDER) {
  * @param {string[]} paths
  * @returns {{ tier: "docs" | "narrow" | "full", commands: string[], reason: string }}
  */
-export function plan(paths, { push = false, git = false, manifest = null } = {}) {
+export function plan(paths, { git = false } = {}) {
   const changed = []
   let unknown
   for (const raw of paths) {
@@ -355,32 +162,17 @@ export function plan(paths, { push = false, git = false, manifest = null } = {})
     }
   }
   const selected = new Set()
-  const required = new Set(push ? manifest?.commands : undefined)
-  const groups = push ? [...PUSH_GROUPS, ...GROUPS] : GROUPS
   for (const path of substantive) {
-    if (push) {
-      for (const owner of PUSH_OWNERS) {
-        if (owns(path, owner)) for (const command of owner.commands) required.add(command)
-      }
-    }
-    const commands =
-      push && manifest?.narrow && path === "package.json"
-        ? ["frontend:changed"]
-        : groups.find((group) => owns(path, group))?.commands
+    const commands = GROUPS.find((group) => owns(path, group))?.commands
     if (commands === undefined || (git && /[\\\r\n]/.test(path))) {
       unknown ??= JSON.stringify(path)
     }
     for (const command of commands ?? []) selected.add(command)
   }
-  if (unknown !== undefined) return full(`no narrow check owns ${unknown}`, required)
-  for (const command of required) selected.add(command)
-  if (push && filesystemTestsFor(substantive).length > 0) selected.add("frontend:changed")
-  const commands = orderCommands(selected, push ? PUSH_ORDER : ORDER)
+  if (unknown !== undefined) return full(`no narrow check owns ${unknown}`)
+  const commands = orderCommands(selected)
   if (commands === null)
-    return full(
-      "the narrow plan dropped a script; running the full local check",
-      required,
-    )
+    return full("the narrow plan dropped a script; running the full local check")
   return {
     tier: "narrow",
     commands,
@@ -459,25 +251,14 @@ if (invoked) {
   const argv = process.argv.slice(2)
   const planOnly = argv[0] === "--plan"
   const options = planOnly ? argv.slice(1) : argv
-  const push = options[0] === "--push"
-  const supplied = push ? options.slice(1) : options
+  const supplied = options
   const rest = supplied[0] === "--" ? supplied.slice(1) : supplied
-  if (push && (rest.length !== 1 || rest[0] !== "--git"))
-    throw new Error("--push requires --git")
   let paths
   let git = false
-  let manifest = null
   if (rest[0] === "--git") {
     if (rest.length !== 1) throw new Error("--git cannot be combined with paths")
-    const base = gitBase(gitOutput)
-    paths = changedPaths(gitOutput, base)
+    paths = changedPaths(gitOutput)
     git = true
-    if (push && paths.includes("package.json")) {
-      manifest = pushManifestChanges(
-        gitOutput(["show", `${base}:package.json`]),
-        readFileSync("package.json", "utf8"),
-      )
-    }
   } else if (supplied[0] === "--") {
     paths = rest
   } else if (rest.length > 0) {
@@ -488,7 +269,7 @@ if (invoked) {
     paths = changedPaths(gitOutput)
     git = true
   }
-  const result = plan(paths, { push, git, manifest })
+  const result = plan(paths, { git })
   if (planOnly) {
     process.stdout.write(`${JSON.stringify(result)}\n`)
   } else {
