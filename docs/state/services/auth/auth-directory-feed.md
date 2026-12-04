@@ -86,6 +86,8 @@ Only the leader reads the feed, so a leader change leaves the feed unread for th
 
 ## When the cursor is lost
 
+Every ordinary change (a person added, a role changed, a person removed) is one fact applied to one person; nothing is re-read. This section is only for the rare case where the provider no longer has the events after the stored cursor, for example after nobody led the deployment for longer than the provider keeps events. Even then nothing is rebuilt: the member list is compared with the registry, people still listed keep their principal, groups and shares, and only roles and removals change.
+
 A provider keeps its events for a limited time. When the stored cursor is no longer valid the adapter answers `CursorExpired`; the leader then stops admitting sign-ins, lists the organization's members, and writes one registry write that sets every listed person's role, marks every hosted person not in the list removed, and stores the provider's newest cursor. The write lands only while the stored cursor is still the expired one, like any feed write. Until it lands, open sockets keep reading the registry as it was, so for this path the bound is the time to notice the expired cursor (one poll) plus the snapshot read and write plus one re-check. A snapshot lists only current members, so it cannot record a removal for a person who never signed in; a just-in-time create therefore does not admit a token whose `iat` is earlier than the resync time plus the 60 s clock skew (the resync time is the gateway's clock, `iat` the provider's). It answers temporarily unavailable rather than refused: within a poll the feed either lists the person (and the existing row admits them) or a fresh token is admitted, so the client tries again.
 
 ## Model
