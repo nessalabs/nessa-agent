@@ -419,6 +419,7 @@ pub(super) async fn product_state(
     // Before any socket is bound: the key is restored or first published,
     // this gateway's unfinished enrollments are settled, and ended ones have
     // their receivers settled (design rows S3–S8).
+    let org_relay = crate::conversation::infrastructure::OrgRelayWatch::new();
     let native = match (&settings.native, &receivers) {
         (Some(native), Some(receivers)) => {
             let (prepared, commands, peers) = super::native_pairing::prepare(
@@ -432,7 +433,8 @@ pub(super) async fn product_state(
                     deadline_clock: uptime.clone(),
                     gateway: Resource::new(organization.clone(), gateway.clone()),
                     audience: audience.clone(),
-                    org_relay: None,
+                    org_relay: Some(org_relay.clone()
+                        as Arc<dyn nessa_auth::application::org_relay::OrgRelayCredential>),
                 },
             )
             .await?;
@@ -591,6 +593,7 @@ pub(super) async fn product_state(
                             roster: guest_roster.clone(),
                             registry: store.clone(),
                         }),
+                        org_relay: org_relay.clone(),
                         #[cfg(unix)]
                         github: github.as_ref().map(|github| github.connections.clone()),
                         telemetry: telemetry.clone(),
@@ -1119,6 +1122,8 @@ struct ConversationSettings {
     registry: Arc<LocalCredentialStore>,
     /// What a shared turn's checks hold still: the guest roster, then the registry.
     fence: Arc<dyn nessa_auth::application::ports::RegistryFence>,
+    /// Where the stored organization link's relay is published for native serving.
+    org_relay: Arc<crate::conversation::infrastructure::OrgRelayWatch>,
     /// The gateway-owned GitHub sign-in used only by source-authorized reads.
     #[cfg(unix)]
     github: Option<Arc<crate::github::application::GithubConnections>>,
@@ -1473,6 +1478,7 @@ async fn conversations(
         share_rows,
         registry,
         fence,
+        org_relay,
         github,
         telemetry,
         issues,
@@ -1881,7 +1887,11 @@ async fn conversations(
     let service = service.map_err(|error| RunError::Agent(error.to_string()))?;
     service.bind_telemetry(telemetry);
     service.bind_resource_shares(metadata.clone());
-    service.bind_org_links(metadata.clone());
+    service.bind_org_links(Arc::new(
+        crate::conversation::infrastructure::PublishedOrgLinks::open(metadata.clone(), org_relay)
+            .await
+            .map_err(|error| RunError::Agent(error.to_string()))?,
+    ));
     service.bind_shared_use(
         fence,
         registry as Arc<dyn nessa_auth::application::credential_admin::AuthRevisionSource>,

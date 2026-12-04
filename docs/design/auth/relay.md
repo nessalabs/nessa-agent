@@ -213,7 +213,11 @@ checked against the keys it was started with and its clock.
 
 A personal gateway serves through the org relay as a second leg beside its
 own relay, with the registration its org link holds; a change to that
-registration restarts the leg.
+registration restarts the leg. The link store is the one source: the
+gateway's link store is wrapped by `PublishedOrgLinks`, which reads the
+stored link back after every link, replacement and unlink (and once at
+startup) and publishes its relay and registration to the leg's watch. An
+unlink, a link without a relay, or a link it cannot read stops the leg.
 
 ## Who uses it
 
