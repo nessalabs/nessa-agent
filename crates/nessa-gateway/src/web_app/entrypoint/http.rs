@@ -35,8 +35,6 @@ async fn window(
             None => StatusCode::FORBIDDEN.into_response(),
         };
     };
-    // The window's own query, or an identity provider's answer appended
-    // to it (`?gateway&code=…&state=…`), which the page reads and clears.
     let window_query = query.as_deref().is_some_and(|query| {
         query
             .split('&')

@@ -156,7 +156,6 @@ impl HostedSignIn {
         };
         let identity = Arc::new(OidcVerifier::new(oidc, Arc::new(https)));
         let descriptor = identity.descriptor();
-        // Plain OIDC has no feed: nothing to catch up with, only tokens.
         let caught_up = Arc::new(AtomicBool::new(feed.is_none()));
         let hosted = Arc::new(HostedCredentials {
             identity,
@@ -223,7 +222,6 @@ impl HostedSignIn {
                             tracing::warn!(?error, "the directory feed could not be read")
                         }
                     }
-                    // A full page or a resync reads again at once.
                     if !more {
                         nessa_timer::clock::sleep(POLL_INTERVAL).await;
                     }

@@ -162,7 +162,6 @@ fn encode(value: &str) -> String {
 fn iso8601(seconds: u64) -> String {
     let days = (seconds / 86_400) as i64;
     let rest = seconds % 86_400;
-    // Civil from days (Howard Hinnant's algorithm).
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;
@@ -184,7 +183,6 @@ impl DirectoryFeed for WorkosDirectory {
     fn read<'a>(&'a self, after: Option<&'a FeedCursor>) -> PortFuture<'a, DirectoryRead> {
         Box::pin(async move {
             let Some(after) = after else {
-                // Never read: start from a member list.
                 return Ok(DirectoryRead::CursorExpired);
             };
             let position = match after.as_str().strip_prefix(SINCE) {
@@ -198,7 +196,6 @@ impl DirectoryFeed for WorkosDirectory {
             );
             let page = match self.json(&path).await? {
                 Ok(page) => page,
-                // The API no longer accepts this position.
                 Err(400 | 404 | 422) => return Ok(DirectoryRead::CursorExpired),
                 Err(_) => return Err(AccessError::Unavailable),
             };

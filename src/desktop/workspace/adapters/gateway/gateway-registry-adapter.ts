@@ -195,7 +195,6 @@ function defaultConnectRemote(now: () => number): RemoteClientConnector {
       surface: { kind: "desktop", instance: crypto.randomUUID() },
       client: { id: "nessa-desktop-remote", version: "0.1.0", platform: "browser" },
     } as const
-    // A hosted organization gateway's sign-in renews itself.
     const hosted = hostedTokensOf(params.credential)
     if (hosted)
       return connectHosted(options, hosted, {
@@ -337,7 +336,6 @@ export function createGatewayRegistry(
   function renewalOf(gatewayId: string): ((next: string | null) => void) | undefined {
     if (sshCredentials.has(gatewayId)) return undefined
     return (next) => {
-      // A renewal that lands after the gateway was removed is dropped.
       if (!remotes.has(gatewayId)) return
       if (next === null) credentialStore.remove(gatewayId)
       else credentialStore.write(gatewayId, next)
@@ -851,8 +849,6 @@ export function createGatewayRegistry(
         client = await connectRemote({
           url,
           credential,
-          // Renewed before the gateway is saved, the newest is what is
-          // saved; after, each renewal is written where it is kept.
           saveCredential: (next) => {
             if (next !== null) credential = next
             if (savedAs !== null) renewalOf(savedAs)?.(next)

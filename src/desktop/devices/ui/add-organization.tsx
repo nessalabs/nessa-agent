@@ -107,7 +107,6 @@ export function AddOrganization({
     const ticket = ++generation.current
     setMessage("")
     setStep({ kind: "waiting", provider })
-    // Whatever ends this attempt, its return address is let go.
     pending.current?.cancel()
     pending.current = undefined
     try {

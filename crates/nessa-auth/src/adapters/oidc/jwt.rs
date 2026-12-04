@@ -121,7 +121,6 @@ pub fn split(token: &[u8]) -> Option<Unverified<'_>> {
     }
     let header: Header =
         serde_json::from_slice(&URL_SAFE_NO_PAD.decode(&token[..first]).ok()?).ok()?;
-    // A critical extension this verifier does not understand must refuse.
     if header.crit.is_some() {
         return None;
     }

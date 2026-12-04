@@ -116,7 +116,6 @@ impl CompositionRoot {
                 credential_file,
                 gateway: None,
             } => super::cli::call(&method, &params, credential_file),
-            // Blocking HTTP to the provider: off the runtime's threads.
             Command::Call {
                 method,
                 params,
@@ -481,7 +480,6 @@ impl CompositionRoot {
         }) {
             match crate::web_app::infrastructure::open_web_app(&web) {
                 Ok(mut app) => {
-                    // A hosted gateway's page calls its identity provider.
                     if let Some(origin) = config
                         .hosted_identity()
                         .and_then(|hosted| reqwest::Url::parse(&hosted.issuer).ok())

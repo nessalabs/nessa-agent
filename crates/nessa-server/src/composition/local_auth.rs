@@ -693,8 +693,6 @@ pub(super) async fn product_state(
                 nessa_auth::domain::PrincipalId::new(principal).ok()?,
             ))
         });
-    // A hosted organization gateway also signs people in with identity
-    // tokens; this gateway's own credentials are tried first.
     let hosted = config
         .hosted_identity()
         .map(|settings| {

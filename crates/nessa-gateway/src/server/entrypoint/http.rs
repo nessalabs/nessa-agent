@@ -25,8 +25,6 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
         )
         .route("/preview/{channel}", get(crate::product::preview::upgrade))
         .route("/session", get(product_upgrade))
-        // Asked before sign-in on a hosted organization gateway: which
-        // identity provider signs people in. Names no person and no secret.
         .route("/.well-known/nessa-identity", get(identity_discovery))
         .route("/browser/login", post(browser::login))
         .route("/browser/claim", post(browser::claim))

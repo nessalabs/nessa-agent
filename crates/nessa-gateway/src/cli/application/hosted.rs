@@ -251,8 +251,6 @@ pub fn authorization(
             .append_pair("state", &state)
             .append_pair("code_challenge", &challenge)
             .append_pair("code_challenge_method", "S256");
-        // A gateway adds what its provider needs (an organization), never one
-        // of the request's own parameters: those carry the code back here.
         for each in &discovery.authorize_parameters {
             if !RESERVED.contains(&each.name.as_str()) {
                 query.append_pair(&each.name, &each.value);

@@ -254,7 +254,6 @@ export class HostedSignIn {
         `the identity provider answered ${answer.status}`,
       )
     const body = (await answer.json()) as Record<string, unknown>
-    // The discovery document must name exactly the issuer the gateway trusts.
     if (body.issuer !== this.descriptor.issuer)
       throw new HostedSignInError(
         "provider_mismatch",
@@ -301,8 +300,6 @@ export class HostedSignIn {
     query.set("state", state)
     query.set("code_challenge", await challengeOf(verifier))
     query.set("code_challenge_method", "S256")
-    // A gateway adds what its provider needs (an organization), never one
-    // of the request's own parameters: those carry the code back to this client.
     for (const each of this.descriptor.authorizeParameters ?? [])
       if (!query.has(each.name)) query.set(each.name, each.value)
     return { url: url.href, request: { state, verifier, redirectUri } }
@@ -409,7 +406,6 @@ export class HostedSignIn {
             refresh_token: held.refreshToken,
           })
         } catch (error) {
-          // A refused refresh means the provider ended the sign-in.
           if (error instanceof HostedSignInError && error.code === "refused")
             await this.store.save(this.key, undefined)
           throw error
@@ -500,13 +496,10 @@ export class HostedSignIn {
           options.onSignedOut?.(error)
           return
         }
-        // The gateway refused the new token (the person was removed): asking
-        // the provider again would not change its answer.
         if (error instanceof NessaRpcError && error.code === "unauthorized") {
           options.onSignedOut?.(error)
           return
         }
-        // A provider or gateway that did not answer: try again while the token lives.
         const held = await this.store.load(this.key)
         if (held && held.expiresAt * 1000 > now()) await arm(RETRY_MS)
         else

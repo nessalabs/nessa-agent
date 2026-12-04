@@ -35,7 +35,6 @@ export default async function hostedFailoverStep(pair, step, failures) {
   const tokens = await first.signIn.tokens()
   const goneTokens = await gone.signIn.tokens()
 
-  // The leader dies; the provider changes while nobody leads.
   leader.kill()
   await leader.exited(5_000)
   idp.remove(leaves)
@@ -49,8 +48,6 @@ export default async function hostedFailoverStep(pair, step, failures) {
   if (!next) return false
   const onNext = hostedGateway(idp, { url: next.url }, `${pair.instance}-hosted-next`)
   try {
-    // Signing in waits for the new leader's catch-up read; until then the
-    // gateway answers temporarily unavailable and the client tries again.
     let again
     await waitFor(async () => {
       again = await onNext.resume(stays, tokens).catch(() => undefined)

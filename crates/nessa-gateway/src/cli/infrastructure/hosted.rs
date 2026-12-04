@@ -195,7 +195,6 @@ impl TokenStore for FileTokenStore {
             .read_to_end(&mut bytes)
             .map_err(|_| HostedError::Store)?;
         let held: Held = serde_json::from_slice(&bytes).map_err(|_| HostedError::Store)?;
-        // A file copied from another gateway's name is not this gateway's sign-in.
         Ok((held.origin == origin).then_some(held.tokens))
     }
     fn save(&self, origin: &str, tokens: Option<&HostedTokens>) -> Result<(), HostedError> {
@@ -209,8 +208,6 @@ impl TokenStore for FileTokenStore {
                 _ => Ok(()),
             };
         };
-        // A computer that only signs in to hosted gateways has no local
-        // credential directory yet: it is made private, as `auth init` makes it.
         nessa_local_storage::create_directory(&self.root.join(DIRECTORY))
             .map_err(|_| HostedError::Store)?;
         let bytes = zeroize::Zeroizing::new(

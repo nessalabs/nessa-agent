@@ -1084,8 +1084,6 @@ async fn serve_authenticated<S>(
     let mut current_state = interval(state.settings.current_state_interval());
     current_state.set_missed_tick_behavior(MissedTickBehavior::Delay);
     current_state.tick().await;
-    // The deadline is read again after every wait: `session.refresh` moves
-    // it (`session_refresh.rs`), and a moved deadline must not be slept past.
     let expiry = async {
         while let Some(expires_at) = session.expires_at() {
             let remaining = expires_at.saturating_sub(state.clock.unix_seconds());
@@ -2052,7 +2050,6 @@ async fn answer_request(
         return success(&frame.id, &session_ready(state, &session, &snapshot));
     }
     if frame.method == "session.refresh" {
-        // The socket's own session, so the deadline every read shares moves.
         return super::session_refresh::answer(state, session_of_socket, frame).await;
     }
     match super::read_access::admit_request(state, &session, frame).await {
@@ -3473,8 +3470,6 @@ mod tests {
             .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(advertised, runtime);
         for method in PRODUCT_READY_METHODS {
-            // The socket answers these about its own sign-in, before any
-            // grant: `session.refresh` renews it with a newer token.
             if matches!(*method, "auth.session" | "session.refresh") {
                 continue;
             }

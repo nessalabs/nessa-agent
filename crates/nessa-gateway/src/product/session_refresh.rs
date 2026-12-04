@@ -20,8 +20,6 @@ pub(super) async fn answer(
     let Ok(params) = serde_json::from_value::<SessionRefreshParams>(frame.params.clone()) else {
         return failure(&frame.id, "invalid_request");
     };
-    // A browser socket signs in again over HTTP: its cookie session carries
-    // the token's end, not this socket.
     if state.browser.session_id.is_some() {
         return failure(&frame.id, "invalid_request");
     }

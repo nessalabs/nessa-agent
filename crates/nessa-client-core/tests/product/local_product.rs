@@ -383,7 +383,6 @@ fn a_hosted_address_is_an_https_origin_or_http_on_this_machine() {
 
 #[test]
 fn plain_http_to_a_name_that_is_not_this_machine_is_refused_before_dialing() {
-    // `localhost` with a port nothing listens on: loopback, so it dials and finds nobody.
     let local = HostedAddress::parse("http://localhost:1").unwrap();
     assert!(matches!(
         LocalProduct::connect_hosted(&local, "token", super::ProductCaller::CLI),

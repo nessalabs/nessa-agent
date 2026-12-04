@@ -137,7 +137,6 @@ async fn a_valid_token_names_the_person_their_organization_and_expiry() {
     .await
     .unwrap();
     assert_eq!(admin.role, ExternalRole::Admin);
-    // An unknown role is a member, never an admin.
     let odd = check(
         &verifier,
         signer.sign(with(claims(), "role", json!("owner"))),
@@ -177,7 +176,6 @@ async fn every_claim_check_refuses_its_own_mismatch() {
     let mut no_org = claims();
     no_org.as_object_mut().unwrap().remove("org_id");
     assert!(check(&verifier, signer.sign(no_org)).await.is_err());
-    // Several audiences with this client as the authorized party are fine.
     let shared = with(
         with(claims(), "aud", json!(["client-1", "client-2"])),
         "azp",
@@ -191,14 +189,11 @@ async fn a_forged_or_downgraded_signature_is_refused() {
     let signer = Signer::new("k1");
     let stranger = Signer::new("k1");
     let (verifier, _) = verifier(&[&signer]);
-    // Same kid, another key.
     assert!(check(&verifier, stranger.sign(claims())).await.is_err());
-    // `none` and HMAC are never accepted, whatever the key.
     for alg in ["none", "HS256", "RS256"] {
         let token = signer.sign_with(json!({"alg": alg, "kid": "k1"}), claims());
         assert!(check(&verifier, token).await.is_err(), "{alg}");
     }
-    // A claim changed after signing.
     let token = signer.sign(claims());
     let parts: Vec<&str> = token.split('.').collect();
     let tampered = format!(
@@ -208,7 +203,6 @@ async fn a_forged_or_downgraded_signature_is_refused() {
         parts[2]
     );
     assert!(check(&verifier, tampered).await.is_err());
-    // A critical header extension is refused.
     let critical = signer.sign_with(
         json!({"alg": "ES256", "kid": "k1", "crit": ["b64"]}),
         claims(),
@@ -233,11 +227,9 @@ async fn an_unknown_kid_reads_the_keys_again_at_most_every_thirty_seconds() {
     let (verifier, provider) = verifier(&[&old]);
     assert!(check(&verifier, old.sign(claims())).await.is_ok());
     assert_eq!(provider.reads.load(Ordering::SeqCst), 1);
-    // The provider rotates; the first k2 token right away is not re-read.
     *provider.jwks.lock().unwrap() = json!({"keys": [old.jwk(), new.jwk()]});
     assert!(check(&verifier, new.sign(claims())).await.is_err());
     assert_eq!(provider.reads.load(Ordering::SeqCst), 1);
-    // After the interval it is.
     let later = with(
         with(claims(), "iat", json!(NOW + 20)),
         "exp",

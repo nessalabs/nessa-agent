@@ -206,7 +206,6 @@ fn a_token_near_its_end_is_refreshed_and_a_refused_refresh_signs_out() {
         issued_at: Some(1_000),
     };
     store.save(GATEWAY, Some(&first)).unwrap();
-    // A quarter of a 100 s life is the lead: at 1_070 the token is current.
     assert_eq!(
         id_token(&http, &store, GATEWAY, 1_070).unwrap(),
         first.id_token

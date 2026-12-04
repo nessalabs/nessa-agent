@@ -109,7 +109,6 @@ impl OidcVerifier {
                     .iter()
                     .find(|key| key.kid.as_deref() == Some(kid))
                     .cloned(),
-                // No kid: only an issuer with exactly one key is unambiguous.
                 None if keys.len() == 1 => keys.first().cloned(),
                 None => None,
             }
@@ -151,7 +150,6 @@ impl OidcVerifier {
         if !audiences.contains(&client) {
             return Err(invalid);
         }
-        // Several audiences: the token must say it was issued to this client.
         if audiences.len() > 1 && text("azp") != Some(client) {
             return Err(invalid);
         }

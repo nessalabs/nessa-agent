@@ -115,7 +115,6 @@ async fn no_cursor_or_a_refused_one_asks_for_a_resync() {
         feed.read(Some(&old)).await.unwrap(),
         DirectoryRead::CursorExpired
     );
-    // A server error is not a lost cursor.
     let api = Api::new(vec![("/events?", 503, json!({}))]);
     let feed = WorkosDirectory::new(settings(), api);
     assert_eq!(feed.read(Some(&old)).await, Err(AccessError::Unavailable));

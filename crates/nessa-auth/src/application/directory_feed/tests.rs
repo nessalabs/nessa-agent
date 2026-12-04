@@ -173,7 +173,6 @@ async fn facts_land_in_order_and_other_organizations_move_only_the_cursor() {
         assert_eq!(state.1.get("u1"), Some(&MembershipChange::Removed));
         assert!(!state.1.contains_key("u9"));
     }
-    // Nothing new: the next poll writes nothing.
     assert_eq!(
         follow(&feed, &registry, 1).poll(11).await.unwrap(),
         PollReport::default()
@@ -200,13 +199,11 @@ async fn a_refused_write_ends_the_poll_and_the_next_poll_reads_again() {
     let report = follow(&feed, &registry, 1).poll(10).await.unwrap();
     assert_eq!(report.refused, Some(ApplyOutcome::Stale));
     assert_eq!(report.applied, 0);
-    // A deposed leader writes nothing.
     registry.state.lock().unwrap().2 = 2;
     registry.state.lock().unwrap().0.cursor = None;
     let report = follow(&feed, &registry, 1).poll(11).await.unwrap();
     assert_eq!(report.refused, Some(ApplyOutcome::Deposed));
     assert!(registry.state.lock().unwrap().1.is_empty());
-    // The new leader applies both.
     let report = follow(&feed, &registry, 2).poll(12).await.unwrap();
     assert_eq!(report.applied, 2);
     assert_eq!(

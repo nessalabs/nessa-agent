@@ -78,8 +78,6 @@ export function hostedGateway(idp, gateway, instance) {
       credentialSource: signIn.credentialSource(),
     })
     const session = { client, signIn, closedAt: undefined, closedBy: undefined }
-    // Closed for good, and why: `authorization_lost` (the provider removed
-    // them), `credential_expired` (the token ended), or another reason.
     client.onConnectionStateChange((state) => {
       if (state.status === "closed" && session.closedAt === undefined) {
         session.closedAt = Date.now()
@@ -105,7 +103,6 @@ export function hostedGateway(idp, gateway, instance) {
       if (!signIn) throw new Error("the gateway does not describe a hosted sign-in")
       const redirect = "http://127.0.0.1:9/callback"
       const pending = await signIn.begin(redirect)
-      // The person who approves, named on the request: sign-ins run at once.
       const authorize = new URL(pending.url)
       authorize.searchParams.set("login_hint", user)
       const approved = await fetch(authorize, { redirect: "manual" })

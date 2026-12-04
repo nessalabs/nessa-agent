@@ -63,10 +63,8 @@ export default async function hostedSignInStep(run, step, failures) {
       )
     if (described.headers.get("cache-control") !== "no-store")
       failures.push("the hosted gateway's sign-in description is cached")
-    // An app window and a window on another origin read it before sign-in.
     if (described.headers.get("access-control-allow-origin") !== "*")
       failures.push("a window on another origin cannot read the hosted gateway's sign-in")
-    // The window's own gateway is not hosted: it describes nothing.
     if ((await fetch(`${run.stack.gateway.url}${DISCOVERY}`)).status !== 404)
       failures.push("a gateway with no identity provider describes a hosted sign-in")
 
@@ -83,13 +81,11 @@ export default async function hostedSignInStep(run, step, failures) {
       failures.push(
         `a hosted session ends at ${ready.expiresAt}, not its token's expiry ${held.expiresAt}`,
       )
-    // The same person signing in again is the same Nessa person.
     const again = await hosted.signIn("user_admin")
     if (again.client.productSession.principalId !== ready.principalId)
       failures.push("signing in again made a second Nessa person for one provider user")
     again.client.close()
 
-    // session.refresh: the session now ends with the new token.
     const before = (await admin.client.auth.session()).expiresAt
     await new Promise((done) => setTimeout(done, 1_100))
     const fresh = await admin.signIn.refresh()
@@ -98,7 +94,6 @@ export default async function hostedSignInStep(run, step, failures) {
       failures.push(
         `session.refresh left the session ending at ${renewed.expiresAt} (was ${before})`,
       )
-    // Another person's token does not refresh this session.
     const member = await hosted.signIn("user_member")
     const theirs = (await member.signIn.tokens()).idToken
     const refused = await admin.client.auth.refresh(theirs).then(
@@ -108,7 +103,6 @@ export default async function hostedSignInStep(run, step, failures) {
     if (refused === "accepted")
       failures.push("session.refresh took another person's token")
 
-    // The token is for this gateway only.
     const source = member.signIn.credentialSource()
     const elsewhere = await source
       .load({
@@ -123,13 +117,11 @@ export default async function hostedSignInStep(run, step, failures) {
     if (elsewhere !== "refused")
       failures.push("a hosted sign-in's token was handed to another gateway")
 
-    // The gateway's own credential is still tried first and still works.
     const owner = await hosted.owner()
     if (owner.productSession.principalId?.startsWith("ext_"))
       failures.push("the gateway's own credential signed in as a hosted person")
     owner.close()
 
-    // A browser signs in with the ID token; its cookie ends with the token.
     const origin = new URL(gateway.url).origin
     const browser = await browserLogin(origin, theirs)
     if (browser.status !== 204)
@@ -155,8 +147,6 @@ export default async function hostedSignInStep(run, step, failures) {
     if (run.page) await run.exclusive(() => desktopSignIn(run, hosted, failures))
     await cliSignIn(hosted, failures)
 
-    // Removed by the provider: the live session closes and a new sign-in
-    // with a still-valid token is refused.
     const token = idp.token("user_member")
     const removedAt = Date.now()
     idp.remove("user_member")
@@ -339,9 +329,6 @@ async function desktopSignIn(run, hosted, failures) {
   await shot("ready")
   if (!(await signIn.textContent()).includes(new URL(idp.issuer).host))
     failures.push(`the organization sign-in names ${await signIn.textContent()}`)
-  // The app hands the provider's address to the system browser
-  // (src-tauri/src/links.rs): that hand-off is played by taking the link's
-  // click and opening the address in a page of its own.
   await page.evaluate((base) => {
     window.__hostedHanded = null
     window.__hostedClick = HTMLAnchorElement.prototype.click
@@ -408,7 +395,6 @@ async function desktopSignIn(run, hosted, failures) {
     await page
       .screenshot({ path: join(run.evidence, "hosted-desktop-added.png") })
       .catch(() => {})
-  // Leave the window as the run found it: the organization's gateway goes.
   const remove = row.getByRole("button", { name: "Remove" })
   if (await remove.count()) await remove.click().catch(() => {})
   await closeSettings(page).catch(() => {})
@@ -473,7 +459,6 @@ async function cliSignIn(hosted, failures) {
     const healthy = await nessa(gateway, environment, call)
     if (healthy.code !== 0 || JSON.parse(healthy.out || "{}").ok !== true)
       failures.push(`nessa call --gateway exited ${healthy.code}: ${healthy.err.trim()}`)
-    // The kept token is for this gateway only: another address finds no sign-in.
     const other = await nessa(gateway, environment, [
       "call",
       "server.health",

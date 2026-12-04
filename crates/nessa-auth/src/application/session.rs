@@ -309,7 +309,6 @@ impl RefreshSession<'_> {
         }
         let token_expiry = proof.expires_at.ok_or(AccessError::InvalidCredential)?;
         let snapshot = self.access.read(context.credential_id()).await?;
-        // Never past the credential's own expiry, as at entry.
         let deadline = snapshot
             .credential
             .expires_at()
@@ -552,7 +551,6 @@ mod tests {
             Ok(19)
         );
         assert_eq!(held_by_a_read.expires_at(), Some(19));
-        // Another person's token, or one with no expiry, changes nothing.
         assert_eq!(
             refresh(&adapter, &session, Renewal("someone-else", Some(19))),
             Err(AccessError::IdentityMismatch)
@@ -561,13 +559,11 @@ mod tests {
             refresh(&adapter, &session, Renewal("credential", None)),
             Err(AccessError::InvalidCredential)
         );
-        // Never past the credential's own expiry.
         assert_eq!(
             refresh(&adapter, &session, Renewal("credential", Some(25))),
             Ok(20)
         );
         assert_eq!(session.expires_at(), Some(20));
-        // An older token handed in late does not shorten it.
         assert_eq!(
             refresh(&adapter, &session, Renewal("credential", Some(19))),
             Ok(20)

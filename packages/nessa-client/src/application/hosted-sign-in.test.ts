@@ -37,7 +37,6 @@ function provider(options: { refusesRefresh?: boolean; discovery?: number } = {}
         scopes: ["openid", "profile", "offline_access"],
         authorizeParameters: [
           { name: "organization_id", value: "org_acme" },
-          // A gateway cannot redirect the code elsewhere.
           { name: "redirect_uri", value: "https://evil.test/cb" },
           { name: "state", value: "fixed" },
         ],
@@ -140,7 +139,6 @@ describe("hosted sign-in", () => {
     const [a, b] = await Promise.all([signIn.idToken(), signIn.idToken()])
     expect(a).toBe(b)
     expect(calls.filter((each) => each.url === `${ISSUER}/token`)).toHaveLength(1)
-    // A token far from expiry is used as it is.
     clock = 0
     expect(await signIn.idToken()).toBe(a)
 
@@ -172,7 +170,6 @@ describe("hosted sign-in", () => {
       },
     )
     await new Promise((done) => setTimeout(done, 0))
-    // 1000 s expiry, 60 s lead, now 900 s: due in 40 s.
     expect(timers[0]?.ms).toBe(40_000)
     timers[0]!.run()
     await new Promise((done) => setTimeout(done, 0))

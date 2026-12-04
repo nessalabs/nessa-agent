@@ -47,10 +47,8 @@ export default async function revocationDelayStep(run, step, failures) {
       ["user_removed", "user_expiring", "user_kept"].map((user) => hosted.signIn(user)),
     )
 
-    // A session kept fresh: refreshed at the provider, then session.refresh.
     const stopFresh = kept.signIn.keepFresh(kept.client.auth)
 
-    // Event path, while a burst of people signs in.
     const signingIn = Promise.all(burst.map((user) => hosted.signIn(user)))
     const removedAt = Date.now()
     idp.remove("user_removed")
@@ -73,9 +71,6 @@ export default async function revocationDelayStep(run, step, failures) {
     if (stillOpen.length !== burstSessions.length)
       failures.push("a removal closed sessions of people who were not removed")
 
-    // Resync path: the provider forgot its events, so the leader's cursor
-    // is refused and it rebuilds from the member list. Signed in just now,
-    // so its token outlives the bound: only the removal can close it.
     const resynced = await hosted.signIn("user_resynced")
     idp.expireEvents()
     const resyncAt = Date.now()
@@ -96,7 +91,6 @@ export default async function revocationDelayStep(run, step, failures) {
         `a removal during a resync took ${measured.resyncPathMs} ms (bound ${EVENT_BOUND_MS + 1_000} ms)`,
       )
 
-    // Token path: nobody refreshes, so the session ends with the token.
     const expiresAt = (await expiring.signIn.tokens()).expiresAt * 1000
     if (
       !(await hosted.closed(
@@ -115,7 +109,6 @@ export default async function revocationDelayStep(run, step, failures) {
         `an unrefreshed session ended ${measured.tokenPathMs} ms after its token's expiry (bound ${TOKEN_BOUND_MS} ms)`,
       )
 
-    // The session kept fresh is open past its first token's life.
     const firstEnd = expiresAt
     await sleep(Math.max(0, firstEnd + TOKEN_BOUND_MS - Date.now()))
     if (kept.closedAt !== undefined)

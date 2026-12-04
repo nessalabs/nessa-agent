@@ -51,7 +51,6 @@ describe("a renewed gateway credential (hosted sign-in)", () => {
     let renew: ((next: string | null) => void) | undefined
     const connectRemote = vi.fn<RemoteClientConnector>(async (params) => {
       renew = params.saveCredential
-      // Renewed while the gateway is being added.
       params.saveCredential?.(renewed)
       return client("gw-team")
     })
@@ -65,10 +64,8 @@ describe("a renewed gateway credential (hosted sign-in)", () => {
     const later = hostedCredential({ idToken: "g.h.i", expiresAt: 4000 })
     renew?.(later)
     expect(credentialStore.read(added.gatewayId)).toBe(later)
-    // The provider ended the sign-in: the credential is forgotten.
     renew?.(null)
     expect(credentialStore.read(added.gatewayId)).toBeNull()
-    // A renewal still in flight when the gateway is removed is not kept.
     renew?.(renewed)
     await registry.remove(added.gatewayId)
     renew?.(later)

@@ -139,7 +139,6 @@ impl SignIn<'_> {
             .execute(&evidence, self.audience)
             .await?;
         let now = self.authentication.clock.unix_seconds();
-        // A hosted sign-in ends with its identity token; a new one replaces it.
         let session =
             BrowserSessionState::new(identity.context().credential_id().clone(), origin, now)
                 .ok_or(AccessError::InvalidCredential)?

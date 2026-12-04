@@ -1,8 +1,3 @@
-// Negative controls for hosted sign-in (P2-4). HostedSignIn.tla checks the
-// socket's bounds on one leader (scenarios "feed" and "token");
-// DirectoryFeed.tla checks the registry's two writers across leader changes.
-// Each control is one edit of a model's design block, named with the rule it
-// is expected to break.
 const replaceOnce = (spec, from, to) => {
   if (spec.split(from).length !== 2) throw new Error(`not found once: ${from}`)
   return spec.replace(from, to)

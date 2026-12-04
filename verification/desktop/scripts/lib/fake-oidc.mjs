@@ -109,8 +109,6 @@ export async function startFakeOidc({ ttl = 300, pageSize = 100 } = {}) {
   }
 
   const json = (response, status, body) => {
-    // A browser page signs in from the gateway's origin, as with any
-    // provider that serves single-page apps.
     response.writeHead(status, {
       "content-type": "application/json",
       "access-control-allow-origin": "*",

@@ -164,8 +164,6 @@ function startWindow(
         let loginCode = takeLoginCode(window.location, (url) =>
           window.history.replaceState(window.history.state, "", url),
         )
-        // A hosted organization gateway signs the page in with its
-        // identity provider instead of a login code.
         const hosted = createHostedBrowserSignIn({
           fetch: window.fetch.bind(window),
           now: monotonicWallClock(),

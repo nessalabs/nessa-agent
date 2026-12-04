@@ -69,9 +69,7 @@ fn a_first_sign_in_creates_the_person_once_with_the_tokens_role() {
     assert_eq!(first, again, "one credential per (issuer, subject)");
     let member = membership(&store, &first);
     assert!(member.is_active());
-    // The token's role is read only at the create; the feed owns it after.
     assert_eq!(member.role(), MembershipRole::Admin);
-    // Another gateway's audience is not this store's.
     assert_eq!(
         ready(store.admit(
             &identity("user_2", ExternalRole::Member, 100),
@@ -80,7 +78,6 @@ fn a_first_sign_in_creates_the_person_once_with_the_tokens_role() {
         )),
         Err(AccessError::InvalidCredential)
     );
-    // The registry reopens with the hosted person in it.
     drop(store);
     let reopened = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
     assert!(membership(&reopened, &first).is_active());
@@ -98,7 +95,6 @@ fn the_feed_removes_and_adds_back_and_a_token_never_revives() {
         admit(&store, &identity("user_1", ExternalRole::Member, 300), 1),
         Err(AccessError::InactiveMembership)
     );
-    // Applying the same fact again from the same read is refused, not doubled.
     assert_eq!(apply(&store, None, &removed, 1), ApplyOutcome::Stale);
     let back = fact(
         "user_1",
@@ -126,7 +122,6 @@ fn a_removal_of_someone_never_seen_refuses_their_first_sign_in() {
         admit(&store, &identity("user_9", ExternalRole::Admin, 100), 1),
         Err(AccessError::InactiveMembership)
     );
-    // A person the feed added before they signed in gets the feed's role.
     let added = fact(
         "user_8",
         ORG,
@@ -192,9 +187,6 @@ fn a_resync_rebuilds_from_the_list_and_refuses_older_tokens_of_strangers() {
     assert_eq!(membership(&store, &kept).role(), MembershipRole::Admin);
     assert!(!membership(&store, &dropped).is_active());
     assert_eq!(ready(store.feed_state()).unwrap().resynced_at, Some(1_000));
-    // Someone the list could not show as removed: a token from before the
-    // resync (plus skew) is not admitted yet (the client tries again); a
-    // fresh one is.
     assert_eq!(
         admit(&store, &identity("user_3", ExternalRole::Member, 1_050), 1),
         Err(AccessError::Unavailable)
