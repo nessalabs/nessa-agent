@@ -316,6 +316,22 @@ async fn a_guest_reads_what_was_shared_with_its_org_principal_and_nothing_else()
         .await
         .unwrap();
     assert_eq!(read["ok"], true, "{read}");
+    let subscribed = guest
+        .call(
+            "conversation.subscribe",
+            json!({"conversationId": fixture.id.to_string()}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(subscribed["ok"], true, "{subscribed}");
+    let refused = guest
+        .call(
+            "conversation.subscribe",
+            json!({"conversationId": unshared.to_string()}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(refused["ok"], false, "{refused}");
     let other = guest
         .call(
             "conversation.read",

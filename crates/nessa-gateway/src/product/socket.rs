@@ -2252,6 +2252,13 @@ pub(super) async fn admit_now(
     method: &str,
 ) -> Result<AuthenticatedSession, &'static str> {
     let current = current_session_now(state, session).await?;
+    if is_guest(&current) {
+        return match guest_admits(state, &current, method) {
+            Ok(true) => Ok(current),
+            Ok(false) => Err("forbidden"),
+            Err(_) => Err("temporarily_unavailable"),
+        };
+    }
     if !super::read_access::admit_paired_read(state, &current, method).await? {
         admit_action(state, &current, method).await?;
     }
