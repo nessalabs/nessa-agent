@@ -92,8 +92,6 @@ impl CompositionRoot {
                         ],
                     );
                 }
-                // Only the leader writes a shared deployment's registry, so a
-                // command there leads for as long as it runs (ADR 1705).
                 let config = Environment::from_system()?;
                 if config.shared_deployment().is_none() {
                     return super::auth_command::execute(

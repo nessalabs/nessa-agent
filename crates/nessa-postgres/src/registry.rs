@@ -1,4 +1,6 @@
-use crate::{ensure_schema, schema::valid_identifier, Pool, PostgresError, SchemaComponent};
+use crate::{
+    ensure_schema, schema::valid_identifier, Pool, PoolOptions, PostgresError, SchemaComponent,
+};
 use nessa_deployment::application::{
     Applied, ChangeNotify, RegistryError, RegistryScope, RegistryStore, Revision, StoredDocument,
 };
@@ -44,7 +46,12 @@ struct Statements {
 }
 
 impl PostgresRegistry {
-    pub fn open(pool: Pool, schema: &str, poll: Duration) -> Result<Self, PostgresError> {
+    pub fn open(
+        url: &str,
+        options: PoolOptions,
+        schema: &str,
+        poll: Duration,
+    ) -> Result<Self, PostgresError> {
         if !valid_identifier(schema) {
             return Err(PostgresError::Invalid(format!("schema name {schema:?}")));
         }
@@ -54,6 +61,7 @@ impl PostgresRegistry {
             .enable_all()
             .build()
             .map_err(|error| PostgresError::Unavailable(error.to_string()))?;
+        let pool = Pool::new(url, options)?;
         let fence = format!("\"{schema}\".registry_fence");
         let documents = format!("\"{schema}\".registry_documents");
         let shared = Arc::new(Shared {

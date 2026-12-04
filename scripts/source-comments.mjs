@@ -282,10 +282,40 @@ export function isDoc(text, [start]) {
   return /^(?:\/\/\/|\/\/!|\/\*\*)/u.test(text.slice(start, start + 3))
 }
 
+export function addedProse(text, path, added) {
+  return commentRanges(text, path)
+    .filter((range) => !isDoc(text, range))
+    .map(([start]) => lineOf(text, start))
+    .filter((line) => added.has(line))
+}
+
+function changedSources(base) {
+  const fork = execFileSync("git", ["merge-base", base, "HEAD"], {
+    encoding: "utf8",
+  }).trim()
+  return execFileSync("git", ["diff", "--name-only", "--diff-filter=AM", fork], {
+    encoding: "utf8",
+  })
+    .split("\n")
+    .filter((path) =>
+      [".rs", ".css", ".ts", ".tsx", ".mjs", ".js"].includes(extname(path)),
+    )
+    .filter((path) => !path.includes("/generated/"))
+}
+
 function main(argv) {
   const [command, ...rest] = argv
   if (command === "check") {
     const failures = []
+    const baseAt = rest.indexOf("--base")
+    if (baseAt !== -1) {
+      const base = rest[baseAt + 1]
+      for (const path of changedSources(base)) {
+        const text = readFileSync(path, "utf8")
+        for (const line of addedProse(text, path, addedLines(base, path)))
+          failures.push(`${path}:${line}`)
+      }
+    }
     for (const path of cleanFiles()) {
       const text = readFileSync(path, "utf8")
       for (const [start] of commentRanges(text, path))
@@ -319,7 +349,9 @@ function main(argv) {
     }
     return
   }
-  console.error("usage: source-comments.mjs check | fix [--base <ref>] [paths...]")
+  console.error(
+    "usage: source-comments.mjs check [--base <ref>] | fix [--base <ref>] [paths...]",
+  )
   process.exitCode = 2
 }
 

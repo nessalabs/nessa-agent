@@ -84,8 +84,13 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
         start_older_stores_again(namespace)?;
     }
     let registry = Arc::new(
-        nessa_postgres::PostgresRegistry::open(pool.clone(), &schemas.deployment, REGISTRY_POLL)
-            .map_err(|error| RunError::Runtime(error.to_string()))?,
+        nessa_postgres::PostgresRegistry::open(
+            &shared.database_url,
+            nessa_postgres::PoolOptions::default(),
+            &schemas.deployment,
+            REGISTRY_POLL,
+        )
+        .map_err(|error| RunError::Runtime(error.to_string()))?,
     );
     Ok(Leader::new(
         term,

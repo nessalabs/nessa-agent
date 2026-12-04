@@ -77,10 +77,10 @@ fn the_postgres_registry_keeps_the_contract() {
     let Some(url) = std::env::var("NESSA_POSTGRES_URL").ok() else {
         return;
     };
-    let pool = Pool::new(&url, PoolOptions::default()).unwrap();
     let schemas = fresh("registry");
     let registry = nessa_postgres::PostgresRegistry::open(
-        pool,
+        &url,
+        PoolOptions::default(),
         &schemas.deployment,
         Duration::from_millis(50),
     )
@@ -93,11 +93,14 @@ async fn the_registry_answers_from_inside_an_async_caller() {
     let Some(url) = std::env::var("NESSA_POSTGRES_URL").ok() else {
         return;
     };
-    let pool = Pool::new(&url, PoolOptions::default()).unwrap();
     let schemas = fresh("registry-async");
-    let registry =
-        nessa_postgres::PostgresRegistry::open(pool, &schemas.deployment, Duration::from_secs(1))
-            .unwrap();
+    let registry = nessa_postgres::PostgresRegistry::open(
+        &url,
+        PoolOptions::default(),
+        &schemas.deployment,
+        Duration::from_secs(1),
+    )
+    .unwrap();
     use nessa_deployment::application::RegistryStore;
     registry
         .raise(nessa_deployment::Epoch::new(1).unwrap())
@@ -105,4 +108,43 @@ async fn the_registry_answers_from_inside_an_async_caller() {
     let scope = nessa_deployment::application::RegistryScope::new("credentials");
     assert_eq!(registry.load(&scope).unwrap(), None);
     drop(registry);
+}
+
+#[test]
+fn a_registry_call_from_the_only_worker_does_not_wait_on_that_worker() {
+    let Some(url) = std::env::var("NESSA_POSTGRES_URL").ok() else {
+        return;
+    };
+    let worker = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let schemas = fresh("registry-one-worker");
+    let (done, finished) = std::sync::mpsc::channel();
+    let thread = std::thread::spawn(move || {
+        worker.block_on(async move {
+            let lease_pool = Pool::new(&url, PoolOptions::default()).unwrap();
+            drop(lease_pool.get().await.unwrap());
+            let registry = nessa_postgres::PostgresRegistry::open(
+                &url,
+                PoolOptions::default(),
+                &schemas.deployment,
+                Duration::from_secs(1),
+            )
+            .unwrap();
+            use nessa_deployment::application::RegistryStore;
+            let epoch = nessa_deployment::Epoch::new(1).unwrap();
+            registry.raise(epoch).unwrap();
+            let scope = nessa_deployment::application::RegistryScope::new("credentials");
+            registry.apply(epoch, &scope, None, b"{}").unwrap();
+            assert!(registry.load(&scope).unwrap().is_some());
+            drop(lease_pool);
+            drop(registry);
+            done.send(()).unwrap();
+        })
+    });
+    finished
+        .recv_timeout(Duration::from_secs(20))
+        .expect("a registry call made on the only worker finishes");
+    thread.join().unwrap();
 }
