@@ -9,6 +9,7 @@ use nessa_auth::application::owner_moves::OwnerMoving;
 mod model_changes;
 mod person_links;
 pub use person_links::LocalPersonLinks;
+mod org_links;
 mod resource_shares;
 mod share_grants;
 mod usage_ledger;

@@ -406,3 +406,81 @@ async fn a_share_with_an_end_is_replayed_after_the_end_and_refused_when_new() {
         Err(ConversationError::InvalidInput)
     ));
 }
+
+fn acme_link(issued: u64) -> nessa_auth::application::org_link::OrgLink {
+    nessa_auth::application::org_link::OrgLink::restore(
+        nessa_auth::application::org_link::OrgLinkParts {
+            organization: OrganizationId::new("acme").unwrap(),
+            organization_name: "Acme".to_owned(),
+            keys: vec![nessa_auth::domain::pairing::DeviceKey::new([1; 32])],
+            registration: format!("sealed-{issued}"),
+            registration_issued_at_ms: issued,
+            registered_until_ms: issued + 60_000,
+            relay: Some("wss://relay.acme.test".to_owned()),
+        },
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn an_org_subject_is_shared_only_while_that_org_is_linked_and_unlink_drops_them_all() {
+    use crate::application::OrgLinkStore;
+    let opened = opened();
+    let store = &opened.store;
+    let boss = PrincipalId::new("boss").unwrap();
+    assert!(matches!(
+        store
+            .change_share(grant("c1", person("org:acme/kai"), ShareRole::Read, "r1"))
+            .await,
+        Err(ConversationError::InvalidInput)
+    ));
+    store.link_org(acme_link(1), &boss, 10).await.unwrap();
+    assert_eq!(store.org_link().await.unwrap(), Some(acme_link(1)));
+    assert!(matches!(
+        store
+            .change_share(grant("c1", person("org:other/kai"), ShareRole::Read, "r2"))
+            .await,
+        Err(ConversationError::InvalidInput)
+    ));
+    for (subject, request) in [
+        (person("org:acme/kai"), "r3"),
+        (team("org:acme/platform"), "r4"),
+        (person("ana"), "r5"),
+    ] {
+        assert!(
+            store
+                .change_share(grant("c1", subject, ShareRole::Read, request))
+                .await
+                .unwrap()
+                .applied
+        );
+    }
+    assert!(matches!(
+        store
+            .link_org(
+                nessa_auth::application::org_link::OrgLink::restore(
+                    nessa_auth::application::org_link::OrgLinkParts {
+                        organization: OrganizationId::new("other").unwrap(),
+                        ..acme_link(2).parts()
+                    }
+                )
+                .unwrap(),
+                &boss,
+                11
+            )
+            .await,
+        Err(ConversationError::IdempotencyConflict)
+    ));
+    store.link_org(acme_link(2), &boss, 12).await.unwrap();
+    assert_eq!(store.unlink_org(&boss, 20).await.unwrap(), 2);
+    assert_eq!(store.org_link().await.unwrap(), None);
+    let left = store
+        .shares_of(&target("c1"))
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|share| share.subject)
+        .collect::<Vec<_>>();
+    assert_eq!(left, [person("ana")]);
+    assert_eq!(store.unlink_org(&boss, 21).await.unwrap(), 0);
+}

@@ -28,7 +28,7 @@ fn a_foreign_grant_version_refuses_before_opening_or_creating_metadata() {
             Err(crate::infrastructure::ConversationStoreOpenError::Grants {
                 cause: nessa_local_database::OpenError::Version {
                     found: 99,
-                    expected: 3
+                    expected: 4
                 },
                 ..
             })
@@ -57,7 +57,8 @@ async fn a_version_one_grant_file_keeps_its_rows_and_gains_the_log_and_the_share
     connection
         .execute_batch(
             "DROP TABLE grant_log; DROP TABLE grant_streams; DROP TABLE resource_shares; \
-             DROP TABLE resource_share_changes; PRAGMA user_version = 1;",
+             DROP TABLE resource_share_changes; DROP TABLE org_links; \
+             PRAGMA user_version = 1;",
         )
         .unwrap();
     drop(connection);
@@ -67,7 +68,7 @@ async fn a_version_one_grant_file_keeps_its_rows_and_gains_the_log_and_the_share
     let version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 4);
     let shares: i64 = connection
         .query_row("SELECT count(*) FROM resource_shares", [], |row| row.get(0))
         .unwrap();
