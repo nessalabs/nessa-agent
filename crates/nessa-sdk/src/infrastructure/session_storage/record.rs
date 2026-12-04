@@ -1,6 +1,3 @@
-//! Semantic conversation records with one writer per identity, on a local
-//! SQLite store or the deployment's shared store.
-
 #![deny(missing_docs)]
 
 #[cfg(test)]
@@ -49,7 +46,6 @@ use tokio::sync::{Mutex as AsyncMutex, OnceCell};
 /// The count includes payload and the event store envelope, not disk I/O.
 pub const MAX_STORED_RECORD_BYTES: usize = 1024 * 1024;
 
-/// Record storage for all conversations of one server process.
 /// An `Arc` of this adapter shares one runtime and excludes concurrent managers for the same ID.
 pub struct RecordStorage {
     root: PathBuf,
@@ -59,8 +55,6 @@ pub struct RecordStorage {
     pub(super) owner: Arc<StorageOwner>,
     changes: RecordChanges,
     pub(super) committed_views: Arc<Mutex<HashMap<Scope, Arc<CachedCommittedRead>>>>,
-    /// Held while a command stream's lifetime begins and its first record
-    /// commits, so the catalog lists command streams in admission order.
     pub(super) admissions: Arc<tokio::sync::Mutex<()>>,
     pub(super) terminal_cache: Arc<TerminalCache>,
     #[cfg(test)]
@@ -97,9 +91,7 @@ impl RecordStorage {
         })
     }
 
-    /// Keep the records in the deployment's shared Postgres store instead of
-    /// a file under `root` (ADR 1705). `root` still holds what is local to
-    /// this process, such as legacy journals it refuses.
+    /// Keep the records in the deployment's shared Postgres store.
     #[cfg(feature = "postgres")]
     pub fn shared(
         root: impl Into<PathBuf>,
@@ -110,10 +102,7 @@ impl RecordStorage {
         Ok(storage)
     }
 
-    /// The fence the record store under `root` on this machine already
-    /// holds, read without raising it or creating anything: a restored image
-    /// keeps the epoch of the gateway it was taken from, and a new term must
-    /// start above it. No store yet is fence 0.
+    /// The fence the record store under `root` already holds; 0 when there is none.
     pub async fn stored_fence(root: &std::path::Path) -> Result<u64, StorageError> {
         let path = root.join(RECORDS_FILE);
         if !path.exists() {
@@ -135,9 +124,7 @@ impl RecordStorage {
         }
     }
 
-    /// Write under the leader's `epoch`. Opening the store raises its fence to
-    /// it before anything is read, and every write of an older epoch is
-    /// refused from then on, so a deposed leader cannot add records.
+    /// Write under the leader's `epoch`.
     #[must_use]
     pub fn fenced(mut self, epoch: u64) -> Self {
         self.location = self.location.fenced(event_stream::FenceEpoch(epoch));
@@ -740,8 +727,6 @@ pub(super) fn store_error(error: event_stream::Error) -> StorageError {
         // retry it. `StoreInUse` is the database lock, answered as [`Busy`].
         event_stream::Error::StoreCorrupt(detail) => StorageError::Store(detail),
         event_stream::Error::StoreInUse => StorageError::Busy,
-        // A newer leader opened the shared store: nothing this process writes
-        // is kept from now on, and its lease keeper ends the term.
         event_stream::Error::Deposed { .. } => StorageError::Store(error.to_string()),
         event_stream::Error::StreamUnavailable { .. }
         | event_stream::Error::StaleIncarnation { .. }

@@ -2,18 +2,13 @@ use std::fmt;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PostgresError {
-    /// The database could not be reached, or a statement failed.
     Unavailable(String),
-    /// A schema was made by a different version of this code. Hosted stores
-    /// refuse to start rather than guess (contract 9); recreating is an
-    /// explicit operator step.
     SchemaMismatch {
         schema: String,
         component: &'static str,
         found: i32,
         expected: i32,
     },
-    /// The configuration cannot name a valid connection or schema.
     Invalid(String),
 }
 

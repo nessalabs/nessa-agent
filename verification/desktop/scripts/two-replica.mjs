@@ -1,21 +1,4 @@
 #!/usr/bin/env node
-/**
- * The two-replica check (ADR 1705, phase P2-2): two `nessa server` replicas of
- * one shared deployment, one Postgres database between them, and the steps
- * that only a second replica can show:
- *
- * - `leaderKill`: the leader dies mid-turn; the other takes over at a higher
- *   epoch and carries the turn on.
- * - `leaderZombie`: the leader is paused mid-turn and woken after it lost the
- *   lease; its late writes are refused and it exits 75.
- *
- * Usage:
- *   node verification/desktop/scripts/two-replica.mjs --postgres <url> [--agent claude] [--rounds 1] [--out result.json]
- *
- * `--postgres` defaults to $NESSA_STRESS_POSTGRES_URL. Build the gateway
- * first (`cargo build -p nessa-server`). Exit: 0 held, 1 a step failed, 2 the
- * check could not run (no database, no gateway).
- */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"

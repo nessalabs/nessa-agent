@@ -1,7 +1,3 @@
-//! Runs against a real Postgres named by `NESSA_POSTGRES_URL` (for example
-//! `postgres://postgres@localhost:5432/postgres`). Without it the tests pass
-//! without running, so `cargo test` needs no database; CI's store-contract
-//! job sets it.
 use nessa_deployment::application::contract_tests::lease_contract;
 use nessa_deployment::DeploymentId;
 use nessa_postgres::{

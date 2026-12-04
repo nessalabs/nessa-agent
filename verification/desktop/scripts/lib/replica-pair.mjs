@@ -1,14 +1,3 @@
-/**
- * Two replicas of one shared deployment on one machine (ADR 1705), for the
- * two-replica check (`../two-replica.mjs`) and its steps.
- *
- * Both replicas run `nessa server` on the same data directory, each on its
- * own port, and share one Postgres database through
- * `NESSA_DEPLOYMENT_DATABASE_URL`: the deployment lease and the record store
- * live there. Exactly one leads at a time; the other waits for the lease and
- * does not listen. A replica whose term ends exits with status 75 and is
- * started again here as a new incarnation of its slot.
- */
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -20,14 +9,8 @@ import {
 import { connectClient, scriptedLaunch } from "./gateway-stack.mjs"
 import { freePort } from "./server.mjs"
 
-/** The exit status of a gateway whose term ended (`composition/leader.rs`). */
 export const TERM_ENDED_EXIT = 75
 
-/**
- * Starts slot `a` as the first leader, then slot `b` beside it, waiting.
- * `ttlMs` is the lease's time to live: a dead leader's successor takes over
- * within about that long.
- */
 export async function startReplicaPair({
   postgres,
   agent = "claude",
@@ -63,9 +46,7 @@ export async function startReplicaPair({
     deployment,
     ttlMs,
     directory: first.directory,
-    /** Every process started so far, oldest first. */
     replicas,
-    /** Start another incarnation of `slot`, on a port of its own. */
     async start(slot) {
       const port = await freePort()
       const child = spawn(first.executable, ["server"], {
@@ -76,7 +57,6 @@ export async function startReplicaPair({
       replicas.push(replica)
       return replica
     },
-    /** The replica answering health, waiting up to `ms` for one to. */
     async leader(ms = 60_000) {
       const end = Date.now() + ms
       do {
@@ -88,11 +68,9 @@ export async function startReplicaPair({
         `no replica leads after ${ms} ms:\n${replicas.map((each) => each.describe()).join("\n")}`,
       )
     },
-    /** A client of `replica`, signed in as the owner. */
     connect(replica) {
       return connectClient({ url: replica.url, token: first.token }, instance)
     },
-    /** What every replica said, for a failure report. */
     logs() {
       return replicas.map((each) => each.describe()).join("\n")
     },
@@ -101,7 +79,6 @@ export async function startReplicaPair({
       await first.stop()
     },
   }
-  // The first replica is the one startLocalGateway runs and stops.
   replicas.push(
     Object.assign(wrap("a", Number(new URL(first.url).port), first.server, first.log), {
       stop: async () => {},
@@ -135,7 +112,6 @@ function wrap(slot, port, child, existingLog) {
         return false
       }
     },
-    /** The epoch this replica said it leads at, or null. */
     epoch() {
       const found = [...log().matchAll(/leading the deployment.*?epoch[=:" ]+(\d+)/g)]
       return found.length ? Number(found.at(-1)[1]) : null
@@ -157,10 +133,6 @@ function wrap(slot, port, child, existingLog) {
   }
 }
 
-/**
- * Reads `conversationId` on `client` until `check(view)` holds, up to `ms`;
- * the last view either way.
- */
 export async function viewUntil(client, conversationId, check, ms) {
   const end = Date.now() + ms
   let view = null

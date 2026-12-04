@@ -1,7 +1,3 @@
-//! The conversation record store on the deployment's shared Postgres: two
-//! replicas see the same records, and a writer of an older epoch is refused
-//! once a newer leader has opened the store. Needs `NESSA_POSTGRES_URL`, like
-//! the other tests here; without it they pass without running.
 use nessa_deployment::DeploymentId;
 use nessa_postgres::{record_store, DeploymentSchemas, Pool, PoolOptions};
 use nessa_sdk::{

@@ -2,19 +2,13 @@ use crate::{Pool, PostgresError};
 use nessa_deployment::DeploymentId;
 use sha2::{Digest, Sha256};
 
-/// One versioned piece of a deployment's schema, such as the lease tables.
 #[derive(Clone, Copy, Debug)]
 pub struct SchemaComponent {
     pub name: &'static str,
     pub version: i32,
-    /// Statements that create the component in an empty schema. `{schema}`
-    /// stands for the quoted schema name.
     pub create: &'static str,
 }
 
-/// The Postgres schemas of one deployment: `deployment` for Nessa's own
-/// tables, `records` for the shared record store (event-stream keeps its own
-/// tables and versions there).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DeploymentSchemas {
     pub deployment: String,
@@ -22,11 +16,6 @@ pub struct DeploymentSchemas {
 }
 
 impl DeploymentSchemas {
-    /// Schema names from the deployment id: `d_`/`r_` then the id with `-`
-    /// as `_` when it fits a Postgres name, else `dh_`/`rh_` then 128 bits of
-    /// the id's digest and as much of the id as fits. A literal name's second
-    /// character is `_` and a shortened one's is `h`, so no short id can name
-    /// a long id's schema (deployment ids have no `_` of their own).
     pub fn for_deployment(id: &DeploymentId) -> Self {
         Self {
             deployment: name('d', id),
@@ -50,12 +39,6 @@ fn name(kind: char, id: &DeploymentId) -> String {
     format!("{kind}h_{digest}_{}", &label[..keep])
 }
 
-/// Make `component` present at its version in `schema`, or refuse.
-///
-/// An empty schema gets the component created and its version recorded, in
-/// one transaction under an advisory lock, so two replicas starting together
-/// create it once. A schema holding another version is refused (contract 9):
-/// hosted stores never migrate or recreate on their own.
 pub async fn ensure_schema(
     pool: &Pool,
     schema: &str,
@@ -146,9 +129,6 @@ mod tests {
             &DeploymentId::new(format!("{}b", "a".repeat(62))).unwrap(),
         );
         assert_ne!(a, b, "long ids that share a prefix keep apart");
-        // A long id and a short one never share a schema, whatever the
-        // short one spells: every long id's names begin with `dh_`/`rh_`,
-        // which no literal `d_`/`r_` name can.
         let long = DeploymentSchemas::for_deployment(&DeploymentId::new("a".repeat(62)).unwrap());
         for length in 1..=61 {
             let short =

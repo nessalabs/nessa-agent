@@ -27,7 +27,6 @@ pub struct Environment {
     shared_deployment: Option<SharedDeployment>,
 }
 
-/// One replica of a deployment whose state is shared (ADR 1705).
 #[derive(Clone, PartialEq, Eq)]
 pub struct SharedDeployment {
     pub database_url: String,
@@ -37,7 +36,6 @@ pub struct SharedDeployment {
 }
 
 impl std::fmt::Debug for SharedDeployment {
-    // The URL can carry a password, so it is never printed.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("SharedDeployment")
@@ -183,7 +181,6 @@ impl Environment {
         ))
     }
 
-    /// The shared deployment this gateway is a replica of, if any.
     pub fn shared_deployment(&self) -> Option<&SharedDeployment> {
         self.shared_deployment.as_ref()
     }

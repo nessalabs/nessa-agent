@@ -2,16 +2,6 @@ import { randomUUID } from "node:crypto"
 import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { viewUntil } from "../lib/replica-pair.mjs"
 
-/**
- * leaderKill (two-replica check, ADR 1705): the leading replica is killed
- * while a turn runs. The waiting replica takes the lease at a higher epoch
- * once the dead one's deadline passes, replays the shared records, and
- * carries the cut-off turn on, exactly as one gateway restarting would. The
- * killed slot is started again and waits as the new follower.
- *
- * Runs only in `two-replica.mjs`, which hands it the replica pair; it has no
- * `plan`, so the one-gateway stress plan never schedules it.
- */
 export default async function leaderKillStep(pair, step, failures) {
   const before = failures.length
   const leader = await pair.leader()
@@ -56,7 +46,6 @@ export default async function leaderKillStep(pair, step, failures) {
     failures.push(
       `leaderKill: the new leader's epoch ${next.epoch()} is not above ${epoch}`,
     )
-  // The killed slot comes back as a new incarnation, and waits.
   await pair.start(leader.slot)
   const successor = await pair.connect(next)
   try {

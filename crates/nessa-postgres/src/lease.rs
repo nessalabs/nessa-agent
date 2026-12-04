@@ -1,5 +1,3 @@
-//! The deployment lease in Postgres. The deadline is the database's own
-//! clock (`clock_timestamp()`), so replicas never compare their clocks.
 use crate::{ensure_schema, schema::valid_identifier, Pool, PostgresError, SchemaComponent};
 use async_trait::async_trait;
 use nessa_deployment::application::{DeploymentLease, Held, LeaseError, LeaseGrant};
@@ -36,9 +34,6 @@ struct Statements {
 }
 
 impl PostgresLease {
-    /// The lease of the deployment whose tables live in `schema`, granted for
-    /// `ttl` at a time. Creates the tables in an empty schema and refuses one
-    /// made by another version.
     pub async fn open(pool: Pool, schema: &str, ttl: Duration) -> Result<Self, PostgresError> {
         if !valid_identifier(schema) {
             return Err(PostgresError::Invalid(format!("schema name {schema:?}")));

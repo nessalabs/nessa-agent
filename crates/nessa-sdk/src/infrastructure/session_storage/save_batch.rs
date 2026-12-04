@@ -1,8 +1,6 @@
-//! One save's physical events share one store transaction.
 //!
 //! `SaveCommits` is the only owner of that grouping. The record runtime still
 //! admits each event through `Runtime::append`. The first append of an armed
-//! attempt is the one that calls the store's `append_batch`. Later events in
 //! the committed chunk return the receipts from that call. A chunk the store
 //! rolls back is not retried as a group: the rest of the attempt appends one
 //! event at a time, so a refused later row leaves the earlier rows durable.
@@ -25,9 +23,6 @@ use std::sync::{
 
 pub(super) type RecordRuntime = event_stream::Runtime<RecordStore>;
 
-/// Where the records live: a SQLite file on this machine, or the deployment's
-/// shared Postgres store (ADR 1705). Either way the store is opened with the
-/// leader's epoch, which raises its fence before anything is read.
 #[derive(Clone, Debug)]
 pub(super) enum RecordLocation {
     Sqlite(Box<SqliteOptions>),
@@ -50,8 +45,6 @@ impl RecordLocation {
         }
     }
 
-    /// Whether saves may group their events into one append. A store set to
-    /// fail at a chosen point (tests only) appends one event at a time.
     pub(super) fn groups_saves(&self) -> bool {
         match self {
             Self::Sqlite(options) => options.failure_injection.is_none(),
@@ -77,7 +70,6 @@ enum Backend {
     Postgres(Box<PostgresStore>),
 }
 
-/// Call the same method on whichever store this is.
 macro_rules! on_backend {
     ($backend:expr, $store:ident => $call:expr) => {
         match $backend {
@@ -431,7 +423,6 @@ impl StreamCatalog for RecordStore {
     }
 }
 
-// Only so the test-only retention impl below can exist.
 #[cfg(test)]
 #[async_trait]
 impl event_stream::SnapshotStore for RecordStore {
@@ -539,8 +530,6 @@ impl event_stream::SnapshotStore for RecordStore {
     }
 }
 
-// Retention is not part of the record store's contract; only the terminal
-// discovery tests move a stream's floor, and only on SQLite.
 #[cfg(test)]
 #[async_trait]
 impl event_stream::RetentionStore for RecordStore {

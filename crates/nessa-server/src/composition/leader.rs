@@ -1,21 +1,3 @@
-//! Who leads this deployment, and what the leader holds (ADR 1705).
-//!
-//! ```text
-//! Environment ─┬─ no shared deployment ─> LocalLease (namespace lock, epoch file)
-//!              └─ NESSA_DEPLOYMENT_DATABASE_URL ─> PostgresLease (waits its turn)
-//!                                  │
-//!                     Leadership::lead() ─> Term at epoch E
-//!                                  │
-//!   record store opened fenced at E (raise, then replay) ─> product composition
-//!   boot sweeps and loops ─> TermTasks (end with the term)
-//!   term ends (lost or expired) ─> stop every job, exit the process
-//! ```
-//!
-//! A gateway on one machine leads its namespace for as long as it runs; each
-//! start is a new epoch. A replica of a shared deployment waits until the
-//! lease is free, and stops the moment it can no longer believe it holds it,
-//! so a paused leader that wakes finds its writes refused by every fence.
-
 use crate::core::RunError;
 use crate::env::{Environment, LocalLease, MissingNamespace, NamespaceLockError};
 use nessa_deployment::application::{DeploymentLease, Leadership, LeadershipEnd, Scheduler, Term};
@@ -24,12 +6,8 @@ use nessa_deployment::{Epoch, SlotId};
 use nessa_sdk::infrastructure::session_storage::RecordStorage;
 use std::{path::Path, sync::Arc, time::Duration};
 
-/// How often a waiting replica asks for the lease again, as a share of the
-/// lease's time to live.
 const RETRY_SHARE: u32 = 4;
 
-/// The process exit status of a gateway whose term ended: the supervisor
-/// starts it again, as a new incarnation that waits its turn.
 pub(crate) const TERM_ENDED_EXIT: i32 = 75;
 
 pub(crate) struct Leader {
@@ -47,7 +25,6 @@ enum Records {
     },
 }
 
-/// Become this deployment's leader, waiting for a shared deployment's lease.
 pub(crate) async fn lead(config: &Environment) -> Result<Leader, RunError> {
     let Some(shared) = config.shared_deployment() else {
         return lead_locally(config.namespace()).await;
@@ -81,10 +58,6 @@ pub(crate) async fn lead(config: &Environment) -> Result<Leader, RunError> {
     Ok(Leader::new(term, Records::Shared { pool, schemas }))
 }
 
-/// Before anything opens or probes a file under the conversations folder:
-/// alpha keeps no upgrade chain, so chats from an older build start again
-/// (docs/state/services/storage/conversation-store-reset.md). The leader owns
-/// this step so it runs once a term is held and ahead of every reader.
 fn start_older_stores_again(namespace: &Path) -> Result<(), RunError> {
     if crate::conversation::infrastructure::reset_older_stores(
         &super::local_auth::conversation_root(namespace),
@@ -107,15 +80,12 @@ async fn lead_locally(namespace: Option<&Path>) -> Result<Leader, RunError> {
                     }
                 })?;
             start_older_stores_again(namespace)?;
-            // A restored record image keeps the epoch it was taken at; this
-            // term must start above it, or the store refuses to open.
             let fence = RecordStorage::stored_fence(&local_records(namespace))
                 .await
                 .map_err(|error| RunError::Runtime(error.to_string()))?;
             lease.raise_floor(fence).map_err(RunError::Serve)?;
             Arc::new(lease)
         }
-        // No data root: an isolated process, the only one there can be.
         None => Arc::new(MemoryLease::new(Duration::from_secs(3600))),
     };
     let slot = SlotId::new("local").expect("a valid slot");
@@ -130,8 +100,6 @@ async fn lead_locally(namespace: Option<&Path>) -> Result<Leader, RunError> {
     Ok(Leader::new(term, Records::Local))
 }
 
-/// Where a gateway on one machine keeps its records: the same place the
-/// conversation composition opens them.
 pub(crate) fn local_records(namespace: &Path) -> std::path::PathBuf {
     super::local_auth::conversation_root(namespace).join("sessions")
 }
@@ -149,13 +117,10 @@ impl Leader {
         self.term.epoch()
     }
 
-    /// Where the leader runs its boot sweeps and loops.
     pub(crate) fn scheduler(&self) -> Arc<dyn Scheduler> {
         self.tasks.clone()
     }
 
-    /// The record store under `root`, or the deployment's shared one, opened
-    /// at this leader's epoch so its fence rises before anything is read.
     #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn record_storage(
         &self,
@@ -171,8 +136,6 @@ impl Leader {
         Ok(storage.fenced(self.epoch().get()))
     }
 
-    /// Watch the term from now on: when it ends, stop every job and exit, so
-    /// nothing this process still holds is written under a lost epoch.
     pub(crate) fn stop_when_deposed(&self) {
         let ended = self.term.ended();
         let tasks = self.tasks.clone();
@@ -181,8 +144,6 @@ impl Leader {
             let end = ended.await;
             tasks.end();
             match end {
-                // The process is already ending for its own reason, with its
-                // own exit status.
                 LeadershipEnd::Released => return,
                 LeadershipEnd::Lost => {
                     tracing::error!(epoch, "another replica leads the deployment; stopping")

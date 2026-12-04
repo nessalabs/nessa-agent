@@ -11,6 +11,8 @@ import { noProseComments } from "./eslint/no-prose-comments.mjs"
 export const cleanRust = [
   "crates/nessa-issues/",
   "crates/nessa-deployment/",
+  "crates/nessa-postgres/",
+  "crates/nessa-server/src/composition/leader.rs",
   "crates/nessa-ssh-forward/",
   "crates/nessa-gateway/src/host_client/",
   "crates/nessa-gateway/src/remote_gateways/",
@@ -34,6 +36,10 @@ export const cleanRust = [
 export const cleanCss = ["src/desktop/issues/", "src/desktop/teams/"]
 
 export const cleanScripts = [
+  "verification/desktop/scripts/lib/replica-pair.mjs",
+  "verification/desktop/scripts/stress-steps/leaderKill.mjs",
+  "verification/desktop/scripts/stress-steps/leaderZombie.mjs",
+  "verification/desktop/scripts/two-replica.mjs",
   "src/desktop/issues/",
   "src/desktop/teams/",
   "src/desktop/settings/model/settings-catalogue.ts",

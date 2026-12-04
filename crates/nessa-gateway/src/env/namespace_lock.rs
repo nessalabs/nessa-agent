@@ -67,18 +67,12 @@ impl NamespaceLock {
     }
 }
 
-/// The deployment lease of a gateway on one machine (ADR 1705): the namespace
-/// lock is the lease, so it is always this process's once taken. Each take
-/// is a new epoch, kept in `deployment.epoch` beside the lock, so the record
-/// store's fence goes up on every start, exactly as a shared deployment's does.
 pub struct LocalLease {
     lock: NamespaceLock,
     epoch_file: PathBuf,
     granted: std::sync::Mutex<Option<nessa_deployment::Epoch>>,
 }
 
-/// How long a local grant is trusted between keep-alives. Nothing else can
-/// take a held namespace lock, so a keep-alive only re-reads memory.
 const LOCAL_LEASE_TTL: std::time::Duration = std::time::Duration::from_secs(3600);
 
 impl LocalLease {
@@ -98,10 +92,6 @@ impl LocalLease {
         self.lock.path()
     }
 
-    /// Make the next grant come after `fence`, the epoch a store on this
-    /// machine already holds (a restored record image keeps the epoch of the
-    /// gateway it came from). The counter is the one place the local epoch is
-    /// kept, so it is moved, durably, before any grant is made from it.
     pub fn raise_floor(&self, fence: u64) -> std::io::Result<()> {
         if self.stored_epoch()? < fence {
             self.store_epoch(fence)?;
@@ -122,8 +112,6 @@ impl LocalLease {
         }
     }
 
-    /// Write the epoch durably before it is used: a crash after this leaves
-    /// a skipped epoch, never a reused one.
     fn store_epoch(&self, epoch: u64) -> std::io::Result<()> {
         let staged = self.epoch_file.with_extension("epoch.next");
         {
@@ -153,7 +141,6 @@ impl nessa_deployment::application::DeploymentLease for LocalLease {
         &self,
         slot: &nessa_deployment::SlotId,
     ) -> Result<nessa_deployment::ReplicaId, nessa_deployment::application::LeaseError> {
-        // One process per namespace, so its start is the next epoch's.
         let next = self.stored_epoch().map_err(lease_io)? + 1;
         let incarnation = nessa_deployment::Incarnation::new(next).map_err(|error| {
             nessa_deployment::application::LeaseError::Corrupt(error.to_string())

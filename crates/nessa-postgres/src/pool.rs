@@ -10,9 +10,7 @@ use tokio_postgres::{Client, Config, NoTls};
 
 #[derive(Clone, Debug)]
 pub struct PoolOptions {
-    /// Most connections open at once.
     pub size: usize,
-    /// How long one connect may take.
     pub connect_timeout: Duration,
 }
 
@@ -25,11 +23,6 @@ impl Default for PoolOptions {
     }
 }
 
-/// A small connection pool: at most `size` connections, idle ones reused,
-/// closed ones dropped. Cheap on purpose; a deployment needs few.
-///
-/// Connections are plaintext for now. The first hosted deployment (P2-H)
-/// adds TLS here; until then the database must be on a private network.
 #[derive(Clone)]
 pub struct Pool {
     inner: Arc<Inner>,
@@ -61,7 +54,6 @@ impl Pool {
         })
     }
 
-    /// One connection, waiting for a free slot when all are in use.
     pub async fn get(&self) -> Result<PooledClient, PostgresError> {
         let permit = Arc::clone(&self.inner.permits)
             .acquire_owned()
@@ -77,8 +69,6 @@ impl Pool {
             None => {
                 let (client, connection) = self.inner.config.connect(NoTls).await?;
                 tokio::spawn(async move {
-                    // The connection task ends when the client is dropped or
-                    // the server goes away; the client then reports closed.
                     let _ = connection.await;
                 });
                 client
@@ -92,7 +82,6 @@ impl Pool {
     }
 }
 
-/// A connection lent by the [`Pool`]; it goes back when dropped.
 pub struct PooledClient {
     client: Option<Client>,
     pool: Arc<Inner>,

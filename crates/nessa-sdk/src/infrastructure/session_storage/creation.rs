@@ -55,11 +55,6 @@ struct ControlInner {
     _reservation: Reservation,
     runtime: RecordRuntime,
     id: StreamId,
-    /// The request's stream. Commands are listed in catalog order, which is
-    /// the order stream lifetimes began, so a lifetime begins only at the
-    /// request's first save and under `admissions` together with that save's
-    /// commit: catalog order is then first-commit order. An open alone admits
-    /// nothing. Guarded with `receipts`, which every save holds.
     stream: Mutex<Slot>,
     admissions: Arc<Mutex<()>>,
     principal: String,
@@ -181,12 +176,8 @@ impl CreationStorage for RecordStorage {
     }
 }
 
-/// Most command streams one catalog page lists.
 const LISTING_PAGE: usize = 256;
 
-// Every command stream, in the order its request was first saved (streams are
-// made at the first save), read through the store's own catalog: no private table is read, so the same code runs on
-// SQLite and on the shared Postgres store (ADR 1705).
 async fn read_commands<T>(
     runtime: &RecordRuntime,
     principal: Option<&str>,
@@ -241,7 +232,6 @@ fn collect_commands<T>(
 }
 
 impl ControlInner {
-    /// The request's stream, made now if this is its first save.
     async fn append(&self, event: NewEvent) -> Result<(), StorageError> {
         let mut slot = self.stream.lock().await;
         if let Slot::Written(stream) = &*slot {
@@ -260,8 +250,6 @@ impl ControlInner {
                 .map_err(store_error)?,
             Slot::Empty(stream) | Slot::Written(stream) => Some(stream),
         };
-        // A lifetime left empty by an earlier first save that failed began
-        // before requests admitted since; a fresh one begins now.
         let fresh = match stale {
             None => self
                 .runtime
@@ -439,8 +427,6 @@ fn replay_error(error: CreationStorageError) -> StorageError {
         CreationStorageError::TaskFault(_) => corrupt("command replay task fault"),
     }
 }
-/// One request's command history. With `principal` and `request` set, every
-/// record must belong to them; without, the stream must hold one request.
 async fn replay(
     runtime: &RecordRuntime,
     stream: &StreamKey,
