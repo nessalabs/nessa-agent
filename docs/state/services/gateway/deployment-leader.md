@@ -189,3 +189,36 @@ cap. The narrowing is named in the probe.
 | `sandbox` | Stamp an output with the runner's epoch, not its command's | `OutputFromOwnEpoch` |
 | `sandbox` | Accept an output without an epoch check | `OutputFromOwnEpoch` |
 | `sandbox` | Witness: an epoch-1 output is pending after the runner adopted epoch 2 | `Witness` |
+
+## What phase P2-2 builds, and where
+
+The first P2-2 pull request builds the lease, the term and the record store's
+fence; the registry and audit stores move onto their ports in the next one,
+and the follower's relay in the one after.
+
+| Model step | Code | Built |
+| --- | --- | --- |
+| `Acquire` | `DeploymentLease::acquire` (`crates/nessa-deployment/src/application/lease.rs`); Postgres: one `UPDATE … WHERE deadline < clock_timestamp()` bumping the epoch (`crates/nessa-postgres/src/lease.rs`); one machine: the namespace lock plus a durable epoch counter (`LocalLease`, `crates/nessa-gateway/src/env/namespace_lock.rs`) | yes |
+| `Expire` | the lease row's deadline, kept by the database's own clock; the core never compares clocks | yes |
+| `Raise(records)` | `RecordStorage::fenced(epoch)`: opening the event-stream store raises its fence before any read (`crates/nessa-sdk/src/infrastructure/session_storage/save_batch.rs`) | yes |
+| `Replay(records)` | the record runtime's replay on open, after the raise | yes |
+| `Write` → `Deposed` | every event-stream append checks the fence in its own transaction; `Deposed` refuses the write | yes |
+| `Raise`/`Replay` of registry and audit | `RegistryStore`, `AuditSink` | next P2-2 PR |
+| `Repair` | roll-forward of recorded intents | with the first multi-store decision (next P2-2 PR) |
+| `OnWake`, `Poll`, `DropWake` | `ChangeNotify` and the follower's registry view | next P2-2 PR |
+| `Adopt`, `SendCmd`, `SbAct`, `SbEmit`, `AcceptOut` | the sandbox runner | P2-6 |
+| `EffCheck`, `EffSend` | webhooks, GitHub sync | P2-3, P2-5 |
+
+One rule the model leaves out because it only shortens a zombie's life: the
+leader also stops on its own. A keep-alive answered "yours" for a request sent
+at `t` proves the store's deadline is at least `t + ttl`, so the leader trusts
+its term until `t + ttl − ttl/5` and ends it (`LeadershipEnd::Expired`) if no
+newer answer came by then. Trust moves by the send time of the newest answer,
+never its arrival, so a late answer to an older request cannot stretch it
+(`Belief` in `crates/nessa-deployment/src/application/leadership.rs`, with an
+exhaustive test over every arrival order). When the term ends the process
+stops its jobs and exits with status 75; the fences, not this rule, are what
+keep a paused leader's writes out.
+A term this process drops itself, because it is shutting down for another
+reason, ends as `LeadershipEnd::Released`: nobody deposed it, so the watcher
+leaves the process's own exit status alone instead of reporting status 75.

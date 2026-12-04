@@ -70,6 +70,7 @@ mod issue_tools;
 mod issues;
 #[cfg(unix)]
 mod keyed_profile;
+mod leader;
 mod local_auth;
 #[cfg(unix)]
 mod managed_adapter;
@@ -84,6 +85,14 @@ mod tunnel;
 mod voice;
 
 mod runtime_config;
+// Per-phase composition of one logical gateway per organization (ADR 1705),
+// declared once here; each phase fills its own file.
+mod egress;
+mod hosted;
+mod identity;
+mod profiles;
+mod sandboxes;
+mod stores;
 // Which sinks telemetry sends to, from config.json; flushed at exit.
 pub(crate) mod telemetry;
 

@@ -4,9 +4,20 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish = false
-description = "Identity of a cell, an organization's deployment, a gateway replica and a leader epoch (ADR 1705)."
+description = "Identity of a cell, an organization's deployment, a gateway replica and a leader epoch, and the ports a leader holds its deployment through (ADR 1705)."
+
+[features]
+# The suites every adapter of these ports runs (`contract_tests`).
+contract-tests = []
 
 [dependencies]
+async-trait = "0.1"
+tokio = { version = "1", features = ["sync", "time", "rt"] }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+
+[dev-dependencies]
+nessa-deployment = { path = ".", features = ["contract-tests"] }
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "test-util", "time"] }
 
 [lints]
 workspace = true

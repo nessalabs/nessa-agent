@@ -67,6 +67,138 @@ impl NamespaceLock {
     }
 }
 
+/// The deployment lease of a gateway on one machine (ADR 1705): the namespace
+/// lock is the lease, so it is always this process's once taken. Each take
+/// is a new epoch, kept in `deployment.epoch` beside the lock, so the record
+/// store's fence goes up on every start, exactly as a shared deployment's does.
+pub struct LocalLease {
+    lock: NamespaceLock,
+    epoch_file: PathBuf,
+    granted: std::sync::Mutex<Option<nessa_deployment::Epoch>>,
+}
+
+/// How long a local grant is trusted between keep-alives. Nothing else can
+/// take a held namespace lock, so a keep-alive only re-reads memory.
+const LOCAL_LEASE_TTL: std::time::Duration = std::time::Duration::from_secs(3600);
+
+impl LocalLease {
+    pub fn acquire(
+        namespace: &Path,
+        missing: MissingNamespace,
+    ) -> Result<Self, NamespaceLockError> {
+        let lock = NamespaceLock::acquire(namespace, missing)?;
+        Ok(Self {
+            lock,
+            epoch_file: namespace.join("deployment.epoch"),
+            granted: std::sync::Mutex::new(None),
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        self.lock.path()
+    }
+
+    fn stored_epoch(&self) -> std::io::Result<u64> {
+        match std::fs::read_to_string(&self.epoch_file) {
+            Ok(text) => text.trim().parse().map_err(|_| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "deployment.epoch is not a number",
+                )
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(0),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Write the epoch durably before it is used: a crash after this leaves
+    /// a skipped epoch, never a reused one.
+    fn store_epoch(&self, epoch: u64) -> std::io::Result<()> {
+        let staged = self.epoch_file.with_extension("epoch.next");
+        {
+            use std::io::Write;
+            let mut file = File::create(&staged)?;
+            file.write_all(epoch.to_string().as_bytes())?;
+            file.sync_all()?;
+        }
+        std::fs::rename(&staged, &self.epoch_file)?;
+        if let Some(parent) = self.epoch_file.parent() {
+            #[cfg(unix)]
+            File::open(parent)?.sync_all()?;
+            #[cfg(not(unix))]
+            let _ = parent;
+        }
+        Ok(())
+    }
+}
+
+fn lease_io(error: std::io::Error) -> nessa_deployment::application::LeaseError {
+    nessa_deployment::application::LeaseError::Unavailable(error.to_string())
+}
+
+#[async_trait::async_trait]
+impl nessa_deployment::application::DeploymentLease for LocalLease {
+    async fn join(
+        &self,
+        slot: &nessa_deployment::SlotId,
+    ) -> Result<nessa_deployment::ReplicaId, nessa_deployment::application::LeaseError> {
+        // One process per namespace, so its start is the next epoch's.
+        let next = self.stored_epoch().map_err(lease_io)? + 1;
+        let incarnation = nessa_deployment::Incarnation::new(next).map_err(|error| {
+            nessa_deployment::application::LeaseError::Corrupt(error.to_string())
+        })?;
+        Ok(nessa_deployment::ReplicaId::new(slot.clone(), incarnation))
+    }
+
+    async fn acquire(
+        &self,
+        replica: &nessa_deployment::ReplicaId,
+    ) -> Result<
+        Option<nessa_deployment::application::LeaseGrant>,
+        nessa_deployment::application::LeaseError,
+    > {
+        let mut granted = self.granted.lock().unwrap_or_else(|p| p.into_inner());
+        if granted.is_some() {
+            return Ok(None);
+        }
+        let next = self.stored_epoch().map_err(lease_io)? + 1;
+        let epoch = nessa_deployment::Epoch::new(next).map_err(|error| {
+            nessa_deployment::application::LeaseError::Corrupt(error.to_string())
+        })?;
+        self.store_epoch(next).map_err(lease_io)?;
+        *granted = Some(epoch);
+        Ok(Some(nessa_deployment::application::LeaseGrant {
+            replica: replica.clone(),
+            epoch,
+            ttl: LOCAL_LEASE_TTL,
+        }))
+    }
+
+    async fn keep_alive(
+        &self,
+        grant: &nessa_deployment::application::LeaseGrant,
+    ) -> Result<nessa_deployment::application::Held, nessa_deployment::application::LeaseError>
+    {
+        let granted = *self.granted.lock().unwrap_or_else(|p| p.into_inner());
+        Ok(if granted == Some(grant.epoch) {
+            nessa_deployment::application::Held::Yours
+        } else {
+            nessa_deployment::application::Held::Lost
+        })
+    }
+
+    async fn release(
+        &self,
+        grant: &nessa_deployment::application::LeaseGrant,
+    ) -> Result<(), nessa_deployment::application::LeaseError> {
+        let mut granted = self.granted.lock().unwrap_or_else(|p| p.into_inner());
+        if *granted == Some(grant.epoch) {
+            *granted = None;
+        }
+        Ok(())
+    }
+}
+
 fn open_lock(path: &Path) -> std::io::Result<File> {
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
@@ -104,6 +236,28 @@ mod tests {
         ));
         drop(first);
         NamespaceLock::acquire(&namespace, MissingNamespace::Refuse).unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_local_lease_is_a_new_epoch_on_every_start() {
+        use nessa_deployment::application::{DeploymentLease, Held};
+        let root = tempfile::tempdir().unwrap();
+        let namespace = root.path().join("ns");
+        let slot = nessa_deployment::SlotId::new("local").unwrap();
+        let mut epochs = Vec::new();
+        for _ in 0..3 {
+            let lease = LocalLease::acquire(&namespace, MissingNamespace::Create).unwrap();
+            assert!(matches!(
+                LocalLease::acquire(&namespace, MissingNamespace::Create),
+                Err(NamespaceLockError::InUse(_))
+            ));
+            let replica = lease.join(&slot).await.unwrap();
+            let grant = lease.acquire(&replica).await.unwrap().unwrap();
+            assert!(lease.acquire(&replica).await.unwrap().is_none());
+            assert_eq!(lease.keep_alive(&grant).await.unwrap(), Held::Yours);
+            epochs.push(grant.epoch.get());
+        }
+        assert_eq!(epochs, [1, 2, 3]);
     }
 
     #[test]

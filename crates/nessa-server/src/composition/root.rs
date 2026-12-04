@@ -202,16 +202,10 @@ impl CompositionRoot {
         // can be holding this generation while this one starts.
         launch.forget_startup_failure();
         let config = Environment::from_system()?;
-        let _namespace_lock = config
-            .namespace()
-            .map(|namespace| {
-                crate::env::NamespaceLock::acquire(namespace, crate::env::MissingNamespace::Create)
-            })
-            .transpose()
-            .map_err(|error| match error {
-                crate::env::NamespaceLockError::InUse(lock) => RunError::NamespaceInUse(lock),
-                other => RunError::Serve(std::io::Error::other(other.to_string())),
-            })?;
+        // The namespace lock on one machine, or a shared deployment's lease:
+        // this process leads from here on, at a new epoch (ADR 1705).
+        let leader = super::leader::lead(&config).await?;
+        leader.stop_when_deposed();
         let namespace = config
             .auth_directory
             .as_ref()
@@ -239,7 +233,8 @@ impl CompositionRoot {
         }
         let dependencies = runtime_dependencies(&config);
         let composed =
-            super::local_auth::product_state(&config, dependencies.clock.clone(), bundle).await?;
+            super::local_auth::product_state(&config, dependencies.clock.clone(), bundle, &leader)
+                .await?;
         if let Some(opener) = deferred_open {
             if let Some(service) = &composed.routes.conversation.service {
                 service.set_open_preparation(super::preparation_for(opener));
@@ -518,18 +513,20 @@ impl CompositionRoot {
         // wait for the warm-up just above; it spends its own launch budget.
         // Thread reports the last run saved are looked at again: delivered
         // when their turn finished, reported interrupted when it did not.
+        // Only the leader runs these, and each ends with its term.
+        let scheduler = leader.scheduler();
         if let Some(service) = conversations.clone() {
-            tokio::spawn(async move {
+            scheduler.spawn("resume", Box::pin(async move {
                 if let Err(error) = service.resume_background_tasks().await {
                     tracing::error!(?error, "saved background tasks could not be recovered");
                 }
                 if let Err(error) = service.resume_thread_reports().await {
                     tracing::error!(%error, "saved thread reports could not be read to resume them");
                 }
-            });
+            }));
         }
         if let Some(service) = conversations.clone() {
-            tokio::spawn(async move {
+            scheduler.spawn("finish_deletions", Box::pin(async move {
                 match service.finish_deletions().await {
                     Ok(left) if left.unfinished.is_empty() && left.unreadable == 0 => {}
                     // A tombstone that could not be read is a deletion that
@@ -544,7 +541,7 @@ impl CompositionRoot {
                         "deleted conversations could not be listed to finish their erasure"
                     ),
                 }
-            });
+            }));
         }
         // Turns the last run left unfinished — cut off by a crash, or
         // suspended by its shutdown — are carried on now, in the background,
@@ -553,29 +550,44 @@ impl CompositionRoot {
         // backoff, by the retry loop, for as long as the gateway runs.
         if let Some(service) = conversations.clone() {
             let retries = service.clone();
-            tokio::spawn(async move { retries.run_failure_retries().await });
+            scheduler.spawn(
+                "failure_retries",
+                Box::pin(async move { retries.run_failure_retries().await }),
+            );
             let continuations = service.clone();
-            tokio::spawn(async move { continuations.run_scheduled_messages().await });
+            scheduler.spawn(
+                "scheduled_messages",
+                Box::pin(async move { continuations.run_scheduled_messages().await }),
+            );
             // Idle agents nobody watches are stopped after
             // `limits.agentIdleSeconds`; their conversations stay open (#998).
             let parking = service.clone();
-            tokio::spawn(async move { parking.run_parking().await });
+            scheduler.spawn(
+                "parking",
+                Box::pin(async move { parking.run_parking().await }),
+            );
             // Asks nobody answered in time are answered with their
             // recommended choice, where the agent allowed it.
             let picks = service.clone();
-            tokio::spawn(async move { picks.run_auto_picks().await });
-            tokio::spawn(async move {
-                match service.resume_unfinished().await {
-                    Ok(0) => {}
-                    Ok(marked) => {
-                        tracing::info!(marked, "resumed conversations with unfinished turns")
+            scheduler.spawn(
+                "auto_picks",
+                Box::pin(async move { picks.run_auto_picks().await }),
+            );
+            scheduler.spawn(
+                "resume_unfinished",
+                Box::pin(async move {
+                    match service.resume_unfinished().await {
+                        Ok(0) => {}
+                        Ok(marked) => {
+                            tracing::info!(marked, "resumed conversations with unfinished turns")
+                        }
+                        Err(error) => tracing::error!(
+                            %error,
+                            "conversations with unfinished turns could not be listed to resume them"
+                        ),
                     }
-                    Err(error) => tracing::error!(
-                        %error,
-                        "conversations with unfinished turns could not be listed to resume them"
-                    ),
-                }
-            });
+                }),
+            );
         }
 
         #[cfg(any(target_os = "macos", target_os = "linux"))]

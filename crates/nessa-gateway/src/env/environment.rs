@@ -24,6 +24,28 @@ pub struct Environment {
     endpoint_storage: Option<(PathBuf, PathBuf)>,
     namespace: Option<PathBuf>,
     socket_directory: Option<PathBuf>,
+    shared_deployment: Option<SharedDeployment>,
+}
+
+/// One replica of a deployment whose state is shared (ADR 1705).
+#[derive(Clone, PartialEq, Eq)]
+pub struct SharedDeployment {
+    pub database_url: String,
+    pub deployment: nessa_deployment::DeploymentId,
+    pub slot: nessa_deployment::SlotId,
+    pub lease_ttl: std::time::Duration,
+}
+
+impl std::fmt::Debug for SharedDeployment {
+    // The URL can carry a password, so it is never printed.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SharedDeployment")
+            .field("deployment", &self.deployment)
+            .field("slot", &self.slot)
+            .field("lease_ttl", &self.lease_ttl)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Environment {
@@ -80,6 +102,8 @@ impl Environment {
             None => None,
         };
 
+        let shared_deployment = load_shared_deployment(source)?;
+
         Ok(Self {
             stage,
             bind_host,
@@ -91,6 +115,7 @@ impl Environment {
             endpoint_storage,
             namespace,
             socket_directory,
+            shared_deployment,
         })
     }
 
@@ -158,10 +183,58 @@ impl Environment {
         ))
     }
 
+    /// The shared deployment this gateway is a replica of, if any.
+    pub fn shared_deployment(&self) -> Option<&SharedDeployment> {
+        self.shared_deployment.as_ref()
+    }
+
     /// The already-resolved instance shared by service-owned adapters.
     pub fn instance(&self) -> Option<&str> {
         self.instance.as_deref()
     }
+}
+
+fn load_shared_deployment(
+    source: &impl EnvSource,
+) -> Result<Option<SharedDeployment>, EnvironmentError> {
+    let Some(database_url) = read_optional(source, key::DEPLOYMENT_DATABASE_URL)? else {
+        for variable in [key::DEPLOYMENT_ID, key::REPLICA_SLOT, key::LEASE_TTL_MS] {
+            if read_optional(source, variable)?.is_some() {
+                return Err(EnvironmentError::Backend(
+                    "a deployment setting is set without NESSA_DEPLOYMENT_DATABASE_URL",
+                ));
+            }
+        }
+        return Ok(None);
+    };
+    let required = |variable: &'static str| -> Result<String, EnvironmentError> {
+        read_optional(source, variable)?.ok_or(EnvironmentError::Backend(
+            "NESSA_DEPLOYMENT_DATABASE_URL needs NESSA_DEPLOYMENT_ID and NESSA_REPLICA_SLOT",
+        ))
+    };
+    let deployment = nessa_deployment::DeploymentId::new(required(key::DEPLOYMENT_ID)?)
+        .map_err(|_| EnvironmentError::Backend("NESSA_DEPLOYMENT_ID is not a valid id"))?;
+    let slot = nessa_deployment::SlotId::new(required(key::REPLICA_SLOT)?)
+        .map_err(|_| EnvironmentError::Backend("NESSA_REPLICA_SLOT is not a valid id"))?;
+    let lease_ttl = match read_optional(source, key::LEASE_TTL_MS)? {
+        None => std::time::Duration::from_secs(10),
+        Some(value) => match value.parse::<u64>() {
+            Ok(millis) if (100..=600_000).contains(&millis) => {
+                std::time::Duration::from_millis(millis)
+            }
+            _ => {
+                return Err(EnvironmentError::Backend(
+                    "NESSA_LEASE_TTL_MS must be between 100 and 600000",
+                ))
+            }
+        },
+    };
+    Ok(Some(SharedDeployment {
+        database_url,
+        deployment,
+        slot,
+        lease_ttl,
+    }))
 }
 
 fn load_endpoint_storage(

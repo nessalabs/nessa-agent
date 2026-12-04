@@ -118,9 +118,7 @@ use nessa_sdk::application::agent_execution::subagents::{
 #[cfg(unix)]
 use nessa_sdk::infrastructure::clock::RuntimeClock;
 #[cfg(unix)]
-use nessa_sdk::infrastructure::session_storage::{
-    InMemoryStorage, RecordStorage, SqliteOwnershipStore,
-};
+use nessa_sdk::infrastructure::session_storage::{InMemoryStorage, SqliteOwnershipStore};
 #[cfg(unix)]
 use nessa_sdk::{
     application::agent_execution::providers::{ApprovalMode, ApprovalModeChoice},
@@ -218,6 +216,7 @@ pub(super) async fn product_state(
     config: &Environment,
     uptime: Arc<dyn ServerClock>,
     bundle: Option<&Path>,
+    leader: &super::leader::Leader,
 ) -> Result<LocalProduct, RunError> {
     let directory = config
         .auth_directory
@@ -539,11 +538,12 @@ pub(super) async fn product_state(
             let mut built = conversations(
                 agents,
                 directory,
+                leader,
                 receivers,
                 agent_credentials.clone(),
                 packaged_agents,
-                record_origin.clone(),
                 ConversationSettings {
+                    record_origin: record_origin.clone(),
                     stop_children_on_parent_stop: settings.subagents.stop_children_on_parent_stop,
                     live_threads: settings.subagents.live_threads(),
                     read_work_budget: limits.read_work_budget(),
@@ -1037,16 +1037,18 @@ struct ConversationSettings {
     telemetry: nessa_telemetry::Telemetry,
     /// The issues a thread works, when their store opened.
     issues: Option<super::issues::ComposedIssues>,
+    /// The origin this gateway's records carry when another reads them.
+    record_origin: RecordId,
 }
 
 #[cfg(not(unix))]
 async fn conversations(
     _agents: &AgentsConfig,
     _directory: &Path,
+    _leader: &super::leader::Leader,
     _receivers: Arc<LocalReceiverAuthority>,
     _credentials: Arc<dyn AgentCredentialSource>,
     _packaged_agents: bool,
-    _record_origin: RecordId,
     _settings: ConversationSettings,
 ) -> Result<BuiltConversations, RunError> {
     Err(RunError::Agent(
@@ -1366,10 +1368,10 @@ fn accepted_restore_live(namespace: &Path) -> Option<std::path::PathBuf> {
 async fn conversations(
     agents: &AgentsConfig,
     directory: &Path,
+    leader: &super::leader::Leader,
     receivers: Arc<LocalReceiverAuthority>,
     credentials: Arc<dyn AgentCredentialSource>,
     packaged_agents: bool,
-    record_origin: RecordId,
     settings: ConversationSettings,
 ) -> Result<BuiltConversations, RunError> {
     let ConversationSettings {
@@ -1384,6 +1386,7 @@ async fn conversations(
         github,
         telemetry,
         issues,
+        record_origin,
     } = settings;
     let mut warm_ups = Vec::new();
     // The gateway holds the one connection to each MCP server (ADR 344), so
@@ -1620,7 +1623,8 @@ async fn conversations(
         warm_ups.push(StartupWarmUp::Fixed(prepared));
     }
     let storage = Arc::new(
-        RecordStorage::new(root.join("sessions"))
+        leader
+            .record_storage(root.join("sessions"))
             .map_err(|error| RunError::Agent(error.to_string()))?,
     );
     storage
