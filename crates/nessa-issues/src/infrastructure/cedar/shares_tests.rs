@@ -267,7 +267,7 @@ fn every_combination_of_share_rows_reaching_an_issue_is_decided_by_the_rule() {
 
 #[test]
 fn each_condition_of_the_share_permits_is_needed() {
-    let policies = include_str!("policies.cedar");
+    let policies = include_str!("policies.cedar").replace("\r\n", "\n");
     let controls: [(&str, &str, &str); 6] = [
         (
             "anyone a share names reads",
