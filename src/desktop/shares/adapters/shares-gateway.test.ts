@@ -117,6 +117,8 @@ describe("sharing over the gateway client", () => {
     await gateway.readIssue("i1", owner)
     await gateway.commentIssue("i1", owner, "looks right")
     expect(issues.read).toHaveBeenCalledWith("i1", { owner })
+    await gateway.readIssue("i1", owner, "e9")
+    expect(issues.read).toHaveBeenLastCalledWith("i1", { owner, before: "e9" })
     expect(issues.comment).toHaveBeenCalledWith({
       owner,
       issue: "i1",

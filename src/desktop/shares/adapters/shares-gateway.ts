@@ -137,8 +137,11 @@ export interface SharesGateway {
    * was lost is held by these steps only, so closing the chat forgets it.
    */
   chatSteps(conversationId: string): ChatSteps
-  /** A shared issue and its timeline, read on its owner's board. */
-  readIssue(issueId: string, owner: ShareSubject): Promise<IssueReadResult>
+  /**
+   * A shared issue and its timeline, read on its owner's board: the newest
+   * entries, or with `before` the entries older than that one.
+   */
+  readIssue(issueId: string, owner: ShareSubject, before?: string): Promise<IssueReadResult>
   /** A comment on a shared issue (Can comment or Can use). */
   commentIssue(issueId: string, owner: ShareSubject, body: string): Promise<void>
 }
@@ -333,9 +336,9 @@ export function sharesGateway({
           }),
       }
     },
-    async readIssue(issueId, owner) {
+    async readIssue(issueId, owner, before) {
       const { issues } = await connected()
-      return issues.read(issueId, { owner })
+      return issues.read(issueId, before === undefined ? { owner } : { owner, before })
     },
     async commentIssue(issueId, owner, body) {
       const { issues } = await connected()

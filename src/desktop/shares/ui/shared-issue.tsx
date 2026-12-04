@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
+import type { IssueEntry } from "@nessa/client"
 import { OwnerMark, useTeamRead } from "../../teams"
 import { accessLabels, reachingShare, subjectName, type Share } from "../model/shares"
 import { lostAccess } from "../adapters/shares-gateway"
@@ -43,6 +44,12 @@ export function SharedIssue({
     if (refused !== undefined) refuse()
   }, [refused, refuse])
   const [why, setWhy] = useState<string | null>(null)
+  const [earlier, setEarlier] = useState<{
+    readonly entries: readonly IssueEntry[]
+    readonly more: boolean
+    readonly page: readonly IssueEntry[] | undefined
+  }>({ entries: [], more: false, page: undefined })
+  const [reading, setReading] = useState(false)
   if (ended)
     return (
       <AccessEnded title={share?.title} endsAtMs={share?.endsAtMs} onClose={onClose} />
@@ -51,6 +58,31 @@ export function SharedIssue({
   const ownerName = subjectName(owner, known)
   const access = share?.access
   const issue = read.kind === "read" ? read.value.issue : undefined
+  // Earlier pages hold only while the newest page they extended is shown.
+  const newest = read.kind === "read" ? read.value.entries : []
+  const joined = read.kind === "read" && earlier.page === read.value.entries
+  const held = joined ? earlier.entries : []
+  const seen = new Set(newest.map((entry) => entry.entryId))
+  const entries = [...held.filter((entry) => !seen.has(entry.entryId)), ...newest]
+  const more =
+    joined && held.length > 0
+      ? earlier.more
+      : read.kind === "read" && read.value.moreEntries
+  const showEarlier = async () => {
+    const before = entries[0]?.entryId
+    if (!before || reading || read.kind !== "read") return
+    const page = read.value.entries
+    setReading(true)
+    try {
+      const answer = await gateway.readIssue(issueId, owner, before)
+      setEarlier({ entries: [...answer.entries, ...held], more: answer.moreEntries, page })
+    } catch (error) {
+      if (lostAccess(error)) refuse()
+      setWhy("Earlier comments couldn’t be read. Try again.")
+    } finally {
+      setReading(false)
+    }
+  }
   const comment = (body: string) => {
     setWhy(null)
     return gateway.commentIssue(issueId, owner, body).then(reread, (error: unknown) => {
@@ -86,9 +118,20 @@ export function SharedIssue({
         {issue?.description ? (
           <p className="shared-issue-text">{issue.description}</p>
         ) : null}
+        {more ? (
+          <button
+            type="button"
+            className="teams-text-button"
+            data-shared-earlier
+            disabled={reading}
+            onClick={() => void showEarlier()}
+          >
+            Show earlier
+          </button>
+        ) : null}
         {read.kind === "read" ? (
           <ol className="shared-entries" aria-label="Timeline">
-            {read.value.entries
+            {entries
               .filter((entry) => entry.kind === "comment" && entry.body)
               .map((entry) => (
                 <li key={entry.entryId} className="shared-entry" data-issue-entry>
