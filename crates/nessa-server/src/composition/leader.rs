@@ -300,6 +300,12 @@ impl Leader {
         let Some(auth) = auth else {
             return Ok(());
         };
+        nessa_local_storage::create_directory(auth).map_err(|error| {
+            RunError::Authentication(format!(
+                "could not create the private directory {}: {error}",
+                auth.display()
+            ))
+        })?;
         for spec in &SQL_STORES {
             let opened = self.open_sql_store(auth, spec)?;
             self.sql.insert(spec.name, opened);
@@ -508,6 +514,20 @@ mod tests {
             auth.join(BROWSER_SESSIONS.file)
         );
         assert!(!auth.join("browser-sessions.jsonl").exists());
+    }
+
+    #[tokio::test]
+    async fn a_fresh_local_leader_creates_its_auth_directory_before_opening_its_sql_stores() {
+        let directory = tempfile::tempdir().unwrap();
+        let namespace = directory.path().join("namespace");
+        let auth = directory.path().join("auth");
+        nessa_local_storage::create_directory(&namespace).unwrap();
+        let leader = lead_locally(Some(&namespace), Some(&auth)).await.unwrap();
+        assert_eq!(
+            leader.sql(&BROWSER_SESSIONS).unwrap().place,
+            auth.join(BROWSER_SESSIONS.file)
+        );
+        assert!(auth.join(BROWSER_SESSIONS.file).exists());
     }
 
     #[tokio::test]
