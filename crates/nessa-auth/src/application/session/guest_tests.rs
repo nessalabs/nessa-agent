@@ -75,11 +75,11 @@ fn statement(issued: u64, revision: u64) -> VerifiedStatement {
 
 #[derive(Default)]
 struct Journal {
-    records: Mutex<Vec<GuestSessionRecord>>,
+    records: Mutex<Vec<SessionRecord>>,
     broken: bool,
 }
-impl GuestSessionAudit for Journal {
-    fn record(&self, record: GuestSessionRecord) -> PortFuture<'_, ()> {
+impl SessionJournal for Journal {
+    fn record(&self, record: SessionRecord) -> PortFuture<'_, ()> {
         let result = if self.broken {
             Err(AccessError::Unavailable)
         } else {
@@ -91,7 +91,7 @@ impl GuestSessionAudit for Journal {
 }
 
 impl Journal {
-    fn events(&self) -> Vec<GuestSessionEvent> {
+    fn events(&self) -> Vec<SessionEvent> {
         self.records
             .lock()
             .unwrap()
@@ -145,7 +145,7 @@ fn enter_beside(
             this_gateway: &key(9),
             organization: &OrganizationId::new("personal").unwrap(),
             audience: &AudienceId::new("gateway-p").unwrap(),
-            audit: journal,
+            journal,
             held: others,
         }
         .execute(statement, &key(proved), entry),
@@ -220,18 +220,26 @@ fn entry_refresh_and_signed_refusals_are_journaled_before_they_are_answered() {
     assert_eq!(
         journal.events(),
         [
-            GuestSessionEvent::Entered,
-            GuestSessionEvent::Refreshed,
-            GuestSessionEvent::Refused(StatementRefusal::OtherKey),
+            SessionEvent::Entered,
+            SessionEvent::Refreshed,
+            SessionEvent::Refused(StatementRefusal::OtherKey.as_str()),
         ]
     );
     let records = journal.records.lock().unwrap().clone();
     let session = held.identity().context().credential_id();
-    assert_eq!(records[0].session, *session);
-    assert_eq!(records[1].session, *session);
-    assert_eq!(records[0].groups, held.facts().groups());
-    assert!(!records[0].groups.is_empty());
-    let refused = records[2].clone();
+    assert_eq!(records[0].session, session.as_str());
+    assert_eq!(records[1].session, session.as_str());
+    assert!(records
+        .iter()
+        .all(|record| record.kind == SessionKind::Guest));
+    let entered = records[0].guest.clone().unwrap();
+    assert_eq!(entered.groups, held.facts().groups());
+    assert!(!entered.groups.is_empty());
+    assert_eq!(
+        records[2].principal.as_ref().map(PrincipalId::as_str),
+        Some("org:acme/kai")
+    );
+    let refused = records[2].guest.clone().unwrap();
     assert_eq!(refused.person.as_str(), "kai");
     assert_eq!(refused.guest_key, key(5));
     assert_eq!(refused.registry_revision, 4);
@@ -295,7 +303,7 @@ fn a_new_session_never_rolls_back_the_persons_newer_held_statement() {
     );
     assert_eq!(
         journal.events(),
-        [GuestSessionEvent::Refused(StatementRefusal::Older)]
+        [SessionEvent::Refused(StatementRefusal::Older.as_str())]
     );
     assert!(enter_beside(&others, &journal, &acme(), &statement(NOW, 4), 5, None).is_ok());
 }

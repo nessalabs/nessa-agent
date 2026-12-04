@@ -18,7 +18,7 @@ use nessa_auth::application::ports::CredentialEvidence;
 use nessa_auth::domain::AudienceId;
 use nessa_auth::application::ports::Clock;
 use crate::conversation::infrastructure::{
-    CedarConversationAccessPolicy, DurableGuestSessionAudit, LocalChannelStore, LocalShareRows,
+    CedarConversationAccessPolicy, DurableSessionJournal, LocalChannelStore, LocalShareRows,
 };
 use zeroize::Zeroizing;
 
@@ -165,7 +165,7 @@ struct Linked {
 }
 
 fn journaled(journal: &TempDir) -> Vec<Value> {
-    let mut kept: Vec<Value> = std::fs::read_dir(journal.path().join("guest-sessions"))
+    let mut kept: Vec<Value> = std::fs::read_dir(journal.path().join("sessions"))
         .unwrap()
         .filter_map(|entry| {
             let path = entry.unwrap().path();
@@ -246,16 +246,17 @@ async fn linked() -> Linked {
         people: fixture.state.owner_phone.purpose.clone(),
     });
     registered.access = Arc::new(RegistryOnly(fixture.state.access.clone()));
-    let state = registered.with_guests(Arc::new(GuestRoutes {
-        roster,
-        this_gateway: org.gateway,
-        organization,
-        calls: Arc::new(nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new().unwrap()),
-        audit: Arc::new(
-            DurableGuestSessionAudit::new(journal.path().join("guest-sessions"), fixture.state.clock.clone())
+    let state = registered
+        .with_session_journal(Arc::new(
+            DurableSessionJournal::new(journal.path().join("sessions"), fixture.state.clock.clone())
                 .unwrap(),
-        ),
-    }));
+        ))
+        .with_guests(Arc::new(GuestRoutes {
+            roster,
+            this_gateway: org.gateway,
+            organization,
+            calls: Arc::new(nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new().unwrap()),
+        }));
     Linked {
         fixture,
         state,
@@ -600,7 +601,7 @@ async fn a_guest_sessions_entry_refresh_and_end_are_journaled() {
         .map(|record| {
             (
                 record["event"].as_str().unwrap(),
-                record["registryRevision"].as_u64().unwrap(),
+                record["guest"]["registryRevision"].as_u64().unwrap(),
             )
         })
         .collect();
@@ -611,7 +612,7 @@ async fn a_guest_sessions_entry_refresh_and_end_are_journaled() {
     );
     assert!(kept
         .iter()
-        .all(|record| record["personId"] == "kai" && record["guestKey"] == key.hex()));
+        .all(|record| record["guest"]["personId"] == "kai" && record["guest"]["guestKey"] == key.hex()));
     let refused = kept.iter().find(|record| record["event"] == "refused").unwrap();
     assert_eq!(refused["code"], "statement_other_key");
 }
@@ -666,7 +667,7 @@ async fn a_second_socket_with_the_same_key_ends_the_first() {
     .await
     .unwrap();
     assert_eq!(replaced["code"], "replaced");
-    assert_eq!(replaced["registryRevision"], 1);
+    assert_eq!(replaced["guest"]["registryRevision"], 1);
     let entered: Vec<Value> = journaled(&journal)
         .into_iter()
         .filter(|record| record["event"] == "entered")
@@ -675,7 +676,7 @@ async fn a_second_socket_with_the_same_key_ends_the_first() {
     assert_ne!(entered[0]["sessionId"], entered[1]["sessionId"]);
     let first_entry = entered
         .iter()
-        .find(|record| record["registryRevision"] == 1)
+        .find(|record| record["guest"]["registryRevision"] == 1)
         .unwrap();
     assert_eq!(replaced["sessionId"], first_entry["sessionId"]);
 }

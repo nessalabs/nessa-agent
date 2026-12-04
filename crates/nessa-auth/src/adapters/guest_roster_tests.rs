@@ -3,8 +3,7 @@ use crate::application::{
     org_link::{OrgLink, OrgLinkParts, OrgLinks},
     ports::PortFuture,
     session::{
-        EnterGuestSession, GuestEntry, GuestSessionAudit, GuestSessionEnd, GuestSessionRecord,
-        HeldGuests,
+        EnterGuestSession, GuestEntry, HeldGuests, SessionEnd, SessionJournal, SessionRecord,
     },
 };
 use crate::domain::{
@@ -49,8 +48,8 @@ impl HeldGuests for NoneHeld {
 }
 
 struct Unrecorded;
-impl GuestSessionAudit for Unrecorded {
-    fn record(&self, _: GuestSessionRecord) -> PortFuture<'_, ()> {
+impl SessionJournal for Unrecorded {
+    fn record(&self, _: SessionRecord) -> PortFuture<'_, ()> {
         Box::pin(async { Ok(()) })
     }
 }
@@ -111,7 +110,7 @@ fn guest(person: &str, guest: u8, revision: u64) -> GuestSession {
         this_gateway: &gateway,
         organization: &organization,
         audience: &audience,
-        audit: &Unrecorded,
+        journal: &Unrecorded,
         held: &NoneHeld,
     };
     let ticket = CredentialId::new(format!("guest:{}.0", proved.hex())).unwrap();
@@ -289,21 +288,21 @@ fn release_returns_the_last_accepted_statement_and_why_it_ended() {
         })
     };
     let (closed, _) = hold(&roster, guest("ana", 4, 3));
-    assert_eq!(ended(&closed), Some((3, GuestSessionEnd::Closed, None)));
+    assert_eq!(ended(&closed), Some((3, SessionEnd::Closed, None)));
     let (expired, _) = hold(&roster, guest("kai", 5, 3));
     assert!(roster.refresh(&begin(&roster), &expired, guest("kai", 5, 4)));
     time.0.store(NOW + 60_000, Ordering::SeqCst);
-    assert_eq!(ended(&expired), Some((4, GuestSessionEnd::Expired, None)));
+    assert_eq!(ended(&expired), Some((4, SessionEnd::Expired, None)));
     time.0.store(NOW, Ordering::SeqCst);
     let (replaced, _) = hold(&roster, guest("kai", 5, 3));
     let (unlinked, _) = hold(&roster, guest("kai", 6, 3));
-    assert_eq!(ended(&replaced), Some((3, GuestSessionEnd::Replaced, None)));
+    assert_eq!(ended(&replaced), Some((3, SessionEnd::Replaced, None)));
     assert!(roster.refresh(&begin(&roster), &unlinked, guest("kai", 6, 5)));
     let owner = PrincipalId::new("owner").unwrap();
     roster.release_all(&begin(&roster), &owner);
     assert_eq!(
         ended(&unlinked),
-        Some((5, GuestSessionEnd::Unlinked, Some(owner)))
+        Some((5, SessionEnd::Unlinked, Some(owner)))
     );
     assert!(roster.release(&begin(&roster), &unlinked).is_none());
 }
@@ -355,5 +354,5 @@ async fn a_transition_its_caller_gave_up_on_still_settles() {
             move |transition| async move { roster.release(&transition, &slot) }
         })
         .await;
-    assert_eq!(released.map(|last| last.end), Some(GuestSessionEnd::Closed));
+    assert_eq!(released.map(|last| last.end), Some(SessionEnd::Closed));
 }

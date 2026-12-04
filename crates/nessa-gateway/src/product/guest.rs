@@ -40,6 +40,11 @@ async fn refreshed(
     let params: GuestRefreshParams =
         serde_json::from_value(frame.params.clone()).map_err(|_| GuestErrorCode::InvalidRequest)?;
     let statement = open(&params.statement).map_err(statement_code)?;
+    let journal = state
+        .accounts
+        .sessions
+        .clone()
+        .ok_or(GuestErrorCode::GuestSessionEnded)?;
     let credential = session.context().credential_id().clone();
     let state = state.clone();
     let roster = Arc::clone(&guests.roster);
@@ -61,7 +66,7 @@ async fn refreshed(
                 this_gateway: &guests.this_gateway,
                 organization: &guests.organization,
                 audience: &state.audience,
-                audit: guests.audit.as_ref(),
+                journal: journal.as_ref(),
                 held: guests.roster.as_ref(),
             }
             .execute(&statement, held.guest_key(), GuestEntry::Refresh(&held))

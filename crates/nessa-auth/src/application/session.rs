@@ -3,21 +3,26 @@
 //! fresh state and own invalidation/expiry handling for open connections.
 mod app;
 mod guest;
+mod journal;
 pub use app::{
     AdmitAppCall, AdmitAppUsage, AppCallAsk, AppUsage, AuthenticateAppSession,
     ReadCurrentAppSession, ScopedAppSession,
 };
 pub use guest::{
     EnterGuestSession, GuestCallFacts, GuestCallPolicy, GuestEntry, GuestRefusal, GuestSession,
-    GuestSessionAudit, GuestSessionEnd, GuestSessionEvent, GuestSessionRecord, HeldGuests,
-    GUEST_CREDENTIAL_PREFIX,
+    HeldGuests, GUEST_CREDENTIAL_PREFIX,
+};
+pub use journal::{
+    GuestRecordFacts, SessionEnd, SessionEvent, SessionJournal, SessionKind, SessionRecord,
 };
 
 use super::ports::{
     AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier,
     Decision, PolicyEvaluator, SessionEvidence, SessionVerifier,
 };
-use crate::domain::{Action, AudienceId, AuthContext, Resource, ResourceId};
+use crate::domain::{
+    Action, AudienceId, AuthContext, CredentialId, PrincipalId, Resource, ResourceId,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Verified session identity plus the lifetime and state revision checked at entry.
@@ -200,16 +205,52 @@ impl AuthenticateSession<'_> {
         evidence: &CredentialEvidence,
         audience: &AudienceId,
     ) -> Result<AuthenticatedSession, AccessError> {
-        let proof = self.verifier.verify(evidence, audience).await?;
+        self.execute_identified(evidence, audience)
+            .await
+            .map_err(|refused| refused.error)
+    }
+
+    /// [`Self::execute`], with a refusal naming the credential the proof
+    /// verified, and its principal once the access snapshot was read.
+    pub async fn execute_identified(
+        &self,
+        evidence: &CredentialEvidence,
+        audience: &AudienceId,
+    ) -> Result<AuthenticatedSession, RefusedSignIn> {
+        let proof = self
+            .verifier
+            .verify(evidence, audience)
+            .await
+            .map_err(RefusedSignIn::anonymous)?;
         let id = proof.credential_id;
-        let snapshot = self.access.read(&id).await?;
+        let snapshot = self.access.read(&id).await.map_err(|error| RefusedSignIn {
+            error,
+            credential: Some(id.clone()),
+            principal: None,
+        })?;
+        let refused = |error| RefusedSignIn {
+            error,
+            credential: Some(id.clone()),
+            principal: Some(snapshot.credential.principal_id().clone()),
+        };
+        self.entered(proof.expires_at, &id, &snapshot, audience)
+            .map_err(refused)
+    }
+
+    fn entered(
+        &self,
+        proof_expires_at: Option<u64>,
+        id: &CredentialId,
+        snapshot: &AccessSnapshot,
+        audience: &AudienceId,
+    ) -> Result<AuthenticatedSession, AccessError> {
         let credential = &snapshot.credential;
         let membership = &snapshot.membership;
-        if credential.id() != &id || credential.audience_id() != audience {
+        if credential.id() != id || credential.audience_id() != audience {
             return Err(AccessError::IdentityMismatch);
         }
         let now = self.clock.unix_seconds();
-        if proof.expires_at.is_some_and(|expiry| expiry <= now) || !credential.is_valid_at(now) {
+        if proof_expires_at.is_some_and(|expiry| expiry <= now) || !credential.is_valid_at(now) {
             return Err(AccessError::InvalidCredential);
         }
         if credential.principal_id() != membership.principal_id()
@@ -220,7 +261,7 @@ impl AuthenticateSession<'_> {
         if !membership.is_active() {
             return Err(AccessError::InactiveMembership);
         }
-        admit_session(self.policy, &snapshot)?;
+        admit_session(self.policy, snapshot)?;
         Ok(AuthenticatedSession {
             context: AuthContext::new(
                 credential.principal_id().clone(),
@@ -229,13 +270,33 @@ impl AuthenticateSession<'_> {
                 credential.id().clone(),
                 credential.audience_id().clone(),
             ),
-            expires_at: proof
-                .expires_at
+            expires_at: proof_expires_at
                 .into_iter()
                 .chain(credential.expires_at())
                 .min(),
             auth_revision: snapshot.revision,
         })
+    }
+}
+
+/// Why a sign-in was refused, and who the evidence was proven to name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RefusedSignIn {
+    /// The refusal.
+    pub error: AccessError,
+    /// The credential the proof verified; `None` when the proof itself failed.
+    pub credential: Option<CredentialId>,
+    /// The credential's principal, once the access snapshot was read.
+    pub principal: Option<PrincipalId>,
+}
+
+impl RefusedSignIn {
+    fn anonymous(error: AccessError) -> Self {
+        Self {
+            error,
+            credential: None,
+            principal: None,
+        }
     }
 }
 

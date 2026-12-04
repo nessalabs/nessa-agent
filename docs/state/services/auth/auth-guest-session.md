@@ -67,7 +67,22 @@ P accepts a statement only when O's key signed it (one of the org link's keys), 
 
 ## Journal
 
-P keeps one durable record, in `conversations/audit/guest-sessions`, for each step that changes who can reach the owner's chats: a session entered, refreshed or ended, and a statement O signed that P refused (another key or gateway, too early, expired, older). Entering and refreshing write the record before the step takes effect, so a session whose record cannot be kept does not open. The end is written when the socket that held the session closes, with the last statement P accepted for it and why it ended: `closed` (the connection went away), `expired`, `replaced` (a newer session of the same person), or `unlinked`, which also names the owner who unlinked. The roster keeps that statement until the socket releases its slot. Every entered, refreshed and refused record also keeps the groups of the statement it is about, so the journal shows what each refresh added or removed after the roster has let the session go. Every record names its session (`sessionId`, the slot's own credential `guest:<key>.<n>`). The roster mints it inside the entry's transition, before the entry is journaled, and refresh, end and refusal records carry the same id. A refused entry gets an id of its own. So two sockets of the same key, or an end written after the next session began, can never be confused. A statement O did not sign leaves no record: anyone can present one, and a log line is enough. Each guest call is not recorded; what a guest reads through a share is the share's own use record.
+Guest records are part of the gateway's one session journal (`conversations/audit/sessions`, see [the session journal](#the-session-journal)), with `sessionKind: guest` and a `guest` block. For guests, P keeps one durable record for each step that changes who can reach the owner's chats: a session entered, refreshed or ended, and a statement O signed that P refused (another key or gateway, too early, expired, older). Entering and refreshing write the record before the step takes effect, so a session whose record cannot be kept does not open. The end is written when the socket that held the session closes, with the last statement P accepted for it and why it ended: `closed` (the connection went away), `expired`, `replaced` (a newer session of the same person), or `unlinked`, which also names the owner who unlinked. The roster keeps that statement until the socket releases its slot. Every entered, refreshed and refused record also keeps the groups of the statement it is about, so the journal shows what each refresh added or removed after the roster has let the session go. Every record names its session (`sessionId`, the slot's own credential `guest:<key>.<n>`). The roster mints it inside the entry's transition, before the entry is journaled, and refresh, end and refusal records carry the same id. A refused entry gets an id of its own. So two sockets of the same key, or an end written after the next session began, can never be confused. A statement O did not sign leaves no record: anyone can present one, and a log line is enough. A guest call that is allowed is a log line only, like every other session's; what a guest reads through a share is the share's own use record. A denied call is a durable `denied` record, as for every session.
+
+
+### The session journal
+
+Every session the gateway serves, a person's, an app's or a guest's, writes to the same journal, following common practice (OWASP Logging Cheat Sheet; one sign-in log for members and guests). Each record names its `sessionKind`, `sessionId`, credential, principal and organization, and its `event`:
+
+| Event | When | Durable before it takes effect |
+|---|---|---|
+| `entered` | a socket's sign-in succeeded | yes: a session whose entry cannot be journaled closes with 4010 |
+| `refreshed` | a guest statement was replaced | yes |
+| `refused` | a sign-in named a credential that was then refused (revoked, expired, inactive membership, wrong identity, a guest statement P would not accept) | no; a proof that names no credential is a log line only |
+| `denied` | a call the session made was refused as forbidden | no; written beside the answer |
+| `ended` | the socket let the session go, with why (`closed`, `expired`, `replaced`, `unlinked`) | no; written as the socket closes |
+
+Allowed calls are log lines only. The socket owns its journal handle (`SocketJournal` in the gateway); one handle writes entry, denials and end, so a session cannot have an end without its entry.
 
 ## One slot, one credential
 

@@ -3,6 +3,7 @@ use super::event_sequence::EventSequence;
 use super::passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT};
 use super::read_access::ReviewNoticeVisibility;
 use super::record_read::refusal_code;
+use super::session_journal::SocketJournal;
 use super::state::{note_limit, ProductRouteState};
 use super::subscription::{ConnectionSubscriptions, SubscriptionDeliveries, SubscriptionFrame};
 use super::wire::ready_frame;
@@ -21,7 +22,6 @@ use axum::extract::ws::{CloseFrame, Message};
 use axum::Error;
 use futures_util::stream::{FuturesUnordered, SplitSink};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
-use nessa_auth::adapters::guest_roster::GuestSlot;
 use nessa_auth::application::authorization::AuthorizeAction;
 use nessa_auth::application::credential_admin::{
     CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
@@ -36,8 +36,8 @@ use nessa_auth::application::session::{
     AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession, ScopedAppSession,
 };
 use nessa_auth::application::session::{
-    EnterGuestSession, GuestCallFacts, GuestEntry, GuestRefusal, GuestSessionEvent,
-    GuestSessionRecord, GUEST_CREDENTIAL_PREFIX,
+    EnterGuestSession, GuestCallFacts, GuestEntry, GuestRefusal, SessionKind,
+    GUEST_CREDENTIAL_PREFIX,
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{Action, AudienceId, CredentialId};
@@ -183,14 +183,51 @@ where
         }
     };
 
-    let (session, release) = match entered {
-        Entered::Person(session) => (session, GuestRelease(None)),
-        Entered::Guest(session, release) => (session, release),
+    let (session, journal) = match entered {
+        Entered::Person(session) => {
+            match SocketJournal::enter(&state, SessionKind::Person, session.clone()).await {
+                Ok(journal) => (session, journal),
+                Err(error) => {
+                    close_session(
+                        state.settings.write_timeout(),
+                        &mut socket,
+                        close_reason(error),
+                    )
+                    .await;
+                    return;
+                }
+            }
+        }
+        Entered::Guest(session, journal) => (session, journal),
         Entered::App(app) => {
-            super::app_session::serve(socket, state, *app, request_id, handshake.client_id).await;
+            let journal =
+                match SocketJournal::enter(&state, SessionKind::App, app.app_identity().clone())
+                    .await
+                {
+                    Ok(journal) => journal,
+                    Err(error) => {
+                        close_session(
+                            state.settings.write_timeout(),
+                            &mut socket,
+                            close_reason(error),
+                        )
+                        .await;
+                        return;
+                    }
+                };
+            super::app_session::serve(
+                socket,
+                state,
+                *app,
+                request_id,
+                handshake.client_id,
+                Arc::new(journal),
+            )
+            .await;
             return;
         }
     };
+    let journal = Arc::new(journal);
     let (session, standing) = match current_identity(&state, &session).await {
         Ok(current) => current,
         Err(error) => {
@@ -216,36 +253,7 @@ where
         return;
     }
 
-    serve_authenticated(socket, state, session, handshake.client_id.into()).await;
-    drop(release);
-}
-
-struct GuestRelease(Option<(Arc<super::state::GuestRoutes>, GuestSlot)>);
-impl Drop for GuestRelease {
-    fn drop(&mut self) {
-        let Some((guests, slot)) = self.0.take() else {
-            return;
-        };
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            return;
-        };
-        runtime.spawn(async move {
-            let roster = Arc::clone(&guests.roster);
-            let released = guests
-                .roster
-                .transact(move |transition| async move { roster.release(&transition, &slot) })
-                .await;
-            let Some(released) = released else {
-                return;
-            };
-            let mut ended =
-                GuestSessionRecord::of(GuestSessionEvent::Ended(released.end), &released.session);
-            ended.initiator = released.initiator;
-            if guests.audit.record(ended).await.is_err() {
-                tracing::warn!("guest session end was not journaled");
-            }
-        });
-    }
+    serve_authenticated(socket, state, session, handshake.client_id.into(), journal).await;
 }
 
 /// Surface and client id a successful handshake named. Neither grants
@@ -454,7 +462,7 @@ where
     let proved = proof.proved_key(socket);
     if let Some(entered) = enter_guest(state, proved, &params.credential).await {
         return match entered {
-            Ok((identity, release)) => Ok((frame.id, Entered::Guest(identity, release), handshake)),
+            Ok((identity, journal)) => Ok((frame.id, Entered::Guest(identity, journal), handshake)),
             Err(AccessError::Unavailable) => Err((frame.id, "temporarily_unavailable")),
             Err(_) => Err((frame.id, "unauthorized")),
         };
@@ -468,19 +476,20 @@ where
         access: state.access.as_ref(),
         clock: state.clock.as_ref(),
     }
-    .execute(&evidence, &state.audience)
+    .execute_identified(&evidence, &state.audience)
     .await;
     let session = match session {
         Ok(session) => Entered::Person(session),
-        // The ordinary verifier never accepts an app's credential. Only
-        // when it refuses one is the same evidence asked as an app's.
-        Err(error) if !retryable_access_error(error) => {
+        Err(refused) if !retryable_access_error(refused.error) => {
             match super::app_session::authenticate(state, &evidence).await {
                 Some(Ok(app)) => Entered::App(Box::new(app)),
                 Some(Err(app_error)) if retryable_access_error(app_error) => {
                     return Err((frame.id, "temporarily_unavailable"));
                 }
-                _ => return Err((frame.id, "unauthorized")),
+                _ => {
+                    super::session_journal::refused_sign_in(state, &refused);
+                    return Err((frame.id, "unauthorized"));
+                }
             }
         }
         Err(_) => return Err((frame.id, "temporarily_unavailable")),
@@ -495,7 +504,7 @@ where
 /// or an installed app.
 enum Entered {
     Person(AuthenticatedSession),
-    Guest(AuthenticatedSession, GuestRelease),
+    Guest(AuthenticatedSession, SocketJournal),
     App(Box<ScopedAppSession>),
 }
 
@@ -591,11 +600,14 @@ async fn enter_guest(
     state: &ProductRouteState,
     proved: Option<DeviceKey>,
     credential: &str,
-) -> Option<Result<(AuthenticatedSession, GuestRelease), AccessError>> {
+) -> Option<Result<(AuthenticatedSession, SocketJournal), AccessError>> {
     let guests = Arc::clone(state.accounts.guests.as_ref()?);
     let proved = proved?;
     let statement = nessa_auth::adapters::org_statement::open(credential).ok()?;
     state.conversation.service.as_ref()?;
+    let Some(journal) = state.accounts.sessions.clone() else {
+        return Some(Err(AccessError::Unavailable));
+    };
     let state = state.clone();
     let roster = Arc::clone(&guests.roster);
     let entered = roster
@@ -615,13 +627,15 @@ async fn enter_guest(
                 this_gateway: &guests.this_gateway,
                 organization: &guests.organization,
                 audience: &state.audience,
-                audit: guests.audit.as_ref(),
+                journal: journal.as_ref(),
                 held: guests.roster.as_ref(),
             }
             .execute(&statement, &proved, GuestEntry::New(ticket.session()))
             .await?;
             let (slot, held) = guests.roster.hold(&transition, ticket, session);
-            Ok((held.identity().clone(), GuestRelease(Some((guests, slot)))))
+            let identity = held.identity().clone();
+            let journal = SocketJournal::guest(&state, guests, slot, identity.clone());
+            Ok((identity, journal))
         })
         .await;
     Some(entered.map_err(|refusal| match refusal {
@@ -798,6 +812,8 @@ struct Places<'a> {
     /// The client id its handshake named (`nessa-browser`, `nessa-cli`, …):
     /// claimed, never proof, and kept with each send it makes.
     client: Option<&'a str>,
+    /// Where this socket's denied calls are journaled.
+    journal: Option<&'a SocketJournal>,
 }
 
 enum WireResponse {
@@ -1133,7 +1149,11 @@ async fn run_authenticated<S>(socket: S, state: ProductRouteState, session: Auth
 where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
-    serve_authenticated(socket, state, session, "test-client".into()).await;
+    let journal = SocketJournal::enter(&state, SessionKind::Person, session.clone())
+        .await
+        .map(Arc::new)
+        .expect("the test session is journaled");
+    serve_authenticated(socket, state, session, "test-client".into(), journal).await;
 }
 
 /// Serve an authenticated connection from `client`, the id its handshake
@@ -1143,6 +1163,7 @@ async fn serve_authenticated<S>(
     mut state: ProductRouteState,
     session: AuthenticatedSession,
     client: Arc<str>,
+    journal: Arc<SocketJournal>,
 ) where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
@@ -1630,6 +1651,7 @@ async fn serve_authenticated<S>(
         let request_window = std::sync::Arc::downgrade(&window);
         let request_terminals = std::sync::Arc::downgrade(&terminals);
         let request_client = client.clone();
+        let request_journal = journal.clone();
         let task = tokio::spawn(async move {
             if matches!(class, ResponseClass::Record) {
                 let (request, permit) = admitted.into_parts();
@@ -1660,6 +1682,7 @@ async fn serve_authenticated<S>(
                         window: window.as_deref().and_then(Option::as_ref),
                         terminals: terminals.as_deref().and_then(Option::as_ref),
                         client: Some(&request_client),
+                        journal: Some(&request_journal),
                     },
                 )
                 .await;
@@ -2168,6 +2191,17 @@ fn passive_access_failure(request_id: &str, error: AccessError) -> WireResponse 
     WireResponse::ordinary(failure(request_id, code.as_str()))
 }
 
+fn refused_with(response: &OutgoingMessage, code: &str) -> bool {
+    matches!(
+        response,
+        OutgoingMessage::Response(ResponseFrame {
+            ok: false,
+            error: Some(error),
+            ..
+        }) if error.code == code
+    )
+}
+
 /// A request on a connection with no window to publish: the tests' way in.
 #[cfg(test)]
 pub(super) async fn dispatch(
@@ -2193,8 +2227,12 @@ async fn dispatch_on(
     places: Places<'_>,
 ) -> OutgoingMessage {
     let method = admitted.request().frame().method.clone();
+    let journal = places.journal;
     let response = answer_request(state, session, admitted, places).await;
     super::conversation::trace_refused_command(&method, &response);
+    if let Some(journal) = journal.filter(|_| refused_with(&response, "forbidden")) {
+        journal.denied(session, &method);
+    }
     response
 }
 
@@ -3658,6 +3696,10 @@ mod tests {
     }
     mod installed_apps_tests {
         include!("../../tests/product/socket/installed_apps.rs");
+    }
+
+    mod session_journal_tests {
+        include!("../../tests/product/socket/session_journal.rs");
     }
 
     mod voice_tests {

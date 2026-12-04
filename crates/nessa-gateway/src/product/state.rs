@@ -271,6 +271,9 @@ pub struct MachineRoutes {
 /// the vault.
 #[derive(Clone, Default)]
 pub struct AccountRoutes {
+    /// The session journal: sign-ins, refusals, ends and denied calls of
+    /// every session. `None` journals nothing and admits no guest.
+    pub sessions: Option<Arc<dyn nessa_auth::application::session::SessionJournal>>,
     pub admin: Option<Arc<dyn CredentialAdmin>>,
     pub windows: Option<Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>>,
     /// The organization's groups (`group.*`). `None` answers
@@ -306,7 +309,6 @@ pub struct GuestRoutes {
     pub this_gateway: nessa_auth::domain::pairing::DeviceKey,
     pub organization: nessa_auth::domain::OrganizationId,
     pub calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy>,
-    pub audit: Arc<dyn nessa_auth::application::session::GuestSessionAudit>,
 }
 
 /// The pre-authentication onboarding route is given one way to ask this machine
@@ -650,6 +652,14 @@ impl ProductRouteState {
         self
     }
     /// Register the reusable vault independently of provider configuration.
+    pub fn with_session_journal(
+        mut self,
+        journal: Arc<dyn nessa_auth::application::session::SessionJournal>,
+    ) -> Self {
+        self.accounts.sessions = Some(journal);
+        self
+    }
+
     pub fn with_guests(mut self, guests: Arc<GuestRoutes>) -> Self {
         self.accounts.guests = Some(guests);
         self

@@ -2,7 +2,7 @@ use crate::{
     application::{
         group_admin::{GroupClosure, GroupClosureReader},
         ports::{AccessError, Clock, PortFuture, RegistryFence},
-        session::{GuestSession, GuestSessionEnd, HeldGuests, GUEST_CREDENTIAL_PREFIX},
+        session::{GuestSession, HeldGuests, SessionEnd, GUEST_CREDENTIAL_PREFIX},
     },
     domain::{
         org_statement::{is_org_qualified, GuestSessionFacts},
@@ -53,12 +53,12 @@ struct Held {
 
 struct Last {
     session: GuestSession,
-    end: Option<(GuestSessionEnd, Option<PrincipalId>)>,
+    end: Option<(SessionEnd, Option<PrincipalId>)>,
 }
 
 pub struct Released {
     pub session: GuestSession,
-    pub end: GuestSessionEnd,
+    pub end: SessionEnd,
     pub initiator: Option<PrincipalId>,
 }
 
@@ -167,7 +167,7 @@ impl GuestRoster {
             .insert(slot.principal.clone(), (slot.generation, session.clone()))
         {
             if let Some(last) = held.last.get_mut(&replaced) {
-                last.end = Some((GuestSessionEnd::Replaced, None));
+                last.end = Some((SessionEnd::Replaced, None));
             }
         }
         drop(held);
@@ -244,9 +244,9 @@ impl GuestRoster {
         let mut held = self.held();
         let last = held.last.remove(&slot.generation).map(|last| {
             let (end, initiator) = last.end.unwrap_or(if now < last.session.until_ms() {
-                (GuestSessionEnd::Closed, None)
+                (SessionEnd::Closed, None)
             } else {
-                (GuestSessionEnd::Expired, None)
+                (SessionEnd::Expired, None)
             });
             Released {
                 session: last.session,
@@ -277,7 +277,7 @@ impl GuestRoster {
                 .collect();
             for generation in ended {
                 if let Some(last) = held.last.get_mut(&generation) {
-                    last.end = Some((GuestSessionEnd::Unlinked, Some(initiator.clone())));
+                    last.end = Some((SessionEnd::Unlinked, Some(initiator.clone())));
                 }
             }
             any
