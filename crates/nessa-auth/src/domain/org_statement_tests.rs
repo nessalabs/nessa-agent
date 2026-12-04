@@ -4,14 +4,14 @@ fn org(id: &str) -> OrganizationId {
     OrganizationId::new(id).unwrap()
 }
 
-fn key(byte: u8) -> PublicKey {
-    PublicKey::new([byte; KEY_BYTES])
+fn key(byte: u8) -> DeviceKey {
+    DeviceKey::new([byte; DeviceKey::LENGTH])
 }
 
 fn session(
-    signer: PublicKey,
-    guest: PublicKey,
-    gateway: PublicKey,
+    signer: DeviceKey,
+    guest: DeviceKey,
+    gateway: DeviceKey,
     issued: u64,
     until: u64,
     revision: u64,
@@ -34,7 +34,7 @@ fn session(
 
 const NOW: u64 = 1_000_000;
 
-fn trust_keys() -> Vec<PublicKey> {
+fn trust_keys() -> Vec<DeviceKey> {
     vec![key(1)]
 }
 
@@ -49,7 +49,14 @@ fn accept(
         organization: &organization,
         keys: &keys,
     };
-    accept_guest_session(statement, &trust, &key(9), &key(5), held, now)
+    accept_guest_session(
+        &VerifiedStatement::signature_checked(statement.clone()),
+        &trust,
+        &key(9),
+        &key(5),
+        held,
+        now,
+    )
 }
 
 #[test]
@@ -177,9 +184,94 @@ fn a_session_statement_lives_at_most_five_minutes() {
 
 #[test]
 fn qualified_ids_carry_their_organization() {
-    let id = org_qualified(&org("acme"), "kai");
+    let id = org_qualified(&org("acme"), "kai").unwrap();
     assert_eq!(id, "org:acme/kai");
     assert!(is_org_qualified(&id));
     assert_eq!(org_of_qualified(&id), Some("acme"));
     assert!(!is_org_qualified("kai"));
+}
+
+#[test]
+fn an_id_that_is_already_qualified_cannot_be_named() {
+    for person in ["org:other/kai", "gateway:abcd"] {
+        let refused = OrgStatement::new(
+            org("acme"),
+            key(1),
+            NOW,
+            NOW + 60_000,
+            StatementBody::GuestSession {
+                person: PrincipalId::new(person).unwrap(),
+                guest_key: key(5),
+                gateway_key: key(9),
+                groups: vec![],
+                registry_revision: 1,
+            },
+        );
+        assert_eq!(refused, Err(StatementRefusal::Malformed));
+    }
+    assert_eq!(org_qualified(&org("acme"), "org:x/kai"), None);
+}
+
+fn verified(statement: OrgStatement) -> VerifiedStatement {
+    VerifiedStatement::signature_checked(statement)
+}
+
+fn trusted<T>(run: impl FnOnce(&OrgTrust<'_>) -> T) -> T {
+    let organization = org("acme");
+    let keys = trust_keys();
+    run(&OrgTrust {
+        organization: &organization,
+        keys: &keys,
+    })
+}
+
+#[test]
+fn a_registration_must_be_newer_than_the_held_one() {
+    let registration = verified(
+        OrgStatement::new(
+            org("acme"),
+            key(1),
+            NOW,
+            NOW + 60_000,
+            StatementBody::GatewayRegistration {
+                gateway_key: key(9),
+                owner: PrincipalId::new("kai").unwrap(),
+            },
+        )
+        .unwrap(),
+    );
+    trusted(|trust| {
+        assert!(accept_registration(&registration, trust, &key(9), None, NOW).is_ok());
+        assert!(accept_registration(&registration, trust, &key(9), Some(NOW - 1), NOW).is_ok());
+        assert_eq!(
+            accept_registration(&registration, trust, &key(9), Some(NOW), NOW),
+            Err(StatementRefusal::Older)
+        );
+    });
+}
+
+#[test]
+fn a_replayed_rotation_is_refused() {
+    let rotation = verified(
+        OrgStatement::new(
+            org("acme"),
+            key(1),
+            NOW,
+            NOW + 60_000,
+            StatementBody::KeyRotation {
+                keys: vec![key(1), key(2)],
+            },
+        )
+        .unwrap(),
+    );
+    trusted(|trust| {
+        assert_eq!(
+            accept_rotation(&rotation, trust, NOW - 1, NOW),
+            Ok(vec![key(1), key(2)])
+        );
+        assert_eq!(
+            accept_rotation(&rotation, trust, NOW, NOW),
+            Err(StatementRefusal::Older)
+        );
+    });
 }

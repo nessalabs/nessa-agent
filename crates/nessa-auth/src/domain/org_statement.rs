@@ -1,39 +1,12 @@
-use super::{GroupId, OrganizationId, PrincipalId};
+use super::pairing::PEER_PRINCIPAL_PREFIX;
+use super::{pairing::DeviceKey, GroupId, OrganizationId, PrincipalId};
 
-pub const KEY_BYTES: usize = 32;
 pub const MAX_SESSION_LIFE_MS: u64 = 5 * 60 * 1000;
 pub const MAX_REGISTRATION_LIFE_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 pub const CLOCK_SKEW_MS: u64 = 30 * 1000;
 pub const MAX_STATEMENT_GROUPS: usize = 256;
 pub const MAX_ORG_KEYS: usize = 4;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct PublicKey([u8; KEY_BYTES]);
-
-impl PublicKey {
-    pub const fn new(bytes: [u8; KEY_BYTES]) -> Self {
-        Self(bytes)
-    }
-
-    pub const fn bytes(&self) -> &[u8; KEY_BYTES] {
-        &self.0
-    }
-
-    pub fn hex(&self) -> String {
-        self.0.iter().map(|byte| format!("{byte:02x}")).collect()
-    }
-
-    pub fn from_hex(text: &str) -> Option<Self> {
-        if text.len() != KEY_BYTES * 2 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return None;
-        }
-        let mut bytes = [0u8; KEY_BYTES];
-        for (index, byte) in bytes.iter_mut().enumerate() {
-            *byte = u8::from_str_radix(&text[index * 2..index * 2 + 2], 16).ok()?;
-        }
-        Some(Self(bytes))
-    }
-}
+pub const ORG_SUBJECT_PREFIX: &str = "org:";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StatementKind {
@@ -72,18 +45,18 @@ impl StatementKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StatementBody {
     GatewayRegistration {
-        gateway_key: PublicKey,
+        gateway_key: DeviceKey,
         owner: PrincipalId,
     },
     GuestSession {
         person: PrincipalId,
-        guest_key: PublicKey,
-        gateway_key: PublicKey,
+        guest_key: DeviceKey,
+        gateway_key: DeviceKey,
         groups: Vec<GroupId>,
         registry_revision: u64,
     },
     KeyRotation {
-        keys: Vec<PublicKey>,
+        keys: Vec<DeviceKey>,
     },
 }
 
@@ -100,7 +73,7 @@ impl StatementBody {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OrgStatement {
     organization: OrganizationId,
-    signer: PublicKey,
+    signer: DeviceKey,
     issued_at_ms: u64,
     until_ms: u64,
     body: StatementBody,
@@ -109,6 +82,7 @@ pub struct OrgStatement {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StatementRefusal {
     Malformed,
+    BadSignature,
     WrongKind,
     UnknownSigner,
     OtherOrganization,
@@ -124,6 +98,7 @@ impl StatementRefusal {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Malformed => "statement_malformed",
+            Self::BadSignature => "statement_bad_signature",
             Self::WrongKind => "statement_wrong_kind",
             Self::UnknownSigner => "statement_unknown_signer",
             Self::OtherOrganization => "statement_other_organization",
@@ -137,10 +112,14 @@ impl StatementRefusal {
     }
 }
 
+fn plain_id(id: &str) -> bool {
+    !id.starts_with(ORG_SUBJECT_PREFIX) && !id.starts_with(PEER_PRINCIPAL_PREFIX)
+}
+
 impl OrgStatement {
     pub fn new(
         organization: OrganizationId,
-        signer: PublicKey,
+        signer: DeviceKey,
         issued_at_ms: u64,
         until_ms: u64,
         body: StatementBody,
@@ -151,14 +130,20 @@ impl OrgStatement {
         if until_ms - issued_at_ms > body.kind().max_life_ms() {
             return Err(StatementRefusal::TooLong);
         }
-        match &body {
-            StatementBody::GuestSession { groups, .. } if groups.len() > MAX_STATEMENT_GROUPS => {
-                return Err(StatementRefusal::Malformed)
+        if organization.as_str().contains('/') {
+            return Err(StatementRefusal::Malformed);
+        }
+        let plain = match &body {
+            StatementBody::GatewayRegistration { owner, .. } => plain_id(owner.as_str()),
+            StatementBody::GuestSession { person, groups, .. } => {
+                groups.len() <= MAX_STATEMENT_GROUPS
+                    && plain_id(person.as_str())
+                    && groups.iter().all(|group| plain_id(group.as_str()))
             }
-            StatementBody::KeyRotation { keys } if keys.is_empty() || keys.len() > MAX_ORG_KEYS => {
-                return Err(StatementRefusal::Malformed)
-            }
-            _ => {}
+            StatementBody::KeyRotation { keys } => !keys.is_empty() && keys.len() <= MAX_ORG_KEYS,
+        };
+        if !plain {
+            return Err(StatementRefusal::Malformed);
         }
         Ok(Self {
             organization,
@@ -173,7 +158,7 @@ impl OrgStatement {
         &self.organization
     }
 
-    pub const fn signer(&self) -> &PublicKey {
+    pub const fn signer(&self) -> &DeviceKey {
         &self.signer
     }
 
@@ -214,10 +199,23 @@ impl OrgStatement {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VerifiedStatement(OrgStatement);
+
+impl VerifiedStatement {
+    pub(crate) fn signature_checked(statement: OrgStatement) -> Self {
+        Self(statement)
+    }
+
+    pub const fn statement(&self) -> &OrgStatement {
+        &self.0
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct OrgTrust<'a> {
     pub organization: &'a OrganizationId,
-    pub keys: &'a [PublicKey],
+    pub keys: &'a [DeviceKey],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -234,16 +232,28 @@ impl GuestSessionFacts {
     pub fn newer_than(&self, held: &Self) -> bool {
         (self.registry_revision, self.issued_at_ms) > (held.registry_revision, held.issued_at_ms)
     }
+
+    pub fn principal(&self) -> Option<String> {
+        org_qualified(&self.organization, self.person.as_str())
+    }
+
+    pub fn qualified_groups(&self) -> Vec<String> {
+        self.groups
+            .iter()
+            .filter_map(|group| org_qualified(&self.organization, group.as_str()))
+            .collect()
+    }
 }
 
 pub fn accept_guest_session(
-    statement: &OrgStatement,
+    verified: &VerifiedStatement,
     trust: &OrgTrust<'_>,
-    this_gateway: &PublicKey,
-    proved_key: &PublicKey,
+    this_gateway: &DeviceKey,
+    proved_key: &DeviceKey,
     held: Option<&GuestSessionFacts>,
     now_ms: u64,
 ) -> Result<GuestSessionFacts, StatementRefusal> {
+    let statement = verified.statement();
     let StatementBody::GuestSession {
         person,
         guest_key,
@@ -281,12 +291,21 @@ pub fn accept_guest_session(
     Ok(facts)
 }
 
+fn newer(statement: &OrgStatement, held_issued_at_ms: Option<u64>) -> Result<(), StatementRefusal> {
+    match held_issued_at_ms {
+        Some(held) if statement.issued_at_ms() <= held => Err(StatementRefusal::Older),
+        _ => Ok(()),
+    }
+}
+
 pub fn accept_registration(
-    statement: &OrgStatement,
+    verified: &VerifiedStatement,
     trust: &OrgTrust<'_>,
-    this_gateway: &PublicKey,
+    this_gateway: &DeviceKey,
+    held_issued_at_ms: Option<u64>,
     now_ms: u64,
 ) -> Result<PrincipalId, StatementRefusal> {
+    let statement = verified.statement();
     let StatementBody::GatewayRegistration { gateway_key, owner } = statement.body() else {
         return Err(StatementRefusal::WrongKind);
     };
@@ -295,26 +314,29 @@ pub fn accept_registration(
         return Err(StatementRefusal::OtherGateway);
     }
     statement.current(now_ms)?;
+    newer(statement, held_issued_at_ms)?;
     Ok(owner.clone())
 }
 
 pub fn accept_rotation(
-    statement: &OrgStatement,
+    verified: &VerifiedStatement,
     trust: &OrgTrust<'_>,
+    held_issued_at_ms: u64,
     now_ms: u64,
-) -> Result<Vec<PublicKey>, StatementRefusal> {
+) -> Result<Vec<DeviceKey>, StatementRefusal> {
+    let statement = verified.statement();
     let StatementBody::KeyRotation { keys } = statement.body() else {
         return Err(StatementRefusal::WrongKind);
     };
     statement.trusted_by(trust)?;
     statement.current(now_ms)?;
+    newer(statement, Some(held_issued_at_ms))?;
     Ok(keys.clone())
 }
 
-pub const ORG_SUBJECT_PREFIX: &str = "org:";
-
-pub fn org_qualified(organization: &OrganizationId, id: &str) -> String {
-    format!("{ORG_SUBJECT_PREFIX}{}/{id}", organization.as_str())
+pub fn org_qualified(organization: &OrganizationId, id: &str) -> Option<String> {
+    (!organization.as_str().contains('/') && plain_id(id))
+        .then(|| format!("{ORG_SUBJECT_PREFIX}{}/{id}", organization.as_str()))
 }
 
 pub fn is_org_qualified(id: &str) -> bool {

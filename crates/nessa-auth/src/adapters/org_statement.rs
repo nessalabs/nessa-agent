@@ -1,14 +1,14 @@
+use super::pairing::verify_org_statement;
 use crate::domain::{
     org_statement::{
-        OrgStatement, PublicKey, StatementBody, StatementKind, StatementRefusal, KEY_BYTES,
+        OrgStatement, StatementBody, StatementKind, StatementRefusal, VerifiedStatement,
     },
+    pairing::DeviceKey,
     GroupId, OrganizationId, PrincipalId,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use ring::signature::{UnparsedPublicKey, ED25519};
 use serde::{Deserialize, Serialize};
 
-pub const SIGNING_CONTEXT: &[u8] = b"nessa-org-statement-v1\0";
 pub const MAX_STATEMENT_BYTES: usize = 16 * 1024;
 const SIGNATURE_BYTES: usize = 64;
 
@@ -18,12 +18,8 @@ pub enum SignerError {
 }
 
 pub trait StatementSigner: Send + Sync {
-    fn public_key(&self) -> PublicKey;
-    fn sign(
-        &self,
-        kind: StatementKind,
-        message: &[u8],
-    ) -> Result<[u8; SIGNATURE_BYTES], SignerError>;
+    fn public_key(&self) -> DeviceKey;
+    fn sign(&self, kind: StatementKind, body: &[u8]) -> Result<[u8; SIGNATURE_BYTES], SignerError>;
 }
 
 #[derive(Serialize, Deserialize)]
@@ -91,15 +87,15 @@ fn payload(statement: &OrgStatement) -> Payload {
             out.registry_revision = Some(*registry_revision);
         }
         StatementBody::KeyRotation { keys } => {
-            out.keys = Some(keys.iter().map(PublicKey::hex).collect());
+            out.keys = Some(keys.iter().map(DeviceKey::hex).collect());
         }
     }
     out
 }
 
-fn key(text: Option<String>) -> Result<PublicKey, StatementRefusal> {
+fn key(text: Option<String>) -> Result<DeviceKey, StatementRefusal> {
     text.as_deref()
-        .and_then(PublicKey::from_hex)
+        .and_then(DeviceKey::from_hex)
         .ok_or(StatementRefusal::Malformed)
 }
 
@@ -137,26 +133,17 @@ fn statement(payload: Payload) -> Result<OrgStatement, StatementRefusal> {
                 .keys
                 .ok_or(StatementRefusal::Malformed)?
                 .iter()
-                .map(|text| PublicKey::from_hex(text).ok_or(StatementRefusal::Malformed))
+                .map(|text| DeviceKey::from_hex(text).ok_or(StatementRefusal::Malformed))
                 .collect::<Result<_, _>>()?,
         },
     };
     OrgStatement::new(
         OrganizationId::new(payload.organization).map_err(|_| StatementRefusal::Malformed)?,
-        PublicKey::from_hex(&payload.signer).ok_or(StatementRefusal::Malformed)?,
+        DeviceKey::from_hex(&payload.signer).ok_or(StatementRefusal::Malformed)?,
         payload.issued_at_ms,
         payload.until_ms,
         body,
     )
-}
-
-fn message(kind: StatementKind, body: &[u8]) -> Vec<u8> {
-    let mut message = Vec::with_capacity(SIGNING_CONTEXT.len() + 32 + body.len());
-    message.extend_from_slice(SIGNING_CONTEXT);
-    message.extend_from_slice(kind.as_str().as_bytes());
-    message.push(0);
-    message.extend_from_slice(body);
-    message
 }
 
 pub fn seal(statement: &OrgStatement, signer: &dyn StatementSigner) -> Result<String, SignerError> {
@@ -164,7 +151,7 @@ pub fn seal(statement: &OrgStatement, signer: &dyn StatementSigner) -> Result<St
         return Err(SignerError::Unavailable);
     }
     let body = serde_json::to_vec(&payload(statement)).map_err(|_| SignerError::Unavailable)?;
-    let signature = signer.sign(statement.kind(), &message(statement.kind(), &body))?;
+    let signature = signer.sign(statement.kind(), &body)?;
     Ok(format!(
         "{}.{}",
         URL_SAFE_NO_PAD.encode(&body),
@@ -172,7 +159,7 @@ pub fn seal(statement: &OrgStatement, signer: &dyn StatementSigner) -> Result<St
     ))
 }
 
-pub fn open(sealed: &str) -> Result<OrgStatement, StatementRefusal> {
+pub fn open(sealed: &str) -> Result<VerifiedStatement, StatementRefusal> {
     if sealed.len() > MAX_STATEMENT_BYTES {
         return Err(StatementRefusal::Malformed);
     }
@@ -183,16 +170,20 @@ pub fn open(sealed: &str) -> Result<OrgStatement, StatementRefusal> {
     let signature = URL_SAFE_NO_PAD
         .decode(signature)
         .map_err(|_| StatementRefusal::Malformed)?;
-    if signature.len() != SIGNATURE_BYTES {
-        return Err(StatementRefusal::Malformed);
-    }
+    let signature: [u8; SIGNATURE_BYTES] = signature
+        .try_into()
+        .map_err(|_| StatementRefusal::Malformed)?;
     let parsed: Payload = serde_json::from_slice(&body).map_err(|_| StatementRefusal::Malformed)?;
     let statement = statement(parsed)?;
-    let signer: &[u8; KEY_BYTES] = statement.signer().bytes();
-    UnparsedPublicKey::new(&ED25519, signer)
-        .verify(&message(statement.kind(), &body), &signature)
-        .map_err(|_| StatementRefusal::UnknownSigner)?;
-    Ok(statement)
+    if !verify_org_statement(
+        statement.signer().bytes(),
+        statement.kind(),
+        &body,
+        &signature,
+    ) {
+        return Err(StatementRefusal::BadSignature);
+    }
+    Ok(VerifiedStatement::signature_checked(statement))
 }
 
 #[cfg(test)]

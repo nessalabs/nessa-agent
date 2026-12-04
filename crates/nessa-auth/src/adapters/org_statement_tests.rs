@@ -14,12 +14,13 @@ impl TestSigner {
 }
 
 impl StatementSigner for TestSigner {
-    fn public_key(&self) -> PublicKey {
-        PublicKey::new(self.0.public_key().as_ref().try_into().unwrap())
+    fn public_key(&self) -> DeviceKey {
+        DeviceKey::new(self.0.public_key().as_ref().try_into().unwrap())
     }
 
-    fn sign(&self, _: StatementKind, message: &[u8]) -> Result<[u8; 64], SignerError> {
-        Ok(self.0.sign(message).as_ref().try_into().unwrap())
+    fn sign(&self, kind: StatementKind, body: &[u8]) -> Result<[u8; 64], SignerError> {
+        let message = crate::adapters::pairing::org_statement_message(kind, body);
+        Ok(self.0.sign(&message).as_ref().try_into().unwrap())
     }
 }
 
@@ -31,8 +32,8 @@ fn session(signer: &TestSigner) -> OrgStatement {
         61_000,
         StatementBody::GuestSession {
             person: PrincipalId::new("kai").unwrap(),
-            guest_key: PublicKey::new([5; KEY_BYTES]),
-            gateway_key: PublicKey::new([9; KEY_BYTES]),
+            guest_key: DeviceKey::new([5; DeviceKey::LENGTH]),
+            gateway_key: DeviceKey::new([9; DeviceKey::LENGTH]),
             groups: vec![GroupId::new("platform").unwrap()],
             registry_revision: 7,
         },
@@ -45,8 +46,10 @@ fn a_sealed_statement_opens_to_itself() {
     let signer = TestSigner::new();
     let statement = session(&signer);
     assert_eq!(
-        open(&seal(&statement, &signer).unwrap()).unwrap(),
-        statement
+        open(&seal(&statement, &signer).unwrap())
+            .unwrap()
+            .statement(),
+        &statement
     );
 }
 
@@ -59,7 +62,7 @@ fn a_changed_byte_is_refused() {
     let at = bytes.iter().position(|b| *b == b'7').unwrap();
     bytes[at] = b'8';
     let forged = format!("{}.{signature}", URL_SAFE_NO_PAD.encode(bytes));
-    assert_eq!(open(&forged), Err(StatementRefusal::UnknownSigner));
+    assert_eq!(open(&forged), Err(StatementRefusal::BadSignature));
 }
 
 #[test]
@@ -68,15 +71,13 @@ fn a_signature_by_another_key_is_refused() {
     let other = TestSigner::new();
     let statement = session(&signer);
     let body = serde_json::to_vec(&payload(&statement)).unwrap();
-    let signature = other
-        .sign(statement.kind(), &message(statement.kind(), &body))
-        .unwrap();
+    let signature = other.sign(statement.kind(), &body).unwrap();
     let forged = format!(
         "{}.{}",
         URL_SAFE_NO_PAD.encode(&body),
         URL_SAFE_NO_PAD.encode(signature)
     );
-    assert_eq!(open(&forged), Err(StatementRefusal::UnknownSigner));
+    assert_eq!(open(&forged), Err(StatementRefusal::BadSignature));
 }
 
 #[test]
@@ -85,17 +86,14 @@ fn a_signature_under_another_kind_does_not_open() {
     let statement = session(&signer);
     let body = serde_json::to_vec(&payload(&statement)).unwrap();
     let signature = signer
-        .sign(
-            StatementKind::GatewayRegistration,
-            &message(StatementKind::GatewayRegistration, &body),
-        )
+        .sign(StatementKind::GatewayRegistration, &body)
         .unwrap();
     let forged = format!(
         "{}.{}",
         URL_SAFE_NO_PAD.encode(&body),
         URL_SAFE_NO_PAD.encode(signature)
     );
-    assert_eq!(open(&forged), Err(StatementRefusal::UnknownSigner));
+    assert_eq!(open(&forged), Err(StatementRefusal::BadSignature));
 }
 
 #[test]

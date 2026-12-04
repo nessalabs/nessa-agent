@@ -1,7 +1,10 @@
 use super::{PairingContext, PairingCryptoError};
 use crate::{
     application::pairing::{DeviceConnectionProof, PrivateKeyMaterial},
-    domain::pairing::{DeviceKey, PublicIntent},
+    domain::{
+        org_statement::StatementKind,
+        pairing::{DeviceKey, PublicIntent},
+    },
 };
 use opaque_ke::rand::{CryptoRng, RngCore};
 use ring::signature::{Ed25519KeyPair, KeyPair, UnparsedPublicKey, ED25519};
@@ -125,13 +128,15 @@ impl NativeIdentity {
         bytes.copy_from_slice(signature.as_ref());
         Ok(bytes)
     }
-    fn sign_org_statement(&self, message: &[u8]) -> Result<[u8; 64], PairingCryptoError> {
-        if !message.starts_with(crate::adapters::org_statement::SIGNING_CONTEXT) {
-            return Err(PairingCryptoError::Unavailable);
-        }
+    /// Sign an organization statement body under its kind.
+    pub fn sign_org_statement(
+        &self,
+        kind: StatementKind,
+        body: &[u8],
+    ) -> Result<[u8; 64], PairingCryptoError> {
         let pair = Ed25519KeyPair::from_seed_unchecked(self.seed.expose_bytes())
             .map_err(|_| PairingCryptoError::Unavailable)?;
-        let signature = pair.sign(message);
+        let signature = pair.sign(&org_statement_message(kind, body));
         let mut bytes = [0; 64];
         bytes.copy_from_slice(signature.as_ref());
         Ok(bytes)
@@ -182,6 +187,28 @@ fn tunnel_origin_message(key: &[u8; 32], origin: &[u8]) -> Vec<u8> {
 pub fn verify_tunnel_origin(key: &[u8; 32], origin: &[u8], signature: &[u8; 64]) -> bool {
     UnparsedPublicKey::new(&ED25519, key)
         .verify(&tunnel_origin_message(key, origin), signature)
+        .is_ok()
+}
+/// What every organization statement signature starts with.
+pub const ORG_STATEMENT_CONTEXT: &[u8] = b"nessa-org-statement-v1\0";
+pub(crate) fn org_statement_message(kind: StatementKind, body: &[u8]) -> Vec<u8> {
+    let kind = kind.as_str().as_bytes();
+    let mut message = Vec::with_capacity(ORG_STATEMENT_CONTEXT.len() + kind.len() + 1 + body.len());
+    message.extend_from_slice(ORG_STATEMENT_CONTEXT);
+    message.extend_from_slice(kind);
+    message.push(0);
+    message.extend_from_slice(body);
+    message
+}
+/// Whether `signature` is `key`'s signature over `body` under `kind`.
+pub fn verify_org_statement(
+    key: &[u8; 32],
+    kind: StatementKind,
+    body: &[u8],
+    signature: &[u8; 64],
+) -> bool {
+    UnparsedPublicKey::new(&ED25519, key)
+        .verify(&org_statement_message(kind, body), signature)
         .is_ok()
 }
 /// The raw key inside a pinned gateway SPKI: the id the gateway is
@@ -579,16 +606,16 @@ impl<S: Read + Write> Write for NativeStream<S> {
 mod tests;
 
 impl crate::adapters::org_statement::StatementSigner for NativeIdentity {
-    fn public_key(&self) -> crate::domain::org_statement::PublicKey {
-        crate::domain::org_statement::PublicKey::new(NativeIdentity::public_key(self))
+    fn public_key(&self) -> crate::domain::pairing::DeviceKey {
+        self.device_key()
     }
 
     fn sign(
         &self,
-        _: crate::domain::org_statement::StatementKind,
-        message: &[u8],
+        kind: StatementKind,
+        body: &[u8],
     ) -> Result<[u8; 64], crate::adapters::org_statement::SignerError> {
-        self.sign_org_statement(message)
+        self.sign_org_statement(kind, body)
             .map_err(|_| crate::adapters::org_statement::SignerError::Unavailable)
     }
 }

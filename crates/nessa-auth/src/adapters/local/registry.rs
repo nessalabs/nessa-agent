@@ -37,6 +37,7 @@ use crate::{
         revocation::CredentialRevocation,
     },
     domain::{
+        org_statement::ORG_SUBJECT_PREFIX,
         pairing::{validate_pairing_collection, InvitationId, PairingError, PEER_PRINCIPAL_PREFIX},
         AudienceId, Credential, CredentialId, CredentialTransition, DomainError, Initiator,
         IssuanceCause, Membership, MembershipRole, OrganizationId, Principal, PrincipalId,
@@ -2415,7 +2416,9 @@ fn validate_registry(
 /// a gateway's, and a gateway's id has it. A principal of another kind can
 /// then never be mistaken for a peer by its id, or a peer for anything else.
 fn principal_id_matches_kind(principal: &PrincipalInputDto) -> bool {
-    principal.id.starts_with(PEER_PRINCIPAL_PREFIX) == (principal.kind == PrincipalKindDto::Gateway)
+    !principal.id.starts_with(ORG_SUBJECT_PREFIX)
+        && principal.id.starts_with(PEER_PRINCIPAL_PREFIX)
+            == (principal.kind == PrincipalKindDto::Gateway)
 }
 
 /// What a credential's principal kind allows, held for every credential the
@@ -2518,6 +2521,7 @@ fn validate_issue(
     // the kind itself is refused by the policy.
     if request.audience_id != registry.gateway_id
         || request.principal.id.starts_with(PEER_PRINCIPAL_PREFIX)
+        || request.principal.id.starts_with(ORG_SUBJECT_PREFIX)
         || (!matches!(path, IssuePath::SurfaceProvision | IssuePath::Window)
             && (request.principal.id.starts_with(SURFACE_PREFIX)
                 || request.membership.id.starts_with(SURFACE_PREFIX)))
@@ -2727,6 +2731,25 @@ fn sync_directory_beneath(root: &Path, path: &Path) -> Result<(), LocalStoreErro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_org_qualified_id_is_never_a_registry_principal() {
+        for kind in [
+            PrincipalKindDto::Human,
+            PrincipalKindDto::Integration,
+            PrincipalKindDto::Agent,
+            PrincipalKindDto::Gateway,
+        ] {
+            assert!(!principal_id_matches_kind(&PrincipalInputDto {
+                id: "org:acme/kai".to_owned(),
+                kind,
+            }));
+        }
+        assert!(principal_id_matches_kind(&PrincipalInputDto {
+            id: "kai".to_owned(),
+            kind: PrincipalKindDto::Human,
+        }));
+    }
     use crate::{
         adapters::cedar::CedarPolicyEvaluator,
         application::{
