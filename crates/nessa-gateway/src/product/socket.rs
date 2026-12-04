@@ -34,6 +34,9 @@ use nessa_auth::application::ports::{
 use nessa_auth::application::session::{
     AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession, ScopedAppSession,
 };
+use nessa_auth::adapters::guest_roster::GuestSlot;
+use nessa_auth::application::session::{EnterGuestSession, GuestRefusal, GUEST_CREDENTIAL_PREFIX};
+use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{Action, AudienceId, CredentialId};
 #[cfg(test)]
 use nessa_protocol::product::generated::wire_shape_product_session_ready;
@@ -78,6 +81,11 @@ pub trait SessionProof<S>: Send + Sync {
         socket: &'a S,
         state: &'a ProductRouteState,
     ) -> Box<dyn CredentialVerifier + 'a>;
+
+    /// The key this socket's transport proved, for a guest's statement.
+    fn proved_key(&self, _socket: &S) -> Option<DeviceKey> {
+        None
+    }
 }
 
 /// The browser socket's proof: the opaque bearer secret, checked by the
@@ -172,14 +180,16 @@ where
         }
     };
 
-    let session = match entered {
-        Entered::Person(session) => session,
+    let (session, guest) = match entered {
+        Entered::Person(session) => (session, None),
+        Entered::Guest(session, slot) => (session, Some(slot)),
         Entered::App(app) => {
             super::app_session::serve(socket, state, *app, request_id, handshake.client_id).await;
             return;
         }
     };
-    let (session, snapshot) = match current_identity(&state, &session).await {
+    let release = GuestRelease(state.accounts.guests.clone().zip(guest));
+    let (session, standing) = match current_identity(&state, &session).await {
         Ok(current) => current,
         Err(error) => {
             close_session(
@@ -192,7 +202,7 @@ where
         }
     };
     record_authenticated_surface(session.context().principal_id().as_str(), &handshake);
-    let ready = session_ready(&state, &session, &snapshot);
+    let ready = session_ready(&state, &session, &standing);
     let response = match ResponseFrame::success(&request_id, &ready) {
         Ok(frame) => OutgoingMessage::Response(frame),
         Err(_) => return,
@@ -205,6 +215,16 @@ where
     }
 
     serve_authenticated(socket, state, session, handshake.client_id.into()).await;
+    drop(release);
+}
+
+struct GuestRelease(Option<(Arc<super::state::GuestRoutes>, GuestSlot)>);
+impl Drop for GuestRelease {
+    fn drop(&mut self) {
+        if let Some((guests, slot)) = self.0.take() {
+            guests.roster.release(&slot);
+        }
+    }
 }
 
 /// Surface and client id a successful handshake named. Neither grants
@@ -410,6 +430,14 @@ where
         };
         return Ok((frame.id, Entered::Person(identity), handshake));
     }
+    let proved = proof.proved_key(socket);
+    if let Some(entered) = enter_guest(state, proved, &params.credential).await {
+        return match entered {
+            Ok((identity, slot)) => Ok((frame.id, Entered::Guest(identity, slot), handshake)),
+            Err(AccessError::Unavailable) => Err((frame.id, "temporarily_unavailable")),
+            Err(_) => Err((frame.id, "unauthorized")),
+        };
+    }
     let evidence = CredentialEvidence::new(params.credential.into_bytes())
         .map_err(|_| (frame.id.clone(), "unauthorized"))?;
     let verifier = proof.verifier(socket, state);
@@ -442,10 +470,92 @@ where
     Ok((frame.id, session, handshake))
 }
 
-/// Who a handshake signed in: a person's surface, or an installed app.
+/// Who a handshake signed in: a person's surface, an organization's guest,
+/// or an installed app.
 enum Entered {
     Person(AuthenticatedSession),
+    Guest(AuthenticatedSession, GuestSlot),
     App(Box<ScopedAppSession>),
+}
+
+/// What a session stands on now: the registry's credential, or a guest's
+/// live statement held by the guest roster.
+pub(super) enum Standing {
+    Registry(AccessSnapshot),
+    Guest { revision: u64 },
+}
+
+impl Standing {
+    fn revision(&self) -> u64 {
+        match self {
+            Self::Registry(snapshot) => snapshot.revision,
+            Self::Guest { revision } => *revision,
+        }
+    }
+}
+
+pub(super) fn is_guest(session: &AuthenticatedSession) -> bool {
+    session
+        .context()
+        .credential_id()
+        .as_str()
+        .starts_with(GUEST_CREDENTIAL_PREFIX)
+}
+
+fn guest_current(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+) -> Result<(AuthenticatedSession, Standing), AccessError> {
+    let guests = state
+        .accounts
+        .guests
+        .as_ref()
+        .ok_or(AccessError::InvalidCredential)?;
+    let current = guests
+        .roster
+        .current_by_credential(session.context().credential_id())
+        .ok_or(AccessError::CredentialExpired)?;
+    if current.principal() != session.context().principal_id() {
+        return Err(AccessError::IdentityMismatch);
+    }
+    Ok((
+        current.identity().clone(),
+        Standing::Guest {
+            revision: current.facts().registry_revision,
+        },
+    ))
+}
+
+async fn enter_guest(
+    state: &ProductRouteState,
+    proved: Option<DeviceKey>,
+    credential: &str,
+) -> Option<Result<(AuthenticatedSession, GuestSlot), AccessError>> {
+    let guests = state.accounts.guests.as_ref()?;
+    let proved = proved?;
+    let statement = nessa_auth::adapters::org_statement::open(credential).ok()?;
+    let service = state.conversation.service.as_ref()?;
+    let links = super::org_link::ServiceLinks(service);
+    let entered = EnterGuestSession {
+        links: &links,
+        clock: state.clock.as_ref(),
+        this_gateway: &guests.this_gateway,
+        organization: &guests.organization,
+        audience: &state.audience,
+    }
+    .execute(&statement, &proved, None)
+    .await;
+    Some(match entered {
+        Ok(session) => {
+            let identity = session.identity().clone();
+            Ok((identity, guests.roster.hold(session)))
+        }
+        Err(GuestRefusal::Unavailable) => Err(AccessError::Unavailable),
+        Err(refusal) => {
+            tracing::info!(?refusal, "guest session refused");
+            Err(AccessError::InvalidCredential)
+        }
+    })
 }
 
 fn credential_admin_code(error: CredentialAdminError) -> &'static str {
@@ -940,7 +1050,7 @@ enum AuthenticatedInput {
 type AuthorityCheck<'a> = Pin<Box<dyn Future<Output = Option<AccessError>> + Send + 'a>>;
 type RefreshCheck<'a> = Pin<
     Box<
-        dyn Future<Output = Result<(AuthenticatedSession, AccessSnapshot), AccessError>>
+        dyn Future<Output = Result<(AuthenticatedSession, Standing), AccessError>>
             + Send
             + 'a,
     >,
@@ -1199,10 +1309,10 @@ async fn serve_authenticated<S>(
             current = async { refresh.as_mut().expect("refresh selected while pending").await }, if refresh.is_some() => {
                 refresh = None;
                 match current {
-                    Ok((_, snapshot)) => {
+                    Ok((_, standing)) => {
                         review_authority.send_if_modified(|revision| {
-                            if *revision != snapshot.revision {
-                                *revision = snapshot.revision;
+                            if *revision != standing.revision() {
+                                *revision = standing.revision();
                                 true
                             } else {
                                 false
@@ -2026,7 +2136,7 @@ async fn answer_request(
 ) -> OutgoingMessage {
     let (request, _permit) = admitted.into_parts();
     let frame = request.frame();
-    let (session, snapshot) = match current_identity(state, session).await {
+    let (session, standing) = match current_identity(state, session).await {
         Ok(current) => current,
         Err(_) => return failure(&frame.id, "unauthorized"),
     };
@@ -2049,7 +2159,7 @@ async fn answer_request(
         {
             return failure(&frame.id, "unauthorized");
         }
-        return success(&frame.id, &session_ready(state, &session, &snapshot));
+        return success(&frame.id, &session_ready(state, &session, &standing));
     }
     match super::read_access::admit_request(state, &session, frame).await {
         Ok(initiation) => {
@@ -2410,6 +2520,7 @@ async fn dispatch_authorized(
         | ProductMethod::ShareList
         | ProductMethod::ShareReceived
         | ProductMethod::ShareCandidates => super::shares::dispatch(state, session, frame).await,
+        ProductMethod::GuestRefresh => super::guest::refresh(state, session, &frame).await,
         ProductMethod::OrgLink | ProductMethod::OrgUnlink | ProductMethod::OrgLinkStatus => {
             super::org_link::dispatch(state, session, frame).await
         }
@@ -2846,8 +2957,19 @@ fn correlatable_invalid_request(text: &str) -> Option<OutgoingMessage> {
 fn session_ready(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-    snapshot: &AccessSnapshot,
+    standing: &Standing,
 ) -> ProductSessionReady {
+    let Standing::Registry(snapshot) = standing else {
+        return ready_frame(
+            state.gateway_id().as_str(),
+            session,
+            Vec::new(),
+            super::read_access::GUEST_METHODS
+                .iter()
+                .map(|method| (*method).to_owned())
+                .collect(),
+        );
+    };
     let grants = snapshot
         .credential
         .grants()
@@ -2876,15 +2998,16 @@ async fn current_snapshot(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
 ) -> Result<AccessSnapshot, AccessError> {
-    current_identity(state, session)
-        .await
-        .map(|(_, snapshot)| snapshot)
+    match current_identity(state, session).await? {
+        (_, Standing::Registry(snapshot)) => Ok(snapshot),
+        (_, Standing::Guest { .. }) => Err(AccessError::InvalidCredential),
+    }
 }
 
 async fn current_identity(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-) -> Result<(AuthenticatedSession, AccessSnapshot), AccessError> {
+) -> Result<(AuthenticatedSession, Standing), AccessError> {
     timeout(
         state.settings.handshake_timeout(),
         current_identity_inner(state, session),
@@ -2896,7 +3019,10 @@ async fn current_identity(
 async fn current_identity_inner(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-) -> Result<(AuthenticatedSession, AccessSnapshot), AccessError> {
+) -> Result<(AuthenticatedSession, Standing), AccessError> {
+    if is_guest(session) {
+        return guest_current(state, session);
+    }
     if let Some(id) = &state.browser.session_id {
         let store = state
             .browser
@@ -2941,7 +3067,7 @@ async fn current_identity_inner(
         .execute(&evidence, &state.audience)
         .await
         {
-            Ok(current) => return Ok(current),
+            Ok((current, snapshot)) => return Ok((current, Standing::Registry(snapshot))),
             Err(error) => {
                 if let Some(reason) = invalidation_reason(error) {
                     store
@@ -2958,7 +3084,7 @@ async fn current_identity_inner(
     }
     .execute(session)
     .await?;
-    Ok((session.clone(), snapshot))
+    Ok((session.clone(), Standing::Registry(snapshot)))
 }
 
 async fn ensure_browser_session_present(

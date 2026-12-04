@@ -120,6 +120,10 @@ impl RecordCarrier for NativeSessions {
 
 struct DeviceProof(Arc<dyn DeviceCredentials>);
 impl SessionProof<NativeSocket> for DeviceProof {
+    fn proved_key(&self, socket: &NativeSocket) -> Option<nessa_auth::domain::pairing::DeviceKey> {
+        Some(socket.connection.device_proof().key())
+    }
+
     fn verifier<'a>(
         &'a self,
         socket: &'a NativeSocket,

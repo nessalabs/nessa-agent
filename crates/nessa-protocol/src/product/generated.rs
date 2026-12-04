@@ -7022,6 +7022,67 @@ impl OrgLinkErrorCode {
         }
     }
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GuestRefreshParams {
+    pub statement: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GuestRefreshResult {
+    pub until_ms: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum GuestErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "not_a_guest")]
+    NotAGuest,
+    #[serde(rename = "guest_session_ended")]
+    GuestSessionEnded,
+    #[serde(rename = "statement_malformed")]
+    StatementMalformed,
+    #[serde(rename = "statement_bad_signature")]
+    StatementBadSignature,
+    #[serde(rename = "statement_wrong_kind")]
+    StatementWrongKind,
+    #[serde(rename = "statement_unknown_signer")]
+    StatementUnknownSigner,
+    #[serde(rename = "statement_other_organization")]
+    StatementOtherOrganization,
+    #[serde(rename = "statement_other_gateway")]
+    StatementOtherGateway,
+    #[serde(rename = "statement_other_key")]
+    StatementOtherKey,
+    #[serde(rename = "statement_not_yet_valid")]
+    StatementNotYetValid,
+    #[serde(rename = "statement_expired")]
+    StatementExpired,
+    #[serde(rename = "statement_too_long")]
+    StatementTooLong,
+    #[serde(rename = "statement_older")]
+    StatementOlder,
+}
+impl GuestErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::NotAGuest => "not_a_guest",
+            Self::GuestSessionEnded => "guest_session_ended",
+            Self::StatementMalformed => "statement_malformed",
+            Self::StatementBadSignature => "statement_bad_signature",
+            Self::StatementWrongKind => "statement_wrong_kind",
+            Self::StatementUnknownSigner => "statement_unknown_signer",
+            Self::StatementOtherOrganization => "statement_other_organization",
+            Self::StatementOtherGateway => "statement_other_gateway",
+            Self::StatementOtherKey => "statement_other_key",
+            Self::StatementNotYetValid => "statement_not_yet_valid",
+            Self::StatementExpired => "statement_expired",
+            Self::StatementTooLong => "statement_too_long",
+            Self::StatementOlder => "statement_older",
+        }
+    }
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -7326,6 +7387,7 @@ pub mod product_method {
     pub const ORG_LINK: &str = "org.link";
     pub const ORG_UNLINK: &str = "org.unlink";
     pub const ORG_LINK_STATUS: &str = "org.linkStatus";
+    pub const GUEST_REFRESH: &str = "guest.refresh";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -7531,7 +7593,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 221
+                items.len() <= 222
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -7778,6 +7840,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "org.link",
     "org.unlink",
     "org.linkStatus",
+    "guest.refresh",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -8289,6 +8352,8 @@ pub enum ProductMethod {
     OrgUnlink,
     /// `org.linkStatus`
     OrgLinkStatus,
+    /// `guest.refresh`
+    GuestRefresh,
 }
 
 impl ProductMethod {
@@ -8516,6 +8581,7 @@ impl ProductMethod {
         ProductMethod::OrgLink,
         ProductMethod::OrgUnlink,
         ProductMethod::OrgLinkStatus,
+        ProductMethod::GuestRefresh,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -8750,6 +8816,7 @@ impl ProductMethod {
             "org.link" => Some(ProductMethod::OrgLink),
             "org.unlink" => Some(ProductMethod::OrgUnlink),
             "org.linkStatus" => Some(ProductMethod::OrgLinkStatus),
+            "guest.refresh" => Some(ProductMethod::GuestRefresh),
             _ => None,
         }
     }
@@ -8981,6 +9048,7 @@ impl ProductMethod {
             ProductMethod::OrgLink => "org.link",
             ProductMethod::OrgUnlink => "org.unlink",
             ProductMethod::OrgLinkStatus => "org.linkStatus",
+            ProductMethod::GuestRefresh => "guest.refresh",
         }
     }
 
@@ -9210,6 +9278,7 @@ impl ProductMethod {
             ProductMethod::OrgLink => Some("credential.manage"),
             ProductMethod::OrgUnlink => Some("credential.manage"),
             ProductMethod::OrgLinkStatus => Some("conversation.write"),
+            ProductMethod::GuestRefresh => Some("conversation.write"),
         }
     }
 
@@ -9438,6 +9507,7 @@ impl ProductMethod {
             ProductMethod::OrgLink => ProductLane::Requests,
             ProductMethod::OrgUnlink => ProductLane::Requests,
             ProductMethod::OrgLinkStatus => ProductLane::Requests,
+            ProductMethod::GuestRefresh => ProductLane::Requests,
         }
     }
 
@@ -9685,6 +9755,7 @@ impl ProductMethod {
             ProductMethod::OrgLink => Some(&["OrgLinkStatusResult"]),
             ProductMethod::OrgUnlink => Some(&["OrgUnlinkResult"]),
             ProductMethod::OrgLinkStatus => Some(&["OrgLinkStatusResult"]),
+            ProductMethod::GuestRefresh => Some(&["GuestRefreshResult"]),
         }
     }
 
@@ -10421,6 +10492,9 @@ impl ProductMethod {
                 Value::Object(fields) if fields.is_empty() => ProductParams::OrgLinkStatus,
                 _ => return Err(ParamsRefused),
             },
+            ProductMethod::GuestRefresh => ProductParams::GuestRefresh(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
         })
     }
 }
@@ -10653,6 +10727,7 @@ pub enum ProductParams {
     OrgLink(OrgLinkParams),
     OrgUnlink,
     OrgLinkStatus,
+    GuestRefresh(GuestRefreshParams),
 }
 
 impl ProductParams {
@@ -10905,6 +10980,7 @@ impl ProductParams {
             ProductParams::OrgLink(_) => ProductMethod::OrgLink,
             ProductParams::OrgUnlink => ProductMethod::OrgUnlink,
             ProductParams::OrgLinkStatus => ProductMethod::OrgLinkStatus,
+            ProductParams::GuestRefresh(_) => ProductMethod::GuestRefresh,
         }
     }
 }

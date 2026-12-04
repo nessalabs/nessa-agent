@@ -1333,6 +1333,12 @@
       "grant": "conversation.write",
       "lane": "requests",
       "result": "OrgLinkStatusResult"
+    },
+    "guest.refresh": {
+      "params": "GuestRefreshParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "GuestRefreshResult"
     }
   },
   "events": {

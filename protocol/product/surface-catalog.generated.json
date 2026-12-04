@@ -1444,6 +1444,13 @@
       "grant": "conversation.write",
       "readOnly": true,
       "destructive": false
+    },
+    {
+      "name": "guest.refresh",
+      "params": "GuestRefreshParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
     }
   ]
 }

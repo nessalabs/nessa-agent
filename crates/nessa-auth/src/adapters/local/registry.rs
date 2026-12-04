@@ -2482,15 +2482,20 @@ fn validate_principal_kind(
 
 /// The retained registry histories own the one credential identity namespace.
 /// A terminal Stage keeps its identity until an explicit history-removal contract exists.
+fn reserved_credential_id(credential: &str) -> bool {
+    credential.starts_with(crate::application::session::GUEST_CREDENTIAL_PREFIX)
+}
+
 fn credential_identity_available(
     registry: &Registry,
     credential: &str,
     own_pairing: Option<InvitationId>,
 ) -> Result<bool, PairingError> {
-    if registry
-        .credentials
-        .iter()
-        .any(|entry| entry.metadata.id == credential)
+    if reserved_credential_id(credential)
+        || registry
+            .credentials
+            .iter()
+            .any(|entry| entry.metadata.id == credential)
     {
         return Ok(false);
     }
@@ -2749,6 +2754,12 @@ mod tests {
             id: "kai".to_owned(),
             kind: PrincipalKindDto::Human,
         }));
+    }
+
+    #[test]
+    fn a_guest_credential_id_is_never_issued() {
+        assert!(reserved_credential_id("guest:abcd"));
+        assert!(!reserved_credential_id("phone"));
     }
     use crate::{
         adapters::cedar::CedarPolicyEvaluator,

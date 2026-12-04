@@ -6356,6 +6356,34 @@ export const OrgLinkErrorCode = {
   StatementOlder: "statement_older",
 } as const
 export type OrgLinkErrorCode = (typeof OrgLinkErrorCode)[keyof typeof OrgLinkErrorCode]
+/** A guest of a linked organization presents a newer signed guest session statement for this gateway and the same key, before the held one ends. Its groups and end time replace the held ones at once. */
+export interface GuestRefreshParams {
+  /** The sealed guest session statement org.attestSession answered. */
+  statement: string
+}
+/** Result of guest.refresh. */
+export interface GuestRefreshResult {
+  /** When the session ends unless refreshed again, in Unix milliseconds. */
+  untilMs: number
+}
+/** Why the gateway refused guest.refresh; the held session is unchanged. not_a_guest: the caller is not a guest session. guest_session_ended: the held session was replaced, released or has ended. statement_*: the statement failed that check (statement_older: not newer than the held one; statement_other_key: for another key or person). */
+export const GuestErrorCode = {
+  InvalidRequest: "invalid_request",
+  NotAGuest: "not_a_guest",
+  GuestSessionEnded: "guest_session_ended",
+  StatementMalformed: "statement_malformed",
+  StatementBadSignature: "statement_bad_signature",
+  StatementWrongKind: "statement_wrong_kind",
+  StatementUnknownSigner: "statement_unknown_signer",
+  StatementOtherOrganization: "statement_other_organization",
+  StatementOtherGateway: "statement_other_gateway",
+  StatementOtherKey: "statement_other_key",
+  StatementNotYetValid: "statement_not_yet_valid",
+  StatementExpired: "statement_expired",
+  StatementTooLong: "statement_too_long",
+  StatementOlder: "statement_older",
+} as const
+export type GuestErrorCode = (typeof GuestErrorCode)[keyof typeof GuestErrorCode]
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const subscriptionLimits = {
@@ -6428,7 +6456,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 221,
+  maxReadyMethods: 222,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6871,6 +6899,7 @@ export const ProductMethod = {
   OrgLink: "org.link",
   OrgUnlink: "org.unlink",
   OrgLinkStatus: "org.linkStatus",
+  GuestRefresh: "guest.refresh",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -7115,6 +7144,7 @@ export const productReadyMethods = [
   "org.link",
   "org.unlink",
   "org.linkStatus",
+  "guest.refresh",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -7340,4 +7370,5 @@ export const productMethodGrants = {
   "org.link": "credential.manage",
   "org.unlink": "credential.manage",
   "org.linkStatus": "conversation.write",
+  "guest.refresh": "conversation.write",
 } as const

@@ -446,6 +446,13 @@ pub(super) async fn product_state(
     ));
     let closures: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> =
         guest_roster.clone();
+    let guest_routes = native.as_ref().map(|(prepared, _, _)| {
+        Arc::new(nessa_gateway::product::GuestRoutes {
+            roster: guest_roster.clone(),
+            this_gateway: prepared.gateway_key(),
+            organization: organization.clone(),
+        })
+    });
     // The web tunnel rides the native listener. With none to run, a
     // provider program an earlier run left running is ended.
     #[cfg(unix)]
@@ -590,6 +597,13 @@ pub(super) async fn product_state(
                     .bind_fence_capture(inventory.clone() as Arc<dyn FenceCapture>);
                 built.service.bind_credential_devices(store.clone());
                 built.service.bind_group_closure(closures.clone());
+                if let Some(guests) = &guest_routes {
+                    nessa_gateway::product::follow_guests(
+                        guests,
+                        built.service.clone(),
+                        Arc::new(SystemClock),
+                    );
+                }
                 let owner_work = (
                     WorkStore::Open(built.metadata.clone()),
                     WorkStore::Open(built.channels.clone()),
@@ -738,12 +752,8 @@ pub(super) async fn product_state(
     if let Some(owner) = catalogue_owner {
         product = product.with_catalogue_owner(owner);
     }
-    if let Some((prepared, _, _)) = &native {
-        product = product.with_guests(Arc::new(nessa_gateway::product::GuestRoutes {
-            roster: guest_roster.clone(),
-            this_gateway: prepared.gateway_key(),
-            organization: organization.clone(),
-        }));
+    if let Some(guests) = guest_routes {
+        product = product.with_guests(guests);
     }
     if let Some(runtime) = &webhooks {
         product = product.with_webhooks(runtime.clone());

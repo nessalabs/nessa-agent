@@ -2,7 +2,8 @@ use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::ConversationError;
 use nessa_auth::adapters::org_statement::open;
-use nessa_auth::application::org_link::{LinkOrg, LinkRefusal, OrgLink};
+use nessa_auth::application::org_link::{LinkOrg, LinkRefusal, OrgLink, OrgLinks};
+use nessa_auth::application::ports::{AccessError, PortFuture};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{org_statement::StatementRefusal, pairing::DeviceKey, OrganizationId};
 use nessa_protocol::product::generated::{
@@ -11,6 +12,19 @@ use nessa_protocol::product::generated::{
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 type Answer = Result<OutgoingMessage, OrgLinkErrorCode>;
+
+pub(super) struct ServiceLinks<'a>(pub(super) &'a crate::conversation::application::ConversationService);
+
+impl OrgLinks for ServiceLinks<'_> {
+    fn current(&self) -> PortFuture<'_, Option<OrgLink>, AccessError> {
+        Box::pin(async move {
+            self.0
+                .org_link()
+                .await
+                .map_err(|_| AccessError::Unavailable)
+        })
+    }
+}
 
 pub(super) async fn dispatch(
     state: &ProductRouteState,

@@ -574,7 +574,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 221,
+          "maxItems": 222,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -16166,6 +16166,55 @@
         "statement_older"
       ],
       "description": "Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one)."
+    },
+    "GuestRefreshParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A guest of a linked organization presents a newer signed guest session statement for this gateway and the same key, before the held one ends. Its groups and end time replace the held ones at once.",
+      "properties": {
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "The sealed guest session statement org.attestSession answered."
+        }
+      },
+      "required": ["statement"]
+    },
+    "GuestRefreshResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of guest.refresh.",
+      "properties": {
+        "untilMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the session ends unless refreshed again, in Unix milliseconds."
+        }
+      },
+      "required": ["untilMs"]
+    },
+    "GuestErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "not_a_guest",
+        "guest_session_ended",
+        "statement_malformed",
+        "statement_bad_signature",
+        "statement_wrong_kind",
+        "statement_unknown_signer",
+        "statement_other_organization",
+        "statement_other_gateway",
+        "statement_other_key",
+        "statement_not_yet_valid",
+        "statement_expired",
+        "statement_too_long",
+        "statement_older"
+      ],
+      "description": "Why the gateway refused guest.refresh; the held session is unchanged. not_a_guest: the caller is not a guest session. guest_session_ended: the held session was replaced, released or has ended. statement_*: the statement failed that check (statement_older: not newer than the held one; statement_other_key: for another key or person)."
     }
   }
 }
