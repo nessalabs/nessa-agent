@@ -252,6 +252,7 @@ async fn linked() -> Linked {
                 .unwrap(),
         ))
         .with_guests(Arc::new(GuestRoutes {
+            prover: Arc::new(NoProof),
             roster,
             this_gateway: org.gateway,
             organization,
@@ -262,6 +263,19 @@ async fn linked() -> Linked {
         state,
         org,
         journal,
+    }
+}
+
+struct NoProof;
+
+impl crate::product::GatewayProver for NoProof {
+    fn prove(
+        &self,
+        _: &OrganizationId,
+        _: &nessa_auth::domain::PrincipalId,
+        _: u64,
+    ) -> Option<[u8; 64]> {
+        None
     }
 }
 

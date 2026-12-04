@@ -7080,6 +7080,19 @@ pub struct OrgLinkStatusResult {
 pub struct OrgUnlinkResult {
     pub removed_shares: u64,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgGatewayProofParams {
+    pub organization_id: String,
+    pub person: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgGatewayProofResult {
+    pub gateway_key: String,
+    pub proof: String,
+    pub proved_at_ms: u64,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum OrgLinkErrorCode {
     #[serde(rename = "invalid_request")]
@@ -7572,6 +7585,7 @@ pub mod product_method {
     pub const SHARE_OFFER_REVOKE: &str = "share.offerRevoke";
     pub const SHARE_OFFERS: &str = "share.offers";
     pub const ORG_LINK: &str = "org.link";
+    pub const ORG_GATEWAY_PROOF: &str = "org.gatewayProof";
     pub const ORG_UNLINK: &str = "org.unlink";
     pub const ORG_LINK_STATUS: &str = "org.linkStatus";
     pub const GUEST_REFRESH: &str = "guest.refresh";
@@ -7783,7 +7797,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 231
+                items.len() <= 232
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -8034,6 +8048,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "share.offerRevoke",
     "share.offers",
     "org.link",
+    "org.gatewayProof",
     "org.unlink",
     "org.linkStatus",
     "guest.refresh",
@@ -8559,6 +8574,8 @@ pub enum ProductMethod {
     ShareOffers,
     /// `org.link`
     OrgLink,
+    /// `org.gatewayProof`
+    OrgGatewayProof,
     /// `org.unlink`
     OrgUnlink,
     /// `org.linkStatus`
@@ -8802,6 +8819,7 @@ impl ProductMethod {
         ProductMethod::ShareOfferRevoke,
         ProductMethod::ShareOffers,
         ProductMethod::OrgLink,
+        ProductMethod::OrgGatewayProof,
         ProductMethod::OrgUnlink,
         ProductMethod::OrgLinkStatus,
         ProductMethod::GuestRefresh,
@@ -9046,6 +9064,7 @@ impl ProductMethod {
             "share.offerRevoke" => Some(ProductMethod::ShareOfferRevoke),
             "share.offers" => Some(ProductMethod::ShareOffers),
             "org.link" => Some(ProductMethod::OrgLink),
+            "org.gatewayProof" => Some(ProductMethod::OrgGatewayProof),
             "org.unlink" => Some(ProductMethod::OrgUnlink),
             "org.linkStatus" => Some(ProductMethod::OrgLinkStatus),
             "guest.refresh" => Some(ProductMethod::GuestRefresh),
@@ -9287,6 +9306,7 @@ impl ProductMethod {
             ProductMethod::ShareOfferRevoke => "share.offerRevoke",
             ProductMethod::ShareOffers => "share.offers",
             ProductMethod::OrgLink => "org.link",
+            ProductMethod::OrgGatewayProof => "org.gatewayProof",
             ProductMethod::OrgUnlink => "org.unlink",
             ProductMethod::OrgLinkStatus => "org.linkStatus",
             ProductMethod::GuestRefresh => "guest.refresh",
@@ -9526,6 +9546,7 @@ impl ProductMethod {
             ProductMethod::ShareOfferRevoke => Some("conversation.write"),
             ProductMethod::ShareOffers => Some("conversation.write"),
             ProductMethod::OrgLink => Some("credential.manage"),
+            ProductMethod::OrgGatewayProof => Some("credential.manage"),
             ProductMethod::OrgUnlink => Some("credential.manage"),
             ProductMethod::OrgLinkStatus => Some("conversation.write"),
             ProductMethod::GuestRefresh => Some("conversation.write"),
@@ -9764,6 +9785,7 @@ impl ProductMethod {
             ProductMethod::ShareOfferRevoke => ProductLane::Requests,
             ProductMethod::ShareOffers => ProductLane::Requests,
             ProductMethod::OrgLink => ProductLane::Requests,
+            ProductMethod::OrgGatewayProof => ProductLane::Requests,
             ProductMethod::OrgUnlink => ProductLane::Requests,
             ProductMethod::OrgLinkStatus => ProductLane::Requests,
             ProductMethod::GuestRefresh => ProductLane::Requests,
@@ -10021,6 +10043,7 @@ impl ProductMethod {
             ProductMethod::ShareOfferRevoke => Some(&["EmptyResult"]),
             ProductMethod::ShareOffers => Some(&["ShareOffersResult"]),
             ProductMethod::OrgLink => Some(&["OrgLinkStatusResult"]),
+            ProductMethod::OrgGatewayProof => Some(&["OrgGatewayProofResult"]),
             ProductMethod::OrgUnlink => Some(&["OrgUnlinkResult"]),
             ProductMethod::OrgLinkStatus => Some(&["OrgLinkStatusResult"]),
             ProductMethod::GuestRefresh => Some(&["GuestRefreshResult"]),
@@ -10775,6 +10798,9 @@ impl ProductMethod {
             ProductMethod::OrgLink => {
                 ProductParams::OrgLink(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
+            ProductMethod::OrgGatewayProof => ProductParams::OrgGatewayProof(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::OrgUnlink => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::OrgUnlink,
                 _ => return Err(ParamsRefused),
@@ -11032,6 +11058,7 @@ pub enum ProductParams {
     ShareOfferRevoke(ShareOfferRevokeParams),
     ShareOffers,
     OrgLink(OrgLinkParams),
+    OrgGatewayProof(OrgGatewayProofParams),
     OrgUnlink,
     OrgLinkStatus,
     GuestRefresh(GuestRefreshParams),
@@ -11294,6 +11321,7 @@ impl ProductParams {
             ProductParams::ShareOfferRevoke(_) => ProductMethod::ShareOfferRevoke,
             ProductParams::ShareOffers => ProductMethod::ShareOffers,
             ProductParams::OrgLink(_) => ProductMethod::OrgLink,
+            ProductParams::OrgGatewayProof(_) => ProductMethod::OrgGatewayProof,
             ProductParams::OrgUnlink => ProductMethod::OrgUnlink,
             ProductParams::OrgLinkStatus => ProductMethod::OrgLinkStatus,
             ProductParams::GuestRefresh(_) => ProductMethod::GuestRefresh,

@@ -6441,6 +6441,22 @@ export interface OrgUnlinkResult {
   /** How many shares were removed. */
   removedShares: number
 }
+/** Have this gateway prove, now, that the named person of an organization may register it there (org.attestGateway at the organization's gateway). */
+export interface OrgGatewayProofParams {
+  /** The organization's id at its org gateway. */
+  organizationId: string
+  /** The caller's own principal id at the organization's gateway. */
+  person: string
+}
+/** This gateway's possession proof, to pass to org.attestGateway unchanged. */
+export interface OrgGatewayProofResult {
+  /** This gateway's Ed25519 public key, lowercase hex. */
+  gatewayKey: string
+  /** The gateway's signature, lowercase hex. */
+  proof: string
+  /** When the gateway signed it, in Unix milliseconds. */
+  provedAtMs: number
+}
 /** Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one). */
 export const OrgLinkErrorCode = {
   InvalidRequest: "invalid_request",
@@ -6600,7 +6616,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 231,
+  maxReadyMethods: 232,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7047,6 +7063,7 @@ export const ProductMethod = {
   ShareOfferRevoke: "share.offerRevoke",
   ShareOffers: "share.offers",
   OrgLink: "org.link",
+  OrgGatewayProof: "org.gatewayProof",
   OrgUnlink: "org.unlink",
   OrgLinkStatus: "org.linkStatus",
   GuestRefresh: "guest.refresh",
@@ -7301,6 +7318,7 @@ export const productReadyMethods = [
   "share.offerRevoke",
   "share.offers",
   "org.link",
+  "org.gatewayProof",
   "org.unlink",
   "org.linkStatus",
   "guest.refresh",
@@ -7536,6 +7554,7 @@ export const productMethodGrants = {
   "share.offerRevoke": "conversation.write",
   "share.offers": "conversation.write",
   "org.link": "credential.manage",
+  "org.gatewayProof": "credential.manage",
   "org.unlink": "credential.manage",
   "org.linkStatus": "conversation.write",
   "guest.refresh": "conversation.write",

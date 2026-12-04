@@ -1,0 +1,207 @@
+import { NessaConnectionClosedError } from "./connection-closed-error.js"
+import { NessaRpcError } from "./rpc-error.js"
+import {
+  GuestDialErrorCode,
+  OrgErrorCode,
+  SessionCloseReason,
+} from "../generated/product.js"
+
+export const GUEST_REFRESH_MS = 2 * 60 * 1000
+export const GUEST_AWAY_PAUSE_MS = 15_000
+export const GUEST_RETRY_MAX_MS = 30_000
+
+/** What a window shows for one personal gateway it reaches through its own gateway. */
+export type GuestReachShown = "opening" | "live" | "away" | "ended"
+
+export type GuestReachView<S> = { shown: GuestReachShown; session?: S }
+
+/** What a reach does after a refusal or a close. */
+export type GuestReachOutcome = "ended" | "away" | "statement" | "retry"
+
+/** The window's own gateway, the organization's gateway, and how a bridged session opens and ends. */
+export type GuestReachPorts<S> = {
+  guestKey(): Promise<string>
+  attest(gatewayKey: string, guestKey: string): Promise<string>
+  dial(gatewayKey: string, statement: string): Promise<string>
+  hangUp(gatewayKey: string): Promise<void>
+  open(path: string, signal: AbortSignal): Promise<S>
+  closed(session: S): Promise<unknown>
+  close(session: S): void
+  wait(ms: number, signal: AbortSignal): Promise<void>
+}
+
+const endedDial = new Set<string>([
+  GuestDialErrorCode.OrgNotLinked,
+  GuestDialErrorCode.GuestCapacity,
+])
+const endedOrg = new Set<string>([OrgErrorCode.NoOffer, OrgErrorCode.NotAMember])
+
+export function guestReachOutcome(error: unknown): GuestReachOutcome {
+  if (error instanceof NessaConnectionClosedError) {
+    if (error.closeReason === SessionCloseReason.GuestAway) return "away"
+    if (error.closeReason === SessionCloseReason.GuestEnded) return "ended"
+    if (error.closeReason === SessionCloseReason.GuestRetry || error.retryable) return "retry"
+    return error.closeReason === "unknown" ? "retry" : "ended"
+  }
+  if (error instanceof NessaRpcError) {
+    if (endedOrg.has(error.code) || endedDial.has(error.code)) return "ended"
+    if (error.code.startsWith("statement_")) return "statement"
+  }
+  return "retry"
+}
+
+type Running = { done: Promise<void>; abort: AbortController }
+
+/**
+ * One reach per personal gateway the window's newest offers read reaches, from that read until one
+ * that no longer does (docs/state/services/auth/auth-guest-bridge.md, "The window"). A read that
+ * still reaches an ended gateway does not start it again.
+ */
+export class GuestReaches<S> {
+  private readonly reaches = new Map<string, GuestReach<S>>()
+  private stopped = false
+
+  constructor(
+    private readonly ports: GuestReachPorts<S>,
+    private readonly changed: (gatewayKey: string, view: GuestReachView<S> | undefined) => void,
+  ) {}
+
+  read(gatewayKeys: Iterable<string>): void {
+    if (this.stopped) return
+    const reached = new Set(gatewayKeys)
+    for (const [gatewayKey, reach] of this.reaches) {
+      if (reached.has(gatewayKey)) continue
+      this.reaches.delete(gatewayKey)
+      reach.end(true)
+      this.changed(gatewayKey, undefined)
+    }
+    for (const gatewayKey of reached) {
+      if (this.reaches.has(gatewayKey)) continue
+      const reach = new GuestReach(gatewayKey, this.ports, (view) => {
+        if (this.reaches.get(gatewayKey) === reach) this.changed(gatewayKey, view)
+      })
+      this.reaches.set(gatewayKey, reach)
+      reach.start()
+    }
+  }
+
+  view(gatewayKey: string): GuestReachView<S> | undefined {
+    return this.reaches.get(gatewayKey)?.current
+  }
+
+  async stop(): Promise<void> {
+    this.stopped = true
+    const ending = [...this.reaches.values()].map((reach) => reach.end(false))
+    this.reaches.clear()
+    await Promise.all(ending)
+  }
+}
+
+class GuestReach<S> {
+  current: GuestReachView<S> = { shown: "opening" }
+  private running?: Running
+
+  constructor(
+    private readonly gatewayKey: string,
+    private readonly ports: GuestReachPorts<S>,
+    private readonly changed: (view: GuestReachView<S>) => void,
+  ) {}
+
+  start(): void {
+    const abort = new AbortController()
+    this.running = { abort, done: this.run(abort.signal).catch(() => {}) }
+  }
+
+  async end(hangUp: boolean): Promise<void> {
+    const running = this.running
+    this.running = undefined
+    running?.abort.abort()
+    if (this.current.session !== undefined) this.ports.close(this.current.session)
+    await running?.done
+    if (hangUp) await this.ports.hangUp(this.gatewayKey).catch(() => {})
+  }
+
+  private show(view: GuestReachView<S>, signal: AbortSignal): void {
+    if (signal.aborted) return
+    this.current = view
+    this.changed(view)
+  }
+
+  private async run(signal: AbortSignal): Promise<void> {
+    let guestKey: string | undefined
+    let failures = 0
+    let signedAgain = false
+    while (!signal.aborted) {
+      let outcome: GuestReachOutcome
+      try {
+        guestKey ??= await this.ports.guestKey()
+        const path = await this.sign(guestKey, signal)
+        signedAgain = false
+        const session = await this.ports.open(path, signal)
+        if (signal.aborted) {
+          this.ports.close(session)
+          return
+        }
+        failures = 0
+        this.show({ shown: "live", session }, signal)
+        outcome = await this.live(session, guestKey, signal)
+      } catch (error) {
+        outcome = guestReachOutcome(error)
+      }
+      if (signal.aborted) return
+      if (outcome === "ended" || (outcome === "statement" && signedAgain)) {
+        this.show({ shown: "ended" }, signal)
+        return
+      }
+      if (outcome === "statement") {
+        signedAgain = true
+        continue
+      }
+      if (outcome === "away") {
+        this.show({ shown: "away" }, signal)
+        await this.ports.wait(GUEST_AWAY_PAUSE_MS, signal)
+        this.show({ shown: "opening" }, signal)
+        continue
+      }
+      this.show({ shown: "opening" }, signal)
+      failures += 1
+      if (failures > 1) {
+        await this.ports.wait(Math.min(GUEST_RETRY_MAX_MS, 1000 * 2 ** (failures - 2)), signal)
+      }
+    }
+  }
+
+  private async sign(guestKey: string, signal: AbortSignal): Promise<string> {
+    const statement = await this.ports.attest(this.gatewayKey, guestKey)
+    signal.throwIfAborted()
+    const path = await this.ports.dial(this.gatewayKey, statement)
+    signal.throwIfAborted()
+    return path
+  }
+
+  private async live(session: S, guestKey: string, signal: AbortSignal): Promise<GuestReachOutcome> {
+    const ticks = new AbortController()
+    const stop = () => ticks.abort()
+    signal.addEventListener("abort", stop, { once: true })
+    const closed = this.ports.closed(session).then(guestReachOutcome, guestReachOutcome)
+    try {
+      for (;;) {
+        const tick = this.ports.wait(GUEST_REFRESH_MS, ticks.signal).then(() => "tick" as const)
+        const next = await Promise.race([closed, tick])
+        if (next !== "tick") return next
+        try {
+          await this.sign(guestKey, signal)
+        } catch (error) {
+          if (signal.aborted) throw error
+          if (guestReachOutcome(error) === "ended") {
+            this.ports.close(session)
+            return "ended"
+          }
+        }
+      }
+    } finally {
+      ticks.abort()
+      signal.removeEventListener("abort", stop)
+    }
+  }
+}

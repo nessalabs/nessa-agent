@@ -5,9 +5,12 @@ use nessa_auth::adapters::org_statement::open;
 use nessa_auth::application::org_link::{LinkOrg, LinkRefusal, OrgLink, OrgLinks};
 use nessa_auth::application::ports::{AccessError, PortFuture};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{org_statement::StatementRefusal, pairing::DeviceKey, OrganizationId};
+use nessa_auth::domain::{
+    org_statement::StatementRefusal, pairing::DeviceKey, OrganizationId, PrincipalId,
+};
 use nessa_protocol::product::generated::{
-    OrgLinkErrorCode, OrgLinkParams, OrgLinkStatusResult, OrgLinkView, OrgUnlinkResult,
+    OrgGatewayProofParams, OrgGatewayProofResult, OrgLinkErrorCode, OrgLinkParams,
+    OrgLinkStatusResult, OrgLinkView, OrgUnlinkResult,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use std::sync::Arc;
@@ -43,12 +46,39 @@ pub(super) async fn dispatch(
         "org.link" => link(state, session, &frame).await,
         "org.unlink" => unlink(state, session, &frame).await,
         "org.linkStatus" => status(state, &frame).await,
+        "org.gatewayProof" => gateway_proof(state, &frame),
         _ => Err(OrgLinkErrorCode::InvalidRequest),
     };
     answer.unwrap_or_else(|code| {
         tracing::info!(code = code.as_str(), "org link command refused");
         failure(&frame.id, code.as_str())
     })
+}
+
+fn gateway_proof(state: &ProductRouteState, frame: &RequestFrame) -> Answer {
+    let params: OrgGatewayProofParams = serde_json::from_value(frame.params.clone())
+        .map_err(|_| OrgLinkErrorCode::InvalidRequest)?;
+    let organization = OrganizationId::new(params.organization_id)
+        .map_err(|_| OrgLinkErrorCode::InvalidRequest)?;
+    let person = PrincipalId::new(params.person).map_err(|_| OrgLinkErrorCode::InvalidRequest)?;
+    let guests = state
+        .accounts
+        .guests
+        .as_ref()
+        .ok_or(OrgLinkErrorCode::OrgLinkUnavailable)?;
+    let proved_at_ms = state.clock.unix_milliseconds();
+    let proof = guests
+        .prover
+        .prove(&organization, &person, proved_at_ms)
+        .ok_or(OrgLinkErrorCode::OrgLinkUnavailable)?;
+    Ok(success(
+        &frame.id,
+        &OrgGatewayProofResult {
+            gateway_key: guests.this_gateway.hex(),
+            proof: proof.iter().map(|byte| format!("{byte:02x}")).collect(),
+            proved_at_ms,
+        },
+    ))
 }
 
 fn view(link: &OrgLink) -> OrgLinkView {

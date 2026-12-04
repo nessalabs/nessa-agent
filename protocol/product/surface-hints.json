@@ -41,6 +41,7 @@
   "share.received": { "readOnly": true, "destructive": false },
   "share.candidates": { "readOnly": true, "destructive": false },
   "org.link": { "readOnly": false, "destructive": false },
+  "org.gatewayProof": { "readOnly": false, "destructive": false },
   "org.unlink": { "readOnly": false, "destructive": true },
   "org.linkStatus": { "readOnly": true, "destructive": false },
   "guest.refresh": { "readOnly": false, "destructive": false },

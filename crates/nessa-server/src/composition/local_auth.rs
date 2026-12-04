@@ -463,6 +463,7 @@ pub(super) async fn product_state(
     );
     let guest_routes = native.as_ref().map(|(prepared, _, _)| {
         Arc::new(nessa_gateway::product::GuestRoutes {
+            prover: prepared.gateway_prover(),
             roster: guest_roster.clone(),
             this_gateway: prepared.gateway_key(),
             organization: organization.clone(),

@@ -2682,7 +2682,10 @@ async fn dispatch_authorized(
         ProductMethod::GuestKey | ProductMethod::GuestDial | ProductMethod::GuestHangUp => {
             super::guest_dial::dispatch(state, session, method, frame).await
         }
-        ProductMethod::OrgLink | ProductMethod::OrgUnlink | ProductMethod::OrgLinkStatus => {
+        ProductMethod::OrgLink
+        | ProductMethod::OrgUnlink
+        | ProductMethod::OrgLinkStatus
+        | ProductMethod::OrgGatewayProof => {
             super::org_link::dispatch(state, session, frame).await
         }
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {

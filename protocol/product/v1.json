@@ -574,7 +574,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 231,
+          "maxItems": 232,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -16440,6 +16440,58 @@
         }
       },
       "required": ["removedShares"]
+    },
+    "OrgGatewayProofParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Have this gateway prove, now, that the named person of an organization may register it there (org.attestGateway at the organization's gateway).",
+      "properties": {
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The organization's id at its org gateway."
+        },
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The caller's own principal id at the organization's gateway."
+        }
+      },
+      "required": ["organizationId", "person"]
+    },
+    "OrgGatewayProofResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "This gateway's possession proof, to pass to org.attestGateway unchanged.",
+      "properties": {
+        "gatewayKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "This gateway's Ed25519 public key, lowercase hex."
+        },
+        "proof": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{128}$",
+          "minLength": 128,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "The gateway's signature, lowercase hex."
+        },
+        "provedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the gateway signed it, in Unix milliseconds."
+        }
+      },
+      "required": ["gatewayKey", "proof", "provedAtMs"]
     },
     "OrgLinkErrorCode": {
       "type": "string",

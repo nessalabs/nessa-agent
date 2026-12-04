@@ -1474,6 +1474,13 @@
       "destructive": false
     },
     {
+      "name": "org.gatewayProof",
+      "params": "OrgGatewayProofParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "org.unlink",
       "params": null,
       "grant": "credential.manage",

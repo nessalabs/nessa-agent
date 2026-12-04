@@ -64,7 +64,7 @@ pub use guest_bridge_route::serve_bridge;
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
-    GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState, SessionSettings,
+    GatewayProver, GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState, SessionSettings,
 };
 
 mod agent37;
