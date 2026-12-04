@@ -75,7 +75,25 @@ pub(crate) async fn lead(config: &Environment) -> Result<Leader, RunError> {
     );
     let term = leadership.lead().await;
     tracing::info!(epoch = term.epoch().get(), "leading the deployment");
+    if let Some(namespace) = config.namespace() {
+        start_older_stores_again(namespace)?;
+    }
     Ok(Leader::new(term, Records::Shared { pool, schemas }))
+}
+
+/// Before anything opens or probes a file under the conversations folder:
+/// alpha keeps no upgrade chain, so chats from an older build start again
+/// (docs/state/services/storage/conversation-store-reset.md). The leader owns
+/// this step so it runs once a term is held and ahead of every reader.
+fn start_older_stores_again(namespace: &Path) -> Result<(), RunError> {
+    if crate::conversation::infrastructure::reset_older_stores(
+        &super::local_auth::conversation_root(namespace),
+    )
+    .map_err(|error| RunError::Agent(format!("conversation store reset: {error}")))?
+    {
+        tracing::warn!("conversation stores were from an older build and were started again");
+    }
+    Ok(())
 }
 
 async fn lead_locally(namespace: Option<&Path>) -> Result<Leader, RunError> {
@@ -88,6 +106,7 @@ async fn lead_locally(namespace: Option<&Path>) -> Result<Leader, RunError> {
                         other => RunError::Serve(std::io::Error::other(other.to_string())),
                     }
                 })?;
+            start_older_stores_again(namespace)?;
             // A restored record image keeps the epoch it was taken at; this
             // term must start above it, or the store refuses to open.
             let fence = RecordStorage::stored_fence(&local_records(namespace))
@@ -197,6 +216,26 @@ mod tests {
 
         let leader = lead_locally(Some(&namespace)).await.unwrap();
         assert_eq!(leader.epoch().get(), 6);
+        let records = leader.record_storage(local_records(&namespace)).unwrap();
+        records.initialize().await.unwrap();
+        records.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_older_store_generation_starts_again_before_its_records_are_probed() {
+        let directory = tempfile::tempdir().unwrap();
+        let namespace = directory.path().join("namespace");
+        let conversations = super::super::local_auth::conversation_root(&namespace);
+        std::fs::create_dir_all(local_records(&namespace)).unwrap();
+        nessa_local_database::rusqlite::Connection::open(
+            conversations.join(crate::conversation::infrastructure::METADATA_FILE),
+        )
+        .unwrap()
+        .execute_batch("CREATE TABLE kept (value TEXT); PRAGMA user_version = 1;")
+        .unwrap();
+        std::fs::write(local_records(&namespace).join("records.sqlite3"), b"old").unwrap();
+        let leader = lead_locally(Some(&namespace)).await.unwrap();
+        assert!(!local_records(&namespace).join("records.sqlite3").exists());
         let records = leader.record_storage(local_records(&namespace)).unwrap();
         records.initialize().await.unwrap();
         records.shutdown().await.unwrap();
