@@ -36,24 +36,15 @@ export function teamsGateway({
 }): TeamsGateway {
   return {
     async list() {
-      const { groups, channels } = await connected()
-      const [{ revision, groups: listed }, choices] = await Promise.all([
-        groups.list(),
-        channels.ownerChoices?.(),
-      ])
-      // The organization's own team counts everyone in it, as the gateway
-      // counts who reaches it; nobody is put in it directly.
-      const everyone = choices?.owners.find(
-        (choice) => choice.owner.kind === "group" && choice.owner.id === listed[0]?.id,
-      )?.people
+      const { groups } = await connected()
+      const { revision, groups: listed } = await groups.list()
       return {
         revision,
         teams: listed.map(({ id, parentId, name, memberCount }) => ({
           id,
           parentId,
           name,
-          memberCount:
-            parentId === null && everyone !== undefined ? everyone : memberCount,
+          memberCount,
         })),
       }
     },
@@ -63,7 +54,6 @@ export function teamsGateway({
         client.groups.members(teamId),
         client.channels.ownerChoices?.() ?? { owners: [] },
       ])
-      // The first owner the gateway lists is always the caller.
       const you = owners[0]?.owner.id
       return members.map(({ principalId, membershipId }) => ({
         principalId,

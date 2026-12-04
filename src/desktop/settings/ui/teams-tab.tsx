@@ -15,12 +15,12 @@ import {
 } from "react"
 import {
   MoveOwnerDialog,
+  ReadFailure,
   TeamPage,
   TeamsList,
   listRefusalText,
   refusalText,
   sameOwner,
-  shownRead,
   teamTree,
   useTeamRead,
   type OwnedWork,
@@ -76,10 +76,8 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
   const [open, setOpen] = useState<{ id: string; made?: boolean } | undefined>()
   const [moving, setMoving] = useState<string | undefined>()
   const [createRefused, setCreateRefused] = useState<string | undefined>()
-  const tree = useMemo(
-    () => (list.value ? teamTree(list.value.teams) : undefined),
-    [list.value],
-  )
+  const listed = list.kind === "read" ? list.value : undefined
+  const tree = useMemo(() => (listed ? teamTree(listed.teams) : undefined), [listed])
   const channels = useWorkspaceSelector((state) => state.workspace.channels)
   const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
   const owned = useMemo(() => {
@@ -95,7 +93,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
     }
     return byTeam
   }, [channels, sessions])
-  const [people, rereadPeople] = useTeamRead(
+  const [people] = useTeamRead(
     useCallback(
       () => (open ? gateway.people(open.id) : Promise.resolve([])),
       [gateway, open],
@@ -103,13 +101,10 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
     open?.id ?? "",
   )
 
-  if (!list.value || !tree)
-    return (
-      <p className="settings-empty-line" role="status">
-        {list.failed ? listRefusalText(list.failed) : null}
-      </p>
-    )
-  const revision = list.value.revision
+  if (list.kind === "failed")
+    return <ReadFailure text={listRefusalText(list.error)} retry={list.retry} />
+  if (!listed || !tree) return <p className="settings-empty-line" role="status" />
+  const revision = listed.revision
   const team = open ? tree.byId.get(open.id) : undefined
   const movingWork = moving
     ? channels.find((channel) => channel.id === moving)
@@ -120,7 +115,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
         <TeamPage
           tree={tree}
           teamId={team.id}
-          people={listedPeople(shownRead(people, rereadPeople))}
+          people={listedPeople(people)}
           owned={owned.get(team.id) ?? []}
           startRenaming={open.made}
           onOpenTeam={(id) => setOpen(id === undefined ? undefined : { id })}
@@ -193,13 +188,19 @@ function MoveWork({
     ),
     channelId,
   )
-  if (!choices.value || !owner) return null
-  const shown: OwnerChoice[] = choices.value.map((each) => ({
-    owner: each.owner,
-    name: each.name ?? "Just you",
-    ...(each.name === null ? {} : { people: each.people }),
-    current: sameOwner(each.owner, owner),
-  }))
+  if (!owner) return null
+  const shown: Shown<readonly OwnerChoice[]> =
+    choices.kind === "read"
+      ? {
+          kind: "read",
+          value: choices.value.map((each) => ({
+            owner: each.owner,
+            name: each.name ?? "Just you",
+            ...(each.name === null ? {} : { people: each.people }),
+            current: sameOwner(each.owner, owner),
+          })),
+        }
+      : choices
   return (
     <MoveOwnerDialog
       workName={name}

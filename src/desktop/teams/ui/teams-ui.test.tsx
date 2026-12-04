@@ -148,7 +148,7 @@ describe("TeamPage", () => {
     const retry = vi.fn()
     render(page({ people: { kind: "reading" } }))
     expect(document.body.textContent).not.toContain("Nobody yet")
-    render(page({ people: { kind: "failed", retry } }))
+    render(page({ people: { kind: "failed", error: "no", retry } }))
     expect(document.body.textContent).toContain("People couldn’t be read.")
     expect(document.body.textContent).not.toContain("Nobody yet")
     click(button("Try again"))
@@ -393,7 +393,7 @@ describe("MoveOwnerDialog", () => {
     render(
       <MoveOwnerDialog
         workName="Atlas"
-        choices={choices}
+        choices={{ kind: "read", value: choices }}
         onMove={onMove}
         onMoved={() => {}}
         onCancel={() => {}}
@@ -407,13 +407,33 @@ describe("MoveOwnerDialog", () => {
     expect(onMove).toHaveBeenCalledWith({ kind: "group", id: "eng" })
   })
 
+  it("says the owners could not be read and reads them again, with Cancel still there", () => {
+    const retry = vi.fn()
+    const cancel = vi.fn()
+    render(
+      <MoveOwnerDialog
+        workName="Atlas"
+        choices={{ kind: "failed", error: "no", retry }}
+        onMove={() => Promise.resolve()}
+        onMoved={() => {}}
+        onCancel={cancel}
+      />,
+    )
+    expect(document.body.textContent).toContain("Who it can move to couldn’t be read.")
+    expect(button("Move").disabled).toBe(true)
+    click(button("Try again"))
+    expect(retry).toHaveBeenCalledTimes(1)
+    click(button("Cancel"))
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
+
   it("stays open with the reason when the move is refused, and closes only when it lands", async () => {
     let settle: { ok: () => void; no: (error: unknown) => void } | undefined
     const moved = vi.fn()
     render(
       <MoveOwnerDialog
         workName="Atlas"
-        choices={choices}
+        choices={{ kind: "read", value: choices }}
         refusal={(error) => `refused: ${String(error)}`}
         onMove={() =>
           new Promise<void>((ok, no) => {
@@ -505,7 +525,7 @@ describe("ProjectAccess", () => {
       <ProjectAccess
         projectName="Atlas"
         choices={choices}
-        people={{ kind: "failed", retry }}
+        people={{ kind: "failed", error: "no", retry }}
         onMove={() => Promise.resolve()}
       />,
     )

@@ -589,7 +589,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 32,
-          "description": "How many memberships are put directly in this group; group.members lists them."
+          "description": "How many people are in this group: those put directly in it, and for the organization's root every person in the organization. group.members lists them."
         }
       },
       "description": "One live group."
@@ -656,7 +656,7 @@
           "description": "The memberships put directly in the group. A member also reaches every group above it."
         }
       },
-      "description": "One group's direct members at one registry revision."
+      "description": "One group's members at one registry revision: those put directly in it, and for the root every person in the organization."
     },
     "GroupCreateParams": {
       "type": "object",

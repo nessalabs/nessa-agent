@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useReducer, useRef } from "react"
-import { noRead, teamReadReducer, type TeamRead } from "../model/team-reads"
+import { noRead, shownRead, teamReadReducer, type Shown } from "../model/team-reads"
 
 export function useTeamRead<T>(
   load: (() => Promise<T>) | undefined,
   key: string,
-): readonly [TeamRead<T>, () => void] {
+): readonly [Shown<T>, () => void] {
   const [state, dispatch] = useReducer(teamReadReducer<T>, undefined, () => noRead<T>())
   const asked = useRef(0)
   const latest = useRef({ load, key })
@@ -23,6 +23,5 @@ export function useTeamRead<T>(
   useEffect(() => {
     reread()
   }, [reread, key])
-  const shown = state.key === key ? state : noRead<T>()
-  return [shown, reread] as const
+  return [shownRead(state.key === key ? state : noRead<T>(), reread), reread] as const
 }

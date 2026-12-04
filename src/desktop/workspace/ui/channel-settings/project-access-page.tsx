@@ -18,7 +18,7 @@ import { moveRefusal } from "../move-refusal"
 import {
   ProjectAccess,
   sameOwner,
-  shownRead,
+  ReadFailure,
   useTeamRead,
   type OwnerChoice,
 } from "../../../teams"
@@ -33,7 +33,7 @@ export function ProjectAccessPage({ channelId }: { channelId: string }) {
     useCallback(() => dispatch(readOwnerChoices({ gatewayId })), [dispatch, gatewayId]),
     `${gatewayId} ${ownerKey}`,
   )
-  const [people, rereadPeople] = useTeamRead(
+  const [people] = useTeamRead(
     useCallback(
       () =>
         owner
@@ -46,19 +46,16 @@ export function ProjectAccessPage({ channelId }: { channelId: string }) {
     `${gatewayId} ${ownerKey}`,
   )
   if (!channel || !owner) return null
-  if (choices.value === undefined)
-    return (
-      <p className="channel-settings-failure" role="status">
-        {choices.failed ? "Who owns it couldn’t be read. Try again." : null}
-      </p>
-    )
+  if (choices.kind === "reading") return null
+  if (choices.kind === "failed")
+    return <ReadFailure text="Who owns it couldn’t be read." retry={choices.retry} />
   const shown: OwnerChoice[] = choices.value.map((each) => ({
     owner: each.owner,
     name: each.name ?? "Just you",
     ...(each.name === null ? {} : { people: each.people }),
     current: sameOwner(each.owner, owner),
   }))
-  const reached = shownRead(people, rereadPeople)
+  const reached = people
   return (
     <div className="channel-settings-rows" data-project-access={channelId}>
       <ProjectAccess

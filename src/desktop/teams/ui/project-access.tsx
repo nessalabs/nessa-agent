@@ -60,7 +60,7 @@ export function ProjectAccess({
       {picking ? (
         <MoveOwnerDialog
           workName={projectName}
-          choices={choices}
+          choices={{ kind: "read", value: choices }}
           onMove={onMove}
           onMoved={() => setPicking(false)}
           onCancel={() => setPicking(false)}

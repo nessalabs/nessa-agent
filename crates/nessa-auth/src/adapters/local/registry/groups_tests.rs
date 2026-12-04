@@ -103,8 +103,40 @@ fn groups_and_their_history_survive_reopen() {
     let store = open_store(&path).unwrap();
     let view = store.groups_sync(&organization()).unwrap();
     assert_eq!(view.revision, revision);
-    assert_eq!(view.members.len(), 1);
-    assert_eq!(view.members[0].principal.as_str(), "reader");
+    let design: Vec<_> = view
+        .members
+        .iter()
+        .filter(|member| member.group == id("design"))
+        .collect();
+    assert_eq!(design.len(), 1);
+    assert_eq!(design[0].principal.as_str(), "reader");
+}
+
+#[test]
+fn the_root_team_holds_every_person_in_the_organization() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, root, _) = store(&directory);
+    let view = store.groups_sync(&organization()).unwrap();
+    let mut everyone: Vec<_> = view
+        .members
+        .iter()
+        .filter(|member| member.group == root)
+        .map(|member| member.principal.as_str().to_owned())
+        .collect();
+    everyone.sort();
+    let reach = ready(store.owners(&organization(), &PrincipalId::new("owner").unwrap())).unwrap();
+    let mut people: Vec<_> = reach
+        .groups
+        .iter()
+        .find(|group| group.id == root)
+        .unwrap()
+        .people
+        .iter()
+        .map(|person| person.principal.as_str().to_owned())
+        .collect();
+    people.sort();
+    assert!(!everyone.is_empty());
+    assert_eq!(everyone, people, "the root lists exactly who reaches it");
 }
 
 struct Owns(Mutex<Vec<Owner>>);

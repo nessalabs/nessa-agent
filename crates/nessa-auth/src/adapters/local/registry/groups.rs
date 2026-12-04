@@ -272,7 +272,51 @@ fn owner_reach(
     let tree = tree(registry, organization).map_err(|_| AccessError::Unavailable)?;
     let membership =
         |id: &str| MembershipId::new(id.to_owned()).map_err(|_| AccessError::Unavailable);
-    let mut people: BTreeMap<&str, (PrincipalId, Vec<GroupId>)> = BTreeMap::new();
+    let people = people_of(registry, organization, &tree).map_err(|()| AccessError::Unavailable)?;
+    let groups = tree
+        .closure(&membership(&caller.id)?)
+        .into_iter()
+        .filter_map(|id| {
+            let group = tree.group(&id)?;
+            Some(ReachedGroup {
+                depth: tree.depth(&id),
+                name: group.name.clone(),
+                people: people
+                    .iter()
+                    .filter(|person| person.reached.contains(&id))
+                    .map(|person| ReachingPerson {
+                        principal: person.principal.clone(),
+                        you: person.membership.as_str() == caller_person,
+                    })
+                    .collect(),
+                id,
+            })
+        })
+        .collect();
+    Ok(OwnerReach {
+        revision: registry.revision,
+        groups,
+    })
+}
+
+/// An organization's person: their own membership, who they are, and every
+/// group any of their memberships reaches (the root always among them).
+struct OrganizationPerson {
+    membership: MembershipId,
+    principal: PrincipalId,
+    reached: Vec<GroupId>,
+}
+
+/// The organization's active people, one per person: a surface folds into
+/// the person it stands for, and only humans are people. The one reading of
+/// who is in an organization, for who reaches an owner and for who the
+/// root team holds.
+fn people_of(
+    registry: &Registry,
+    organization: &OrganizationId,
+    tree: &GroupTree,
+) -> Result<Vec<OrganizationPerson>, ()> {
+    let mut people: BTreeMap<&str, OrganizationPerson> = BTreeMap::new();
     for candidate in registry.memberships.iter().filter(|candidate| {
         candidate.organization_id == organization.as_str()
             && candidate.state == MembershipStateDto::Active
@@ -292,40 +336,22 @@ fn owner_reach(
         if !human {
             continue;
         }
-        let reached = tree.closure(&membership(&candidate.id)?);
-        let owner =
-            PrincipalId::new(owner.principal_id.clone()).map_err(|_| AccessError::Unavailable)?;
-        let entry = people.entry(person).or_insert_with(|| (owner, Vec::new()));
+        let reached = tree.closure(&MembershipId::new(candidate.id.clone()).map_err(|_| ())?);
+        let entry = match people.entry(person) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => entry.insert(OrganizationPerson {
+                membership: MembershipId::new(person.to_owned()).map_err(|_| ())?,
+                principal: PrincipalId::new(owner.principal_id.clone()).map_err(|_| ())?,
+                reached: Vec::new(),
+            }),
+        };
         for group in reached {
-            if !entry.1.contains(&group) {
-                entry.1.push(group);
+            if !entry.reached.contains(&group) {
+                entry.reached.push(group);
             }
         }
     }
-    let groups = tree
-        .closure(&membership(&caller.id)?)
-        .into_iter()
-        .filter_map(|id| {
-            let group = tree.group(&id)?;
-            Some(ReachedGroup {
-                depth: tree.depth(&id),
-                name: group.name.clone(),
-                people: people
-                    .iter()
-                    .filter(|(_, (_, reached))| reached.contains(&id))
-                    .map(|(person, (principal, _))| ReachingPerson {
-                        principal: principal.clone(),
-                        you: *person == caller_person,
-                    })
-                    .collect(),
-                id,
-            })
-        })
-        .collect();
-    Ok(OwnerReach {
-        revision: registry.revision,
-        groups,
-    })
+    Ok(people.into_values().collect())
 }
 
 /// The person a membership stands for. A surface is the owner's own window,
@@ -406,7 +432,23 @@ impl LocalCredentialStore {
                     principal,
                 })
             })
-            .collect::<Result<_, _>>()?;
+            .collect::<Result<Vec<GroupMember>, _>>()?;
+        let mut members = members;
+        let root = tree.root().clone();
+        for person in
+            people_of(registry, organization, &tree).map_err(|()| GroupAdminError::Unavailable)?
+        {
+            let listed = members
+                .iter()
+                .any(|member| member.group == root && member.principal == person.principal);
+            if !listed {
+                members.push(GroupMember {
+                    group: root.clone(),
+                    membership: person.membership,
+                    principal: person.principal,
+                });
+            }
+        }
         Ok(GroupsView {
             revision: registry.revision,
             groups: tree

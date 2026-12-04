@@ -27,7 +27,7 @@ model:
   config: tla/services/desktop/workspace/TeamOwners.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-04T00:06:47.555Z
+  date: 2026-12-04T00:51:54.368Z
   config: tla/services/desktop/workspace/TeamOwners.cfg
   modelDigest: 9740623ec0c6e3b90ece51d36c33d0802ebea4bc8f6ce691fee0325c9653099d
   states: 1204
@@ -62,6 +62,7 @@ Teams show only in Advanced mode. Three places use them:
 | Fact | Owner | The window |
 | --- | --- | --- |
 | Which teams exist, their names and places | the group registry | shows `group.list` at its revision |
+| Who is in a team, Everyone included | the group registry: the root lists every person in the organization, the same people who reach it | shows `group.members`, never counts it itself |
 | Who the person may give work to | the registry's closure, the same read the access policy makes | shows `owner.choices`, never filters it |
 | Who may see who reaches an owner | Cedar's `owner.list`, the rule that lets them list that owner's work | shows `owner.people`, or its refusal |
 | Whether a give, delete or move is allowed | the gateway (`channel.create`, `owner.transfer`, `group.*`) | shows the refusal's reason |

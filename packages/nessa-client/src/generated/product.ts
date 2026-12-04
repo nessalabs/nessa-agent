@@ -190,7 +190,7 @@ export interface GroupView {
   parentId: string | null
   /** The group's name: 1 to 80 characters, no surrounding whitespace or control characters. */
   name: string
-  /** How many memberships are put directly in this group; group.members lists them. */
+  /** How many people are in this group: those put directly in it, and for the organization's root every person in the organization. group.members lists them. */
   memberCount: number
 }
 /** A membership in a group, and the principal it belongs to. */
@@ -205,7 +205,7 @@ export interface GroupMembersParams {
   /** A live group of the caller's organization. */
   groupId: string
 }
-/** One group's direct members at one registry revision. */
+/** One group's members at one registry revision: those put directly in it, and for the root every person in the organization. */
 export interface GroupMembersResult {
   /** The registry revision the members were read at. */
   revision: number
