@@ -197,7 +197,6 @@ impl ConversationService {
                     return Ok(None);
                 };
                 match load_conversation(self.inner.metadata.as_ref(), &id).await? {
-                    // A deleted conversation keeps only its tombstone: gone.
                     Some(conversation) if conversation.deletion().is_none() => Some(SharedWork {
                         owner: conversation.owner().clone(),
                         title: self.title(&id).await,

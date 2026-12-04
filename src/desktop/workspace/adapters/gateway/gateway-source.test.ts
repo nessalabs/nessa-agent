@@ -1339,24 +1339,20 @@ describe("conversations", () => {
     gateway.publish("shared")
     await flush()
     expect(heard).toEqual(["shared"])
-    // The window's own chats fill the limit; the watched one is passed over.
     for (const id of ids) await source.transcript(id)
     await flush()
     expect(gateway.live("shared")).toBe(1)
     gateway.end("shared", { reason: "refused", code: "forbidden" })
     await flush()
     expect(refusals).toHaveLength(1)
-    // Opened again on its own clock: a refusal may be a share given again.
     await advance(timing.retryMs)
     expect(subscribesOf(gateway, "shared")).toHaveLength(2)
-    // Gone, it is never taken out: watched again, it is followed again.
     gateway.end("shared", { reason: "refused", code: "conversation_not_found" })
     await flush()
     expect(refusals).toHaveLength(2)
     expect(updates).not.toContainEqual(
       expect.objectContaining({ kind: "session-removed", sessionId: "shared" }),
     )
-    // The second refusal in a row waits twice as long.
     await advance(timing.retryMs)
     expect(subscribesOf(gateway, "shared")).toHaveLength(2)
     await advance(timing.retryMs)

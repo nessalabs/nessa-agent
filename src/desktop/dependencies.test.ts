@@ -50,7 +50,6 @@ const settingsParts = {
   agents: {} as AgentsApi,
   // Settings › Teams is not opened here.
   groups: {} as import("@nessa/client").GroupApi,
-  // Sharing is not opened here.
   shares: {} as import("@nessa/client").ShareApi,
   issues: {} as import("@nessa/client").IssueApi,
 }

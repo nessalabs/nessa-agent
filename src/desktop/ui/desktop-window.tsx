@@ -7,7 +7,7 @@ import { useDriftInEffect } from "../adapters/window-preferences"
 import { useWindowZoomInEffect } from "../adapters/window-zoom"
 import { useWorkspaceLayoutPreference } from "../adapters/workspace-layout-preference"
 import { SettingsHost, useSettingsOpening } from "../settings"
-import { Suspense, useEffect } from "react"
+import { Suspense, useEffect, type ReactNode } from "react"
 import { loadDevicesView } from "../devices"
 import { loadIssuesLayout, useNeedsYouLink } from "../issues"
 import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
@@ -54,6 +54,15 @@ const placeViews = {
   shared: <SharedWithYouPage />,
 }
 
+/** What the whole window reads: answers to decisions, and what is shared. */
+function WindowProviders({ children }: { children: ReactNode }) {
+  return (
+    <DecisionAnswersProvider>
+      <ShareHost>{children}</ShareHost>
+    </DecisionAnswersProvider>
+  )
+}
+
 /** The rows features add to the top of the Tasks sidebar. */
 const sidebarRows = <SharedWithYouRow />
 
@@ -93,47 +102,45 @@ export function DesktopWindow({
   const needsYouLink = useNeedsYouLink()
   const issues = layout === "issues"
   return (
-    <DecisionAnswersProvider>
-      <ShareHost>
-        {/* Settings and Decisions are modal: the window under them takes no focus or pointer while one is open.
+    <WindowProviders>
+      {/* Settings and Decisions are modal: the window under them takes no focus or pointer while one is open.
           A startup screen, or the splash while the gateway connects, covers
           both and takes the pointer itself. */}
-        <div
-          className="desktop-window-under"
-          inert={
-            settings.open || decisions.open || startup !== null || connecting || undefined
-          }
-        >
-          <PlaceContentProvider views={placeViews} rows={sidebarRows}>
-            {layout === "sidebar" ? (
-              <SessionsInSidebar {...props} />
-            ) : layout === "issues" ? (
-              <SurfaceBoundary place="inline">
-                <Suspense fallback={null}>
-                  <issuesLayout.Surface {...props} />
-                </Suspense>
-              </SurfaceBoundary>
-            ) : (
-              <ThreeColumns {...props} />
-            )}
-          </PlaceContentProvider>
-        </div>
-        <SettingsHost
-          {...props}
-          open={settings.open && startup === null && !connecting}
-          tab={settings.tab}
-          onClose={settings.close}
-        />
-        <DecisionsHost
-          open={decisions.open && !settings.open && startup === null && !connecting}
-          on={decisions.on}
-          onClose={decisions.close}
-          title={issues ? "Needs you" : "Decisions"}
-          issueLink={issues ? needsYouLink : undefined}
-        />
-        <ConnectingSplash connecting={connecting} />
-        <StartupFallback />
-      </ShareHost>
-    </DecisionAnswersProvider>
+      <div
+        className="desktop-window-under"
+        inert={
+          settings.open || decisions.open || startup !== null || connecting || undefined
+        }
+      >
+        <PlaceContentProvider views={placeViews} rows={sidebarRows}>
+          {layout === "sidebar" ? (
+            <SessionsInSidebar {...props} />
+          ) : layout === "issues" ? (
+            <SurfaceBoundary place="inline">
+              <Suspense fallback={null}>
+                <issuesLayout.Surface {...props} />
+              </Suspense>
+            </SurfaceBoundary>
+          ) : (
+            <ThreeColumns {...props} />
+          )}
+        </PlaceContentProvider>
+      </div>
+      <SettingsHost
+        {...props}
+        open={settings.open && startup === null && !connecting}
+        tab={settings.tab}
+        onClose={settings.close}
+      />
+      <DecisionsHost
+        open={decisions.open && !settings.open && startup === null && !connecting}
+        on={decisions.on}
+        onClose={decisions.close}
+        title={issues ? "Needs you" : "Decisions"}
+        issueLink={issues ? needsYouLink : undefined}
+      />
+      <ConnectingSplash connecting={connecting} />
+      <StartupFallback />
+    </WindowProviders>
   )
 }

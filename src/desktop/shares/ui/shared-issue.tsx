@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { IssueEntry } from "@nessa/client"
 import { OwnerMark, useTeamRead } from "../../teams"
 import {
@@ -47,16 +47,13 @@ export function SharedIssue({
   )
   const refused =
     read.kind === "failed" && lostAccess(read.error) ? read.error : undefined
-  // Read again whenever what is shared is: on focus and every half minute.
-  // Not after a refusal: that read of the shares is the one deciding whether
-  // access ended, and reading the issue again would only ask it again.
   const sharesRead = received.kind === "read" ? received.value : undefined
-  const [readWith] = useState(sharesRead)
+  const sharesSeen = useRef(sharesRead)
   useEffect(() => {
-    if (sharesRead && sharesRead !== readWith && refused === undefined) reread()
-    // Only a new read of the shares asks again, not a refusal settling.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sharesRead, readWith, reread])
+    if (sharesRead === sharesSeen.current) return
+    sharesSeen.current = sharesRead
+    if (sharesRead && refused === undefined) reread()
+  }, [sharesRead, refused, reread])
   useEffect(() => {
     if (refused !== undefined) refuse()
   }, [refused, refuse])
@@ -76,8 +73,6 @@ export function SharedIssue({
   const ownerName = subjectName(owner, known)
   const access = share?.access
   const issue = read.kind === "read" ? read.value.issue : undefined
-  // Earlier pages stay while the newest page is read again, as long as it
-  // still holds the entry they end just before: nothing falls between.
   const newest = read.kind === "read" ? read.value.entries : []
   const { joined, entries } = joinedPages(earlier, newest)
   const held = joined ? earlier.entries : []

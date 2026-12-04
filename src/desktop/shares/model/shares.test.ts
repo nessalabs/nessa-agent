@@ -119,16 +119,13 @@ describe("shares as the window reads them", () => {
   it("keeps earlier pages across a fresh read of the newest page while it still holds their boundary", () => {
     const e = (entryId: string) => ({ entryId })
     const earlier = { entries: [e("a"), e("b")], boundary: "c" }
-    // The same page read again, as a new array: still joined.
     expect(joinedPages(earlier, [e("c"), e("d")]).entries.map((x) => x.entryId)).toEqual([
       "a",
       "b",
       "c",
       "d",
     ])
-    // New entries arrived; the boundary is still on the page.
     expect(joinedPages(earlier, [e("c"), e("d"), e("e")]).joined).toBe(true)
-    // So many arrived the boundary left the page: a gap, so let go.
     expect(joinedPages(earlier, [e("x"), e("y")])).toEqual({
       joined: false,
       entries: [e("x"), e("y")],

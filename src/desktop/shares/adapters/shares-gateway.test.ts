@@ -183,10 +183,8 @@ describe("sharing over the gateway client", () => {
     await steps.send("hello")
     expect(conversation.submit).toHaveBeenCalledTimes(1)
     expect(repeat).toHaveBeenCalledTimes(1)
-    // Settled: the next send is a new one.
     await steps.send("hello")
     expect(conversation.submit).toHaveBeenCalledTimes(2)
-    // A chat opened again holds nothing from before.
     conversation.submit.mockRejectedValueOnce(
       new NessaConversationMutationError("c1", "r2", "e2", new Error("closed"), repeat),
     )

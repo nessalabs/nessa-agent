@@ -455,7 +455,6 @@ function Picker({
                   className="teams-choice"
                   data-share-offer={subjectKey(offer.subject)}
                   disabled={has}
-                  // Picked on press, before the field's blur closes the list.
                   onMouseDown={(event) => {
                     event.preventDefault()
                     if (has) return

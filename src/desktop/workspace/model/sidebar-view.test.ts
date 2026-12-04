@@ -57,7 +57,6 @@ describe("the sidebar's view, every state by every event", () => {
         expect(next.view).toBe(state.view === "places" ? "tasks" : "places")
         expect(next.place).toBe(state.place)
         expect(next.shared).toBeNull()
-        // Flipped twice, back where it was, unless Shared with you was open.
         if (state.view !== "shared")
           expect(nextSidebarView(next, { type: "flip" })).toEqual(state)
       })

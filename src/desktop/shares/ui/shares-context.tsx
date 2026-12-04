@@ -60,7 +60,6 @@ export function SharesProvider({
   gateway: SharesGateway | undefined
   children: ReactNode
 }) {
-  // Sharing is part of teams, which shows in Advanced (Settings › Workspace).
   const gateway = useFeature("teams") ? given : undefined
   const [pages, setPages] = useState(RECEIVED_PAGES)
   const showMore = useCallback(() => setPages((count) => count + RECEIVED_PAGES), [])
@@ -83,11 +82,9 @@ export function SharesProvider({
     gateway ? () => gateway.candidates() : undefined,
     "candidates",
   )
-  // Sharing turned off says nothing it read while on, nor any answer after.
   const shown = <T,>(value: Shown<T>): Shown<T> => (gateway ? value : { kind: "reading" })
   useEffect(() => {
     if (!gateway) return
-    // Turned on (or opened): read now, not at the next half minute.
     reread()
     rereadCandidates()
     const timer = window.setInterval(reread, RECEIVED_EVERY_MS)

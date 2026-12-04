@@ -34,8 +34,6 @@ const shot = (run, page, name) =>
 async function shareFromWindow(run, page, conversationId, principalId, access, failures) {
   const row = page.locator(`[data-session-row="${conversationId}"]`).first()
   const dialog = page.locator(".shares-dialog")
-  // A row drawn again as its chat settles (a new title) closes its open menu
-  // under the pointer; the person opens it again, and so does this.
   const opened = await waitFor(async () => {
     await row.click({ button: "right", timeout: 15_000 })
     await page
@@ -344,8 +342,6 @@ export default async function resourceShareUseStep(run, step, failures) {
       subject: person,
     })
 
-    // The owner deletes a chat that is still shared: the grant stays, but
-    // the person reads no owner for it, which every view takes as gone.
     await owner.client.shares.grant({
       requestId: id("deleted-read"),
       resource,

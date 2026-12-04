@@ -944,15 +944,20 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const views = new Map<string, Followed<Transcript>>()
   // The one the window holds off screen (`keepFollowing`): never the one let go.
   let kept: string | null = null
-  // Conversations watched by id (`watch`), with who hears each: never let go.
+  /** Conversations watched by id (`watch`), with who hears each: never let go. */
   const watched = new Map<string, Set<ConversationWatcher>>()
-  // A watched conversation the window does not list, refused: how often in a
-  // row, and the open again it waits for. Its own clock, doubling to a minute.
+  /**
+   * A watched conversation the window does not list, refused: how often in a
+   * row, and the open again it waits for. Its own clock, doubling to a minute.
+   */
   const watchRefusals = new Map<string, number>()
   const watchRetries = new Map<string, () => void>()
   const onlyWatched = (sessionId: string) =>
     watched.has(sessionId) && !rows.has(sessionId) && !creating.has(sessionId)
-  const tellWatchers = (sessionId: string, tell: (watcher: ConversationWatcher) => void) => {
+  const tellWatchers = (
+    sessionId: string,
+    tell: (watcher: ConversationWatcher) => void,
+  ) => {
     for (const watcher of [...(watched.get(sessionId) ?? [])]) {
       try {
         tell(watcher)
@@ -1485,9 +1490,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     deleted: boolean,
   ) => {
     tellWatchers(sessionId, (watcher) => watcher.refused(refusal))
-    // Watched and not listed, whatever the refusal: let go and opened again
-    // on its own clock. Never taken out, so a share given again is followed
-    // again; the watcher decides from what is shared whether access ended.
     if (onlyWatched(sessionId)) {
       unfollow(sessionId, refusal)
       const count = (watchRefusals.get(sessionId) ?? 0) + 1
@@ -2364,17 +2366,12 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       const watchers = watched.get(conversationId) ?? new Set<ConversationWatcher>()
       watched.set(conversationId, watchers)
       watchers.add(watcher)
-      // Every frame after this is heard through `applyRead`, every refusal
-      // through `refused`; this read answers the one held already, or a
-      // refusal before any open (a session taken out, a call out of time).
       let watching = true
       within(() => transcriptOf(conversationId, "person")).then(
         (transcript) => {
           if (watching) watcher.transcript(transcript)
         },
         (error: unknown) => {
-          // A refusal `refused` handled, it told already; one before any
-          // open (a session the window took out) nothing else will tell.
           const following = views.has(conversationId) || watchRetries.has(conversationId)
           if (watching && !following) watcher.refused(error)
         },
@@ -2387,9 +2384,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         watchRefusals.delete(conversationId)
         watchRetries.get(conversationId)?.()
         watchRetries.delete(conversationId)
-        // Let go unless the window shows it too: held or kept.
         if (kept !== conversationId && !rows.has(conversationId)) {
-          // Answered and closed before it is subscribed again (D25).
           const leaving = views.get(conversationId)
           if (leaving?.opening && leaving.subscribing) {
             const waiting = Promise.all([evicted, leaving.subscribing]).then(noop)
