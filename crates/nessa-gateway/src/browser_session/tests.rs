@@ -123,6 +123,34 @@ async fn browser_session_verifier_rejects_forged_missing_foreign_and_expired_pro
 }
 
 #[tokio::test]
+async fn a_sweep_journals_a_hosted_session_past_its_token_end_as_credential_expiry() {
+    let directory = private_directory();
+    let path = directory.path().join("token-end.jsonl");
+    let store = PersistentSessions::open(journal(&path), 100).unwrap();
+    let ended = BrowserSessionState::new(
+        CredentialId::new("credential").unwrap(),
+        session_origin("https://127.0.0.1:1443"),
+        100,
+    )
+    .unwrap()
+    .ending_at(Some(200));
+    store.insert("e".repeat(64), ended, None, 100).await.unwrap();
+    let next = BrowserSessionState::new(
+        CredentialId::new("next").unwrap(),
+        session_origin("https://127.0.0.1:1443"),
+        300,
+    )
+    .unwrap();
+    store.insert("f".repeat(64), next, None, 300).await.unwrap();
+    drop(store);
+
+    let text = journal_text(&path).unwrap();
+    assert!(text.contains("\"CredentialExpired\""), "{text}");
+    assert!(!text.contains("\"IdleExpired\""), "{text}");
+    PersistentSessions::open(journal(&path), 300).unwrap();
+}
+
+#[tokio::test]
 async fn current_verifier_cannot_reauthorize_replayed_untrusted_origin() {
     let directory = private_directory();
     let path = directory.path().join("historical-origin.jsonl");
