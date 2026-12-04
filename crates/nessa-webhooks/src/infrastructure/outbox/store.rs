@@ -34,14 +34,17 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
-#[cfg(any(test, feature = "test-support"))]
-use tokio::sync::Notify;
-use tokio::{sync::Semaphore, time::Instant};
+use tokio::{
+    sync::{Notify, Semaphore},
+    time::Instant,
+};
 use uuid::Uuid;
 
 pub(super) struct Owner {
     connection: Mutex<Connection>,
     attempt: Mutex<Option<Uuid>>,
+    /// Woken when a pinned attempt is acknowledged and the outbox opens again.
+    settled: Notify,
     lock: File,
     audit: PathBuf,
     capacity: Arc<Semaphore>,
@@ -148,6 +151,21 @@ impl SqlOutbox {
         .map_err(unavailable)?
     }
 
+    /// Wait until no delivery attempt is pinned. An attempt is acknowledged
+    /// once its POST settles, within that POST's deadline; the caller bounds
+    /// the wait for one that never is.
+    pub async fn attempt_settled(&self) {
+        loop {
+            let settled = self.owner.settled.notified();
+            tokio::pin!(settled);
+            settled.as_mut().enable();
+            if !self.attempt_pending() {
+                return;
+            }
+            settled.await;
+        }
+    }
+
     pub fn attempt_pending(&self) -> bool {
         self.owner
             .attempt
@@ -179,6 +197,7 @@ impl SqlOutbox {
             owner: Arc::new(Owner {
                 connection: Mutex::new(connection),
                 attempt: Mutex::new(None),
+                settled: Notify::new(),
                 lock,
                 audit,
                 capacity: Arc::new(Semaphore::new(MAX_OUTBOX_WORKERS)),
@@ -338,6 +357,7 @@ impl SqlOutbox {
         match *pinned {
             Some(id) if id == attempt.id => {
                 *pinned = None;
+                self.owner.settled.notify_waiters();
                 Ok(())
             }
             None => Ok(()), // Admission lost before installation; no POST began.
@@ -546,6 +566,23 @@ impl SqlOutbox {
 }
 
 impl SqlOutbox {
+    /// Pin an attempt as a delivery in flight does, so a fixture can hold the
+    /// outbox shut; [`Self::release_held_attempt`] acknowledges it.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn hold_attempt(&self) -> Uuid {
+        let id = Uuid::new_v4();
+        assert!(self.owner.attempt.lock().unwrap().replace(id).is_none());
+        id
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn release_held_attempt(&self, id: Uuid) {
+        let mut pinned = self.owner.attempt.lock().unwrap();
+        assert_eq!(*pinned, Some(id));
+        *pinned = None;
+        self.owner.settled.notify_waiters();
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub fn pause_pin(&self) -> AdmissionControl {
         let pause = Arc::new(AdmissionPause {
