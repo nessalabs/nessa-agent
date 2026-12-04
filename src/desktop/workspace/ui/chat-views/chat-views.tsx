@@ -52,7 +52,7 @@ export function ChatViews() {
     },
   }
   return (
-    <SurfaceBoundary className="desktop-surface-failure">
+    <SurfaceBoundary className="desktop-surface-failure" onClose={frame.onClose}>
       <Suspense fallback={null}>
         {view.kind === "decisions" ? (
           <chatDecisionsView.Surface

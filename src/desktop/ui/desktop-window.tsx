@@ -44,7 +44,7 @@ function usePreloadedSurfaces() {
 /** What each of the sidebar's places shows (`workspace/ui/chrome/sidebar-view.tsx`). */
 const placeViews = {
   devices: (
-    <SurfaceBoundary className="desktop-surface-failure">
+    <SurfaceBoundary className="desktop-surface-failure" onClose={null}>
       <Suspense fallback={null}>
         <devicesView.Surface />
       </Suspense>
@@ -102,7 +102,7 @@ export function DesktopWindow({
           {layout === "sidebar" ? (
             <SessionsInSidebar {...props} />
           ) : layout === "issues" ? (
-            <SurfaceBoundary className="desktop-surface-failure">
+            <SurfaceBoundary className="desktop-surface-failure" onClose={null}>
               <Suspense fallback={null}>
                 <issuesLayout.Surface {...props} />
               </Suspense>

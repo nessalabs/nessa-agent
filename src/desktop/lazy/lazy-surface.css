@@ -13,3 +13,8 @@
   place-items: center;
   background: var(--background);
 }
+
+.desktop-surface-failure-actions {
+  display: flex;
+  gap: var(--spacing);
+}

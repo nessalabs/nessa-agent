@@ -63,6 +63,15 @@ opened sooner appears when its chunk arrives — on the local gateway a few
 milliseconds. Vite resolves a dynamic import only after the chunk's
 stylesheet has loaded, so a surface never paints unstyled.
 
+## A way out of a failed surface
+
+`SurfaceBoundary` takes a required `onClose`. An overlay (Settings, Decisions,
+Share, New project, a chat's views) passes its own close, so a surface that
+did not load or crashed can be closed with Close or Escape and the window
+under it is usable again. A place or a whole layout (Devices, Issues) passes
+`null`: the rest of the window is already reachable, so only Try again is
+offered. Making the prop required means a new surface cannot forget it.
+
 ## Compression and caching
 
 The build's hashed assets never change under a name, so the gateway serves

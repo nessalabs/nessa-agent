@@ -45,7 +45,7 @@ const module = { default: Word }
 function draw(Surface: ComponentType<{ word: string }>) {
   act(() =>
     root.render(
-      <SurfaceBoundary>
+      <SurfaceBoundary onClose={null}>
         <Suspense fallback={<span data-waiting />}>
           <Surface word="ready" />
         </Suspense>
@@ -107,7 +107,7 @@ it("keeps a surface that throws while drawing to its own place", () => {
     root.render(
       <div>
         <p data-beside>still here</p>
-        <SurfaceBoundary>
+        <SurfaceBoundary onClose={null}>
           <Broken />
         </SurfaceBoundary>
       </div>,
@@ -120,4 +120,42 @@ it("keeps a surface that throws while drawing to its own place", () => {
 it("is listed for preloading once it is made", () => {
   const surface = lazySurface("Word", () => Promise.resolve(module))
   expect(everySurface()).toContainEqual(expect.objectContaining({ load: surface.load }))
+})
+
+it("lets a failed overlay be closed by its button or Escape, and offers no Close where nothing closes", () => {
+  const Broken = () => {
+    throw new Error("broken")
+  }
+  const onClose = vi.fn()
+  const drawBroken = (close: (() => void) | null) =>
+    act(() =>
+      root.render(
+        <SurfaceBoundary onClose={close}>
+          <Broken />
+        </SurfaceBoundary>,
+      ),
+    )
+  const closeButton = () =>
+    [...host.querySelectorAll("button")].find((button) => button.textContent === "Close")
+
+  drawBroken(onClose)
+  act(() => closeButton()?.click())
+  expect(onClose).toHaveBeenCalledTimes(1)
+
+  act(() => root.unmount())
+  root = createRoot(host)
+  drawBroken(onClose)
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
+  })
+  expect(onClose).toHaveBeenCalledTimes(2)
+
+  act(() => root.unmount())
+  root = createRoot(host)
+  drawBroken(null)
+  expect(closeButton()).toBeUndefined()
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
+  })
+  expect(onClose).toHaveBeenCalledTimes(2)
 })

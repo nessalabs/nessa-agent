@@ -84,8 +84,14 @@ export class SurfaceLoadFailure extends Error {
   }
 }
 
+export interface SurfaceBoundaryProps {
+  readonly children: ReactNode
+  readonly className?: string
+  readonly onClose: (() => void) | null
+}
+
 export class SurfaceBoundary extends Component<
-  { children: ReactNode; className?: string },
+  SurfaceBoundaryProps,
   { failure: { error: unknown } | null }
 > {
   state = { failure: null as { error: unknown } | null }
@@ -101,10 +107,41 @@ export class SurfaceBoundary extends Component<
     )
   }
 
+  componentDidMount() {
+    this.listenForEscape()
+  }
+
+  componentDidUpdate() {
+    this.listenForEscape()
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener("keydown", this.closeOnEscape)
+  }
+
+  private listenForEscape() {
+    if (this.state.failure && this.props.onClose)
+      window.addEventListener("keydown", this.closeOnEscape)
+    else window.removeEventListener("keydown", this.closeOnEscape)
+  }
+
+  private readonly closeOnEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || !this.props.onClose) return
+    event.preventDefault()
+    this.close()
+  }
+
+  private close() {
+    window.removeEventListener("keydown", this.closeOnEscape)
+    this.setState({ failure: null })
+    this.props.onClose?.()
+  }
+
   render() {
     const { failure } = this.state
     if (!failure) return this.props.children
     const loading = failure.error instanceof SurfaceLoadFailure ? failure.error : null
+    const { onClose } = this.props
     return (
       <div
         className={this.props.className}
@@ -123,16 +160,23 @@ export class SurfaceBoundary extends Component<
               : "The rest of the window still works."
           }
           action={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                loading?.retry()
-                this.setState({ failure: null })
-              }}
-            >
-              Try again
-            </Button>
+            <div className="desktop-surface-failure-actions">
+              {onClose ? (
+                <Button variant="ghost" size="sm" onClick={() => this.close()}>
+                  Close
+                </Button>
+              ) : null}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  loading?.retry()
+                  this.setState({ failure: null })
+                }}
+              >
+                Try again
+              </Button>
+            </div>
           }
         />
       </div>
