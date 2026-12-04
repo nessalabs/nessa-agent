@@ -42,6 +42,16 @@ the result of the authority review run before the push. "None" only when the
 change touches no state at all.
 -->
 
+## Looks like the app
+
+<!--
+For a change to what a person sees: each changed screen beside the existing
+screen or mock it should match, then the visual coherence review's findings
+table and its last line, "**Verdict:** clean". This is the result of the
+visual coherence review run before the push. "None" when nothing a person
+sees changes.
+-->
+
 ## How we checked it
 
 <!--

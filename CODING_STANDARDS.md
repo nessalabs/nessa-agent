@@ -213,7 +213,8 @@ review it, and hands over the result with the change:
   board, not by a test.
 - The checks from gate 6, run on the tree being handed over.
 - For a UI change, the [browser verification](#browser-verification-for-ui)
-  scripts that cover it, extended to cover what the change adds.
+  scripts that cover it, extended to cover what the change adds, and the
+  [visual coherence review](#visual-coherence-review).
 
 A reviewer is the second pair of eyes, not the first.
 
@@ -258,6 +259,64 @@ and whether the change used it, extended it, or is the new owner and why. A
 push waits until the review reports no second owner. When the external review
 then finds one, the fix adds the check from question 6 in the same change, so
 the next agent meets the check before the reviewer.
+
+### Visual coherence review
+
+A screen can pass every behaviour check and still look like it came from
+another app: text in one card starts 4 px left of the card above it, an icon
+floats between the two lines of its row, Rename and Remove sit on every row
+while the rest of the app keeps them behind ⋯. Nobody is the owner of "looks
+like the rest" unless a review is, so a reviewer finds these one screenshot at
+a time, after the person does. This review looks at the screens before they
+are pushed.
+
+Before every push that changes what a person sees (a `.tsx` or `.css` under
+`src/`, a page, or the kit pin; `scripts/visual-review/ui-sources.mjs` owns the
+list), a fresh subagent runs it: `.claude/agents/visual-coherence-review.md`
+for Claude Code, the same brief for any other agent. Give it the base and
+head, what the change is for, the agreed mock if there is one, and this
+section, but not your view of how it looks.
+
+1. **Shoot the screens.** `node verification/desktop/scripts/coherence.mjs
+   --shots <dir>` shoots every screen the branch changes, in dark and light,
+   with a row hovered, and measures their rows. Each finding it prints is a
+   blocker: near-miss edges (text or icons of rows in one column that start
+   1-6 px apart), an icon off the first line of a two-line row, and a row
+   showing more than one action. A changed file no screen shows is not run:
+   add the screen to `lib/coherence-screens.mjs` in the same change.
+2. **Shoot what it should look like.** For each changed screen, the nearest
+   screens the app already has with the same parts (a list of rows, a page
+   header, a picker, a dialog), and the mock's shots when there is a mock.
+3. **Compare, part by part,** and answer with a screenshot crop or a measured
+   number for every claim:
+   - **Same part, same component.** Is each row, button, menu, field, header
+     and empty state the one the app already draws (Nessa UI or
+     `src/desktop/ui/`), or a local copy? A local copy is a blocker, fixed by
+     using the owner, the visual form of the [authority review](#authority-review).
+   - **Same pattern.** Row actions live in the row's ⋯ menu, as session rows
+     have them; an add action is an icon button where the app's other lists
+     use one; a destructive action asks the way the app already asks.
+   - **One grid.** Rows in one column share their icon and text edges; icons
+     share a size; nested rows indent by the step the app's trees use; a
+     two-line row keeps its icon on the first line.
+   - **Tokens.** Spacing, type, colour and corner radius come from the
+     window's tokens, never fixed values; light and dark both read.
+   - **Emil's eye.** The [emil-design-eng](.claude/skills/emil-design-eng/SKILL.md)
+     skill's questions on hierarchy, density, alignment and states.
+   - **The mock.** Every gap between a screen and its mock shot.
+4. **Report.** A table of findings (screen, crop, what differs, the screen it
+   should match, blocker/major/minor), then a verdict: `clean`, or the open
+   findings. A push waits until the verdict is clean; a finding is fixed or
+   written down as a decision the person made, never left open.
+
+The result is the pull request's **Looks like the app** section: each changed
+screen beside the screen or mock it matches, the review's table, and the line
+`**Verdict:** clean`. The `Visual coherence review` workflow fails a pull
+request that changes UI sources without that section, a screenshot and that
+line. When a person or a later review still finds a visual inconsistency, the
+fix adds a probe to `verification/desktop/scripts/lib/coherence.mjs` or a
+screen to `coherence-screens.mjs` in the same change, so the next branch meets
+the check before the person.
 
 ### The review loop
 
