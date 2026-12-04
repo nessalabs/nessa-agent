@@ -79,6 +79,17 @@ must apply these merge gates together with [AGENTS.md](AGENTS.md),
     shared schema. Published, never retyped. Where the owner cannot be reached
     in time, publish the rule as data and derive both sides from it.
 
+    A feature kept in its own folder is no exception. Isolation means its code
+    lives there and reaches owners through what they publish; it never means
+    rebuilding an owner inside the folder — its own client for a gateway
+    method family the window already reads, its own retry, its own copy of a
+    limit. When the owner lacks what the feature needs, the change adds it to
+    the owner. The [authority review](#authority-review) asks this before every
+    push, and `pnpm architecture` refuses the shapes it can see: a second
+    window module opening a gateway stream another module owns
+    (`scripts/architecture/stream-owners.mjs`), and an answer list with no way
+    to say there is more (`scripts/architecture/answer-lists.mjs`).
+
     The test, and it is not optional: change the rule where it is owned and see
     what fails. If nothing does, the copies are already lying. #122's review
     caught a path bound counted in code points by the schema, UTF-8 bytes by the
@@ -96,7 +107,11 @@ must apply these merge gates together with [AGENTS.md](AGENTS.md),
 15. **Design the order before the code.** Anything with retries, lost answers,
     or more than one action in flight on the same thing is designed before it
     is built: its states, the events that move between them, and the orderings
-    that can arrive, written as a table in the ADR or design document. Tests
+    that can arrive, written as a table in the ADR or design document. Before
+    drawing a new machine, list the machines that already hold any of its
+    states (a chat's loading, live and access-ended states are the chat
+    view's): the design adds events to those rather than a second machine,
+    since a model of a copy proves only that the copy agrees with itself. Tests
     are written from that table, one row at least one test. A new state or
     ordering found later goes back into the table before it goes into code;
     patching the code alone grows a machine nobody wrote down.
@@ -184,6 +199,7 @@ member package's minimum version. Verify a claimed mismatch at the reviewed head
 The implementer runs this gate on their own diff before asking anyone else to
 review it, and hands over the result with the change:
 
+- The [authority review](#authority-review), first, before every push.
 - Every applicable dimension below, the agreement check, and gates 15, 16 and 17.
 - **Break it on purpose.** Change each rule the diff adds or touches — one at a
   time — and confirm a test fails, as a revert probe under
@@ -197,6 +213,47 @@ review it, and hands over the result with the change:
   scripts that cover it, extended to cover what the change adds.
 
 A reviewer is the second pair of eyes, not the first.
+
+### Authority review
+
+Most review findings are symptoms of one fact with two owners: a second client
+for something the window already reads, a limit retyped, a yes/no decided in
+code where Cedar decides, a new concept that the sites built on the old one
+never heard about. Each copy breaks in its own way, so a reviewer finds them
+one round at a time. This review looks for the copy itself, before any other
+review, because removing it removes its bugs.
+
+Before every push, a fresh subagent runs it. Give it the base and head, what
+the change is for, and this section, but not your reasoning: you wrote the copy
+because you did not see the owner, so you are the wrong one to look. It
+answers, with a path for every claim:
+
+1. **What does the diff read, keep, decide, or follow?** Every fact, stream,
+   client, limit, policy question, and state the diff adds or touches.
+2. **Who already owns each one?** Search the whole repository — the gateway
+   method family, the store slice, the schema field, the Cedar action, the
+   state page — not only the folder the change sits in. "No owner" needs the
+   search that showed it.
+3. **Does the diff make a second one?** A second module calling a gateway
+   method family, its own read and live view of a record, its own retry or
+   access-ended handling, a copy of a bound, a local permit or refusal, a
+   second state machine over states another one holds. Each is a blocker,
+   fixed by using or extending the owner, never by keeping the two in step.
+4. **Did the diff change an assumption others build on?** A new kind of owner,
+   a new way to reach a record (a share, a group), a new page of something
+   once whole: list every site that decided on the old assumption, decide each,
+   and prefer one type the compiler makes every site handle.
+5. **Does every list it answers or reads say whether it is whole?** A summary
+   or count is made from the whole source, never from the part that fit.
+6. **What fails if a second owner appears tomorrow?** For each owner the diff
+   relies on or creates: a row in `scripts/architecture/stream-owners.mjs`, an
+   `x-whole` cap, a type, or a test. Where nothing can, say why.
+
+The result is the pull request's **Who owns what** table: each fact, its owner,
+and whether the change used it, extended it, or is the new owner and why. A
+push waits until the review reports no second owner. When the external review
+then finds one, the fix adds the check from question 6 in the same change, so
+the next agent meets the check before the reviewer.
 
 ### The review loop
 
@@ -218,7 +275,9 @@ A reviewer is the second pair of eyes, not the first.
   A separate agent, given every finding so far (fixed and open) and the code
   but not the patcher's view of it, writes down what is mostly producing them
   (an ownership in the wrong place, a missing type, one rule in two places, a
-  design that fights the codebase) and the simpler design that removes them.
+  design that fights the codebase), starting from the
+  [authority review](#authority-review)'s questions, and the simpler design
+  that removes them.
   Make that structural change, and review again — at most two more rounds.
   Still open after those, the work stops: push what is done to its branch —
   never `main` — and hand it off in a draft pull request and on its issue —

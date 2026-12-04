@@ -1,0 +1,111 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { streamOwnerViolations } from "./stream-owners.mjs"
+
+const secondChatClient = `
+let subscription: ThreadSubscription | undefined
+export function sharesGateway({ connected }) {
+  return {
+    async readChat(conversationId) {
+      const { conversation } = await connected()
+      return conversation.read(conversationId)
+    },
+    followChat(conversationId) {
+      void (async () => {
+        const client = await connected()
+        const subscription = await client.subscribe(conversationId)
+      })()
+    },
+  }
+}
+`
+
+test("a second conversation client in the window is refused", () => {
+  const violations = streamOwnerViolations(
+    "src/desktop/shares/adapters/shares-gateway.ts",
+    secondChatClient,
+  )
+  assert.equal(violations.length, 1)
+  assert.match(violations[0], /gateway-source\.ts already owns/)
+})
+
+test("each way of opening a conversation is caught on its own", () => {
+  for (const line of [
+    "connected.subscriptions.view(id, handlers)",
+    "connected().subscriptions.list(handlers)",
+    "await conversation.readEarlier(id, before, after)",
+    "let stream: ThreadSubscription",
+    "const sub = await nessa.subscribe(id)",
+    'request({ method: "conversation.subscribe" })',
+    "method: 'conversation.observe'",
+    'send({ method: "conversation.read", params })',
+  ])
+    assert.equal(
+      streamOwnerViolations("src/desktop/voice/adapters/chat.ts", line).length,
+      1,
+      line,
+    )
+})
+
+test("the owner, its fake and tests may open it", () => {
+  for (const path of [
+    "src/desktop/workspace/adapters/gateway/gateway-source.ts",
+    "src/desktop/workspace/adapters/gateway/fake-gateway.ts",
+    "src/desktop/shares/adapters/shares-gateway.test.ts",
+    "src/desktop/workspace/testing.ts",
+  ])
+    assert.deepEqual(streamOwnerViolations(path, secondChatClient), [], path)
+})
+
+test("the panel has its own owner, and the window's owner is not it", () => {
+  assert.deepEqual(
+    streamOwnerViolations(
+      "src/conversation/adapters/gateway/effects.ts",
+      "connected().subscriptions.view(id)",
+    ),
+    [],
+  )
+  assert.match(
+    streamOwnerViolations(
+      "src/panel/ui/app.tsx",
+      "connected().subscriptions.view(id)",
+    )[0],
+    /effects\.ts already owns/,
+  )
+})
+
+test("the issue feed and the agent catalogue have one owner each", () => {
+  assert.equal(
+    streamOwnerViolations(
+      "src/desktop/home/adapters/feed.ts",
+      "c.subscriptions.issues(null)",
+    ).length,
+    1,
+  )
+  assert.deepEqual(
+    streamOwnerViolations(
+      "src/desktop/issues/adapters/gateway/issue-gateway.ts",
+      "c.subscriptions.issues(null)",
+    ),
+    [],
+  )
+  assert.equal(
+    streamOwnerViolations("src/desktop/models/agents.ts", "now.subscriptions.agents(h)")
+      .length,
+    1,
+  )
+})
+
+test("store subscriptions and code outside src are not gateway streams", () => {
+  for (const [path, text] of [
+    ["src/desktop/workspace/ui/overview/overview.tsx", "store.subscribe(listener)"],
+    ["src/desktop/voice/application/call-chat.ts", "chats.subscribe(onChange)"],
+    ["src/desktop/installed-apps/model/outside-keys.ts", 'chats: ["conversation.read"]'],
+    [
+      "packages/nessa-client/src/presentation/nessa-client.ts",
+      "openThreadSubscription(s, id)",
+    ],
+  ])
+    assert.deepEqual(streamOwnerViolations(path, text), [], path)
+})
