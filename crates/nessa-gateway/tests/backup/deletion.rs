@@ -834,6 +834,7 @@ fn change(
             principal_id: PrincipalId::new("alice").unwrap(),
             surface_id: "desktop".into(),
             action_id: uuid::Uuid::new_v4().to_string(),
+            person: None,
         },
         at_ms: 7,
     }

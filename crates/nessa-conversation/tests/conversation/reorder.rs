@@ -13,6 +13,7 @@ fn caller(action: &str) -> ConversationCaller {
         principal_id: PrincipalId::new("owner").unwrap(),
         surface_id: "panel".into(),
         action_id: action.into(),
+        person: None,
     }
 }
 #[tokio::test]

@@ -5,14 +5,7 @@
  * list is read again (TeamOwners.tla). The projects a team owns are the
  * index's, as the gateway listed them; moving one is `owner.transfer`.
  */
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react"
+import { useCallback, useContext, useMemo, useState } from "react"
 import {
   MoveOwnerDialog,
   ReadFailure,
@@ -39,19 +32,8 @@ import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import { moveRefusal } from "../../workspace/ui/move-refusal"
 import { groupRefusal } from "@nessa/client"
 import { DesktopIcon } from "../../ui/icons"
+import { TeamsContext } from "./teams-context"
 import type { TeamsGateway } from "../adapters/teams-gateway"
-
-const TeamsContext = createContext<TeamsGateway | undefined>(undefined)
-
-export function TeamsProvider({
-  gateway,
-  children,
-}: {
-  gateway: TeamsGateway | undefined
-  children: ReactNode
-}) {
-  return <TeamsContext.Provider value={gateway}>{children}</TeamsContext.Provider>
-}
 
 /** What a just-made team is called until it is renamed. */
 const newTeamName = "New team"

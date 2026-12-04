@@ -138,6 +138,7 @@ mod tests {
                 principal_id: PrincipalId::new("owner").unwrap(),
                 surface_id: "agent-tool".into(),
                 action_id: "call-1".into(),
+                person: None,
             },
             via: WindowControlVia::Agent {
                 source: ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),

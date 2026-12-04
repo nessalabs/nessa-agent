@@ -23,6 +23,7 @@ async fn a_mutation_during_the_hold_waits_until_release() {
                     principal_id: PrincipalId::new("alice").unwrap(),
                     surface_id: "desktop".into(),
                     action_id: "list".into(),
+                    person: None,
                 },
                 false,
             )

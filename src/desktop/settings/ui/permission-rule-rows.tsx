@@ -1,17 +1,9 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { useContext, useEffect, useMemo, useRef, useState } from "react"
 import type { PermissionRule } from "@nessa/client"
-import type { PermissionRulesGateway } from "../adapters/permission-rules-gateway"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { setting } from "../model/settings-catalogue"
 import { Group, ItemRow } from "./settings-controls"
+import { PermissionRulesContext } from "./settings-wiring"
 
 /**
  * Settings › Privacy & Permissions › Access: the owner's remembered rules,
@@ -23,24 +15,6 @@ function revokeFailureDetail(retained: boolean | undefined): string {
   if (retained === true) return "It is still remembered."
   if (retained === false) return "It is no longer listed."
   return "The list could not be read again."
-}
-
-const PermissionRulesContext = createContext<PermissionRulesGateway | undefined>(
-  undefined,
-)
-
-export function PermissionRulesProvider({
-  gateway,
-  children,
-}: {
-  gateway: PermissionRulesGateway | undefined
-  children: ReactNode
-}) {
-  return (
-    <PermissionRulesContext.Provider value={gateway}>
-      {children}
-    </PermissionRulesContext.Provider>
-  )
 }
 
 type Phase =

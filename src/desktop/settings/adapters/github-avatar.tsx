@@ -1,5 +1,5 @@
 import { ContactAvatar } from "@nessa-ui/react/message-actions/contact-avatar"
-import type { GithubAvatar } from "../ui/github-row"
+import type { GithubAvatar } from "../ui/settings-wiring"
 
 /**
  * Where GitHub serves an account's picture, by its numeric id, which never

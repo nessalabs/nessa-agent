@@ -18,6 +18,7 @@ export type QuestionView =
       readonly atMs: number | undefined
     }
   | { readonly kind: "replaced" }
+  | { readonly kind: "withdrawn" }
   | { readonly kind: "elsewhere" }
   | { readonly kind: "forgotten" }
 
@@ -42,6 +43,7 @@ export function questionView({
     const outcome = found.outcome
     if (outcome.state === "waiting") return { kind: "elsewhere" }
     if (outcome.state === "replaced") return { kind: "replaced" }
+    if (outcome.state === "withdrawn") return { kind: "withdrawn" }
     const choice =
       outcome.choice === undefined ? undefined : found.ask.choices[outcome.choice]
     return {

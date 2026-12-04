@@ -2238,7 +2238,9 @@ export const productShapes: Readonly<Record<ProductShapeName, ProductShapeNode>>
   OwnerDecisionOutcome: JSON.parse(
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"OwnerDecisionState"},"text":{"type":["string"],"maxLength":1024,"x-utf8MaxBytes":1024},"choice":{"type":["integer"],"minimum":0,"maximum":3},"by":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"},"auto":{"type":["boolean"],"const":true},"atMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["state","atMs"]}',
   ),
-  OwnerDecisionState: JSON.parse('{"type":["string"],"enum":["decided","replaced"]}'),
+  OwnerDecisionState: JSON.parse(
+    '{"type":["string"],"enum":["decided","replaced","withdrawn"]}',
+  ),
   OwnerPeopleParams: JSON.parse(
     '{"type":["object"],"additionalProperties":false,"required":["owner"],"properties":{"owner":{"$ref":"WorkOwner"}}}',
   ),

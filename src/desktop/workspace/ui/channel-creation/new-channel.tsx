@@ -55,7 +55,6 @@ import {
 } from "../../adapters/store/hooks"
 import {
   selectAllChannels,
-  selectChannelCreation,
   selectChannelMaking,
   selectFocusedSessionId,
 } from "../../adapters/store/selectors"
@@ -126,12 +125,7 @@ function modelWords(model: ModelRef): { name: string; provider: string } {
 }
 
 /** The host for the flow: draws it while it is open. */
-export function NewChannelHost() {
-  const flow = useWorkspaceSelector(selectChannelCreation)
-  return flow ? <NewChannel flow={flow} /> : null
-}
-
-function NewChannel({ flow }: { flow: ChannelCreation }) {
+export default function NewChannel({ flow }: { flow: ChannelCreation }) {
   const dispatch = useWorkspaceDispatch()
   const making = useWorkspaceSelector(selectChannelMaking)
   const layer = useRef<HTMLElement>(null)

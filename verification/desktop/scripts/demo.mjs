@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
-import { parseArgs } from "node:util"
+import { inspect, parseArgs } from "node:util"
 import { register } from "tsx/esm/api"
 import { demoScenario } from "../../../scripts/mcp-test-server/scenarios/demo.mjs"
 import {
@@ -16,7 +16,9 @@ import {
   demoSpec,
 } from "./lib/demo-plan.mjs"
 import { seedDemo } from "./lib/demo-seed.mjs"
+import { openWindow } from "./lib/demo-window.mjs"
 import { startGatewayStack } from "./lib/gateway-stack.mjs"
+import { repoRoot } from "./lib/server.mjs"
 
 register()
 
@@ -34,13 +36,16 @@ serves. Everything lives in a temporary folder that goes when it stops.
     .join("\n                       ")}
                        Default medium.
   --seed <n>           The plan's seed (default 1). The same seed gives the same demo.
-  --long-turns <n>     Turns in the long chat, 0 to 1024 (a chat holds at most 1024).
+  --long-turns <n>     Turns in the long chat, 0 or more.
   --projects <n>       Projects (channels).
   --chats <n>          Chats in each project.
   --chat-turns <n>     Most turns in each ordinary chat.
   --loose <n>          Chats outside any project.
   --agents <list>      Comma-separated, from ${DEMO_AGENTS.join(", ")} (default both).
   --parallel <n>       Chats seeded at once (default 4).
+  --window             Also open the desktop app's own window on the demo, a dev
+                       build at the gateway's stage with settings of its own.
+                       The first build takes minutes. Closing it ends the demo.
 
 Press Enter for a new sign-in link (each works once).
 Ctrl-C stops the gateway and removes its folder; a second Ctrl-C waits for that.`
@@ -55,6 +60,7 @@ const flags = {
   loose: { type: "string" },
   agents: { type: "string", default: DEMO_AGENTS.join(",") },
   parallel: { type: "string", default: "4" },
+  window: { type: "boolean", default: false },
   help: { type: "boolean", default: false },
 }
 
@@ -124,6 +130,7 @@ async function run() {
   writeFileSync(scenario, JSON.stringify(demoScenario()))
   let stack
   let input
+  let desktop
   try {
     stack = await startGatewayStack(
       { agent: spec.agents[0], mode: "dev", verbose: false },
@@ -142,6 +149,10 @@ async function run() {
       `seeded in ${Math.round(seeded.ms / 1000)} s. Open the window:\n`,
     )
     process.stdout.write(`${signInLink(stack.gateway)}\n`)
+    if (values.window) {
+      process.stderr.write("opening the desktop app's window on it…\n")
+      desktop = openWindow(stack.gateway, folder, repoRoot)
+    }
     input = createInterface({ input: process.stdin })
     input.on("line", () => {
       try {
@@ -150,10 +161,12 @@ async function run() {
         process.stderr.write(`${error.message}\n`)
       }
     })
-    await interrupt
+    // Quitting the window ends the demo, the same as Ctrl-C.
+    await Promise.race([interrupt, desktop?.exited ?? interrupt])
     return 0
   } finally {
     input?.close()
+    await desktop?.close()
     try {
       await stack?.close()
     } finally {
@@ -167,7 +180,7 @@ run().then(
   (status) => process.exit(status),
   (error) => {
     process.stderr.write(
-      `${error instanceof DemoRefusal ? "refused" : "failed"}: ${error.message}\n`,
+      `${error instanceof DemoRefusal ? "refused" : "failed"}: ${error.message}${error.cause === undefined ? "" : `\n  because: ${inspect(error.cause, { depth: 4 })}`}\n`,
     )
     process.exit(error instanceof DemoRefusal ? 2 : 1)
   },

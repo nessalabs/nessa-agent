@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useKeptState } from "@nessa-ui/react/lib/kept-state"
 import { ToolTrace, type ToolTraceStep } from "@nessa-ui/react/tool-trace"
 import { DesktopIcon, type DesktopIconRole } from "../../../ui/icons"
 import type { StepKind, StepPart } from "../../model/transcript"
@@ -26,9 +26,11 @@ export function ToolSteps({
   /** The turn this run belongs to has ended (`TurnMessage.working` is absent). */
   settled?: boolean
 }) {
-  const [open, setOpen] = useState(!settled)
+  // Kept with the message's row, so a run the person opened stays open when
+  // the transcript unmounts the row and draws it again.
+  const [open, setOpen] = useKeptState("tool-steps:open", !settled)
   // The run folds once, when its turn ends; after that the person decides.
-  const [wasSettled, setWasSettled] = useState(settled)
+  const [wasSettled, setWasSettled] = useKeptState("tool-steps:settled", settled)
   if (settled !== wasSettled) {
     setWasSettled(settled)
     if (settled) setOpen(false)

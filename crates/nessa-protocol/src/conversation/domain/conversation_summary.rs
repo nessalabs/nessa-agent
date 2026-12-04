@@ -237,6 +237,21 @@ impl ConversationSummary {
         }
         self
     }
+    /// The same summary with ask `ask_id` taken down unanswered at `at_ms`:
+    /// the person it was for can no longer use the conversation. Any other
+    /// ask stays.
+    #[must_use]
+    pub fn withdrawing(mut self, ask_id: &str, at_ms: u64) -> Self {
+        if self.ask.as_ref().map(|ask| ask.ask_id.as_str()) == Some(ask_id) {
+            if let Some(ask) = self.ask.take() {
+                self.settled = Some(SettledAsk {
+                    ask,
+                    outcome: OwnerDecisionOutcome::Withdrawn { at_ms },
+                });
+            }
+        }
+        self
+    }
     /// After an agent asked the owner `ask`, in place of any earlier ask.
     /// It is something new for the owner, so like a message it moves the
     /// conversation to the top of the list and out of the archive, where

@@ -272,7 +272,7 @@ pub use placement::{ConversationPlaces, PlacementError};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
 pub use agent_switches::{ConversationAgentSwitch, ConversationAgentSwitchState};
 pub use drive_tools::MAX_ADMITTED_POLICIES;
-pub use drive_tools::{DriveToolAudit, DriveToolAuditRecord, DriveTools};
+pub use drive_tools::{DriveAuthority, DriveToolAudit, DriveToolAuditRecord, DriveTools};
 pub use model_changes::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
     ConversationModelSelection,
@@ -305,9 +305,9 @@ pub use record_read::{
     RecordReadValue,
 };
 pub use resource_shares::{
-    ReceivedCursor, ResourceShare, ResourceShareChange, ResourceShareReceipt,
-    ResourceShareTransition, ResourceShares, ShareAnswer, ShareAsk, SharedTarget,
-    MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
+    AgentBilling, AgentBillings, ReceivedCursor, ResourceShare, ResourceShareChange,
+    ResourceShareReceipt, ResourceShareTransition, ResourceShares, ShareAnswer, ShareAsk,
+    SharedTarget, MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
 };
 pub use service::ObservationPage;
 pub use service::{
@@ -337,6 +337,7 @@ pub use service::{
     MAX_RESOURCE_META_BYTES,
 };
 pub use service::{ChangesFailure, ConversationChanges};
+pub use service::{CommandStanding, SharedRefusal, SharedUse};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use service::{
     DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,

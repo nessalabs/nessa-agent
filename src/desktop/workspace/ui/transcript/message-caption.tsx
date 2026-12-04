@@ -1,4 +1,5 @@
-import { useId, useState, type ReactNode } from "react"
+import { useId, type ReactNode } from "react"
+import { useKeptState } from "@nessa-ui/react/lib/kept-state"
 import { useNow } from "../../../../clock"
 import { retryCaptionText, type RetryCaption } from "../../model/retry"
 
@@ -52,7 +53,7 @@ export function useRetryEntry(retry: RetryCaption | undefined): {
   entry?: CaptionEntry
   details?: ReactNode
 } {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useKeptState("retry:open", false)
   const id = useId()
   if (!retry) return {}
   const text = <RetryText retry={retry} />

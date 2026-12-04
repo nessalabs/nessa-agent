@@ -11,11 +11,8 @@ import {
   type InstalledApp,
 } from "@nessa/client"
 import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
-import {
-  InstalledAppsProvider,
-  InstalledAppsTab,
-  useInstallPage,
-} from "./installed-apps-tab"
+import { InstalledAppsProvider } from "./installed-apps-context"
+import { InstalledAppsTab, useInstallPage } from "./installed-apps-tab"
 
 const host = vi.hoisted(() => ({
   canInstallApps: vi.fn(() => true),

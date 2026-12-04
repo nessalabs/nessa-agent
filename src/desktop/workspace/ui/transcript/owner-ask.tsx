@@ -16,7 +16,7 @@ import {
   selectWaitingDecisions,
 } from "../../adapters/store/selectors"
 import { agentName, agentOf, type OwnerAsk as Ask } from "../../model/workspace-index"
-import { openDecisions } from "../decisions/decisions-view"
+import { openDecisions } from "../decisions/decisions-opening"
 import "./owner-ask.css"
 import { entry } from "../../application/workspace-state"
 import { AutoPickLine } from "../chrome/auto-pick"

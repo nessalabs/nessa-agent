@@ -61,6 +61,7 @@ export function decisionFrom({
 function outcomeFrom(outcome: OwnerDecision["outcome"]): DecisionOutcome {
   if (!outcome) return { state: "waiting" }
   if (outcome.state === "replaced") return { state: "replaced", atMs: outcome.atMs }
+  if (outcome.state === "withdrawn") return { state: "withdrawn", atMs: outcome.atMs }
   return {
     state: "decided",
     text: outcome.text ?? "",

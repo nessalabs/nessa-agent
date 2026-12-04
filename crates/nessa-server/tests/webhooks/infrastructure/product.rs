@@ -1088,6 +1088,7 @@ async fn deleted_conversation_unshare_preserves_webhook_and_departed_receiver_cl
                         principal_id: PrincipalId::new("owner").unwrap(),
                         surface_id: "synthetic".into(),
                         action_id: "canonical-legacy-grant".into(),
+                        person: None,
                     },
                     at_ms: 2_000,
                 })

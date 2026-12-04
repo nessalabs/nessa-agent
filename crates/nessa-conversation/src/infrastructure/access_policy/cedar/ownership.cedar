@@ -67,8 +67,11 @@ when {
 };
 
 // A question an agent asked (`ask_owner`, a turn's questions) is seen and
-// answered by the person it is for: on a person's own conversation, its
-// owner; on a group's, the member whose turn asked it, not every member.
+// answered by the person it is for: the person whose turn asked it. On a
+// person's own conversation a question that names no one is its owner's; on
+// a group's every question names the member it is for. A question a shared
+// turn asked names the person it is shared with, never the owner
+// (`share.ask_answer`).
 @id("owner.ask_answer")
 permit (
     principal is NessaConversation::Person,
@@ -80,8 +83,9 @@ when {
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace &&
     !resource.deleted &&
-    (resource.ownerKind == "person" ||
-     (resource has askedOf && resource.askedOf == principal.id))
+    (if resource has askedOf
+     then resource.askedOf == principal.id
+     else resource.ownerKind == "person")
 };
 
 // An unpaired person's own conversations supply their waiting reviews.

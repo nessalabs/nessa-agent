@@ -14,6 +14,7 @@ diagramLinks:
   Owner3: "auth-group-registry"
   Owner4: "auth-group-access"
   Owner5: "auth-resource-shares"
+  Owner6: "auth-shared-use-credential"
 ---
 
 # Identity and access
@@ -34,6 +35,7 @@ flowchart TB
     Owner3["Change an organization's groups"]
     Owner4["Reach work owned by a group"]
     Owner5["Share work with a person or another team"]
+    Owner6["What a shared chat's agent runs on"]
 ```
 
 ## Browse this area
@@ -44,6 +46,7 @@ flowchart TB
 - [Change an organization's groups](auth-group-registry.md) (proposed)
 - [Reach work owned by a group](auth-group-access.md) (proposed)
 - [Share work with a person or another team](auth-resource-shares.md) (proposed)
+- [What a shared chat's agent runs on](auth-shared-use-credential.md)
 
 ## Model coverage
 

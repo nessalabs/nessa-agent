@@ -2,7 +2,7 @@
 //! question decided by it.
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    ConversationAccessPolicyEvaluator, RequestShape, ShareTarget,
+    AgentBillings, ConversationAccessPolicyEvaluator, RequestShape, ShareTarget,
 };
 use crate::domain::Capabilities;
 use cedar_policy::{
@@ -36,6 +36,7 @@ pub struct CedarConversationAccessPolicy {
     authorizer: Authorizer,
     groups: Option<Arc<dyn GroupClosureReader>>,
     shares: Option<Arc<dyn ShareRows>>,
+    billings: Option<Arc<dyn AgentBillings>>,
 }
 
 /// A step of building a request or its entities, or of evaluating it, that
@@ -107,6 +108,7 @@ impl CedarConversationAccessPolicy {
             authorizer: Authorizer::new(),
             groups: None,
             shares: None,
+            billings: None,
         })
     }
 
@@ -123,6 +125,37 @@ impl CedarConversationAccessPolicy {
     pub fn with_shares(mut self, shares: Arc<dyn ShareRows>) -> Self {
         self.shares = Some(shares);
         self
+    }
+
+    /// Read what each chat's agent runs on when a share's use is asked.
+    /// Unbound, no share drives a chat.
+    #[must_use]
+    pub fn with_billings(mut self, billings: Arc<dyn AgentBillings>) -> Self {
+        self.billings = Some(billings);
+        self
+    }
+
+    /// What the chat's agent runs on, read now, when `ask` is a share's use
+    /// of one chat with an agent.
+    fn billing(&self, ask: &AccessAsk<'_>) -> Result<Option<&'static str>, Unavailable> {
+        if !BILLED_ACTIONS.contains(&ask.action) {
+            return Ok(None);
+        }
+        let AccessResource::Conversation {
+            id,
+            agent: Some(agent),
+            ..
+        } = ask.resource
+        else {
+            return Ok(None);
+        };
+        let Some(billings) = &self.billings else {
+            return Ok(None);
+        };
+        billings
+            .billing(id, agent)
+            .map(|billing| Some(billing.as_str()))
+            .map_err(|error| Unavailable::at("the agent's credential", format!("{error:?}")))
     }
 
     fn closure(
@@ -162,6 +195,39 @@ impl CedarConversationAccessPolicy {
         }
     }
 
+    /// Whether the person asking is an active member of their organization
+    /// now, as the registry answers: a fact Cedar reads (`memberNow`), which
+    /// `share.member_only` holds every share to. With no registry bound,
+    /// nobody is known to be one.
+    fn member_now(&self, ask: &AccessAsk<'_>) -> Result<bool, Unavailable> {
+        let (organization, principal) = match ask.subject {
+            AccessSubject::AgentTurn {
+                organization,
+                principal,
+                ..
+            }
+            | AccessSubject::Person {
+                organization,
+                principal,
+                ..
+            }
+            | AccessSubject::ReviewRecipient {
+                organization,
+                principal,
+                ..
+            } => (organization, principal),
+            _ => return Ok(true),
+        };
+        let Some(groups) = &self.groups else {
+            return Ok(false);
+        };
+        match groups.closure(organization, principal) {
+            Ok(_) => Ok(true),
+            Err(AccessError::Denied | AccessError::InactiveMembership) => Ok(false),
+            Err(error) => Err(Unavailable::at("the membership", format!("{error:?}"))),
+        }
+    }
+
     fn decide(&self, ask: &AccessAsk<'_>) -> Result<AccessDecision, Unavailable> {
         let first = self.decide_with(ask, &[], None)?;
         if matches!(first, AccessDecision::Allow { .. }) {
@@ -179,9 +245,13 @@ impl CedarConversationAccessPolicy {
         if rows.is_empty() {
             return Ok(first);
         }
-        let now_ms = now_ms()?;
+        let facts = ShareFacts {
+            now_ms: now_ms()?,
+            billing: self.billing(ask)?,
+            member: self.member_now(ask)?,
+        };
         for row in &rows {
-            let decision = self.decide_with(ask, &rows, Some((row, now_ms)))?;
+            let decision = self.decide_with(ask, &rows, Some((row, facts)))?;
             if matches!(decision, AccessDecision::Allow { .. }) {
                 return Ok(decision);
             }
@@ -193,7 +263,7 @@ impl CedarConversationAccessPolicy {
         &self,
         ask: &AccessAsk<'_>,
         rows: &[ShareRow],
-        share: Option<(&ShareRow, i64)>,
+        share: Option<(&ShareRow, ShareFacts)>,
     ) -> Result<AccessDecision, Unavailable> {
         let groups = match ask.subject {
             AccessSubject::AgentTurn {
@@ -431,6 +501,7 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
             owner,
             app_namespace,
             id: _,
+            agent: _,
             deleted,
             created_by,
             asked_of,
@@ -562,16 +633,36 @@ fn share_target(target: &ShareTarget<'_>) -> Result<RestrictedExpression, Unavai
     ])
 }
 
+/// What is read once for every share row a request is asked under: the
+/// clock, what the chat's agent runs on, and whether the person is an
+/// active member.
+#[derive(Clone, Copy)]
+struct ShareFacts {
+    now_ms: i64,
+    billing: Option<&'static str>,
+    member: bool,
+}
+
 /// The schema's `Ask` context: the capabilities held, the request's shape,
 /// and a share's target, each only as present.
 fn context(
     ask: &AccessAsk<'_>,
-    share: Option<(&ShareRow, i64)>,
+    share: Option<(&ShareRow, ShareFacts)>,
 ) -> Result<Vec<(String, RestrictedExpression)>, Unavailable> {
     let mut pairs = vec![("request".to_owned(), request_shape(&ask.request)?)];
-    if let Some((row, now_ms)) = share {
+    if let Some((row, facts)) = share {
         pairs.push(("share".to_owned(), share_fact(row)?));
-        pairs.push(("nowMs".to_owned(), RestrictedExpression::new_long(now_ms)));
+        pairs.push((
+            "nowMs".to_owned(),
+            RestrictedExpression::new_long(facts.now_ms),
+        ));
+        pairs.push((
+            "memberNow".to_owned(),
+            RestrictedExpression::new_bool(facts.member),
+        ));
+        if let Some(billing) = facts.billing {
+            pairs.push(("agentCredential".to_owned(), string(billing)));
+        }
     }
     if let Some(capabilities) = ask.held {
         pairs.push(("capabilities".to_owned(), capability_set(capabilities)?));
@@ -582,14 +673,50 @@ fn context(
     Ok(pairs)
 }
 
-const SHARED_ACTIONS: [AccessAction; 2] = [AccessAction::Read, AccessAction::ArtifactRead];
+const SHARED_ACTIONS: [AccessAction; 5] = [
+    AccessAction::Read,
+    AccessAction::ArtifactRead,
+    AccessAction::Comment,
+    AccessAction::Drive,
+    AccessAction::AskAnswer,
+];
+
+/// The Nessa tools a turn a share started may call, each decided by the
+/// share of the person who started it (`share.turn_tools`), never by the
+/// name the chat was opened in.
+const SHARED_TURN_ACTIONS: [AccessAction; 6] = [
+    AccessAction::ReadTurns,
+    AccessAction::AskOwner,
+    AccessAction::PublishFile,
+    AccessAction::ChangesRead,
+    AccessAction::ChangesGuideWrite,
+    AccessAction::PlanWrite,
+];
+
+/// The actions a share's use is asked for, which the chat's agent
+/// credential decides with it.
+const BILLED_ACTIONS: [AccessAction; 8] = [
+    AccessAction::Drive,
+    AccessAction::AskAnswer,
+    AccessAction::ReadTurns,
+    AccessAction::AskOwner,
+    AccessAction::PublishFile,
+    AccessAction::ChangesRead,
+    AccessAction::ChangesGuideWrite,
+    AccessAction::PlanWrite,
+];
 
 fn shared<'a>(ask: &'a AccessAsk<'_>) -> Option<(&'a OrganizationId, SharedKind, String)> {
-    if !SHARED_ACTIONS.contains(&ask.action) {
-        return None;
-    }
-    let AccessSubject::Person { organization, .. } = ask.subject else {
-        return None;
+    let organization = match ask.subject {
+        AccessSubject::Person { organization, .. } if SHARED_ACTIONS.contains(&ask.action) => {
+            organization
+        }
+        AccessSubject::AgentTurn {
+            organization,
+            owner_initiated: false,
+            ..
+        } if SHARED_TURN_ACTIONS.contains(&ask.action) => organization,
+        _ => return None,
     };
     match ask.resource {
         AccessResource::Conversation { id: Some(id), .. } => {

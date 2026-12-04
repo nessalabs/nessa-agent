@@ -14,7 +14,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react"
-import { createPortal } from "react-dom"
+import { createPortal, flushSync } from "react-dom"
 import { curveToken, durationToken } from "../../../adapters/motion"
 import { IconButton } from "../../../ui/icon-button"
 import {
@@ -23,6 +23,7 @@ import {
   setUsageLimitAutoContinue,
 } from "../../adapters/store/commands"
 import { LoadingText } from "@nessa-ui/react/loading-text"
+import { VirtualStack, type VirtualStackHandle } from "@nessa-ui/react/virtual-stack"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectOutbox, selectTranscriptFailure } from "../../adapters/store/selectors"
 import {
@@ -41,7 +42,8 @@ import { TranscriptHeading } from "./transcript-heading"
 import { useTranscriptViewPreference } from "../../adapters/storage/transcript-view-preference"
 import "./transcript.css"
 import { readFailureCopy } from "../failure-copy"
-import { followTranscriptEnd, watchToolDisclosure } from "./tool-disclosure"
+import { watchToolDisclosure } from "./tool-disclosure"
+import { isAppPluginId } from "../../../widgets"
 
 const noMessages: readonly MessageValue[] = []
 
@@ -87,37 +89,6 @@ const earlierWithin = "1200px"
 /** How long after a failed read of earlier turns the place asks again. */
 const earlierRetryMs = 2_000
 
-/** Where `element` sits in `scroller`'s content, whatever the scroll. */
-const contentTop = (scroller: HTMLElement, element: Element) =>
-  element.getBoundingClientRect().top -
-  scroller.getBoundingClientRect().top +
-  scroller.scrollTop
-
-/**
- * What stays put while earlier turns load above the reader: the first
- * message they see, held by its top. The first message drawn may start
- * partway through its turn, and a page lengthens it from above: that one is
- * held by its bottom, which a page above does not move.
- */
-interface Anchor {
-  readonly element: Element
-  readonly edge: "top" | "bottom"
-  at: number
-}
-
-const edgeOf = (scroller: HTMLElement, element: Element, edge: Anchor["edge"]) =>
-  contentTop(scroller, element) +
-  (edge === "bottom" ? element.getBoundingClientRect().height : 0)
-
-function atTop(scroller: HTMLElement): Anchor | null {
-  const top = scroller.getBoundingClientRect().top
-  const messages = [...scroller.querySelectorAll(".workspace-message")]
-  const element = messages.find((message) => message.getBoundingClientRect().bottom > top)
-  if (!element) return null
-  const edge = element === messages[0] ? "bottom" : "top"
-  return { element, edge, at: edgeOf(scroller, element, edge) }
-}
-
 /** How close to the end the reader must be for a growing reply to keep them there. */
 const pinnedWithin = 24
 
@@ -133,6 +104,55 @@ const placeJump = (button: ReactNode, slot: HTMLElement | null) =>
 /** How far `scroller` is from showing its end, in pixels. */
 const distanceFromEnd = (scroller: HTMLElement) =>
   scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
+
+/**
+ * Beyond this many screens from the end, a return to the latest lands one
+ * screen short at once and moves only that last screen: passing through
+ * everything between would draw every turn on the way.
+ */
+const returnScreens = 2
+
+/** Conversations whose measured message heights are kept for when they open again. */
+const keptSizes = 16
+const sizesByChat = new Map<string, Map<string, number>>()
+/**
+ * The measured heights of one conversation's messages in one view, kept past
+ * its transcript closing, so opening it again places every message at its
+ * real height at once. The least recently opened go first.
+ */
+function sizesFor(chat: string): Map<string, number> {
+  const kept = sizesByChat.get(chat) ?? new Map<string, number>()
+  sizesByChat.delete(chat)
+  sizesByChat.set(chat, kept)
+  for (const old of sizesByChat.keys()) {
+    if (sizesByChat.size <= keptSizes) break
+    sizesByChat.delete(old)
+  }
+  return kept
+}
+/** How long after it is first drawn a message still counts as arriving: past its entrance. */
+const entranceWindow = 1000
+
+const messageKey = (message: MessageValue) => message.id
+
+const runsAnApp = new WeakMap<MessageValue, boolean>()
+/**
+ * Whether a message draws an MCP app in a frame. A frame's page is the app's
+ * own, so drawing the row again would reload it and lose what the person did
+ * there: such rows stay drawn wherever the reader scrolls.
+ */
+function drawsAppFrame(message: MessageValue): boolean {
+  let answer = runsAnApp.get(message)
+  if (answer === undefined) {
+    answer = message.parts.some(
+      (part) => part.kind === "widget" && isAppPluginId(part.widget.plugin),
+    )
+    runsAnApp.set(message, answer)
+  }
+  return answer
+}
+
+const noKeys: readonly string[] = []
 
 /**
  * A session's conversation, read top to bottom: its heading, its messages,
@@ -180,11 +200,9 @@ export const Transcript = memo(function Transcript({
       outbox,
     )
   const titleRef = useRef<HTMLHeadingElement>(null)
-  const pinned = useRef(true)
-  // The scroll position last treated as the reader's. A resize that leaves it
-  // there is the answer growing under someone still at the end. A resize that
-  // finds it moved is a scroll the listener has not recorded yet.
-  const scrollAt = useRef<number | null>(null)
+  // The turns' window: it owns whether the reader follows the end, and where
+  // they are when anything above them changes (`@nessa-ui/react/virtual-stack`).
+  const stack = useRef<VirtualStackHandle>(null)
   // Messages there when the conversation first showed stay put; later ones rise
   // into place. Messages already on screen before it loaded — sent while it was
   // read — stay put too, and so do earlier turns loaded above them.
@@ -214,42 +232,33 @@ export const Transcript = memo(function Transcript({
     const scroller = scrollRef.current
     if (!scroller) return
     let active = true
-    const measure = () => {
-      const distance = distanceFromEnd(scroller)
-      setAway(distance > scroller.clientHeight * awayScreens)
-      return distance
-    }
-    const onScroll = () => {
-      pinned.current = measure() < pinnedWithin
-      scrollAt.current = scroller.scrollTop
-    }
-    // A tool disclosure holds the end still for its own motion, then the
-    // distance decides whether a later growth follows (`tool-disclosure.ts`).
+    const measure = () =>
+      setAway(distanceFromEnd(scroller) > scroller.clientHeight * awayScreens)
+    // A tool disclosure holds the end still for its own motion; once it has
+    // finished, where the reader is decides whether a later growth follows
+    // (`tool-disclosure.ts`).
     const stopWatchingDisclosure = watchToolDisclosure(scroller, () => {
       if (!active) return
-      pinned.current = measure() < pinnedWithin
-      scrollAt.current = scroller.scrollTop
+      stack.current?.recheck()
+      measure()
     })
+    // What follows the turns growing (the live row, a question, a review) or
+    // the pane resizing: the window's pass notes a move the scroll event has
+    // not reported yet, so it never pulls a reader back, then keeps the end
+    // shown for a reader following it.
     const observer = new ResizeObserver(() => {
       if (!active) return
-      // Growth keeps scrollTop put and only lengthens the distance to the
-      // end, so the listener's last answer still says whether to follow. A
-      // scroll moves scrollTop first and reports it later: decide from where
-      // the reader is now, or the growth pulls them back.
-      if (scrollAt.current !== null && scroller.scrollTop !== scrollAt.current)
-        pinned.current = distanceFromEnd(scroller) < pinnedWithin
-      followTranscriptEnd(scroller, pinned.current)
-      scrollAt.current = scroller.scrollTop
+      stack.current?.settle()
       measure()
     })
     observer.observe(scroller)
     if (scroller.firstElementChild) observer.observe(scroller.firstElementChild)
-    scroller.addEventListener("scroll", onScroll, { passive: true })
+    scroller.addEventListener("scroll", measure, { passive: true })
     return () => {
       active = false
       stopWatchingDisclosure()
       observer.disconnect()
-      scroller.removeEventListener("scroll", onScroll)
+      scroller.removeEventListener("scroll", measure)
     }
   }, [scrollRef])
 
@@ -271,8 +280,7 @@ export const Transcript = memo(function Transcript({
     returning.current?.()
     const settle = () => {
       returning.current = null
-      pinned.current = true
-      scrollAt.current = scroller.scrollTop
+      stack.current?.follow()
     }
     // The stylesheet's duration, zero under reduced motion (`adapters/motion.ts`).
     const duration = durationToken(scroller, "--desktop-slow")
@@ -284,7 +292,11 @@ export const Transcript = memo(function Transcript({
     const view = scroller.ownerDocument.defaultView ?? window
     // The stylesheet's curve too, so the return moves as the window does.
     const ease = curveToken(scroller, "--desktop-out")
-    const from = scroller.scrollTop
+    if (distanceFromEnd(scroller) > scroller.clientHeight * returnScreens)
+      scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight * returnScreens
+    // Taken at the first frame, after the window has drawn and settled the
+    // rows the jump landed on, so its corrections are not undone.
+    let from: number | null = null
     const started = view.performance.now()
     let frame = 0
     // The reader taking the scroll back ends the return where it is.
@@ -298,6 +310,7 @@ export const Transcript = memo(function Transcript({
       const progress = Math.min(1, (now - started) / duration)
       // Aimed at the end as it is now, so a reply growing meanwhile is caught.
       const end = scroller.scrollHeight - scroller.clientHeight
+      from ??= scroller.scrollTop
       scroller.scrollTop = from + (end - from) * ease(progress)
       if (progress < 1) frame = view.requestAnimationFrame(step)
       else {
@@ -329,6 +342,15 @@ export const Transcript = memo(function Transcript({
       shownWhileUsageLimit(message, usageLimit.executionId ?? ""),
     )
   }, [held, outbox, refusalId, usageLimit])
+  const appRowsRef = useRef(noKeys)
+  const appRows = useMemo(() => {
+    const found = messages.filter(drawsAppFrame).map(messageKey)
+    const was = appRowsRef.current
+    if (found.length === was.length && found.every((key, at) => key === was[at]))
+      return was
+    return found
+  }, [messages])
+  appRowsRef.current = appRows
   if (stayPut.current === null && transcript) {
     // Initial content and messages already shown while the read was pending
     // stay put. Later additions have their own entrance.
@@ -351,9 +373,12 @@ export const Transcript = memo(function Transcript({
 
   // Near the top with earlier turns to read, they are asked for. Watched
   // again after each page, so a page that left the place still in reach
-  // asks for the next.
+  // asks for the next. While a read is under way the first turn may grow at
+  // its top as its own earlier part joins it, so the window holds it by its
+  // bottom (`firstGrowsUp`).
   const earlierRef = useRef<HTMLDivElement>(null)
-  const anchor = useRef<Anchor | null>(null)
+  const [reading, setReading] = useState(false)
+  const readingRef = useRef(false)
   const [pagesRead, setPagesRead] = useState(0)
   const retryEarlier = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => {
@@ -362,17 +387,15 @@ export const Transcript = memo(function Transcript({
     if (!earlier || !scroller || !place) return
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (!entry?.isIntersecting) return
-        // What the reader is looking at is held in place while the read is
-        // under way: only then is layout read, never on an ordinary render.
-        const held = anchor.current ?? atTop(scroller)
-        anchor.current = held
+        if (!entry?.isIntersecting || readingRef.current) return
+        readingRef.current = true
+        // Held by its bottom before the page can land.
+        flushSync(() => setReading(true))
         void dispatch(loadEarlier({ sessionId })).then((read) =>
           requestAnimationFrame(() => {
-            if (anchor.current === held) anchor.current = null
-            // Watched again: a page that left this place in reach asks for
-            // the next, though it only lengthened the first turn shown. A
-            // read that failed is asked again a moment on.
+            readingRef.current = false
+            setReading(false)
+            // A read that failed is asked again a moment on.
             if (read) setPagesRead((count) => count + 1)
             else
               retryEarlier.current = setTimeout(
@@ -391,18 +414,27 @@ export const Transcript = memo(function Transcript({
     }
   }, [dispatch, earlier, pagesRead, scrollRef, sessionId])
 
-  // Turns loaded above keep the reader on what they were reading: while a
-  // read is under way, what was at the top of the screen stays there
-  // (`atTop`). At the end, the end is followed instead.
-  useLayoutEffect(() => {
-    const scroller = scrollRef.current
-    const held = anchor.current
-    if (!scroller || !held) return
-    if (!held.element.isConnected || pinned.current) return
-    const at = edgeOf(scroller, held.element, held.edge)
-    if (at !== held.at) scroller.scrollTop += at - held.at
-    held.at = at
-  }, [messages, earlier, scrollRef])
+  const sizes = useMemo(() => sizesFor(`${sessionId}\u0000${view}`), [sessionId, view])
+  const holdEnd = useCallback(
+    () => scrollRef.current?.hasAttribute("data-disclosure-hold") === true,
+    [scrollRef],
+  )
+  // When each message that arrived while open was first drawn. A row drawn
+  // again after scrolling back is not new: only its first entrance rises in.
+  const arrived = useRef(new Map<string, number>())
+  const drawMessage = useCallback(
+    (message: MessageValue) => {
+      let isNew = false
+      if (stayPut.current !== null && !stayPut.current.has(message.id)) {
+        const now = performance.now()
+        const first = arrived.current.get(message.id) ?? now
+        arrived.current.set(message.id, first)
+        isNew = now - first < entranceWindow
+      }
+      return <Message sessionId={sessionId} message={message} isNew={isNew} view={view} />
+    },
+    [sessionId, view],
+  )
 
   return (
     // The way back to the latest sits on the scroller's foot, half over the composer.
@@ -454,15 +486,20 @@ export const Transcript = memo(function Transcript({
               <p>{notice.text}</p>
             </div>
           ))}
-          {messages.map((message) => (
-            <Message
-              key={message.id}
-              sessionId={sessionId}
-              message={message}
-              isNew={stayPut.current !== null && !stayPut.current.has(message.id)}
-              view={view}
-            />
-          ))}
+          <VirtualStack
+            items={messages}
+            getKey={messageKey}
+            scrollRef={scrollRef}
+            gap={24}
+            followWithin={pinnedWithin}
+            holdEnd={holdEnd}
+            handleRef={stack}
+            firstGrowsUp={reading}
+            sizes={sizes}
+            keep={appRows}
+          >
+            {drawMessage}
+          </VirtualStack>
           {usageLimit?.usageLimit ? (
             <UsageLimitCard
               limit={usageLimit.usageLimit}

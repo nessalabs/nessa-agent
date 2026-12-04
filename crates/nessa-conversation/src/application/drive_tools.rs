@@ -74,8 +74,17 @@ pub struct DriveTools {
     pub audit: Arc<dyn DriveToolAudit>,
 }
 
-/// Immutable evidence of one decision on a gateway tool call of a Drive
-/// grant's turn, committed before the call is answered or run.
+/// Under what a turn's tool call was decided: the Drive grant that started
+/// the turn and the revision of its policy, or a share of the chat with the
+/// person who started it (phase 8B), asked again for this call.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DriveAuthority {
+    Grant { grant: String, revision: u64 },
+    Share,
+}
+
+/// Immutable evidence of one decision on a tool call of a turn a Drive grant
+/// or a share started, committed before the call is answered or run.
 ///
 /// `allowed` with its `rules` is what the policy said; `reason` is why a
 /// refused call was refused, which names an unavailable policy when there
@@ -83,15 +92,14 @@ pub struct DriveTools {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DriveToolAuditRecord {
     pub conversation_id: ConversationId,
-    /// The turn the call was made in.
-    pub turn: String,
+    /// The turn the call was made in, when the decision knows it.
+    pub turn: Option<String>,
     /// The tool call's identity.
     pub call: String,
-    /// The person who started the turn under the grant, and from where.
+    /// The person who started the turn, and from where.
     pub initiator_principal_id: String,
     pub initiator_surface_id: String,
-    pub grant: String,
-    pub revision: u64,
+    pub authority: DriveAuthority,
     pub tool: String,
     pub allowed: bool,
     pub rules: Vec<String>,
@@ -180,8 +188,11 @@ pub fn decision(
     initiation: &Initiation,
     call: ToolCall<'_>,
 ) -> Option<DriveDecision> {
-    let Initiator::Grant(grant) = initiation.initiator() else {
-        return None;
+    let grant = match initiation.initiator() {
+        Initiator::Grant(grant) => grant,
+        // A shared person's calls are asked of the share, by the hook
+        // (`SharedCalls`), never of a grant's policy.
+        Initiator::Owner | Initiator::Shared(_) | Initiator::Agent(_) => return None,
     };
     let (name, revision) = (grant.grant(), grant.policy_revision());
     let decided = |rules: Vec<String>, refusal: Option<String>| {
@@ -256,6 +267,42 @@ pub struct DriveToolHook {
     pub conversation: String,
     pub admitted: Arc<AdmittedPolicies>,
     pub source: ToolSource,
+    pub shared: Arc<dyn SharedCalls>,
+}
+
+/// Whether a share still lets `person` use `conversation` for the tool call
+/// `call` of `tool`, asked again at every call under the share guard (phase
+/// 8B), with the decision and its deciding policies committed to the Drive
+/// tool audit before it is answered. Called from the hook's own thread, so
+/// it may wait.
+pub trait SharedCalls: Send + Sync {
+    /// `Ok(true)` allowed, `Ok(false)` refused, `Err` not known now or not
+    /// recorded.
+    fn allowed(&self, conversation: &str, person: &str, call: &str, tool: &str)
+        -> Result<bool, ()>;
+}
+
+/// What the hook answers for one call of a turn a share started: allowed
+/// while a share lets its person use the chat, and otherwise the turn ends,
+/// so nothing it still planned runs.
+fn shared_verdict(
+    shared: &dyn SharedCalls,
+    conversation: &str,
+    person: &str,
+    call: &str,
+    tool: &str,
+) -> ToolVerdict {
+    match shared.allowed(conversation, person, call, tool) {
+        Ok(true) => ToolVerdict::Allow,
+        Ok(false) => ToolVerdict::refuse(
+            "nothing shared with this person lets them use this conversation any more",
+            RefusalOutcome::EndTurn,
+        ),
+        Err(()) => ToolVerdict::refuse(
+            "whether this conversation is still shared could not be read or recorded, so the call is refused",
+            RefusalOutcome::Continue,
+        ),
+    }
 }
 
 impl InvocationHook for DriveToolHook {
@@ -264,6 +311,18 @@ impl InvocationHook for DriveToolHook {
         call: &ProposedToolCall<'_>,
         _: &InvocationObservationWindow<'_>,
     ) -> Result<ToolVerdict, HookError> {
+        if let Initiator::Shared(person) = call.initiation().initiator() {
+            let verdict = shared_verdict(
+                self.shared.as_ref(),
+                &self.conversation,
+                person.person(),
+                call.tool_id().as_str(),
+                call.name(),
+            );
+            if !matches!(verdict, ToolVerdict::Allow) {
+                return Ok(verdict);
+            }
+        }
         if let Some(verdict) = self.directory.get().and_then(|directory| {
             directory_verdict(
                 directory,
