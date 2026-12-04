@@ -323,9 +323,15 @@ fn take_token_role(registry: &mut Registry, identity: &ExternalIdentity, at: u64
     }
 }
 
+fn deposed(epoch: u64, fence: u64) -> bool {
+    nessa_deployment::Epoch::new(epoch).map_or(fence > 0, |epoch| {
+        epoch.against(fence) == nessa_deployment::Fenced::Deposed
+    })
+}
+
 /// Raise the fence to `epoch`, or refuse a lower one.
 fn fenced(registry: &mut Registry, epoch: u64) -> bool {
-    if epoch < registry.external.fence {
+    if deposed(epoch, registry.external.fence) {
         return false;
     }
     registry.external.fence = epoch;
@@ -519,7 +525,7 @@ impl LocalCredentialStore {
     ) -> Result<ApplyOutcome, LocalStoreError> {
         let mut slot = self.slot()?;
         let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
-        if epoch < current.external.fence {
+        if deposed(epoch, current.external.fence) {
             return Ok(ApplyOutcome::Deposed);
         }
         if current.external.cursor.as_deref() != expected.map(FeedCursor::as_str) {
@@ -555,7 +561,7 @@ impl LocalCredentialStore {
     ) -> Result<ApplyOutcome, LocalStoreError> {
         let mut slot = self.slot()?;
         let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
-        if epoch < current.external.fence {
+        if deposed(epoch, current.external.fence) {
             return Ok(ApplyOutcome::Deposed);
         }
         if current.external.cursor.as_deref() != expected.map(FeedCursor::as_str) {
