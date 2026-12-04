@@ -84,14 +84,16 @@ export interface SharesGateway {
   list(work: SharedWork): Promise<SharesRead>
   /** What is shared with the person, reading at most `pages` pages. */
   received(pages?: number): Promise<SharesRead>
-  candidates(): Promise<Candidates>
+  /** The organization's people and teams; with `query`, only those it matches. */
+  candidates(query?: string): Promise<Candidates>
   change(change: ShareChange): Promise<void>
   /** The shared chat as the gateway reads it for this person now. */
   readChat(conversationId: string): Promise<ConversationView>
   /**
    * Hears each change to a shared chat until the returned stop is called.
-   * A stream that ends for any other reason than lost access is opened
-   * again, with `onChange` so the chat is read again; `onLost` hears the
+   * Each time the stream opens, `onChange` reads the chat again, so nothing
+   * between the last read and the stream's start is missed. A stream that
+   * ends for any other reason than lost access is opened again; `onLost` hears the
    * one refusal that means the person no longer reaches it, and nothing
    * follows it.
    */
@@ -179,9 +181,9 @@ export function sharesGateway({
       }
       return { shares: all, nowMs, ...(cursor ? { more: true } : {}) }
     },
-    async candidates() {
+    async candidates(query) {
       const { shares } = await connected()
-      const read = await shares.candidates()
+      const read = await shares.candidates(query)
       return {
         people: read.people.map((person) => ({
           id: person.principalId,
@@ -233,7 +235,7 @@ export function sharesGateway({
             const client = await connected()
             subscription = await client.subscribe(conversationId)
             if (stopped) break
-            if (attempt > 0) onChange()
+            onChange()
             for await (const _batch of subscription) {
               if (stopped) break
               attempt = 0

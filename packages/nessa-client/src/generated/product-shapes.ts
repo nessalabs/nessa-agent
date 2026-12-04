@@ -1978,7 +1978,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ShareCandidateTeam:
     '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"people":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["id","name","people"]}',
   ShareCandidatesParams:
-    '{"type":["object"],"additionalProperties":false,"properties":{},"required":[]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"query":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":[]}',
   ShareCandidatesResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"people":{"type":["array"],"maxItems":128,"items":{"$ref":"OwnerPerson"}},"teams":{"type":["array"],"maxItems":256,"items":{"$ref":"ShareCandidateTeam"}},"complete":{"type":["boolean"]}},"required":["people","teams","complete"]}',
   ShareChangeResult:

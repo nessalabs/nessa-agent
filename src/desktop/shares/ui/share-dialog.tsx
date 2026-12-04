@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import {
@@ -57,6 +57,38 @@ function offers(candidates: Candidates | undefined): readonly Offer[] {
   ]
 }
 
+const SEARCH_AFTER_MS = 200
+
+/**
+ * The gateway's own matches for `needle`, for an organization too big for
+ * one read of its people and teams; undefined while there is nothing to ask
+ * or the answer for this needle has not come. An answer for an older needle
+ * is dropped.
+ */
+function useSearch(
+  needle: string,
+  search: (query: string) => Promise<Candidates>,
+): Candidates | undefined {
+  const [found, setFound] = useState<{ needle: string; value: Candidates }>()
+  useEffect(() => {
+    if (needle === "") return
+    let current = true
+    const timer = window.setTimeout(() => {
+      search(needle).then(
+        (value) => {
+          if (current) setFound({ needle, value })
+        },
+        () => {},
+      )
+    }, SEARCH_AFTER_MS)
+    return () => {
+      current = false
+      window.clearTimeout(timer)
+    }
+  }, [needle, search])
+  return found && found.needle === needle ? found.value : undefined
+}
+
 /**
  * Share… for a project, a chat or an issue: pick people or teams of the
  * organization, how much they may do and until when, then Share. A chat's or
@@ -78,6 +110,7 @@ export function ShareDialog({
   listShares: boolean
   onDone: (shared: boolean) => void
 }) {
+  const search = useCallback((query: string) => gateway.candidates(query), [gateway])
   const candidates = useFreshShareCandidates()
   const now = useClock()
   const [current, reread] = useWorkShares(gateway, work.kind, work.id)
@@ -168,6 +201,7 @@ export function ShareDialog({
           setPicked((now) => now.filter((each) => !sameSubject(each, subject)))
         }
         disabled={sending}
+        search={search}
       />
       <div className="teams-card shares-fields" data-flat>
         <div className="teams-item">
@@ -307,7 +341,9 @@ function Picker({
   onPick,
   onUnpick,
   disabled,
+  search,
 }: {
+  search: (query: string) => Promise<Candidates>
   candidates: Shown<Candidates>
   held: readonly ShareSubject[]
   picked: readonly ShareSubject[]
@@ -318,8 +354,9 @@ function Picker({
   const [text, setText] = useState("")
   const [open, setOpen] = useState(false)
   const known = candidates.kind === "read" ? candidates.value : undefined
-  const all = useMemo(() => offers(known), [known])
   const needle = text.trim().toLocaleLowerCase()
+  const found = useSearch(known?.complete === false ? needle : "", search)
+  const all = useMemo(() => offers(found ?? known), [found, known])
   const shown = all
     .filter((offer) => !picked.some((each) => sameSubject(each, offer.subject)))
     .filter((offer) => needle === "" || offer.name.toLocaleLowerCase().includes(needle))

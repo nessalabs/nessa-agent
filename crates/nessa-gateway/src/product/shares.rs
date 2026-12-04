@@ -25,10 +25,10 @@ use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{GroupId, GroupStatus, OwnerRef, PrincipalId};
 use nessa_protocol::product::generated::{
-    OwnerPerson, ShareAccessLevel, ShareCandidateTeam, ShareCandidatesResult, ShareChangeResult,
-    ShareErrorCode, ShareGrantParams, ShareListParams, ShareListResult, ShareReceivedCursor,
-    ShareReceivedParams, ShareReceivedResult, ShareRevokeParams, ShareSubjectRef, ShareView,
-    SharedResourceRef, WorkOwner,
+    OwnerPerson, ShareAccessLevel, ShareCandidateTeam, ShareCandidatesParams,
+    ShareCandidatesResult, ShareChangeResult, ShareErrorCode, ShareGrantParams, ShareListParams,
+    ShareListResult, ShareReceivedCursor, ShareReceivedParams, ShareReceivedResult,
+    ShareRevokeParams, ShareSubjectRef, ShareView, SharedResourceRef, WorkOwner,
 };
 use std::collections::{BTreeSet, HashMap};
 
@@ -247,9 +247,17 @@ async fn candidates(
     session: &AuthenticatedSession,
     frame: &RequestFrame,
 ) -> Answer {
-    if !(frame.params.is_null() || frame.params == serde_json::json!({})) {
-        return Err(ShareErrorCode::InvalidRequest);
-    }
+    let params: ShareCandidatesParams = if frame.params.is_null() {
+        ShareCandidatesParams { query: None }
+    } else {
+        serde_json::from_value(frame.params.clone()).map_err(|_| ShareErrorCode::InvalidRequest)?
+    };
+    let needle = params.query.as_deref().map(str::to_lowercase);
+    let matches = |text: &str| {
+        needle
+            .as_deref()
+            .is_none_or(|needle| text.to_lowercase().contains(needle))
+    };
     let groups = state
         .accounts
         .groups
@@ -273,7 +281,12 @@ async fn candidates(
         .map_err(|_| ShareErrorCode::ShareStoreUnavailable)?;
     let active: BTreeSet<&PrincipalId> =
         root.people.iter().map(|person| &person.principal).collect();
-    let mut people = root.people.clone();
+    let mut people: Vec<_> = root
+        .people
+        .iter()
+        .filter(|person| matches(person.principal.as_str()))
+        .cloned()
+        .collect();
     people.sort_by(|a, b| {
         b.you
             .cmp(&a.you)
@@ -307,6 +320,7 @@ async fn candidates(
     };
     let mut teams: Vec<ShareCandidateTeam> = live
         .iter()
+        .filter(|group| matches(group.name.as_str()) || matches(group.id.as_str()))
         .map(|group| ShareCandidateTeam {
             id: group.id.as_str().to_owned(),
             name: group.name.as_str().to_owned(),

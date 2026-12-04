@@ -134,6 +134,15 @@ export default async function resourceShareUseStep(run, step, failures) {
       failures.push("share.candidates leaves out people of the organization")
     if (!candidates.teams.some((team) => team.id === group.groupId))
       failures.push("share.candidates leaves out a team of the organization")
+    const found = await owner.client.shares.candidates(sharee.principalId.toUpperCase())
+    if (
+      found.people.length !== 1 ||
+      found.people[0]?.principalId !== sharee.principalId ||
+      found.teams.length !== 0
+    )
+      failures.push(
+        `share.candidates with a query reads more or less than its one match: ${JSON.stringify(found)}`,
+      )
     const opening = prompt(run, STRESS.reply, step, " share-use opening")
     await run.page.keyboard.press(keys.newSession)
     const home = run.page.locator(`${css.focusedPane} ${css.paneHome}`)

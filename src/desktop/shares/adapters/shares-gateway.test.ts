@@ -191,12 +191,13 @@ describe("sharing over the gateway client", () => {
       const lost = vi.fn()
       sharesGateway({ connected: async () => value }).followChat("c1", changes, lost)
       await vi.advanceTimersByTimeAsync(0)
-      expect(changes).toHaveBeenCalledTimes(1)
+      // Opened: read again, then the batch it carried.
+      expect(changes).toHaveBeenCalledTimes(2)
       expect(lost).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1_000)
       expect(subscribe).toHaveBeenCalledTimes(2)
-      // Opened again: read again, then the batch it carried.
-      expect(changes).toHaveBeenCalledTimes(3)
+      // Opened again: the same.
+      expect(changes).toHaveBeenCalledTimes(4)
       expect(lost).toHaveBeenCalledTimes(1)
       await vi.advanceTimersByTimeAsync(60_000)
       expect(subscribe).toHaveBeenCalledTimes(2)

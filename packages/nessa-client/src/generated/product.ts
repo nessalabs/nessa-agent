@@ -101,7 +101,10 @@ export interface ShareReceivedResult {
   next?: ShareReceivedCursor
 }
 /** Who in the caller's organization work can be shared with. */
-export interface ShareCandidatesParams {}
+export interface ShareCandidatesParams {
+  /** Only the people whose principal id, and the teams whose name or id, contain this text, ignoring case: how a picker reaches someone a full answer left out. */
+  query?: string
+}
 /** The people of the caller's organization, the caller first, and its teams, the root first. Nobody outside the organization is listed. Whether a share is given is still share.grant's to decide. */
 export interface ShareCandidatesResult {
   /** At most 128. */

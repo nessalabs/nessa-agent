@@ -307,7 +307,15 @@
       "type": "object",
       "additionalProperties": false,
       "description": "Who in the caller's organization work can be shared with.",
-      "properties": {},
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Only the people whose principal id, and the teams whose name or id, contain this text, ignoring case: how a picker reaches someone a full answer left out."
+        }
+      },
       "required": []
     },
     "ShareCandidatesResult": {

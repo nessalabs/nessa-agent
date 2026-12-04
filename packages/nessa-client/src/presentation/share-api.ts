@@ -28,8 +28,8 @@ export type ShareApi = {
   list(resource: SharedResourceRef): Promise<ShareListResult>
   /** What is shared with the caller or a team they are in, a page at a time. */
   received(cursor?: ShareReceivedCursor): Promise<ShareReceivedResult>
-  /** The people and teams of the caller's organization, to pick who to share with. */
-  candidates(): Promise<ShareCandidatesResult>
+  /** The people and teams of the caller's organization, to pick who to share with; with `query`, only those it matches. */
+  candidates(query?: string): Promise<ShareCandidatesResult>
 }
 
 export function createShareApi(port: RpcRequester): ShareApi {
@@ -46,8 +46,11 @@ export function createShareApi(port: RpcRequester): ShareApi {
         ProductMethod.ShareReceived,
         cursor ? { cursor } : {},
       )) as ShareReceivedResult,
-    candidates: async () =>
-      (await session.request(ProductMethod.ShareCandidates, {})) as ShareCandidatesResult,
+    candidates: async (query) =>
+      (await session.request(
+        ProductMethod.ShareCandidates,
+        query ? { query } : {},
+      )) as ShareCandidatesResult,
   }
 }
 
