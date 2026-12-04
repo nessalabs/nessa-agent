@@ -84,6 +84,13 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "The person's principal id or the group's id."
+        },
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "For a person or team of the organization this gateway is linked to (org.link): that organization's id. Absent for this gateway's own people and teams."
         }
       },
       "required": ["kind", "id"]
@@ -337,9 +344,9 @@
           "description": "At most 256."
         },
         "complete": {
+          "x-continues": "people teams",
           "type": "boolean",
-          "description": "False when the organization has more people or teams than one answer lists.",
-          "x-continues": "people teams"
+          "description": "False when the organization has more people or teams than one answer lists."
         }
       },
       "required": ["people", "teams", "complete"]
@@ -567,7 +574,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 219,
+          "maxItems": 229,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -16084,6 +16091,483 @@
       },
       "required": ["issuer", "clientId", "audience", "scopes"],
       "description": "What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the resulting ID token to session.authenticate or session.refresh on this host only."
+    },
+    "OrgKeysResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The caller's organization and the keys its gateway signs statements with.",
+      "properties": {
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The organization's id."
+        },
+        "organizationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "What the organization is called; its id when no name is set."
+        },
+        "keys": {
+          "type": "array",
+          "x-whole": "crates/nessa-auth/src/domain/org_statement.rs#MAX_ORG_KEYS",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "description": "An Ed25519 public key, lowercase hex."
+          },
+          "description": "Every key a statement may be signed by. At most 4."
+        },
+        "relay": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The organization's relay, when it runs one: where linked gateways serve and guests connect."
+        }
+      },
+      "required": ["organizationId", "organizationName", "keys"]
+    },
+    "OrgAttestGatewayParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Register a gateway to the caller so its owner can link it to the organization.",
+      "properties": {
+        "gatewayKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The gateway's Ed25519 public key, lowercase hex."
+        },
+        "proof": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{128}$",
+          "minLength": 128,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "The gateway's signature, lowercase hex, that the caller may register it with this organization, made at provedAtMs (org.gatewayProof on that gateway)."
+        },
+        "provedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the gateway made the proof, in Unix milliseconds. It must be at most five minutes old and newer than the proof the key is registered with."
+        }
+      },
+      "required": ["gatewayKey", "proof", "provedAtMs"]
+    },
+    "OrgStatementResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A sealed statement and when it lapses.",
+      "properties": {
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "A statement the organization's gateway sealed: base64url JSON, a dot, base64url Ed25519 signature."
+        },
+        "untilMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the statement lapses, in Unix milliseconds."
+        }
+      },
+      "required": ["statement", "untilMs"]
+    },
+    "OrgAttestSessionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Vouch for the caller on one gateway: a guest-session statement naming the caller, their teams and the guest key their own gateway holds.",
+      "properties": {
+        "gatewayKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The gateway the statement is for."
+        },
+        "guestKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The guest key the caller's own gateway holds."
+        }
+      },
+      "required": ["gatewayKey", "guestKey"]
+    },
+    "OfferSubject": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Who an offer reaches: one person of the organization, or one team and everyone in it and the teams under it.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["person", "group"],
+          "description": "A person, or a team (group)."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The person's principal id or the group's id."
+        }
+      },
+      "required": ["kind", "id"]
+    },
+    "ShareOfferParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Tell a person or a team that work on the caller's own gateway is shared with them. The offer is only a pointer; the gateway decides every read.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "gatewayKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The gateway holding the work. The caller must hold its live registration."
+        },
+        "relay": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "A relay's host:port."
+        },
+        "subject": { "$ref": "#/$defs/OfferSubject" },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "What the sender calls the work."
+        }
+      },
+      "required": ["requestId", "gatewayKey", "subject"]
+    },
+    "ShareOfferResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The offer kept.",
+      "properties": {
+        "offerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The offer's id."
+        }
+      },
+      "required": ["offerId"]
+    },
+    "ShareOfferRevokeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Withdraw one of the caller's offers.",
+      "properties": {
+        "offerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The offer's id."
+        }
+      },
+      "required": ["offerId"]
+    },
+    "ShareOfferView": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One offer reaching the caller.",
+      "properties": {
+        "offerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The offer's id."
+        },
+        "gatewayKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The gateway holding the work."
+        },
+        "relay": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "A relay's host:port."
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The sender's principal id."
+        },
+        "subject": { "$ref": "#/$defs/OfferSubject" },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "What the sender calls the work."
+        },
+        "offeredAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was posted, in Unix milliseconds."
+        }
+      },
+      "required": ["offerId", "gatewayKey", "from", "subject", "offeredAtMs"]
+    },
+    "ShareOffersResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Every live offer reaching the caller or a team they are in.",
+      "properties": {
+        "offers": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": { "$ref": "#/$defs/ShareOfferView" },
+          "x-whole": "crates/nessa-auth/src/application/org_offers.rs#MAX_ORG_OFFERS",
+          "description": "At most 1024."
+        }
+      },
+      "required": ["offers"]
+    },
+    "OrgErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "not_a_member",
+        "gateway_proof_invalid",
+        "no_offer",
+        "not_registered",
+        "subject_not_found",
+        "offer_not_found",
+        "offer_capacity",
+        "org_unavailable"
+      ],
+      "description": "Why the gateway refused an org or offer method; nothing changed. invalid_request: malformed keys, proof, title or relay. not_a_member: the caller is no active person of the organization. gateway_proof_invalid: the proof is not that gateway's for this organization and the caller. no_offer: no live offer for that gateway reaches the caller. not_registered: the caller holds no live registration of that gateway. subject_not_found: no active person or live team has that id. offer_not_found: no offer of the caller has that id. offer_capacity: the caller or the organization keeps the most offers it may. org_unavailable: the registry or signing key could not be used."
+    },
+    "OrgLinkParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Link this personal gateway to an organization, so its people and teams can be shared with. The registration is the organization's signed statement that this gateway is the caller's. Linking again with a newer registration of the same organization renews it.",
+      "properties": {
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The organization's id at its org gateway."
+        },
+        "organizationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "The organization's name, as its org gateway gives it."
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "description": "An Ed25519 public key in lowercase hex."
+          },
+          "description": "The organization's signing keys, as org.keys gives them."
+        },
+        "registration": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "The sealed gateway registration org.attestGateway answered."
+        },
+        "relay": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "The organization's relay, where teammates reach this gateway. Absent when it has none."
+        }
+      },
+      "required": ["organizationId", "organizationName", "keys", "registration"]
+    },
+    "OrgLinkView": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The organization this gateway is linked to.",
+      "properties": {
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The organization's id at its org gateway."
+        },
+        "organizationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "The organization's name."
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "description": "An Ed25519 public key in lowercase hex."
+          },
+          "description": "The signing keys guest sessions are checked against."
+        },
+        "registeredUntilMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the registration ends, in Unix milliseconds. Link again before it does."
+        },
+        "relay": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "The organization's relay, if it has one."
+        }
+      },
+      "required": ["organizationId", "organizationName", "keys", "registeredUntilMs"]
+    },
+    "OrgLinkStatusResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of org.link and org.linkStatus.",
+      "properties": { "link": { "$ref": "#/$defs/OrgLinkView" } },
+      "required": []
+    },
+    "OrgUnlinkResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of org.unlink: the link is gone, every share with that organization's people and teams is removed, and their open sessions end.",
+      "properties": {
+        "removedShares": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many shares were removed."
+        }
+      },
+      "required": ["removedShares"]
+    },
+    "OrgLinkErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "org_mismatch",
+        "org_link_unavailable",
+        "statement_malformed",
+        "statement_bad_signature",
+        "statement_wrong_kind",
+        "statement_unknown_signer",
+        "statement_other_organization",
+        "statement_other_gateway",
+        "statement_other_key",
+        "statement_not_yet_valid",
+        "statement_expired",
+        "statement_too_long",
+        "statement_older"
+      ],
+      "description": "Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one)."
+    },
+    "GuestRefreshParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A guest of a linked organization presents a newer signed guest session statement for this gateway and the same key, before the held one ends. Its groups and end time replace the held ones at once.",
+      "properties": {
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "The sealed guest session statement org.attestSession answered."
+        }
+      },
+      "required": ["statement"]
+    },
+    "GuestRefreshResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of guest.refresh.",
+      "properties": {
+        "untilMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the session ends unless refreshed again, in Unix milliseconds."
+        }
+      },
+      "required": ["untilMs"]
+    },
+    "GuestErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "not_a_guest",
+        "guest_session_ended",
+        "statement_malformed",
+        "statement_bad_signature",
+        "statement_wrong_kind",
+        "statement_unknown_signer",
+        "statement_other_organization",
+        "statement_other_gateway",
+        "statement_other_key",
+        "statement_not_yet_valid",
+        "statement_expired",
+        "statement_too_long",
+        "statement_older"
+      ],
+      "description": "Why the gateway refused guest.refresh; the held session is unchanged. not_a_guest: the caller is not a guest session. guest_session_ended: the held session was replaced, released or has ended. statement_*: the statement failed that check (statement_older: not newer than the held one; statement_other_key: for another key or person)."
     }
   }
 }

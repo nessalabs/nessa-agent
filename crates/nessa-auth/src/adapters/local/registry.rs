@@ -37,6 +37,7 @@ use crate::{
         revocation::CredentialRevocation,
     },
     domain::{
+        org_statement::ORG_SUBJECT_PREFIX,
         pairing::{validate_pairing_collection, InvitationId, PairingError, PEER_PRINCIPAL_PREFIX},
         AudienceId, Credential, CredentialId, CredentialTransition, DomainError, Initiator,
         IssuanceCause, Membership, MembershipRole, OrganizationId, Principal, PrincipalId,
@@ -69,6 +70,7 @@ use tokio::sync::{OwnedRwLockWriteGuard, RwLock as AdmissionRwLock};
 mod app_credentials;
 mod groups;
 mod people;
+mod offers;
 mod windows;
 use windows::{catalogue_membership, check_window, window_credential_ids, WindowCommit};
 #[cfg(test)]
@@ -316,6 +318,16 @@ struct Registry {
     /// The newest group changes, oldest first.
     #[serde(default)]
     group_transitions: Vec<groups::StoredGroupTransition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    gateway_registrations: Vec<offers::StoredRegistration>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    share_offers: Vec<offers::StoredOffer>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    offer_transitions: Vec<offers::StoredOfferTransition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    withdrawn_offers: Vec<offers::StoredWithdrawn>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    guest_admissions: Vec<offers::StoredGuestAdmission>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     person_renames: Vec<people::StoredPersonRename>,
 }
@@ -757,6 +769,11 @@ impl LocalCredentialStore {
             group_members: vec![],
             group_transitions: vec![],
             person_renames: vec![],
+            gateway_registrations: vec![],
+            share_offers: vec![],
+            offer_transitions: vec![],
+            withdrawn_offers: vec![],
+            guest_admissions: vec![],
         };
         registry.groups = registry
             .organizations
@@ -2106,9 +2123,15 @@ fn validate_registry(
         || config
             .validate_pairing_count(registry.pairings.len())
             .is_err()
+        || !offers::within_bounds(registry)
     {
         return Err(CredentialRegistryFault::InvalidState(
             RegistryInvariant::Capacity,
+        ));
+    }
+    if !offers::history_holds(registry) {
+        return Err(CredentialRegistryFault::InvalidState(
+            RegistryInvariant::TransitionHistory,
         ));
     }
     if registry.gateway_id.is_empty() {
@@ -2425,7 +2448,9 @@ fn validate_registry(
 /// a gateway's, and a gateway's id has it. A principal of another kind can
 /// then never be mistaken for a peer by its id, or a peer for anything else.
 fn principal_id_matches_kind(principal: &PrincipalInputDto) -> bool {
-    principal.id.starts_with(PEER_PRINCIPAL_PREFIX) == (principal.kind == PrincipalKindDto::Gateway)
+    !principal.id.starts_with(ORG_SUBJECT_PREFIX)
+        && principal.id.starts_with(PEER_PRINCIPAL_PREFIX)
+            == (principal.kind == PrincipalKindDto::Gateway)
 }
 
 /// What a credential's principal kind allows, held for every credential the
@@ -2489,15 +2514,20 @@ fn validate_principal_kind(
 
 /// The retained registry histories own the one credential identity namespace.
 /// A terminal Stage keeps its identity until an explicit history-removal contract exists.
+fn reserved_credential_id(credential: &str) -> bool {
+    credential.starts_with(crate::application::session::GUEST_CREDENTIAL_PREFIX)
+}
+
 fn credential_identity_available(
     registry: &Registry,
     credential: &str,
     own_pairing: Option<InvitationId>,
 ) -> Result<bool, PairingError> {
-    if registry
-        .credentials
-        .iter()
-        .any(|entry| entry.metadata.id == credential)
+    if reserved_credential_id(credential)
+        || registry
+            .credentials
+            .iter()
+            .any(|entry| entry.metadata.id == credential)
     {
         return Ok(false);
     }
@@ -2528,6 +2558,7 @@ fn validate_issue(
     // the kind itself is refused by the policy.
     if request.audience_id != registry.gateway_id
         || request.principal.id.starts_with(PEER_PRINCIPAL_PREFIX)
+        || request.principal.id.starts_with(ORG_SUBJECT_PREFIX)
         || (!matches!(path, IssuePath::SurfaceProvision | IssuePath::Window)
             && (request.principal.id.starts_with(SURFACE_PREFIX)
                 || request.membership.id.starts_with(SURFACE_PREFIX)))
@@ -2737,6 +2768,33 @@ fn sync_directory_beneath(root: &Path, path: &Path) -> Result<(), LocalStoreErro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_org_qualified_id_is_never_a_registry_principal() {
+        for kind in [
+            PrincipalKindDto::Human,
+            PrincipalKindDto::Integration,
+            PrincipalKindDto::Agent,
+            PrincipalKindDto::Gateway,
+        ] {
+            assert!(!principal_id_matches_kind(&PrincipalInputDto {
+                id: "org:acme/kai".to_owned(),
+                kind,
+                display_name: None,
+            }));
+        }
+        assert!(principal_id_matches_kind(&PrincipalInputDto {
+            id: "kai".to_owned(),
+            kind: PrincipalKindDto::Human,
+            display_name: None,
+        }));
+    }
+
+    #[test]
+    fn a_guest_credential_id_is_never_issued() {
+        assert!(reserved_credential_id("guest:abcd"));
+        assert!(!reserved_credential_id("phone"));
+    }
     use crate::{
         adapters::cedar::CedarPolicyEvaluator,
         application::{

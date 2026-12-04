@@ -181,6 +181,7 @@ pub(super) fn inputs(
             ResourceId::new(gateway).unwrap(),
         ),
         audience: AudienceId::new(gateway).unwrap(),
+        org_relay: None,
     }
 }
 

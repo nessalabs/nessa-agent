@@ -42,6 +42,9 @@ mod paired_lists;
 #[path = "subscriptions/issues.rs"]
 mod issues;
 
+#[path = "subscriptions/guests.rs"]
+mod guests;
+
 /// A socket whose writes the test can hold: while the gate is shut, a flush
 /// does not finish, so the connection's one writer is stuck on that frame.
 #[derive(Default)]
@@ -310,9 +313,11 @@ fn conversation_service_with_repository(
         mode_audit,
         metadata.clone(),
         storage.clone(),
+        crate::conversation_test_support::access_policy(),
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn conversation_service_with_summaries(
     storage: &Arc<RecordStorage>,
     metadata: &Arc<LocalConversationStore>,
@@ -321,11 +326,12 @@ fn conversation_service_with_summaries(
     mode_audit: Arc<dyn ConversationModeAudit>,
     summaries: Arc<dyn crate::conversation::application::ConversationSummaries>,
     commands: Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorage>,
+    access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
 ) -> Arc<ConversationService> {
     let service = ConversationService::new(
         ConversationDependencies {
  input_files: None,
-            access_policy: crate::conversation_test_support::access_policy(),
+            access_policy,
             // Agents that can change approval mode (row S20).
             agents: mode_agents(
                 provider.clone(),
@@ -448,13 +454,30 @@ impl SubscriptionFixture {
             &Arc<RecordStorage>,
         ) -> Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorage>,
     ) -> Self {
+        Self::open_with(summaries, commands, |_| {
+            crate::conversation_test_support::access_policy()
+        })
+        .await
+    }
+
+    async fn open_with(
+        summaries: impl FnOnce(
+            &Arc<LocalConversationStore>,
+        )
+            -> Arc<dyn crate::conversation::application::ConversationSummaries>,
+        commands: impl FnOnce(
+            &Arc<RecordStorage>,
+        ) -> Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorage>,
+        policy: impl FnOnce(&std::path::Path) -> Arc<dyn ConversationAccessPolicyEvaluator>,
+    ) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let private = directory.path().join("conversations");
         nessa_local_storage::create_directory(&private).unwrap();
+        let access_policy = policy(&private);
         let metadata = Arc::new(
             LocalConversationStore::open(&private.join("metadata.sqlite3"))
                 .unwrap()
-                .with_access_policy(crate::conversation_test_support::access_policy()),
+                .with_access_policy(access_policy.clone()),
         );
         let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
         storage.initialize().await.unwrap();
@@ -467,6 +490,7 @@ impl SubscriptionFixture {
             Arc::new(AcceptingModeAudit),
             summaries(&metadata),
             commands(&storage),
+            access_policy,
         );
         let (state, authority) = fixture(MembershipRole::Member);
         grants(&authority, &["conversation.write", "server.read"]);

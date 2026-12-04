@@ -271,6 +271,9 @@ pub struct MachineRoutes {
 /// the vault.
 #[derive(Clone, Default)]
 pub struct AccountRoutes {
+    /// The session journal: sign-ins, refusals, ends and denied calls of
+    /// every session. `None` journals nothing and admits no guest.
+    pub sessions: Option<Arc<dyn nessa_auth::application::session::SessionJournal>>,
     pub admin: Option<Arc<dyn CredentialAdmin>>,
     pub windows: Option<Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>>,
     /// The organization's groups (`group.*`). `None` answers
@@ -298,6 +301,15 @@ pub struct AccountRoutes {
     /// Shared vault; each socket attaches a distinct non-owning lease.
     pub vault: Option<Arc<super::VaultRoutes>>,
     pub vault_lease: Option<nessa_vault::application::Lease>,
+    pub org: Option<Arc<crate::org_attest::application::OrgAttest>>,
+    pub guests: Option<Arc<GuestRoutes>>,
+}
+
+pub struct GuestRoutes {
+    pub roster: Arc<nessa_auth::adapters::guest_roster::GuestRoster>,
+    pub this_gateway: nessa_auth::domain::pairing::DeviceKey,
+    pub organization: nessa_auth::domain::OrganizationId,
+    pub calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy>,
 }
 
 /// The pre-authentication onboarding route is given one way to ask this machine
@@ -611,6 +623,12 @@ impl ProductRouteState {
         self
     }
 
+    /// Register the organization's `org.*` and `share.offer*` methods.
+    pub fn with_org(mut self, org: Arc<crate::org_attest::application::OrgAttest>) -> Self {
+        self.accounts.org = Some(org);
+        self
+    }
+
     /// Register what turns native linking on or off from Settings.
     pub fn with_native_linking(mut self, linking: Arc<dyn NativeLinking>) -> Self {
         self.linking.native_linking = Some(linking);
@@ -643,6 +661,19 @@ impl ProductRouteState {
         self
     }
     /// Register the reusable vault independently of provider configuration.
+    pub fn with_session_journal(
+        mut self,
+        journal: Arc<dyn nessa_auth::application::session::SessionJournal>,
+    ) -> Self {
+        self.accounts.sessions = Some(journal);
+        self
+    }
+
+    pub fn with_guests(mut self, guests: Arc<GuestRoutes>) -> Self {
+        self.accounts.guests = Some(guests);
+        self
+    }
+
     pub fn with_vault(mut self, vault: Arc<super::VaultRoutes>) -> Self {
         self.accounts.vault = Some(vault);
         self

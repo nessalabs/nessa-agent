@@ -293,6 +293,27 @@ fn relay_serve_names_the_address_it_listens_on() {
         parse(&args(&["relay", "serve", "--listen", "0.0.0.0:7444"])).unwrap(),
         Command::RelayServe {
             listen: "0.0.0.0:7444".into(),
+            org: None,
+        }
+    );
+    assert_eq!(
+        parse(&args(&[
+            "relay",
+            "serve",
+            "--listen",
+            "0.0.0.0:7444",
+            "--org",
+            "org-1",
+            "--org-keys",
+            "aa,bb",
+        ]))
+        .unwrap(),
+        Command::RelayServe {
+            listen: "0.0.0.0:7444".into(),
+            org: Some(crate::cli::entrypoint::RelayOrg {
+                organization: "org-1".into(),
+                keys: vec!["aa".into(), "bb".into()],
+            }),
         }
     );
     for refused in [
@@ -302,6 +323,27 @@ fn relay_serve_names_the_address_it_listens_on() {
         vec!["relay", "serve", "--listen"],
         vec!["relay", "serve", "--listen", "--help"],
         vec!["relay", "serve", "--listen", "a:1", "extra"],
+        vec!["relay", "serve", "--listen", "a:1", "--org", "org-1"],
+        vec![
+            "relay",
+            "serve",
+            "--listen",
+            "a:1",
+            "--org",
+            "org-1",
+            "--org-keys",
+            "--x",
+        ],
+        vec![
+            "relay",
+            "serve",
+            "--listen",
+            "a:1",
+            "--org-keys",
+            "aa",
+            "--org",
+            "o",
+        ],
     ] {
         assert!(parse(&args(&refused)).is_err(), "{refused:?}");
     }

@@ -117,6 +117,7 @@ impl Namespace {
                 ResourceId::new("gateway").unwrap(),
             ),
             audience: AudienceId::new("gateway").unwrap(),
+            org_relay: None,
         }
     }
     fn key_file(&self) -> PathBuf {
@@ -383,7 +384,7 @@ async fn faulted_listener_join_reports_the_fault_without_reconciling() {
         gateway: bound.gateway.clone(),
         stop: None,
         task: tokio::spawn(async { panic!("native listener fault") }),
-        relay: None,
+        relays: Vec::new(),
         poller: bound.start_poller(),
         peers: bound.peers.clone(),
         audit: bound.audit.clone(),

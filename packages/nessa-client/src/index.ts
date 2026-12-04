@@ -592,6 +592,7 @@ export type { ReplyStyleApi } from "./presentation/reply-style-api.js"
 export { type GroupApi, groupRefusal } from "./presentation/group-api.js"
 export { type PeopleApi, personRefusal } from "./presentation/people-api.js"
 export { type ShareApi, shareRefusal } from "./presentation/share-api.js"
+export { type OrgApi, orgRefusal } from "./presentation/org-api.js"
 export { ShareErrorCode } from "./generated/product.js"
 export type {
   ShareAccessLevel,

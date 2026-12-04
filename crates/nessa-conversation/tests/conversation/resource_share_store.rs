@@ -406,3 +406,124 @@ async fn a_share_with_an_end_is_replayed_after_the_end_and_refused_when_new() {
         Err(ConversationError::InvalidInput)
     ));
 }
+
+fn acme_link(issued: u64) -> nessa_auth::application::org_link::OrgLink {
+    nessa_auth::application::org_link::OrgLink::restore(
+        nessa_auth::application::org_link::OrgLinkParts {
+            organization: OrganizationId::new("acme").unwrap(),
+            organization_name: "Acme".to_owned(),
+            keys: vec![nessa_auth::domain::pairing::DeviceKey::new([1; 32])],
+            registration: format!("sealed-{issued}"),
+            registration_issued_at_ms: issued,
+            registered_until_ms: issued + 60_000,
+            relay: Some("wss://relay.acme.test".to_owned()),
+        },
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn an_org_subject_is_shared_only_while_that_org_is_linked_and_unlink_drops_them_all() {
+    use crate::application::OrgLinkStore;
+    let opened = opened();
+    let store = &opened.store;
+    let boss = PrincipalId::new("boss").unwrap();
+    assert!(matches!(
+        store
+            .change_share(grant("c1", person("org:acme/kai"), ShareRole::Read, "r1"))
+            .await,
+        Err(ConversationError::InvalidInput)
+    ));
+    store.link_org(acme_link(1), &boss, 10).await.unwrap();
+    assert_eq!(store.org_link().await.unwrap(), Some(acme_link(1)));
+    assert!(matches!(
+        store
+            .change_share(grant("c1", person("org:other/kai"), ShareRole::Read, "r2"))
+            .await,
+        Err(ConversationError::InvalidInput)
+    ));
+    for (subject, request) in [
+        (person("org:acme/kai"), "r3"),
+        (team("org:acme/platform"), "r4"),
+        (person("ana"), "r5"),
+    ] {
+        assert!(
+            store
+                .change_share(grant("c1", subject, ShareRole::Read, request))
+                .await
+                .unwrap()
+                .applied
+        );
+    }
+    assert!(matches!(
+        store
+            .link_org(
+                nessa_auth::application::org_link::OrgLink::restore(
+                    nessa_auth::application::org_link::OrgLinkParts {
+                        organization: OrganizationId::new("other").unwrap(),
+                        ..acme_link(2).parts()
+                    }
+                )
+                .unwrap(),
+                &boss,
+                11
+            )
+            .await,
+        Err(ConversationError::IdempotencyConflict)
+    ));
+    store.link_org(acme_link(2), &boss, 12).await.unwrap();
+    for stale in [acme_link(2), acme_link(1)] {
+        assert!(matches!(
+            store.link_org(stale, &boss, 13).await,
+            Err(ConversationError::OrgLinkStale)
+        ));
+    }
+    assert_eq!(store.org_link().await.unwrap(), Some(acme_link(2)));
+    assert_eq!(store.unlink_org(&boss, 20).await.unwrap(), 2);
+    assert_eq!(store.org_link().await.unwrap(), None);
+    let left = store
+        .shares_of(&target("c1"))
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|share| share.subject)
+        .collect::<Vec<_>>();
+    assert_eq!(left, [person("ana")]);
+    assert!(matches!(
+        store
+            .change_share(grant("c1", person("org:acme/kai"), ShareRole::Read, "r9"))
+            .await,
+        Err(ConversationError::InvalidInput)
+    ));
+    assert_eq!(store.shares_of(&target("c1")).await.unwrap().len(), 1);
+    assert_eq!(store.unlink_org(&boss, 21).await.unwrap(), 0);
+    type Row = (String, Option<i64>, Option<i64>, i64, String, i64);
+    let journal: Vec<Row> = Connection::open(opened.metadata.with_extension("grants.sqlite3"))
+        .unwrap()
+        .prepare(
+            "SELECT change, registration_issued_before_ms, registration_issued_after_ms, \
+                 shares_removed, initiator, changed_at_ms FROM org_link_changes ORDER BY sequence",
+        )
+        .unwrap()
+        .query_map([], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+                row.get(5)?,
+            ))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        journal,
+        [
+            ("link".into(), None, Some(1), 0, "boss".into(), 10),
+            ("replace".into(), Some(1), Some(2), 0, "boss".into(), 12),
+            ("unlink".into(), Some(2), None, 2, "boss".into(), 20),
+        ]
+    );
+}

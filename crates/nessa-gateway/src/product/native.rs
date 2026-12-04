@@ -89,6 +89,9 @@ impl ProtectedSessions for NativeSessions {
     fn admits(&self, proof: &DeviceConnectionProof) -> Result<bool, AccessError> {
         self.proof.0.holds_credential(proof, &self.state.audience)
     }
+    fn admits_guest(&self) -> Result<bool, AccessError> {
+        Ok(self.state.accounts.guests.is_some())
+    }
     fn serve(&self, connection: ProtectedConnection) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         let state = self.state.clone();
         let proof = self.proof.clone();
@@ -120,6 +123,10 @@ impl RecordCarrier for NativeSessions {
 
 struct DeviceProof(Arc<dyn DeviceCredentials>);
 impl SessionProof<NativeSocket> for DeviceProof {
+    fn proved_key(&self, socket: &NativeSocket) -> Option<nessa_auth::domain::pairing::DeviceKey> {
+        Some(socket.connection.device_proof().key())
+    }
+
     fn verifier<'a>(
         &'a self,
         socket: &'a NativeSocket,

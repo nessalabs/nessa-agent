@@ -246,6 +246,7 @@ pub(super) async fn product_state(
         super::credential_registry::RegistryOpenContext::GatewayStartup,
         &leader.registry_source(),
     )?);
+    let org_offers: Arc<dyn nessa_auth::application::org_offers::OrgOffers> = store.clone();
     let identity = store.identity().map_err(|_| {
         RunError::Authentication(
             "initialize local access with `nessa auth init --local --owner-token-file <new-path>`"
@@ -418,6 +419,7 @@ pub(super) async fn product_state(
     // Before any socket is bound: the key is restored or first published,
     // this gateway's unfinished enrollments are settled, and ended ones have
     // their receivers settled (design rows S3–S8).
+    let org_relay = crate::conversation::infrastructure::OrgRelayWatch::new();
     let native = match (&settings.native, &receivers) {
         (Some(native), Some(receivers)) => {
             let (prepared, commands, peers) = super::native_pairing::prepare(
@@ -431,6 +433,8 @@ pub(super) async fn product_state(
                     deadline_clock: uptime.clone(),
                     gateway: Resource::new(organization.clone(), gateway.clone()),
                     audience: audience.clone(),
+                    org_relay: Some(org_relay.clone()
+                        as Arc<dyn nessa_auth::application::org_relay::OrgRelayCredential>),
                 },
             )
             .await?;
@@ -439,6 +443,32 @@ pub(super) async fn product_state(
         }
         _ => None,
     };
+    let guest_roster = Arc::new(nessa_auth::adapters::guest_roster::GuestRoster::new(
+        organization.clone(),
+        live_closure(&store),
+        Arc::new(SystemClock),
+    ));
+    let closures: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> =
+        guest_roster.clone();
+    let guest_calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy> = Arc::new(
+        nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new()
+            .map_err(|_| RunError::Agent("the guest call policy did not load".into()))?,
+    );
+    let session_journal: Arc<dyn nessa_auth::application::session::SessionJournal> = Arc::new(
+        crate::conversation::infrastructure::DurableSessionJournal::new(
+            conversation_root(namespace).join("audit").join("sessions"),
+            Arc::new(SystemClock),
+        )
+        .map_err(|error| RunError::Agent(error.to_string()))?,
+    );
+    let guest_routes = native.as_ref().map(|(prepared, _, _)| {
+        Arc::new(nessa_gateway::product::GuestRoutes {
+            roster: guest_roster.clone(),
+            this_gateway: prepared.gateway_key(),
+            organization: organization.clone(),
+            calls: guest_calls.clone(),
+        })
+    });
     // The web tunnel rides the native listener. With none to run, a
     // provider program an earlier run left running is ended.
     #[cfg(unix)]
@@ -485,7 +515,7 @@ pub(super) async fn product_state(
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()
             .map_err(RunError::Agent)?
-            .with_groups(live_closure(&store))
+            .with_groups(closures.clone())
             .with_shares(share_rows.clone())
             .with_billings(Arc::new(LaunchBillings(launched_credentials.clone()))),
     );
@@ -523,7 +553,7 @@ pub(super) async fn product_state(
         namespace,
         issue_source,
         linked_work,
-        live_closure(&store),
+        closures.clone(),
         share_rows.clone(),
     );
     // Every store that can hold work a group owns, asked before a group is
@@ -555,6 +585,11 @@ pub(super) async fn product_state(
                         access_policy: access_policy.clone(),
                         share_rows: share_rows.clone(),
                         registry: store.clone(),
+                        fence: Arc::new(nessa_auth::adapters::guest_roster::GuestFence {
+                            roster: guest_roster.clone(),
+                            registry: store.clone(),
+                        }),
+                        org_relay: org_relay.clone(),
                         #[cfg(unix)]
                         github: github.as_ref().map(|github| github.connections.clone()),
                         telemetry: telemetry.clone(),
@@ -582,7 +617,14 @@ pub(super) async fn product_state(
                     .service
                     .bind_fence_capture(inventory.clone() as Arc<dyn FenceCapture>);
                 built.service.bind_credential_devices(store.clone());
-                built.service.bind_group_closure(live_closure(&store));
+                built.service.bind_group_closure(closures.clone());
+                if let Some(guests) = &guest_routes {
+                    nessa_gateway::product::follow_guests(
+                        guests,
+                        built.service.clone(),
+                        Arc::new(SystemClock),
+                    );
+                }
                 let owner_work = (
                     WorkStore::Open(built.metadata.clone()),
                     WorkStore::Open(built.channels.clone()),
@@ -696,7 +738,7 @@ pub(super) async fn product_state(
         });
     let mut product = ProductRouteState::new(
         gateway,
-        organization,
+        organization.clone(),
         audience,
         ProductDependencies {
             verifier: store.clone(),
@@ -734,6 +776,10 @@ pub(super) async fn product_state(
     }));
     if let Some(owner) = catalogue_owner {
         product = product.with_catalogue_owner(owner);
+    }
+    product = product.with_session_journal(session_journal);
+    if let Some(guests) = guest_routes {
+        product = product.with_guests(guests);
     }
     if let Some(runtime) = &webhooks {
         product = product.with_webhooks(runtime.clone());
@@ -851,6 +897,25 @@ pub(super) async fn product_state(
                 peers.clone(),
                 product.clock.clone(),
                 product.uptime_clock.clone(),
+            ));
+            product = product.with_org(Arc::new(
+                nessa_gateway::org_attest::application::OrgAttest::new(
+                    Arc::new(nessa_gateway::org_attest::infrastructure::SignerSeal(
+                        prepared.statement_signer(),
+                    )),
+                    org_offers,
+                    Arc::new(
+                        nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator::new()
+                            .map_err(setup_error)?,
+                    ),
+                    Arc::new(SystemClock),
+                    std::env::var("NESSA_ORGANIZATION_NAME")
+                        .ok()
+                        .filter(|name| !name.is_empty()),
+                    std::env::var("NESSA_ORGANIZATION_RELAY")
+                        .ok()
+                        .filter(|relay| !relay.is_empty()),
+                ),
             ));
             product = product
                 .with_pairing(Arc::new(commands))
@@ -1056,6 +1121,10 @@ struct ConversationSettings {
     /// The registry a shared turn's checks hold still, and whose changes
     /// wake the turns a member change can end.
     registry: Arc<LocalCredentialStore>,
+    /// What a shared turn's checks hold still: the guest roster, then the registry.
+    fence: Arc<dyn nessa_auth::application::ports::RegistryFence>,
+    /// Where the stored organization link's relay is published for native serving.
+    org_relay: Arc<crate::conversation::infrastructure::OrgRelayWatch>,
     /// The gateway-owned GitHub sign-in used only by source-authorized reads.
     #[cfg(unix)]
     github: Option<Arc<crate::github::application::GithubConnections>>,
@@ -1409,6 +1478,8 @@ async fn conversations(
         access_policy,
         share_rows,
         registry,
+        fence,
+        org_relay,
         github,
         telemetry,
         issues,
@@ -1818,8 +1889,13 @@ async fn conversations(
     let service = service.map_err(|error| RunError::Agent(error.to_string()))?;
     service.bind_telemetry(telemetry);
     service.bind_resource_shares(metadata.clone());
+    service.bind_org_links(Arc::new(
+        crate::conversation::infrastructure::PublishedOrgLinks::open(metadata.clone(), org_relay)
+            .await
+            .map_err(|error| RunError::Agent(error.to_string()))?,
+    ));
     service.bind_shared_use(
-        registry.clone() as Arc<dyn nessa_auth::application::ports::RegistryFence>,
+        fence,
         registry as Arc<dyn nessa_auth::application::credential_admin::AuthRevisionSource>,
         share_rows.clone(),
     );
