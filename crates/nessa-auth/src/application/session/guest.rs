@@ -10,7 +10,7 @@ use crate::{
             VerifiedStatement,
         },
         pairing::DeviceKey,
-        AudienceId, AuthContext, CredentialId, MembershipId, OrganizationId, PrincipalId,
+        AudienceId, AuthContext, CredentialId, GroupId, MembershipId, OrganizationId, PrincipalId,
     },
 };
 
@@ -184,6 +184,7 @@ fn refused(
     let StatementBody::GuestSession {
         person,
         guest_key,
+        groups,
         registry_revision,
         ..
     } = statement.body()
@@ -198,6 +199,7 @@ fn refused(
             organization: statement.organization().clone(),
             person: person.clone(),
             guest_key: *guest_key,
+            groups: groups.clone(),
             registry_revision: *registry_revision,
             until_ms: statement.until_ms(),
             initiator: None,
@@ -271,6 +273,7 @@ pub struct GuestSessionRecord {
     pub organization: OrganizationId,
     pub person: PrincipalId,
     pub guest_key: DeviceKey,
+    pub groups: Vec<GroupId>,
     pub registry_revision: u64,
     pub until_ms: u64,
     pub initiator: Option<PrincipalId>,
@@ -285,6 +288,7 @@ impl GuestSessionRecord {
             organization: facts.organization().clone(),
             person: facts.person().clone(),
             guest_key: session.guest_key,
+            groups: facts.groups().to_vec(),
             registry_revision: facts.registry_revision(),
             until_ms: facts.until_ms(),
             initiator: None,

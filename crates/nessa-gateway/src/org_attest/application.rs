@@ -1,8 +1,8 @@
 use nessa_auth::{
     application::{
         org_offers::{
-            GatewayRegistration, GuestAdmission, OfferPolicyEvaluator, OfferRefusal, OfferRequest,
-            OrgOffers, ShareOffer,
+            GatewayRegistration, GuestAdmission, GuestStatementSeal, OfferPolicyEvaluator,
+            OfferRefusal, OfferRequest, OrgOffers, Reaching, SealedStatement, ShareOffer,
         },
         ports::Clock,
     },
@@ -66,10 +66,33 @@ pub struct OrgKeys {
     pub relay: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Sealed {
-    pub statement: String,
-    pub until_ms: u64,
+pub type Sealed = SealedStatement;
+
+struct SessionSeal<'a> {
+    attest: &'a OrgAttest,
+    organization: &'a OrganizationId,
+    now_ms: u64,
+    gateway_key: DeviceKey,
+    guest_key: DeviceKey,
+}
+
+impl GuestStatementSeal for SessionSeal<'_> {
+    fn seal(&self, reaching: &Reaching) -> Option<SealedStatement> {
+        self.attest
+            .sealed(
+                self.organization,
+                self.now_ms,
+                MAX_SESSION_LIFE_MS,
+                StatementBody::GuestSession {
+                    person: reaching.person.clone(),
+                    guest_key: self.guest_key,
+                    gateway_key: self.gateway_key,
+                    groups: reaching.groups.clone(),
+                    registry_revision: reaching.revision,
+                },
+            )
+            .ok()
+    }
 }
 
 pub struct OrgAttest {
@@ -185,7 +208,14 @@ impl OrgAttest {
         guest_key: DeviceKey,
     ) -> Result<Sealed, OrgRefusal> {
         let now_ms = self.clock.unix_milliseconds();
-        let reaching = self
+        let seal = SessionSeal {
+            attest: self,
+            organization,
+            now_ms,
+            gateway_key,
+            guest_key,
+        };
+        Ok(self
             .offers
             .admit_guest(
                 organization,
@@ -197,20 +227,9 @@ impl OrgAttest {
                 },
                 now_ms,
                 self.policy.as_ref(),
+                &seal,
             )
-            .await?;
-        self.sealed(
-            organization,
-            now_ms,
-            MAX_SESSION_LIFE_MS,
-            StatementBody::GuestSession {
-                person: reaching.person,
-                guest_key,
-                gateway_key,
-                groups: reaching.groups,
-                registry_revision: reaching.revision,
-            },
-        )
+            .await?)
     }
 
     pub async fn offer(

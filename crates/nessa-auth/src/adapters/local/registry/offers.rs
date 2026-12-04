@@ -6,10 +6,11 @@ use crate::{
     application::{
         dto::{MembershipStateDto, PrincipalKindDto},
         org_offers::{
-            GatewayRegistration, GuestAdmission, OfferAction, OfferPolicyEvaluator,
-            OfferPolicyFacts, OfferRefusal, OfferRequest, OrgOffers, Reaching, ShareOffer,
-            KEPT_GUEST_ADMISSIONS, MAX_GATEWAY_PROOF_AGE_MS, MAX_OFFERS_PER_SENDER,
-            MAX_OFFER_RELAY, MAX_OFFER_TITLE, MAX_ORG_OFFERS, MAX_ORG_REGISTRATIONS,
+            GatewayRegistration, GuestAdmission, GuestStatementSeal, OfferAction,
+            OfferPolicyEvaluator, OfferPolicyFacts, OfferRefusal, OfferRequest, OrgOffers,
+            Reaching, SealedStatement, ShareOffer, KEPT_GUEST_ADMISSIONS, MAX_GATEWAY_PROOF_AGE_MS,
+            MAX_OFFERS_PER_SENDER, MAX_OFFER_RELAY, MAX_OFFER_TITLE, MAX_ORG_OFFERS,
+            MAX_ORG_REGISTRATIONS,
         },
         ports::{Decision, PortFuture},
     },
@@ -850,7 +851,8 @@ impl OrgOffers for LocalCredentialStore {
         admission: GuestAdmission,
         now_ms: u64,
         policy: &'a dyn OfferPolicyEvaluator,
-    ) -> PortFuture<'a, Reaching, OfferRefusal> {
+        seal: &'a dyn GuestStatementSeal,
+    ) -> PortFuture<'a, SealedStatement, OfferRefusal> {
         Box::pin(async move {
             if admission.until_ms <= now_ms || admission.until_ms - now_ms > MAX_SESSION_LIFE_MS {
                 return Err(OfferRefusal::Invalid);
@@ -871,17 +873,19 @@ impl OrgOffers for LocalCredentialStore {
                     };
                     let ids: Vec<String> =
                         found.offers.iter().map(|offer| offer.id.clone()).collect();
-                    let decision = if ids.is_empty() {
-                        GuestDecision::NoOffer
+                    found.revision = registry.revision;
+                    let sealed = if ids.is_empty() {
+                        None
                     } else {
+                        Some(seal.seal(&found).ok_or(OfferRefusal::Unavailable)?)
+                    };
+                    let decision = if sealed.is_some() {
                         GuestDecision::Issued
+                    } else {
+                        GuestDecision::NoOffer
                     };
                     keep_admission(registry, organization, admission, by, decision, ids, now_ms);
-                    found.revision = registry.revision;
-                    Ok(match decision {
-                        GuestDecision::Issued => Ok(found),
-                        GuestDecision::NoOffer => Err(OfferRefusal::NoOffer),
-                    })
+                    Ok(sealed.ok_or(OfferRefusal::NoOffer))
                 },
             )
             .await?

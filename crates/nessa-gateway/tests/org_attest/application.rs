@@ -4,7 +4,7 @@ use crate::relay::{application::OrgAdmission, infrastructure::OrgStatements};
 use nessa_auth::{
     adapters::{offer_policy::cedar::CedarOfferPolicyEvaluator, pairing::NativeIdentity},
     application::{
-        org_offers::{GuestAdmission, Reaching},
+        org_offers::{GuestAdmission, GuestStatementSeal, Reaching, SealedStatement},
         pairing::PrivateKeyMaterial,
         ports::PortFuture,
     },
@@ -124,7 +124,8 @@ impl OrgOffers for Offers {
         admission: GuestAdmission,
         now_ms: u64,
         policy: &'a dyn OfferPolicyEvaluator,
-    ) -> PortFuture<'a, Reaching, OfferRefusal> {
+        seal: &'a dyn GuestStatementSeal,
+    ) -> PortFuture<'a, SealedStatement, OfferRefusal> {
         Box::pin(async move {
             let mut found = self.reaching(organization, caller, now_ms, policy).await?;
             found
@@ -133,8 +134,9 @@ impl OrgOffers for Offers {
             if found.offers.is_empty() {
                 return Err(OfferRefusal::NoOffer);
             }
+            let sealed = seal.seal(&found).ok_or(OfferRefusal::Unavailable)?;
             self.admitted.lock().unwrap().push(admission);
-            Ok(found)
+            Ok(sealed)
         })
     }
 }

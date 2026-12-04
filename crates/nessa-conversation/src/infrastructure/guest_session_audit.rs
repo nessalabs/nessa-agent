@@ -4,7 +4,7 @@ use nessa_auth::application::{
     ports::{AccessError, Clock, PortFuture},
     session::{GuestSessionAudit, GuestSessionRecord},
 };
-use nessa_auth::domain::PrincipalId;
+use nessa_auth::domain::{GroupId, PrincipalId};
 use nessa_local_storage::create_directory;
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc};
@@ -31,6 +31,7 @@ pub fn stored(record: &GuestSessionRecord) -> Value {
         "organizationId": record.organization.as_str(),
         "personId": record.person.as_str(),
         "guestKey": record.guest_key.hex(),
+        "groups": record.groups.iter().map(GroupId::as_str).collect::<Vec<_>>(),
         "registryRevision": record.registry_revision,
         "untilMs": record.until_ms,
     })
@@ -78,6 +79,7 @@ mod tests {
             organization: OrganizationId::new("acme").unwrap(),
             person: PrincipalId::new("kai").unwrap(),
             guest_key: DeviceKey::new([5; DeviceKey::LENGTH]),
+            groups: vec![GroupId::new("platform").unwrap()],
             registry_revision: 3,
             until_ms: 60_000,
             initiator: None,
@@ -123,5 +125,6 @@ mod tests {
         assert_eq!(kept[2]["event"], "refused");
         assert_eq!(kept[2]["code"], StatementRefusal::OtherKey.as_str());
         assert_eq!(kept[2]["personId"], "kai");
+        assert_eq!(kept[2]["groups"], json!(["platform"]));
     }
 }

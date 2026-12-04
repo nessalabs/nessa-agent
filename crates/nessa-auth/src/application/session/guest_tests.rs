@@ -229,6 +229,8 @@ fn entry_refresh_and_signed_refusals_are_journaled_before_they_are_answered() {
     let session = held.identity().context().credential_id();
     assert_eq!(records[0].session, *session);
     assert_eq!(records[1].session, *session);
+    assert_eq!(records[0].groups, held.facts().groups());
+    assert!(!records[0].groups.is_empty());
     let refused = records[2].clone();
     assert_eq!(refused.person.as_str(), "kai");
     assert_eq!(refused.guest_key, key(5));

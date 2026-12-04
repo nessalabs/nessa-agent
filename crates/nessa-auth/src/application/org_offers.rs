@@ -17,6 +17,23 @@ pub const MAX_GATEWAY_PROOF_AGE_MS: u64 = 5 * 60 * 1000;
 /// The most guest-session decisions an organization keeps as evidence.
 pub const KEPT_GUEST_ADMISSIONS: usize = 1024;
 
+/// A guest-session statement the organization sealed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SealedStatement {
+    /// The sealed statement, as the guest presents it.
+    pub statement: String,
+    /// When the statement stops holding, in Unix milliseconds.
+    pub until_ms: u64,
+}
+
+/// Seals the guest-session statement for an admission, inside the save that
+/// keeps the admission as evidence.
+pub trait GuestStatementSeal: Send + Sync {
+    /// The sealed statement for `reaching`, or `None` when it cannot be made;
+    /// nothing is kept then.
+    fn seal(&self, reaching: &Reaching) -> Option<SealedStatement>;
+}
+
 /// A gateway registration O signed: who owns the gateway key, until when.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GatewayRegistration {
@@ -199,7 +216,9 @@ pub trait OrgOffers: Send + Sync {
 
     /// Decide whether an offer from `admission.gateway_key` reaches the
     /// caller and, in the same save, keep the decision as evidence, a
-    /// refusal included. The answer holds only the offers from that gateway.
+    /// refusal included. An issued decision is kept only with the statement
+    /// `seal` made from the offers from that gateway; when it makes none,
+    /// nothing is kept and the answer is `Unavailable`.
     fn admit_guest<'a>(
         &'a self,
         organization: &'a OrganizationId,
@@ -207,5 +226,6 @@ pub trait OrgOffers: Send + Sync {
         admission: GuestAdmission,
         now_ms: u64,
         policy: &'a dyn OfferPolicyEvaluator,
-    ) -> PortFuture<'a, Reaching, OfferRefusal>;
+        seal: &'a dyn GuestStatementSeal,
+    ) -> PortFuture<'a, SealedStatement, OfferRefusal>;
 }

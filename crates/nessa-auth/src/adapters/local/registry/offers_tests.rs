@@ -566,8 +566,25 @@ fn a_retried_offer_after_its_withdrawal_answers_the_withdrawn_offer_even_after_r
     assert_eq!(reaching_ids(&store, "reader", NOW), vec![fresh]);
 }
 
-fn admit(
+#[derive(Default)]
+struct Seal {
+    sealed: std::sync::Mutex<Option<Reaching>>,
+    fails: bool,
+}
+
+impl GuestStatementSeal for Seal {
+    fn seal(&self, reaching: &Reaching) -> Option<SealedStatement> {
+        *self.sealed.lock().unwrap() = Some(reaching.clone());
+        (!self.fails).then(|| SealedStatement {
+            statement: "sealed".to_owned(),
+            until_ms: NOW + MAX_SESSION_LIFE_MS,
+        })
+    }
+}
+
+fn admit_with(
     store: &LocalCredentialStore,
+    seal: &Seal,
     reader: &str,
     gateway: u8,
     now: u64,
@@ -582,7 +599,18 @@ fn admit(
         },
         now,
         &policy(),
+        seal,
     ))
+    .map(|_| seal.sealed.lock().unwrap().clone().unwrap())
+}
+
+fn admit(
+    store: &LocalCredentialStore,
+    reader: &str,
+    gateway: u8,
+    now: u64,
+) -> Result<Reaching, OfferRefusal> {
+    admit_with(store, &Seal::default(), reader, gateway, now)
 }
 
 fn issued(store: &LocalCredentialStore) -> Vec<(GuestDecision, String, String, Vec<String>, u64)> {
@@ -631,6 +659,7 @@ fn every_guest_session_decision_is_kept_as_evidence_in_the_save_that_makes_it() 
                 },
                 NOW,
                 &policy(),
+                &Seal::default(),
             )),
             Err(OfferRefusal::Invalid)
         );
@@ -741,4 +770,35 @@ fn a_registration_needs_a_fresh_proof_newer_than_the_one_it_replaces() {
         Err(OfferRefusal::StaleProof)
     );
     register_proved(&store, "owner", 7, NOW + DAY, NOW - 4).unwrap();
+}
+
+#[test]
+fn an_admission_whose_statement_cannot_be_sealed_keeps_no_issued_evidence() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    register(&store, "owner", 7, NOW + DAY);
+    offer(
+        &store,
+        "owner",
+        request("r1", 7, OwnerRef::Person(who("reader"))),
+        NOW,
+    )
+    .unwrap();
+    let failing = Seal {
+        fails: true,
+        ..Seal::default()
+    };
+    assert_eq!(
+        admit_with(&store, &failing, "reader", 7, NOW),
+        Err(OfferRefusal::Unavailable)
+    );
+    assert!(issued(&store).is_empty());
+    admit(&store, "reader", 7, NOW).unwrap();
+    assert_eq!(
+        issued(&store)
+            .iter()
+            .map(|(decision, ..)| *decision)
+            .collect::<Vec<_>>(),
+        vec![GuestDecision::Issued]
+    );
 }
