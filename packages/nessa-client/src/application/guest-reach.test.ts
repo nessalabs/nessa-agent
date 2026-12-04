@@ -3,14 +3,19 @@ import {
   GuestReaches,
   guestReachOutcome,
   GUEST_AWAY_PAUSE_MS,
-  GUEST_REFRESH_MS,
+  guestRefreshDelay,
   type GuestReachPorts,
   type GuestReachView,
 } from "./guest-reach.js"
 import { NessaConnectionClosedError } from "./connection-closed-error.js"
 import { NessaRpcError } from "./rpc-error.js"
 
-type Session = { id: number; close: (error: unknown) => void; closed: Promise<unknown>; ended: boolean }
+type Session = {
+  id: number
+  close: (error: unknown) => void
+  closed: Promise<unknown>
+  ended: boolean
+}
 
 type Pending<T> = { resolve: (value: T) => void; reject: (error: unknown) => void }
 
@@ -21,6 +26,18 @@ function deferred<T>() {
   })
   return { promise, ...pending }
 }
+
+const UNTIL_MS = 300_000
+const REFRESH_MS = guestRefreshDelay(UNTIL_MS, 0)
+const offers = (...keys: string[]) => ({
+  offers: keys.map((gatewayKey, index) => ({
+    offerId: `o${index}`,
+    gatewayKey,
+    from: "p",
+    subject: { kind: "person" as const, id: "t" },
+    offeredAtMs: 0,
+  })),
+})
 
 const closedWith = (code: number) => new NessaConnectionClosedError(code, "")
 
@@ -39,7 +56,10 @@ class Fake implements GuestReachPorts<Session> {
     this.calls.push(`attest ${gatewayKey}`)
     const next = deferred<string>()
     this.attests.push(next)
-    return next.promise
+    return next.promise.then((statement) => ({ statement, untilMs: UNTIL_MS }))
+  }
+  now() {
+    return 0
   }
   dial(gatewayKey: string, statement: string) {
     this.calls.push(`dial ${gatewayKey} ${statement}`)
@@ -106,7 +126,7 @@ describe("guest reach", () => {
   it("signs, dials and opens the bridge, then shows it live", async () => {
     const fake = new Fake()
     const { reach, views } = reaches(fake)
-    reach.read(["k"])
+    reach.read(offers("k"))
     const session = await live(fake)
     expect(fake.calls).toEqual(["key", "attest k", "dial k s1", "open /guest/k/session"])
     expect(views.get("k")).toEqual({ shown: "live", session })
@@ -115,14 +135,14 @@ describe("guest reach", () => {
   it("a read that no longer reaches the gateway hangs up, closes the bridge and drops a late answer", async () => {
     const fake = new Fake()
     const { reach, views } = reaches(fake)
-    reach.read(["k"])
+    reach.read(offers("k"))
     const session = await live(fake)
-    reach.read([])
+    reach.read(offers())
     await settle()
     expect(session.ended).toBe(true)
     expect(fake.calls.at(-1)).toBe("hangUp k")
     expect(views.get("k")).toBeUndefined()
-    reach.read(["k"])
+    reach.read(offers("k"))
     await settle()
     fake.attests[0]!.resolve("late")
     await settle()
@@ -132,10 +152,10 @@ describe("guest reach", () => {
   it("an answer for an earlier generation never dials", async () => {
     const fake = new Fake()
     const { reach } = reaches(fake)
-    reach.read(["k"])
+    reach.read(offers("k"))
     await settle()
-    reach.read([])
-    reach.read(["k"])
+    reach.read(offers())
+    reach.read(offers("k"))
     await settle()
     fake.attests[0]!.resolve("old")
     await settle()
@@ -148,13 +168,13 @@ describe("guest reach", () => {
   it("guest_ended ends the generation and a read that still reaches the gateway does not restart it", async () => {
     const fake = new Fake()
     const { reach, views } = reaches(fake)
-    reach.read(["k"])
+    reach.read(offers("k"))
     const session = await live(fake)
     session.close(closedWith(4013))
     await settle()
     expect(views.get("k")).toEqual({ shown: "ended" })
     const before = fake.calls.length
-    reach.read(["k"])
+    reach.read(offers("k"))
     await settle()
     expect(fake.calls.length).toBe(before)
   })
@@ -162,7 +182,7 @@ describe("guest reach", () => {
   it("guest_away shows away, pauses, then signs again", async () => {
     const fake = new Fake()
     const { reach, views } = reaches(fake)
-    reach.read(["k"])
+    reach.read(offers("k"))
     await live(fake)
     fake.sessions[0]!.close(closedWith(4011))
     await settle()
@@ -177,7 +197,7 @@ describe("guest reach", () => {
   it("guest_retry signs again at once, and a second retry in a row backs off", async () => {
     const fake = new Fake()
     const { reach, views } = reaches(fake)
-    reach.read(["k"])
+    reach.read(offers("k"))
     await settle()
     fake.attests[0]!.resolve("s1")
     await settle()
@@ -197,7 +217,7 @@ describe("guest reach", () => {
     for (const code of ["no_offer", "org_not_linked", "guest_capacity"]) {
       const fake = new Fake()
       const { reach, views } = reaches(fake)
-      reach.read(["k"])
+      reach.read(offers("k"))
       await settle()
       if (code === "no_offer") {
         fake.attests[0]!.reject(new NessaRpcError(code, ""))
@@ -214,7 +234,7 @@ describe("guest reach", () => {
   it("a statement refusal signs again once and a second one ends the generation", async () => {
     const fake = new Fake()
     const { reach, views } = reaches(fake)
-    reach.read(["k"])
+    reach.read(offers("k"))
     await settle()
     fake.attests[0]!.resolve("s1")
     await settle()
@@ -231,16 +251,19 @@ describe("guest reach", () => {
   it("a refresh tick signs and dials again while the bridge stays live", async () => {
     const fake = new Fake()
     const { reach, views } = reaches(fake)
-    reach.read(["k"])
+    reach.read(offers("k"))
     const session = await live(fake)
-    const tick = fake.waits.find((wait) => wait.ms === GUEST_REFRESH_MS)!
+    const tick = fake.waits.find((wait) => wait.ms === REFRESH_MS)!
     tick.resolve()
     await settle()
     fake.attests.at(-1)!.resolve("s2")
     await settle()
     fake.dials.at(-1)!.resolve("/guest/k/session")
     await settle()
-    expect(fake.calls.filter((call) => call.startsWith("dial"))).toEqual(["dial k s1", "dial k s2"])
+    expect(fake.calls.filter((call) => call.startsWith("dial"))).toEqual([
+      "dial k s1",
+      "dial k s2",
+    ])
     expect(views.get("k")).toEqual({ shown: "live", session })
     expect(fake.calls.filter((call) => call.startsWith("open")).length).toBe(1)
   })
@@ -248,9 +271,9 @@ describe("guest reach", () => {
   it("a refresh refused with no_offer closes the bridge and ends the generation", async () => {
     const fake = new Fake()
     const { reach, views } = reaches(fake)
-    reach.read(["k"])
+    reach.read(offers("k"))
     const session = await live(fake)
-    fake.waits.find((wait) => wait.ms === GUEST_REFRESH_MS)!.resolve()
+    fake.waits.find((wait) => wait.ms === REFRESH_MS)!.resolve()
     await settle()
     fake.attests.at(-1)!.reject(new NessaRpcError("no_offer", ""))
     await settle()
@@ -263,9 +286,22 @@ describe("guest reach", () => {
     expect(guestReachOutcome(closedWith(4012))).toBe("retry")
     expect(guestReachOutcome(closedWith(4013))).toBe("ended")
     expect(guestReachOutcome(closedWith(1006))).toBe("retry")
+    expect(guestReachOutcome(closedWith(4999))).toBe("ended")
+    expect(guestReachOutcome(closedWith(1001))).toBe("retry")
     expect(guestReachOutcome(closedWith(4002))).toBe("ended")
-    expect(guestReachOutcome(new NessaRpcError("statement_other_key", ""))).toBe("statement")
+    expect(guestReachOutcome(new NessaRpcError("statement_other_key", ""))).toBe("ended")
+    expect(guestReachOutcome(new NessaRpcError("statement_expired", ""))).toBe(
+      "statement",
+    )
     expect(guestReachOutcome(new NessaRpcError("guest_unavailable", ""))).toBe("retry")
-    expect(guestReachOutcome(new Error("network"))).toBe("retry")
+    expect(guestReachOutcome(new NessaRpcError("temporarily_unavailable", ""))).toBe(
+      "retry",
+    )
+    expect(guestReachOutcome(new Error("bug"))).toBe("ended")
+  })
+
+  it("signs again halfway through what is left of the statement, never sooner than a second", () => {
+    expect(REFRESH_MS).toBe(150_000)
+    expect(guestRefreshDelay(1_500, 1_000)).toBe(1_000)
   })
 })

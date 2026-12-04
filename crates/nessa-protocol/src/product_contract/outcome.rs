@@ -43,9 +43,37 @@ pub fn connection_outcome(reason: Option<SessionCloseReason>) -> ConnectionOutco
     }
 }
 
+/// How a teammate's gateway closes a bridged guest session for a close the
+/// personal gateway sent (`None`: it sent none). Unlike
+/// [`connection_outcome`], an expired statement and a shutdown are worth
+/// another statement, so they are `GuestRetry`.
+pub fn bridged_close(code: Option<SessionCloseReason>) -> SessionCloseReason {
+    match code {
+        Some(
+            SessionCloseReason::AuthenticationFailed
+            | SessionCloseReason::CredentialRevoked
+            | SessionCloseReason::AuthorizationLost
+            | SessionCloseReason::ProtocolIncompatible
+            | SessionCloseReason::GuestEnded,
+        ) => SessionCloseReason::GuestEnded,
+        Some(SessionCloseReason::GuestAway) => SessionCloseReason::GuestAway,
+        None
+        | Some(
+            SessionCloseReason::CredentialExpired
+            | SessionCloseReason::HandshakeTimeout
+            | SessionCloseReason::TemporaryUnavailable
+            | SessionCloseReason::GatewayRestarting
+            | SessionCloseReason::GatewayOverloaded
+            | SessionCloseReason::ServerShutdown
+            | SessionCloseReason::TransportInterrupted
+            | SessionCloseReason::GuestRetry,
+        ) => SessionCloseReason::GuestRetry,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{connection_outcome, ConnectionOutcome};
+    use super::{bridged_close, connection_outcome, ConnectionOutcome};
     use crate::product_contract::generated::SessionCloseReason;
 
     #[test]
@@ -111,5 +139,27 @@ mod tests {
                 "{reason:?} must not be retryable unless its class is"
             );
         }
+    }
+
+    #[test]
+    fn a_bridge_retries_where_the_session_class_would_stop_for_a_lapsed_statement_or_shutdown() {
+        for reason in [
+            SessionCloseReason::CredentialExpired,
+            SessionCloseReason::ServerShutdown,
+        ] {
+            assert_ne!(
+                connection_outcome(Some(reason)),
+                ConnectionOutcome::Retryable
+            );
+            assert_eq!(bridged_close(Some(reason)), SessionCloseReason::GuestRetry);
+        }
+        for reason in [
+            SessionCloseReason::CredentialRevoked,
+            SessionCloseReason::AuthorizationLost,
+            SessionCloseReason::AuthenticationFailed,
+        ] {
+            assert_eq!(bridged_close(Some(reason)), SessionCloseReason::GuestEnded);
+        }
+        assert_eq!(bridged_close(None), SessionCloseReason::GuestRetry);
     }
 }

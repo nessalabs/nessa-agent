@@ -13,8 +13,8 @@
 //! relay's error
 //! ```
 use crate::application::{PeerConnectFuture, PeerConnector};
-use nessa_protocol::relay::wire::{read_frame, write_frame};
-use nessa_protocol::relay::{GatewayKey, RelayAddress, RelayFrame, RelayRefusal};
+use nessa_protocol::relay::wire::join;
+use nessa_protocol::relay::{GatewayKey, RelayAddress};
 use std::future::Future;
 use std::io;
 use std::net::{SocketAddr, TcpStream};
@@ -93,17 +93,13 @@ pub(super) async fn raced(
 /// Dial the relay at `address`, its name looked up now, and ask it for
 /// `key`. `Joined` returns the stream with the peer's own bytes next on it;
 /// `Offline` and `NoAnswer` are `ConnectionRefused` carrying the
-/// [`RelayRefusal`].
+/// [`RelayRefusal`](nessa_protocol::relay::RelayRefusal).
 async fn relay_leg(address: &RelayAddress, key: GatewayKey) -> io::Result<TcpStream> {
     let mut stream = tokio::net::TcpStream::connect(address.as_str()).await?;
     // Small preamble frames go out at once.
     stream.set_nodelay(true)?;
-    write_frame(&mut stream, RelayFrame::Connect { key }).await?;
-    match read_frame(&mut stream).await? {
-        RelayFrame::Joined => blocking(stream),
-        other => Err(RelayRefusal::of(other)
-            .map_or_else(|| io::ErrorKind::InvalidData.into(), io::Error::from)),
-    }
+    join(&mut stream, key, None).await?;
+    blocking(stream)
 }
 
 #[cfg(test)]

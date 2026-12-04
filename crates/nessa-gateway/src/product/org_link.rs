@@ -46,7 +46,7 @@ pub(super) async fn dispatch(
         "org.link" => link(state, session, &frame).await,
         "org.unlink" => unlink(state, session, &frame).await,
         "org.linkStatus" => status(state, &frame).await,
-        "org.gatewayProof" => gateway_proof(state, &frame),
+        "org.gatewayProof" => gateway_proof(state, &frame).await,
         _ => Err(OrgLinkErrorCode::InvalidRequest),
     };
     answer.unwrap_or_else(|code| {
@@ -55,7 +55,7 @@ pub(super) async fn dispatch(
     })
 }
 
-fn gateway_proof(state: &ProductRouteState, frame: &RequestFrame) -> Answer {
+async fn gateway_proof(state: &ProductRouteState, frame: &RequestFrame) -> Answer {
     let params: OrgGatewayProofParams = serde_json::from_value(frame.params.clone())
         .map_err(|_| OrgLinkErrorCode::InvalidRequest)?;
     let organization = OrganizationId::new(params.organization_id)
@@ -66,6 +66,28 @@ fn gateway_proof(state: &ProductRouteState, frame: &RequestFrame) -> Answer {
         .guests
         .as_ref()
         .ok_or(OrgLinkErrorCode::OrgLinkUnavailable)?;
+    let service = state
+        .conversation
+        .service
+        .as_ref()
+        .ok_or(OrgLinkErrorCode::OrgLinkUnavailable)?;
+    if let Some(held) = service.org_link().await.map_err(unavailable)? {
+        if held.organization() != &organization {
+            return Err(OrgLinkErrorCode::OrgMismatch);
+        }
+        let registered = open(held.registration())
+            .ok()
+            .and_then(|registration| match registration.statement().body() {
+                nessa_auth::domain::org_statement::StatementBody::GatewayRegistration {
+                    owner,
+                    ..
+                } => Some(owner.clone()),
+                _ => None,
+            });
+        if registered.as_ref() != Some(&person) {
+            return Err(OrgLinkErrorCode::InvalidRequest);
+        }
+    }
     let proved_at_ms = state.clock.unix_milliseconds();
     let proof = guests
         .prover

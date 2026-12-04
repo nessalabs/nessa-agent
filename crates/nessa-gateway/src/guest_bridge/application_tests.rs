@@ -1,5 +1,6 @@
 use super::*;
-use nessa_auth::adapters::org_statement::seal;
+use nessa_auth::adapters::org_statement::{open, seal};
+use nessa_auth::adapters::pairing::NativeIdentity;
 use nessa_auth::application::org_link::OrgLinkParts;
 use nessa_auth::application::pairing::PrivateKeyMaterial;
 use nessa_auth::application::ports::{AccessError, PortFuture};
@@ -133,7 +134,7 @@ impl GuestDialer for NoDial {
 fn bridges() -> (GuestBridges, Arc<Wall>) {
     let wall = Arc::new(Wall(AtomicU64::new(NOW)));
     (
-        GuestBridges::new(guest(), wall.clone(), Arc::new(NoDial)),
+        GuestBridges::new(guest().device_key(), open, wall.clone(), Arc::new(NoDial)),
         wall,
     )
 }
@@ -201,7 +202,11 @@ async fn a_dial_takes_only_a_live_statement_for_this_link_person_guest_key_and_g
     assert_eq!(bridges.held(), 0);
     assert_eq!(
         bridges
-            .dial(&links, personal(9), Statement::for_gateway(personal(9)).sealed())
+            .dial(
+                &links,
+                personal(9),
+                Statement::for_gateway(personal(9)).sealed()
+            )
             .await,
         Ok(())
     );
@@ -217,9 +222,16 @@ async fn an_older_statement_answers_but_the_newer_one_stays_held() {
         ..Statement::for_gateway(personal(9))
     }
     .sealed();
-    bridges.dial(&links, personal(9), newer.clone()).await.unwrap();
     bridges
-        .dial(&links, personal(9), Statement::for_gateway(personal(9)).sealed())
+        .dial(&links, personal(9), newer.clone())
+        .await
+        .unwrap();
+    bridges
+        .dial(
+            &links,
+            personal(9),
+            Statement::for_gateway(personal(9)).sealed(),
+        )
         .await
         .unwrap();
     let lease = bridges.open_bridge(&links, &personal(9)).await.unwrap();
@@ -233,7 +245,11 @@ async fn a_newer_statement_refreshes_the_open_bridge_and_a_full_queue_ends_it() 
     let (bridges, _) = bridges();
     let links = linked();
     bridges
-        .dial(&links, personal(9), Statement::for_gateway(personal(9)).sealed())
+        .dial(
+            &links,
+            personal(9),
+            Statement::for_gateway(personal(9)).sealed(),
+        )
         .await
         .unwrap();
     let mut lease = bridges.open_bridge(&links, &personal(9)).await.unwrap();
@@ -267,7 +283,11 @@ async fn a_second_bridge_replaces_the_first_and_its_close_does_not_clear_the_sec
     let (bridges, _) = bridges();
     let links = linked();
     bridges
-        .dial(&links, personal(9), Statement::for_gateway(personal(9)).sealed())
+        .dial(
+            &links,
+            personal(9),
+            Statement::for_gateway(personal(9)).sealed(),
+        )
         .await
         .unwrap();
     let first = bridges.open_bridge(&links, &personal(9)).await.unwrap();
@@ -287,7 +307,11 @@ async fn hang_up_ends_the_bridge_and_no_bridge_opens_without_a_dial() {
     let links = linked();
     assert!(bridges.open_bridge(&links, &personal(9)).await.is_none());
     bridges
-        .dial(&links, personal(9), Statement::for_gateway(personal(9)).sealed())
+        .dial(
+            &links,
+            personal(9),
+            Statement::for_gateway(personal(9)).sealed(),
+        )
         .await
         .unwrap();
     let lease = bridges.open_bridge(&links, &personal(9)).await.unwrap();
@@ -302,11 +326,19 @@ async fn an_expired_dial_opens_no_bridge_and_is_swept_unless_a_bridge_holds_it()
     let (bridges, wall) = bridges();
     let links = linked();
     bridges
-        .dial(&links, personal(9), Statement::for_gateway(personal(9)).sealed())
+        .dial(
+            &links,
+            personal(9),
+            Statement::for_gateway(personal(9)).sealed(),
+        )
         .await
         .unwrap();
     bridges
-        .dial(&links, personal(8), Statement::for_gateway(personal(8)).sealed())
+        .dial(
+            &links,
+            personal(8),
+            Statement::for_gateway(personal(8)).sealed(),
+        )
         .await
         .unwrap();
     let held = bridges.open_bridge(&links, &personal(8)).await.unwrap();
@@ -333,7 +365,11 @@ async fn dials_past_the_limit_answer_capacity_and_a_held_gateway_still_refreshes
     }
     assert_eq!(
         bridges
-            .dial(&links, personal(9), Statement::for_gateway(personal(9)).sealed())
+            .dial(
+                &links,
+                personal(9),
+                Statement::for_gateway(personal(9)).sealed()
+            )
             .await,
         Err(DialRefusal::Capacity)
     );

@@ -76,7 +76,7 @@ stateDiagram-v2
     Opening --> Away: the relay says P is not connected
     Opening --> Signing: L refused the bridge, or the relay refused
     Away --> Signing: after a pause
-    Live --> Live: refresh every 2 minutes
+    Live --> Live: refresh halfway to the statement's end
     Live --> Signing: the bridge closed
     Live --> Ended: replaced by another window, or P ended the person's reach
     Signing --> [*]: no_offer, or a read without P
@@ -85,7 +85,7 @@ stateDiagram-v2
 
 ## L: the guest key, dials and the bridge
 
-L must be linked to the organization (`org.link`, as P is). Every guest method refuses `org_not_linked` otherwise. Linking takes the gateway's possession proof: `org.gatewayProof {organizationId, person}` on the gateway (owner only) signs, at its own clock's now, that this person of the organization may register it, and answers `{gatewayKey, proof, provedAtMs}` for `org.attestGateway` at O, whose registration `org.link` then holds.
+L must be linked to the organization (`org.link`, as P is). Every guest method refuses `org_not_linked` otherwise. Linking takes the gateway's possession proof: `org.gatewayProof {organizationId, person}` on the gateway (owner only) signs, at its own clock's now, that this person of the organization may register it (once linked, only for the same organization and the person its registration names), and answers `{gatewayKey, proof, provedAtMs}` for `org.attestGateway` at O, whose registration `org.link` then holds.
 
 - `guest.key {}` answers `{guestKey}`. The key is made once, when native pairing starts, and kept in its own private directory beside native pairing's. L never presents its native key as a guest.
 - The guest methods need `credential.manage`, as `org.link` does: L's owner, whose org person L's link registration names. That person is the only one L's guest key stands for, and every window of theirs shares one dial per gateway.
@@ -100,7 +100,7 @@ Every close the window sees on a bridged session says whose it is. L's own crede
 | --- | --- | --- | --- |
 | `guest_away` | 4011 | yes | the org relay answered `Offline`: P is not connected to it |
 | `guest_retry` | 4012 | yes | L holds no live dial for the person, the relay answered `NoAnswer` (the org relay also says that for a statement it refused), the join or TLS failed, P closed without a termination (also when it serves no guests), P closed with `credential_expired`, a retryable code or `server_shutdown`, or P refused a refresh |
-| `guest_ended` | 4013 | no | P refused or ended the guest otherwise (`authentication_failed`, `credential_revoked`, `authorization_lost`, `protocol_incompatible`), the person hung the dial up, or another window of the person took the bridge |
+| `guest_ended` | 4013 | no | P refused or ended the guest otherwise (`authentication_failed`, `credential_revoked`, `authorization_lost`, `protocol_incompatible`; P closes a live guest with `authorization_lost` at once when its owner unlinks it or a newer session of the person replaces it), the person hung the dial up, or another window of the person took the bridge |
 
 L rewrites every close P sends into one of these, so a P code never reads as L's. The bridged client runs without the managed session's own reconnect: `guestReach` alone decides when to try again.
 
@@ -114,13 +114,15 @@ L rewrites every close P sends into one of these, so a P code never reads as L's
 | offers read does not reach K | any | `guest.hangUp`, end the reach, drop its chats |
 | O answers an older generation | any | dropped |
 | O answers | signing | `guest.dial`, then open the bridged session |
-| O refuses `no_offer`; `guest.dial` refuses `org_not_linked` or `guest_capacity` | any | ended for this generation |
-| `guest.dial` refuses a `statement_*` | signing | sign again once; a second refusal ends it for this generation |
+| O refuses `no_offer` or `not_a_member`; `guest.dial` refuses `org_not_linked` or `guest_capacity` | any | ended for this generation |
+| `guest.dial` refuses `statement_expired`, `statement_not_yet_valid` or `statement_unknown_signer` | signing | sign again once; a second refusal ends it for this generation |
+| O answers `org_unavailable`, L `guest_unavailable`, or the connect failed in a way the client calls retryable | any | sign again with bounded backoff |
+| any other refusal or close the client does not call retryable | any | ended for this generation |
 | P admits the bridged session | opening | live: `share.received` on it is what Kai sees from P |
 | `guest_away` | opening | away; sign again after a pause |
-| `guest_retry` or a transport close | opening, live | sign again at once, then with bounded backoff |
+| `guest_retry` or a retryable close | opening, live | sign again at once, then with bounded backoff |
 | `guest_ended` | any | ended for this generation: a later offers read that still reaches K does not restart it, so two windows do not take turns |
-| refresh tick (2 minutes) | live | sign, `guest.dial` (L refreshes P) |
+| refresh tick, halfway from now to the statement's `untilMs` (at least 1 s) | live | sign, `guest.dial` (L refreshes P) |
 
 One window per person is the case this serves. A second window of the same person takes the bridge and the first ends; a hang-up from either ends the person's dial, and the other's reach signs again.
 

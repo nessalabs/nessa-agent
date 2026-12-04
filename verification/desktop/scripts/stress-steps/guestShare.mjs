@@ -4,7 +4,10 @@ import { connect } from "node:net"
 import { randomUUID } from "node:crypto"
 import { setTimeout as sleep } from "node:timers/promises"
 import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
-import { exited, startLocalGateway } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
+import {
+  exited,
+  startLocalGateway,
+} from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 import { connectClient, scriptedLaunch, waitFor } from "../lib/gateway-stack.mjs"
 import { freePort } from "../lib/server.mjs"
 import { groupWithPeople, refusal } from "../lib/stress-groups.mjs"
@@ -52,8 +55,13 @@ async function guestShare(run, step, failures) {
 
     const chatId = randomUUID()
     const said = prompt(run, STRESS.reply, step, " guest-share hello")
-    await personal.client.conversation.create({ conversationId: chatId, agent: run.stack.agent })
-    await personal.client.conversation.submit(personal.client.conversation.prepare(chatId, said))
+    await personal.client.conversation.create({
+      conversationId: chatId,
+      agent: run.stack.agent,
+    })
+    await personal.client.conversation.submit(
+      personal.client.conversation.prepare(chatId, said),
+    )
     const resource = { kind: "conversation", id: chatId }
     const person = {
       kind: "person",
@@ -81,17 +89,20 @@ async function guestShare(run, step, failures) {
       laptop: laptop.client,
       connect: laptop.connect,
       changed: (key, view) => views.set(key, view),
+      now: () => Date.now(),
     })
-    const readOffers = async () =>
-      reaches.read((await teammate.client.shares.offers()).offers.map((o) => o.gatewayKey))
+    const readOffers = async () => reaches.read(await teammate.client.shares.offers())
     await readOffers()
     const live = async (what) => {
       const session = await waitFor(
-        async () => (views.get(gatewayKey)?.shown === "live" ? views.get(gatewayKey).session : null),
+        async () =>
+          views.get(gatewayKey)?.shown === "live" ? views.get(gatewayKey).session : null,
         LIVE_MS,
       )
       if (!session)
-        failures.push(`${what}: the reach shows ${views.get(gatewayKey)?.shown ?? "nothing"}, not live`)
+        failures.push(
+          `${what}: the reach shows ${views.get(gatewayKey)?.shown ?? "nothing"}, not live`,
+        )
       return session
     }
     let session = await live("the first reach")
@@ -99,7 +110,9 @@ async function guestShare(run, step, failures) {
 
     const received = await session.shares.received()
     if (!received.shares.some((share) => share.resource.id === chatId))
-      failures.push("share.received over the bridge does not list the chat shared with the teammate")
+      failures.push(
+        "share.received over the bridge does not list the chat shared with the teammate",
+      )
     const read = await waitFor(async () => {
       const view = await session.conversation.read(chatId)
       return view.messages?.length ? view : null
@@ -107,12 +120,16 @@ async function guestShare(run, step, failures) {
     if (!read) failures.push("the teammate cannot read the shared chat over the bridge")
 
     const remark = prompt(run, "guest comment", step)
-    const noteAtRead = await refusal(session.conversation.message(chatId, remark, "record_only"))
-    if (noteAtRead === "allowed") failures.push("a chat shared to read took the teammate's comment")
+    const noteAtRead = await refusal(
+      session.conversation.message(chatId, remark, "record_only"),
+    )
+    if (noteAtRead === "allowed")
+      failures.push("a chat shared to read took the teammate's comment")
     const sendAtRead = await refusal(
       session.conversation.submit(session.conversation.prepare(chatId, remark)),
     )
-    if (sendAtRead === "allowed") failures.push("a chat shared to read took the teammate's send")
+    if (sendAtRead === "allowed")
+      failures.push("a chat shared to read took the teammate's send")
 
     await personal.client.shares.grant({
       requestId: requestId("comment"),
@@ -122,7 +139,8 @@ async function guestShare(run, step, failures) {
     })
     const noted = await waitFor(
       async () =>
-        (await refusal(session.conversation.message(chatId, remark, "record_only"))) === "allowed",
+        (await refusal(session.conversation.message(chatId, remark, "record_only"))) ===
+        "allowed",
       30_000,
     )
     if (!noted) failures.push("a chat shared to comment refused the teammate's comment")
@@ -130,7 +148,10 @@ async function guestShare(run, step, failures) {
       const view = await personal.client.conversation.read(chatId)
       return view.notes?.find((note) => note.text === remark)
     }, 30_000)
-    if (!kept) failures.push("the teammate's comment is not kept beside the chat on the personal gateway")
+    if (!kept)
+      failures.push(
+        "the teammate's comment is not kept beside the chat on the personal gateway",
+      )
     else if (kept.deliveryState !== "recorded")
       failures.push(`the teammate's comment was ${kept.deliveryState}, not recorded`)
 
@@ -149,7 +170,9 @@ async function guestShare(run, step, failures) {
     }, 30_000)
     if (run.stack.agent === "codex") {
       if (drove !== "forbidden")
-        failures.push(`driving a guest chat whose agent runs on a subscription: ${drove}, not forbidden`)
+        failures.push(
+          `driving a guest chat whose agent runs on a subscription: ${drove}, not forbidden`,
+        )
     } else if (drove !== "allowed") {
       failures.push(`a chat shared to use refused the teammate's send: ${drove}`)
     } else {
@@ -183,7 +206,8 @@ async function guestShare(run, step, failures) {
       async () => (await refusal(session.conversation.read(chatId))) === "allowed",
       30_000,
     )
-    if (!reachedByTeam) failures.push("a chat shared with the teammate's team is not readable by them")
+    if (!reachedByTeam)
+      failures.push("a chat shared with the teammate's team is not readable by them")
     const { revision } = await group.admin.groups.list()
     await group.admin.groups.removeMember(revision, group.groupId, teammate.membershipId)
     const fresh = await teammate.client.org.attestSession({
@@ -196,13 +220,18 @@ async function guestShare(run, step, failures) {
       30_000,
     )
     if (!leftTeam)
-      failures.push("after leaving the team and a refreshed bridge, the teammate still reads the team's chat")
+      failures.push(
+        "after leaving the team and a refreshed bridge, the teammate still reads the team's chat",
+      )
     const { revision: back } = await group.admin.groups.list()
     await group.admin.groups.addMember(back, group.groupId, teammate.membershipId)
 
     personal.client.close()
     await personal.gateway.restart("SIGTERM", async () => {
-      const away = await waitFor(async () => views.get(gatewayKey)?.shown === "away", 60_000)
+      const away = await waitFor(
+        async () => views.get(gatewayKey)?.shown === "away",
+        60_000,
+      )
       if (!away)
         failures.push(
           `with the personal gateway gone the reach shows ${views.get(gatewayKey)?.shown}, not away`,
@@ -212,14 +241,19 @@ async function guestShare(run, step, failures) {
     session = await live("after the personal gateway came back")
 
     await personal.client.org.unlink()
-    const ended = await waitFor(async () => views.get(gatewayKey)?.shown === "ended", 60_000)
+    const ended = await waitFor(
+      async () => views.get(gatewayKey)?.shown === "ended",
+      60_000,
+    )
     if (!ended)
       failures.push(
         `after the personal gateway left the organization the reach shows ${views.get(gatewayKey)?.shown}, not ended`,
       )
     await readOffers()
     if (views.get(gatewayKey)?.shown !== "ended")
-      failures.push("an offers read that still names the gateway restarted an ended reach")
+      failures.push(
+        "an offers read that still names the gateway restarted an ended reach",
+      )
   } finally {
     await reaches?.stop().catch(() => {})
     for (const each of started.reverse()) await each.close().catch(() => {})
@@ -232,7 +266,11 @@ async function linkTo(gateway, person, keys, relay) {
     organizationId: keys.organizationId,
     person: person.principalId,
   })
-  const registration = await person.client.org.attestGateway({ gatewayKey, proof, provedAtMs })
+  const registration = await person.client.org.attestGateway({
+    gatewayKey,
+    proof,
+    provedAtMs,
+  })
   await gateway.client.org.link({
     organizationId: keys.organizationId,
     organizationName: keys.organizationName,
@@ -289,7 +327,16 @@ async function startRelay(run, keys) {
   const address = `127.0.0.1:${await freePort()}`
   const relay = spawn(
     run.stack.gateway.executable,
-    ["relay", "serve", "--listen", address, "--org", keys.organizationId, "--org-keys", keys.keys.join(",")],
+    [
+      "relay",
+      "serve",
+      "--listen",
+      address,
+      "--org",
+      keys.organizationId,
+      "--org-keys",
+      keys.keys.join(","),
+    ],
     { env: run.stack.gateway.environment, stdio: ["ignore", "ignore", "pipe"] },
   )
   let said = ""

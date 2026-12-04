@@ -1,10 +1,8 @@
 use futures_util::{future::BoxFuture, Sink, Stream};
-use nessa_auth::adapters::org_statement::open;
-use nessa_auth::adapters::pairing::NativeIdentity;
 use nessa_auth::application::org_link::{OrgLink, OrgLinks};
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::org_statement::{
-    accept_guest_dial, GuestSessionFacts, StatementBody, StatementRefusal,
+    accept_guest_dial, GuestSessionFacts, StatementBody, StatementRefusal, VerifiedStatement,
 };
 use nessa_auth::domain::{pairing::DeviceKey, PrincipalId};
 use std::collections::HashMap;
@@ -32,8 +30,9 @@ pub struct GuestRoute {
     pub relay: String,
     pub gateway: DeviceKey,
     pub statement: String,
-    pub identity: Arc<NativeIdentity>,
 }
+
+pub type StatementOpener = fn(&str) -> Result<VerifiedStatement, StatementRefusal>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DialFailure {
@@ -80,7 +79,8 @@ struct Dial {
 }
 
 pub struct GuestBridges {
-    identity: Arc<NativeIdentity>,
+    guest_key: DeviceKey,
+    open: StatementOpener,
     clock: Arc<dyn Clock>,
     dialer: Arc<dyn GuestDialer>,
     dials: Mutex<Dials>,
@@ -100,12 +100,14 @@ struct Linked {
 
 impl GuestBridges {
     pub fn new(
-        identity: Arc<NativeIdentity>,
+        guest_key: DeviceKey,
+        open: StatementOpener,
         clock: Arc<dyn Clock>,
         dialer: Arc<dyn GuestDialer>,
     ) -> Self {
         Self {
-            identity,
+            guest_key,
+            open,
             clock,
             dialer,
             dials: Mutex::new(Dials::default()),
@@ -116,14 +118,14 @@ impl GuestBridges {
         self.dials.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    async fn linked(links: &dyn OrgLinks) -> Result<Linked, DialRefusal> {
+    async fn linked(&self, links: &dyn OrgLinks) -> Result<Linked, DialRefusal> {
         let link = links
             .current()
             .await
             .map_err(|_| DialRefusal::Unavailable)?
             .ok_or(DialRefusal::NotLinked)?;
         let relay = link.relay().ok_or(DialRefusal::NotLinked)?.to_owned();
-        let registration = open(link.registration()).map_err(|_| DialRefusal::NotLinked)?;
+        let registration = (self.open)(link.registration()).map_err(|_| DialRefusal::NotLinked)?;
         let StatementBody::GatewayRegistration { owner, .. } = registration.statement().body()
         else {
             return Err(DialRefusal::NotLinked);
@@ -137,8 +139,8 @@ impl GuestBridges {
     }
 
     pub async fn key(&self, links: &dyn OrgLinks) -> Result<DeviceKey, DialRefusal> {
-        Self::linked(links).await?;
-        Ok(self.identity.device_key())
+        self.linked(links).await?;
+        Ok(self.guest_key)
     }
 
     pub async fn dial(
@@ -147,14 +149,14 @@ impl GuestBridges {
         gateway: DeviceKey,
         sealed: String,
     ) -> Result<(), DialRefusal> {
-        let linked = Self::linked(links).await?;
-        let verified = open(&sealed).map_err(DialRefusal::Statement)?;
+        let linked = self.linked(links).await?;
+        let verified = (self.open)(&sealed).map_err(DialRefusal::Statement)?;
         let now = self.clock.unix_milliseconds();
         let facts = accept_guest_dial(
             &verified,
             &linked.link.trust(),
             &gateway,
-            &self.identity.device_key(),
+            &self.guest_key,
             &linked.person,
             now,
         )
@@ -195,7 +197,7 @@ impl GuestBridges {
         links: &dyn OrgLinks,
         gateway: &DeviceKey,
     ) -> Result<(), DialRefusal> {
-        Self::linked(links).await?;
+        self.linked(links).await?;
         if let Some(dial) = self.dials().held.remove(gateway) {
             if let Some(bridge) = dial.bridge {
                 let _ = bridge.end.send(Some(BridgeEnd::HungUp));
@@ -209,7 +211,7 @@ impl GuestBridges {
         links: &dyn OrgLinks,
         gateway: &DeviceKey,
     ) -> Option<BridgeLease> {
-        let linked = Self::linked(links).await.ok()?;
+        let linked = self.linked(links).await.ok()?;
         let now = self.clock.unix_milliseconds();
         let mut dials = self.dials();
         sweep(&mut dials.held, now);
@@ -230,7 +232,6 @@ impl GuestBridges {
                 relay: linked.relay,
                 gateway: *gateway,
                 statement: dial.statement.clone(),
-                identity: self.identity.clone(),
             },
             ended,
             refreshes,

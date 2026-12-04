@@ -211,7 +211,12 @@ pub(super) async fn prepare(
         .map_err(|error| RunError::Native(NativeFailure::Directory(error)))?;
     #[cfg(not(unix))]
     let root = inputs.namespace.clone();
-    for directory in [PRIVATE_DIRECTORY, PEER_DIRECTORY, PEER_AUDIT_DIRECTORY] {
+    for directory in [
+        PRIVATE_DIRECTORY,
+        PEER_DIRECTORY,
+        PEER_AUDIT_DIRECTORY,
+        crate::guest_bridge::infrastructure::GUEST_KEY_DIRECTORY,
+    ] {
         nessa_local_storage::create_directory_beneath(&root, Path::new(directory))
             .map_err(|error| RunError::Native(NativeFailure::Directory(error)))?;
     }

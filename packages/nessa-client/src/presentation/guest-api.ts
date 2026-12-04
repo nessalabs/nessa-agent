@@ -20,7 +20,8 @@ export type GuestApi = {
 export function createGuestApi(port: RpcRequester): GuestApi {
   const session = checkedRequests(port)
   return {
-    key: async () => (await session.request(ProductMethod.GuestKey, {})) as GuestKeyResult,
+    key: async () =>
+      (await session.request(ProductMethod.GuestKey, {})) as GuestKeyResult,
     dial: async (params) =>
       (await session.request(ProductMethod.GuestDial, params)) as GuestDialResult,
     hangUp: async (params) => {

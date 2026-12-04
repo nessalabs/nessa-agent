@@ -472,9 +472,11 @@ pub(super) async fn product_state(
     });
     let guest_bridges = native.as_ref().map(|(prepared, _, _)| {
         Arc::new(crate::guest_bridge::application::GuestBridges::new(
-            prepared.guest_key(),
+            prepared.guest_key().device_key(),
+            nessa_auth::adapters::org_statement::open,
             Arc::new(SystemClock),
             Arc::new(crate::guest_bridge::infrastructure::RelayGuestDialer::new(
+                prepared.guest_key(),
                 uptime.clone(),
             )),
         ))

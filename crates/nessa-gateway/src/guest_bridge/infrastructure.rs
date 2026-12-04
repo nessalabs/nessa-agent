@@ -1,20 +1,21 @@
 use super::application::{DialFailure, GuestDialer, GuestLink, GuestRoute};
+use crate::core::NativeFailure;
 use futures_util::future::BoxFuture;
 use nessa_auth::adapters::pairing::{
     spki_of, FilePairingState, GatewayTrust, NativeIdentity, NativeTransport, OsEntropy,
 };
-use crate::core::NativeFailure;
 use nessa_auth::application::pairing::GatewayKeyStore;
-use nessa_device_pairing::infrastructure::GatewayIdentityError;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::AudienceId;
+use nessa_device_pairing::infrastructure::GatewayIdentityError;
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::pairing::socket::{DeadlineStream, WakeEndpoint};
 use nessa_protocol::pairing::wire::{encode_request, NativePairingRequest};
 use nessa_protocol::pairing::EnrollmentChannel;
-use nessa_protocol::relay::{read_frame, write_frame, Credential, RelayFrame, JOIN_DEADLINE};
+use nessa_protocol::relay::wire::{join, GuestJoin};
+use nessa_protocol::relay::{Credential, RelayRefusal, JOIN_DEADLINE};
 use std::io::Error;
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::TcpStream;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -28,8 +29,6 @@ pub fn restore_guest_key(
     gateway: &AudienceId,
     clock: &dyn Clock,
 ) -> Result<Arc<NativeIdentity>, NativeFailure> {
-    nessa_local_storage::create_directory_beneath(root, Path::new(GUEST_KEY_DIRECTORY))
-        .map_err(NativeFailure::Directory)?;
     let keys = FilePairingState::open(root, Path::new(GUEST_KEY_DIRECTORY))
         .map_err(NativeFailure::PrivateState)?;
     if let Some(seed) = keys
@@ -48,30 +47,30 @@ pub fn restore_guest_key(
 }
 
 pub struct RelayGuestDialer {
+    identity: Arc<NativeIdentity>,
     clock: Arc<dyn MonotonicClock>,
 }
 
 impl RelayGuestDialer {
-    pub fn new(clock: Arc<dyn MonotonicClock>) -> Self {
-        Self { clock }
+    pub fn new(identity: Arc<NativeIdentity>, clock: Arc<dyn MonotonicClock>) -> Self {
+        Self { identity, clock }
     }
 }
 
 impl GuestDialer for RelayGuestDialer {
     fn dial(&self, route: GuestRoute) -> BoxFuture<'static, Result<GuestLink, DialFailure>> {
         let clock = self.clock.clone();
+        let identity = self.identity.clone();
         Box::pin(async move {
+            let stream = relay_leg(&route, identity.clone()).await?;
             let joined = tokio::task::spawn_blocking(move || {
-                let stream = relay_leg(&route)?;
-                let peer = stream
-                    .peer_addr()
-                    .map_err(|_| DialFailure::Unreachable)?;
+                let peer = stream.peer_addr().map_err(|_| DialFailure::Unreachable)?;
                 let (stream, _deadline) =
                     DeadlineStream::new(stream, clock, WakeEndpoint::new(peer))
                         .map_err(|_| DialFailure::Unreachable)?;
                 let transport = NativeTransport::connect(
                     stream,
-                    &route.identity,
+                    &identity,
                     GatewayTrust::Pinned(spki_of(&route.gateway)),
                 )
                 .map_err(|_| DialFailure::Unreachable)?;
@@ -93,41 +92,36 @@ impl GuestDialer for RelayGuestDialer {
     }
 }
 
-fn relay_leg(route: &GuestRoute) -> Result<TcpStream, DialFailure> {
-    let unreachable = |_: Error| DialFailure::Unreachable;
-    let address = route
-        .relay
-        .to_socket_addrs()
-        .map_err(unreachable)?
-        .next()
-        .ok_or(DialFailure::Unreachable)?;
-    let mut stream = TcpStream::connect_timeout(&address, RELAY_CONNECT).map_err(unreachable)?;
-    stream.set_nodelay(true).map_err(unreachable)?;
-    stream
-        .set_write_timeout(Some(RELAY_CONNECT))
-        .map_err(unreachable)?;
-    stream
-        .set_read_timeout(Some(RELAY_CONNECT + JOIN_DEADLINE))
-        .map_err(unreachable)?;
-    let gateway = *route.gateway.bytes();
-    write_frame(&mut stream, &RelayFrame::Connect { key: gateway }).map_err(unreachable)?;
-    let RelayFrame::Challenge { nonce } = read_frame(&mut stream).map_err(unreachable)? else {
-        return Err(DialFailure::Unreachable);
+async fn relay_leg(
+    route: &GuestRoute,
+    identity: Arc<NativeIdentity>,
+) -> Result<TcpStream, DialFailure> {
+    let joining = async {
+        let mut stream = tokio::net::TcpStream::connect(route.relay.as_str()).await?;
+        stream.set_nodelay(true)?;
+        let credential = Credential::new(route.statement.as_bytes().to_vec())
+            .ok_or_else(|| Error::from(std::io::ErrorKind::InvalidInput))?;
+        let gateway = *route.gateway.bytes();
+        let sign =
+            move |nonce: &[u8; 32]| identity.sign_guest_relay_challenge(&gateway, nonce).ok();
+        join(
+            &mut stream,
+            gateway,
+            Some(GuestJoin {
+                credential,
+                sign: &sign,
+            }),
+        )
+        .await?;
+        let stream = stream.into_std()?;
+        stream.set_nonblocking(false)?;
+        Ok::<_, Error>(stream)
     };
-    let bytes = Credential::new(route.statement.as_bytes().to_vec())
-        .ok_or(DialFailure::Unreachable)?;
-    write_frame(&mut stream, &RelayFrame::Credential { bytes }).map_err(unreachable)?;
-    let signature = route
-        .identity
-        .sign_guest_relay_challenge(&gateway, &nonce)
-        .map_err(|_| DialFailure::Unreachable)?;
-    write_frame(&mut stream, &RelayFrame::Proof { signature }).map_err(unreachable)?;
-    let answer = read_frame(&mut stream).map_err(unreachable)?;
-    stream.set_read_timeout(None).map_err(unreachable)?;
-    stream.set_write_timeout(None).map_err(unreachable)?;
-    match answer {
-        RelayFrame::Joined => Ok(stream),
-        RelayFrame::Offline => Err(DialFailure::Away),
+    match tokio::time::timeout(RELAY_CONNECT + JOIN_DEADLINE, joining).await {
+        Ok(Ok(stream)) => Ok(stream),
+        Ok(Err(error)) if RelayRefusal::carried(&error) == Some(RelayRefusal::Offline) => {
+            Err(DialFailure::Away)
+        }
         _ => Err(DialFailure::Unreachable),
     }
 }

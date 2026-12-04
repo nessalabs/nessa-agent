@@ -15,6 +15,8 @@ export type GuestReachOptions = {
   /** How the window connects to its own gateway: the bridged sessions open there with the same credential. */
   connect: ProductConnectOptions & { url: string }
   changed(gatewayKey: string, view: GuestReachView<NessaClient> | undefined): void
+  /** The wall clock, in Unix milliseconds: a statement's `untilMs` is read against it. */
+  now(): number
 }
 
 /** Reach every personal gateway an offers read names, through the window's own gateway (`read` after each `share.offers`). */
@@ -22,7 +24,9 @@ export function guestReaches(options: GuestReachOptions): GuestReaches<NessaClie
   return new GuestReaches(guestReachPorts(options), options.changed)
 }
 
-export function guestReachPorts(options: GuestReachOptions): GuestReachPorts<NessaClient> {
+export function guestReachPorts(
+  options: GuestReachOptions,
+): GuestReachPorts<NessaClient> {
   const bridged = new NessaClientConfig({
     retry: { maxAttempts: 1 },
     reconnect: { enabled: false },
@@ -30,21 +34,26 @@ export function guestReachPorts(options: GuestReachOptions): GuestReachPorts<Nes
   })
   return {
     guestKey: async () => (await options.laptop.guest.key()).guestKey,
-    attest: async (gatewayKey, guestKey) =>
-      (await options.org.org.attestSession({ gatewayKey, guestKey })).statement,
+    attest: (gatewayKey, guestKey) =>
+      options.org.org.attestSession({ gatewayKey, guestKey }),
     dial: async (gatewayKey, statement) =>
       (await options.laptop.guest.dial({ gatewayKey, statement })).path,
     hangUp: (gatewayKey) => options.laptop.guest.hangUp({ gatewayKey }),
     open: (path) => {
       const url = new URL(options.connect.url)
       url.pathname = path
-      return NessaClient.connect({ ...options.connect, url: url.toString(), config: bridged })
+      return NessaClient.connect({
+        ...options.connect,
+        url: url.toString(),
+        config: bridged,
+      })
     },
     closed: (session) =>
       new Promise((resolve) => {
         session.onClose(resolve)
       }),
     close: (session) => session.close(),
+    now: () => options.now(),
     wait: (ms, signal) =>
       new Promise<void>((resolve, reject) => {
         if (signal.aborted) {

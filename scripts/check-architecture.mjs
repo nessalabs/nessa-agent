@@ -12,6 +12,7 @@ import {
   hasNoImmediateCfg,
 } from "./architecture/platform-boundaries.mjs"
 import { overlayPlacementViolations } from "./architecture/overlay-placement.mjs"
+import { relayLegViolations } from "./architecture/relay-legs.mjs"
 import { setupGatePlacementViolations } from "./architecture/setup-gate-placement.mjs"
 import { standDownPlacementViolations } from "./architecture/stand-down-placement.mjs"
 import { environmentPortViolations } from "./architecture/environment-port.mjs"
@@ -104,6 +105,9 @@ for (const rustRoot of workspaceRustSourceRoots(root, metadata)) {
       fail(file, violation)
     }
     for (const violation of overlayPlacementViolations(rel(file), text)) {
+      fail(file, violation)
+    }
+    for (const violation of relayLegViolations(rel(file), text, rustTests.has(rel(file)))) {
       fail(file, violation)
     }
     for (const violation of policyEngineViolations(

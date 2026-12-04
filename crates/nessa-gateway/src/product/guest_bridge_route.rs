@@ -1,27 +1,29 @@
 use super::guest_dial::bridge_admits;
 use super::org_link::ServiceLinks;
-use super::socket::{close_session, failure, sign_in, BearerProof, SignedIn, SignedInSession};
+use super::socket::{
+    close_reason, close_session, current_identity, expired, failure, sign_in, BearerProof,
+    SignedIn, SignedInSession,
+};
 use super::state::ProductRouteState;
 use crate::guest_bridge::application::{BridgeEnd, DialFailure, GuestBridges, GuestLink};
 use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
+use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_protocol::product::generated::{
     product_event, GuestRefreshParams, SessionAuthenticateParams, PRODUCT_HANDSHAKE_METHOD,
     PRODUCT_VERSION,
 };
 use nessa_protocol::product::handshake::accepted_termination;
+use nessa_protocol::product_contract::bridged_close;
 use nessa_protocol::product_contract::generated::SessionCloseReason;
 use nessa_protocol::protocol::RequestFrame;
 use serde_json::Value;
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::time::{interval, timeout, MissedTickBehavior};
 
 pub const BRIDGE_REQUEST_PREFIX: &str = "nessa-l:";
-
-const CREDENTIAL_RECHECK: Duration = Duration::from_secs(30);
 
 struct OpenBridge {
     bridges: Arc<GuestBridges>,
@@ -73,10 +75,7 @@ where
     ) else {
         return Some(SessionCloseReason::GuestRetry);
     };
-    let Some(lease) = bridges
-        .open_bridge(&ServiceLinks(service), &gateway)
-        .await
-    else {
+    let Some(lease) = bridges.open_bridge(&ServiceLinks(service), &gateway).await else {
         return Some(SessionCloseReason::GuestRetry);
     };
     let _open = OpenBridge {
@@ -95,7 +94,13 @@ where
     let handshake_timeout = state.settings.handshake_timeout();
     let ready = timeout(
         handshake_timeout,
-        authenticate_on(&mut link, &request_id, statement, handshake.client, handshake.surface),
+        authenticate_on(
+            &mut link,
+            &request_id,
+            statement,
+            handshake.client,
+            handshake.surface,
+        ),
     )
     .await
     .unwrap_or(Err(SessionCloseReason::GuestRetry));
@@ -106,9 +111,11 @@ where
     if to_window(state, socket, ready).await.is_err() {
         return None;
     }
-    let mut recheck = interval(CREDENTIAL_RECHECK);
+    let mut recheck = interval(state.settings.current_state_interval());
     recheck.set_missed_tick_behavior(MissedTickBehavior::Delay);
     recheck.tick().await;
+    let expiry = expired(state, &session);
+    tokio::pin!(expiry);
     let mut refresh_sequence = 0_u64;
     loop {
         tokio::select! {
@@ -181,12 +188,26 @@ where
                     return Some(SessionCloseReason::GuestRetry);
                 }
             },
+            _ = state.closed() => {
+                let _ = link.close().await;
+                return Some(SessionCloseReason::TemporaryUnavailable);
+            },
+            _ = &mut expiry => {
+                let _ = link.close().await;
+                return Some(SessionCloseReason::CredentialExpired);
+            },
             _ = recheck.tick() => {
-                if let Err(code) = bridge_admits(state, &session).await {
-                    if code != "temporarily_unavailable" {
+                let current = match current_identity(state, &session).await {
+                    Ok((current, _)) => current,
+                    Err(AccessError::Unavailable | AccessError::StaleRevision) => continue,
+                    Err(error) => {
                         let _ = link.close().await;
-                        return Some(SessionCloseReason::CredentialRevoked);
+                        return Some(close_reason(error));
                     }
+                };
+                if bridge_admits(state, &current).await == Err("forbidden") {
+                    let _ = link.close().await;
+                    return Some(SessionCloseReason::AuthorizationLost);
                 }
             },
         }
@@ -308,30 +329,6 @@ fn from_personal_gateway(text: &str) -> Passage {
         return Passage::Close(bridged_close(code));
     }
     Passage::Forward
-}
-
-pub fn bridged_close(code: Option<SessionCloseReason>) -> SessionCloseReason {
-    match code {
-        Some(
-            SessionCloseReason::AuthenticationFailed
-            | SessionCloseReason::CredentialRevoked
-            | SessionCloseReason::AuthorizationLost
-            | SessionCloseReason::ProtocolIncompatible
-            | SessionCloseReason::GuestEnded,
-        ) => SessionCloseReason::GuestEnded,
-        Some(SessionCloseReason::GuestAway) => SessionCloseReason::GuestAway,
-        None
-        | Some(
-            SessionCloseReason::CredentialExpired
-            | SessionCloseReason::HandshakeTimeout
-            | SessionCloseReason::TemporaryUnavailable
-            | SessionCloseReason::GatewayRestarting
-            | SessionCloseReason::GatewayOverloaded
-            | SessionCloseReason::ServerShutdown
-            | SessionCloseReason::TransportInterrupted
-            | SessionCloseReason::GuestRetry,
-        ) => SessionCloseReason::GuestRetry,
-    }
 }
 
 #[cfg(test)]

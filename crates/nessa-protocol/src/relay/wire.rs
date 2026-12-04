@@ -1,7 +1,10 @@
 //! Reading preamble frames off an async stream, for the relay and for a
 //! gateway that serves through one. A frame is read exactly, so the first
 //! TLS bytes after `Joined` stay on the stream for whoever reads next.
-use super::{parse_body, parse_header, RelayFrame, RelayFrameError, HEADER, MAX_FRAME};
+use super::{
+    parse_body, parse_header, Credential, GatewayKey, RelayFrame, RelayFrameError, RelayRefusal,
+    HEADER, MAX_FRAME,
+};
 use std::io;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadHalf};
 
@@ -32,6 +35,52 @@ pub async fn write_frame(
 ) -> io::Result<()> {
     stream.write_all(&frame.encode()).await?;
     stream.flush().await
+}
+
+/// What a guest shows an organization's relay before it is joined: its
+/// statement, and its signature over the relay's challenge.
+pub struct GuestJoin<'a> {
+    /// The sealed guest session statement.
+    pub credential: Credential,
+    /// Signs the relay's challenge with the guest key.
+    pub sign: &'a (dyn Fn(&[u8; 32]) -> Option<[u8; 64]> + Sync),
+}
+
+/// A reader's side of a relay: ask for `key`, as a guest when `guest` is
+/// given, until `Joined`, which leaves the gateway's own bytes next on the
+/// stream. `Offline` and `NoAnswer` are `ConnectionRefused` carrying the
+/// [`RelayRefusal`].
+pub async fn join(
+    stream: &mut (impl AsyncRead + AsyncWrite + Unpin),
+    key: GatewayKey,
+    guest: Option<GuestJoin<'_>>,
+) -> io::Result<()> {
+    write_frame(stream, RelayFrame::Connect { key }).await?;
+    let mut answer = read_frame(stream).await?;
+    if let Some(guest) = guest {
+        let RelayFrame::Challenge { nonce } = answer else {
+            return Err(refused(answer));
+        };
+        let signature =
+            (guest.sign)(&nonce).ok_or_else(|| io::Error::from(io::ErrorKind::Other))?;
+        write_frame(
+            stream,
+            RelayFrame::Credential {
+                bytes: guest.credential,
+            },
+        )
+        .await?;
+        write_frame(stream, RelayFrame::Proof { signature }).await?;
+        answer = read_frame(stream).await?;
+    }
+    match answer {
+        RelayFrame::Joined => Ok(()),
+        other => Err(refused(other)),
+    }
+}
+
+fn refused(frame: RelayFrame) -> io::Error {
+    RelayRefusal::of(frame).map_or_else(|| io::ErrorKind::InvalidData.into(), io::Error::from)
 }
 
 fn invalid(error: RelayFrameError) -> io::Error {

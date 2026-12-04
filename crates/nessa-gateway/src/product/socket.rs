@@ -36,7 +36,7 @@ use nessa_auth::application::session::{
     AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession, ScopedAppSession,
 };
 use nessa_auth::application::session::{
-    EnterGuestSession, GuestCallFacts, GuestEntry, GuestRefusal, SessionKind,
+    EnterGuestSession, GuestCallFacts, GuestEntry, GuestRefusal, SessionEnd, SessionKind,
     GUEST_CREDENTIAL_PREFIX,
 };
 use nessa_auth::domain::pairing::DeviceKey;
@@ -158,8 +158,7 @@ where
             {
                 return;
             }
-            serve_authenticated(socket, state, session, handshake.client_id.into(), journal)
-                .await;
+            serve_authenticated(socket, state, session, handshake.client_id.into(), journal).await;
         }
     }
 }
@@ -248,7 +247,8 @@ where
         Entered::Guest(session, journal) => (session, journal),
         Entered::App(app) => {
             let journal =
-                match SocketJournal::enter(state, SessionKind::App, app.app_identity().clone()).await
+                match SocketJournal::enter(state, SessionKind::App, app.app_identity().clone())
+                    .await
                 {
                     Ok(journal) => journal,
                     Err(error) => {
@@ -583,6 +583,31 @@ pub(super) fn guest_admits(
     })
 }
 
+fn guest_changes(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+) -> Option<tokio::sync::watch::Receiver<u64>> {
+    if !is_guest(session) {
+        return None;
+    }
+    state
+        .accounts
+        .guests
+        .as_ref()
+        .map(|guests| guests.roster.changes())
+}
+
+pub(super) async fn expired(state: &ProductRouteState, session: &AuthenticatedSession) {
+    while let Some(expires_at) = current_expiry(state, session) {
+        let remaining = expires_at.saturating_sub(state.clock.unix_seconds());
+        if remaining == 0 {
+            return;
+        }
+        clock::sleep(Duration::from_secs(remaining.min(3600))).await;
+    }
+    std::future::pending::<()>().await;
+}
+
 fn current_expiry(state: &ProductRouteState, session: &AuthenticatedSession) -> Option<u64> {
     if !is_guest(session) {
         return session.expires_at();
@@ -611,10 +636,14 @@ fn guest_current(
         .guests
         .as_ref()
         .ok_or(AccessError::InvalidCredential)?;
+    let credential = session.context().credential_id();
     let current = guests
         .roster
-        .current_by_credential(session.context().credential_id())
-        .ok_or(AccessError::CredentialExpired)?;
+        .current_by_credential(credential)
+        .ok_or_else(|| match guests.roster.ended_by_credential(credential) {
+            Some(SessionEnd::Unlinked | SessionEnd::Replaced) => AccessError::InactiveMembership,
+            Some(SessionEnd::Closed | SessionEnd::Expired) | None => AccessError::CredentialExpired,
+        })?;
     if current.principal() != session.context().principal_id() {
         return Err(AccessError::IdentityMismatch);
     }
@@ -1321,17 +1350,9 @@ async fn serve_authenticated<S>(
     let mut current_state = interval(state.settings.current_state_interval());
     current_state.set_missed_tick_behavior(MissedTickBehavior::Delay);
     current_state.tick().await;
-    let expiry = async {
-        while let Some(expires_at) = current_expiry(&state, &session) {
-            let remaining = expires_at.saturating_sub(state.clock.unix_seconds());
-            if remaining == 0 {
-                return;
-            }
-            clock::sleep(Duration::from_secs(remaining.min(3600))).await;
-        }
-        std::future::pending::<()>().await;
-    };
+    let expiry = expired(&state, &session);
     tokio::pin!(expiry);
+    let mut guest_changes = guest_changes(&state, &session);
     // Admission retains a response slot through the physical write (a record's
     // until the writer takes it to send, row R64), so a stalled sink
     // does not stop this owner from receiving or dispatching controls.
@@ -1452,6 +1473,14 @@ async fn serve_authenticated<S>(
             }
             _ = current_state.tick(), if refresh.is_none() => {
                 refresh = Some(Box::pin(current_identity(&state, &session)));
+                None
+            }
+            changed = async { guest_changes.as_mut().expect("guest changes selected while present").changed().await }, if guest_changes.is_some() && refresh.is_none() => {
+                if changed.is_err() {
+                    guest_changes = None;
+                } else {
+                    refresh = Some(Box::pin(current_identity(&state, &session)));
+                }
                 None
             }
             permit = refusal_send.reserve(), if app_refusal.is_some() => {
@@ -2685,9 +2714,7 @@ async fn dispatch_authorized(
         ProductMethod::OrgLink
         | ProductMethod::OrgUnlink
         | ProductMethod::OrgLinkStatus
-        | ProductMethod::OrgGatewayProof => {
-            super::org_link::dispatch(state, session, frame).await
-        }
+        | ProductMethod::OrgGatewayProof => super::org_link::dispatch(state, session, frame).await,
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             super::trusted_apps::dispatch(state, session, frame).await
         }
@@ -3169,7 +3196,7 @@ async fn current_snapshot(
     }
 }
 
-async fn current_identity(
+pub(super) async fn current_identity(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
 ) -> Result<(AuthenticatedSession, Standing), AccessError> {

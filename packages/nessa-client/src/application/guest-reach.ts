@@ -1,12 +1,14 @@
 import { NessaConnectionClosedError } from "./connection-closed-error.js"
+import { isRetryableConnectionError } from "./connect-retry.js"
 import { NessaRpcError } from "./rpc-error.js"
 import {
   GuestDialErrorCode,
   OrgErrorCode,
   SessionCloseReason,
+  type ShareOffersResult,
 } from "../generated/product.js"
 
-export const GUEST_REFRESH_MS = 2 * 60 * 1000
+export const GUEST_REFRESH_MIN_MS = 1000
 export const GUEST_AWAY_PAUSE_MS = 15_000
 export const GUEST_RETRY_MAX_MS = 30_000
 
@@ -21,13 +23,21 @@ export type GuestReachOutcome = "ended" | "away" | "statement" | "retry"
 /** The window's own gateway, the organization's gateway, and how a bridged session opens and ends. */
 export type GuestReachPorts<S> = {
   guestKey(): Promise<string>
-  attest(gatewayKey: string, guestKey: string): Promise<string>
+  attest(gatewayKey: string, guestKey: string): Promise<GuestStatement>
   dial(gatewayKey: string, statement: string): Promise<string>
   hangUp(gatewayKey: string): Promise<void>
   open(path: string, signal: AbortSignal): Promise<S>
   closed(session: S): Promise<unknown>
   close(session: S): void
   wait(ms: number, signal: AbortSignal): Promise<void>
+  now(): number
+}
+
+export type GuestStatement = { statement: string; untilMs: number }
+
+/** Sign again halfway through what is left of the statement. */
+export function guestRefreshDelay(untilMs: number, nowMs: number): number {
+  return Math.max(GUEST_REFRESH_MIN_MS, Math.floor((untilMs - nowMs) / 2))
 }
 
 const endedDial = new Set<string>([
@@ -35,19 +45,28 @@ const endedDial = new Set<string>([
   GuestDialErrorCode.GuestCapacity,
 ])
 const endedOrg = new Set<string>([OrgErrorCode.NoOffer, OrgErrorCode.NotAMember])
+const busy = new Set<string>([
+  OrgErrorCode.OrgUnavailable,
+  GuestDialErrorCode.GuestUnavailable,
+])
+const signAgain = new Set<string>([
+  GuestDialErrorCode.StatementExpired,
+  GuestDialErrorCode.StatementNotYetValid,
+  GuestDialErrorCode.StatementUnknownSigner,
+])
 
 export function guestReachOutcome(error: unknown): GuestReachOutcome {
   if (error instanceof NessaConnectionClosedError) {
     if (error.closeReason === SessionCloseReason.GuestAway) return "away"
     if (error.closeReason === SessionCloseReason.GuestEnded) return "ended"
-    if (error.closeReason === SessionCloseReason.GuestRetry || error.retryable) return "retry"
-    return error.closeReason === "unknown" ? "retry" : "ended"
+    return error.retryable ? "retry" : "ended"
   }
   if (error instanceof NessaRpcError) {
     if (endedOrg.has(error.code) || endedDial.has(error.code)) return "ended"
-    if (error.code.startsWith("statement_")) return "statement"
+    if (signAgain.has(error.code)) return "statement"
+    if (busy.has(error.code)) return "retry"
   }
-  return "retry"
+  return isRetryableConnectionError(error) ? "retry" : "ended"
 }
 
 type Running = { done: Promise<void>; abort: AbortController }
@@ -63,12 +82,15 @@ export class GuestReaches<S> {
 
   constructor(
     private readonly ports: GuestReachPorts<S>,
-    private readonly changed: (gatewayKey: string, view: GuestReachView<S> | undefined) => void,
+    private readonly changed: (
+      gatewayKey: string,
+      view: GuestReachView<S> | undefined,
+    ) => void,
   ) {}
 
-  read(gatewayKeys: Iterable<string>): void {
+  read(offers: ShareOffersResult): void {
     if (this.stopped) return
-    const reached = new Set(gatewayKeys)
+    const reached = new Set(offers.offers.map((offer) => offer.gatewayKey))
     for (const [gatewayKey, reach] of this.reaches) {
       if (reached.has(gatewayKey)) continue
       this.reaches.delete(gatewayKey)
@@ -135,7 +157,7 @@ class GuestReach<S> {
       let outcome: GuestReachOutcome
       try {
         guestKey ??= await this.ports.guestKey()
-        const path = await this.sign(guestKey, signal)
+        const { path, untilMs } = await this.sign(guestKey, signal)
         signedAgain = false
         const session = await this.ports.open(path, signal)
         if (signal.aborted) {
@@ -144,7 +166,7 @@ class GuestReach<S> {
         }
         failures = 0
         this.show({ shown: "live", session }, signal)
-        outcome = await this.live(session, guestKey, signal)
+        outcome = await this.live(session, guestKey, untilMs, signal)
       } catch (error) {
         outcome = guestReachOutcome(error)
       }
@@ -166,31 +188,45 @@ class GuestReach<S> {
       this.show({ shown: "opening" }, signal)
       failures += 1
       if (failures > 1) {
-        await this.ports.wait(Math.min(GUEST_RETRY_MAX_MS, 1000 * 2 ** (failures - 2)), signal)
+        await this.ports.wait(
+          Math.min(GUEST_RETRY_MAX_MS, 1000 * 2 ** (failures - 2)),
+          signal,
+        )
       }
     }
   }
 
-  private async sign(guestKey: string, signal: AbortSignal): Promise<string> {
-    const statement = await this.ports.attest(this.gatewayKey, guestKey)
+  private async sign(
+    guestKey: string,
+    signal: AbortSignal,
+  ): Promise<{ path: string; untilMs: number }> {
+    const { statement, untilMs } = await this.ports.attest(this.gatewayKey, guestKey)
     signal.throwIfAborted()
     const path = await this.ports.dial(this.gatewayKey, statement)
     signal.throwIfAborted()
-    return path
+    return { path, untilMs }
   }
 
-  private async live(session: S, guestKey: string, signal: AbortSignal): Promise<GuestReachOutcome> {
+  private async live(
+    session: S,
+    guestKey: string,
+    signedUntilMs: number,
+    signal: AbortSignal,
+  ): Promise<GuestReachOutcome> {
+    let untilMs = signedUntilMs
     const ticks = new AbortController()
     const stop = () => ticks.abort()
     signal.addEventListener("abort", stop, { once: true })
     const closed = this.ports.closed(session).then(guestReachOutcome, guestReachOutcome)
     try {
       for (;;) {
-        const tick = this.ports.wait(GUEST_REFRESH_MS, ticks.signal).then(() => "tick" as const)
+        const tick = this.ports
+          .wait(guestRefreshDelay(untilMs, this.ports.now()), ticks.signal)
+          .then(() => "tick" as const)
         const next = await Promise.race([closed, tick])
         if (next !== "tick") return next
         try {
-          await this.sign(guestKey, signal)
+          untilMs = (await this.sign(guestKey, signal)).untilMs
         } catch (error) {
           if (signal.aborted) throw error
           if (guestReachOutcome(error) === "ended") {

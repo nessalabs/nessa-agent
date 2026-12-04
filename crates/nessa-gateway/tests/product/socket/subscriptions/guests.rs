@@ -348,6 +348,14 @@ impl Guest {
         }
     }
 
+    async fn close_code(&mut self) -> Option<u16> {
+        loop {
+            if let Message::Close(frame) = timeout(EXPECTED, self.output.recv()).await.unwrap()? {
+                return frame.map(|frame| frame.code);
+            }
+        }
+    }
+
     async fn call(&mut self, method: &str, params: Value) -> Option<Value> {
         self.next += 1;
         let id = self.next.to_string();
@@ -515,15 +523,9 @@ async fn unlinking_ends_a_live_guest_session() {
         panic!("response expected")
     };
     assert!(unlinked.ok, "{:?}", unlinked.error);
-    let after = guest
-        .call(
-            "conversation.read",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
-        .await;
-    assert!(
-        after.as_ref().is_none_or(|frame| frame["ok"] == false),
-        "{after:?}"
+    assert_eq!(
+        guest.close_code().await,
+        Some(SessionCloseReason::AuthorizationLost.web_socket_code())
     );
     timeout(EXPECTED, guest.socket).await.unwrap().unwrap();
 }
