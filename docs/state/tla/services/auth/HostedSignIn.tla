@@ -1,37 +1,40 @@
 ---- MODULE HostedSignIn --------------------------------------------------------
-\* Hosted sign-in on an org deployment (plan rev 4, contracts 10 and 11).
-\* One person, one identity provider (IdP), one product socket, and two gateway
-\* processes that take turns leading the deployment.
+\* Hosted sign-in on an org deployment (plan rev 4, contracts 3, 4, 10, 11).
+\* One person, one identity provider (IdP), one product socket and the leader.
+\* Leader changes, paused old leaders and catch-up are DirectoryFeed.tla's.
 \*
 \* Owners (one per fact):
-\*   idp, removedAt, idpSession, revokedAt
+\*   idp, changedAt, idpSession, revokedAt
 \*              the identity provider. It decides whether the membership
-\*              exists (contract 11) and whether the person's provider session
-\*              is still live. Nessa never writes these.
+\*              exists and its role, admin or member (contract 11), and whether
+\*              the person's provider session is live. Nessa never writes these.
 \*   events     the provider's directory feed: an ordered, replayable list of
-\*              membership facts. Nessa reads it; a read may lag.
-\*   reg, cursor
-\*              the registry store: the person's membership as Nessa sees it,
-\*              and how many feed facts it has applied. Both change in ONE
-\*              fenced write (AtomicCursor), refused below the store's fence.
+\*              membership facts ("admin", "member", "removed"). Nessa reads it.
+\*   reg, cursor, rv
+\*              the registry store: the person's membership as Nessa sees it
+\*              ("none" until first written), how many feed facts it applied,
+\*              and its revision. EVERY registry write, the just-in-time
+\*              create at sign-in and each feed fact alike, names the revision
+\*              it read (CAS) and carries the writer's epoch (fence). One
+\*              authority, two writers, one guard.
 \*   fence      the registry store's own fence (contract 3).
-\*   lead, epoch, pcur, pfact, unapplied
-\*              each gateway process, for itself: the epoch it believes it
-\*              holds, the cursor it read, the fact it is about to write.
-\*   tokens     identity tokens the provider issued: [iat, exp]. The client
-\*              holds them; the gateway keeps none.
-\*   sess, deadline
-\*              the product socket on the leader: open or not, and the
-\*              exclusive deadline it took from the last token it accepted.
-\*   Ghost: failed, whether a leader change happened (for the witness);
-\*   hi, the highest cursor the registry ever stored.
+\*   lead, ready, epoch, pcur, prv, pfact, unapplied, jrv, jrole
+\*              the leader, for itself: its epoch, and what it read for the
+\*              feed write and for a just-in-time create.
+\*   tokens     identity tokens the provider issued: [iat, exp, role]. The
+\*              client holds them; the gateway keeps none.
+\*   sess, deadline, checked
+\*              the product socket on the leader: open or not, the exclusive
+\*              deadline from the last token it accepted, and whether its
+\*              once-a-second re-check ran in the current second.
+\*   Ghost: hi (the highest
+\*   feed cursor the registry ever stored); acc (expiry of the token the socket
+\*   accepted last).
 \*
-\* Time is in whole seconds (Tick). The socket re-checks the registry every
-\* second (contract 10) and the leader polls the feed at most PollBound
-\* seconds apart. Both are urgent: Tick waits while either is owed, so a
-\* design that never re-checks shows up as a broken bound, not a deadlock.
-\* A failover is instant here; in the product it adds the lease TTL to the
-\* event path (the feed is read only by the leader).
+\* Time is in whole seconds. The socket re-checks at some moment in every
+\* second (Tick needs `checked`), so a change written just after a re-check is
+\* seen in the next second. The leader owes a feed read once a fact is
+\* PollBound seconds old.
 EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANTS
@@ -44,239 +47,232 @@ CONSTANTS
   Scenarios    \* the scenarios this config checks, one chosen at Init
 
 None == 0
-Procs == {"a", "b"}
+Procs == {"a"}   \* leader changes: DirectoryFeed.tla
+Roles == {"admin", "member"}
 
 \* Design choices. Each is a definition so a negative control is one edit
 \* (scripts/state-docs/probes/hosted-sign-in.mjs).
 JitOnlyWhenUnknown == TRUE   \* a token creates a membership only when none is recorded
+TokenSetsRole == FALSE       \* a token never changes a known membership's role
 AtomicCursor == TRUE         \* the fact and the cursor land in one write
 FenceCheck == TRUE           \* the registry refuses a write below its fence
-CursorCas == TRUE            \* the write names the cursor it read
+RevisionCas == TRUE          \* every registry write names the revision it read
 Recheck == TRUE              \* the socket re-checks the registry every second
 RefreshFromToken == TRUE     \* refresh takes its deadline from the new token
 
-VARIABLES scenario, hi, now, idp, removedAt, idpSession, revokedAt, events,
-          reg, cursor, fence,
-          lead, epoch, pcur, pfact, unapplied,
-          tokens, sess, deadline, failed
+VARIABLES scenario, now, idp, changedAt, idpSession, revokedAt, events,
+          reg, cursor, rv, fence,
+          lead, ready, epoch, pcur, prv, pfact, unapplied, jrv, jrole,
+          tokens, sess, deadline, checked, hi, acc
 
-vars == <<scenario, hi, now, idp, removedAt, idpSession, revokedAt, events, reg, cursor, fence,
-          lead, epoch, pcur, pfact, unapplied, tokens, sess, deadline, failed>>
+vars == <<scenario, now, idp, changedAt, idpSession, revokedAt, events,
+          reg, cursor, rv, fence,
+          lead, ready, epoch, pcur, prv, pfact, unapplied, jrv, jrole,
+          tokens, sess, deadline, checked, hi, acc>>
+
+idpVars == <<idp, changedAt, idpSession, revokedAt, events>>
+regVars == <<reg, cursor, rv, fence, hi>>
+procVars == <<lead, ready, epoch, pcur, prv, pfact, unapplied, jrv, jrole>>
+sockVars == <<sess, deadline, checked, acc>>
 
 \* Control knobs that read state, so they follow VARIABLES.
 Witness == TRUE              \* replaced by a reachability claim in controls
 ControlScope == TRUE         \* narrows a control's state space
 
-\* Bounds per scenario, so the three together stay small: "feed" removes
-\* once with a slow clock, "token" signs out with refreshes, "failover"
-\* changes leader during remove, add, remove with a short clock.
-TimeCap == IF scenario = "failover" THEN 1 ELSE MaxTime
-EventCap == CASE scenario = "feed" -> 1 [] scenario = "failover" -> MaxEvents [] OTHER -> 0
-TokenCap == IF scenario = "failover" THEN 1 ELSE MaxTokens
+\* Bounds per scenario, so the two stay small together: "feed" makes one
+\* change at the provider and races it with a first sign-in, "token" signs
+\* out at the provider with refreshes.
+TimeCap == MaxTime
+EventCap == IF scenario = "feed" THEN MaxEvents ELSE 0
+TokenCap == IF scenario = "token" THEN MaxTokens ELSE 1
 
-Facts == {"add", "remove"}
-Token == [iat : 0..MaxTime, exp : 0..(MaxTime + TTL)]
+Active(r) == r \in Roles
 
 TypeOK ==
   /\ now \in 0..MaxTime
-  /\ idp \in {"member", "removed"}
-  /\ idpSession \in {"live", "revoked"}
-  /\ reg \in {"none", "active", "removed"}
+  /\ idp \in Roles \cup {"removed"}
+  /\ reg \in Roles \cup {"none", "removed"}
   /\ cursor \in 0..MaxEvents
   /\ sess \in {"closed", "open"}
   /\ lead \in Procs \cup {"none"}
 
 Init ==
   /\ scenario \in Scenarios
-  /\ hi = 0
   /\ now = 0
-  /\ idp = "member" /\ removedAt = None
-  /\ idpSession = "live" /\ revokedAt = None
+  /\ idp = "admin" /\ changedAt = 0
+  /\ idpSession = "live" /\ revokedAt = 0
   /\ events = << >>
-  /\ reg = "none" /\ cursor = 0 /\ fence = 1
-  /\ lead = "a" /\ epoch = [p \in Procs |-> IF p = "a" THEN 1 ELSE 0]
-  /\ pcur = [p \in Procs |-> None] /\ pfact = [p \in Procs |-> "none"]
-  /\ unapplied = "none"
-  /\ tokens = {} /\ sess = "closed" /\ deadline = 0
-  /\ failed = FALSE
+  /\ reg = "none" /\ cursor = 0 /\ rv = 0 /\ fence = 1
+  /\ lead = "a" /\ ready = TRUE
+  /\ epoch = [p \in Procs |-> IF p = "a" THEN 1 ELSE 0]
+  /\ pcur = [p \in Procs |-> 0] /\ prv = [p \in Procs |-> 0]
+  /\ pfact = [p \in Procs |-> "none"] /\ unapplied = "none"
+  /\ jrv = [p \in Procs |-> 0] /\ jrole = [p \in Procs |-> "none"]
+  /\ tokens = {} /\ sess = "closed" /\ deadline = 0 /\ checked = FALSE
+  /\ hi = 0 /\ acc = 0
 
 Live(t) == now < t.exp
 
 \* ---- The identity provider ---------------------------------------------------
-Remove ==
-  /\ scenario \in {"feed", "failover"}
-  /\ idp = "member" /\ Len(events) < EventCap
-  /\ idp' = "removed" /\ removedAt' = now
-  /\ events' = Append(events, "remove")
-  /\ UNCHANGED <<scenario, hi, now, idpSession, revokedAt, reg, cursor, fence, lead, epoch, pcur,
-                 pfact, unapplied, tokens, sess, deadline, failed>>
-
-Add ==
-  /\ scenario = "failover"
-  /\ idp = "removed" /\ Len(events) < EventCap
-  /\ idp' = "member"
-  /\ events' = Append(events, "add")
-  /\ UNCHANGED <<scenario, hi, now, removedAt, idpSession, revokedAt, reg, cursor, fence, lead, epoch,
-                 pcur, pfact, unapplied, tokens, sess, deadline, failed>>
+Change(r) ==
+  /\ r # idp /\ Len(events) < EventCap
+  /\ idp' = r /\ changedAt' = now
+  /\ events' = Append(events, r)
+  /\ UNCHANGED <<scenario, now, idpSession, revokedAt, regVars, procVars, tokens,
+                 sockVars>>
 
 \* An admin signs the person out at the provider. No feed fact follows.
 Revoke ==
-  /\ scenario = "token"
-  /\ idpSession = "live"
+  /\ scenario = "token" /\ idpSession = "live"
   /\ idpSession' = "revoked" /\ revokedAt' = now
-  /\ UNCHANGED <<scenario, hi, now, idp, removedAt, events, reg, cursor, fence, lead, epoch, pcur,
-                 pfact, unapplied, tokens, sess, deadline, failed>>
+  /\ UNCHANGED <<scenario, now, idp, changedAt, events, regVars, procVars, tokens,
+                 sockVars>>
 
-\* The provider issues an org-scoped token only to a member with a live session.
+\* An org-scoped token, only to a member with a live provider session.
 Issue ==
-  /\ idp = "member" /\ idpSession = "live"
+  /\ Active(idp) /\ idpSession = "live"
   /\ Cardinality(tokens) < TokenCap
-  /\ tokens' = tokens \cup {[iat |-> now, exp |-> now + TTL]}
-  /\ UNCHANGED <<scenario, hi, now, idp, removedAt, idpSession, revokedAt, events, reg, cursor, fence,
-                 lead, epoch, pcur, pfact, unapplied, sess, deadline, failed>>
+  /\ tokens' = tokens \cup {[iat |-> now, exp |-> now + TTL, role |-> idp]}
+  /\ UNCHANGED <<scenario, now, idpVars, regVars, procVars, sockVars>>
 
-\* ---- Sign-in and refresh on the leader --------------------------------------
-\* The verifier checked issuer, audience, signature and expiry. The registry
-\* decides the rest: a known membership must be active; an unknown one is
-\* created from the token (just in time).
-Admits == reg = "active" \/ (reg = "none") \/ (~JitOnlyWhenUnknown /\ reg = "removed")
+\* ---- Registry writes: one guard for both writers ----------------------------
+Accepts(p, read) ==
+  /\ FenceCheck => epoch[p] >= fence
+  /\ RevisionCas => rv = read
 
+Bump == rv' = rv + 1
+
+\* ---- Sign-in and refresh -----------------------------------------------------
+\* The verifier checked issuer, signature, audience, organization and expiry.
+\* A known active membership admits the socket at once; an unknown one is
+\* created from the token in a separate, guarded registry write first.
 SignIn(t) ==
-  /\ lead # "none" /\ sess = "closed" /\ t \in tokens /\ Live(t)
-  /\ Admits
-  /\ reg' = "active"
-  /\ sess' = "open" /\ deadline' = t.exp
-  /\ UNCHANGED <<scenario, hi, now, idp, removedAt, idpSession, revokedAt, events, cursor, fence,
-                 lead, epoch, pcur, pfact, unapplied, tokens, failed>>
+  /\ lead # "none" /\ ready /\ sess = "closed" /\ t \in tokens /\ Live(t)
+  /\ \/ Active(reg)
+     \/ (~JitOnlyWhenUnknown /\ reg = "removed")
+  /\ sess' = "open" /\ deadline' = t.exp /\ acc' = t.exp /\ checked' = FALSE
+  /\ IF TokenSetsRole \/ reg = "removed"
+       THEN /\ reg' = t.role /\ Bump
+       ELSE UNCHANGED <<reg, rv>>
+  /\ UNCHANGED <<scenario, now, idpVars, cursor, fence, hi, procVars, tokens>>
+
+\* Just in time: read "none" and remember the revision read.
+JitRead(t) ==
+  /\ lead # "none" /\ ready /\ sess = "closed" /\ t \in tokens /\ Live(t)
+  /\ reg = "none" /\ jrole[lead] = "none"
+  /\ jrv' = [jrv EXCEPT ![lead] = rv] /\ jrole' = [jrole EXCEPT ![lead] = t.role]
+  /\ UNCHANGED <<scenario, now, idpVars, regVars, lead, ready, epoch, pcur, prv, pfact,
+                 unapplied, tokens, sockVars>>
+
+\* ... then write the membership. Refused when another write landed between.
+\* The client's sign-in then reads again; this step opens no socket.
+JitWrite(p) ==
+  /\ jrole[p] # "none"
+  /\ IF Accepts(p, jrv[p])
+       THEN /\ reg' = jrole[p] /\ Bump
+       ELSE UNCHANGED <<reg, rv>>
+  /\ jrole' = [jrole EXCEPT ![p] = "none"]
+  /\ UNCHANGED <<scenario, now, idpVars, cursor, fence, hi, lead, ready, epoch, pcur, prv,
+                 pfact, unapplied, jrv, tokens, sockVars>>
 
 Refresh(t) ==
-  /\ sess = "open" /\ t \in tokens
-  /\ Live(t)
-  /\ reg = "active"
+  /\ sess = "open" /\ t \in tokens /\ Live(t) /\ Active(reg)
   /\ deadline' = IF RefreshFromToken THEN t.exp ELSE now + TTL
-  /\ UNCHANGED <<scenario, hi, now, idp, removedAt, idpSession, revokedAt, events, reg, cursor, fence,
-                 lead, epoch, pcur, pfact, unapplied, tokens, sess, failed>>
+  /\ acc' = t.exp
+  /\ UNCHANGED <<scenario, now, idpVars, regVars, procVars, tokens, sess, checked>>
 
-\* The 1 s re-check reads the registry and closes the socket.
-CanRecheck == Recheck /\ sess = "open" /\ reg # "active"
-RecheckClose ==
-  /\ CanRecheck
-  /\ sess' = "closed"
-  /\ UNCHANGED <<scenario, hi, now, idp, removedAt, idpSession, revokedAt, events, reg, cursor, fence,
-                 lead, epoch, pcur, pfact, unapplied, tokens, deadline, failed>>
+\* The re-check reads the registry once in each second.
+RecheckNow ==
+  /\ Recheck /\ sess = "open" /\ ~checked
+  /\ checked' = TRUE
+  /\ sess' = IF Active(reg) THEN "open" ELSE "closed"
+  /\ UNCHANGED <<scenario, now, idpVars, regVars, procVars, tokens, deadline, acc>>
 
 CanExpire == sess = "open" /\ now >= deadline
 ExpireClose ==
   /\ CanExpire
   /\ sess' = "closed"
-  /\ UNCHANGED <<scenario, hi, now, idp, removedAt, idpSession, revokedAt, events, reg, cursor, fence,
-                 lead, epoch, pcur, pfact, unapplied, tokens, deadline, failed>>
+  /\ UNCHANGED <<scenario, now, idpVars, regVars, procVars, tokens, deadline, checked,
+                 acc>>
 
-\* ---- The directory feed, read by whoever believes it leads -----------------
-Apply(f, r) == IF f = "remove" THEN "removed" ELSE "active"
-
+\* ---- The directory feed ------------------------------------------------------
 ReadFeed(p) ==
   /\ epoch[p] > 0 /\ pfact[p] = "none"
   /\ cursor < Len(events)
-  /\ pcur' = [pcur EXCEPT ![p] = cursor]
+  /\ pcur' = [pcur EXCEPT ![p] = cursor] /\ prv' = [prv EXCEPT ![p] = rv]
   /\ pfact' = [pfact EXCEPT ![p] = events[cursor + 1]]
-  /\ UNCHANGED <<scenario, hi, now, idp, removedAt, idpSession, revokedAt, events, reg, cursor, fence,
-                 lead, epoch, unapplied, tokens, sess, deadline, failed>>
-
-StoreAccepts(p) ==
-  /\ FenceCheck => epoch[p] >= fence
-  /\ CursorCas => cursor = pcur[p]
+  /\ UNCHANGED <<scenario, now, idpVars, regVars, lead, ready, epoch, unapplied, jrv,
+                 jrole, tokens, sockVars>>
 
 WriteFeed(p) ==
   /\ pfact[p] # "none"
-  /\ IF StoreAccepts(p)
+  /\ IF Accepts(p, prv[p])
        THEN IF AtomicCursor
-              THEN /\ reg' = Apply(pfact[p], reg)
-                   /\ cursor' = pcur[p] + 1
+              THEN /\ reg' = pfact[p] /\ cursor' = pcur[p] + 1 /\ Bump
                    /\ unapplied' = unapplied
               ELSE \* the cursor is saved first; the fact follows in another step
-                   /\ cursor' = pcur[p] + 1
-                   /\ unapplied' = pfact[p]
-                   /\ reg' = reg
-       ELSE UNCHANGED <<scenario, hi, reg, cursor, unapplied>>
+                   /\ cursor' = pcur[p] + 1 /\ Bump
+                   /\ unapplied' = pfact[p] /\ reg' = reg
+       ELSE UNCHANGED <<reg, cursor, rv, unapplied>>
   /\ pfact' = [pfact EXCEPT ![p] = "none"]
   /\ hi' = IF cursor' > hi THEN cursor' ELSE hi
-  /\ UNCHANGED <<scenario, now, idp, removedAt, idpSession, revokedAt, events, fence, lead, epoch,
-                 pcur, tokens, sess, deadline, failed>>
+  /\ UNCHANGED <<scenario, now, idpVars, fence, lead, ready, epoch, pcur, prv, jrv,
+                 jrole, tokens, sockVars>>
 
 \* Only with AtomicCursor = FALSE: the second half of the write, by the leader.
 FinishWrite ==
   /\ unapplied # "none" /\ lead # "none"
-  /\ reg' = Apply(unapplied, reg)
-  /\ unapplied' = "none"
-  /\ UNCHANGED <<scenario, hi, now, idp, removedAt, idpSession, revokedAt, events, cursor, fence, lead,
-                 epoch, pcur, pfact, tokens, sess, deadline, failed>>
+  /\ reg' = unapplied /\ unapplied' = "none" /\ Bump
+  /\ UNCHANGED <<scenario, now, idpVars, cursor, fence, hi, lead, ready, epoch, pcur, prv,
+                 pfact, jrv, jrole, tokens, sockVars>>
 
-\* The leader stops (crash or long pause). Its socket closes; a half-done
-\* write is lost; the process may still hold a fact it read (a zombie).
-\* Another process takes the lease at the next epoch and raises the fence.
-Failover(q) ==
-  /\ scenario = "failover"
-  /\ lead # "none" /\ q # lead /\ fence < MaxEpoch
-  /\ lead' = q
-  /\ epoch' = [epoch EXCEPT ![q] = fence + 1]
-  /\ fence' = fence + 1
-  /\ sess' = "closed"
-  /\ unapplied' = "none"
-  /\ failed' = TRUE
-  /\ UNCHANGED <<scenario, hi, now, idp, removedAt, idpSession, revokedAt, events, reg, cursor, pcur,
-                 pfact, tokens, deadline>>
-
-\* ---- Time ------------------------------------------------------------------
-\* The leader owes a feed read once the oldest unread fact is PollBound old.
-\* Fact i was appended no later than now; we track the age only coarsely:
-\* any unread fact must be read before the clock passes removedAt + PollBound.
-FeedOwed == cursor < Len(events) /\ idp = "removed" /\ now >= removedAt + PollBound
+\* ---- Time --------------------------------------------------------------------
+FeedOwed == lead # "none" /\ cursor < Len(events) /\ now >= changedAt + PollBound
 
 Tick ==
   /\ now < TimeCap
-  /\ ~CanRecheck /\ ~CanExpire
-  /\ ~(FeedOwed /\ lead # "none")
-  /\ unapplied = "none"
-  /\ now' = now + 1
-  /\ UNCHANGED <<scenario, hi, idp, removedAt, idpSession, revokedAt, events, reg, cursor, fence, lead,
-                 epoch, pcur, pfact, unapplied, tokens, sess, deadline, failed>>
+  /\ (sess = "open" /\ Recheck) => checked
+  /\ ~CanExpire /\ ~FeedOwed /\ unapplied = "none"
+  /\ now' = now + 1 /\ checked' = FALSE
+  /\ UNCHANGED <<scenario, idpVars, regVars, procVars, tokens, sess, deadline, acc>>
 
 Next ==
-  \/ Remove \/ Add \/ Revoke \/ Issue
-  \/ \E t \in tokens : SignIn(t) \/ Refresh(t)
-  \/ RecheckClose \/ ExpireClose
-  \/ \E p \in Procs : ReadFeed(p) \/ WriteFeed(p)
+  \/ \E r \in Roles \cup {"removed"} : Change(r)
+  \/ Revoke \/ Issue
+  \/ \E t \in tokens : SignIn(t) \/ JitRead(t) \/ Refresh(t)
+  \/ RecheckNow \/ ExpireClose
+  \/ \E p \in Procs : ReadFeed(p) \/ WriteFeed(p) \/ JitWrite(p)
   \/ FinishWrite
-  \/ \E q \in Procs : Failover(q)
   \/ Tick
 
 Spec == Init /\ [][Next]_vars
 
-\* ---- Rules (each reads provider truth or the socket, never a guard) --------
-\* Event path: once the provider removed the membership, the socket closes
-\* within the poll bound plus the 1 s re-check.
+\* ---- Rules (each reads provider truth, the registry or the socket) ----------
+\* Event path: once the provider removed the person, the socket closes within
+\* the poll bound plus the next whole second's re-check.
 EventPathBound ==
-  (sess = "open" /\ idp = "removed") => now <= removedAt + PollBound + 1
+  (sess = "open" /\ idp = "removed") => now <= changedAt + PollBound + 1
+
+\* Admin power follows the provider within the same bound.
+AdminPathBound ==
+  (sess = "open" /\ reg = "admin" /\ idp # "admin") => now <= changedAt + PollBound + 1
 
 \* Token path: an admin sign-out produces no fact; the socket closes by the
 \* last token's expiry, at most TTL after the sign-out.
 TokenPathBound ==
   (sess = "open" /\ idpSession = "revoked") => now <= revokedAt + TTL
 
-\* The socket never outlives every token the provider issued.
-DeadlineFromToken ==
-  sess = "open" => \E t \in tokens : deadline <= t.exp
+\* The socket's deadline is the expiry of the token it accepted last.
+DeadlineFromToken == sess = "open" => deadline = acc
 
-\* Once the registry has applied a removal it stays removed until the feed
-\* says the person was added again: no token brings a membership back.
+\* After the registry applied a fact it holds exactly that fact until the next
+\* one: no token creates, revives or re-roles a membership the feed wrote.
 RegistryFollowsFeed ==
-  (cursor > 0 /\ events[cursor] = "remove" /\ unapplied = "none") => reg # "active"
+  (cursor > 0 /\ unapplied = "none") => reg = events[cursor]
 
-\* The registry never goes back to an older feed position: a deposed leader's
-\* late write of a fact it read before the leader change is refused.
+\* The registry never goes back to an older feed position: a paused old
+\* leader's late write of a fact it read before the leader change is refused.
 CursorNeverRegresses == cursor >= hi
 
 Constraint == ControlScope
-
 ================================================================================

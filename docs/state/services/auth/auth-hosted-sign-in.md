@@ -20,42 +20,43 @@ model:
   spec: tla/services/auth/HostedSignIn.tla
   config: tla/services/auth/HostedSignIn.cfg
   steps:
-    Remove: "The provider removes the person from the organization and appends a
-      fact to its directory feed."
-    Add: "The provider adds the person back and appends a fact."
+    Change: "The provider changes the membership (removed, member or admin) and
+      appends a fact to its directory feed."
     Revoke: "An admin signs the person out at the provider. No feed fact follows."
-    Issue: "The provider issues an org-scoped identity token to a member whose
-      provider session is live."
-    SignIn: "The leader verifies a token and admits the socket; an unknown
-      membership is created from the token."
+    Issue: "The provider issues an org-scoped identity token, with the role, to a
+      member whose provider session is live."
+    SignIn: "The leader verifies a token and admits the socket for a known active
+      membership."
+    JitRead: "For an unknown person the leader reads the registry and its revision."
+    JitWrite: "The leader creates the membership from the token, naming the revision
+      it read; refused when another write landed between."
     Refresh: "The open socket takes a newer token; its deadline becomes that token's
       expiry."
-    RecheckClose: "The once-a-second re-check finds the membership inactive and
-      closes the socket."
+    RecheckNow: "The socket's re-check for this second reads the registry and closes
+      the socket when the membership is inactive."
     ExpireClose: "The socket's deadline passes and it closes as expired."
-    ReadFeed: "The leader reads the next fact after the stored cursor."
-    WriteFeed: "The leader writes the fact and the next cursor in one fenced
-      registry write."
-    FinishWrite: "(Control only) the second half of a write that saved the cursor first."
-    Failover: "The leader stops; another process takes the lease at the next epoch
-      and raises the registry's fence. The old one may still hold a fact it
-      read."
-    Tick: "One second passes, once every owed re-check, expiry and feed read is
-      done."
+    ReadFeed: "The leader reads the next fact and the registry revision."
+    WriteFeed: "The leader writes the fact and the next cursor in one registry write
+      that names the revision it read."
+    FinishWrite: "(Unused here) the second half of a write that saved the cursor
+      first; see the directory feed model."
+    Tick: "One second passes, once this second's re-check ran and every owed expiry
+      and feed read is done."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-04T07:28:02.085Z
+  date: 2026-12-04T07:39:26.347Z
   config: tla/services/auth/HostedSignIn.cfg
-  modelDigest: 65c78a84d3e472b7dc7ec94e99a37ada6f37d1a09b46acb857d61276d5b70969
-  states: 1671
+  modelDigest: 341eb1244523edd6e6db3e24234531c529b720ab77f86b8065c5001d1d05e6af
+  states: 1516
   held:
     - TypeOK
     - EventPathBound
+    - AdminPathBound
     - TokenPathBound
     - DeadlineFromToken
     - RegistryFollowsFeed
-    - Witness
     - CursorNeverRegresses
+    - Witness
   broke: []
   unchecked: []
 ---
@@ -81,7 +82,11 @@ On a hosted org gateway the identity provider (IdP) decides whether a person is 
 3. It sends the ID token to `session.authenticate` on the same origin, and to nothing else. A token is stored under the gateway's origin and is never sent to another host, whatever its `gatewayId`.
 4. Before the token expires it signs in again silently (refresh token) and calls `session.refresh` on the open socket. The socket's deadline becomes the new token's expiry; it never extends past a token the provider issued.
 
-The gateway verifies the token (issuer exactly, signature from the issuer's keys, `aud` names the client id, the organization claim names this deployment's organization, not expired). Then the registry decides: a known membership must be active; an unknown one is created from the token, with the token's role (an unknown role becomes member, never admin). A membership the directory feed removed is never brought back by a token: only a feed fact that adds the person again does that, so an old token cannot undo a removal.
+The gateway verifies the token: the issuer exactly, the signature from the issuer's published keys, `aud` naming the gateway's client id, the organization claim naming this deployment's organization, and the token not expired. A token whose `aud` also names other audiences must name the client id as `azp`. A provider environment shared by two deployments of different organizations is kept apart by the organization claim; two deployments of the same organization in one environment (staging and production) should each register their own client id.
+
+Then the registry decides: a known membership must be active, and the token's role is ignored (the directory feed owns the role after the first sign-in); an unknown person is created from the token, with the token's role, in a registry write that names the revision it read, so a removal the feed wrote in between wins (see [the directory feed](auth-directory-feed.md)). An unknown role becomes member, never admin. A membership the feed removed is never brought back by a token: only a feed fact that adds the person again does that.
+
+`session.refresh` takes a token for the same person: it must verify to the same Nessa credential (same issuer and subject, same organization). The socket's deadline becomes that token's expiry and the session expiry the re-check reads moves with it.
 
 ```mermaid
 stateDiagram-v2
@@ -99,23 +104,24 @@ stateDiagram-v2
 
 There are two paths, and the shorter one wins.
 
-- **Event path.** The provider removes the person. The leader reads the directory feed at least once a second (the feed's own page, [directory feed](auth-directory-feed.md)), writes the removal to the registry, and the socket's once-a-second re-check closes it. Bound: poll interval plus one second. A leader change adds the lease TTL, because only the leader reads the feed.
+- **Event path.** The provider removes the person, or makes an admin a member. The leader reads the directory feed at least once a second (see [directory feed](auth-directory-feed.md)) and writes the change to the registry. The socket re-checks once in every second, so it sees the write in the same second or the next. Bound: poll interval + feed read and write time + 1 s + one re-check read. A leader change adds the lease TTL and the new leader's catch-up read, because only the leader reads the feed and it admits nobody before it caught up.
 - **Token path.** An admin signs the person out at the provider. There is no feed fact, so the socket closes when the last token's deadline passes: at most one token lifetime after the sign-out.
 
 `revocationDelay.mjs` measures both against the fake provider and prints them; the gateway records each delay through `nessa-telemetry`.
 
 ## Model
 
-`HostedSignIn.tla` checks the design with one person, one socket and a clock in whole seconds. Three scenarios run, each with its own bounds so the three stay under the checker's cap: `feed` (one removal, a slow clock), `token` (a sign-out at the provider, with refreshes) and `failover` (a leader change during remove, add, remove, with a paused old leader; explained on the [directory feed](auth-directory-feed.md) page).
+`HostedSignIn.tla` checks the design with one person, one socket, the leader and a clock in whole seconds. Two scenarios run: `feed` (one change at the provider, raced with a first sign-in) and `token` (a sign-out at the provider, with refreshes). Leader changes are the [directory feed](auth-directory-feed.md)'s model.
 
 | Rule | Meaning |
 |---|---|
 | `EventPathBound` | a socket is never open more than poll interval + 1 s after a removal |
+| `AdminPathBound` | the registry the socket reads says admin no longer than that after the provider stopped |
 | `TokenPathBound` | a socket is never open past sign-out + token lifetime |
-| `DeadlineFromToken` | the socket's deadline never exceeds every token the provider issued |
-| `RegistryFollowsFeed` | after the registry applied a removal, nothing but an add makes the membership active again |
+| `DeadlineFromToken` | the socket's deadline is the expiry of the token it accepted last |
+| `RegistryFollowsFeed` | after a fact is applied the registry holds exactly it until the next one |
 | `CursorNeverRegresses` | the registry never goes back to an older feed position |
 
-Negative controls (`scripts/state-docs/probes/hosted-sign-in.mjs`): a token that re-activates a removed membership breaks `RegistryFollowsFeed`; a socket with no re-check breaks `EventPathBound` (the token lifetime in the config is longer than the event bound); a refresh that adds a full lifetime instead of taking the new token's expiry breaks `DeadlineFromToken`; a witness shows a refreshed socket can outlive its first token. The failover controls are listed on the [directory feed](auth-directory-feed.md) page.
+Negative controls (`scripts/state-docs/probes/hosted-sign-in.mjs`): a token that revives a removed membership, a sign-in that writes the token's role over the feed's, and a just-in-time create that does not name the revision it read each break `RegistryFollowsFeed`; a socket with no re-check breaks `EventPathBound` (the token lifetime in the config is longer than the event bound); a refresh that adds a full lifetime instead of taking the new token's expiry breaks `DeadlineFromToken`; a witness shows a refreshed socket can outlive its first token.
 
-The model leaves out token verification itself (issuer, signature, audience, organization), which unit tests in `nessa-auth/src/adapters/oidc/` cover, and the provider's own refresh-token rotation. It checks a bounded abstraction, not the Rust or TypeScript code.
+The model leaves out token verification itself (issuer, signature, audience, organization), which unit tests in `crates/nessa-auth/src/adapters/oidc/` cover, the provider's refresh-token rotation, and a re-check slower than once a second. It checks a bounded abstraction, not the Rust or TypeScript code.

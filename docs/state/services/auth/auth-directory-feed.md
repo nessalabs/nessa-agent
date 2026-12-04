@@ -13,6 +13,40 @@ sources:
   - docs/state/services/gateway/deployment-leader.md
   - crates/nessa-auth/src/application/directory_feed.rs
 diagramLinks: {}
+model:
+  spec: tla/services/auth/DirectoryFeed.tla
+  config: tla/services/auth/DirectoryFeed.cfg
+  steps:
+    Change: "The provider changes the membership (removed, then admin again) and
+      appends a fact to its feed."
+    Issue: "The provider issues an identity token with the person's role."
+    SignIn: "The leader admits a sign-in for a known active membership."
+    JitRead: "The leader reads an unknown membership and the registry revision."
+    JitWrite: "That process creates the membership, naming the revision it read and
+      its epoch; refused when either is stale."
+    ReadFeed: "A process that believes it leads reads the fact after the stored cursor."
+    WriteFeed: "That process writes the fact and the next cursor in one registry
+      write, refused below the fence or when the revision moved."
+    FinishWrite: "(Control only) the second half of a write that saved the cursor first."
+    Stop: "The leader stops; it may still hold reads it will try to write."
+    Takeover: "After the lease TTL another process takes the lease at the next epoch
+      and raises the registry's fence."
+    CatchUp: "The new leader has read the feed to its head and starts admitting."
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-04T07:39:25.259Z
+  config: tla/services/auth/DirectoryFeed.cfg
+  modelDigest: d9925e93a4417d40c6f7328163e79f3b73a5b0f3574a46b1480982efc8ea2bcf
+  states: 664
+  held:
+    - TypeOK
+    - RegistryFollowsFeed
+    - CursorNeverRegresses
+    - ServeCaughtUp
+    - NoDeposedWrite
+    - Witness
+  broke: []
+  unchecked: []
 ---
 # Follow the identity provider's directory on the leader
 
@@ -26,26 +60,43 @@ The identity provider (IdP) publishes membership changes as an ordered, replayab
 | How far Nessa has applied the feed (the cursor) | the registry store, in the same row set as the memberships it wrote |
 | Which process reads the feed | the leader's `Scheduler`; followers never read it |
 
-## One write per fact
+## Two writers, one guard
 
-A fact and the cursor after it land in **one** registry write that names the cursor it was read at (the store's expected revision) and carries the leader's epoch (the store's fence). Facts are idempotent: applying one twice leaves the same membership. So:
+The registry has two writers for a hosted person: the feed (a fact and its cursor) and a first sign-in (the just-in-time create of an unknown person). Both go through the same registry write, which names the registry revision it read and carries the writer's epoch. The store refuses it below its own fence (`Deposed`) or when the revision moved (`Stale`); the writer reads again. Facts are idempotent: applying one twice leaves the same membership. So:
 
-- a crash after the write repeats nothing harmful, and a crash before it loses nothing, because the cursor did not move;
-- a paused old leader that wakes up and writes a fact it read before the leader change is refused, by the fence and by the moved cursor, so the registry never goes back to an older position.
+- a crash after a write repeats nothing harmful, and a crash before it loses nothing, because the cursor did not move;
+- a paused old leader that wakes up and writes something it read before the leader change is refused, so the registry never goes back to an older position;
+- a sign-in that read "unknown" just before the feed wrote a removal is refused, so a removal is never overwritten by a token.
+
+A token creates a membership only when nothing is recorded for that person, with the token's role. After that only the feed changes the membership or its role. A fact for a person who never signed in is still written: a removal leaves a removed membership, so a later sign-in with an older token is refused. A person the provider adds again gets the same principal and membership back, with their groups and shares, when the feed's fact arrives; until then their sign-in is refused. `admin` from the provider becomes the Nessa admin role, anything else member. Groups stay Nessa's.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Idle
-    Idle --> Read: poll each second [leader] / read facts after the stored cursor
-    Read --> Idle: write fact + next cursor [epoch >= fence, cursor unchanged] / applied
-    Read --> Idle: write refused [deposed or cursor moved] / drop, read again
-    Idle --> Idle: leader change / new leader raises the fence, reads from the stored cursor
+    Idle --> Read: poll each second [leader, caught up] / read facts after the stored cursor
+    Read --> Idle: write fact + next cursor [epoch >= fence, revision unchanged] / applied
+    Read --> Idle: write refused [deposed or revision moved] / drop, read again
+    Idle --> CatchingUp: lease taken at a new epoch / raise the fence
+    CatchingUp --> Idle: feed read to its head / start admitting sign-ins
 ```
 
-A fact for a person who never signed in is still written: a removal leaves a removed membership, so a later sign-in with an older token is refused rather than creating the person. Roles: `admin` from the provider becomes the Nessa admin role, anything else becomes member. Groups stay Nessa's.
+## Leader changes
+
+Only the leader reads the feed, so a leader change leaves the feed unread for the lease TTL. The new leader raises the registry's fence, then reads the feed to its head before it admits any sign-in, so it never creates a person from a token while a removal is waiting in the feed. Sockets on the stopped leader are closed with it (a paused process serves no frames, and its term ends when it wakes); a follower that relays sockets to the leader closes them when the leader changes, and clients sign in again with the token they hold. The event-path bound during a leader change is therefore the lease TTL plus the catch-up read.
+
+## When the cursor is lost
+
+A provider keeps its events for a limited time. When the stored cursor is no longer valid the adapter answers `CursorExpired`; the leader then stops admitting sign-ins, lists the organization's members, and writes one registry write that sets every listed person's role, marks every hosted person not in the list removed, and stores the provider's newest cursor. That write names the revision it read like any other, so a sign-in racing it is refused and retried.
 
 ## Model
 
-The [hosted sign-in](auth-hosted-sign-in.md) model's `failover` scenario checks this page: two processes, a leader change at any point, the old leader still able to finish a read it started, and a remove, add, remove sequence at the provider.
+`DirectoryFeed.tla` checks the registry's two writers with two processes, one leader change at any point, a paused old leader that can still write what it read, and the provider playing "removed, then admin again". It has no clock; the socket's bounds are [hosted sign-in](auth-hosted-sign-in.md)'s model.
 
-Negative controls (`scripts/state-docs/probes/hosted-sign-in.mjs`): saving the cursor before the fact, with a leader change between, loses the fact and breaks `RegistryFollowsFeed`; a registry write with neither the fence nor the cursor check lets a paused leader move the registry back and breaks `CursorNeverRegresses`; a witness shows the same token signing in again on the new leader. In this model either guard alone is enough to stop the paused leader (the cursor check catches a write after the new leader applied anything, the fence catches the rest); the code keeps both, as contracts 3 and 4 of ADR-1705 require. A bounded abstraction; it does not check the code.
+| Rule | Meaning |
+|---|---|
+| `RegistryFollowsFeed` | after a fact is applied the registry holds exactly it until the next one |
+| `CursorNeverRegresses` | the registry never goes back to an older feed position |
+| `NoDeposedWrite` | no write from a process below the store's fence lands |
+| `ServeCaughtUp` | a new leader admits no sign-in before it applied every fact that existed when it took the lease |
+
+Negative controls (`scripts/state-docs/probes/hosted-sign-in.mjs`): saving the cursor before the fact, with a leader change between, loses the fact (`RegistryFollowsFeed`); a write with neither fence nor revision check lets a paused leader move the registry back (`CursorNeverRegresses`); a registry with no fence lets a paused leader's just-in-time create land (`NoDeposedWrite`); a new leader that admits before catching up (`ServeCaughtUp`); a witness shows the new leader admitting the same token. The lost-cursor resync is specified here and tested in code, not modelled. A bounded abstraction; it does not check the code.
