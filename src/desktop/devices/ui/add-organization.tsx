@@ -107,6 +107,9 @@ export function AddOrganization({
     const ticket = ++generation.current
     setMessage("")
     setStep({ kind: "waiting", provider })
+    // Whatever ends this attempt, its return address is let go.
+    pending.current?.cancel()
+    pending.current = undefined
     try {
       const back = await hostedReturn()
       pending.current = back
@@ -125,6 +128,8 @@ export function AddOrganization({
       if (ticket === generation.current) onDone()
     } catch (error) {
       if (ticket !== generation.current) return
+      pending.current?.cancel()
+      pending.current = undefined
       setStep({ kind: "ready", signIn, provider })
       setMessage(
         error instanceof Error && error.message !== "cancelled"

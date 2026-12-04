@@ -68,6 +68,11 @@ describe("a renewed gateway credential (hosted sign-in)", () => {
     // The provider ended the sign-in: the credential is forgotten.
     renew?.(null)
     expect(credentialStore.read(added.gatewayId)).toBeNull()
+    // A renewal still in flight when the gateway is removed is not kept.
+    renew?.(renewed)
+    await registry.remove(added.gatewayId)
+    renew?.(later)
+    expect(credentialStore.read(added.gatewayId)).toBeNull()
     registry.dispose()
   })
 

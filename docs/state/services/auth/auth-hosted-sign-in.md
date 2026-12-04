@@ -78,10 +78,10 @@ On a hosted org gateway the identity provider (IdP) decides whether a person is 
 2. The client reads the issuer's own OpenID configuration and runs the authorization code flow with PKCE. Where the provider sends the person back:
    - the desktop app: a loopback port the app opens for that one sign-in (`src-tauri/src/hosted_sign_in.rs`, RFC 8252 §7.3), from Devices › Add › Organization;
    - the desktop window in a browser: `hosted-return.html` on the window's own origin, which hands the address back on a `BroadcastChannel`;
-   - the gateway's own web window: the window's address, `/?gateway`, which the gateway serves the window at with the provider's answer appended;
+   - the gateway's own web window: the window's address, `/?gateway`, which the gateway serves the window at with the provider's answer appended. The gateway serves its window only on loopback today (on this machine or over an SSH forward); serving it on a hosted gateway's public https origin is a later phase (P2-H), and this return needs no change there;
    - the CLI: a loopback port `nessa login URL` opens. It keeps the tokens in a private file under the gateway's origin, and `nessa call --gateway URL` refreshes them on use, before it connects.
 3. It sends the ID token to `session.authenticate` on the same origin, and to nothing else. A token is stored under the gateway's origin and is never sent to another host, whatever its `gatewayId`.
-4. Before the token expires it signs in again silently (refresh token) and calls `session.refresh` on the open socket. The socket's deadline becomes the new token's expiry; it never extends past a token the provider issued.
+4. Before the token expires it signs in again silently (refresh token) and calls `session.refresh` on the open socket. The socket's deadline becomes the new token's expiry; it never extends past a token the provider issued, and an older token handed in late never moves it earlier.
 
 The gateway verifies the token: the issuer exactly, the signature from the issuer's published keys, `aud` naming the gateway's client id, the organization claim naming this deployment's organization, and the token not expired. A token whose `aud` also names other audiences must name the client id as `azp`. A provider environment shared by two deployments of different organizations is kept apart by the organization claim; two deployments of the same organization in one environment (staging and production) must each register their own client id: a token for one is never accepted by the other.
 

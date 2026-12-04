@@ -3473,7 +3473,9 @@ mod tests {
             .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(advertised, runtime);
         for method in PRODUCT_READY_METHODS {
-            if *method == "auth.session" {
+            // The socket answers these about its own sign-in, before any
+            // grant: `session.refresh` renews it with a newer token.
+            if matches!(*method, "auth.session" | "session.refresh") {
                 continue;
             }
             assert!(

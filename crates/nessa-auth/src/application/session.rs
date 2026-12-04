@@ -31,14 +31,15 @@ impl SessionDeadline {
             .as_ref()
             .map(|at| at.load(std::sync::atomic::Ordering::Acquire))
     }
-    fn set(&self, expires_at: u64) -> bool {
-        match &self.0 {
-            Some(at) => {
-                at.store(expires_at, std::sync::atomic::Ordering::Release);
-                true
-            }
-            None => false,
-        }
+    /// Move the deadline to `expires_at` when that is later, and answer the
+    /// deadline now. It only moves later: an older token handed in after a
+    /// newer one cannot shorten a deadline the newer token set, and the
+    /// socket's expiry wait, asleep until that deadline, is never slept past.
+    fn extend(&self, expires_at: u64) -> Option<u64> {
+        self.0.as_ref().map(|at| {
+            at.fetch_max(expires_at, std::sync::atomic::Ordering::AcqRel)
+                .max(expires_at)
+        })
     }
 }
 
@@ -319,10 +320,10 @@ impl RefreshSession<'_> {
             auth_revision: session.auth_revision(),
         };
         validate_current(&renewed, &snapshot, self.clock)?;
-        if !session.expires_at.set(deadline) {
-            return Err(AccessError::InvalidCredential);
-        }
-        Ok(deadline)
+        session
+            .expires_at
+            .extend(deadline)
+            .ok_or(AccessError::InvalidCredential)
     }
 }
 
@@ -455,7 +456,7 @@ mod tests {
                     None,
                     crate::domain::CredentialLifecycle {
                         issued_at: credential.issued_at(),
-                        expires_at: credential.expires_at().into(),
+                        expires_at: credential.expires_at(),
                         revoked_at: None,
                     },
                     crate::domain::TransitionCause::Issued(
@@ -566,6 +567,12 @@ mod tests {
             Ok(20)
         );
         assert_eq!(session.expires_at(), Some(20));
+        // An older token handed in late does not shorten it.
+        assert_eq!(
+            refresh(&adapter, &session, Renewal("credential", Some(19))),
+            Ok(20)
+        );
+        assert_eq!(held_by_a_read.expires_at(), Some(20));
     }
     #[test]
     fn opaque_session_resolves_current_identity_revision_and_audience() {

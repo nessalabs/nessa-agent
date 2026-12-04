@@ -19,6 +19,9 @@ const EVENT_BOUND_MS = 4_000
 /** The re-check (1 s) after the token's expiry, with the same room. */
 const TOKEN_BOUND_MS = 2_500
 const BURST = 12
+/** Why a session closed: the provider removed the person, or the token ended. */
+const REVOKED = "authorization_lost"
+const EXPIRED = "credential_expired"
 
 /**
  * The revocation delay (`docs/state/services/auth/auth-hosted-sign-in.md`):
@@ -40,8 +43,8 @@ export default async function revocationDelayStep(run, step, failures) {
     for (const user of [...people, ...burst]) idp.member(user)
     if (!(await hosted.applied()))
       failures.push("the hosted gateway's leader did not read the provider's directory")
-    const [removed, resynced, expiring, kept] = await Promise.all(
-      people.map((user) => hosted.signIn(user)),
+    const [removed, expiring, kept] = await Promise.all(
+      ["user_removed", "user_expiring", "user_kept"].map((user) => hosted.signIn(user)),
     )
 
     // A session kept fresh: refreshed at the provider, then session.refresh.
@@ -57,6 +60,10 @@ export default async function revocationDelayStep(run, step, failures) {
     })
     if (!(await hosted.closed(removed, EVENT_BOUND_MS * 3)))
       failures.push("a person the provider removed kept their session")
+    else if (removed.closedBy !== REVOKED)
+      failures.push(
+        `a removed person's session closed as ${removed.closedBy}, not ${REVOKED}`,
+      )
     measured.eventPathMs = (removed.closedAt ?? Date.now()) - removedAt
     if (measured.eventPathMs > EVENT_BOUND_MS)
       failures.push(
@@ -67,12 +74,18 @@ export default async function revocationDelayStep(run, step, failures) {
       failures.push("a removal closed sessions of people who were not removed")
 
     // Resync path: the provider forgot its events, so the leader's cursor
-    // is refused and it rebuilds from the member list.
+    // is refused and it rebuilds from the member list. Signed in just now,
+    // so its token outlives the bound: only the removal can close it.
+    const resynced = await hosted.signIn("user_resynced")
     idp.expireEvents()
     const resyncAt = Date.now()
     idp.remove("user_resynced")
-    if (!(await hosted.closed(resynced, EVENT_BOUND_MS * 3)))
+    if (!(await hosted.closed(resynced, EVENT_BOUND_MS + 1_000)))
       failures.push("a person removed while the leader resynced kept their session")
+    else if (resynced.closedBy !== REVOKED)
+      failures.push(
+        `a resync removal closed the session as ${resynced.closedBy}, not ${REVOKED}`,
+      )
     measured.resyncPathMs = (resynced.closedAt ?? Date.now()) - resyncAt
     if (idp.asked.refused < 1 || idp.asked.memberships < 2)
       failures.push(
@@ -92,6 +105,10 @@ export default async function revocationDelayStep(run, step, failures) {
       ))
     )
       failures.push("a session nobody refreshed outlived its token")
+    else if (expiring.closedBy !== EXPIRED)
+      failures.push(
+        `an unrefreshed session closed as ${expiring.closedBy}, not ${EXPIRED}`,
+      )
     measured.tokenPathMs = (expiring.closedAt ?? Date.now()) - expiresAt
     if (measured.tokenPathMs > TOKEN_BOUND_MS || measured.tokenPathMs < -1_000)
       failures.push(

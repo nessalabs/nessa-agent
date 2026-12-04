@@ -253,6 +253,11 @@ impl LocalProduct {
             .to_socket_addrs()
             .map_err(|_| LocalProductError::Unreachable)?
             .collect::<Vec<_>>();
+        // Plain http is for this machine only: a name that resolves anywhere
+        // else would carry the token in the clear.
+        if !address.tls && resolved.iter().any(|each| !each.ip().is_loopback()) {
+            return Err(LocalProductError::NonLocal);
+        }
         let stream = resolved
             .iter()
             .find_map(|each| dial(each).ok())

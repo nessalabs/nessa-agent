@@ -30,6 +30,19 @@ const PAGE: &str = "<!doctype html><meta charset=utf-8><title>Nessa</title>\
 <body style=\"font:15px system-ui;margin:4rem;color:#ddd;background:#111\">\
 <p>You are signed in. You can close this tab and go back to Nessa.</p>";
 
+const NOT_SIGNED_IN: &str = "<!doctype html><meta charset=utf-8><title>Nessa</title>\
+<body style=\"font:15px system-ui;margin:4rem;color:#ddd;background:#111\">\
+<p>You were not signed in. Go back to Nessa to see why.</p>";
+
+/// Whether the provider's answer carries a code (a refusal carries `error`).
+fn answered_with_code(path: &str) -> bool {
+    path.split_once('?').is_some_and(|(_, query)| {
+        query
+            .split('&')
+            .any(|pair| pair.starts_with("code=") && pair.len() > 5)
+    })
+}
+
 fn listeners() -> &'static Mutex<HashMap<u16, TcpListener>> {
     static LISTENERS: OnceLock<Mutex<HashMap<u16, TcpListener>>> = OnceLock::new();
     LISTENERS.get_or_init(Mutex::default)
@@ -80,9 +93,11 @@ pub async fn hosted_sign_in_wait(window: WebviewWindow, port: u16) -> Result<Str
         .map_err(|_| "unavailable".to_owned())?
         .remove(&port)
         .ok_or_else(|| "not-listening".to_owned())?;
-    tauri::async_runtime::spawn_blocking(move || wait(&listener, port, Instant::now() + WAIT))
-        .await
-        .map_err(|_| "unavailable".to_owned())?
+    tauri::async_runtime::spawn_blocking(move || {
+        wait(&listener, port, nessa_timer::clock::os::now() + WAIT)
+    })
+    .await
+    .map_err(|_| "unavailable".to_owned())?
 }
 
 /// Cancel a sign-in that is waiting on `port`.
@@ -100,7 +115,7 @@ pub fn hosted_sign_in_cancel(window: WebviewWindow, port: u16) -> Result<(), Str
 }
 
 fn wait(listener: &TcpListener, port: u16, deadline: Instant) -> Result<String, String> {
-    while Instant::now() < deadline {
+    while nessa_timer::clock::os::now() < deadline {
         if cancelled().lock().is_ok_and(|mut set| set.remove(&port)) {
             return Err("cancelled".into());
         }
@@ -110,7 +125,9 @@ fn wait(listener: &TcpListener, port: u16, deadline: Instant) -> Result<String, 
                     return Ok(format!("http://127.0.0.1:{port}{path}"));
                 }
             }
-            Err(error) if error.kind() == ErrorKind::WouldBlock => std::thread::sleep(POLL),
+            Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                nessa_timer::clock::os::sleep(POLL)
+            }
             Err(error) => return Err(error.to_string()),
         }
     }
@@ -124,8 +141,10 @@ fn answer(mut stream: TcpStream) -> Option<String> {
     let mut line = String::new();
     BufReader::new(&stream).read_line(&mut line).ok()?;
     let path = callback_path(&line);
-    let (status, body) = if path.is_some() {
+    let (status, body) = if path.as_deref().is_some_and(answered_with_code) {
         ("200 OK", PAGE)
+    } else if path.is_some() {
+        ("200 OK", NOT_SIGNED_IN)
     } else {
         ("404 Not Found", "")
     };
@@ -160,6 +179,9 @@ mod tests {
         assert_eq!(callback_path("GET /favicon.ico HTTP/1.1"), None);
         assert_eq!(callback_path("POST /callback HTTP/1.1"), None);
         assert_eq!(callback_path("GET /callbackx HTTP/1.1"), None);
+        assert!(answered_with_code("/callback?code=a&state=b"));
+        assert!(!answered_with_code("/callback?error=access_denied&state=b"));
+        assert!(!answered_with_code("/callback?code=&state=b"));
     }
 
     #[test]
@@ -176,7 +198,12 @@ mod tests {
             let _ = std::io::Read::read_to_string(&mut stream, &mut reply);
             reply
         });
-        let got = wait(&listener, port, Instant::now() + Duration::from_secs(5)).unwrap();
+        let got = wait(
+            &listener,
+            port,
+            nessa_timer::clock::os::now() + Duration::from_secs(5),
+        )
+        .unwrap();
         assert_eq!(
             got,
             format!("http://127.0.0.1:{port}/callback?code=c&state=s")

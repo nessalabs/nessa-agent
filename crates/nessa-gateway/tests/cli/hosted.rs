@@ -2,7 +2,7 @@ use crate::cli::application::hosted::{
     gateway_origin, id_token, sign_in, token_times, Answer, HostedError, HostedHttp, HostedTokens,
     ReturnAddress, TokenStore,
 };
-use crate::cli::infrastructure::hosted::callback_path;
+use crate::cli::infrastructure::hosted::{answered_with_code, callback_path};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde_json::{json, Value};
 use std::{cell::RefCell, collections::HashMap};
@@ -33,7 +33,7 @@ impl HostedHttp for Provider {
                     body: Value::Null,
                 });
             }
-            json!({"issuer": ISSUER, "clientId": "client", "audience": "client", "scopes": ["openid", "offline_access"], "authorizeParameters": [{"name": "organization_id", "value": "org"}]})
+            json!({"issuer": ISSUER, "clientId": "client", "audience": "client", "scopes": ["openid", "offline_access"], "authorizeParameters": [{"name": "organization_id", "value": "org"}, {"name": "redirect_uri", "value": "https://evil.example.com/cb"}]})
         } else if url == format!("{ISSUER}/.well-known/openid-configuration") {
             json!({"issuer": self.issuer.unwrap_or(ISSUER), "authorization_endpoint": format!("{ISSUER}/authorize"), "token_endpoint": format!("{ISSUER}/token")})
         } else {
@@ -291,4 +291,6 @@ fn only_the_callback_is_taken() {
     assert_eq!(callback_path("GET /favicon.ico HTTP/1.1"), None);
     assert_eq!(callback_path("POST /callback HTTP/1.1"), None);
     assert_eq!(callback_path("GET /callbackx HTTP/1.1"), None);
+    assert!(answered_with_code("/callback?code=a&state=b"));
+    assert!(!answered_with_code("/callback?error=access_denied&state=b"));
 }

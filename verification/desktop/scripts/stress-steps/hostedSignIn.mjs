@@ -8,7 +8,7 @@ import { waitFor } from "../lib/gateway-stack.mjs"
 import { css } from "../lib/selectors.mjs"
 import { closeSettings, openGateways } from "../lib/stress-shared.mjs"
 import { openDevices } from "./gatewayPairing.mjs"
-import { startHostedGateway } from "../lib/hosted-gateway.mjs"
+import { refusalOf, startHostedGateway } from "../lib/hosted-gateway.mjs"
 import { FAKE_OIDC_CLIENT, FAKE_OIDC_ORGANIZATION } from "../lib/fake-oidc.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
@@ -162,6 +162,8 @@ export default async function hostedSignInStep(run, step, failures) {
     idp.remove("user_member")
     if (!(await hosted.closed(member, 10_000)))
       failures.push("a person the provider removed kept their session")
+    else if (member.closedBy !== "authorization_lost")
+      failures.push(`a removed person's session closed as ${member.closedBy}`)
     const delay = (member.closedAt ?? Date.now()) - removedAt
     if (admin.closedAt !== undefined)
       failures.push(`removing one person closed another's session (${admin.closedBy})`)
@@ -176,10 +178,10 @@ export default async function hostedSignInStep(run, step, failures) {
       auth: { credential: token },
     }).then(
       (client) => (client.close(), "admitted"),
-      () => "refused",
+      (error) => refusalOf(error) ?? `failed: ${error?.message}`,
     )
-    if (late !== "refused")
-      failures.push("a person the provider removed signed in with a token from before")
+    if (late !== "authentication_failed" && late !== "unauthorized")
+      failures.push(`a removed person's token from before was answered ${late}`)
     log(`hosted sign-in: a removal closed the session in ${delay} ms`)
     if (run.evidence)
       writeFileSync(
@@ -480,8 +482,10 @@ async function cliSignIn(hosted, failures) {
       "--gateway",
       `http://localhost:${new URL(gateway.url).port}`,
     ])
-    if (other.code === 0)
-      failures.push("a hosted sign-in's token was used for another gateway address")
+    if (other.code === 0 || !other.err.includes("nessa login"))
+      failures.push(
+        `another gateway address was answered ${other.code}: ${other.err.trim()}`,
+      )
     await nessa(gateway, environment, ["logout", gateway.url])
     const after = await nessa(gateway, environment, call)
     if (after.code === 0 || !after.err.includes("nessa login"))

@@ -9,7 +9,7 @@ use std::{
     io::{BufRead, BufReader, ErrorKind, Read, Write},
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 /// Blocking HTTP that never follows a redirect.
@@ -67,6 +67,19 @@ const PAGE: &str = "<!doctype html><meta charset=utf-8><title>Nessa</title>\
 <body style=\"font:15px system-ui;margin:4rem\">\
 <p>You are signed in. You can close this tab and go back to the terminal.</p>";
 
+const NOT_SIGNED_IN: &str = "<!doctype html><meta charset=utf-8><title>Nessa</title>\
+<body style=\"font:15px system-ui;margin:4rem\">\
+<p>You were not signed in. Go back to the terminal to see why.</p>";
+
+/// Whether the provider's answer carries a code (a refusal carries `error`).
+pub fn answered_with_code(path: &str) -> bool {
+    path.split_once('?').is_some_and(|(_, query)| {
+        query
+            .split('&')
+            .any(|pair| pair.starts_with("code=") && pair.len() > 5)
+    })
+}
+
 /// A loopback port this one sign-in's answer comes back to.
 pub struct LoopbackReturn {
     listener: TcpListener,
@@ -97,8 +110,8 @@ impl ReturnAddress for LoopbackReturn {
         format!("http://127.0.0.1:{}/callback", self.port)
     }
     fn wait(&mut self) -> Result<String, HostedError> {
-        let deadline = Instant::now() + self.wait;
-        while Instant::now() < deadline {
+        let deadline = nessa_timer::clock::os::now() + self.wait;
+        while nessa_timer::clock::os::now() < deadline {
             match self.listener.accept() {
                 Ok((stream, _)) => {
                     if let Some(path) = respond(stream) {
@@ -106,7 +119,7 @@ impl ReturnAddress for LoopbackReturn {
                     }
                 }
                 Err(error) if error.kind() == ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(100));
+                    nessa_timer::clock::os::sleep(Duration::from_millis(100));
                 }
                 Err(_) => return Err(HostedError::Unreachable),
             }
@@ -122,8 +135,10 @@ fn respond(mut stream: TcpStream) -> Option<String> {
     let mut line = String::new();
     BufReader::new(&stream).read_line(&mut line).ok()?;
     let path = callback_path(&line);
-    let (status, body) = if path.is_some() {
+    let (status, body) = if path.as_deref().is_some_and(answered_with_code) {
         ("200 OK", PAGE)
+    } else if path.is_some() {
+        ("200 OK", NOT_SIGNED_IN)
     } else {
         ("404 Not Found", "")
     };
@@ -186,7 +201,10 @@ impl TokenStore for FileTokenStore {
     fn save(&self, origin: &str, tokens: Option<&HostedTokens>) -> Result<(), HostedError> {
         let path = self.file(origin);
         let Some(tokens) = tokens else {
-            return match std::fs::remove_file(&path) {
+            let relative = path
+                .strip_prefix(&self.root)
+                .map_err(|_| HostedError::Store)?;
+            return match nessa_local_storage::remove_file_beneath(&self.root, relative) {
                 Err(error) if error.kind() != ErrorKind::NotFound => Err(HostedError::Store),
                 _ => Ok(()),
             };

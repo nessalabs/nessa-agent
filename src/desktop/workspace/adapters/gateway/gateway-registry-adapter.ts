@@ -337,6 +337,8 @@ export function createGatewayRegistry(
   function renewalOf(gatewayId: string): ((next: string | null) => void) | undefined {
     if (sshCredentials.has(gatewayId)) return undefined
     return (next) => {
+      // A renewal that lands after the gateway was removed is dropped.
+      if (!remotes.has(gatewayId)) return
       if (next === null) credentialStore.remove(gatewayId)
       else credentialStore.write(gatewayId, next)
     }

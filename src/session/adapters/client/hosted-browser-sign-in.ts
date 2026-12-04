@@ -49,11 +49,20 @@ export function createHostedBrowserSignIn(deps: {
       /* Without storage the person signs in again after the redirect. */
     }
   }
-  const hosted = () =>
-    (signIn ??= HostedSignIn.forGateway(origin(), {
+  // Kept once answered: a gateway's sign-in, or `undefined` when it is not
+  // hosted. An unreachable gateway is not an answer, so it is asked again.
+  const hosted = async (): Promise<HostedSignIn | undefined> => {
+    signIn ??= HostedSignIn.forGateway(origin(), {
       now: deps.now,
       fetch: (input, init) => deps.fetch(input, init),
-    }).catch(() => undefined))
+    })
+    try {
+      return await signIn
+    } catch {
+      signIn = undefined
+      return undefined
+    }
+  }
 
   const keepFresh = (gateway: HostedSignIn) => {
     stopFresh?.()
@@ -74,7 +83,9 @@ export function createHostedBrowserSignIn(deps: {
       const back = page.href
       page.search = "?gateway"
       deps.replace(`${page.pathname}${page.search}`)
-      const gateway = await hosted()
+      // One more ask if the gateway did not answer: the code in hand is
+      // lost with the page.
+      const gateway = (await hosted()) ?? (await hosted())
       if (!gateway || !saved) return true
       try {
         const tokens = await gateway.complete(

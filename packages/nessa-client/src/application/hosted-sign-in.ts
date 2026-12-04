@@ -21,6 +21,7 @@ import {
   NessaCredentialUnavailableError,
   type CredentialSource,
 } from "./credential-source.js"
+import { NessaRpcError } from "./rpc-error.js"
 
 /** The tokens one gateway's sign-in holds. `expiresAt` is the ID token's `exp`, in seconds. */
 export type HostedTokens = {
@@ -300,8 +301,10 @@ export class HostedSignIn {
     query.set("state", state)
     query.set("code_challenge", await challengeOf(verifier))
     query.set("code_challenge_method", "S256")
+    // A gateway adds what its provider needs (an organization), never one
+    // of the request's own parameters: those carry the code back to this client.
     for (const each of this.descriptor.authorizeParameters ?? [])
-      query.set(each.name, each.value)
+      if (!query.has(each.name)) query.set(each.name, each.value)
     return { url: url.href, request: { state, verifier, redirectUri } }
   }
 
@@ -480,7 +483,7 @@ export class HostedSignIn {
     const arm = async (afterMs?: number) => {
       if (stopped) return
       const held = await this.store.load(this.key)
-      if (!held) return
+      if (!held || stopped) return
       const due =
         afterMs ?? Math.max(0, (held.expiresAt - refreshLead(held)) * 1000 - now())
       cancel = setTimer(due, () => void run())
@@ -494,6 +497,12 @@ export class HostedSignIn {
         await arm()
       } catch (error) {
         if (error instanceof HostedSignInError && error.code !== "provider_unreachable") {
+          options.onSignedOut?.(error)
+          return
+        }
+        // The gateway refused the new token (the person was removed): asking
+        // the provider again would not change its answer.
+        if (error instanceof NessaRpcError && error.code === "unauthorized") {
           options.onSignedOut?.(error)
           return
         }

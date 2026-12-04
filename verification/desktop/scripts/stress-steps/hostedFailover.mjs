@@ -1,4 +1,4 @@
-import { hostedGateway } from "../lib/hosted-gateway.mjs"
+import { hostedGateway, refusalOf } from "../lib/hosted-gateway.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"
 
 /**
@@ -76,11 +76,11 @@ export default async function hostedFailoverStep(pair, step, failures) {
     }
     const refused = await onNext.resume(leaves, goneTokens).then(
       (session) => (session.client.close(), "admitted"),
-      () => "refused",
+      (error) => refusalOf(error) ?? `failed: ${error?.message}`,
     )
-    if (refused !== "refused")
+    if (refused !== "authentication_failed" && refused !== "unauthorized")
       failures.push(
-        "hostedFailover: a person removed during the failover signed in on the new leader",
+        `hostedFailover: a person removed during the failover was answered ${refused} on the new leader`,
       )
     const added = await onNext.signIn(joins).catch((error) => error)
     if (!added?.client)

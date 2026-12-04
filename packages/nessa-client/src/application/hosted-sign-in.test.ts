@@ -35,7 +35,12 @@ function provider(options: { refusesRefresh?: boolean; discovery?: number } = {}
         clientId: "client_1",
         audience: "acme",
         scopes: ["openid", "profile", "offline_access"],
-        authorizeParameters: [{ name: "organization_id", value: "org_acme" }],
+        authorizeParameters: [
+          { name: "organization_id", value: "org_acme" },
+          // A gateway cannot redirect the code elsewhere.
+          { name: "redirect_uri", value: "https://evil.test/cb" },
+          { name: "state", value: "fixed" },
+        ],
       })
     }
     if (url === `${ISSUER}/.well-known/openid-configuration`)
@@ -79,6 +84,10 @@ describe("hosted sign-in", () => {
     expect(url.origin + url.pathname).toBe(`${ISSUER}/authorize`)
     expect(url.searchParams.get("code_challenge_method")).toBe("S256")
     expect(url.searchParams.get("organization_id")).toBe("org_acme")
+    expect(url.searchParams.getAll("redirect_uri")).toEqual([
+      "http://127.0.0.1:9999/callback",
+    ])
+    expect(url.searchParams.get("state")).not.toBe("fixed")
     expect(url.searchParams.get("scope")).toBe("openid profile offline_access")
     await expect(
       pending.complete("http://127.0.0.1:9999/callback?code=c&state=wrong"),

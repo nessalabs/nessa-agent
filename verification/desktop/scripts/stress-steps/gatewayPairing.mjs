@@ -36,7 +36,10 @@ export default async function gatewayPairingStep(run, step, failures) {
   const kinds = await page
     .locator("[data-devices-add]")
     .evaluateAll((each) => each.map((button) => button.getAttribute("data-devices-add")))
-  if (JSON.stringify(kinds) !== JSON.stringify(["gateway", "organization", "phone", "cloud"]))
+  if (
+    JSON.stringify(kinds) !==
+    JSON.stringify(["gateway", "organization", "phone", "cloud"])
+  )
     failures.push(`Add device offers ${JSON.stringify(kinds)}`)
   await page.locator(css.devicesBackAction).click()
   for (const samePerson of [false, true]) {

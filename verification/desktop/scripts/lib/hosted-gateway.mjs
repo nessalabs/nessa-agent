@@ -10,6 +10,23 @@ import { connectClient, scriptedLaunch, waitFor } from "./gateway-stack.mjs"
 import { startFakeOidc } from "./fake-oidc.mjs"
 import { freePort } from "./server.mjs"
 
+/**
+ * Why a sign-in or connection was refused, or `undefined` when it was not
+ * a refusal of the credential (no answer, a crash): a check that expects a
+ * refusal tells it apart from any other failure.
+ */
+export function refusalOf(error) {
+  if (error?.code === "unauthorized") return "unauthorized"
+  const reasons = [
+    "authentication_failed",
+    "credential_revoked",
+    "credential_expired",
+    "authorization_lost",
+  ]
+  if (reasons.includes(error?.closeReason)) return error.closeReason
+  return error?.cause ? refusalOf(error.cause) : undefined
+}
+
 async function nessaClient() {
   const { register } = await import("tsx/esm/api")
   register()
@@ -61,10 +78,12 @@ export function hostedGateway(idp, gateway, instance) {
       credentialSource: signIn.credentialSource(),
     })
     const session = { client, signIn, closedAt: undefined, closedBy: undefined }
+    // Closed for good, and why: `authorization_lost` (the provider removed
+    // them), `credential_expired` (the token ended), or another reason.
     client.onConnectionStateChange((state) => {
-      if (state.status !== "connected" && session.closedAt === undefined) {
+      if (state.status === "closed" && session.closedAt === undefined) {
         session.closedAt = Date.now()
-        session.closedBy = state.error?.code ?? state.error?.message
+        session.closedBy = state.error?.closeReason ?? state.error?.message
       }
     })
     opened.push(client)

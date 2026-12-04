@@ -171,9 +171,11 @@ async fn browser_login_cookie_restore_origin_binding_logout_and_expiry() {
         "Secure",
         "SameSite=Strict",
         "Path=/",
-        "Max-Age=2592000",
+        // The session ends with the credential it signed in with, which
+        // the fixture issues for 100 s: never the 30-day cap past it.
+        "Max-Age=100",
     ] {
-        assert!(cookie.contains(flag));
+        assert!(cookie.contains(flag), "{cookie} lacks {flag}");
     }
     assert!(!cookie.contains("secret"));
     let mut h = headers();
