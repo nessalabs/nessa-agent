@@ -7,7 +7,7 @@ summary: The transcript draws the turns near the screen inside a VirtualStack
   that measures them, keeps what the reader sees in place as rows change above
   it, follows the end while the reader stays there, and keeps focus drawn.
 parent: desktop-workspace
-sourceRevision: "719dfce93892e09dcb95e86a060b6d2f42c8f3cc"
+sourceRevision: "a56fcd9f694610fb8542e7caffa4d401fe975e30"
 sources:
   - src/desktop/workspace/ui/transcript/transcript.tsx
   - src/desktop/workspace/ui/transcript/transcript.test.tsx
@@ -20,7 +20,7 @@ model:
   spec: tla/services/desktop/workspace/transcript-window.tla
   config: tla/services/desktop/workspace/transcript-window.cfg
 modelCheck:
-  sourceRevision: "719dfce93892e09dcb95e86a060b6d2f42c8f3cc"
+  sourceRevision: "a56fcd9f694610fb8542e7caffa4d401fe975e30"
   checker: tlc-1.7.4
   date: 2026-12-04T04:50:11.839Z
   config: tla/services/desktop/workspace/transcript-window.cfg
