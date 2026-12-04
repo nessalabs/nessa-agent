@@ -1,11 +1,37 @@
+#[path = "packaged_dictation_close/native/dispatch/admission.rs"]
+mod dispatch_admission;
 #[path = "packaged_dictation_close/gate.rs"]
 mod gate;
 
 use std::cell::Cell;
 use std::time::Duration;
 
+use dispatch_admission::Admission as DispatchAdmission;
 use gate::{Admission, Gate, Sender, Settlement};
 use nessa_timer::clock;
+
+#[test]
+fn dispatch_deadline_refuses_even_without_worker_cancellation() {
+    let deadline = clock::os::now();
+    let admission = DispatchAdmission::new(deadline);
+    assert_eq!(admission.enter(|| admission.deadline()), Ok(false));
+    assert!(admission.cancel_wait());
+}
+
+#[test]
+fn dispatch_cancellation_and_main_admission_each_win_only_while_queued() {
+    let now = clock::os::now();
+    let deadline = now + Duration::from_secs(1);
+
+    let cancelled = DispatchAdmission::new(deadline);
+    assert!(cancelled.cancel_wait());
+    assert_eq!(cancelled.enter(|| now), Ok(false));
+
+    let admitted = DispatchAdmission::new(deadline);
+    assert_eq!(admitted.enter(|| now), Ok(true));
+    assert!(!admitted.cancel_wait());
+    assert_eq!(admitted.enter(|| now), Ok(false));
+}
 
 #[test]
 fn late_old_sender_and_wrong_handle_cannot_consume_current_flight() {

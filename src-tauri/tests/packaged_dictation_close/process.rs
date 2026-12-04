@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use nessa_timer::clock;
 
-use crate::native::controls::Control;
+use crate::native::{cleanup_receipt, controls::Control};
 
 pub(super) fn verify_control(executable: &Path, control: Control) -> Result<(), String> {
     let mut output = tempfile::tempfile().map_err(|error| error.to_string())?;
@@ -39,9 +39,8 @@ pub(super) fn verify_control(executable: &Path, control: Control) -> Result<(), 
         .map_err(|error| error.to_string())?;
     print!("{log}");
     let fault = log.lines().position(|line| line == control.receipt());
-    let clean = log
-        .lines()
-        .position(|line| line == "packaged_dictation_close: live-cleanup delegate-restored handlers-absent ready-rejected=true");
+    let cleanup = cleanup_receipt(true);
+    let clean = log.lines().position(|line| line == cleanup);
     let exit = log.lines().position(|line| {
         line == format!(
             "packaged_dictation_close: CONTROL {} exit-observed",

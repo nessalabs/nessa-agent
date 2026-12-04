@@ -429,6 +429,10 @@ struct Cleanup {
     failure: Option<&'static str>,
 }
 
+pub(super) fn cleanup_receipt(ready: bool) -> String {
+    format!("packaged_dictation_close: live-cleanup delegate-restored handlers-absent ready-rejected={ready}")
+}
+
 impl Cleanup {
     fn verify(self, needs_ready: bool) -> Result<()> {
         check(self.worlds > 0, "cleanup did not inspect any content world")?;
@@ -448,10 +452,7 @@ impl Cleanup {
         if let Some(failure) = self.failure {
             return Err(failure.into());
         }
-        println!(
-            "packaged_dictation_close: live-cleanup delegate-restored handlers-absent ready-rejected={}",
-            self.ready
-        );
+        println!("{}", cleanup_receipt(self.ready));
         Ok(())
     }
 }

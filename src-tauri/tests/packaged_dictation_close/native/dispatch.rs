@@ -1,6 +1,6 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use nessa_timer::clock;
@@ -8,6 +8,9 @@ use objc2_web_kit::WKWebView;
 use tauri::WebviewWindow;
 
 use super::{finalize, take_cleanup, Cleanup, Installation, Result, INSTALLED, LIMIT};
+
+mod admission;
+use admission::Admission;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Failure {
@@ -33,39 +36,6 @@ pub(super) struct Pending<T> {
     pub(super) reply: mpsc::Receiver<std::result::Result<T, Failure>>,
 }
 
-enum Claim {
-    Queued,
-    Admitted,
-    Cancelled,
-}
-
-struct Admission {
-    deadline: Instant,
-    claim: Mutex<Claim>,
-}
-
-impl Admission {
-    fn enter(&self) -> std::result::Result<(), Failure> {
-        let mut claim = self
-            .claim
-            .lock()
-            .map_err(|_| Failure::Refused("native dispatch admission lock poisoned".into()))?;
-        if !matches!(*claim, Claim::Queued) || clock::os::now() >= self.deadline {
-            return Err(Failure::Expired);
-        }
-        *claim = Claim::Admitted;
-        Ok(())
-    }
-
-    fn cancel_wait(&self) {
-        if let Ok(mut claim) = self.claim.lock() {
-            if matches!(*claim, Claim::Queued) {
-                *claim = Claim::Cancelled;
-            }
-        }
-    }
-}
-
 pub(super) fn remaining(deadline: Instant) -> Duration {
     deadline.saturating_duration_since(clock::os::now())
 }
@@ -76,10 +46,7 @@ fn post<T: Send + 'static>(
     before_claim: impl FnOnce() -> Result<()> + Send + 'static,
     action: impl FnOnce(&WKWebView) -> std::result::Result<T, Failure> + Send + 'static,
 ) -> Result<Pending<T>> {
-    let admission = Arc::new(Admission {
-        deadline: clock::os::now() + limit,
-        claim: Mutex::new(Claim::Queued),
-    });
+    let admission = Arc::new(Admission::new(clock::os::now() + limit));
     let main_admission = admission.clone();
     let (tx, reply) = mpsc::sync_channel(1);
     window
@@ -88,7 +55,12 @@ fn post<T: Send + 'static>(
                 .ok_or_else(|| Failure::Refused("missing WKWebView".into()))
                 .and_then(|view| {
                     before_claim().map_err(Failure::Refused)?;
-                    main_admission.enter()?;
+                    if !main_admission
+                        .enter(clock::os::now)
+                        .map_err(|reason| Failure::Refused(reason.into()))?
+                    {
+                        return Err(Failure::Expired);
+                    }
                     action(view)
                 });
             let _ = tx.send(result);
@@ -119,7 +91,10 @@ pub(super) fn post_action<T: Send + 'static>(
 
 impl<T> Pending<T> {
     pub(super) fn receive(&self) -> std::result::Result<T, Failure> {
-        match self.reply.recv_timeout(remaining(self.admission.deadline)) {
+        match self
+            .reply
+            .recv_timeout(remaining(self.admission.deadline()))
+        {
             Ok(result) => result,
             Err(RecvTimeoutError::Timeout) => {
                 self.admission.cancel_wait();

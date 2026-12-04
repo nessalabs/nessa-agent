@@ -3,20 +3,20 @@ use std::time::Duration;
 
 use nessa_timer::clock;
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSWindow};
-use objc2_foundation::{ns_string, MainThreadMarker, NSURLRequest, NSURL};
+use objc2_foundation::{MainThreadMarker, NSString, NSURLRequest, NSURL};
 use objc2_web_kit::WKWebView;
 use tauri::{ActivationPolicy, Manager, WebviewWindow};
 
 use super::{
     address, assign_channel, check, encode, evaluate, evaluate_in_world, install, on_view, send,
-    until, with_state, Result, Retired, Routes, CLOSE_WAIT,
+    until, with_state, Result, Retired, Routes, BLOCKED, CLOSE_WAIT, DOCUMENT,
 };
 use crate::gate::{Flight, Gate, Sender, Settlement};
 
 fn navigate(window: &WebviewWindow, reload: bool) -> Result<()> {
     on_view(window, move |view| {
-        let request = NSURL::URLWithString(ns_string!("tauri://localhost/desktop.html"))
-            .ok_or("invalid packaged URL")?;
+        let request =
+            NSURL::URLWithString(&NSString::from_str(DOCUMENT)).ok_or("invalid packaged URL")?;
         let navigation = unsafe {
             if reload {
                 view.reload()
@@ -403,8 +403,8 @@ pub(super) fn exercise(
         "Wry did not forward both Started and Finished receipts",
     )?;
     on_view(window, |view| {
-        let url = NSURL::URLWithString(ns_string!("tauri://localhost/blocked.html"))
-            .ok_or("invalid refusal URL")?;
+        let url =
+            NSURL::URLWithString(&NSString::from_str(BLOCKED)).ok_or("invalid refusal URL")?;
         unsafe { view.loadRequest(&NSURLRequest::requestWithURL(&url)) };
         Ok(())
     })?;
