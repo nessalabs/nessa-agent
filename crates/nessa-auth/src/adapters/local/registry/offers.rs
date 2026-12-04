@@ -8,8 +8,8 @@ use crate::{
         org_offers::{
             GatewayRegistration, GuestAdmission, OfferAction, OfferPolicyEvaluator,
             OfferPolicyFacts, OfferRefusal, OfferRequest, OrgOffers, Reaching, ShareOffer,
-            KEPT_GUEST_ISSUANCES, MAX_GATEWAY_PROOF_AGE_MS, MAX_OFFERS_PER_SENDER, MAX_OFFER_RELAY,
-            MAX_OFFER_TITLE, MAX_ORG_OFFERS, MAX_ORG_REGISTRATIONS,
+            KEPT_GUEST_ADMISSIONS, MAX_GATEWAY_PROOF_AGE_MS, MAX_OFFERS_PER_SENDER,
+            MAX_OFFER_RELAY, MAX_OFFER_TITLE, MAX_ORG_OFFERS, MAX_ORG_REGISTRATIONS,
         },
         ports::{Decision, PortFuture},
     },
@@ -112,16 +112,25 @@ pub(super) struct StoredOfferTransition {
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub(super) struct StoredGuestIssuance {
+pub(super) struct StoredGuestAdmission {
     sequence: u64,
     revision: u64,
     organization_id: String,
     gateway_key: String,
     guest_key: String,
     by: OfferActor,
+    decision: GuestDecision,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     offer_ids: Vec<String>,
     at: u64,
     until_ms: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum GuestDecision {
+    Issued,
+    NoOffer,
 }
 
 #[derive(Clone, Copy)]
@@ -211,22 +220,22 @@ fn actor_known(registry: &Registry, by: &OfferActor) -> bool {
     })
 }
 
-fn issuances_hold(registry: &Registry) -> bool {
-    let issued = &registry.guest_issuances;
-    issued.len() <= KEPT_GUEST_ISSUANCES
+fn admissions_hold(registry: &Registry) -> bool {
+    let issued = &registry.guest_admissions;
+    issued.len() <= KEPT_GUEST_ADMISSIONS
         && issued
             .windows(2)
             .all(|pair| pair[0].sequence < pair[1].sequence && pair[0].revision < pair[1].revision)
         && issued.iter().all(|issuance| {
             issuance.revision <= registry.revision
                 && actor_known(registry, &issuance.by)
-                && !issuance.offer_ids.is_empty()
+                && (issuance.decision == GuestDecision::Issued) != issuance.offer_ids.is_empty()
                 && issuance.offer_ids.len() <= MAX_ORG_OFFERS
                 && issuance.until_ms > issuance.at
                 && issuance.until_ms - issuance.at <= MAX_SESSION_LIFE_MS
                 && DeviceKey::from_hex(&issuance.gateway_key).is_some()
                 && DeviceKey::from_hex(&issuance.guest_key).is_some()
-                && issuance_offers_hold(registry, issuance)
+                && admission_offers_hold(registry, issuance)
         })
 }
 
@@ -246,7 +255,7 @@ fn offer_on_record<'a>(registry: &'a Registry, id: &str) -> Option<&'a StoredOff
         })
 }
 
-fn issuance_offers_hold(registry: &Registry, issuance: &StoredGuestIssuance) -> bool {
+fn admission_offers_hold(registry: &Registry, issuance: &StoredGuestAdmission) -> bool {
     issuance.offer_ids.iter().enumerate().all(|(at, id)| {
         !issuance.offer_ids[..at].contains(id)
             && id
@@ -262,7 +271,7 @@ fn issuance_offers_hold(registry: &Registry, issuance: &StoredGuestIssuance) -> 
 }
 
 pub(super) fn history_holds(registry: &Registry) -> bool {
-    issuances_hold(registry) && offer_history_holds(registry)
+    admissions_hold(registry) && offer_history_holds(registry)
 }
 
 fn offer_history_holds(registry: &Registry) -> bool {
@@ -856,52 +865,60 @@ impl OrgOffers for LocalCredentialStore {
                     found
                         .offers
                         .retain(|offer| offer.gateway_key == admission.gateway_key);
-                    if found.offers.is_empty() {
-                        return Err(OfferRefusal::NoOffer);
-                    }
                     let by = OfferActor {
                         principal: caller.as_str().to_owned(),
                         person: person.as_str().to_owned(),
                     };
-                    let ids = found.offers.iter().map(|offer| offer.id.clone()).collect();
-                    keep_issuance(registry, organization, admission, by, ids, now_ms);
+                    let ids: Vec<String> =
+                        found.offers.iter().map(|offer| offer.id.clone()).collect();
+                    let decision = if ids.is_empty() {
+                        GuestDecision::NoOffer
+                    } else {
+                        GuestDecision::Issued
+                    };
+                    keep_admission(registry, organization, admission, by, decision, ids, now_ms);
                     found.revision = registry.revision;
-                    Ok(found)
+                    Ok(match decision {
+                        GuestDecision::Issued => Ok(found),
+                        GuestDecision::NoOffer => Err(OfferRefusal::NoOffer),
+                    })
                 },
             )
-            .await
+            .await?
         })
     }
 }
 
-fn keep_issuance(
+fn keep_admission(
     registry: &mut Registry,
     organization: &OrganizationId,
     admission: GuestAdmission,
     by: OfferActor,
+    decision: GuestDecision,
     offer_ids: Vec<String>,
     at: u64,
 ) {
     let sequence = registry
-        .guest_issuances
+        .guest_admissions
         .last()
         .map_or(1, |last| last.sequence + 1);
-    registry.guest_issuances.push(StoredGuestIssuance {
+    registry.guest_admissions.push(StoredGuestAdmission {
         sequence,
         revision: registry.revision,
         organization_id: organization.as_str().to_owned(),
         gateway_key: admission.gateway_key.hex(),
         guest_key: admission.guest_key.hex(),
         by,
+        decision,
         offer_ids,
         at,
         until_ms: admission.until_ms,
     });
     let overflow = registry
-        .guest_issuances
+        .guest_admissions
         .len()
-        .saturating_sub(KEPT_GUEST_ISSUANCES);
-    registry.guest_issuances.drain(..overflow);
+        .saturating_sub(KEPT_GUEST_ADMISSIONS);
+    registry.guest_admissions.drain(..overflow);
 }
 
 #[cfg(test)]

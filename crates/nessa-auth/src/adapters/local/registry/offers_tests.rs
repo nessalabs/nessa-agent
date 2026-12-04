@@ -585,14 +585,15 @@ fn admit(
     ))
 }
 
-fn issued(store: &LocalCredentialStore) -> Vec<(String, String, Vec<String>, u64)> {
+fn issued(store: &LocalCredentialStore) -> Vec<(GuestDecision, String, String, Vec<String>, u64)> {
     let slot = store.registry().unwrap();
     slot.as_ref()
         .unwrap()
-        .guest_issuances
+        .guest_admissions
         .iter()
         .map(|issuance| {
             (
+                issuance.decision,
                 issuance.by.principal.clone(),
                 issuance.gateway_key.clone(),
                 issuance.offer_ids.clone(),
@@ -603,7 +604,7 @@ fn issued(store: &LocalCredentialStore) -> Vec<(String, String, Vec<String>, u64
 }
 
 #[test]
-fn a_guest_session_is_kept_as_evidence_in_the_save_that_decides_it() {
+fn every_guest_session_decision_is_kept_as_evidence_in_the_save_that_makes_it() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("auth/credentials.v1.json");
     {
@@ -646,36 +647,52 @@ fn a_guest_session_is_kept_as_evidence_in_the_save_that_decides_it() {
         assert_eq!(reaching.revision, slot.as_ref().unwrap().revision);
     }
     let store = open_store(&path).unwrap();
-    let first = issued(&store);
-    assert_eq!(first.len(), 1);
-    assert_eq!(first[0].0, "reader");
-    assert_eq!(first[0].1, key(7).hex());
-    assert_eq!(first[0].3, NOW + MAX_SESSION_LIFE_MS);
+    let kept = issued(&store);
+    assert_eq!(
+        kept.iter()
+            .map(|(decision, by, gateway, _, _)| (*decision, by.as_str(), gateway.clone()))
+            .collect::<Vec<_>>(),
+        vec![
+            (GuestDecision::NoOffer, "reader", key(7).hex()),
+            (GuestDecision::NoOffer, "eve", key(7).hex()),
+            (GuestDecision::NoOffer, "reader", key(8).hex()),
+            (GuestDecision::Issued, "reader", key(7).hex()),
+        ]
+    );
+    assert!(kept[..3].iter().all(|(_, _, _, ids, _)| ids.is_empty()));
+    assert_eq!(kept[3].4, NOW + MAX_SESSION_LIFE_MS);
     drop(store);
     let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     type Tamper = fn(&mut serde_json::Value);
-    let tampered: [(&str, Tamper); 7] = [
+    let tampered: [(&str, Tamper); 9] = [
+        ("a refusal naming offers", |value| {
+            let ids = value["guestAdmissions"][3]["offerIds"].clone();
+            value["guestAdmissions"][0]["offerIds"] = ids;
+        }),
+        ("an issue turned into a refusal", |value| {
+            value["guestAdmissions"][3]["decision"] = "noOffer".into();
+        }),
         ("another gateway than its offer's", |value| {
-            value["guestIssuances"][0]["gatewayKey"] = key(9).hex().into();
+            value["guestAdmissions"][3]["gatewayKey"] = key(9).hex().into();
         }),
         ("an offer made after it", |value| {
-            value["guestIssuances"][0]["offerIds"] = serde_json::json!(["offer-999"]);
+            value["guestAdmissions"][3]["offerIds"] = serde_json::json!(["offer-999"]);
         }),
         ("one offer twice", |value| {
-            let id = value["guestIssuances"][0]["offerIds"][0].clone();
-            value["guestIssuances"][0]["offerIds"] = serde_json::json!([id.clone(), id]);
+            let id = value["guestAdmissions"][3]["offerIds"][0].clone();
+            value["guestAdmissions"][3]["offerIds"] = serde_json::json!([id.clone(), id]);
         }),
         ("an unknown reader", |value| {
-            value["guestIssuances"][0]["by"]["principal"] = "stranger".into();
+            value["guestAdmissions"][3]["by"]["principal"] = "stranger".into();
         }),
         ("a session longer than five minutes", |value| {
-            value["guestIssuances"][0]["untilMs"] = (NOW + MAX_SESSION_LIFE_MS + 1).into();
+            value["guestAdmissions"][3]["untilMs"] = (NOW + MAX_SESSION_LIFE_MS + 1).into();
         }),
         ("no offer behind it", |value| {
-            value["guestIssuances"][0]["offerIds"] = serde_json::json!([]);
+            value["guestAdmissions"][3]["offerIds"] = serde_json::json!([]);
         }),
         ("a key that is not a key", |value| {
-            value["guestIssuances"][0]["guestKey"] = "zz".into();
+            value["guestAdmissions"][3]["guestKey"] = "zz".into();
         }),
     ];
     for (case, tamper) in tampered {

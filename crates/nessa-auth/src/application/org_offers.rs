@@ -14,8 +14,8 @@ pub const MAX_OFFER_TITLE: usize = 200;
 pub const MAX_OFFER_RELAY: usize = 255;
 /// How long a gateway's possession proof stays usable after it was made.
 pub const MAX_GATEWAY_PROOF_AGE_MS: u64 = 5 * 60 * 1000;
-/// The most guest-session issuances an organization keeps as evidence.
-pub const KEPT_GUEST_ISSUANCES: usize = 1024;
+/// The most guest-session decisions an organization keeps as evidence.
+pub const KEPT_GUEST_ADMISSIONS: usize = 1024;
 
 /// A gateway registration O signed: who owns the gateway key, until when.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -198,8 +198,8 @@ pub trait OrgOffers: Send + Sync {
     ) -> PortFuture<'a, Reaching, OfferRefusal>;
 
     /// Decide whether an offer from `admission.gateway_key` reaches the
-    /// caller and, in the same save, keep the issuance as evidence. The
-    /// answer holds only the offers from that gateway.
+    /// caller and, in the same save, keep the decision as evidence, a
+    /// refusal included. The answer holds only the offers from that gateway.
     fn admit_guest<'a>(
         &'a self,
         organization: &'a OrganizationId,
