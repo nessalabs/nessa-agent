@@ -59,8 +59,8 @@ export const probes = [
     expectedRules: ["SlotFreed"],
     mutate: (spec) =>
       spec.replace(
-        "  /\\ slot' = None\n  /\\ call' = [call EXCEPT ![c].st = \"done\"]\n  /\\ UNCHANGED <<disk, edits, recorded, deleted>>",
-        '  /\\ call\' = [call EXCEPT ![c].st = "done"]\n  /\\ UNCHANGED <<disk, edits, recorded, deleted, slot>>',
+        "  /\\ slot' = None\n  /\\ call' = [call EXCEPT ![c].st = \"done\"]\n  /\\ UNCHANGED <<disk, edits, recorded, deleted, closing, listed>>",
+        '  /\\ call\' = [call EXCEPT ![c].st = "done"]\n  /\\ UNCHANGED <<disk, edits, recorded, deleted, closing, listed, slot>>',
       ),
   },
   {
@@ -75,8 +75,33 @@ export const probes = [
     expectedRules: ["RecordedIsHeld"],
     mutate: (spec) =>
       spec.replace(
-        "  /\\ holds' = {h \\in holds : h.v \\in recorded}\n",
+        "  /\\ holds' = {h \\in holds : h.v \\in listed}\n",
         "  /\\ holds' = {}\n",
+      ),
+  },
+  {
+    document: bytes,
+    name: "Close reads and lets go without keeping the publish slot",
+    expectedRules: ["RecordedIsHeld"],
+    mutate: (spec) =>
+      spec
+        .replace(
+          "  /\\ slot' = Closer /\\ listed' = recorded /\\ closing' = \"read\"\n  /\\ UNCHANGED <<disk, edits, call, recorded, holds, deleted>>",
+          "  /\\ listed' = recorded /\\ closing' = \"read\"\n  /\\ UNCHANGED <<disk, edits, call, slot, recorded, holds, deleted>>",
+        )
+        .replace(
+          "  /\\ slot' = None /\\ closing' = \"idle\" /\\ listed' = {}\n  /\\ UNCHANGED <<disk, edits, call, recorded, deleted>>",
+          "  /\\ closing' = \"idle\" /\\ listed' = {}\n  /\\ UNCHANGED <<disk, edits, call, slot, recorded, deleted>>",
+        ),
+  },
+  {
+    document: bytes,
+    name: "Close lists the files from a read that stops short of the end",
+    expectedRules: ["RecordedIsHeld"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ listed' = recorded /\\ closing' = \"read\"",
+        "/\\ listed' \\in SUBSET recorded /\\ closing' = \"read\"",
       ),
   },
 ]

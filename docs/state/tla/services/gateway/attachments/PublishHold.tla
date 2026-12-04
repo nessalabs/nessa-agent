@@ -10,10 +10,11 @@ EXTENDS Naturals
 
 CONSTANTS Calls, MaxEdits
 
-VARIABLES disk, edits, call, slot, recorded, holds, deleted
-vars == <<disk, edits, call, slot, recorded, holds, deleted>>
+VARIABLES disk, edits, call, slot, recorded, holds, deleted, closing, listed
+vars == <<disk, edits, call, slot, recorded, holds, deleted, closing, listed>>
 
 None == "none"
+Closer == "close"
 Idle == [st |-> "idle", v |-> 0, claim |-> FALSE]
 
 Init ==
@@ -23,38 +24,57 @@ Init ==
   /\ recorded = {}
   /\ holds = {}
   /\ deleted = FALSE
+  /\ closing = "idle" /\ listed = {}
 
 Edit ==
   /\ edits < MaxEdits /\ edits' = edits + 1 /\ disk' = 1 - disk
-  /\ UNCHANGED <<call, slot, recorded, holds, deleted>>
+  /\ UNCHANGED <<call, slot, recorded, holds, deleted, closing, listed>>
 
 \* The person deletes the conversation: every hold and record goes.
 Delete ==
   /\ ~deleted /\ deleted' = TRUE
   /\ holds' = {} /\ recorded' = {}
-  /\ UNCHANGED <<disk, edits, call, slot>>
+  /\ UNCHANGED <<disk, edits, call, slot, closing, listed>>
 
 \* The person closes the conversation: its agent is let go, and with it every
 \* hold no record names. The conversation stays, and so does what Outputs
-\* lists: those bytes stay held. A call still on its way to a record finds
-\* its lease ended or its bytes gone and is refused.
-Close ==
-  /\ ~deleted
-  /\ holds' = {h \in holds : h.v \in recorded}
-  /\ UNCHANGED <<disk, edits, call, slot, recorded, deleted>>
+\* lists: those bytes stay held. The close takes the publish slot, reads
+\* which files the records list, lets go of every other hold, and gives the
+\* slot back. Only a publish records a file, and only with the slot, so
+\* nothing is recorded between the read and the release. The read may stop
+\* short of records written after the slot was taken, but reaches the end as
+\* it stood then, and that end holds every record there is.
+\* Taking the slot and reading are one step: with the slot taken nothing
+\* can be recorded, so a read made later in the same hold reads the same.
+CloseRead ==
+  /\ ~deleted /\ closing = "idle" /\ slot = None
+  /\ slot' = Closer /\ listed' = recorded /\ closing' = "read"
+  /\ UNCHANGED <<disk, edits, call, recorded, holds, deleted>>
+
+CloseRelease ==
+  /\ closing = "read"
+  /\ holds' = {h \in holds : h.v \in listed}
+  /\ slot' = None /\ closing' = "idle" /\ listed' = {}
+  /\ UNCHANGED <<disk, edits, call, recorded, deleted>>
+
+\* A close abandoned before it lets go gives the slot back and keeps every hold.
+CloseAbandon ==
+  /\ closing = "read"
+  /\ slot' = None /\ closing' = "idle" /\ listed' = {}
+  /\ UNCHANGED <<disk, edits, call, recorded, holds, deleted>>
 
 Acquire(c) ==
   /\ call[c].st = "idle" /\ slot = None /\ ~deleted
   /\ slot' = c
   /\ call' = [call EXCEPT ![c].st = "locked"]
-  /\ UNCHANGED <<disk, edits, recorded, holds, deleted>>
+  /\ UNCHANGED <<disk, edits, recorded, holds, deleted, closing, listed>>
 
 Read(c) ==
   /\ call[c].st = "locked"
   /\ LET fresh == ~deleted /\ disk \notin {h.v : h \in holds} IN
        /\ holds' = IF fresh THEN holds \cup {[v |-> disk, by |-> c]} ELSE holds
        /\ call' = [call EXCEPT ![c] = [st |-> "held", v |-> disk, claim |-> fresh]]
-  /\ UNCHANGED <<disk, edits, slot, recorded, deleted>>
+  /\ UNCHANGED <<disk, edits, slot, recorded, deleted, closing, listed>>
 
 \* What the call claimed, and only that.
 TakeBack(c) == {h \in holds : ~(h.by = c /\ call[c].claim)}
@@ -70,17 +90,17 @@ Record(c) ==
         /\ UNCHANGED recorded
   /\ call' = [call EXCEPT ![c].st = "done"]
   /\ slot' = None
-  /\ UNCHANGED <<disk, edits, deleted>>
+  /\ UNCHANGED <<disk, edits, deleted, closing, listed>>
 
 Abandon(c) ==
   /\ call[c].st \in {"locked", "held"}
   /\ holds' = IF call[c].st = "held" THEN TakeBack(c) ELSE holds
   /\ slot' = None
   /\ call' = [call EXCEPT ![c].st = "done"]
-  /\ UNCHANGED <<disk, edits, recorded, deleted>>
+  /\ UNCHANGED <<disk, edits, recorded, deleted, closing, listed>>
 
 Next ==
-  \/ Edit \/ Delete \/ Close
+  \/ Edit \/ Delete \/ CloseRead \/ CloseRelease \/ CloseAbandon
   \/ \E c \in Calls: Acquire(c) \/ Read(c) \/ Record(c) \/ Abandon(c)
 
 \* Bytes stay held only while recorded, or while a call is still on its way
@@ -93,7 +113,9 @@ HeldOnlyIfRecorded ==
 RecordedIsHeld == \A v \in recorded: \E h \in holds: h.v = v
 
 \* The slot is taken only by a call between taking it and answering.
-SlotFreed == slot # None => call[slot].st \in {"locked", "held"}
+SlotFreed ==
+  /\ slot = Closer => closing = "read"
+  /\ slot \in Calls => call[slot].st \in {"locked", "held"}
 
 \* After a delete, nothing finished is kept.
 NothingAfterDelete == deleted => recorded = {} /\ holds = {}
