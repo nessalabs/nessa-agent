@@ -191,6 +191,10 @@
         "resource": {
           "$ref": "#/$defs/SharedResourceRef"
         },
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Who owns it now, read at this answer: where the person it is shared with reaches it. For an issue, the board it is on: pass it as `owner` to issue.read, issue.readText, issue.comment, issue.list and issue.subscribe. Absent when it is gone."
+        },
         "subject": {
           "$ref": "#/$defs/ShareSubjectRef"
         },
@@ -14342,7 +14346,7 @@
         "kind": {
           "type": "string",
           "enum": ["person", "thread", "tracker"],
-          "description": "person: the issue's owner. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github)."
+          "description": "person: someone in the issue's owner, or someone it is shared with to comment. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github)."
         },
         "id": {
           "type": "string",
@@ -14819,7 +14823,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -14906,7 +14910,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -14970,7 +14974,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -15020,7 +15024,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -15094,7 +15098,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -15136,7 +15140,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -15184,7 +15188,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -15232,7 +15236,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -15290,7 +15294,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -15437,7 +15441,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -15456,7 +15460,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -15508,7 +15512,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -15841,7 +15845,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -15893,7 +15897,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -16102,7 +16106,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",

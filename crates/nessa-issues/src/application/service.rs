@@ -2,8 +2,8 @@ use super::linked_work::{LinkedError, LinkedRead, LinkedWorkReads, Refresh};
 use super::ports::{
     Appender, BoardFacts, CommitRefusal, Decided, DecisionRecord, GithubReadFacts, GithubReader,
     IssueCursor, IssueFilter, IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage,
-    Opening, PolicyAnswer, PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts,
-    WallClock,
+    Opening, PolicyAnswer, PolicyUnavailable, ProjectCount, SharedFacts, StoreError, ThreadAction,
+    ThreadFacts, WallClock,
 };
 use super::sync::IssueSources;
 use crate::domain::{
@@ -12,10 +12,16 @@ use crate::domain::{
     IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Labels, LinkedWork, PersonMove,
     Priority, ProjectId, Role, Status, Tally, ThreadId, Title, MAX_LINKED_ISSUES,
 };
-use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use tokio::sync::Notify;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CommentFrom {
+    Owner { surface: String },
+    Share,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IssueError {
@@ -220,6 +226,47 @@ impl IssuesService {
             })?,
             PolicyAnswer::Permit { .. }
         ))
+    }
+
+    pub fn admits_shared(&self, facts: SharedFacts) -> Result<bool, PolicyUnavailable> {
+        Ok(matches!(
+            self.policy.use_shared(facts)?,
+            PolicyAnswer::Permit { .. }
+        ))
+    }
+
+    pub async fn issue_owner(
+        &self,
+        organization: &OrganizationId,
+        id: IssueId,
+    ) -> Result<Option<Owner>, IssueError> {
+        Ok(self.store.owner_of(organization.clone(), id).await?)
+    }
+
+    pub async fn sharing_owner(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+        id: IssueId,
+        grantee: Option<&OwnerRef>,
+    ) -> Result<Owner, IssueError> {
+        let owner = self
+            .store
+            .owner_of(organization.clone(), id)
+            .await?
+            .ok_or(IssueError::NotFound)?;
+        match self.policy.share(
+            BoardFacts {
+                organization: organization.clone(),
+                principal: principal.clone(),
+                owner: owner.clone(),
+            },
+            grantee,
+        ) {
+            Ok(PolicyAnswer::Permit { .. }) => Ok(owner),
+            Ok(PolicyAnswer::Deny { .. }) => Err(IssueError::NotFound),
+            Err(PolicyUnavailable) => Err(IssueError::PolicyUnavailable),
+        }
     }
 
     pub async fn read_github(
@@ -559,7 +606,7 @@ impl IssuesService {
         issue: IssueRef,
         body: CommentBody,
         intent: Intent,
-        surface: String,
+        from: CommentFrom,
     ) -> Result<Entry, IssueError> {
         let issue = self.resolve(&owner, issue).await?;
         let entry = self.entry(
@@ -574,7 +621,14 @@ impl IssuesService {
         );
         let appended = self
             .store
-            .append(owner.clone(), entry.clone(), Appender::Person { surface })
+            .append(
+                owner.clone(),
+                entry.clone(),
+                match from {
+                    CommentFrom::Owner { surface } => Appender::Person { surface },
+                    CommentFrom::Share => Appender::Shared,
+                },
+            )
             .await;
         self.woke(&owner, &issue.project, appended)??;
         Ok(entry)
