@@ -1,5 +1,6 @@
 import { generateKeyPairSync, sign, verify, createPublicKey } from "node:crypto"
 import { groupWithPeople, refusal } from "../lib/stress-groups.mjs"
+import { setWindowLinking } from "../lib/stress-shared.mjs"
 
 export const plan = {
   knob: "orgOffers",
@@ -61,6 +62,17 @@ const signedBy = (statement, keyHex) => {
 }
 
 export default async function orgOffersStep(run, step, failures) {
+  await setWindowLinking(run, true)
+  try {
+    await offersOnLinkedGateway(run, step, failures)
+  } finally {
+    await setWindowLinking(run, false).catch((error) => {
+      failures.push(`linking was not turned back off: ${error.message ?? error}`)
+    })
+  }
+}
+
+async function offersOnLinkedGateway(run, step, failures) {
   const group = await groupWithPeople(run, step, "oo")
   try {
     const [sender, teammate] = group.people

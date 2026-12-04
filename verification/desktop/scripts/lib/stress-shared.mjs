@@ -1867,3 +1867,36 @@ export async function atRest(run, ids) {
 export function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
+
+/**
+ * Turn this window's gateway linking on or off, and reconnect the client.
+ * The restart is owned by the window: the browser's next conversation read
+ * is what says it came back, and that read is what keeps the connection
+ * refusal off the console check.
+ */
+export async function setWindowLinking(run, enabled) {
+  let held = false
+  await run.restartConsole.during(run.opened, async () => {
+    let result
+    for (let tries = 0; tries < 20; tries += 1) {
+      try {
+        result = await run.client.pairing.setLinking(enabled)
+        break
+      } catch (error) {
+        if (!String(error).includes("pairing_busy") || tries === 19) throw error
+        await sleep(500)
+      }
+    }
+    if (result.applies !== "restarting") {
+      held = true
+      return true
+    }
+    run.client.close()
+    if (!(await run.restartConsole.readable(60_000))) return false
+    run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
+    held = true
+    return true
+  })
+  if (!held)
+    throw new Error(`the window did not come back with linking ${enabled ? "on" : "off"}`)
+}
