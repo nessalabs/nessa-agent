@@ -21,6 +21,11 @@ if [ "${#tested[@]}" -gt 0 ]; then
   evidence+=(--evidence "$out/nextest.json")
 fi
 
+if [ "${#proved[@]}" -gt 0 ]; then
+  cargo install --locked kani-verifier --version 0.68.0
+  cargo kani setup
+fi
+
 for crate in "${proved[@]}"; do
   spec-test receipt kani --root "crates/$crate" --revision "$REVISION" -o "$out/kani-$crate.json"
   evidence+=(--evidence "$out/kani-$crate.json")

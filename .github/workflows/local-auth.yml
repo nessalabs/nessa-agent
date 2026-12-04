@@ -1182,9 +1182,9 @@ jobs:
   state-models:
     name: State models and negative controls
     runs-on: ubuntu-latest
-    # On 2026-11-30 the models took 2 minutes and the controls 10. Forty
-    # minutes bounds a cold checker download.
-    timeout-minutes: 40
+    # On 2026-11-30 the models took 2 minutes and the controls 10. Fifty
+    # minutes bounds a cold checker download and the rule evidence build.
+    timeout-minutes: 50
     permissions:
       contents: read
       pull-requests: read
@@ -1266,10 +1266,6 @@ jobs:
         continue-on-error: true
         with:
           tool: cargo-nextest
-      - name: Install Kani
-        if: ${{ steps.scope.outputs.run != 'false' }}
-        continue-on-error: true
-        run: cargo install --locked kani-verifier --version 0.68.0 && cargo kani setup
       - name: Rule evidence (advisory)
         if: ${{ steps.scope.outputs.run != 'false' }}
         continue-on-error: true
