@@ -170,6 +170,23 @@ fn membership_changes_are_exact() {
 }
 
 #[test]
+fn the_root_holds_everyone_so_its_members_never_change() {
+    let tree = sample();
+    for change in [
+        GroupChange::AddMember {
+            id: id("root"),
+            membership: member("m"),
+        },
+        GroupChange::RemoveMember {
+            id: id("root"),
+            membership: member("m"),
+        },
+    ] {
+        assert_eq!(tree.apply(&change), Err(GroupRefusal::RootFixed));
+    }
+}
+
+#[test]
 fn the_closure_is_direct_groups_their_ancestors_and_the_root() {
     let tree = sample()
         .apply(&GroupChange::AddMember {
@@ -226,6 +243,13 @@ fn every_short_sequence_of_changes_keeps_the_tree_valid() {
                 match tree.apply(change) {
                     Ok(after) => {
                         after.check().unwrap();
+                        assert!(
+                            after.members().iter().all(|(group, _)| after
+                                .groups()
+                                .iter()
+                                .any(|each| &each.id == group && each.parent.is_some())),
+                            "nobody is stored in the root, which holds every person"
+                        );
                         let closure = after.closure(&member("m"));
                         for group in after.groups() {
                             if closure.contains(&group.id) {

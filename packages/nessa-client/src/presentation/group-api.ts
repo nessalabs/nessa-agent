@@ -14,7 +14,7 @@ import { checkedRequests } from "./checked-requests.js"
  * under one root group, at most 8 deep. Every change names the `revision` the
  * caller last read; a change from any other revision is refused
  * `revision_conflict` and nothing changes, so a change is never replayed:
- * list again and decide. An admin never changes their own membership.
+ * list again and decide. The root holds every person; its members never change.
  */
 export type GroupApi = {
   /** The live groups, the root first, read at one revision. */
