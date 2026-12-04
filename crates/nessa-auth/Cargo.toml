@@ -29,5 +29,8 @@ zeroize = "=1.9.0"
 rustls = { version = "=0.23.45", default-features = false, features = ["ring", "std"] }
 ring = "=0.17.14"
 
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
+
 [lints]
 workspace = true

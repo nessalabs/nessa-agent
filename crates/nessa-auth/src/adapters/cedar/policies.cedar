@@ -179,7 +179,9 @@ when { context.action == "credential.manage" && context.path == "product" };
 // integrations. An admin requires the local operator's path (bootstrap, surface
 // provisioning and owner recovery) or a browser window's claim, which the store
 // issues only to the principal the desktop window lists chats as, from a login
-// code a live operator session minted; never over the product protocol.
+// code a live operator session minted; never over the product protocol. On
+// a hosted gateway the identity provider's sign-in ("external") may also
+// create an admin: the provider, not Nessa, decides the role (ADR 1705).
 @id("issue.member")
 permit (
     principal is Nessa::Recipient,
@@ -200,7 +202,7 @@ permit (
 when {
     ["human", "agent", "integration"].contains(principal.kind) &&
     principal.role == "admin" &&
-    ["bootstrap", "provision", "recovery", "window"].contains(context.path)
+    ["bootstrap", "provision", "recovery", "window", "external"].contains(context.path)
 };
 
 // Outbound registration asks the same credential owner with its issuing path.
@@ -234,7 +236,7 @@ permit (
 )
 when {
     principal.active &&
-    ["bootstrap", "admin_issue", "device_pairing", "surface_provision", "owner_recovery", "window_issue"].contains(principal.issuance)
+    ["bootstrap", "admin_issue", "device_pairing", "surface_provision", "owner_recovery", "window_issue", "external_sign_in"].contains(principal.issuance)
 };
 
 // A registry-proven app can enter only the separate app session. The marker

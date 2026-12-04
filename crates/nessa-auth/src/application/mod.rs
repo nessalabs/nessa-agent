@@ -41,8 +41,11 @@ pub mod app_credential;
 pub mod credential_admin;
 mod credential_journal;
 pub mod credential_registry;
+pub mod directory_feed;
 pub mod dto;
 pub mod group_admin;
+/// Hosted sign-in: identity tokens from an OpenID Connect provider.
+pub mod identity_verifier;
 mod mapping;
 pub mod origin;
 pub mod owner_moves;

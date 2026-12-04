@@ -233,6 +233,45 @@ impl AuthenticateSession<'_> {
     }
 }
 
+/// Renew an open session with a newer identity token (`session.refresh`),
+/// without reconnecting. The token must verify to the same credential the
+/// session was opened with, and the session's deadline becomes that token's
+/// expiry: never later than a token the provider issued
+/// (`TokenPathBound` in `docs/state/tla/services/auth/HostedSignIn.tla`).
+pub struct RefreshSession<'a> {
+    pub verifier: &'a dyn CredentialVerifier,
+    pub access: &'a dyn AccessReader,
+    pub clock: &'a dyn Clock,
+}
+
+impl RefreshSession<'_> {
+    pub async fn execute(
+        &self,
+        session: &AuthenticatedSession,
+        evidence: &CredentialEvidence,
+    ) -> Result<AuthenticatedSession, AccessError> {
+        let context = session.context();
+        let proof = self.verifier.verify(evidence, context.audience_id()).await?;
+        if &proof.credential_id != context.credential_id() {
+            return Err(AccessError::IdentityMismatch);
+        }
+        // A token with no expiry cannot set a deadline; a hosted verifier
+        // always returns one.
+        let deadline = proof.expires_at.ok_or(AccessError::InvalidCredential)?;
+        let renewed = AuthenticatedSession {
+            context: context.clone(),
+            expires_at: Some(deadline),
+            auth_revision: session.auth_revision(),
+        };
+        let snapshot = self.access.read(context.credential_id()).await?;
+        validate_current(&renewed, &snapshot, self.clock)?;
+        Ok(AuthenticatedSession {
+            auth_revision: snapshot.revision,
+            ..renewed
+        })
+    }
+}
+
 /// One session-entry policy question shared by bearer and opaque session entry.
 fn admit_session(
     policy: &dyn PolicyEvaluator,

@@ -902,7 +902,10 @@ impl LocalCredentialStore {
             IssuePath::AppIssue => IssuanceCause::AppIssue,
             IssuePath::ProductIssue => IssuanceCause::AdminIssue,
             IssuePath::Window => IssuanceCause::WindowIssue,
-            IssuePath::Bootstrap | IssuePath::OwnerRecovery | IssuePath::StoredOnLoad => {
+            IssuePath::Bootstrap
+            | IssuePath::OwnerRecovery
+            | IssuePath::StoredOnLoad
+            | IssuePath::ExternalSignIn => {
                 return Err(LocalStoreError::Corrupt);
             }
         };

@@ -138,6 +138,7 @@ pub enum IssuanceCauseDto {
     SurfaceProvision,
     OwnerRecovery,
     WindowIssue,
+    ExternalSignIn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
