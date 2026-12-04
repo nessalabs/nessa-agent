@@ -10,7 +10,7 @@ const root = mkdtempSync(join(tmpdir(), "answer-lists-"))
 mkdirSync(join(root, "crates"), { recursive: true })
 writeFileSync(
   join(root, "crates/caps.rs"),
-  "pub const MAX_ROWS: usize = 64;\npub const MAX_WIDE: usize = 1_000;\npub enum Kind { A, B }\n",
+  "pub const MAX_ROWS: usize = 64;\npub const MAX_WIDE: usize = 1_000;\npub const MAX_SUM: usize = MAX_ROWS * 2;\npub enum Kind {\n    #[default]\n    A,\n    B,\n    C,\n}\npub struct Row;\n",
 )
 
 const manifest = { methods: { "thing.list": { result: "ThingListResult" } } }
@@ -57,12 +57,11 @@ test("a stated cap must exist and fit within maxItems", () => {
   const ok = (whole) =>
     answerListViolations(root, answer(rows({ "x-whole": whole })), manifest, {})
   assert.deepEqual(ok("crates/caps.rs#MAX_ROWS"), [])
-  assert.deepEqual(ok("crates/caps.rs#Kind"), [])
   assert.match(
     ok("crates/caps.rs#MAX_WIDE")[0],
-    /1000, more than the answer's maxItems 64/,
+    /allows 1000, more than the answer's maxItems 64/,
   )
-  assert.match(ok("crates/caps.rs#MAX_GONE")[0], /does not define/)
+  assert.match(ok("crates/caps.rs#MAX_GONE")[0], /does not define as/)
   assert.match(ok("crates/missing.rs#MAX_ROWS")[0], /does not exist/)
   assert.match(ok("MAX_ROWS")[0], /must be/)
 })
@@ -91,4 +90,48 @@ test("a known gap stays only while it is still a gap", () => {
     })[0],
     /no longer an answer list/,
   )
+})
+
+test("an enum counts its variants, a computed constant or a type is refused", () => {
+  const check = (whole, maxItems = 64) =>
+    answerListViolations(root, answer(rows({ "x-whole": whole, maxItems })), manifest, {})
+  assert.deepEqual(check("crates/caps.rs#Kind", 3), [])
+  assert.match(
+    check("crates/caps.rs#Kind", 2)[0],
+    /allows 3, more than the answer's maxItems 2/,
+  )
+  assert.match(check("crates/caps.rs#MAX_SUM")[0], /not a plain number/)
+  assert.match(check("crates/caps.rs#Row")[0], /does not define as a number constant/)
+})
+
+test("a JSON entry counts its entries, a generator must set maxItems from the name", () => {
+  writeFileSync(
+    join(root, "crates/list.json"),
+    JSON.stringify({ kinds: ["a", "b", "c"] }),
+  )
+  writeFileSync(
+    join(root, "crates/gen.mjs"),
+    "schema.$defs.ThingListResult.properties.rows.maxItems = names.length\n",
+  )
+  const check = (whole, maxItems = 64) =>
+    answerListViolations(root, answer(rows({ "x-whole": whole, maxItems })), manifest, {})
+  assert.deepEqual(check("crates/list.json#kinds"), [])
+  assert.match(check("crates/list.json#kinds", 2)[0], /allows 3/)
+  assert.deepEqual(check("crates/gen.mjs#names.length"), [])
+  assert.match(check("crates/gen.mjs#other.length")[0], /does not set rows's maxItems/)
+})
+
+test("with several lists, a continuation covers only the lists it names", () => {
+  const two = (marker) => ({
+    $defs: {
+      ThingListResult: {
+        type: "object",
+        properties: { rows: rows(), names: rows(), more: { type: "boolean", ...marker } },
+      },
+      Row: { type: "object" },
+    },
+  })
+  assert.equal(answerListViolations(root, two({}), manifest, {}).length, 2)
+  const [only] = answerListViolations(root, two({ "x-continues": "rows" }), manifest, {})
+  assert.match(only, /^ThingListResult\.names /)
 })

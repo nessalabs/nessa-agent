@@ -16,6 +16,24 @@ export const knownGaps = {
   "TerminalResumeState.saved": "nessalabs/nessa-agent#1730",
   "AgentInstallOptionsResult.agents": "nessalabs/nessa-agent#1730",
   "AgentsListResult.agents": "nessalabs/nessa-agent#1730",
+  "ConversationEarlier.messages": "nessalabs/nessa-agent#1730",
+  "ConversationEarlier.tools": "nessalabs/nessa-agent#1730",
+  "ConversationEarlier.handoffs": "nessalabs/nessa-agent#1730",
+  "ConversationListResult.conversations": "nessalabs/nessa-agent#1730",
+  "ConversationListResult.sharedConversationIds": "nessalabs/nessa-agent#1730",
+  "ConversationView.messages": "nessalabs/nessa-agent#1730",
+  "ConversationView.pending": "nessalabs/nessa-agent#1730",
+  "ConversationView.permissions": "nessalabs/nessa-agent#1730",
+  "ConversationView.tools": "nessalabs/nessa-agent#1730",
+  "ConversationView.setup": "nessalabs/nessa-agent#1730",
+  "ConversationView.artifacts": "nessalabs/nessa-agent#1730",
+  "ConversationView.notes": "nessalabs/nessa-agent#1730",
+  "ConversationView.handoffs": "nessalabs/nessa-agent#1730",
+  "ConversationView.unreadable": "nessalabs/nessa-agent#1730",
+  "ConversationView.questions": "nessalabs/nessa-agent#1730",
+  "ConversationView.approvalModes": "nessalabs/nessa-agent#1730",
+  "IssueReadGithubResult.pullRequests": "nessalabs/nessa-agent#1730",
+  "IssueReadGithubResult.issues": "nessalabs/nessa-agent#1730",
 }
 
 function resolver(defs) {
@@ -43,16 +61,27 @@ export function answerLists(schema, manifest) {
   const lists = []
   for (const name of resultNames(manifest)) {
     const properties = resolve(defs[name]).properties ?? {}
-    const siblings = Object.keys(properties)
-    for (const [field, raw] of Object.entries(properties)) {
+    const fields = Object.entries(properties).filter(([, raw]) => {
       const list = resolve(raw)
-      if (list.type !== "array") continue
-      if (list.minItems !== undefined && list.minItems === list.maxItems) continue
+      return (
+        list.type === "array" &&
+        !(list.minItems !== undefined && list.minItems === list.maxItems)
+      )
+    })
+    const continues = Object.entries(properties).filter(([sibling]) =>
+      continuation.test(sibling),
+    )
+    for (const [field, raw] of fields) {
+      const list = resolve(raw)
       lists.push({
         id: `${name}.${field}`,
         maxItems: list.maxItems,
         whole: raw["x-whole"] ?? list["x-whole"],
-        continued: siblings.some((sibling) => continuation.test(sibling)),
+        continued: continues.some(([, marker]) =>
+          typeof marker["x-continues"] === "string"
+            ? marker["x-continues"].split(/\s+/).includes(field)
+            : fields.length === 1,
+        ),
       })
     }
   }
@@ -66,20 +95,45 @@ function capViolation(root, list) {
   const path = join(root, file)
   if (!existsSync(path)) return `x-whole names ${file}, which does not exist`
   const text = readFileSync(path, "utf8")
-  if (file.endsWith(".json")) {
-    if (!(name in JSON.parse(text)))
-      return `x-whole names ${name}, which ${file} does not hold`
-    return undefined
+  if (file.endsWith(".mjs")) {
+    const field = list.id.split(".").at(-1)
+    const sets = new RegExp(
+      `\\.properties\\.${field}\\.maxItems\\s*=\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
+    )
+    if (sets.test(text)) return undefined
+    return `x-whole names ${file}, which does not set ${field}'s maxItems from ${name}`
   }
-  const definition = new RegExp(
-    `\\b(?:const|static|enum|struct|type|fn)\\s+${name}\\b(?:\\s*:\\s*[A-Za-z0-9_]+\\s*=\\s*([0-9_]+)\\s*;)?`,
-  ).exec(text)
-  if (!definition) return `x-whole names ${name}, which ${file} does not define`
-  const cap =
-    definition[1] === undefined ? undefined : Number(definition[1].replaceAll("_", ""))
-  if (cap !== undefined && list.maxItems !== undefined && cap > list.maxItems)
-    return `x-whole names ${name} = ${cap}, more than the answer's maxItems ${list.maxItems}`
+  const cap = capSize(file, name, text)
+  if (typeof cap === "string") return cap
+  if (list.maxItems === undefined)
+    return `x-whole needs a maxItems on the list to compare ${name} with`
+  if (cap > list.maxItems)
+    return `x-whole names ${name}, which allows ${cap}, more than the answer's maxItems ${list.maxItems}`
   return undefined
+}
+
+function capSize(file, name, text) {
+  if (file.endsWith(".json")) {
+    const value = JSON.parse(text)[name]
+    if (value === undefined) return `x-whole names ${name}, which ${file} does not hold`
+    return Array.isArray(value) ? value.length : Object.keys(value).length
+  }
+  const constant = new RegExp(
+    `\\b(?:const|static)\\s+${name}\\s*:\\s*[A-Za-z0-9_]+\\s*=\\s*([^;]+);`,
+  ).exec(text)
+  if (constant) {
+    const literal = constant[1].trim().replaceAll("_", "")
+    if (!/^[0-9]+$/.test(literal))
+      return `x-whole names ${name}, whose value is not a plain number: point at the constant that holds the number`
+    return Number(literal)
+  }
+  const enumeration = new RegExp(`\\benum\\s+${name}\\s*\\{([^}]*)\\}`).exec(text)
+  if (enumeration)
+    return enumeration[1]
+      .replace(/\/\/[^\n]*|#\[[^\]]*\]/g, "")
+      .split(",")
+      .filter((variant) => /^\s*[A-Z]\w*\s*$/.test(variant)).length
+  return `x-whole names ${name}, which ${file} does not define as a number constant, an enum without fields, or a JSON entry`
 }
 
 export function answerListViolations(root, schema, manifest, gaps = knownGaps) {
@@ -98,7 +152,7 @@ export function answerListViolations(root, schema, manifest, gaps = knownGaps) {
     if (list.continued) continue
     if (list.whole === undefined) {
       violations.push(
-        `${list.id} is a list in an answer with no way to say there is more: add a continuation beside it (next, cursor, more, complete) or mark it "x-whole": "<path>#<cap>" naming the write-side cap that keeps every row within maxItems. A list cut short with no marker reads as the whole list`,
+        `${list.id} is a list in an answer with no way to say there is more: add a continuation beside it (next, cursor, more, complete) or mark it "x-whole": "<path>#<cap>" naming the write-side cap that keeps every row within maxItems (this check confirms the cap exists and fits, review confirms writes enforce it). When an answer has several lists, a continuation names the lists it covers with "x-continues": "<list> <list>". A list cut short with no marker reads as the whole list`,
       )
       continue
     }

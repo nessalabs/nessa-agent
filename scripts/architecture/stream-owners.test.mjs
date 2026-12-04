@@ -41,9 +41,10 @@ test("each way of opening a conversation is caught on its own", () => {
     "method: 'conversation.observe'",
     'send({ method: "conversation.read", params })',
   ])
-    assert.equal(
-      streamOwnerViolations("src/desktop/voice/adapters/chat.ts", line).length,
-      1,
+    assert.ok(
+      streamOwnerViolations("src/desktop/voice/adapters/chat.ts", line).some((v) =>
+        /a conversation's read and live view/.test(v),
+      ),
       line,
     )
 })
@@ -75,26 +76,43 @@ test("the panel has its own owner, and the window's owner is not it", () => {
   )
 })
 
-test("the issue feed and the agent catalogue have one owner each", () => {
-  assert.equal(
-    streamOwnerViolations(
-      "src/desktop/home/adapters/feed.ts",
-      "c.subscriptions.issues(null)",
-    ).length,
-    1,
+test("the issue feed and the agent catalogue have one owner per window", () => {
+  const issues = "c.subscriptions.issues(null)"
+  assert.match(
+    streamOwnerViolations("src/desktop/home/adapters/feed.ts", issues).join("\n"),
+    /issue feed, which src\/desktop\/issues\/adapters\/gateway\/issue-gateway\.ts already owns/,
   )
   assert.deepEqual(
-    streamOwnerViolations(
-      "src/desktop/issues/adapters/gateway/issue-gateway.ts",
-      "c.subscriptions.issues(null)",
-    ),
+    streamOwnerViolations("src/desktop/issues/adapters/gateway/issue-gateway.ts", issues),
     [],
   )
-  assert.equal(
-    streamOwnerViolations("src/desktop/models/agents.ts", "now.subscriptions.agents(h)")
-      .length,
-    1,
+  assert.match(
+    streamOwnerViolations("src/panel/adapters/issues.ts", issues).join("\n"),
+    /issue feed, which no module of this window opens yet/,
   )
+  assert.match(
+    streamOwnerViolations(
+      "src/desktop/models/agents.ts",
+      "now.subscriptions.agents(h)",
+    ).join("\n"),
+    /agent catalogue, which no module of this window opens yet/,
+  )
+})
+
+test("reaching the subscriptions API another way is refused too", () => {
+  for (const line of [
+    "const { view } = c.subscriptions",
+    "const s = (await connected()).subscriptions",
+    "readonly subscriptions: Pick<SubscriptionApi, 'view'>",
+    "const { subscriptions } = await connected()",
+    "const { read } = c.conversation",
+    "(await connected()).subscribe(conversationId)",
+    "createConversationReadTools({ conversation })",
+  ])
+    assert.ok(
+      streamOwnerViolations("src/desktop/shares/adapters/x.ts", line).length > 0,
+      line,
+    )
 })
 
 test("store subscriptions and code outside src are not gateway streams", () => {

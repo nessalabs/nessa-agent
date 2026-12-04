@@ -462,7 +462,7 @@
           "description": "Current credential restrictions; not permanent authorization."
         },
         "methods": {
-          "x-whole": "protocol/product/manifest.json#methods",
+          "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
           "maxItems": 217,

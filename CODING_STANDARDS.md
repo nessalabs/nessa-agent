@@ -86,9 +86,11 @@ must apply these merge gates together with [AGENTS.md](AGENTS.md),
     limit. When the owner lacks what the feature needs, the change adds it to
     the owner. The [authority review](#authority-review) asks this before every
     push, and `pnpm architecture` refuses the shapes it can see: a second
-    window module opening a gateway stream another module owns
-    (`scripts/architecture/stream-owners.mjs`), and an answer list with no way
-    to say there is more (`scripts/architecture/answer-lists.mjs`).
+    window module opening a gateway stream, or the subscriptions API, that
+    another module owns (`scripts/architecture/stream-owners.mjs`), and an
+    answer list with no way to say there is more and no cap that keeps it whole
+    (`scripts/architecture/answer-lists.mjs`; it confirms the named cap exists
+    and fits `maxItems`, and review confirms writes enforce it).
 
     The test, and it is not optional: change the rule where it is owned and see
     what fails. If nothing does, the copies are already lying. #122's review
@@ -234,11 +236,12 @@ answers, with a path for every claim:
    method family, the store slice, the schema field, the Cedar action, the
    state page — not only the folder the change sits in. "No owner" needs the
    search that showed it.
-3. **Does the diff make a second one?** A second module calling a gateway
-   method family, its own read and live view of a record, its own retry or
-   access-ended handling, a copy of a bound, a local permit or refusal, a
-   second state machine over states another one holds. Each is a blocker,
-   fixed by using or extending the owner, never by keeping the two in step.
+3. **Does the diff make a second one?** A second module that reads or
+   follows the same record, with its own snapshot, retry or access-ended
+   handling; a copy of a bound; a local permit or refusal where Cedar decides
+   (gate 18); a second state machine over states another one holds (gate 15).
+   Each is a blocker, fixed by using or extending the owner, never by keeping
+   the two in step.
 4. **Did the diff change an assumption others build on?** A new kind of owner,
    a new way to reach a record (a share, a group), a new page of something
    once whole: list every site that decided on the old assumption, decide each,
