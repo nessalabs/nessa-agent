@@ -17,7 +17,8 @@ import type {
   McpServersGateway,
 } from "../adapters/mcp-servers-gateway"
 import type { ListedServer, Outcome, SaveRequest, ServerList } from "../model/mcp-servers"
-import { IntegrationsTab, McpServersProvider } from "./integrations-tab"
+import { IntegrationsTab } from "./integrations-tab"
+import { McpServersProvider } from "./settings-wiring"
 
 let root: Root
 let host: HTMLDivElement

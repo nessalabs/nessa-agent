@@ -8,45 +8,12 @@
  * escape hatch, folded away under Advanced. The SSH hosts are their own
  * list under it (`SshHostsGroup`), shown in Advanced mode.
  */
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react"
-import {
-  gatewayStatusLabel,
-  type GatewayRegistryPort,
-  type GatewaySnapshot,
-  type SshHostsController,
-} from "../../workspace"
+import { useContext, useEffect, useState, type FormEvent } from "react"
+import { gatewayStatusLabel, type GatewaySnapshot } from "../../workspace"
 import { DesktopIcon } from "../../ui/icons"
 import { Group, ItemRow, RowAction } from "./settings-controls"
-import { MachineGlyph, SshHostsGroup, SshHostsProvider } from "./ssh-hosts-group"
-
-const GatewayRegistryContext = createContext<GatewayRegistryPort | undefined>(undefined)
-
-export function GatewayRegistryProvider({
-  registry,
-  sshHosts,
-  children,
-}: {
-  registry: GatewayRegistryPort | undefined
-  sshHosts?: SshHostsController
-  children: ReactNode
-}) {
-  return (
-    <GatewayRegistryContext.Provider value={registry}>
-      <SshHostsProvider hosts={sshHosts}>{children}</SshHostsProvider>
-    </GatewayRegistryContext.Provider>
-  )
-}
-
-export function useGatewayRegistry() {
-  return useContext(GatewayRegistryContext)
-}
+import { MachineGlyph, SshHostsGroup } from "./ssh-hosts-group"
+import { GatewayRegistryContext } from "./settings-wiring"
 
 export function GatewaysTab() {
   const registry = useContext(GatewayRegistryContext)

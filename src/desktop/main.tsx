@@ -3,7 +3,7 @@ import { TerminalSourceProvider } from "./workspace/ui/terminals/terminal-source
 import { BoatProvider } from "./settings/ui/boat-row"
 import { openInBrowser } from "./settings/adapters/boat-gateway"
 import { ReplyStyleProvider } from "./settings/ui/reply-style-control"
-import { InstalledAppsProvider } from "./installed-apps/ui/installed-apps-tab"
+import { InstalledAppsProvider } from "./installed-apps/ui/installed-apps-context"
 import { DevicesProvider } from "./devices"
 import { IssuesProvider } from "./issues"
 import { VaultProvider, nativeVault } from "../vault"

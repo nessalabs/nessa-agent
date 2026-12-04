@@ -14,6 +14,7 @@ import {
 import { dirname, join } from "node:path"
 
 import { materializeBinLinks } from "./materialize-bin-links.mjs"
+import { precompressAssetsSync } from "./precompress-web.mjs"
 import { runtimeFingerprint, verifyRuntimeFingerprint } from "./runtime-fingerprint.mjs"
 
 // Each harness and the package it exists to pin are named explicitly. Reading
@@ -63,7 +64,8 @@ const WEB_ASSETS = "assets"
  * Copy the built window (every page `pnpm build` makes in `dist/`, among them
  * `desktop.html`, and the assets beside them) into the runtime's `web/`, which
  * a gateway started with `--runtime` serves to a browser, each page at its
- * own name. A missing build is refused, never skipped,
+ * own name, and each asset in the smallest coding the browser accepts
+ * (`precompress-web.mjs`). A missing build is refused, never skipped,
  * so a runtime that should serve the window always does.
  */
 export function requireWebBundle(dist) {
@@ -86,6 +88,7 @@ export function copyWebBundle({ dist, out }) {
     if (name.endsWith(".html") && lstatSync(join(dist, name)).isFile())
       cpSync(join(dist, name), join(web, name))
   cpSync(assets, join(web, WEB_ASSETS), { recursive: true })
+  precompressAssetsSync(join(web, WEB_ASSETS))
 }
 
 /** Read the native Rust target without guessing it from Node's platform names. */

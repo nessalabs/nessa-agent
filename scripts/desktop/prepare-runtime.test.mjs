@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import test from "node:test"
+import { brotliDecompressSync } from "node:zlib"
 
 import { assembleDesktopRuntime, rustHostTarget } from "./prepare-runtime.mjs"
 import { runtimeFingerprint, verifyRuntimeFingerprint } from "./runtime-fingerprint.mjs"
@@ -28,6 +29,7 @@ function fixture(t) {
     ["crates/nessa-sdk/data/models.json", '{"models":[]}'],
     ["dist/desktop.html", "<!doctype html>"],
     ["dist/assets/desktop-abc.js", "run()"],
+    ["dist/assets/desktop-abc.css", ".row { color: inherit }\n".repeat(100)],
     ["dist/index.html", "panel"],
     ["dist/output.html", "output"],
     ["dist/nessa-stage.json", "{}"],
@@ -126,6 +128,14 @@ test("assembly publishes one complete relocatable runtime manifest", (t) => {
   assert.throws(() => readFileSync(join(out, "removed-resource")), /ENOENT/)
   assert.equal(readFileSync(join(out, "web/desktop.html"), "utf8"), "<!doctype html>")
   assert.equal(readFileSync(join(out, "web/assets/desktop-abc.js"), "utf8"), "run()")
+  assert.deepEqual(
+    brotliDecompressSync(readFileSync(join(out, "web/assets/desktop-abc.css.br"))),
+    readFileSync(join(root, "dist/assets/desktop-abc.css")),
+  )
+  assert.throws(
+    () => readFileSync(join(root, "dist/assets/desktop-abc.css.br")),
+    /ENOENT/,
+  )
   assert.equal(readFileSync(join(out, "web/output.html"), "utf8"), "output")
   assert.equal(readFileSync(join(out, "web/index.html"), "utf8"), "panel")
   assert.throws(() => readFileSync(join(out, "web/nessa-stage.json")), /ENOENT/)

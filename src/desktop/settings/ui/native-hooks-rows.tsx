@@ -1,18 +1,11 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { useContext, useEffect, useRef, useState } from "react"
 import { setting, type SettingId } from "../model/settings-catalogue"
 import type {
   NativeHooksAgentName,
   NativeHooksChoice,
-  NativeHooksGateway,
 } from "../adapters/native-hooks-gateway"
 import { Group, ItemRow, Toggle } from "./settings-controls"
+import { NativeHooksContext } from "./settings-wiring"
 
 /**
  * Settings › Privacy & Permissions › Native hooks: whether the next process start
@@ -21,19 +14,6 @@ import { Group, ItemRow, Toggle } from "./settings-controls"
  * can change the choice, so the rows read it again when the window regains
  * focus or becomes visible.
  */
-const NativeHooksContext = createContext<NativeHooksGateway | undefined>(undefined)
-
-export function NativeHooksProvider({
-  gateway,
-  children,
-}: {
-  gateway: NativeHooksGateway | undefined
-  children: ReactNode
-}) {
-  return (
-    <NativeHooksContext.Provider value={gateway}>{children}</NativeHooksContext.Provider>
-  )
-}
 
 /** Said once, under the group: the rows say only their state. */
 const warning =

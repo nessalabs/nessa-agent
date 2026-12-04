@@ -1,16 +1,7 @@
 import { Input } from "@nessa-ui/react/input"
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { useContext, useEffect, useId, useRef, useState } from "react"
 import type { AppReview, AppServerRuntime, InstalledApp } from "@nessa/client"
 import {
-  canInstallApps,
   confirmAppInstall,
   handInstalledAppCredential,
   installedAppGrants,
@@ -34,12 +25,9 @@ import {
   RowAction,
   Toggle,
 } from "../../settings/ui/settings-controls"
-import {
-  refusalWords,
-  type InstalledAppsGateway,
-} from "../adapters/installed-apps-gateway"
-import type { OutsideKeysGateway } from "../adapters/outside-keys-gateway"
+import { refusalWords } from "../adapters/installed-apps-gateway"
 import { OutsideApps } from "./outside-apps"
+import { InstalledAppsContext } from "./installed-apps-context"
 
 /**
  * Settings › Workspace › Apps: one row per installed app, with its tile, its
@@ -66,49 +54,6 @@ import { OutsideApps } from "./outside-apps"
  * The gateway is the one authority on what is installed; the host on which
  * apps are running. This tab only asks them and shows their answers.
  */
-interface InstalledAppsContextValue {
-  readonly gateway: InstalledAppsGateway | undefined
-  readonly outsideKeys: OutsideKeysGateway | undefined
-  /** Whether this host can place an installed app: the desktop app, unless composition says. */
-  readonly installable: boolean
-  /** A fresh request id per change, so a retried change is the same one. */
-  readonly requestId: () => string
-}
-
-const InstalledAppsContext = createContext<InstalledAppsContextValue>({
-  gateway: undefined,
-  outsideKeys: undefined,
-  installable: false,
-  requestId: () => crypto.randomUUID(),
-})
-
-export function InstalledAppsProvider({
-  gateway,
-  outsideKeys,
-  requestId,
-  installable,
-  children,
-}: {
-  gateway: InstalledAppsGateway | undefined
-  outsideKeys?: OutsideKeysGateway
-  requestId?: () => string
-  installable?: boolean
-  children: ReactNode
-}) {
-  return (
-    <InstalledAppsContext.Provider
-      value={{
-        gateway,
-        outsideKeys,
-        installable: installable ?? canInstallApps(),
-        requestId: requestId ?? (() => crypto.randomUUID()),
-      }}
-    >
-      {children}
-    </InstalledAppsContext.Provider>
-  )
-}
-
 /**
  * Installs an HTML page a chat published as a static app of its own, through
  * the same steps as New app: the gateway's starter, the system's dialog naming

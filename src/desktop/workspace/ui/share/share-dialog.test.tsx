@@ -15,7 +15,7 @@ import { inMemorySharing } from "../../adapters/in-memory/in-memory-sharing"
 import { closeShare, openShare, readShares } from "../../adapters/store/commands"
 import { fakeSource, keptFilter, roomyGrid, settle } from "../../testing"
 import { driveNote } from "./share-copy"
-import { ShareDialogHost } from "./share-dialog"
+import { ShareDialogHost } from "./share-dialog-host"
 
 /** A fixed clock, so a grant's time is the same on every run. */
 const testNow = () => 1_700_000_000_000

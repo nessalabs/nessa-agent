@@ -7,7 +7,8 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
 import type { NativeHooksGateway } from "../adapters/native-hooks-gateway"
-import { NativeHooksProvider, NativeHooksRows } from "./native-hooks-rows"
+import { NativeHooksRows } from "./native-hooks-rows"
+import { NativeHooksProvider } from "./settings-wiring"
 
 let root: Root
 let host: HTMLDivElement

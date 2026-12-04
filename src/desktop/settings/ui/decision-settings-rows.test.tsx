@@ -5,7 +5,8 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { DecisionSettings } from "@nessa/client"
 import type { DecisionSettingsGateway } from "../adapters/decision-settings-gateway"
-import { DecisionSettingsProvider, DecisionSettingsRows } from "./decision-settings-rows"
+import { DecisionSettingsRows } from "./decision-settings-rows"
+import { DecisionSettingsProvider } from "./settings-wiring"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 

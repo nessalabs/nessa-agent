@@ -1,0 +1,7 @@
+{
+  "note": "Gzip bytes each page loads before it runs (scripts/bundle-budget.mjs). Measured 2026-12-04 at 704513/67045 (desktop) and 610981/43381 (panel); about 2% headroom. Raise only in the change that needs it, saying why.",
+  "pages": {
+    "desktop.html": { "js": 720000, "css": 69000 },
+    "index.html": { "js": 625000, "css": 45000 }
+  }
+}

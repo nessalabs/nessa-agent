@@ -6,7 +6,8 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../clock"
 import type { DevicesGateway, DevicesRead } from "../adapters/devices-gateway"
-import { DevicesProvider, DevicesView } from "./devices-view"
+import { DevicesProvider } from "./devices-context"
+import DevicesView from "./devices-view"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 

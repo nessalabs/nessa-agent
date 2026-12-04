@@ -3,7 +3,8 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { SshHostsController, SshHostsView } from "../../workspace"
-import { SshHostsGroup, SshHostsProvider } from "./ssh-hosts-group"
+import { SshHostsGroup } from "./ssh-hosts-group"
+import { SshHostsProvider } from "./settings-wiring"
 
 let root: Root
 let host: HTMLDivElement

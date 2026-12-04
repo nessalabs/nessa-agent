@@ -1,21 +1,13 @@
 import { useClock } from "../../../clock"
 import { useVaultUnlock } from "../../../vault"
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
-import { ContactAvatar } from "@nessa-ui/react/message-actions/contact-avatar"
+import { useContext, useEffect, useMemo, useRef, useState } from "react"
 import { PairingCode } from "@nessa-ui/react/pairing-code"
 import type { GithubGateway } from "../adapters/github-gateway"
 import type { GithubOutcome, GithubView } from "../model/github"
 import { setting } from "../model/settings-catalogue"
 import { GithubLiveHelp } from "./github-live-help"
 import { FoundSetting, ItemRow, RowAction, RowLink, Toggle } from "./settings-controls"
+import { GithubContext } from "./settings-wiring"
 
 /**
  * Settings › Connections › Accounts › GitHub: the gateway's one GitHub
@@ -38,35 +30,6 @@ import { FoundSetting, ItemRow, RowAction, RowLink, Toggle } from "./settings-co
  *        └────────────────────────────Disconnect───────────────────┘
  * ```
  */
-/** Draws a GitHub account's picture, or `login`'s initial when there is none or it fails to load. */
-export type GithubAvatar = (props: { id: number; login: string }) => ReactNode
-
-/** The account's initial, and no request: the row without a composed picture. */
-const initialOnly: GithubAvatar = ({ login }) => (
-  <ContactAvatar name={login} className="settings-github-avatar" />
-)
-
-const GithubContext = createContext<{
-  gateway: GithubGateway | undefined
-  avatar: GithubAvatar
-}>({ gateway: undefined, avatar: initialOnly })
-
-export function GithubProvider({
-  gateway,
-  avatar = initialOnly,
-  children,
-}: {
-  gateway: GithubGateway | undefined
-  avatar?: GithubAvatar
-  children: ReactNode
-}) {
-  return (
-    <GithubContext.Provider value={{ gateway, avatar }}>
-      {children}
-    </GithubContext.Provider>
-  )
-}
-
 type Phase =
   | { readonly kind: "reading" }
   | { readonly kind: "unread"; readonly sentence: string }
