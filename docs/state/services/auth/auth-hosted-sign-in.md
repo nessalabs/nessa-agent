@@ -27,35 +27,32 @@ model:
       member whose provider session is live."
     SignIn: "The leader verifies a token and admits the socket for a known active
       membership."
-    JitRead: "For an unknown person the leader reads the registry and its revision."
-    JitWrite: "The leader creates the membership from the token, naming the revision
-      it read; refused when another write landed between."
+    JitRead: "For an unknown person the leader reads that nothing is recorded."
+    JitWrite: "The leader creates the membership from the token, only if still
+      nothing is recorded for the person."
     Refresh: "The open socket takes a newer token; its deadline becomes that token's
       expiry."
     RecheckNow: "The socket's re-check for this second reads the registry and closes
       the socket when the membership is inactive."
     ExpireClose: "The socket's deadline passes and it closes as expired."
-    ReadFeed: "The leader reads the next fact and the registry revision."
-    WriteFeed: "The leader writes the fact and the next cursor in one registry write
-      that names the revision it read."
+    ReadFeed: "The leader reads the next fact after the stored cursor."
+    WriteFeed: "The leader writes the fact and the next cursor in one registry write,
+      only if the stored cursor is still the one it read."
     FinishWrite: "(Unused here) the second half of a write that saved the cursor
       first; see the directory feed model."
     Tick: "One second passes, once this second's re-check ran and every owed expiry
       and feed read is done."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-04T07:39:26.347Z
+  date: 2026-12-04T07:47:45.058Z
   config: tla/services/auth/HostedSignIn.cfg
-  modelDigest: 341eb1244523edd6e6db3e24234531c529b720ab77f86b8065c5001d1d05e6af
-  states: 1516
+  modelDigest: 51883c49984a0692b38b9d659da0aa53630abd2c71575c77febfc737307728f2
+  states: 1258
   held:
     - TypeOK
     - EventPathBound
-    - AdminPathBound
     - TokenPathBound
-    - DeadlineFromToken
     - RegistryFollowsFeed
-    - CursorNeverRegresses
     - Witness
   broke: []
   unchecked: []
@@ -82,9 +79,11 @@ On a hosted org gateway the identity provider (IdP) decides whether a person is 
 3. It sends the ID token to `session.authenticate` on the same origin, and to nothing else. A token is stored under the gateway's origin and is never sent to another host, whatever its `gatewayId`.
 4. Before the token expires it signs in again silently (refresh token) and calls `session.refresh` on the open socket. The socket's deadline becomes the new token's expiry; it never extends past a token the provider issued.
 
-The gateway verifies the token: the issuer exactly, the signature from the issuer's published keys, `aud` naming the gateway's client id, the organization claim naming this deployment's organization, and the token not expired. A token whose `aud` also names other audiences must name the client id as `azp`. A provider environment shared by two deployments of different organizations is kept apart by the organization claim; two deployments of the same organization in one environment (staging and production) should each register their own client id.
+The gateway verifies the token: the issuer exactly, the signature from the issuer's published keys, `aud` naming the gateway's client id, the organization claim naming this deployment's organization, and the token not expired. A token whose `aud` also names other audiences must name the client id as `azp`. A provider environment shared by two deployments of different organizations is kept apart by the organization claim; two deployments of the same organization in one environment (staging and production) must each register their own client id: a token for one is never accepted by the other.
 
-Then the registry decides: a known membership must be active, and the token's role is ignored (the directory feed owns the role after the first sign-in); an unknown person is created from the token, with the token's role, in a registry write that names the revision it read, so a removal the feed wrote in between wins (see [the directory feed](auth-directory-feed.md)). An unknown role becomes member, never admin. A membership the feed removed is never brought back by a token: only a feed fact that adds the person again does that.
+Then the registry decides: a known membership must be active, and the token's role is ignored (the directory feed owns the role after the first sign-in); an unknown person is created from the token, with the token's role, in a registry write that lands only while nothing is recorded for that person, so a removal the feed wrote in between wins (see [the directory feed](auth-directory-feed.md)). An unknown role becomes member, never admin. A membership the feed removed is never brought back by a token: only a feed fact that adds the person again does that.
+
+Admin powers are not a property of the socket: every request is authorized by Cedar against the registry snapshot current at that request, so a role the feed changed applies to the next request after the write.
 
 `session.refresh` takes a token for the same person: it must verify to the same Nessa credential (same issuer and subject, same organization). The socket's deadline becomes that token's expiry and the session expiry the re-check reads moves with it.
 
@@ -116,12 +115,11 @@ There are two paths, and the shorter one wins.
 | Rule | Meaning |
 |---|---|
 | `EventPathBound` | a socket is never open more than poll interval + 1 s after a removal |
-| `AdminPathBound` | the registry the socket reads says admin no longer than that after the provider stopped |
 | `TokenPathBound` | a socket is never open past sign-out + token lifetime |
-| `DeadlineFromToken` | the socket's deadline is the expiry of the token it accepted last |
 | `RegistryFollowsFeed` | after a fact is applied the registry holds exactly it until the next one |
-| `CursorNeverRegresses` | the registry never goes back to an older feed position |
 
-Negative controls (`scripts/state-docs/probes/hosted-sign-in.mjs`): a token that revives a removed membership, a sign-in that writes the token's role over the feed's, and a just-in-time create that does not name the revision it read each break `RegistryFollowsFeed`; a socket with no re-check breaks `EventPathBound` (the token lifetime in the config is longer than the event bound); a refresh that adds a full lifetime instead of taking the new token's expiry breaks `DeadlineFromToken`; a witness shows a refreshed socket can outlive its first token.
+The poll interval itself is an assumption of the model (the leader owes a feed read once a fact is that old); `revocationDelay.mjs` measures it, with a burst of other people's sign-ins running, because no registry write names an org-wide revision and so sign-ins never refuse a feed write.
+
+Negative controls (`scripts/state-docs/probes/hosted-sign-in.mjs`): a token that revives a removed membership, a sign-in that writes the token's role over the feed's, and a just-in-time create that lands although the feed wrote the person since it read each break `RegistryFollowsFeed`; a socket with no re-check breaks `EventPathBound` (in that scenario tokens live longer than the event bound); a refresh that adds a full lifetime instead of taking the new token's expiry breaks `TokenPathBound`; a witness shows a refreshed socket can outlive its first token.
 
 The model leaves out token verification itself (issuer, signature, audience, organization), which unit tests in `crates/nessa-auth/src/adapters/oidc/` cover, the provider's refresh-token rotation, and a re-check slower than once a second. It checks a bounded abstraction, not the Rust or TypeScript code.

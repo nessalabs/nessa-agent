@@ -27,10 +27,10 @@ export const probes = [
   },
   {
     document: "auth-hosted-sign-in",
-    name: "The just-in-time create writes without naming the registry revision it read",
+    name: "The just-in-time create lands even when the feed wrote the person since it read",
     expectedRules: ["RegistryFollowsFeed"],
     mutate: (spec) =>
-      scoped(spec, "\nRevisionCas == TRUE", "\nRevisionCas == FALSE", 'scenario = "feed"'),
+      scoped(spec, "\nWriteIfUnchanged == TRUE", "\nWriteIfUnchanged == FALSE", 'scenario = "feed"'),
   },
   {
     document: "auth-hosted-sign-in",
@@ -41,7 +41,7 @@ export const probes = [
   {
     document: "auth-hosted-sign-in",
     name: "Refresh extends the session by a full lifetime instead of taking the new token's expiry",
-    expectedRules: ["DeadlineFromToken"],
+    expectedRules: ["TokenPathBound"],
     mutate: (spec) =>
       scoped(spec, "\nRefreshFromToken == TRUE", "\nRefreshFromToken == FALSE", 'scenario = "token"'),
   },
@@ -61,26 +61,26 @@ export const probes = [
   },
   {
     document: "auth-directory-feed",
-    name: "The registry takes a write with neither its fence nor the revision it was read at",
+    name: "The registry takes a write with neither its fence nor a check of what it read",
     expectedRules: ["CursorNeverRegresses"],
     mutate: (spec) =>
       scoped(
         replaceOnce(spec, "\nFenceCheck == TRUE", "\nFenceCheck == FALSE"),
-        "\nRevisionCas == TRUE",
-        "\nRevisionCas == FALSE",
+        "\nWriteIfUnchanged == TRUE",
+        "\nWriteIfUnchanged == FALSE",
         'token = "none"',
       ),
   },
   {
     document: "auth-directory-feed",
-    name: "The registry keeps no fence: a paused old leader's just-in-time create lands",
+    name: "Guard check: with no fence a paused old leader's write lands (contract 3 requires the fence)",
     expectedRules: ["NoDeposedWrite"],
     mutate: (spec) => replaceOnce(spec, "\nFenceCheck == TRUE", "\nFenceCheck == FALSE"),
   },
   {
     document: "auth-directory-feed",
-    name: "A new leader admits sign-ins before it caught the feed up",
-    expectedRules: ["ServeCaughtUp"],
+    name: "A new leader admits sign-ins before it caught the feed up and lets in a removed person",
+    expectedRules: ["NoAdmitAfterKnownRemoval"],
     mutate: (spec) => replaceOnce(spec, "\nCatchUpBeforeServe == TRUE", "\nCatchUpBeforeServe == FALSE"),
   },
   {
