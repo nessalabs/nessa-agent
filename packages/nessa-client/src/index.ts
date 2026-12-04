@@ -237,6 +237,7 @@ export {
   type HostedTokens,
   type HostedTokenStore,
   type PendingHostedSignIn,
+  type HostedAuthorizationRequest,
 } from "./application/hosted-sign-in.js"
 export type {
   IdentityProviderDiscovery,

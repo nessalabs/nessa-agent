@@ -179,6 +179,13 @@ export async function discoverHostedSignIn(
   return body as IdentityProviderDiscovery
 }
 
+/** What a sign-in keeps while the person is at the provider: no token, only the PKCE verifier and state. */
+export type HostedAuthorizationRequest = {
+  state: string
+  verifier: string
+  redirectUri: string
+}
+
 /** A pending browser sign-in: open `url`, then hand the redirect back to `complete`. */
 export type PendingHostedSignIn = {
   url: string
@@ -269,6 +276,18 @@ export class HostedSignIn {
 
   /** Start a browser sign-in that returns to `redirectUri` (a loopback or app URL). */
   async begin(redirectUri: string): Promise<PendingHostedSignIn> {
+    const { url, request } = await this.authorization(redirectUri)
+    return { url, complete: (redirectedTo) => this.complete(request, redirectedTo) }
+  }
+
+  /**
+   * The authorization URL to send the person to, and the request to keep
+   * until they come back. A page that navigates away keeps `request` (it
+   * holds the PKCE verifier, never a token) and hands it to `complete`.
+   */
+  async authorization(
+    redirectUri: string,
+  ): Promise<{ url: string; request: HostedAuthorizationRequest }> {
     const provider = await this.provider()
     const verifier = randomText(48)
     const state = randomText(24)
@@ -283,33 +302,36 @@ export class HostedSignIn {
     query.set("code_challenge_method", "S256")
     for (const each of this.descriptor.authorizeParameters ?? [])
       query.set(each.name, each.value)
-    return {
-      url: url.href,
-      complete: async (redirectedTo) => {
-        const back = new URL(redirectedTo)
-        if (back.searchParams.get("state") !== state)
-          throw new HostedSignInError(
-            "state_mismatch",
-            "the sign-in came back for another request",
-          )
-        const code = back.searchParams.get("code")
-        if (!code)
-          throw new HostedSignInError(
-            "refused",
-            back.searchParams.get("error_description") ??
-              back.searchParams.get("error") ??
-              "the provider did not sign you in",
-          )
-        const tokens = await this.exchange({
-          grant_type: "authorization_code",
-          code,
-          redirect_uri: redirectUri,
-          code_verifier: verifier,
-        })
-        await this.store.save(this.key, tokens)
-        return tokens
-      },
-    }
+    return { url: url.href, request: { state, verifier, redirectUri } }
+  }
+
+  /** Finish a sign-in the provider sent back to `redirectedTo`: check state, exchange the code. */
+  async complete(
+    request: HostedAuthorizationRequest,
+    redirectedTo: string,
+  ): Promise<HostedTokens> {
+    const back = new URL(redirectedTo)
+    if (back.searchParams.get("state") !== request.state)
+      throw new HostedSignInError(
+        "state_mismatch",
+        "the sign-in came back for another request",
+      )
+    const code = back.searchParams.get("code")
+    if (!code)
+      throw new HostedSignInError(
+        "refused",
+        back.searchParams.get("error_description") ??
+          back.searchParams.get("error") ??
+          "the provider did not sign you in",
+      )
+    const tokens = await this.exchange({
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: request.redirectUri,
+      code_verifier: request.verifier,
+    })
+    await this.store.save(this.key, tokens)
+    return tokens
   }
 
   private async exchange(form: Record<string, string>): Promise<HostedTokens> {
