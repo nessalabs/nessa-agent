@@ -60,16 +60,6 @@ pub(super) struct StoredWithdrawn {
     offer_id: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) enum OfferCause {
-    Registered,
-    Replaced,
-    Offered,
-    Withdrawn,
-    Lapsed,
-}
-
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(super) enum OfferRecord {
@@ -78,10 +68,34 @@ pub(super) enum OfferRecord {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
-pub(super) enum OfferInitiator {
-    Principal { id: String },
-    Expiry,
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct OfferActor {
+    principal: String,
+    person: String,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "cause", rename_all = "camelCase", deny_unknown_fields)]
+pub(super) enum OfferChange {
+    Registered {
+        registration: StoredRegistration,
+        by: OfferActor,
+    },
+    Replaced {
+        record: OfferRecord,
+        by: OfferActor,
+    },
+    Offered {
+        offer: StoredOffer,
+        by: OfferActor,
+    },
+    Withdrawn {
+        offer: StoredOffer,
+        by: OfferActor,
+    },
+    Lapsed {
+        record: OfferRecord,
+    },
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -89,19 +103,126 @@ pub(super) enum OfferInitiator {
 pub(super) struct StoredOfferTransition {
     sequence: u64,
     revision: u64,
-    cause: OfferCause,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    before: Option<OfferRecord>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    after: Option<OfferRecord>,
-    initiator: OfferInitiator,
+    change: OfferChange,
     at: u64,
 }
 
 #[derive(Clone, Copy)]
-struct Causes {
-    added: OfferCause,
-    removed: OfferCause,
+enum Operation {
+    Expiry,
+    Register,
+    Offer,
+    Withdraw,
+}
+
+fn change_of(
+    operation: Operation,
+    removed: bool,
+    record: OfferRecord,
+    actor: Option<&OfferActor>,
+) -> Option<OfferChange> {
+    let by = actor.cloned();
+    Some(match (operation, removed, record) {
+        (Operation::Expiry, true, record) => OfferChange::Lapsed { record },
+        (Operation::Register, true, record) => OfferChange::Replaced { record, by: by? },
+        (Operation::Register, false, OfferRecord::Registration(registration)) => {
+            OfferChange::Registered {
+                registration,
+                by: by?,
+            }
+        }
+        (Operation::Offer, false, OfferRecord::Offer(offer)) => {
+            OfferChange::Offered { offer, by: by? }
+        }
+        (Operation::Withdraw, true, OfferRecord::Offer(offer)) => {
+            OfferChange::Withdrawn { offer, by: by? }
+        }
+        _ => return None,
+    })
+}
+
+fn fits(change: &OfferChange, revision: u64) -> bool {
+    match change {
+        OfferChange::Registered { registration, by } => registration.owner_id == by.person,
+        OfferChange::Offered { offer, by } => {
+            offer.from_id == by.person && offer.id == format!("offer-{revision}")
+        }
+        OfferChange::Withdrawn { offer, by } => offer.from_id == by.person,
+        OfferChange::Replaced {
+            record: OfferRecord::Offer(offer),
+            by,
+        } => offer.from_id != by.person,
+        OfferChange::Replaced {
+            record: OfferRecord::Registration(_),
+            ..
+        }
+        | OfferChange::Lapsed { .. } => true,
+    }
+}
+
+fn removed_offer(change: &OfferChange) -> Option<&StoredOffer> {
+    match change {
+        OfferChange::Withdrawn { offer, .. }
+        | OfferChange::Replaced {
+            record: OfferRecord::Offer(offer),
+            ..
+        }
+        | OfferChange::Lapsed {
+            record: OfferRecord::Offer(offer),
+        } => Some(offer),
+        _ => None,
+    }
+}
+
+fn actor_of(change: &OfferChange) -> Option<&OfferActor> {
+    match change {
+        OfferChange::Registered { by, .. }
+        | OfferChange::Replaced { by, .. }
+        | OfferChange::Offered { by, .. }
+        | OfferChange::Withdrawn { by, .. } => Some(by),
+        OfferChange::Lapsed { .. } => None,
+    }
+}
+
+pub(super) fn history_holds(registry: &Registry) -> bool {
+    let known = |id: &str| {
+        registry
+            .principals
+            .iter()
+            .any(|principal| principal.id == id)
+    };
+    let transitions = &registry.offer_transitions;
+    transitions.iter().enumerate().all(|(at, transition)| {
+        let later = &transitions[at + 1..];
+        fits(&transition.change, transition.revision)
+            && actor_of(&transition.change)
+                .is_none_or(|by| known(&by.principal) && known(&by.person))
+            && removed_offer(&transition.change).is_none_or(|gone| {
+                registry.share_offers.iter().all(|live| live.id != gone.id)
+                    && !later.iter().any(|next| {
+                        removed_offer(&next.change).is_some_and(|again| again.id == gone.id)
+                    })
+            }) && match &transition.change {
+            OfferChange::Replaced { record, by } => later.iter().any(|next| {
+                next.revision == transition.revision
+                    && matches!(&next.change, OfferChange::Registered { registration, by: next_by }
+                            if next_by == by
+                                && registration.gateway_key == key_of(record))
+            }),
+            OfferChange::Offered { .. } => !later.iter().any(|next| {
+                next.revision == transition.revision
+                    && matches!(next.change, OfferChange::Offered { .. })
+            }),
+            _ => true,
+        }
+    })
+}
+
+fn key_of(record: &OfferRecord) -> &str {
+    match record {
+        OfferRecord::Registration(registration) => &registration.gateway_key,
+        OfferRecord::Offer(offer) => &offer.gateway_key,
+    }
 }
 
 pub(super) fn within_bounds(registry: &Registry) -> bool {
@@ -138,21 +259,24 @@ fn records(registry: &Registry) -> Vec<OfferRecord> {
 fn journal(
     registry: &mut Registry,
     before: &[OfferRecord],
-    causes: Causes,
-    initiator: &OfferInitiator,
+    operation: Operation,
+    actor: Option<&OfferActor>,
     at: u64,
-) {
+) -> Result<(), OfferRefusal> {
     let after = records(registry);
     let removed = before
         .iter()
         .filter(|record| !after.contains(record))
-        .map(|record| (causes.removed, Some(record.clone()), None));
+        .map(|record| (true, record.clone()));
     let added = after
         .iter()
         .filter(|record| !before.contains(record))
-        .map(|record| (causes.added, None, Some(record.clone())));
+        .map(|record| (false, record.clone()));
     let changes: Vec<_> = removed.chain(added).collect();
-    for (cause, before, after) in changes {
+    for (gone, record) in changes {
+        let change = change_of(operation, gone, record, actor)
+            .filter(|change| fits(change, registry.revision))
+            .ok_or(OfferRefusal::Unavailable)?;
         let sequence = registry
             .offer_transitions
             .last()
@@ -160,10 +284,7 @@ fn journal(
         registry.offer_transitions.push(StoredOfferTransition {
             sequence,
             revision: registry.revision,
-            cause,
-            before,
-            after,
-            initiator: initiator.clone(),
+            change,
             at,
         });
     }
@@ -172,6 +293,7 @@ fn journal(
         .len()
         .saturating_sub(KEPT_OFFER_TRANSITIONS);
     registry.offer_transitions.drain(..overflow);
+    Ok(())
 }
 
 fn person(
@@ -363,9 +485,10 @@ impl LocalCredentialStore {
     async fn change_offers<T>(
         &self,
         now_ms: u64,
+        organization: &OrganizationId,
         caller: &PrincipalId,
-        causes: Causes,
-        change: impl FnOnce(&mut Registry) -> Result<T, OfferRefusal>,
+        operation: Operation,
+        change: impl FnOnce(&mut Registry, &PrincipalId, &MembershipId) -> Result<T, OfferRefusal>,
     ) -> Result<T, OfferRefusal> {
         let fence = Arc::clone(&self.admission).write_owned().await;
         let mut slot = self
@@ -379,23 +502,15 @@ impl LocalCredentialStore {
             .ok_or(OfferRefusal::Capacity)?;
         let stored = records(&registry);
         prune(&mut registry, now_ms);
-        let lapsed = Causes {
-            added: OfferCause::Lapsed,
-            removed: OfferCause::Lapsed,
-        };
-        journal(
-            &mut registry,
-            &stored,
-            lapsed,
-            &OfferInitiator::Expiry,
-            now_ms,
-        );
+        journal(&mut registry, &stored, Operation::Expiry, None, now_ms)?;
         let pruned = records(&registry);
-        let answer = change(&mut registry)?;
-        let initiator = OfferInitiator::Principal {
-            id: caller.as_str().to_owned(),
+        let (person, membership) = person(&registry, organization, caller)?;
+        let answer = change(&mut registry, &person, &membership)?;
+        let actor = OfferActor {
+            principal: caller.as_str().to_owned(),
+            person: person.as_str().to_owned(),
         };
-        journal(&mut registry, &pruned, causes, &initiator, now_ms);
+        journal(&mut registry, &pruned, operation, Some(&actor), now_ms)?;
         self.persist(&registry).map_err(|error| match error {
             LocalStoreError::Capacity => OfferRefusal::Capacity,
             _ => OfferRefusal::Unavailable,
@@ -433,14 +548,11 @@ impl OrgOffers for LocalCredentialStore {
         Box::pin(async move {
             self.change_offers(
                 now_ms,
+                organization,
                 caller,
-                Causes {
-                    added: OfferCause::Registered,
-                    removed: OfferCause::Replaced,
-                },
-                |registry| {
-                    let (person, _) = person(registry, organization, caller)?;
-                    if person != registration.owner {
+                Operation::Register,
+                |registry, person, _| {
+                    if person != &registration.owner {
                         return Err(OfferRefusal::NotAMember);
                     }
                     let key = registration.gateway_key.hex();
@@ -498,13 +610,10 @@ impl OrgOffers for LocalCredentialStore {
             bounded_text(request.relay.as_ref(), MAX_OFFER_RELAY)?;
             self.change_offers(
                 now_ms,
+                organization,
                 caller,
-                Causes {
-                    added: OfferCause::Offered,
-                    removed: OfferCause::Offered,
-                },
-                |registry| {
-                    let (person, membership) = person(registry, organization, caller)?;
+                Operation::Offer,
+                |registry, person, membership| {
                     let key = request.gateway_key.hex();
                     if let Some(repeat) = registry.share_offers.iter().find(|offer| {
                         offer.organization_id == organization.as_str()
@@ -524,12 +633,12 @@ impl OrgOffers for LocalCredentialStore {
                         .and_then(|live| PrincipalId::new(live.owner_id.clone()).ok());
                     let groups = tree(registry, organization)
                         .map_err(|_| OfferRefusal::Unavailable)?
-                        .closure(&membership);
+                        .closure(membership);
                     let registered = allowed(
                         policy,
                         OfferPolicyFacts {
                             action: OfferAction::Offer,
-                            person: &person,
+                            person,
                             groups: &groups,
                             registration_owner: owner.as_ref(),
                             offer_from: None,
@@ -586,13 +695,10 @@ impl OrgOffers for LocalCredentialStore {
         Box::pin(async move {
             self.change_offers(
                 now_ms,
+                organization,
                 caller,
-                Causes {
-                    added: OfferCause::Withdrawn,
-                    removed: OfferCause::Withdrawn,
-                },
-                |registry| {
-                    let (person, membership) = person(registry, organization, caller)?;
+                Operation::Withdraw,
+                |registry, person, membership| {
                     let at = registry
                         .share_offers
                         .iter()
@@ -604,12 +710,12 @@ impl OrgOffers for LocalCredentialStore {
                         offer_of(&registry.share_offers[at]).ok_or(OfferRefusal::Unavailable)?;
                     let groups = tree(registry, organization)
                         .map_err(|_| OfferRefusal::Unavailable)?
-                        .closure(&membership);
+                        .closure(membership);
                     let own = allowed(
                         policy,
                         OfferPolicyFacts {
                             action: OfferAction::Withdraw,
-                            person: &person,
+                            person,
                             groups: &groups,
                             registration_owner: None,
                             offer_from: Some(&stored.from),

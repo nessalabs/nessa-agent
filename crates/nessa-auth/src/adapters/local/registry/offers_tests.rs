@@ -1,5 +1,6 @@
 use super::super::tests::{bootstrap, member_issue, open_store, ready};
 use super::*;
+use crate::application::credential_registry::{CredentialRegistryFault, RegistryInvariant};
 use crate::application::group_admin::{GroupAdmin, GroupChangeRequest, OwnerWorkStores, WorkStore};
 use crate::domain::{GroupChange, GroupName};
 
@@ -361,77 +362,155 @@ fn a_sender_and_an_organization_hold_bounded_offers() {
     );
 }
 
-fn causes(store: &LocalCredentialStore) -> Vec<(OfferCause, bool, bool, OfferInitiator)> {
+fn causes(store: &LocalCredentialStore) -> Vec<(&'static str, Option<String>)> {
     let slot = store.registry().unwrap();
     slot.as_ref()
         .unwrap()
         .offer_transitions
         .iter()
         .map(|transition| {
-            (
-                transition.cause,
-                transition.before.is_some(),
-                transition.after.is_some(),
-                transition.initiator.clone(),
-            )
+            let cause = match &transition.change {
+                OfferChange::Registered { .. } => "registered",
+                OfferChange::Replaced { .. } => "replaced",
+                OfferChange::Offered { .. } => "offered",
+                OfferChange::Withdrawn { .. } => "withdrawn",
+                OfferChange::Lapsed { .. } => "lapsed",
+            };
+            let by = actor_of(&transition.change).map(|by| by.principal.clone());
+            (cause, by)
         })
         .collect()
+}
+
+fn history(directory: &tempfile::TempDir) -> std::path::PathBuf {
+    let path = directory.path().join("auth/credentials.v1.json");
+    let store = store(directory);
+    register(&store, "owner", 7, NOW + DAY);
+    let id = offer(
+        &store,
+        "owner",
+        request("r1", 7, OwnerRef::Person(who("reader"))),
+        NOW,
+    )
+    .unwrap();
+    ready(store.withdraw(&org(), &who("owner"), &id, NOW, &policy())).unwrap();
+    offer(
+        &store,
+        "owner",
+        request("r2", 7, OwnerRef::Person(who("reader"))),
+        NOW,
+    )
+    .unwrap();
+    register(&store, "eve", 7, NOW + DAY);
+    register(&store, "owner", 8, NOW + 3 * DAY);
+    offer(
+        &store,
+        "owner",
+        request("r3", 8, OwnerRef::Person(who("reader"))),
+        NOW + 2 * DAY,
+    )
+    .unwrap();
+    path
 }
 
 #[test]
 fn every_offer_change_keeps_what_it_changed_why_and_who_did_it() {
     let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("auth/credentials.v1.json");
-    {
-        let store = store(&directory);
-        register(&store, "owner", 7, NOW + DAY);
-        let id = offer(
-            &store,
-            "owner",
-            request("r1", 7, OwnerRef::Person(who("reader"))),
-            NOW,
-        )
-        .unwrap();
-        ready(store.withdraw(&org(), &who("owner"), &id, NOW, &policy())).unwrap();
-        offer(
-            &store,
-            "owner",
-            request("r2", 7, OwnerRef::Person(who("reader"))),
-            NOW,
-        )
-        .unwrap();
-        register(&store, "eve", 7, NOW + DAY);
-        register(&store, "owner", 8, NOW + 3 * DAY);
-        offer(
-            &store,
-            "owner",
-            request("r3", 8, OwnerRef::Person(who("reader"))),
-            NOW + 2 * DAY,
-        )
-        .unwrap();
-    }
+    let path = history(&directory);
     let store = open_store(&path).unwrap();
-    let owner = OfferInitiator::Principal {
-        id: "owner".to_owned(),
-    };
-    let eve = OfferInitiator::Principal {
-        id: "eve".to_owned(),
-    };
+    let owner = Some("owner".to_owned());
+    let eve = Some("eve".to_owned());
     assert_eq!(
         causes(&store),
         vec![
-            (OfferCause::Registered, false, true, owner.clone()),
-            (OfferCause::Offered, false, true, owner.clone()),
-            (OfferCause::Withdrawn, true, false, owner.clone()),
-            (OfferCause::Offered, false, true, owner.clone()),
-            (OfferCause::Replaced, true, false, eve.clone()),
-            (OfferCause::Replaced, true, false, eve.clone()),
-            (OfferCause::Registered, false, true, eve.clone()),
-            (OfferCause::Registered, false, true, owner.clone()),
-            (OfferCause::Lapsed, true, false, OfferInitiator::Expiry),
-            (OfferCause::Offered, false, true, owner.clone()),
+            ("registered", owner.clone()),
+            ("offered", owner.clone()),
+            ("withdrawn", owner.clone()),
+            ("offered", owner.clone()),
+            ("replaced", eve.clone()),
+            ("replaced", eve.clone()),
+            ("registered", eve.clone()),
+            ("registered", owner.clone()),
+            ("lapsed", None),
+            ("offered", owner.clone()),
         ]
     );
+}
+
+#[test]
+fn a_reopened_offer_history_with_an_impossible_change_is_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = history(&directory);
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    type Tamper = fn(&mut serde_json::Value);
+    let tampered: [(&str, Tamper); 9] = [
+        ("a withdrawal with no offer", |value| {
+            value["offerTransitions"][2]["change"]
+                .as_object_mut()
+                .unwrap()
+                .remove("offer");
+        }),
+        ("a lapse with an actor", |value| {
+            value["offerTransitions"][8]["change"]["by"] =
+                serde_json::json!({"principal": "owner", "person": "owner"});
+        }),
+        (
+            "a withdrawal by someone who did not send the offer",
+            |value| {
+                value["offerTransitions"][2]["change"]["by"]["person"] = "eve".into();
+            },
+        ),
+        ("a registration by someone who does not own it", |value| {
+            value["offerTransitions"][0]["change"]["by"]["person"] = "eve".into();
+        }),
+        ("an offer whose id is not its revision", |value| {
+            value["offerTransitions"][1]["change"]["offer"]["id"] = "offer-999".into();
+        }),
+        ("an unknown actor", |value| {
+            value["offerTransitions"][1]["change"]["by"]["principal"] = "stranger".into();
+        }),
+        (
+            "a replacement with no registration that replaced it",
+            |value| {
+                value["offerTransitions"].as_array_mut().unwrap().remove(6);
+            },
+        ),
+        ("a withdrawn offer that is still offered", |value| {
+            let live = value["shareOffers"][0].clone();
+            value["offerTransitions"][2]["change"]["offer"] = live;
+        }),
+        ("one offer removed twice", |value| {
+            let first = value["offerTransitions"][2].clone();
+            let mut again = value["offerTransitions"][4].clone();
+            again["change"] = first["change"].clone();
+            again["change"]["cause"] = "replaced".into();
+            again["change"]["record"] = first["change"]["offer"].clone();
+            again["change"]["record"]["kind"] = "offer".into();
+            again["change"].as_object_mut().unwrap().remove("offer");
+            again["change"]["by"] = serde_json::json!({"principal": "eve", "person": "eve"});
+            value["offerTransitions"][4] = again;
+        }),
+    ];
+    for (case, tamper) in tampered {
+        let mut value = saved.clone();
+        tamper(&mut value);
+        std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        assert!(
+            matches!(
+                open_store(&path),
+                Err(LocalStoreError::InvalidRegistry {
+                    fault: CredentialRegistryFault::MalformedJson { .. }
+                        | CredentialRegistryFault::InvalidState(
+                            RegistryInvariant::TransitionHistory
+                        ),
+                    ..
+                })
+            ),
+            "{case}"
+        );
+    }
+    std::fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
+    assert!(open_store(&path).is_ok());
 }
 
 #[test]

@@ -2117,6 +2117,11 @@ fn validate_registry(
             RegistryInvariant::Capacity,
         ));
     }
+    if !offers::history_holds(registry) {
+        return Err(CredentialRegistryFault::InvalidState(
+            RegistryInvariant::TransitionHistory,
+        ));
+    }
     if registry.gateway_id.is_empty() {
         return Err(CredentialRegistryFault::InvalidState(
             RegistryInvariant::GatewayIdentity,

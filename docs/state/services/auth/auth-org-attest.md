@@ -84,6 +84,10 @@ At the relay, `Serve{K}` is followed by the relay's challenge, the registration 
 
 One gateway key, two readers, three possible offers, statements and registrations that end by an explicit step rather than by a clock. Pool limits (four relayed guest sessions, eight in all, one per person) and the statement checks the relay shares with P (gateway, kind, expiry, signer) are Rust tests. Deadlock checking is off.
 
+## Offer history
+
+O keeps each registration and offer change as evidence in the registry document. A change's cause fixes what it carries: `registered` holds the new registration and who registered it, `offered` and `withdrawn` hold the offer and its sender, `replaced` holds what a newer registration of the same key displaced, and `lapsed` holds what expired and names no actor. The writer and a reopen check the same rule (`fits` in `registry/offers.rs`). A reopen also refuses an actor the registry does not know, a removed offer that is still live or removed twice, and a replacement with no registration of that key in the same revision.
+
 ## Negative controls
 
 `scripts/state-docs/probes/org-attest.mjs` removes one check at a time; each must break a rule:
