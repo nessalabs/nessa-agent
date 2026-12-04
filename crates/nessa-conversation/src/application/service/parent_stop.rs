@@ -287,8 +287,9 @@ impl ConversationService {
                             pending.push(child.lifetime);
                             let child_id = ConversationId::new(child.session.as_str())
                                 .map_err(|_| unavailable())?;
-                            // Turns are the conversation's fact: a lifetime never
-                            // made, or erased, has none (`ParentStopChildren.tla`).
+                            // Turns are the history's fact: a lifetime never made,
+                            // erased, or with no history yet has none
+                            // (`ParentStopChildren.tla`).
                             let Some(record) =
                                 super::load_conversation(self.inner.metadata.as_ref(), &child_id)
                                     .await
@@ -305,8 +306,8 @@ impl ConversationService {
                             // Read committed identities without opening a provider or
                             // admitting automatic resumption during selection. Each
                             // physical target still receives its ordinary Cedar check.
-                            let (committed, _) = self
-                                .committed_with_order(&child_id)
+                            let committed = self
+                                .committed_if_present_with_order(&child_id)
                                 .await
                                 .map_err(MutationFailure::Target)?;
                             if let Some(live) = self
@@ -321,7 +322,10 @@ impl ConversationService {
                                     ));
                                 }
                             }
-                            if let Some(history) = committed.snapshot() {
+                            if let Some(history) = committed
+                                .as_ref()
+                                .and_then(|(committed, _)| committed.snapshot())
+                            {
                                 for execution in owed_turn_ids(&history.invocations) {
                                     targets.insert((
                                         child_id.to_string(),

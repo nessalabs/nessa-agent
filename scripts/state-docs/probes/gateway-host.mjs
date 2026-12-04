@@ -877,6 +877,16 @@ export const probes = [
   },
   {
     document: "gateway-parent-stop-children",
+    name: "Refuse a Stop for a conversation made with no history yet",
+    expectedRules: ["StopIsAnswered"],
+    mutate: (spec) =>
+      spec.replace(
+        "Unreadable == FALSE",
+        'Unreadable == life = "open" /\\ made /\\ ~written',
+      ),
+  },
+  {
+    document: "gateway-parent-stop-children",
     name: "Stop the parent without its running thread",
     expectedRules: ["StoppedEndsTheFamily"],
     mutate: (spec) =>
