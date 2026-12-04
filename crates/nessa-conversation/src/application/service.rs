@@ -1,5 +1,6 @@
 mod agent_tools;
 pub use host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
+use nessa_auth::application::owner_moves::OwnerMoves;
 mod auto_picks;
 mod background_tasks;
 mod changes;
@@ -9,7 +10,11 @@ mod decision_traces;
 mod directory_tools;
 mod folder_copies;
 mod group_owners;
-pub use group_owners::{ChannelWork, OwnerTransferred, TransferredWork};
+mod list_feed;
+pub use group_owners::{
+    ChannelWork, ChannelWorkStore, ChannelWorkStores, OwnerTransferred, TransferredWork,
+};
+pub use list_feed::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
 mod model_changes;
 mod mutation;
 mod opening_resources;
@@ -38,6 +43,7 @@ use super::background_tasks::BackgroundTarget;
 use super::metadata_target::{load_conversation, validate_target};
 use super::session_key::conversation_session;
 use super::source_permits::SourcePermits;
+use super::AskedOf;
 use super::{
     app_reviews::{AppReviews, ReviewAnswer, ReviewAnswerer, Taken},
     drive_tools::{checked_source, AdmittedPolicies, DriveToolHook, DriveTools},
@@ -63,7 +69,8 @@ use super::{
     RuntimeReadiness, ShareGrants, StopFailure, SubmittedMessage, UnfinishedDeletions,
 };
 use crate::domain::{
-    Conversation, ConversationDeletion, ProviderSessionErasure, ProviderSessionLink, ToolSource,
+    Conversation, ConversationDeletion, Creation, ProviderSessionErasure, ProviderSessionLink,
+    ToolSource,
 };
 pub use agent_tools::{
     AccessRequestOutcome, ASK_OWNER_TOOL, PUBLISH_FILE_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
@@ -81,7 +88,7 @@ pub use directory_tools::{
 };
 use futures_util::{future::join_all, FutureExt};
 use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{AppNamespace, AuthContext, OrganizationId, Owner, PrincipalId};
+use nessa_auth::domain::{AppNamespace, AuthContext, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_projection::{
     agent_question, agent_review, bound_view, clipped, earlier_turns, question_entry, review_entry,
     CommittedCursor, IntoView, McpToolUis, NoMcpToolUis, Projection, MAX_TEXT,
@@ -316,13 +323,13 @@ impl ConversationCaller {
         surface: impl Into<String>,
         action: impl Into<String>,
     ) -> Result<Self, ConversationError> {
+        let principal_id = match record.owner().subject() {
+            OwnerRef::Person(owner) => owner,
+            OwnerRef::Group(_) => record.creation().creator(),
+        };
         Ok(Self {
             organization_id: record.organization().clone(),
-            principal_id: record
-                .owner_person()
-                .or_else(|| record.creator())
-                .ok_or(ConversationError::NotFound)?
-                .clone(),
+            principal_id: principal_id.clone(),
             surface_id: surface.into(),
             action_id: action.into(),
             person: None,
@@ -1225,9 +1232,9 @@ struct Inner {
     /// any transfer running has finished. Read by a write of work another
     /// store keeps under a channel's project (`owners_steady`), so a
     /// transfer's check of that work and its move are one step.
-    owner_moves: Arc<tokio::sync::RwLock<()>>,
+    owner_moves: OwnerMoves,
     /// Stores that keep work under a channel's project for its owner.
-    channel_work: OnceLock<Vec<Arc<dyn group_owners::ChannelWork>>>,
+    channel_work: OnceLock<group_owners::ChannelWorkStores>,
     /// Where each settled turn's sign-in outcome goes. Unbound reports nothing.
     sign_in_reports: OnceLock<Arc<dyn super::sign_in_reports::AgentSignInReports>>,
     /// Cedar for the gateway usage-limit preference. Unbound refuses the change.
@@ -1378,6 +1385,23 @@ async fn contain_mode_terminal<T>(effect: impl Future<Output = T>) -> Result<T, 
             Err(())
         }
     }
+}
+async fn answer_asked(
+    id: &ConversationId,
+    live: &LiveConversation,
+    asked: &AskedOf,
+    answer: QuestionAnswer,
+) -> Result<(), ConversationError> {
+    if asked.conversation() != id {
+        return Err(ConversationError::NotFound);
+    }
+    live.agent
+        .answer_question(answer)
+        .await
+        .map_err(|error| match error {
+            AgentError::StalePermission => error.into(),
+            _ => ConversationError::Unavailable,
+        })
 }
 /// Correlate a retained pending envelope with the loaded conversation, before
 /// it can authorize cleanup or be joined into a publication.
@@ -1661,7 +1685,18 @@ fn agent_question_entries(
     snapshot: Option<&SessionSnapshot>,
     shown: &dyn Fn(Option<&str>) -> bool,
 ) -> Vec<ConversationQuestionEntry> {
-    let questions = agent.pending_questions().unwrap_or_default();
+    question_entries(
+        &agent.pending_questions().unwrap_or_default(),
+        snapshot,
+        shown,
+    )
+}
+
+fn question_entries(
+    questions: &[nessa_sdk::domain::agent_execution::permissions::PendingQuestion],
+    snapshot: Option<&SessionSnapshot>,
+    shown: &dyn Fn(Option<&str>) -> bool,
+) -> Vec<ConversationQuestionEntry> {
     if questions.is_empty() {
         return Vec::new();
     }
@@ -1856,7 +1891,7 @@ impl ConversationService {
                 registry_fence: OnceLock::new(),
                 share_rows: OnceLock::new(),
                 shared_turns: Arc::new(Notify::new()),
-                owner_moves: Arc::new(tokio::sync::RwLock::new(())),
+                owner_moves: Default::default(),
                 channel_work: OnceLock::new(),
                 telemetry: OnceLock::new(),
                 preference_policy: OnceLock::new(),
@@ -1974,7 +2009,7 @@ impl ConversationService {
             // therefore refuses the reopen instead of leaving an opened
             // conversation with no record of who reopened it.
             service.reconcile_creation_audit(&record).await?;
-            if caller.action_id != record.creation_action() {
+            if caller.action_id != record.creation().action() {
                 // Asked again, and the reopen written, under the creation
                 // lock a delete writes its tombstone under: a delete that
                 // finished since the check above leaves no reopen
@@ -2076,19 +2111,21 @@ impl ConversationService {
         };
         let selected_model = configured.provider.identity();
         let proposed_under = |owner: Owner| {
-            Conversation::new(
+            Ok::<_, ConversationError>(Conversation::new(
                 id.clone(),
-                owner,
-                caller.surface_id.clone(),
-                caller.action_id.clone(),
-                requested_at_ms,
+                Creation::new(
+                    owner,
+                    caller.principal_id.clone(),
+                    caller.surface_id.clone(),
+                    caller.action_id.clone(),
+                    requested_at_ms,
+                )
+                .map_err(|_| ConversationError::InvalidInput)?,
                 agent,
                 ConversationModelId::new(selected_model.model_id())
                     .map_err(|_| ConversationError::InvalidInput)?,
                 approval_mode,
-            )
-            .map(|record| record.with_creator(caller.principal_id.clone()))
-            .map_err(|_| ConversationError::InvalidInput)
+            ))
         };
         // Past the cap, an idle agent is let go to make room; only when
         // every live agent is at work is the creation refused.
@@ -2123,14 +2160,10 @@ impl ConversationService {
         // A conversation in a channel is the channel owner's, a group's
         // included, read and written with no owner move in between: a
         // transfer waits, then finds it in the channel and moves it too.
-        let steady = service.owners_steady().await;
-        let owner = match (channel.as_ref(), service.channel_store()) {
-            (Some(channel), Some(store)) => store
-                .get(channel.id())
-                .await?
-                .map_or_else(|| channel.owner().clone(), |now| now.owner().clone()),
-            (Some(channel), None) => channel.owner().clone(),
-            (None, _) => caller.owner(),
+        let steady = service.inner.owner_moves.steady().await;
+        let owner = match channel.as_ref() {
+            Some(channel) => service.channel_owner_now(channel, &steady).await?,
+            None => caller.owner(),
         };
         let proposed = proposed_under(owner)?;
         // Decided on the owner just read, before anything is written: a
@@ -2172,7 +2205,7 @@ impl ConversationService {
         let record = &outcome.conversation;
         service.reconcile_creation_audit(record).await?;
         if outcome.disposition == super::ConversationCreationDisposition::Existing
-            && caller.action_id != record.creation_action()
+            && caller.action_id != record.creation().action()
         {
             service
                 .inner
@@ -2261,17 +2294,14 @@ impl ConversationService {
             .creation_audit
             .record(super::ConversationCreationAuditRecord {
                 conversation_id: record.id().clone(),
-                owner: record.creation_owner().clone(),
+                owner: record.creation().owner().clone(),
                 before: super::ConversationOwnershipState::Absent,
                 after: super::ConversationOwnershipState::Owned,
                 cause: super::ConversationCreationCause::CallerRequested,
-                initiator_principal_id: record
-                    .creator()
-                    .ok_or(ConversationError::Metadata)?
-                    .clone(),
-                initiator_surface_id: record.creator_surface().to_owned(),
-                correlation_id: record.creation_action().to_owned(),
-                requested_at_ms: record.creation_requested_at_ms(),
+                initiator_principal_id: record.creation().creator().clone(),
+                initiator_surface_id: record.creation().surface().to_owned(),
+                correlation_id: record.creation().action().to_owned(),
+                requested_at_ms: record.creation().requested_at_ms(),
                 observed_at_ms: self.inner.clock.unix_milliseconds(),
             })
             .await
@@ -5273,7 +5303,7 @@ impl ConversationService {
             // the list never shows the message and the question still up.
             if !known && !matches!(writer, Writer::Internal) {
                 service
-                    .summarize_message(&id, &message, answered.as_deref())
+                    .summarize_message(&id, &message, answered.as_ref())
                     .await;
             }
             match delivery {
@@ -5726,29 +5756,32 @@ impl ConversationService {
         OwnerAccess::new(self.inner.access_policy.as_ref())
     }
 
-    /// Whether a question on `record` asked of `asked_of` is `caller`'s, as
-    /// the policy decides (`ask.answer`). One that cannot be decided is not
-    /// shown.
+    /// Whether a question on `record` asked of `asked_of` is shown to
+    /// `caller`, as the policy decides (`ask.answer`). One that cannot be
+    /// decided is not shown. Showing only: an answer takes the
+    /// [`AskedOf`] itself.
     pub(super) fn ask_is_for(
         &self,
         record: &Conversation,
         asked_of: Option<&str>,
         caller: &ConversationCaller,
     ) -> bool {
-        self.access()
-            .ask_is_for(record, asked_of, caller)
-            .unwrap_or(false)
+        matches!(
+            self.access().asked_of(record, asked_of, caller),
+            Ok(Some(_))
+        )
     }
 
-    /// [`Self::ask_is_for`] for a question the live turn `execution`
-    /// asked, its asker read from the session's record of that turn.
-    async fn live_ask_is_for(
+    /// The policy's yes for a question the live turn `execution` asked, its
+    /// asker read from the session's record of that turn; `None` when it is
+    /// not `caller`'s.
+    async fn live_asked_of(
         &self,
         id: &ConversationId,
         live: &LiveConversation,
         execution: &ExecutionId,
         caller: &ConversationCaller,
-    ) -> Result<bool, ConversationError> {
+    ) -> Result<Option<AskedOf>, ConversationError> {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
@@ -5760,7 +5793,7 @@ impl ConversationService {
                 .find(|invocation| &invocation.request.execution_id == execution)
                 .map(asked_of)
         });
-        Ok(self.ask_is_for(&record, initiator, caller))
+        Ok(self.access().asked_of(&record, initiator, caller)?)
     }
 
     /// [`Self::ask_is_for`] over the rows of one list, each distinct
@@ -5859,15 +5892,17 @@ impl ConversationService {
         };
         let mut turns = HashMap::new();
         for (id, live) in live {
-            if let Some(snapshot) = live.agent.session_manager().snapshot().await {
-                let questions = agent_question_entries(&live.agent, Some(&snapshot), &|_| true);
-                turns.insert(
-                    id,
-                    LiveTurn {
-                        questions,
-                        ..live_turn(&snapshot)
-                    },
-                );
+            let pending = live.agent.pending_questions().unwrap_or_default();
+            let turn = live
+                .agent
+                .session_manager()
+                .read_snapshot(|snapshot| LiveTurn {
+                    questions: question_entries(&pending, Some(snapshot), &|_| true),
+                    ..live_turn(snapshot)
+                })
+                .await;
+            if let Some(turn) = turn {
+                turns.insert(id, turn);
             }
         }
         turns
@@ -5877,7 +5912,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         message: &UserMessage,
-        answered: Option<&str>,
+        answered: Option<&turn_origins::AnsweredAsk>,
     ) {
         let at_ms = self.inner.clock.unix_milliseconds();
         let first_file = message
@@ -5888,7 +5923,11 @@ impl ConversationService {
         self.change_summary(id, |previous| {
             Some(
                 ConversationSummary::after_message(previous, message.text_str(), first_file, at_ms)
-                    .answering(answered, message.text_str(), false),
+                    .answering(
+                        answered.map(turn_origins::AnsweredAsk::ask_id),
+                        message.text_str(),
+                        false,
+                    ),
             )
         })
         .await;
@@ -6070,28 +6109,26 @@ impl ConversationService {
                 .transpose()?;
             let live = service.resolve_holding_reviews(&id, &caller).await?;
             let _shared = service.shared_effect(&id, &caller).await?;
-            if !service
-                .live_ask_is_for(&id, &live, &execution_id, &caller)
+            let asked = service
+                .live_asked_of(&id, &live, &execution_id, &caller)
                 .await?
-            {
-                return Err(ConversationError::NotFound);
-            }
+                .ok_or(ConversationError::NotFound)?;
             // Only the question the person was shown: one asked again under
             // the same identities has a key of its own, and the agent that
             // holds it refuses another as stale.
-            live.agent
-                .answer_question(QuestionAnswer {
+            answer_asked(
+                &id,
+                &live,
+                &asked,
+                QuestionAnswer {
                     key: Some(key),
                     actor,
                     execution_id,
                     id: question_id,
                     choices,
-                })
-                .await
-                .map_err(|error| match error {
-                    AgentError::StalePermission => error.into(),
-                    _ => ConversationError::Unavailable,
-                })
+                },
+            )
+            .await
         })
         .await
     }
@@ -6265,9 +6302,10 @@ impl ConversationService {
             .into_iter()
             .find(|pending| pending.key() == question)
             .ok_or_else(stale)?;
-        if !self
-            .live_ask_is_for(&id, &live, &pending.execution_id, &caller)
+        if self
+            .live_asked_of(&id, &live, &pending.execution_id, &caller)
             .await?
+            .is_none()
         {
             return Err(stale());
         }
@@ -6727,7 +6765,7 @@ impl ConversationService {
         // own record refuses, and every delete of it would be refused as
         // storage trouble. The stored tombstone is still held to that rule
         // when read back (`a_clock_stepped_back_since_creation_still_deletes`).
-        let requested_at_ms = requested_at_ms.max(record.creation_requested_at_ms());
+        let requested_at_ms = requested_at_ms.max(record.creation().requested_at_ms());
         let proposed = ConversationDeletion::new(
             caller.organization_id.clone(),
             caller.principal_id.clone(),
@@ -8794,7 +8832,7 @@ fn list_entries(
                     .summary
                     .preview()
                     .map(|preview| preview.as_str().to_owned()),
-                created_at_ms: listed.conversation.creation_requested_at_ms(),
+                created_at_ms: listed.conversation.creation().requested_at_ms(),
                 updated_at_ms: listed.summary.updated_at_ms(),
                 running: turn.running,
                 running_since_ms: turn.running.then_some(turn.since_ms).flatten(),

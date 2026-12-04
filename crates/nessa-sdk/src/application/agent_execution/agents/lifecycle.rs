@@ -187,9 +187,17 @@ struct State {
     attachment_evidence_failure: Option<AttachmentFailure>,
     attachment_evidence: Vec<AttachmentEvidenceSlot>,
     automatic_recovery_ready: bool,
+    // The attachment generation a stop's own retirement of the attachment it
+    // closed produced: its cleanup proof still names the one it retired.
+    stop_retirement: Option<StopRetirement>,
     // Set when the first caller close is the host's own shutdown
     // (`Agent::suspend`): the work it stops stays owed rather than final.
     suspended: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct StopRetirement {
+    stop: u64,
+    attachment_generation: u64,
 }
 #[cfg(test)]
 struct AttachmentAuditPause {
@@ -417,6 +425,7 @@ impl SessionLifecycle {
                 attachment_evidence_failure: None,
                 attachment_evidence: Vec::new(),
                 automatic_recovery_ready: false,
+                stop_retirement: None,
                 suspended: false,
             }),
             close: watch::channel(None).0,
@@ -926,9 +935,15 @@ impl SessionLifecycle {
         let _transition = self.resource_transition.lock().await;
         let current = {
             let state = self.state.lock().expect("session lifecycle");
-            (state.provider_generation.0, state.attachment_generation)
+            state.provider_generation.0 == ticket.provider_generation
+                && (state.attachment_generation == ticket.attachment_generation
+                    || state.stop_retirement
+                        == Some(StopRetirement {
+                            stop: ticket.id,
+                            attachment_generation: state.attachment_generation,
+                        }))
         };
-        if current != (ticket.provider_generation, ticket.attachment_generation) {
+        if !current {
             return Err(AgentError::AttachmentAuthorizationStale);
         }
         operation.await
@@ -1617,6 +1632,13 @@ impl SessionLifecycle {
         if matches!(state.attachment, AttachmentState::Attached { .. }) {
             state.attachment_generation += 1;
             state.attachment = AttachmentState::Absent { recorded: true };
+            state.stop_retirement = match &state.work_status {
+                WorkStatus::Stopping(stop) | WorkStatus::Blocked(stop) => Some(StopRetirement {
+                    stop: stop.ticket.id,
+                    attachment_generation: state.attachment_generation,
+                }),
+                WorkStatus::Open => None,
+            };
             true
         } else {
             false

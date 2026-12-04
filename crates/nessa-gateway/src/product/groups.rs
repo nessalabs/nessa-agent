@@ -33,7 +33,10 @@ pub(super) async fn dispatch(
     method: ProductMethod,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    let Some(groups) = state.accounts.groups.as_ref() else {
+    let (Some(groups), Some(resources)) = (
+        state.accounts.groups.as_ref(),
+        state.accounts.group_resources.as_ref(),
+    ) else {
         return failure(&frame.id, "group_store_unavailable");
     };
     let organization = session.context().organization_id().clone();
@@ -72,10 +75,7 @@ pub(super) async fn dispatch(
         change,
         at: state.clock.unix_seconds(),
     };
-    match groups
-        .change(request, &state.accounts.group_resources)
-        .await
-    {
+    match groups.change(request, resources).await {
         Ok(outcome) => success(
             &frame.id,
             &GroupChangeResult {

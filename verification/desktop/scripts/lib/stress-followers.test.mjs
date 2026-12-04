@@ -486,8 +486,8 @@ test("settlement reopens the list as well as the view and events, then agrees wi
       async read() {
         return { messages: [] }
       },
-      async list() {
-        return { conversations: [{ conversationId: "main" }] }
+      async observe() {
+        return { conversations: [{ conversationId: "main" }], complete: true }
       },
     },
   })
@@ -887,8 +887,8 @@ function replaying(histories) {
       async read() {
         return { messages: [] }
       },
-      async list() {
-        return { conversations: [{ conversationId: "main" }] }
+      async observe() {
+        return { conversations: [{ conversationId: "main" }], complete: true }
       },
     },
   }

@@ -24,6 +24,8 @@ const texts: Readonly<Record<GroupErrorCode, string>> = {
 export function refusalText({ code, change }: TeamRefusal): string {
   if (code === "invalid_request" && (change === "rename" || change === "create"))
     return "That name can't be used."
+  if (code === "group_root_fixed" && (change === "add" || change === "remove"))
+    return "Everyone in the organization is in the top team."
   return code !== undefined && Object.hasOwn(texts, code)
     ? texts[code as GroupErrorCode]
     : retry

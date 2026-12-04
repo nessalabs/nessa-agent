@@ -30,11 +30,6 @@
  */
 export { SubagentsProvider } from "./adapters/react/source-context"
 export {
-  sampleSubagentSource,
-  type SampleSubagentSchedule,
-  type SampleSubagentSource,
-} from "./adapters/in-memory/sample-source"
-export {
   joinSubagentSources,
   joinedSubagentId,
   RepeatedSubagentSourceKey,

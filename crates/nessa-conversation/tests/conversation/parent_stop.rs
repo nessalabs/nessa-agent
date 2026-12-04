@@ -6,6 +6,7 @@ use crate::application::{
     ConversationFuture, Environment, EnvironmentDeclaration, EnvironmentFuture, EnvironmentLease,
     PendingReport, ThreadReport, ThreadReportStore,
 };
+use crate::domain::Creation;
 use crate::infrastructure::{DurableOwnershipAudit, LocalThreadReports};
 use nessa_sdk::application::agent_execution::agents::{owed_turn_ids, resumed_turn_id, Resumed};
 use nessa_sdk::application::agent_execution::commands;
@@ -2818,20 +2819,23 @@ async fn a_thread_reserved_but_never_made_does_not_block_its_parents_stop() {
         let left = id();
         if made {
             let template = metadata.load(&parent).await.unwrap().unwrap();
-            let mut record = crate::domain::Conversation::restore(
+            let made_as = template.creation();
+            let record = crate::domain::Conversation::restore(
                 left.clone(),
                 template.owner().clone(),
-                template.creator_surface().into(),
-                "left-record".into(),
-                template.creation_requested_at_ms(),
+                Creation::new(
+                    made_as.owner().clone(),
+                    made_as.creator().clone(),
+                    made_as.surface().into(),
+                    "left-record".into(),
+                    made_as.requested_at_ms(),
+                )
+                .unwrap(),
                 template.agent(),
                 template.model().clone(),
                 template.approval_mode(),
             )
             .unwrap();
-            if let Some(creator) = template.creator() {
-                record = record.with_creator(creator.clone());
-            }
             ConversationRepository::create(metadata.as_ref(), record)
                 .await
                 .unwrap();

@@ -64,7 +64,8 @@ pub(super) struct ForkSeed {
 /// Whether `caller`'s request made `record`: the only conversation a fork
 /// may open again, after a stop or as a retry.
 pub(super) fn created_by(record: &Conversation, caller: &ConversationCaller) -> bool {
-    record.creation_action() == caller.action_id && record.creator_surface() == caller.surface_id
+    record.creation().action() == caller.action_id
+        && record.creation().surface() == caller.surface_id
 }
 
 impl ConversationService {
@@ -429,7 +430,8 @@ impl ConversationService {
         // request's creation of the same id records no copy it never asked for.
         let handoff = self.inner.records.with(record.id(), |kept| {
             let asked = kept.fork.as_ref().is_some_and(|seed| {
-                seed.request == record.creation_action() && seed.surface == record.creator_surface()
+                seed.request == record.creation().action()
+                    && seed.surface == record.creation().surface()
             });
             if asked {
                 kept.fork.take().map(|seed| seed.intent)

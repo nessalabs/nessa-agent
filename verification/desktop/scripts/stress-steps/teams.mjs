@@ -12,7 +12,7 @@ import {
 export const plan = {
   knob: "teams",
   default: 1,
-  what: "teams in Advanced: a team made in Settings › Teams, which New project offers only once the person is in it; a project given to the team, its Access naming the team; deleting the team refused while it owns the project, the project moved back to the person from that dialog, and the team then deleted",
+  what: "teams in Advanced: a team made in Settings › Teams, which New project offers only once the person is in it, put there with Add people…; a project given to the team, its Access naming the team; deleting the team refused while it owns the project, the project moved back to the person from that dialog, the person taken out again with Remove, and the team then deleted",
   after: 320,
 }
 
@@ -20,12 +20,13 @@ export const plan = {
  * teams (Advanced): Settings › Teams lists the organization; New team…
  * makes one, named where it opens. Until the person is in it, New project
  * offers the person and the organization but not the team: the gateway
- * decides who may own work. The window then puts its own person in the
- * team (an admin may) and New project offers it; the project is given to
+ * decides who may own work. The team's Add people… then puts the window's
+ * own person in it (an admin may) and New project offers it; the project is given to
  * the team, and its settings' Access names the team with the person among
  * who can use it. Deleting the team is refused because it owns the project;
- * the dialog lists the project, its Move… gives it back to the person, and
- * Delete then goes through. The groups are as they were.
+ * the dialog lists the project and its Move… gives it back to the person.
+ * Remove on the team's page then takes the person out, the window no
+ * longer reaches the team, and Delete goes through. The groups are as they were.
  */
 export default async function teamsStep(run, step, failures) {
   const page = run.page
@@ -99,12 +100,41 @@ export default async function teamsStep(run, step, failures) {
     await page.keyboard.press(keys.escape)
     await flow.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
 
-    const session = await panel.auth.session()
-    await panel.groups.addMember(
-      (await panel.groups.list()).revision,
-      team.id,
-      session.membershipId,
+    await openTeams(page)
+    await page
+      .locator(".settings-teams .teams-list")
+      .getByText(teamName, { exact: true })
+      .click({ timeout: 10_000 })
+    await page
+      .locator(".settings-teams .teams-title", { hasText: teamName })
+      .waitFor({ timeout: 10_000 })
+    const inTeam = async () =>
+      (await panel.channels.ownerChoices()).owners.some(
+        (each) => each.owner.id === team.id,
+      )
+    await page.getByRole("button", { name: "Add people…" }).click({ timeout: 10_000 })
+    const adding = page.getByRole("dialog", { name: `Add people to ${teamName}` })
+    await adding.waitFor({ timeout: 10_000 })
+    await shoot("add-people")
+    await adding.getByRole("checkbox", { name: "You" }).check({ timeout: 10_000 })
+    await adding.getByRole("button", { name: "Add", exact: true }).click()
+    await adding.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
+    if (!(await waitFor(inTeam, 10_000))) {
+      failures.push("Add people… did not put the person in the team")
+      return
+    }
+    const youRow = page.locator(".settings-teams .teams-item", { hasText: "You" })
+    if (
+      !(await youRow
+        .first()
+        .waitFor({ timeout: 10_000 })
+        .then(
+          () => true,
+          () => false,
+        ))
     )
+      failures.push("the team's page does not show the person it just added")
+    await leaveTerminalSettings(page)
 
     const made = await makeChannel(run, failures, {
       name: `stress-teams-r${step.index ?? 0}-s${run.knobs.seed}`,
@@ -181,7 +211,27 @@ export default async function teamsStep(run, step, failures) {
     }, 10_000)
     if (!back) failures.push("the project moved from the team is not the person's again")
     await move.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
+    await page.keyboard.press(keys.escape)
+    await dialog.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
 
+    await page
+      .locator(".settings-teams .teams-item", { hasText: "You" })
+      .getByRole("button", { name: "Remove" })
+      .click({ timeout: 10_000 })
+    if (!(await waitFor(async () => !(await inTeam()), 10_000)))
+      failures.push("Remove did not take the person out of the team")
+    if (
+      !(await page
+        .locator(".settings-teams .teams-item", { hasText: "You" })
+        .waitFor({ state: "detached", timeout: 10_000 })
+        .then(
+          () => true,
+          () => false,
+        ))
+    )
+      failures.push("the team's page still shows the person it removed")
+    await page.getByRole("button", { name: "Team actions" }).click()
+    await page.getByRole("menuitem", { name: "Delete team…" }).click()
     await page
       .getByRole("dialog")
       .getByRole("button", { name: "Delete", exact: true })
@@ -223,7 +273,7 @@ export default async function teamsStep(run, step, failures) {
   }
 }
 
-async function openTeams(page) {
+export async function openTeams(page) {
   if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
   await page
     .locator(css.settingsCategory, { hasText: names.teams })

@@ -506,7 +506,10 @@ impl ConversationService {
         if !shared_turn && caller.person.is_none() {
             return Ok(true);
         }
-        self.live_ask_is_for(id, live, execution, caller).await
+        Ok(self
+            .live_asked_of(id, live, execution, caller)
+            .await?
+            .is_some())
     }
 
     /// Stop every turn a share started, on every chat open here, that no
@@ -633,7 +636,8 @@ impl ConversationService {
                     continue;
                 }
                 self.access()
-                    .ask_is_for(&record, Some(person.as_str()), &asked)
+                    .asked_of(&record, Some(person.as_str()), &asked)
+                    .map(|proof| proof.is_some())
             };
             match answerable {
                 Ok(true) | Err(_) => {}

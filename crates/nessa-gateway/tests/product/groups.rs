@@ -10,9 +10,10 @@ use nessa_auth::application::dto::{
     CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
     OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
 };
-use nessa_auth::application::ports::CredentialEvidence;
+use nessa_auth::application::group_admin::{GroupResources, OwnerWorkStores, WorkStore};
+use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::AuthenticateSession;
-use nessa_auth::domain::MembershipRole;
+use nessa_auth::domain::{GroupRefusal, MembershipRole, Owner};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -109,12 +110,28 @@ pub(crate) async fn call(
     }
 }
 
+struct OwnsNothing;
+impl GroupResources for OwnsNothing {
+    fn keeps(&self, _: &Owner) -> Result<Option<GroupRefusal>, AccessError> {
+        Ok(None)
+    }
+}
+
+pub(crate) fn owning_nothing() -> OwnerWorkStores {
+    let nothing = || WorkStore::Open(Arc::new(OwnsNothing));
+    OwnerWorkStores {
+        conversations: nothing(),
+        channels: nothing(),
+        issues: nothing(),
+    }
+}
+
 async fn session(
     role: MembershipRole,
     store: Arc<LocalCredentialStore>,
 ) -> (ProductRouteState, AuthenticatedSession) {
     let (state, _) = fixture(role);
-    let state = state.with_groups(store.clone(), Vec::new(), store);
+    let state = state.with_groups(store.clone(), owning_nothing(), store);
     let session = AuthenticateSession {
         policy: state.policy.as_ref(),
         verifier: state.verifier.as_ref(),
@@ -213,6 +230,21 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         ),
         "group_root_fixed"
     );
+    for method in ["group.addMember", "group.removeMember"] {
+        assert_eq!(
+            code(
+                call(
+                    &state,
+                    &session,
+                    method,
+                    json!({"revision": revision, "groupId": root, "membershipId": "reader-membership"})
+                )
+                .await
+            ),
+            "group_root_fixed",
+            "{method} on the root, which holds every person"
+        );
+    }
     let joined = call(
         &state,
         &session,
@@ -367,7 +399,7 @@ async fn every_share_change_holds_the_registry_admission_first() {
         nessa_auth::domain::MembershipStatus::Active,
         &["conversation.write"],
     );
-    let state = state.with_groups(store, Vec::new(), admission.clone());
+    let state = state.with_groups(store, owning_nothing(), admission.clone());
     let signed_in = AuthenticateSession {
         policy: state.policy.as_ref(),
         verifier: state.verifier.as_ref(),

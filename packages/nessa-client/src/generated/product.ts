@@ -368,7 +368,7 @@ export interface GroupRevisionConflictDetails {
   /** The registry revision now. List again before making the change again. */
   revision: number
 }
-/** Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved. */
+/** Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted, and holds every person, so no one is added to or removed from it. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved. */
 export const GroupErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -3865,11 +3865,19 @@ export interface ConversationViewed {
   /** The same bounded replacement conversation.read returns. */
   view: ConversationView
 }
-/** The caller's current conversation list, read after a change. Replace what was held with it. */
+/** A change to the caller's conversation list. A replay comes first, its first frame marked replace; after it, each frame carries only the rows that changed and the ids that left. Apply frames in order. */
 export interface ConversationListed {
   subscriptionId: ConversationSubscriptionId
-  /** The same list conversation.list returns, cut newest first and marked incomplete when it would not fit one frame. */
-  list: ConversationListResult
+  /** True on the first frame of a replay: drop every row held before applying this frame. A subscription replays when it opens, and again when the gateway can no longer say what changed: its store was reset, the caller's groups changed, or the caller is a paired device. False on every other frame. */
+  replace: boolean
+  /** Rows to put in place by conversationId: new ones, and ones whose summary, running turn, plan, ask or questions changed. After the replay only changed rows are sent. */
+  conversations: ConversationSummary[]
+  /** Conversations to take out of the list: deleted, archived the other way, moved to an owner the caller does not reach, or no longer shared with the caller. An id not held is ignored. */
+  removed: string[]
+  /** True on the last frame of a pass: once it is applied, the rows held are the caller's list under this filter, so a client shows the rows from here. False on the frames before it when a pass is too large for one frame. */
+  complete: boolean
+  /** The gateway's clock when the frame was read, in Unix milliseconds. Pair it with when the frame arrived to move `runningSinceMs` onto the reader's clock. */
+  serverNowMs: number
 }
 /** Why a subscription ended. lagging: a frame waited longer than x-subscriptionLimits.deliveryTimeoutMs to be written; subscribe again from lastDelivered. refused: a read or its access check was refused, with code. source_closed: the change source closed; subscribe again. too_large: a frame would not fit the frame bound. */
 export const ConversationSubscriptionEndReason = {

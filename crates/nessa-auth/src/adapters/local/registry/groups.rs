@@ -12,7 +12,7 @@ use crate::{
         dto::{InitiatorDto, MembershipStateDto, PrincipalKindDto},
         group_admin::{
             GroupAdmin, GroupAdminError, GroupChangeOutcome, GroupChangeRequest, GroupClosure,
-            GroupClosureReader, GroupMember, GroupResources, GroupsView, OwnerReach, ReachedGroup,
+            GroupClosureReader, GroupMember, GroupsView, OwnerReach, OwnerWorkStores, ReachedGroup,
             ReachingPerson,
         },
         ports::{AccessError, PortFuture},
@@ -201,7 +201,7 @@ fn tree(registry: &Registry, organization: &OrganizationId) -> Result<GroupTree,
         .map(|member| {
             Ok((
                 parse(&member.group_id)?,
-                MembershipId::new(member.membership_id.clone())
+                MembershipId::new(person_of(registry, &member.membership_id).to_owned())
                     .map_err(|_| GroupRefusal::MemberNotFound)?,
             ))
         })
@@ -274,7 +274,7 @@ fn owner_reach(
         |id: &str| MembershipId::new(id.to_owned()).map_err(|_| AccessError::Unavailable);
     let people = people_of(registry, organization, &tree).map_err(|()| AccessError::Unavailable)?;
     let groups = tree
-        .closure(&membership(&caller.id)?)
+        .closure(&membership(caller_person)?)
         .into_iter()
         .filter_map(|id| {
             let group = tree.group(&id)?;
@@ -336,7 +336,7 @@ fn people_of(
         if !human {
             continue;
         }
-        let reached = tree.closure(&MembershipId::new(candidate.id.clone()).map_err(|_| ())?);
+        let reached = tree.closure(&MembershipId::new(person.to_owned()).map_err(|_| ())?);
         let entry = match people.entry(person) {
             std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
             std::collections::btree_map::Entry::Vacant(entry) => entry.insert(OrganizationPerson {
@@ -352,6 +352,37 @@ fn people_of(
         }
     }
     Ok(people.into_values().collect())
+}
+
+fn as_person(
+    registry: &Registry,
+    organization: &OrganizationId,
+    change: GroupChange,
+) -> Result<GroupChange, GroupAdminError> {
+    let person = |membership: MembershipId, adding: bool| {
+        let named = registry
+            .memberships
+            .iter()
+            .find(|candidate| {
+                candidate.id == membership.as_str()
+                    && candidate.organization_id == organization.as_str()
+            })
+            .filter(|candidate| !adding || candidate.state == MembershipStateDto::Active)
+            .ok_or(GroupAdminError::Refused(GroupRefusal::MemberNotFound))?;
+        MembershipId::new(person_of(registry, &named.id).to_owned())
+            .map_err(|_| GroupAdminError::Unavailable)
+    };
+    Ok(match change {
+        GroupChange::AddMember { id, membership } => GroupChange::AddMember {
+            id,
+            membership: person(membership, true)?,
+        },
+        GroupChange::RemoveMember { id, membership } => GroupChange::RemoveMember {
+            id,
+            membership: person(membership, false)?,
+        },
+        other => other,
+    })
 }
 
 /// The person a membership stands for. A surface is the owner's own window,
@@ -463,11 +494,12 @@ impl LocalCredentialStore {
 
     fn change_group_in_slot(
         &self,
-        request: GroupChangeRequest,
-        resources: &[Arc<dyn GroupResources>],
+        mut request: GroupChangeRequest,
+        resources: &OwnerWorkStores,
         slot: &mut RegistrySlot<'_>,
     ) -> Result<GroupChangeOutcome, GroupAdminError> {
         let current = slot.as_ref().ok_or(GroupAdminError::Unavailable)?;
+        request.change = as_person(current, &request.organization, request.change)?;
         if current.revision != request.base_revision {
             return Err(GroupAdminError::RevisionConflict {
                 revision: current.revision,
@@ -484,12 +516,10 @@ impl LocalCredentialStore {
         admit(current, &request, &next)?;
         if let GroupChange::Delete { id } = &request.change {
             let owner = Owner::new(request.organization.clone(), OwnerRef::Group(id.clone()));
-            for store in resources {
-                match store.keeps(&owner) {
-                    Ok(None) => {}
-                    Ok(Some(refusal)) => return Err(GroupAdminError::Refused(refusal)),
-                    Err(_) => return Err(GroupAdminError::Unavailable),
-                }
+            match resources.keeps(&owner) {
+                Ok(None) => {}
+                Ok(Some(refusal)) => return Err(GroupAdminError::Refused(refusal)),
+                Err(_) => return Err(GroupAdminError::Unavailable),
             }
         }
         let mut registry = current.clone();
@@ -555,7 +585,7 @@ impl GroupAdmin for LocalCredentialStore {
     fn change<'a>(
         &'a self,
         request: GroupChangeRequest,
-        resources: &'a [Arc<dyn GroupResources>],
+        resources: &'a OwnerWorkStores,
     ) -> PortFuture<'a, GroupChangeOutcome, GroupAdminError> {
         Box::pin(async move {
             let fence = Arc::clone(&self.admission).write_owned().await;
@@ -579,8 +609,8 @@ impl GroupClosureReader for LocalCredentialStore {
             if membership.state != MembershipStateDto::Active {
                 return Err(AccessError::InactiveMembership);
             }
-            let membership =
-                MembershipId::new(membership.id.clone()).map_err(|_| AccessError::Unavailable)?;
+            let membership = MembershipId::new(person_of(registry, &membership.id).to_owned())
+                .map_err(|_| AccessError::Unavailable)?;
             let tree = tree(registry, organization).map_err(|_| AccessError::Unavailable)?;
             Ok(GroupClosure {
                 revision: registry.revision,

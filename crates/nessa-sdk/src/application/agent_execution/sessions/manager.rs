@@ -392,8 +392,11 @@ impl Evidence {
     /// units. Its cost is a copy of it plus the pending units, never a
     /// comparison or a second retained copy.
     fn committed(&mut self) -> Option<SessionSnapshot> {
+        self.read_committed(SessionSnapshot::clone)
+    }
+    fn read_committed<T>(&mut self, read: impl FnOnce(&SessionSnapshot) -> T) -> Option<T> {
         self.observed
-            .before_applied(&mut self.applied, |state| state.snapshot.clone())
+            .before_applied(&mut self.applied, |state| state.snapshot.as_ref().map(read))
             .expect("pending units apply again to the state they applied to")
     }
 }
@@ -483,6 +486,32 @@ impl SessionManager {
     pub async fn snapshot(&self) -> Option<SessionSnapshot> {
         let waiter = CallerWaiter::CommittedSnapshot(self.id.clone());
         contain_caller_wake(waiter, async { self.evidence.lock().await.committed() }).await
+    }
+    /// Reads the last snapshot acknowledged by storage in place, without
+    /// cloning it, and returns what `read` makes of it. None until evidence
+    /// preparation, as with [`Self::snapshot`]: an unsaved change is never
+    /// what `read` sees.
+    ///
+    /// `read` runs while this session's evidence lock is held, so it must
+    /// not call back into this manager: a save or another read of the same
+    /// session waits until it returns. Keep it to copying the few fields
+    /// the caller needs. Applied changes that are not yet saved are taken
+    /// off for the read and put back after it, also when `read` panics;
+    /// the panic then continues in the caller. Dropping the returned future
+    /// before `read` runs cancels the read and changes nothing.
+    ///
+    /// ```no_run
+    /// # use nessa_sdk::application::agent_execution::sessions::SessionManager;
+    /// # async fn count(manager: &SessionManager) -> Option<usize> {
+    /// manager.read_snapshot(|snapshot| snapshot.invocations.len()).await
+    /// # }
+    /// ```
+    pub async fn read_snapshot<T>(&self, read: impl FnOnce(&SessionSnapshot) -> T) -> Option<T> {
+        let waiter = CallerWaiter::CommittedSnapshot(self.id.clone());
+        contain_caller_wake(waiter, async {
+            self.evidence.lock().await.read_committed(read)
+        })
+        .await
     }
     #[cfg(test)]
     pub(crate) async fn pending_message_deadline(

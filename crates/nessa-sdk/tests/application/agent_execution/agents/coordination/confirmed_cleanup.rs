@@ -574,3 +574,73 @@ async fn cycle10_old_cleanup_ticket_cannot_publish_after_no_acquisition_evidence
         drop(authorization);
     }
 }
+
+#[tokio::test]
+async fn a_close_joining_a_self_stop_records_its_own_cleanup_proof() {
+    let backend = Arc::new(Backend::default());
+    let manager = SessionManager::open(
+        None,
+        Arc::new(InMemoryStorage::new()),
+        Arc::new(RuntimeMessageCommitClock::new()),
+    )
+    .await
+    .unwrap();
+    let agent = attached_agent(Arc::new(Provider(backend)), manager)
+        .await
+        .unwrap();
+    let control = agent.accept_control().unwrap();
+    assert_eq!(
+        agent
+            .run_control(control, async {
+                Err::<(), _>(ProviderOperationFailure::new(
+                    AgentError::StalePermission,
+                    ProviderSessionState::CleanupRequired,
+                ))
+            })
+            .await,
+        Err(AgentError::StalePermission)
+    );
+    assert!(agent.inner.lifecycle.awaits_close());
+    let attempt = agent.inner.lifecycle.start_suspend(actor());
+    assert!(timeout(
+        Duration::from_secs(2),
+        agent.inner.lifecycle.complete_stop(&attempt)
+    )
+    .await
+    .unwrap()
+    .is_confirmed());
+    let called = std::sync::atomic::AtomicBool::new(false);
+    agent
+        .inner
+        .lifecycle
+        .record_cleanup_proof(&attempt, async {
+            called.store(true, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        })
+        .await
+        .expect("the close's own retirement is not a newer owner");
+    assert!(called.load(std::sync::atomic::Ordering::SeqCst));
+    let auth = agent
+        .authorize_attachment(AttachmentRequest::CallerRequested(actor()))
+        .expect("the chat opens again at once");
+    timeout(
+        Duration::from_secs(2),
+        agent.start_attachment(auth).unwrap().wait(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let replaced = agent
+        .inner
+        .lifecycle
+        .record_cleanup_proof(&attempt, async { Ok(()) })
+        .await;
+    assert!(matches!(
+        replaced,
+        Err(AgentError::AttachmentAuthorizationStale)
+    ));
+    timeout(Duration::from_secs(2), agent.close(actor()))
+        .await
+        .unwrap()
+        .unwrap();
+}

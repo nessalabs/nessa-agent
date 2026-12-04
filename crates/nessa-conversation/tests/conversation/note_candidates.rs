@@ -5,6 +5,7 @@
 use super::*;
 use crate::conversation_test_support::{access_policy_ref, MemoryRepository, ObservedPolicy};
 use crate::domain::ConversationDeletion;
+use crate::domain::Creation;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
@@ -91,15 +92,18 @@ fn conversation(deleted: bool) -> Conversation {
     );
     let live = Conversation::new(
         ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
-        nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
-        "panel".into(),
-        "create".into(),
-        1,
+        Creation::new(
+            nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
+            owner.clone(),
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
-    )
-    .unwrap();
+    );
     if !deleted {
         return live;
     }
@@ -209,18 +213,21 @@ async fn a_grants_note_waits_while_its_conversation_cannot_be_read() {
     let unreadable = stored(conversation(false));
     let other = Conversation::new(
         ConversationId::new("00000000-0000-4000-8000-000000000002").unwrap(),
-        nessa_auth::domain::Owner::person(
-            OrganizationId::new("org").unwrap(),
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("owner").unwrap(),
+            ),
             PrincipalId::new("owner").unwrap(),
-        ),
-        "panel".into(),
-        "create".into(),
-        1,
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
-    )
-    .unwrap();
+    );
     *unreadable.mode_loaded_reply.lock().unwrap() = Some(other);
     for (repository, case) in [
         (unreadable, "unreadable"),

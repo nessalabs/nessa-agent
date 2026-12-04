@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 import {
   initialTeamPage,
+  sendTeamChange,
   teamName,
+  type TeamChanges,
   teamPageReducer,
   type TeamPageEvent,
   type TeamPageState,
@@ -18,6 +20,10 @@ const states: readonly TeamPageState[] = [
   { kind: "deleting", seq: 3 },
   { kind: "deleting", seq: 3, blocked: "owns" },
   { kind: "sending", seq: 3, change: { kind: "delete" } },
+  { kind: "adding", seq: 3, picks: [] },
+  { kind: "adding", seq: 3, picks: ["m1", "m2"] },
+  { kind: "sending", seq: 3, change: { kind: "add", membershipIds: ["m1"] } },
+  { kind: "sending", seq: 3, change: { kind: "remove", membershipId: "m1" } },
 ]
 
 const events: readonly TeamPageEvent[] = [
@@ -26,6 +32,9 @@ const events: readonly TeamPageEvent[] = [
   { type: "move" },
   { type: "pick", parentId: "platform" },
   { type: "delete" },
+  { type: "addPeople" },
+  { type: "picks", membershipIds: ["m2"] },
+  { type: "remove", membershipId: "m3" },
   { type: "commit", currentName: "Design", currentParent: "labs" },
   { type: "cancel" },
   { type: "settled", seq: 3 },
@@ -41,7 +50,7 @@ describe("team page", () => {
         const next = teamPageReducer(state, event)
         expect(next.seq).toBeGreaterThanOrEqual(state.seq)
         if (next.seq !== state.seq) {
-          expect(event.type).toBe("commit")
+          expect(event.type === "commit" || event.type === "remove").toBe(true)
           expect(next.kind).toBe("sending")
           expect(next.seq).toBe(state.seq + 1)
         }
@@ -146,5 +155,131 @@ describe("delete refused by the gateway", () => {
       seq: 2,
       refusal: { code: "group_root_fixed", change: "delete" },
     })
+  })
+})
+
+describe("adding and removing people", () => {
+  it("sends the people picked, and nothing when none are", () => {
+    const commit: TeamPageEvent = {
+      type: "commit",
+      currentName: "Design",
+      currentParent: "labs",
+    }
+    let state = teamPageReducer(initialTeamPage, { type: "addPeople" })
+    expect(teamPageReducer(state, commit)).toBe(state)
+    state = teamPageReducer(state, { type: "picks", membershipIds: ["m1", "m4"] })
+    expect(teamPageReducer(state, commit)).toEqual({
+      kind: "sending",
+      seq: 1,
+      change: { kind: "add", membershipIds: ["m1", "m4"] },
+    })
+    expect(teamPageReducer(state, { type: "cancel" })).toEqual({ kind: "idle", seq: 0 })
+  })
+
+  it("removes straight from the page, and shows a refusal where it was asked", () => {
+    const sending = teamPageReducer(initialTeamPage, {
+      type: "remove",
+      membershipId: "m2",
+    })
+    expect(sending).toEqual({
+      kind: "sending",
+      seq: 1,
+      change: { kind: "remove", membershipId: "m2" },
+    })
+    expect(
+      teamPageReducer(sending, { type: "refused", seq: 1, code: "revision_conflict" }),
+    ).toEqual({
+      kind: "idle",
+      seq: 1,
+      refusal: { code: "revision_conflict", change: "remove" },
+    })
+  })
+})
+
+type Outcome = "saved" | "done" | "refused"
+
+const failure = (code: string) => Object.assign(new Error(code), { code })
+
+function registry(outcomes: readonly Outcome[]) {
+  let rev = 10
+  const named: number[] = []
+  const sent: string[] = []
+  let next = 0
+  const answer = async (revision: number, membershipId: string) => {
+    named.push(revision)
+    sent.push(membershipId)
+    const outcome = outcomes[next++] ?? "saved"
+    if (revision !== rev) throw failure("revision_conflict")
+    if (outcome === "refused") throw failure("group_capacity")
+    if (outcome === "done") throw failure("group_already_member")
+    rev += 1
+    return rev
+  }
+  const changes: TeamChanges = {
+    rename: () => Promise.reject(new Error("not asked")),
+    move: () => Promise.reject(new Error("not asked")),
+    delete: () => Promise.reject(new Error("not asked")),
+    addMember: (revision, _team, membershipId) => answer(revision, membershipId),
+    removeMember: (revision, _team, membershipId) => answer(revision, membershipId),
+  }
+  return { changes, named, sent, rev: () => rev }
+}
+
+const codeOf = (error: unknown) => (error as { code?: string }).code
+
+describe("sendTeamChange", () => {
+  it("adds in turn, each naming the revision the last answer left, and stops at a refusal", async () => {
+    const outcomes: Outcome[] = ["saved", "done", "refused"]
+    const kinds = [0, 1, 2, 3]
+    for (let seed = 0; seed < 81 * 3; seed += 1) {
+      const plan = kinds.map(
+        (at) => outcomes[Math.floor(seed / 3 ** at) % 3],
+      ) as Outcome[]
+      const people = plan.map((_, at) => `m${at}`)
+      const { changes, named, sent, rev } = registry(plan)
+      const refusedAt = plan.indexOf("refused")
+      const sending = sendTeamChange(
+        changes,
+        10,
+        "design",
+        { kind: "add", membershipIds: people },
+        codeOf,
+      )
+      if (refusedAt >= 0) await expect(sending).rejects.toThrow("group_capacity")
+      else expect(await sending).toBe(rev())
+      const reached = refusedAt >= 0 ? refusedAt + 1 : people.length
+      expect(sent).toEqual(people.slice(0, reached))
+      let expected = 10
+      for (let at = 0; at < reached; at += 1) {
+        expect(named[at]).toBe(expected)
+        if (plan[at] === "saved") expected += 1
+      }
+    }
+  })
+
+  it("takes a removal the registry already holds as made", async () => {
+    const { changes } = registry(["done"])
+    const remove = {
+      ...changes,
+      removeMember: () => Promise.reject(failure("group_not_member")),
+    }
+    await expect(
+      sendTeamChange(
+        remove,
+        10,
+        "design",
+        { kind: "remove", membershipId: "m1" },
+        codeOf,
+      ),
+    ).resolves.toBe(10)
+    await expect(
+      sendTeamChange(
+        changes,
+        10,
+        "design",
+        { kind: "remove", membershipId: "m1" },
+        codeOf,
+      ),
+    ).rejects.toThrow("group_already_member")
   })
 })

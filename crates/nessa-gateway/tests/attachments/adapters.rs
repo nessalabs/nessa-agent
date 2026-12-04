@@ -1,6 +1,7 @@
 //! The adapters other contexts reach attachments through, each against the
 //! port it implements.
 use super::*;
+use crate::conversation::domain::Creation;
 use crate::{
     conversation::{
         application::{
@@ -147,19 +148,20 @@ async fn ownership_is_the_conversation_contexts_own_rule_read_without_opening_an
 async fn ownership_by_its_access_policy(action: AccessAction) {
     let repository = Arc::new(MemoryRepository::default());
     repository
-        .create(
-            Conversation::new(
-                conversation(CONVERSATION),
+        .create(Conversation::new(
+            conversation(CONVERSATION),
+            Creation::new(
                 nessa_auth::domain::Owner::person(organization("org"), principal("owner")),
+                principal("owner"),
                 "panel".into(),
                 "create".into(),
                 1,
-                AgentId::Claude,
-                ConversationModelId::new("test-model").unwrap(),
-                ConversationApprovalMode::Ask,
             )
             .unwrap(),
-        )
+            AgentId::Claude,
+            ConversationModelId::new("test-model").unwrap(),
+            ConversationApprovalMode::Ask,
+        ))
         .await
         .unwrap();
     let ownership = RepositoryOwnership::new(
@@ -232,19 +234,20 @@ async fn ownership_the_policy_cannot_decide_is_unavailable() {
     }
     let repository = Arc::new(MemoryRepository::default());
     repository
-        .create(
-            Conversation::new(
-                conversation(CONVERSATION),
+        .create(Conversation::new(
+            conversation(CONVERSATION),
+            Creation::new(
                 nessa_auth::domain::Owner::person(organization("org"), principal("owner")),
+                principal("owner"),
                 "panel".into(),
                 "create".into(),
                 1,
-                AgentId::Claude,
-                ConversationModelId::new("test-model").unwrap(),
-                ConversationApprovalMode::Ask,
             )
             .unwrap(),
-        )
+            AgentId::Claude,
+            ConversationModelId::new("test-model").unwrap(),
+            ConversationApprovalMode::Ask,
+        ))
         .await
         .unwrap();
     let ownership = RepositoryOwnership::new(repository, Arc::new(Undecided), AccessAction::Act);

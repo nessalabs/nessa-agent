@@ -58,6 +58,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
   const [open, setOpen] = useState<{ id: string; made?: boolean } | undefined>()
   const [moving, setMoving] = useState<string | undefined>()
   const [createRefused, setCreateRefused] = useState<string | undefined>()
+  const [learned, setLearned] = useState(0)
   const listed = list.kind === "read" ? list.value : undefined
   const tree = useMemo(() => (listed ? teamTree(listed.teams) : undefined), [listed])
   const channels = useWorkspaceSelector((state) => state.workspace.channels)
@@ -75,18 +76,32 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
     }
     return byTeam
   }, [channels, sessions])
-  const [people] = useTeamRead(
+  const [people, rereadPeople] = useTeamRead(
     useCallback(
       () => (open ? gateway.people(open.id) : Promise.resolve([])),
       [gateway, open],
     ),
     open?.id ?? "",
   )
+  const rootId = tree?.root.id
+  const [everyone, rereadEveryone] = useTeamRead(
+    useCallback(
+      () => (open && rootId ? gateway.people(rootId) : Promise.resolve([])),
+      [gateway, open, rootId],
+    ),
+    open && rootId ? rootId : "",
+  )
+  const changed = (revision?: number) => {
+    if (revision !== undefined) setLearned((was) => Math.max(was, revision))
+    reread()
+    rereadPeople()
+    rereadEveryone()
+  }
 
   if (list.kind === "failed")
     return <ReadFailure text={listRefusalText(list.error)} retry={list.retry} />
   if (!listed || !tree) return <p className="settings-empty-line" role="status" />
-  const revision = listed.revision
+  const revision = Math.max(listed.revision, learned)
   const team = open ? tree.byId.get(open.id) : undefined
   const movingWork = moving
     ? channels.find((channel) => channel.id === moving)
@@ -98,16 +113,18 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
           tree={tree}
           teamId={team.id}
           people={listedPeople(people)}
+          everyone={everyone}
           owned={owned.get(team.id) ?? []}
           startRenaming={open.made}
           onOpenTeam={(id) => setOpen(id === undefined ? undefined : { id })}
           onMoveWork={setMoving}
           onChange={async (change) => {
+            let left: number | undefined
             try {
-              await gateway.change(revision, team.id, change)
+              left = await gateway.change(revision, team.id, change)
               if (change.kind === "delete") setOpen(undefined)
             } finally {
-              reread()
+              changed(left)
             }
           }}
         />
@@ -120,15 +137,15 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
           onNewTeam={() => {
             setCreateRefused(undefined)
             void gateway.create(revision, tree.root.id, newTeamName).then(
-              (id) => {
-                setOpen({ id, made: true })
-                reread()
+              (made) => {
+                setOpen({ id: made.id, made: true })
+                changed(made.revision)
               },
               (error: unknown) => {
                 setCreateRefused(
                   refusalText({ code: groupRefusal(error), change: "create" }),
                 )
-                reread()
+                changed()
               },
             )
           }}
@@ -140,7 +157,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
           name={movingWork.name}
           onDone={() => {
             setMoving(undefined)
-            reread()
+            changed()
           }}
         />
       ) : null}

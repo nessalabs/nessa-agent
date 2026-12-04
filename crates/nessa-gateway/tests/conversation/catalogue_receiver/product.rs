@@ -1,5 +1,6 @@
 // Real product sockets connect a gateway process to separately owned receiver
 // processes. Receivers receive only port, credential, and their cache path.
+use crate::conversation::domain::Creation;
 use super::*;
 use crate::catalogue_receiver_store::SqliteReceiver;
 use crate::conversation::application::{
@@ -73,17 +74,8 @@ fn organization() -> OrganizationId {
     OrganizationId::new("organization").unwrap()
 }
 fn conversation(id: ConversationId, owner: &str) -> Conversation {
-    Conversation::new(
-        id,
-        nessa_auth::domain::Owner::person(organization(), PrincipalId::new(owner).unwrap()),
-        "fixture".into(),
-        "seed".into(),
-        1,
-        AgentId::Claude,
-        ConversationModelId::new("test").unwrap(),
-        ConversationApprovalMode::Ask,
-    )
-    .unwrap()
+    Conversation::new(id, Creation::new(nessa_auth::domain::Owner::person(organization(), PrincipalId::new(owner).unwrap()), PrincipalId::new(owner).unwrap(), "fixture".into(), "seed".into(), 1)
+.unwrap(), AgentId::Claude, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask)
 }
 
 struct Owners {

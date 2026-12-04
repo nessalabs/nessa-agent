@@ -1076,7 +1076,7 @@
         "group_capacity",
         "group_store_unavailable"
       ],
-      "description": "Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved."
+      "description": "Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted, and holds every person, so no one is added to or removed from it. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved."
     },
     "SessionCloseReason": {
       "type": "string",
@@ -9872,13 +9872,47 @@
       "additionalProperties": false,
       "properties": {
         "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
-        "list": {
-          "$ref": "#/$defs/ConversationListResult",
-          "description": "The same list conversation.list returns, cut newest first and marked incomplete when it would not fit one frame."
+        "replace": {
+          "type": "boolean",
+          "description": "True on the first frame of a replay: drop every row held before applying this frame. A subscription replays when it opens, and again when the gateway can no longer say what changed: its store was reset, the caller's groups changed, or the caller is a paired device. False on every other frame."
+        },
+        "conversations": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ConversationSummary" },
+          "maxItems": 500,
+          "description": "Rows to put in place by conversationId: new ones, and ones whose summary, running turn, plan, ask or questions changed. After the replay only changed rows are sent."
+        },
+        "removed": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "maxItems": 1500,
+          "description": "Conversations to take out of the list: deleted, archived the other way, moved to an owner the caller does not reach, or no longer shared with the caller. An id not held is ignored."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "True on the last frame of a pass: once it is applied, the rows held are the caller's list under this filter, so a client shows the rows from here. False on the frames before it when a pass is too large for one frame."
+        },
+        "serverNowMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The gateway's clock when the frame was read, in Unix milliseconds. Pair it with when the frame arrived to move `runningSinceMs` onto the reader's clock."
         }
       },
-      "required": ["subscriptionId", "list"],
-      "description": "The caller's current conversation list, read after a change. Replace what was held with it."
+      "required": [
+        "subscriptionId",
+        "replace",
+        "conversations",
+        "removed",
+        "complete",
+        "serverNowMs"
+      ],
+      "description": "A change to the caller's conversation list. A replay comes first, its first frame marked replace; after it, each frame carries only the rows that changed and the ids that left. Apply frames in order."
     },
     "ConversationSubscriptionEndReason": {
       "type": "string",

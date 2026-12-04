@@ -55,6 +55,7 @@ use nessa_sdk::domain::agent_execution::{
 use nessa_sdk::infrastructure::session_storage::RecordStorage;
 use nessa_server::conversation::application::ConversationRepository;
 use nessa_server::conversation::domain::Conversation;
+use nessa_server::conversation::domain::Creation;
 use nessa_server::conversation::infrastructure::LocalConversationStore;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -1043,22 +1044,23 @@ fn seed(
         let root = gateway.namespace().join("conversations");
         let metadata = LocalConversationStore::open(&root.join("metadata.sqlite3")).unwrap();
         metadata
-            .create(
-                Conversation::new(
-                    ConversationId::new(conversation).unwrap(),
+            .create(Conversation::new(
+                ConversationId::new(conversation).unwrap(),
+                Creation::new(
                     nessa_auth::domain::Owner::person(
                         OrganizationId::new(organization).unwrap(),
                         PrincipalId::new(owner).unwrap(),
                     ),
+                    PrincipalId::new(owner).unwrap(),
                     "bench".into(),
                     uuid(),
                     1,
-                    AgentId::Claude,
-                    ConversationModelId::new("claude-sonnet-5").unwrap(),
-                    ConversationApprovalMode::Ask,
                 )
                 .unwrap(),
-            )
+                AgentId::Claude,
+                ConversationModelId::new("claude-sonnet-5").unwrap(),
+                ConversationApprovalMode::Ask,
+            ))
             .await
             .unwrap();
         let storage = RecordStorage::new(root.join("sessions")).unwrap();

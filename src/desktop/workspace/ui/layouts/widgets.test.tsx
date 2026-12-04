@@ -14,12 +14,11 @@ import { chordEvent } from "../../../model/keyboard"
 import { panesOf } from "../../../split-panes/model/pane-layout"
 import {
   createWidgetRegistry,
-  samplePlugin,
-  sampleWidgets,
   WidgetRegistryProvider,
   type WidgetPlugin,
   type WidgetRef,
 } from "../../../widgets"
+import { samplePlugin, sampleWidgets } from "../../../widgets/sample"
 import { ClockProvider } from "../../../../clock"
 import {
   focusPane,

@@ -36,6 +36,15 @@ export function overBudget(measured, budget) {
   const over = []
   for (const [page, limits] of Object.entries(budget.pages)) {
     for (const [kind, limit] of Object.entries(limits)) {
+      if (kind === "files") {
+        const count = measured[page]?.files
+        if (count === undefined) over.push(`${page}: no files measured`)
+        else if (count > limit)
+          over.push(
+            `${page}: ${count} files before it runs, budget ${limit}: each is a request, and over HTTP/1.1 more of them cost round trips`,
+          )
+        continue
+      }
       const size = measured[page]?.[kind]?.gzip
       if (size === undefined) over.push(`${page}: no ${kind} measured`)
       else if (size > limit)

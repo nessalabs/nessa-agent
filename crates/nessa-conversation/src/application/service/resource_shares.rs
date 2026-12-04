@@ -124,7 +124,7 @@ impl ConversationService {
         } else {
             AccessAction::ShareManage
         };
-        let _steady = self.owners_steady().await;
+        let _steady = self.inner.owner_moves.steady().await;
         let grantee = granting.then_some(&ask.subject);
         self.admit_share(caller, action, ask.kind, &ask.id, grantee)
             .await?;

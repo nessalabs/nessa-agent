@@ -11,15 +11,16 @@
 //! ```text
 //! list ──▶ reached_owners(caller) ──▶ [person, closure groups…] (read now)
 //!      ──▶ one listing per owner ──▶ merged ──▶ Cedar per row
-//! transfer(channel) ──▶ owner_moves held ──▶ Cedar on both owners
+//! transfer(channel) ──▶ OwnerMoving held ──▶ Cedar on both owners
 //!      ──▶ channel row moves ──▶ each conversation in it: usage ledgered,
-//!      then moved ──▶ owner_moves released
-//! create in a channel ──▶ owners_steady held ──▶ channel owner read
+//!      then moved ──▶ OwnerMoving released
+//! create in a channel ──▶ OwnersSteady held ──▶ channel owner read
 //!      ──▶ row written under it ──▶ released (a transfer waits, then moves it)
 //! ```
 use super::{ChannelError, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{AccessAction, AccessResource, OwnerTransfer};
-use crate::domain::{ChannelId, Conversation};
+use crate::domain::{Channel, ChannelId, Conversation};
+use nessa_auth::application::owner_moves::{OwnerMoves, OwnerMoving, OwnersSteady};
 use nessa_auth::application::{group_admin::GroupClosureReader, ports::AccessError};
 use nessa_auth::domain::{AppNamespace, Owner, OwnerRef};
 use nessa_protocol::conversation::domain::ConversationId;
@@ -51,18 +52,54 @@ pub trait ChannelWork: Send + Sync {
     fn holds(&self, owner: &Owner, channel: &ChannelId) -> Result<bool, ConversationError>;
 }
 
+#[derive(Clone)]
+pub enum ChannelWorkStore {
+    Open(Arc<dyn ChannelWork>),
+    NotOpened,
+}
+
+#[derive(Clone)]
+pub struct ChannelWorkStores {
+    pub issues: ChannelWorkStore,
+}
+
+impl ChannelWorkStores {
+    fn holds(&self, owner: &Owner, channel: &ChannelId) -> Result<bool, ConversationError> {
+        let Self { issues } = self;
+        match issues {
+            ChannelWorkStore::Open(store) => store.holds(owner, channel),
+            ChannelWorkStore::NotOpened => Err(ConversationError::Unavailable),
+        }
+    }
+}
+
 impl ConversationService {
     /// Bind the stores that keep work under a channel's project. A channel
-    /// whose project holds any is not transferred. A second bind is ignored.
-    pub fn bind_channel_work(&self, work: Vec<Arc<dyn ChannelWork>>) {
+    /// whose project holds any is not transferred; unbound, no channel is.
+    /// A second bind is ignored.
+    pub fn bind_channel_work(&self, work: ChannelWorkStores) {
         let _ = self.inner.channel_work.set(work);
     }
 
-    /// Held while work under a channel's project is written in another
-    /// store: no owner moves until it is dropped. Take it after any call
-    /// that may make a conversation, never around one.
-    pub async fn owners_steady(&self) -> tokio::sync::OwnedRwLockReadGuard<()> {
-        self.inner.owner_moves.clone().read_owned().await
+    /// The one boundary owner moves are ordered by. Hold it steady while
+    /// work under a channel's project is written in another store, after
+    /// any call that may make a conversation, never around one.
+    pub fn owner_moves(&self) -> &OwnerMoves {
+        &self.inner.owner_moves
+    }
+
+    pub(super) async fn channel_owner_now(
+        &self,
+        channel: &Channel,
+        _steady: &OwnersSteady,
+    ) -> Result<Owner, ConversationError> {
+        Ok(match self.channel_store() {
+            Some(store) => store
+                .get(channel.id())
+                .await?
+                .map_or_else(|| channel.owner().clone(), |now| now.owner().clone()),
+            None => channel.owner().clone(),
+        })
     }
 
     /// Bind the one read of group membership. Unbound, a person reaches only
@@ -126,7 +163,7 @@ impl ConversationService {
         to: Owner,
     ) -> Result<OwnerTransferred, ChannelError> {
         let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
-        let _moving = self.inner.owner_moves.write().await;
+        let moving = self.inner.owner_moves.moving().await;
         caller.actor().map_err(|_| ChannelError::InvalidInput)?;
         if to.organization() != &caller.organization_id {
             return Err(ChannelError::Forbidden);
@@ -169,7 +206,10 @@ impl ConversationService {
                     },
                 )?;
                 let from = record.owner().clone();
-                let moved = usize::from(self.move_conversation(caller, &record, &to).await?);
+                let moved = usize::from(
+                    self.move_conversation(caller, &record, &to, &moving)
+                        .await?,
+                );
                 Ok(OwnerTransferred {
                     from,
                     to,
@@ -204,10 +244,13 @@ impl ConversationService {
                             app_namespace: &AppNamespace::DEFAULT,
                         },
                     )?;
-                    for work in self.inner.channel_work.get().into_iter().flatten() {
-                        if work.holds(&from, id)? {
-                            return Err(ChannelError::HoldsIssues);
-                        }
+                    let work = self
+                        .inner
+                        .channel_work
+                        .get()
+                        .ok_or(ChannelError::Unavailable)?;
+                    if work.holds(&from, id)? {
+                        return Err(ChannelError::HoldsIssues);
                     }
                     let transfer = OwnerTransfer {
                         from: from.clone(),
@@ -217,12 +260,12 @@ impl ConversationService {
                         action: caller.action_id.clone(),
                         at_ms: self.inner.clock.unix_milliseconds(),
                     };
-                    if !store.transfer(id, &transfer).await? {
+                    if !store.transfer(id, &transfer, &moving).await? {
                         return Err(ChannelError::RequestConflict);
                     }
                 }
-                // After the channel row, under `owner_moves`: a conversation
-                // being made in it holds `owners_steady` until it is written,
+                // After the channel row, under `OwnerMoving`: a conversation
+                // being made in it holds `OwnersSteady` until it is written,
                 // so it is either written before this move and seen here, or
                 // made after it under the new owner.
                 let mut moved = 0;
@@ -232,7 +275,9 @@ impl ConversationService {
                     };
                     if record.owner() != &to
                         && record.deletion().is_none()
-                        && self.move_conversation(caller, &record, &to).await?
+                        && self
+                            .move_conversation(caller, &record, &to, &moving)
+                            .await?
                     {
                         moved += 1;
                     }
@@ -252,6 +297,7 @@ impl ConversationService {
         caller: &ConversationCaller,
         record: &Conversation,
         to: &Owner,
+        moving: &OwnerMoving,
     ) -> Result<bool, ConversationError> {
         self.record_settled_usage(record.id(), None).await?;
         self.inner
@@ -266,6 +312,7 @@ impl ConversationService {
                     action: caller.action_id.clone(),
                     at_ms: self.inner.clock.unix_milliseconds(),
                 },
+                moving,
             )
             .await
     }
