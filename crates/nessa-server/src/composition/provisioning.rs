@@ -10,6 +10,7 @@
 //! invalidates the token a running surface holds. Callers ask for this
 //! explicitly ([`crate::cli::entrypoint::LocalProvisioning`]); minting an owner
 //! credential is never a silent side effect of serving.
+use super::credential_registry::RegistrySource;
 use crate::{core::RunError, env::Environment};
 
 /// Running one `nessa auth …` command.
@@ -21,22 +22,33 @@ use crate::{core::RunError, env::Environment};
 /// this existed neither branch was reachable from a test at all.
 pub(super) trait AuthCommand {
     fn execute(&self, args: &[String]) -> Result<(), RunError>;
+
+    fn initialized(&self, auth: &std::path::Path) -> Result<bool, RunError> {
+        Ok(auth.join("credentials.v1.json").exists())
+    }
 }
 
-/// The real one: this binary's own `auth` subcommand, in process.
-pub(super) struct NessaAuth;
+pub(super) struct NessaAuth(pub(super) RegistrySource);
 
 impl AuthCommand for NessaAuth {
     fn execute(&self, args: &[String]) -> Result<(), RunError> {
         super::auth_command::execute_with_context(
             args,
             super::credential_registry::RegistryOpenContext::AutomaticProvisioning,
+            &self.0,
         )
+    }
+
+    fn initialized(&self, auth: &std::path::Path) -> Result<bool, RunError> {
+        self.0.initialized(auth)
     }
 }
 
-pub(super) fn ensure_local_credentials(config: &Environment) -> Result<(), RunError> {
-    provision_with(&NessaAuth, config)
+pub(super) fn ensure_local_credentials(
+    config: &Environment,
+    source: RegistrySource,
+) -> Result<(), RunError> {
+    provision_with(&NessaAuth(source), config)
 }
 
 fn provision_with(auth_command: &dyn AuthCommand, config: &Environment) -> Result<(), RunError> {
@@ -53,7 +65,7 @@ fn provision_with(auth_command: &dyn AuthCommand, config: &Environment) -> Resul
             root.display()
         ))
     })?;
-    if !auth.join("credentials.v1.json").exists() {
+    if !auth_command.initialized(auth)? {
         let surfaces = auth.join("surfaces");
         nessa_local_storage::create_directory(&surfaces).map_err(|error| {
             failure(format!(
@@ -190,7 +202,7 @@ mod tests {
         mcp.write_all(b"mcp-token").unwrap();
         drop((registry, token, mcp));
 
-        ensure_local_credentials(&environment(auth.clone())).unwrap();
+        ensure_local_credentials(&environment(auth.clone()), RegistrySource::File).unwrap();
 
         assert_eq!(
             std::fs::read_to_string(auth.join("surfaces/nessa-panel.token")).unwrap(),
@@ -212,11 +224,13 @@ mod tests {
     #[test]
     fn an_unusable_namespace_is_reported_as_itself() {
         let mut config = environment(std::path::PathBuf::from("/"));
-        let error = ensure_local_credentials(&config).unwrap_err().to_string();
+        let error = ensure_local_credentials(&config, RegistrySource::File)
+            .unwrap_err()
+            .to_string();
         assert!(error.contains("invalid data directory"), "{error}");
 
         config.auth_directory = None;
-        assert!(ensure_local_credentials(&config)
+        assert!(ensure_local_credentials(&config, RegistrySource::File)
             .unwrap_err()
             .to_string()
             .contains("missing data directory"));

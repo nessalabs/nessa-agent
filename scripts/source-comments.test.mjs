@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { commentRanges, strip } from "./source-comments.mjs"
+import { addedProse, commentRanges, strip } from "./source-comments.mjs"
 
 const stripped = (text, path) => strip(text, commentRanges(text, path))
 
@@ -71,4 +71,9 @@ test("only the lines asked for are stripped", () => {
     strip(source, commentRanges(source, "src/a.ts"), (line) => line === 3),
     "// old\nconst a = 1\n",
   )
+})
+
+test("a prose comment on an added line is found, and a doc comment is not", () => {
+  const source = "/// kept\nfn a() {}\n// new\nfn b() {}\n// old\n"
+  assert.deepEqual(addedProse(source, "src/a.rs", new Set([1, 3])), [3])
 })
