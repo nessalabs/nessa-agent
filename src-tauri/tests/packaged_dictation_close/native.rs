@@ -39,6 +39,11 @@ const SCHEME: &str = "tauri";
 const HOST: &str = "localhost";
 const BOOTSTRAP_PATH: &str = "bootstrap.html";
 const HANDLER: &str = "nessaPackagedCloseFixture";
+const MARKER_BYTES: usize = 16;
+const MARKER_PROPERTY: &str = "fixtureMarker";
+const WAITING_PROPERTY: &str = "fixtureWaiting";
+const READY_STATE_PROPERTY: &str = "fixtureReadySettlement";
+const READY_WITNESS_PROPERTY: &str = "fixtureReadyWitness";
 static BOOTSTRAP: LazyLock<String> = LazyLock::new(|| fixture_url(BOOTSTRAP_PATH));
 static DOCUMENT: LazyLock<String> = LazyLock::new(|| fixture_url("desktop.html"));
 static BLOCKED: LazyLock<String> = LazyLock::new(|| fixture_url("blocked.html"));
@@ -46,6 +51,10 @@ static CLOSE_SCRIPT: LazyLock<String> =
     LazyLock::new(|| fixture_script(include_str!("assets/close.js")));
 static SUBFRAME_SCRIPT: LazyLock<String> =
     LazyLock::new(|| fixture_script(include_str!("assets/subframe.js")));
+static MARKER_PROBE: LazyLock<String> = LazyLock::new(|| format!("window.{MARKER_PROPERTY}()"));
+static WAITING_PROBE: LazyLock<String> = LazyLock::new(|| format!("window.{WAITING_PROPERTY}()"));
+static READY_STATE_PROBE: LazyLock<String> =
+    LazyLock::new(|| format!("window.{READY_STATE_PROPERTY}()"));
 const LIMIT: Duration = Duration::from_secs(8);
 const CLOSE_WAIT: Duration = Duration::from_secs(4);
 const FIXTURE_EXIT_REQUEST: i32 = 70;
@@ -55,13 +64,13 @@ static HANDLER_PRESENT: LazyLock<String> =
     LazyLock::new(|| format!("typeof window.webkit?.messageHandlers?.['{HANDLER}']"));
 static READY_REJECTED: LazyLock<String> = LazyLock::new(|| {
     format!(
-        "return (await window.fixtureReadyWitness()) + ':' + {}",
+        "return (await window.{READY_WITNESS_PROPERTY}()) + ':' + {}",
         HANDLER_PRESENT.as_str()
     )
 });
 static PAGE_WORLD_PROBE: LazyLock<String> = LazyLock::new(|| {
     format!(
-        "typeof window.fixtureMarker + ':' + {}",
+        "typeof window.{MARKER_PROPERTY} + ':' + {}",
         HANDLER_PRESENT.as_str()
     )
 });
@@ -74,6 +83,11 @@ fn fixture_script(script: &str) -> String {
     script
         .replace("__FIXTURE_URL__", DOCUMENT.as_str())
         .replace("__FIXTURE_HANDLER__", HANDLER)
+        .replace("__MARKER_BYTES__", &MARKER_BYTES.to_string())
+        .replace("__MARKER_PROPERTY__", MARKER_PROPERTY)
+        .replace("__WAITING_PROPERTY__", WAITING_PROPERTY)
+        .replace("__READY_STATE_PROPERTY__", READY_STATE_PROPERTY)
+        .replace("__READY_WITNESS_PROPERTY__", READY_WITNESS_PROPERTY)
 }
 
 #[derive(Default)]
@@ -267,7 +281,7 @@ impl State {
         else {
             return Response::Refuse("malformed body");
         };
-        if marker.len() != 32 || !marker.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if marker.len() != MARKER_BYTES * 2 || !marker.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Response::Refuse("malformed marker");
         }
         if !top {

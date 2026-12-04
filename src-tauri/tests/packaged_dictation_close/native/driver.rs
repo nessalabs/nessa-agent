@@ -10,7 +10,7 @@ use tauri::{ActivationPolicy, Manager, WebviewWindow};
 use super::{
     address, assign_channel, check, encode, evaluate, evaluate_in_world, install, on_view, send,
     until, with_state, Result, Retired, Routes, BLOCKED, CLOSE_SCRIPT, CLOSE_WAIT, DOCUMENT,
-    PAGE_WORLD_PROBE,
+    MARKER_PROBE, PAGE_WORLD_PROBE, WAITING_PROBE,
 };
 use crate::gate::{Flight, Gate, Sender, Settlement};
 
@@ -58,7 +58,7 @@ pub(super) fn park_ready(window: &WebviewWindow, sender: Sender) -> Result<Strin
         },
         "committed document did not register its reply channel",
     )?;
-    evaluate(window, "window.fixtureMarker()")
+    evaluate(window, MARKER_PROBE.as_str())
 }
 
 pub(super) fn bind_ready(
@@ -357,7 +357,7 @@ fn deliver_outgoing_replies(window: &WebviewWindow, current: Flight, marker: &st
         "the original document did not deliver both late ACKs on the native handler",
     )?;
     check(
-        evaluate(window, "window.fixtureWaiting()")? == marker,
+        evaluate(window, WAITING_PROBE.as_str())? == marker,
         "old native reply settled replacement listener",
     )?;
     assert_window(window, true, true)
@@ -414,7 +414,7 @@ pub(super) fn exercise(
         "Wry navigation policy did not refuse the fixture URL",
     )?;
     check(
-        evaluate(window, "window.fixtureMarker()")? == marker,
+        evaluate(window, MARKER_PROBE.as_str())? == marker,
         "policy refusal replaced the document",
     )?;
 
@@ -500,7 +500,7 @@ pub(super) fn exercise(
     dispatch(window, expiring, Settlement::Ignored)?;
     assert_window(window, true, true)?;
     check(
-        evaluate(window, "window.fixtureMarker()")? == marker,
+        evaluate(window, MARKER_PROBE.as_str())? == marker,
         "shared show changed the document unexpectedly",
     )?;
     Ok(())

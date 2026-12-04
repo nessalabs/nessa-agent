@@ -7,7 +7,7 @@ use super::dispatch::{on_view, post_action, Failure};
 use super::{
     check, driver, evaluate, evaluate_native, with_state, Result, Routes, HANDLER_PRESENT,
 };
-use super::{INSTALLED, LIMIT};
+use super::{INSTALLED, LIMIT, READY_STATE_PROBE};
 use crate::gate::Sender;
 
 #[derive(Clone, Copy)]
@@ -52,7 +52,7 @@ impl Control {
         let sender = Sender(1);
         let marker = driver::park_ready(window, sender)?;
         check(
-            evaluate(window, "window.fixtureReadySettlement()")? == "pending",
+            evaluate(window, READY_STATE_PROBE.as_str())? == "pending",
             "control Ready promise was not pending",
         )?;
         confirm_live_handlers(window)?;
@@ -144,7 +144,7 @@ fn check_ready_still_parked(window: &WebviewWindow) -> Result<()> {
         })
     })?;
     check(
-        evaluate(window, "window.fixtureReadySettlement()")? == "pending",
+        evaluate(window, READY_STATE_PROBE.as_str())? == "pending",
         "expired native dispatch settled the JS Ready",
     )
 }

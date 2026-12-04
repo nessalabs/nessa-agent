@@ -3,19 +3,19 @@
     throw new Error("wrong fixture document")
   }
   const handler = window.webkit.messageHandlers["__FIXTURE_HANDLER__"]
-  const marker = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+  const marker = Array.from(crypto.getRandomValues(new Uint8Array(__MARKER_BYTES__)), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("")
   const post = (kind, flight = "", claimedMarker = marker) =>
     handler.postMessage(`${kind}|${claimedMarker}|${flight}`)
 
-  Object.defineProperty(window, "fixtureMarker", { value: () => marker })
+  Object.defineProperty(window, "__MARKER_PROPERTY__", { value: () => marker })
   let waiting = false
-  Object.defineProperty(window, "fixtureWaiting", {
+  Object.defineProperty(window, "__WAITING_PROPERTY__", {
     value: () => (waiting ? marker : ""),
   })
   let readySettlement = "pending"
-  Object.defineProperty(window, "fixtureReadySettlement", {
+  Object.defineProperty(window, "__READY_STATE_PROPERTY__", {
     value: () => readySettlement,
   })
 
@@ -30,7 +30,7 @@
       return "retire"
     },
   )
-  Object.defineProperty(window, "fixtureReadyWitness", {
+  Object.defineProperty(window, "__READY_WITNESS_PROPERTY__", {
     value: () => ready.then(() => readySettlement),
   })
   ready
