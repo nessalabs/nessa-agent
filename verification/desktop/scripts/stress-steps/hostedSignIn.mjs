@@ -140,6 +140,8 @@ export default async function hostedSignInStep(run, step, failures) {
     if (!(await hosted.closed(member, 10_000)))
       failures.push("a person the provider removed kept their session")
     const delay = (member.closedAt ?? Date.now()) - removedAt
+    if (admin.closedAt !== undefined)
+      failures.push(`removing one person closed another's session (${admin.closedBy})`)
     const { NessaClient } = await import("@nessa/client")
     const late = await NessaClient.connect({
       stage: "ci",

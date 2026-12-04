@@ -17,6 +17,7 @@ export async function startReplicaPair({
   scenario,
   instance = "two-replica",
   ttlMs = 1500,
+  environment = {},
 }) {
   if (!postgres) throw new Error("the two-replica check needs a Postgres URL")
   const deployment = `stress-${randomBytes(6).toString("hex")}`
@@ -24,6 +25,7 @@ export async function startReplicaPair({
     NESSA_DEPLOYMENT_DATABASE_URL: postgres,
     NESSA_DEPLOYMENT_ID: deployment,
     NESSA_LEASE_TTL_MS: String(ttlMs),
+    ...environment,
   }
   const launch = scriptedLaunch(agent, { scenario })
   const first = await startLocalGateway({

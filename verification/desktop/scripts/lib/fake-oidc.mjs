@@ -9,8 +9,9 @@
  * ```text
  *   GET  /.well-known/openid-configuration  discovery; issuer is this origin
  *   GET  /oauth2/jwks                       one ES256 key
- *   GET  /oauth2/authorize                  approves at once as `signInAs`:
- *                                           302 to redirect_uri with code+state
+ *   GET  /oauth2/authorize                  approves at once as `login_hint`
+ *                                           (else `signInAs`): 302 to
+ *                                           redirect_uri with code and state
  *   POST /oauth2/token                      authorization_code (PKCE S256,
  *                                           once per code) or refresh_token
  *                                           (each refresh token works once)
@@ -135,12 +136,12 @@ export async function startFakeOidc({ ttl = 300, pageSize = 100 } = {}) {
           query.get("client_id") !== FAKE_OIDC_CLIENT ||
           query.get("code_challenge_method") !== "S256" ||
           query.get("organization_id") !== FAKE_OIDC_ORGANIZATION ||
-          !signInAs
+          !(query.get("login_hint") ?? signInAs)
         )
           return json(response, 400, { error: "invalid_request" })
         const code = base64url(randomBytes(18))
         codes.set(code, {
-          user: signInAs,
+          user: query.get("login_hint") ?? signInAs,
           challenge: query.get("code_challenge"),
           redirect: query.get("redirect_uri"),
         })

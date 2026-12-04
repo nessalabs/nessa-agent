@@ -291,6 +291,8 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         githubs: "0",
         boatSignIns: "0",
         webLogins: "0",
+        hostedSignIns: "0",
+        revocationDelays: "0",
         cloudBoxes: "0",
         voices: "0",
         passphrases: "0",

@@ -48,6 +48,27 @@ export async function startHostedGateway(run, { instance, ttl = 300 } = {}) {
 /** Clients and checks for a running hosted `gateway` served by `idp`. */
 export function hostedGateway(idp, gateway, instance) {
   const opened = []
+  const connect = async (user, signIn, url) => {
+    const { NessaClient } = await nessaClient()
+    const client = await NessaClient.connect({
+      stage: "ci",
+      url: url.replace(/^http/, "ws"),
+      role: "surface",
+      surface: { kind: "panel", instance: `${instance}-${user}` },
+      client: { id: `${instance}-${user}`, version: "0.1.0", platform: "node" },
+      profile: "product",
+      credentialSource: signIn.credentialSource(),
+    })
+    const session = { client, signIn, closedAt: undefined, closedBy: undefined }
+    client.onConnectionStateChange((state) => {
+      if (state.status !== "connected" && session.closedAt === undefined) {
+        session.closedAt = Date.now()
+        session.closedBy = state.error?.code ?? state.error?.message
+      }
+    })
+    opened.push(client)
+    return session
+  }
   return {
     idp,
     gateway,
@@ -59,35 +80,31 @@ export function hostedGateway(idp, gateway, instance) {
      * client, its sign-in, and when the session was refused or closed.
      */
     async signIn(user, { url = gateway.url } = {}) {
-      const { HostedSignIn, NessaClient } = await nessaClient()
+      const { HostedSignIn } = await nessaClient()
       const signIn = await HostedSignIn.forGateway(url)
       if (!signIn) throw new Error("the gateway does not describe a hosted sign-in")
-      idp.signInAs(user)
       const redirect = "http://127.0.0.1:9/callback"
       const pending = await signIn.begin(redirect)
-      const approved = await fetch(pending.url, { redirect: "manual" })
+      // The person who approves, named on the request: sign-ins run at once.
+      const authorize = new URL(pending.url)
+      authorize.searchParams.set("login_hint", user)
+      const approved = await fetch(authorize, { redirect: "manual" })
       const location = approved.headers.get("location")
       if (approved.status !== 302 || !location)
         throw new Error(`the provider answered the sign-in with ${approved.status}`)
       await pending.complete(location)
-      const client = await NessaClient.connect({
-        stage: "ci",
-        url: url.replace(/^http/, "ws"),
-        role: "surface",
-        surface: { kind: "panel", instance: `${instance}-${user}` },
-        client: { id: `${instance}-${user}`, version: "0.1.0", platform: "node" },
-        profile: "product",
-        credentialSource: signIn.credentialSource(),
-      })
-      const session = { client, signIn, closedAt: undefined, closedBy: undefined }
-      client.onConnectionStateChange((state) => {
-        if (state.status !== "connected" && session.closedAt === undefined) {
-          session.closedAt = Date.now()
-          session.closedBy = state.error?.code ?? state.error?.message
-        }
-      })
-      opened.push(client)
-      return session
+      return connect(user, signIn, url)
+    },
+    /**
+     * Connect as `user` with tokens they already hold (from a sign-in on
+     * another replica of the same deployment).
+     */
+    async resume(user, tokens, { url = gateway.url } = {}) {
+      const { HostedSignIn } = await nessaClient()
+      const signIn = await HostedSignIn.forGateway(url)
+      if (!signIn) throw new Error("the gateway does not describe a hosted sign-in")
+      await signIn.hold(tokens)
+      return connect(user, signIn, url)
     },
     /**
      * Wait until the leader has read the provider's directory twice since
@@ -99,8 +116,11 @@ export function hostedGateway(idp, gateway, instance) {
     },
     /** Wait until `session`'s socket was closed by the gateway, up to `ms`. */
     closed: (session, ms) => waitFor(async () => session.closedAt !== undefined, ms),
+    closeClients() {
+      for (const client of opened.splice(0)) client.close()
+    },
     async close() {
-      for (const client of opened) client.close()
+      for (const client of opened.splice(0)) client.close()
       await gateway.stop()
       await idp.close()
     },
