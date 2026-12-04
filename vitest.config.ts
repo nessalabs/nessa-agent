@@ -47,7 +47,7 @@ export default defineConfig({
     // This deployment runs Node's test runner with a real local Workers runtime.
     exclude: [...configDefaults.exclude, "packages/github-webhooks/**"],
     environment: "node",
-    setupFiles: ["src/test/match-media.ts"],
+    setupFiles: ["src/test/match-media.ts", "src/test/lazy-surfaces.ts"],
     deps: {
       optimizer: {
         web: {

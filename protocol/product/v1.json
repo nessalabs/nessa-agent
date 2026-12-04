@@ -4002,17 +4002,17 @@
     },
     "OwnerDecisionState": {
       "type": "string",
-      "enum": ["decided", "replaced"],
-      "description": "How an ask stopped waiting: decided by the owner's message, or replaced by a newer ask before anyone answered."
+      "enum": ["decided", "replaced", "withdrawn"],
+      "description": "How an ask stopped waiting: decided by the owner's message, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation."
     },
     "OwnerDecisionOutcome": {
       "type": "object",
       "additionalProperties": false,
-      "description": "How an ask stopped waiting. A decided one carries the owner's message as text, and choice when that message names one; a replaced one carries by.",
+      "description": "How an ask stopped waiting. A decided one carries the owner's message as text, and choice when that message names one; a replaced one carries by; a withdrawn one carries neither.",
       "properties": {
         "state": {
           "$ref": "#/$defs/OwnerDecisionState",
-          "description": "Decided or replaced."
+          "description": "Decided, replaced or withdrawn."
         },
         "text": {
           "type": "string",

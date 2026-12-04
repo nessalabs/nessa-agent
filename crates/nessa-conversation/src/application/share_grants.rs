@@ -196,7 +196,7 @@ pub async fn note_candidates(
 ) -> NoteCandidates {
     let conversation = if notes
         .iter()
-        .any(|note| matches!(note.author, Initiator::Grant(_)))
+        .any(|note| matches!(note.author, Initiator::Grant(_) | Initiator::Shared(_)))
     {
         load_conversation(conversations, id).await.ok().flatten()
     } else {
@@ -204,10 +204,23 @@ pub async fn note_candidates(
     };
     let mut candidates = NoteCandidates::default();
     let mut verdicts: Vec<(&str, Option<bool>)> = Vec::new();
+    let mut people: Vec<(&str, Option<bool>)> = Vec::new();
     for note in notes {
         let allowed = match &note.author {
             Initiator::Owner => Some(true),
             Initiator::Agent(_) => Some(true),
+            Initiator::Shared(person) => {
+                match people.iter().find(|(known, _)| *known == person.person()) {
+                    Some((_, verdict)) => *verdict,
+                    None => {
+                        let verdict = conversation.as_ref().and_then(|conversation| {
+                            shared_note(policy, conversation, person.person())
+                        });
+                        people.push((person.person(), verdict));
+                        verdict
+                    }
+                }
+            }
             Initiator::Grant(grant) => match verdicts
                 .iter()
                 .find(|(receiver, _)| *receiver == grant.grant())
@@ -232,6 +245,28 @@ pub async fn note_candidates(
         }
     }
     candidates
+}
+
+/// Whether a note `person` left through a share may be delivered now: while
+/// a share still lets them use the chat (`conversation.drive`). A comment
+/// alone is saved and never passed to the agent. `None` when that could not
+/// be decided.
+fn shared_note(
+    policy: &dyn ConversationAccessPolicyEvaluator,
+    conversation: &Conversation,
+    person: &str,
+) -> Option<bool> {
+    let person = nessa_auth::domain::PrincipalId::new(person).ok()?;
+    match policy.evaluate(&AccessAsk::person(
+        AccessAction::Drive,
+        conversation,
+        conversation.organization(),
+        &person,
+    )) {
+        AccessDecision::Allow { .. } => Some(true),
+        AccessDecision::Deny(AccessDenial::Unavailable) => None,
+        AccessDecision::Deny(_) => Some(false),
+    }
 }
 
 /// Whether a note `receiver`'s grant left in `conversation` may be

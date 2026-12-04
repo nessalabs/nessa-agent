@@ -7,10 +7,8 @@ import type {
   InstallationOffer,
   InstallationOutcome,
 } from "../../src/onboarding/application/agent-installations"
-import {
-  PermissionRulesProvider,
-  PermissionRuleRows,
-} from "../../src/desktop/settings/ui/permission-rule-rows"
+import { PermissionRuleRows } from "../../src/desktop/settings/ui/permission-rule-rows"
+import { PermissionRulesProvider } from "../../src/desktop/settings/ui/settings-wiring"
 import type {
   PermissionRulesGateway,
   PermissionRulesRevoke,

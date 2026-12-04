@@ -4,33 +4,14 @@
  * the row says only whether one is saved, and offers to add it (in a
  * dialog) or remove it.
  */
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import type { VoiceKeyGateway, VoiceKeyOutcome } from "../../voice/adapters/voice-gateway"
+import type { VoiceKeyOutcome } from "../../voice/adapters/voice-gateway"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import { setting } from "../model/settings-catalogue"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
-
-const VoiceKeyContext = createContext<VoiceKeyGateway | undefined>(undefined)
-
-export function VoiceKeyProvider({
-  gateway,
-  children,
-}: {
-  gateway: VoiceKeyGateway | undefined
-  children: ReactNode
-}) {
-  return <VoiceKeyContext.Provider value={gateway}>{children}</VoiceKeyContext.Provider>
-}
+import { VoiceKeyContext } from "./settings-wiring"
 
 /**
  * The key, asked for in a dialog: its field, Save, and what went wrong. The

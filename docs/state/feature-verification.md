@@ -103,7 +103,7 @@ results for the other models. [Gateway model evidence](../reviews/gateway-covera
 | [close, switch, reopen, and restore tabs](services/desktop/chat/close-switch-reopen-and-restore-tabs.md) | Direct model | 3 rules held; 4 states |
 | [compose and send the first message](services/desktop/chat/compose-and-send-the-first-message.md) | Direct model | 2 rules held; 313 states |
 | [find, archive, or delete a conversation](services/desktop/chat/find-archive-or-delete-a-conversation.md) | Shared owner; partial scope | [load, browse, and resynchronize the workspace](services/desktop/workspace/load-browse-and-resynchronize-the-workspace.md); [Conversation identity and deletion](services/gateway/conversation.md) |
-| [read a conversation and watch the response](services/desktop/chat/read-a-conversation-and-watch-the-response.md) | Shared owner; partial scope | [Managed connection](services/client/connection.md); [Keep the reader position when a transcript grows](services/desktop/workspace/transcript-scroll.md); [Committed history and restoration](services/sdk/history.md) |
+| [read a conversation and watch the response](services/desktop/chat/read-a-conversation-and-watch-the-response.md) | Shared owner; partial scope | [Managed connection](services/client/connection.md); [Draw only the turns near the screen and keep the reader's place](services/desktop/workspace/transcript-scroll.md); [Committed history and restoration](services/sdk/history.md) |
 | [recover a refused or unconfirmed send](services/desktop/chat/recover-a-refused-or-unconfirmed-send.md) | Direct model | 2 rules held; 9 states |
 | [rename a tab and inspect conversation details](services/desktop/chat/rename-a-tab-and-inspect-conversation-details.md) | Direct model | 3 rules held; 55 states |
 | [send and manage follow-ups](services/desktop/chat/send-and-manage-follow-ups.md) | Shared owner; partial scope | [recover a refused or unconfirmed send](services/desktop/chat/recover-a-refused-or-unconfirmed-send.md); [Submission scheduling and recovery](services/sdk/scheduling.md) |
@@ -141,7 +141,7 @@ results for the other models. [Gateway model evidence](../reviews/gateway-covera
 | [summon or dismiss the floating panel](services/desktop/workspace/summon-or-dismiss-the-floating-panel.md) | Direct model | 2 rules held; 7 states |
 | [switch the floating panel's surface](services/desktop/workspace/switch-the-floating-panel-s-surface.md) | Direct model | 3 rules held; 40 states |
 | [trace verified pull-request contributions](services/desktop/workspace/trace-verified-pull-request-contributions.md) | Value or representation contract | Not a checked lifecycle |
-| [Keep the reader position when a transcript grows](services/desktop/workspace/transcript-scroll.md) | Direct model | 3 rules held; 181 states |
+| [Draw only the turns near the screen and keep the reader's place](services/desktop/workspace/transcript-scroll.md) | Direct model | 7 rules held; 1,152 states |
 | [Talk to a conversation by voice](services/desktop/workspace/voice-call.md) | Direct model | 3 rules held; 21 states |
 | [Keep a local window preference](services/desktop/workspace/window-preferences.md) | Direct model | 2 rules held; 57 states |
 

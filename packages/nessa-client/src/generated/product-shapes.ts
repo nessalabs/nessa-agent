@@ -2225,7 +2225,9 @@ export const productShapes: Readonly<Record<ProductShapeName, ProductShapeNode>>
   OwnerDecisionOutcome: JSON.parse(
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"OwnerDecisionState"},"text":{"type":["string"],"maxLength":1024,"x-utf8MaxBytes":1024},"choice":{"type":["integer"],"minimum":0,"maximum":3},"by":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"},"auto":{"type":["boolean"],"const":true},"atMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["state","atMs"]}',
   ),
-  OwnerDecisionState: JSON.parse('{"type":["string"],"enum":["decided","replaced"]}'),
+  OwnerDecisionState: JSON.parse(
+    '{"type":["string"],"enum":["decided","replaced","withdrawn"]}',
+  ),
   OwnerTransferParams: JSON.parse(
     '{"type":["object"],"additionalProperties":false,"required":["requestId","to"],"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"channelId":{"type":["string"],"minLength":13,"maxLength":13,"pattern":"^ch_[a-z2-7]{10}$"},"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"to":{"$ref":"WorkOwner"}}}',
   ),

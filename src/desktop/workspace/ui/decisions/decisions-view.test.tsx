@@ -10,7 +10,7 @@ import { fakeSource, settle, summary, testIndex, testStore } from "../../testing
 import type { DecisionSource } from "../../application/ports"
 import { DecisionsProvider } from "../chrome/decisions-source"
 import { DecisionAnswersProvider } from "./decision-answers"
-import { DecisionsHost, type DecisionTarget, type IssueLink } from "./decisions-view"
+import { DecisionsHost, type DecisionTarget, type IssueLink } from "./decisions-opening"
 
 let root: Root
 let host: HTMLDivElement

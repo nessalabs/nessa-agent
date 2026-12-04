@@ -1,5 +1,5 @@
 use crate::browser_session::entrypoint::loopback_host;
-use crate::web_app::application::{Page, WebApp};
+use crate::web_app::application::{Encoding, Page, WebApp};
 use axum::{
     extract::{Path, RawQuery, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
@@ -79,15 +79,65 @@ async fn asset(
     if loopback(&headers).is_none() {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let Some(bytes) = app.asset(&name).await else {
+    let Some(asset) = app.asset(&name, &accepted_encodings(&headers)).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let mut response = bytes.into_response();
-    response.headers_mut().insert(
+    let mut response = asset.bytes.into_response();
+    let answer = response.headers_mut();
+    answer.insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static(content_type(&name)),
     );
+    answer.insert(header::VARY, HeaderValue::from_static("accept-encoding"));
+    if let Some(encoding) = asset.encoding {
+        answer.insert(
+            header::CONTENT_ENCODING,
+            HeaderValue::from_static(encoding.token()),
+        );
+    }
     with_common(response, "public, max-age=31536000, immutable")
+}
+
+/// The codings `Accept-Encoding` allows (RFC 9110 §12.5.3): a coding named
+/// with a weight above zero, or not named while `*` has one.
+fn accepted_encodings(headers: &HeaderMap) -> Vec<Encoding> {
+    let weights: Vec<(String, bool)> = headers
+        .get_all(header::ACCEPT_ENCODING)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .filter_map(|item| {
+            let mut parts = item.split(';');
+            let coding = parts.next()?.trim().to_ascii_lowercase();
+            if coding.is_empty() {
+                return None;
+            }
+            let allowed = parts
+                .filter_map(|parameter| parameter.split_once('='))
+                .find(|(key, _)| key.trim().eq_ignore_ascii_case("q"))
+                .is_none_or(|(_, weight)| {
+                    weight
+                        .trim()
+                        .parse::<f32>()
+                        .is_ok_and(|weight| weight > 0.0)
+                });
+            Some((coding, allowed))
+        })
+        .collect();
+    let weight_of = |token: &str| {
+        weights
+            .iter()
+            .find(|(coding, _)| coding == token)
+            .map(|(_, allowed)| *allowed)
+    };
+    Encoding::PREFERRED
+        .into_iter()
+        .filter(|encoding| {
+            weight_of(encoding.token())
+                .or_else(|| weight_of("*"))
+                .unwrap_or(false)
+        })
+        .collect()
 }
 
 fn loopback(headers: &HeaderMap) -> Option<&str> {

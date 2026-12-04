@@ -1,4 +1,5 @@
 const shares = "auth-resource-shares"
+const credential = "auth-shared-use-credential"
 
 const access = ["NoAccessAfterShareEnds"]
 
@@ -27,6 +28,16 @@ export const probes = [
       spec.replace(
         `Decide(want) == Asks(shareB, TRUE, want) \\/ Asks(shareG, bInG /\\ gLive, want)`,
         `Decide(want) == Asks(shareB, TRUE, want) \\/ Asks(shareG, gLive, want)`,
+      ),
+  },
+  {
+    document: shares,
+    name: "Write a note after letting the guard go",
+    expectedRules: access,
+    mutate: (spec) =>
+      spec.replace(
+        `  /\\ guard' = TRUE /\\ noting' = TRUE\n`,
+        `  /\\ guard' = FALSE /\\ noting' = TRUE\n`,
       ),
   },
   {
@@ -111,9 +122,19 @@ export const probes = [
     name: "Take the sharee's answer without asking again",
     expectedRules: access,
     mutate: (spec) =>
-      spec.replace(
-        `  /\\ turn = "asking"\n  /\\ Decide("drive")\n`,
-        `  /\\ turn = "asking"\n`,
-      ),
+      spec.replace(`  /\\ asked = "b"\n  /\\ Decide("drive")\n`, `  /\\ asked = "b"\n`),
+  },
+  {
+    document: credential,
+    name: "Let a use share drive a chat whose agent runs on its owner's subscription",
+    expectedRules: ["RoleRespected"],
+    mutate: (spec) => spec.replace(`Decide == shared /\\ KeyNow`, `Decide == shared`),
+  },
+  {
+    document: credential,
+    name: "Ask about the stored credential instead of what the running agent started with",
+    expectedRules: ["RoleRespected"],
+    mutate: (spec) =>
+      spec.replace(`Decide == shared /\\ KeyNow`, `Decide == shared /\\ stored`),
   },
 ]

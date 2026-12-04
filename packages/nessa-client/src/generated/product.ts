@@ -1476,13 +1476,17 @@ export interface OwnerDecision {
   /** While it waits: when auto-pick sends the recommended choice for the owner, in Unix milliseconds. Absent when it will not: the agent did not allow it, the owner turned auto-pick off, or paused it. */
   autoPickDueAtMs?: number
 }
-/** How an ask stopped waiting: decided by the owner's message, or replaced by a newer ask before anyone answered. */
-export const OwnerDecisionState = { Decided: "decided", Replaced: "replaced" } as const
+/** How an ask stopped waiting: decided by the owner's message, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation. */
+export const OwnerDecisionState = {
+  Decided: "decided",
+  Replaced: "replaced",
+  Withdrawn: "withdrawn",
+} as const
 export type OwnerDecisionState =
   (typeof OwnerDecisionState)[keyof typeof OwnerDecisionState]
-/** How an ask stopped waiting. A decided one carries the owner's message as text, and choice when that message names one; a replaced one carries by. */
+/** How an ask stopped waiting. A decided one carries the owner's message as text, and choice when that message names one; a replaced one carries by; a withdrawn one carries neither. */
 export interface OwnerDecisionOutcome {
-  /** Decided or replaced. */
+  /** Decided, replaced or withdrawn. */
   state: OwnerDecisionState
   /** Decided: the owner's message, trimmed and cut on a character boundary to 1024 bytes. The whole message is in the conversation. */
   text?: string

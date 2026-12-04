@@ -42,6 +42,7 @@ use crate::domain::{Capabilities, ChannelId, Conversation, ConversationRefusal, 
 use nessa_auth::domain::{
     AppNamespace, Grant, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId, Resource,
 };
+use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationId;
 use std::collections::HashMap;
 
@@ -295,6 +296,8 @@ pub enum AccessResource<'a> {
         /// The person a question on it was asked of; `None` when the ask is
         /// not about a question.
         asked_of: Option<&'a str>,
+        /// The agent it runs, whose credential a share's use is asked with.
+        agent: Option<AgentId>,
     },
     /// One owner's catalogue: the list of their conversations.
     Catalogue {
@@ -328,6 +331,7 @@ impl<'a> AccessResource<'a> {
             owner: conversation.owner(),
             app_namespace: conversation.app_namespace(),
             deleted: conversation.deletion().is_some(),
+            agent: conversation.agent(),
             created_by: None,
             asked_of: None,
         }
@@ -340,6 +344,7 @@ impl<'a> AccessResource<'a> {
             owner: conversation.owner(),
             app_namespace: conversation.app_namespace(),
             deleted: conversation.deletion().is_some(),
+            agent: conversation.agent(),
             created_by,
             asked_of: None,
         }
@@ -353,6 +358,7 @@ impl<'a> AccessResource<'a> {
             owner: conversation.owner(),
             app_namespace: conversation.app_namespace(),
             deleted: conversation.deletion().is_some(),
+            agent: conversation.agent(),
             created_by: None,
             asked_of,
         }
@@ -366,6 +372,7 @@ impl<'a> AccessResource<'a> {
                 deleted,
                 created_by,
                 asked_of,
+                agent,
                 ..
             } => Self::Conversation {
                 id: None,
@@ -374,6 +381,7 @@ impl<'a> AccessResource<'a> {
                 deleted,
                 created_by,
                 asked_of,
+                agent,
             },
             Self::Channel { owner, .. } => Self::Channel { id: None, owner },
             other => other,
@@ -551,7 +559,9 @@ impl<'a> OwnerAccess<'a> {
         Self { policy }
     }
 
-    /// Whether `caller` may act on `conversation` (`conversation.act`).
+    /// Whether `caller` may act on `conversation` (`conversation.act`), or,
+    /// for a command a share admitted (`caller.person`), whether a share
+    /// still lets its person reach it (`conversation.comment`).
     ///
     /// # Errors
     /// As [`Self::admit_to`].
@@ -560,12 +570,25 @@ impl<'a> OwnerAccess<'a> {
         conversation: &Conversation,
         caller: &ConversationCaller,
     ) -> Result<(), ConversationRefusal> {
-        self.admit_to(
-            AccessAction::Act,
-            conversation,
-            &caller.organization_id,
-            &caller.principal_id,
-        )
+        match &caller.person {
+            // A command a share admitted opens the chat in its owner's name,
+            // but the share is what lets it in: whoever that name is may have
+            // left the team that owns the chat. Opening needs the least any
+            // shared command needs, comment; each effect asks again for its
+            // own use under the share guard.
+            Some(person) => self.admit_to(
+                AccessAction::Comment,
+                conversation,
+                &caller.organization_id,
+                person,
+            ),
+            None => self.admit_to(
+                AccessAction::Act,
+                conversation,
+                &caller.organization_id,
+                &caller.principal_id,
+            ),
+        }
     }
 
     /// Whether `caller` may read `conversation` (`conversation.read`): its
@@ -677,7 +700,7 @@ impl<'a> OwnerAccess<'a> {
             AccessAction::AskAnswer,
             conversation,
             &caller.organization_id,
-            &caller.principal_id,
+            caller.answerer(),
         );
         ask.resource = AccessResource::asked(conversation, asked_of);
         match answer(self.policy, &ask) {

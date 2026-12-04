@@ -43,7 +43,7 @@
 }
 
 /* Messages that arrive while the conversation is open rise into place. */
-.workspace-transcript-inner > [data-new] {
+.workspace-transcript-inner [data-virtual-row] > [data-new] {
   animation: workspace-message-in var(--desktop-slow) var(--desktop-out) both;
 }
 
@@ -565,7 +565,7 @@
 
 /* Less motion, as Settings › Appearance › Motion or the system asks (`data-motion`). */
 :root[data-motion="reduced"] .workspace-transcript-inner,
-:root[data-motion="reduced"] .workspace-transcript-inner > [data-new],
+:root[data-motion="reduced"] .workspace-transcript-inner [data-virtual-row] > [data-new],
 :root[data-motion="reduced"] .workspace-live {
   animation: none;
 }

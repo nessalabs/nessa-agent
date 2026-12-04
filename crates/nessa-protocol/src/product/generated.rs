@@ -1557,12 +1557,15 @@ pub enum OwnerDecisionState {
     Decided,
     #[serde(rename = "replaced")]
     Replaced,
+    #[serde(rename = "withdrawn")]
+    Withdrawn,
 }
 impl OwnerDecisionState {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Decided => "decided",
             Self::Replaced => "replaced",
+            Self::Withdrawn => "withdrawn",
         }
     }
 }

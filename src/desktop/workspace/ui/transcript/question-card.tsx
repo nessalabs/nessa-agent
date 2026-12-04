@@ -14,7 +14,7 @@ import type { TranscriptQuestion } from "../../model/transcript"
 import { questionPages } from "../../model/waiting-decisions"
 import { agentName, agentOf } from "../../model/workspace-index"
 import { failureWords, useDecisionAnswersIfAny } from "../decisions/decision-answers"
-import { openDecisions } from "../decisions/decisions-view"
+import { openDecisions } from "../decisions/decisions-opening"
 import "./owner-ask.css"
 
 /**

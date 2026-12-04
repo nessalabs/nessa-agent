@@ -75,19 +75,16 @@ impl<'a> SteeringPosition<'a> {
     }
 
     /// The position a message steered into `target` takes when it is
-    /// admitted after `saved`: the count of `target`'s saved events. `None`
-    /// when `target` is not among `saved`.
-    pub(crate) fn at_admission(
+    /// admitted: the count of `target`'s saved events, as `saved` finds the
+    /// turn. `None` when `saved` finds no turn `target`.
+    pub(crate) fn at_admission<'r>(
         target: &'a ExecutionId,
-        saved: &[InvocationRecord],
+        saved: impl FnOnce(&ExecutionId) -> Option<&'r InvocationRecord>,
     ) -> Option<Self> {
-        saved
-            .iter()
-            .find(|record| &record.request.execution_id == target)
-            .map(|record| Self {
-                target,
-                offset: record.events.len(),
-            })
+        saved(target).map(|record| Self {
+            target,
+            offset: record.events.len(),
+        })
     }
 
     /// The turn the message was steered into.

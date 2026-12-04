@@ -23,6 +23,7 @@ fn caller(f: &Fixture, request: &str) -> ConversationCaller {
         principal_id: f.target.owner.clone(),
         surface_id: "synthetic".into(),
         action_id: request.into(),
+        person: None,
     }
 }
 async fn clean() -> Fixture {

@@ -2052,6 +2052,35 @@ impl ConversationSummaries for LocalConversationStore {
             Ok(decisions)
         })
     }
+    fn asks_waiting(&self) -> ConversationFuture<'_, Vec<(ConversationId, PrincipalId)>> {
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare_cached(
+                    "SELECT conversation_id, json_extract(ask, '$.askedOf')
+                     FROM owner_decisions
+                     WHERE outcome IS NULL AND json_extract(ask, '$.askedOf') IS NOT NULL",
+                )
+                .map_err(failed)?;
+            let rows = statement
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(failed)?;
+            let mut waiting = Vec::new();
+            for row in rows {
+                let (conversation, person) = row.map_err(failed)?;
+                let (Ok(id), Ok(person)) = (
+                    ConversationId::new(&conversation),
+                    PrincipalId::new(&person),
+                ) else {
+                    unreadable("owner_decisions", &conversation);
+                    continue;
+                };
+                waiting.push((id, person));
+            }
+            Ok(waiting)
+        })
+    }
     fn auto_picks_waiting(&self) -> ConversationFuture<'_, Vec<WaitingAutoPick>> {
         self.run(move |connection| {
             let mut statement = connection

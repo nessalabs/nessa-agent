@@ -46,9 +46,9 @@ The plan (`lib/demo-plan.mjs`) is pure: a size (`small`, `medium`,
 `large`, `huge`) and overrides give projects, their chats, loose chats and
 one long chat. Each prompt names one kind of demo turn (code, tool runs, a
 diff, a plan, an essay with a table, a mix, a short answer), and the
-scripted agent's `demo` scenario answers each kind. The long chat is capped
-at 1024 turns, the most a session keeps (`MAX_INVOCATIONS` in the SDK's
-session storage; `demo-plan.test.mjs` reads it from there).
+scripted agent's `demo` scenario answers each kind. A conversation keeps any
+number of turns, so the long chat has no upper limit: `large` seeds 1000
+turns and `huge` 10000, and `--long-turns` takes any whole number.
 
 ## One run
 

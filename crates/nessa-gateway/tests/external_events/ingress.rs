@@ -191,6 +191,7 @@ fn caller(action: &str) -> ConversationCaller {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "test".into(),
         action_id: action.into(),
+        person: None,
     }
 }
 struct AdmissionGate {

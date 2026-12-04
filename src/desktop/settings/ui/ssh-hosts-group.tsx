@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
+import { useContext, useEffect, useState } from "react"
 import type {
   SshHostButton,
   SshHostRow,
@@ -9,18 +9,7 @@ import type { DesktopIconRole } from "../../ui/icons"
 import { DesktopIcon } from "../../ui/icons"
 import { useFeature } from "../../app-mode"
 import { Group, ItemRow, RowAction } from "./settings-controls"
-
-const SshHostsContext = createContext<SshHostsController | undefined>(undefined)
-
-export function SshHostsProvider({
-  hosts,
-  children,
-}: {
-  hosts: SshHostsController | undefined
-  children: ReactNode
-}) {
-  return <SshHostsContext.Provider value={hosts}>{children}</SshHostsContext.Provider>
-}
+import { SshHostsContext } from "./settings-wiring"
 
 export function MachineGlyph({
   icon,

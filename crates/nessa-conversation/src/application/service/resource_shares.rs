@@ -143,7 +143,10 @@ impl ConversationService {
         if granting && !subject_eligible.await? {
             return Ok(ShareAnswer::SubjectNotFound);
         }
-        shares
+        // The write side waits out every shared call being checked, and
+        // every turn the write ends is stopped before the next check reads.
+        let _writing = Arc::clone(&self.inner.share_guard).write_owned().await;
+        let receipt = shares
             .change_share(ResourceShareChange {
                 target,
                 subject: ask.subject,
@@ -153,8 +156,13 @@ impl ConversationService {
                 request: caller.action_id.clone(),
                 at_ms,
             })
-            .await
-            .map(ShareAnswer::Done)
+            .await?;
+        if receipt.applied {
+            self.stop_unshared_turns(true).await;
+        }
+        drop(_writing);
+        self.shared_turns_changed();
+        Ok(ShareAnswer::Done(receipt))
     }
 
     pub async fn shares_on(
