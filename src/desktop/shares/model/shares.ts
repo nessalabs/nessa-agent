@@ -163,6 +163,15 @@ export function endFromDateField(value: string): number | undefined {
  * the project's shares too. `undefined` when none reaches it. This is what
  * the view offers; the gateway admits every step itself.
  */
+/**
+ * Whether a received share still reaches anything: not ended, and its work
+ * still exists (the gateway names an owner only for work it still holds).
+ * The one test every reading of what is shared with the person uses.
+ */
+export function inForce(share: Share): boolean {
+  return !share.ended && share.owner !== undefined
+}
+
 export function offeredAccess(
   read: SharesRead,
   work: SharedWork,
@@ -170,7 +179,7 @@ export function offeredAccess(
 ): ShareAccess | undefined {
   let best: ShareAccess | undefined
   for (const share of read.shares) {
-    if (share.ended) continue
+    if (!inForce(share)) continue
     const reaches =
       sameWork(share.work, work) ||
       (project !== undefined &&
@@ -195,7 +204,7 @@ function rank(access: ShareAccess): number {
 export function receivedWork(read: SharesRead): readonly Share[] {
   const rows = new Map<string, Share>()
   for (const share of read.shares) {
-    if (share.ended || share.owner === undefined) continue
+    if (!inForce(share)) continue
     const key = `${share.work.kind}:${share.work.id}`
     const held = rows.get(key)
     if (!held || rank(share.access) > rank(held.access)) rows.set(key, share)
@@ -211,7 +220,7 @@ export function receivedWork(read: SharesRead): readonly Share[] {
 export function reachingShare(read: SharesRead, work: SharedWork): Share | undefined {
   let best: Share | undefined
   for (const share of read.shares) {
-    if (share.ended) continue
+    if (!inForce(share)) continue
     const reaches =
       sameWork(share.work, work) ||
       (work.kind === "conversation" &&

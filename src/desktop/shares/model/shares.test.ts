@@ -3,6 +3,7 @@ import {
   endChoices,
   endFromDateField,
   hasEnded,
+  offeredAccess,
   reachingShare,
   receivedWork,
   shareStatus,
@@ -26,6 +27,18 @@ function read(...shares: Share[]): SharesRead {
 }
 
 describe("shares as the window reads them", () => {
+  it("lists, reaches and offers by one test: a share whose work is gone does none of them", () => {
+    const { owner: _gone, ...ownerless } = base
+    const shares = [ownerless, { ...base, ended: true }, base]
+    for (const share of shares) {
+      const one = read(share)
+      const live = receivedWork(one).length === 1
+      expect(reachingShare(one, base.work) !== undefined).toBe(live)
+      expect(offeredAccess(one, base.work) !== undefined).toBe(live)
+    }
+    expect(receivedWork(read(ownerless))).toEqual([])
+  })
+
   it("ends by the gateway's clock, at its end and after", () => {
     expect(hasEnded(undefined, 5)).toBe(false)
     expect(hasEnded(6, 5)).toBe(false)
