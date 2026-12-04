@@ -13,6 +13,7 @@ import { countOf, peopleCount, type OwnedWork, type TeamPerson } from "../model/
 import { initialTeamPage, teamPageReducer, type TeamChange } from "../model/team-page"
 import type { Shown } from "../model/team-reads"
 import { childrenOf, pathOf, insideOf, type TeamTree } from "../model/team-tree"
+import { AddPeopleDialog } from "./add-people-dialog"
 import { DeleteTeamDialog } from "./delete-team-dialog"
 import { MoveIntoDialog } from "./move-into-dialog"
 import { refusalText } from "./refusal-text"
@@ -28,8 +29,7 @@ type TeamPageProps = {
   onOpenTeam: (teamId: string | undefined) => void
   onOpenWork?: (workId: string) => void
   onMoveWork?: (workId: string) => void
-  onAddPeople?: () => void
-  onRemovePerson?: (person: TeamPerson) => void
+  everyone: Shown<readonly TeamPerson[]>
   onChange: (change: TeamChange) => Promise<void>
   startRenaming?: boolean
 }
@@ -46,8 +46,7 @@ function OneTeamPage({
   onOpenTeam,
   onOpenWork,
   onMoveWork,
-  onAddPeople,
-  onRemovePerson,
+  everyone,
   onChange,
   startRenaming,
 }: TeamPageProps) {
@@ -197,21 +196,30 @@ function OneTeamPage({
         people={people}
         empty="Nobody yet"
         action={
-          onAddPeople ? (
-            <button type="button" className="teams-text-button" onClick={onAddPeople}>
+          team.parentId === null ? undefined : (
+            <button
+              type="button"
+              className="teams-text-button"
+              disabled={sending}
+              onClick={() => dispatch({ type: "addPeople" })}
+            >
               Add people…
             </button>
-          ) : undefined
+          )
         }
         side={(person) => (
           <>
             {person.admin ? <span>Admin</span> : null}
-            {onRemovePerson && person.removable !== false ? (
+            {team.parentId !== null && person.membershipId !== undefined ? (
               <button
                 type="button"
                 className="teams-text-button"
                 data-quiet
-                onClick={() => onRemovePerson(person)}
+                disabled={sending}
+                onClick={() =>
+                  person.membershipId !== undefined &&
+                  dispatch({ type: "remove", membershipId: person.membershipId })
+                }
               >
                 Remove
               </button>
@@ -308,6 +316,25 @@ function OneTeamPage({
           sending={sending}
           onPick={(parentId) => dispatch({ type: "pick", parentId })}
           onMove={commit}
+          onCancel={() => dispatch({ type: "cancel" })}
+        />
+      ) : null}
+      {state.kind === "adding" ||
+      (state.kind === "sending" && state.change.kind === "add") ? (
+        <AddPeopleDialog
+          teamName={team.name}
+          people={people}
+          everyone={everyone}
+          picks={
+            state.kind === "adding"
+              ? state.picks
+              : state.change.kind === "add"
+                ? state.change.membershipIds
+                : []
+          }
+          sending={sending}
+          onPick={(membershipIds) => dispatch({ type: "picks", membershipIds })}
+          onAdd={commit}
           onCancel={() => dispatch({ type: "cancel" })}
         />
       ) : null}

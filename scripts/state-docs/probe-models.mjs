@@ -26,6 +26,7 @@ import { probes as harnessAgentChoice } from "./probes/harness-agent-choice.mjs"
 import { probes as agentSignInEvidence } from "./probes/agent-sign-in-evidence.mjs"
 import { probes as signInRecovery } from "./probes/sign-in-recovery.mjs"
 import { probes as retryRow } from "./probes/retry-row.mjs"
+import { probes as cleanupProof } from "./probes/cleanup-proof.mjs"
 import { probes as appDesktopGrants } from "./probes/app-desktop-grants.mjs"
 import { probes as outsideAppKeys } from "./probes/outside-app-keys.mjs"
 import { probes as appLocalCode } from "./probes/app-local-code.mjs"
@@ -42,6 +43,7 @@ import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
 import { probes as demoRun } from "./probes/demo-run.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
+import { probes as teamMembers } from "./probes/team-members.mjs"
 import { probes as deploymentLeader } from "./probes/deployment-leader.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
@@ -70,6 +72,7 @@ const probes = [
   ...agentSignInEvidence,
   ...signInRecovery,
   ...retryRow,
+  ...cleanupProof,
   ...appDesktopGrants,
   ...outsideAppKeys,
   ...appLocalCode,
@@ -86,6 +89,7 @@ const probes = [
   ...browserTabPreview,
   ...demoRun,
   ...teamOwners,
+  ...teamMembers,
   ...deploymentLeader,
   ...sandboxTurn,
   ...modelEgress,

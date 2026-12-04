@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { passiveReadTiming } from "../generated/product.js"
-import { productShapes } from "../generated/product-shapes.js"
+import { productShape } from "../protocol/product-shape.js"
 import { createCatalogueReadApi } from "./catalogue-read-api.js"
 import type {
   CatalogueManifestRequest,
@@ -121,7 +121,7 @@ describe("catalogue transport", () => {
       request: vi.fn().mockResolvedValue({
         request,
         entries: Array(
-          (productShapes.ConversationCatalogueManifestResult?.properties?.entries
+          (productShape("ConversationCatalogueManifestResult")?.properties?.entries
             ?.maxItems ?? 0) + 1,
         ).fill(descriptor),
         hasMore: true,

@@ -3,6 +3,7 @@ import { test } from "node:test"
 
 import { random } from "./seeded-random.mjs"
 import { KNOBS, describe, knobsFrom, plan, selectedPlan } from "./stress-plan.mjs"
+import { stepPlans } from "./stress-steps.mjs"
 
 test("the same numbers and seed give the same plan, and another seed another", () => {
   const knobs = knobsFrom({}, {})
@@ -308,6 +309,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         awaits: "0",
         closes: "0",
         tokenUsages: "0",
+        withdrawals: "0",
         provenances: "0",
         namespaceLocks: "0",
         fresh: "0",
@@ -527,4 +529,82 @@ test("the CI stress job's timeout grows with the plan it runs", async () => {
     Number(job[1]) >= needed,
     `${steps} steps need at least ${needed} minutes, the job allows ${job[1]}`,
   )
+})
+
+test("a new step is placed after the seeded shuffle, so recorded seeds replay", () => {
+  const shuffled = Object.entries(stepPlans)
+    .filter(([, each]) => each && Number.isFinite(each.shuffled))
+    .map(([kind]) => kind)
+    .sort()
+  assert.deepEqual(shuffled, [
+    "aside",
+    "attach",
+    "await",
+    "background",
+    "boatSignIn",
+    "channel",
+    "close",
+    "cloudbox",
+    "composer",
+    "control",
+    "delegate",
+    "delete",
+    "drift",
+    "fail",
+    "failedControl",
+    "fresh",
+    "gatewayPairing",
+    "github",
+    "handoff",
+    "huddle",
+    "inputFiles",
+    "issueAnswer",
+    "issueBoard",
+    "issueSidebar",
+    "large",
+    "launch",
+    "linking",
+    "long",
+    "mcp",
+    "menu",
+    "menuPanel",
+    "model",
+    "needsYou",
+    "notice",
+    "onboarding",
+    "panel",
+    "parent-stop",
+    "park",
+    "passphrase",
+    "paste",
+    "picker",
+    "projectChats",
+    "projectPlace",
+    "projectTabs",
+    "rename",
+    "restart",
+    "retryRow",
+    "reviews",
+    "run",
+    "sidebarView",
+    "signIn",
+    "stop",
+    "stream",
+    "switch",
+    "table",
+    "terminal",
+    "trace",
+    "transcriptView",
+    "tunnel",
+    "turnProgress",
+    "unsigned",
+    "upgrade",
+    "usageLimit",
+    "voice",
+    "waitingRow",
+    "watch",
+    "webLogin",
+    "webhook",
+    "window",
+  ])
 })

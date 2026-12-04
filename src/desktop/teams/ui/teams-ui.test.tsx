@@ -35,7 +35,11 @@ const built = teamTree([
 if (!built) throw new Error("no root team")
 const tree: TeamTree = built
 
-const person = (n: number): TeamPerson => ({ principalId: `p${n}`, name: `Person ${n}` })
+const person = (n: number): TeamPerson => ({
+  principalId: `p${n}`,
+  membershipId: `m${n}`,
+  name: `Person ${n}`,
+})
 const listed = (people: readonly TeamPerson[], complete = true) =>
   ({ kind: "read", value: { people, complete } }) as const
 
@@ -138,6 +142,10 @@ describe("TeamPage", () => {
       teamId="brand"
       people={listed(Array.from({ length: 7 }, (_, at) => person(at + 1)))}
       owned={[]}
+      everyone={{
+        kind: "read",
+        value: Array.from({ length: 9 }, (_, at) => person(at + 1)),
+      }}
       onOpenTeam={() => {}}
       onChange={() => Promise.resolve()}
       {...overrides}
@@ -233,14 +241,54 @@ describe("TeamPage", () => {
     expect(document.querySelectorAll(".teams-person")).toHaveLength(5)
   })
 
-  it("offers Remove only for people the host says can be removed", () => {
+  it("removes a person, and offers no Add or Remove on the team that holds everyone", async () => {
+    const changes: TeamChange[] = []
     render(
       page({
-        people: listed([{ ...person(1), removable: false }, person(2)]),
-        onRemovePerson: () => {},
+        people: listed([person(1), person(2)]),
+        onChange: (change) => {
+          changes.push(change)
+          return Promise.resolve()
+        },
       }),
     )
-    expect(document.querySelectorAll(".teams-item .teams-text-button")).toHaveLength(1)
+    const removes = [...document.querySelectorAll(".teams-item .teams-text-button")]
+    expect(removes).toHaveLength(2)
+    await act(async () => (removes[1] as HTMLElement).click())
+    expect(changes).toEqual([{ kind: "remove", membershipId: "m2" }])
+    render(page({ teamId: "org", people: listed([person(1)]) }))
+    expect(document.body.textContent).not.toContain("Add people…")
+    expect(document.querySelectorAll(".teams-item .teams-text-button")).toHaveLength(0)
+  })
+
+  it("adds the people picked from those not yet in the team, in one go", async () => {
+    const changes: TeamChange[] = []
+    render(
+      page({
+        people: listed([person(1), person(2)]),
+        onChange: (change) => {
+          changes.push(change)
+          return Promise.resolve()
+        },
+      }),
+    )
+    click(button("Add people…"))
+    const boxes = [...document.querySelectorAll<HTMLInputElement>("input[type=checkbox]")]
+    expect(boxes).toHaveLength(7)
+    expect(button("Add").disabled).toBe(true)
+    click(boxes[0])
+    click(boxes[2])
+    await act(async () => button("Add").click())
+    expect(changes).toEqual([{ kind: "add", membershipIds: ["m3", "m5"] }])
+  })
+
+  it("says so in the sheet when everyone could not be read, and tries again", () => {
+    const retry = vi.fn()
+    render(page({ everyone: { kind: "failed", error: new Error("down"), retry } }))
+    click(button("Add people…"))
+    expect(document.body.textContent).toContain("People couldn’t be read.")
+    click(button("Try again"))
+    expect(retry).toHaveBeenCalledOnce()
   })
 
   it("renames from the menu and sends the new name", async () => {

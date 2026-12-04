@@ -78,8 +78,15 @@ export default async function groupsStep(run, step, failures) {
       failures.push(`the window putting its own person in a group: ${joined}`)
     else {
       const listed = await owner.groups.members(child.groupId)
-      if (!listed.members.some((each) => each.membershipId === session.membershipId))
-        failures.push("the window's own person put in the child is not listed there")
+      if (listed.members.length !== 1)
+        failures.push(
+          `the window's own person put in the child is listed as ${JSON.stringify(listed.members)}`,
+        )
+      else if (listed.members[0].membershipId === session.membershipId)
+        failures.push("the child holds the window itself, not the person it stands for")
+      const offered = (await panel.channels.ownerChoices()).owners
+      if (!offered.some((each) => each.owner.id === child.groupId))
+        failures.push("the window does not reach the child its person was put in")
       revision = (await owner.groups.list()).revision
       revision = (
         await panel.groups.removeMember(revision, child.groupId, session.membershipId)

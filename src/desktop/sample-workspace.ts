@@ -1,0 +1,73 @@
+import type { WorkspaceDependencies } from "./workspace"
+import type { IssuesSource } from "./issues/application/ports"
+import { fixtureAppPlugin, fixtureConversation, samplePlugin } from "./widgets/sample"
+import type { AppWidgetPlugin, NativeWidgetPlugin } from "./widgets"
+import {
+  joinSubagentSources,
+  sampleSubagentKey,
+  subagentsPlugin,
+  type SubagentSource,
+} from "./subagents"
+import { sampleSubagentSource } from "./subagents/sample"
+import { sampleIssues } from "./issues/adapters/in-memory/sample-issues"
+import {
+  inMemoryChannels,
+  inMemorySharing,
+  inMemorySource,
+  sampleAppSession,
+  sampleChanges,
+  sampleDecisions,
+  sampleWidgetSession,
+  type InMemorySource,
+} from "./workspace/sample"
+import type { ChangesSource, DecisionSource } from "./workspace"
+
+export interface SampleTimers {
+  readonly now: () => number
+  readonly after: (ms: number, run: () => void) => () => void
+}
+
+export interface SampleFixtureApp {
+  readonly sandbox: Parameters<typeof fixtureAppPlugin>[0]["sandbox"]
+  readonly page: Parameters<typeof fixtureAppPlugin>[0]["page"]
+}
+
+export interface SampleParts {
+  readonly source: InMemorySource
+  readonly subagents: SubagentSource
+  readonly widgets: readonly NativeWidgetPlugin[]
+  readonly fixtureApp: (app: SampleFixtureApp) => AppWidgetPlugin
+  readonly sharing: NonNullable<WorkspaceDependencies["sharing"]>
+  readonly channels: NonNullable<WorkspaceDependencies["channels"]>
+  readonly issues: IssuesSource
+  readonly decisions: DecisionSource
+  readonly changes: ChangesSource
+}
+
+export type SampleWorkspace = (timers: SampleTimers) => SampleParts
+
+export const sampleWorkspace: SampleWorkspace = ({ now, after }) => {
+  const source = inMemorySource({ now, after })
+  return {
+    source,
+    subagents: joinSubagentSources(
+      [{ key: sampleSubagentKey, source: sampleSubagentSource({ now, after }) }],
+      { warn: (message) => console.warn(message) },
+    ),
+    widgets: [samplePlugin(sampleWidgetSession), subagentsPlugin()],
+    fixtureApp: ({ sandbox, page }) =>
+      fixtureAppPlugin({
+        sessionId: sampleAppSession,
+        sandbox,
+        timers: { after },
+        newId: () => crypto.randomUUID(),
+        page,
+        conversation: fixtureConversation(source.appMessage),
+      }),
+    sharing: inMemorySharing({ now }),
+    channels: inMemoryChannels({ add: (channel) => source.addChannel(channel) }),
+    issues: sampleIssues(now),
+    decisions: sampleDecisions({ now, live: source.ownerDecisions }),
+    changes: sampleChanges(),
+  }
+}
