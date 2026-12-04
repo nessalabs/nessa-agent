@@ -43,6 +43,8 @@ import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
 import { probes as demoRun } from "./probes/demo-run.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
+import { probes as shareDialog } from "./probes/share-dialog.mjs"
+import { probes as sharedWithYou } from "./probes/shared-with-you.mjs"
 import { probes as teamMembers } from "./probes/team-members.mjs"
 import { probes as deploymentLeader } from "./probes/deployment-leader.mjs"
 import { probes as hostedSignIn } from "./probes/hosted-sign-in.mjs"
@@ -94,6 +96,8 @@ const probes = [
   ...browserTabPreview,
   ...demoRun,
   ...teamOwners,
+  ...shareDialog,
+  ...sharedWithYou,
   ...teamMembers,
   ...deploymentLeader,
   ...hostedSignIn,

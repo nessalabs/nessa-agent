@@ -203,6 +203,9 @@ export const Transcript = memo(function Transcript({
   // The turns' window: it owns whether the reader follows the end, and where
   // they are when anything above them changes (`@nessa-ui/react/virtual-stack`).
   const stack = useRef<VirtualStackHandle>(null)
+  /** Told by the stack after each of its passes; set while the scroller is watched. */
+  const layoutChanged = useRef<(() => void) | null>(null)
+  const onLayout = useCallback(() => layoutChanged.current?.(), [])
   // Messages there when the conversation first showed stay put; later ones rise
   // into place. Messages already on screen before it loaded — sent while it was
   // read — stay put too, and so do earlier turns loaded above them.
@@ -246,17 +249,44 @@ export const Transcript = memo(function Transcript({
     // the pane resizing: the window's pass notes a move the scroll event has
     // not reported yet, so it never pulls a reader back, then keeps the end
     // shown for a reader following it.
+    const view = scroller.ownerDocument.defaultView ?? window
+    let frame = 0
     const observer = new ResizeObserver(() => {
-      if (!active) return
-      stack.current?.settle()
-      measure()
+      if (!active || frame) return
+      frame = view.requestAnimationFrame(() => {
+        frame = 0
+        if (!active) return
+        stack.current?.settle()
+        measure()
+      })
     })
-    observer.observe(scroller)
-    if (scroller.firstElementChild) observer.observe(scroller.firstElementChild)
+    layoutChanged.current = () => {
+      if (active) measure()
+    }
+    const inner = scroller.firstElementChild
+    const watched = new Set<Element>()
+    const follow = () => {
+      const now = new Set<Element>([scroller])
+      for (const child of inner?.children ?? [])
+        if (!(child instanceof HTMLElement) || child.dataset.slot !== "virtual-stack")
+          now.add(child)
+      for (const box of watched) if (!now.has(box)) observer.unobserve(box)
+      for (const box of now)
+        if (!watched.has(box))
+          observer.observe(box, box === scroller ? { box: "border-box" } : undefined)
+      watched.clear()
+      for (const box of now) watched.add(box)
+    }
+    follow()
+    const arrivals = new MutationObserver(follow)
+    if (inner) arrivals.observe(inner, { childList: true })
     scroller.addEventListener("scroll", measure, { passive: true })
     return () => {
       active = false
+      if (frame) view.cancelAnimationFrame(frame)
+      layoutChanged.current = null
       stopWatchingDisclosure()
+      arrivals.disconnect()
       observer.disconnect()
       scroller.removeEventListener("scroll", measure)
     }
@@ -513,6 +543,7 @@ export const Transcript = memo(function Transcript({
             followWithin={pinnedWithin}
             holdEnd={holdEnd}
             handleRef={stack}
+            onLayout={onLayout}
             firstGrowsUp={reading}
             sizes={sizes}
             keep={appRows}

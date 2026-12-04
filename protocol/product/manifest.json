@@ -1315,6 +1315,12 @@
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ShareReceivedResult"
+    },
+    "share.candidates": {
+      "params": "ShareCandidatesParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareCandidatesResult"
     }
   },
   "events": {

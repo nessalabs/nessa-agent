@@ -608,6 +608,17 @@ export type { RemoteApi } from "./presentation/remote-api.js"
 export type { ReplyStyleApi } from "./presentation/reply-style-api.js"
 export { type GroupApi, groupRefusal } from "./presentation/group-api.js"
 export { type ShareApi, shareRefusal } from "./presentation/share-api.js"
+export { ShareErrorCode } from "./generated/product.js"
+export type {
+  ShareAccessLevel,
+  ShareCandidatesResult,
+  ShareCandidateTeam,
+  ShareListResult,
+  ShareReceivedResult,
+  ShareView,
+  SharedResourceRef,
+  ShareSubjectRef,
+} from "./generated/product.js"
 export {
   GroupErrorCode,
   type GroupChangeResult,

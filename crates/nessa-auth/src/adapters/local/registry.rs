@@ -387,6 +387,9 @@ pub struct LocalCredentialStore {
     fail_before_replace: AtomicBool,
 }
 
+const WRITE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+const WRITE_POLL: std::time::Duration = std::time::Duration::from_millis(1);
+
 struct RegistrySlot<'a> {
     // Release the effect fence before handing the canonical mutex to the next
     // writer. Otherwise it can spuriously observe this completed writer.
@@ -1284,21 +1287,13 @@ impl LocalCredentialStore {
         self.revoke_in_slot(request, &mut slot)
     }
 
-    fn revoke_fenced(
-        &self,
-        request: RevokeCredentialRequest,
-        fence: OwnedRwLockWriteGuard<()>,
-    ) -> Result<RevokeCredentialOutcome, LocalStoreError> {
-        let mut slot = self.fenced_slot(fence)?;
-        self.revoke_in_slot(request, &mut slot)
-    }
-
-    /// The registry for an async writer: it waits for the admission write
-    /// fence, as a revoke and a group change do, so a reader holding the
-    /// registry steady (an access hold, a share check) delays the write
-    /// instead of failing it.
     async fn waited_slot(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
-        let fence = Arc::clone(&self.admission).write_owned().await;
+        let fence = match Arc::clone(&self.admission).try_write_owned() {
+            Ok(fence) => fence,
+            Err(_) => tokio::time::timeout(WRITE_WAIT, Arc::clone(&self.admission).write_owned())
+                .await
+                .map_err(|_| LocalStoreError::Locked)?,
+        };
         self.fenced_slot(fence)
     }
 
@@ -1396,17 +1391,17 @@ impl LocalCredentialStore {
     }
 
     fn slot(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
-        // Ordinary writers retain the existing mutex serialization. Only try
-        // the effect fence while holding it: a current read hold still refuses
-        // without waiting, including when an async revoke has queued behind it.
-        let guard = self.unfenced_slot()?;
-        let fence = Arc::clone(&self.admission)
-            .try_write_owned()
-            .map_err(|_| LocalStoreError::Locked)?;
-        Ok(RegistrySlot {
-            _fence: fence,
-            guard,
-        })
+        let started = nessa_timer::clock::os::now();
+        let fence = loop {
+            match Arc::clone(&self.admission).try_write_owned() {
+                Ok(fence) => break fence,
+                Err(_) if nessa_timer::clock::os::now() - started >= WRITE_WAIT => {
+                    return Err(LocalStoreError::Locked);
+                }
+                Err(_) => nessa_timer::clock::os::sleep(WRITE_POLL),
+            }
+        };
+        self.fenced_slot(fence)
     }
 
     fn unfenced_slot(&self) -> Result<MutexGuard<'_, Option<Registry>>, LocalStoreError> {
@@ -1421,11 +1416,18 @@ impl LocalCredentialStore {
     }
 
     fn mutation_registry(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
-        let guard = self.slot()?;
-        if guard.is_none() {
+        Self::initialized(self.slot()?)
+    }
+
+    async fn waited_mutation_registry(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
+        Self::initialized(self.waited_slot().await?)
+    }
+
+    fn initialized(slot: RegistrySlot<'_>) -> Result<RegistrySlot<'_>, LocalStoreError> {
+        if slot.is_none() {
             return Err(LocalStoreError::NotInitialized);
         }
-        Ok(guard)
+        Ok(slot)
     }
 
     fn registry(&self) -> Result<MutexGuard<'_, Option<Registry>>, LocalStoreError> {
@@ -1677,8 +1679,8 @@ impl CredentialAdmin for LocalCredentialStore {
         request: RevokeCredentialRequest,
     ) -> PortFuture<'a, RevokeCredentialOutcome, CredentialAdminError> {
         Box::pin(async move {
-            let _fence = Arc::clone(&self.admission).write_owned().await;
-            self.revoke_fenced(request, _fence)
+            let mut slot = self.waited_slot().await?;
+            self.revoke_in_slot(request, &mut slot)
                 .map_err(CredentialAdminError::from)
         })
     }
@@ -2786,8 +2788,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn effect_hold_fences_revocation_and_reads_the_committed_replacement() {
+    #[tokio::test]
+    async fn effect_hold_fences_revocation_and_reads_the_committed_replacement() {
         let root = tempfile::tempdir().unwrap();
         let store = open_store(root.path().join("auth/credentials.v1.json")).unwrap();
         store.bootstrap(bootstrap()).unwrap();
@@ -2836,30 +2838,126 @@ mod tests {
         );
     }
 
-    /// A held registry delays an issue through the admin port instead of
-    /// refusing it: a share check or an access hold in flight never turns a
-    /// person's credential issue into `Unavailable`.
-    #[test]
-    fn a_held_registry_delays_an_issue_instead_of_refusing_it() {
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn every_write_waits_for_a_held_registry_instead_of_refusing() {
         let root = tempfile::tempdir().unwrap();
-        let store = open_store(root.path().join("auth/credentials.v1.json")).unwrap();
+        let store = Arc::new(open_store(root.path().join("auth/credentials.v1.json")).unwrap());
         store.bootstrap(bootstrap()).unwrap();
-        let steady = ready(crate::application::ports::RegistryFence::steady(&store)).unwrap();
-        let request = member_issue("issue-held", "member-held");
-        assert!(matches!(
-            store.issue_sync(request.clone()),
-            Err(LocalStoreError::Locked)
-        ));
-        let mut issue = CredentialAdmin::issue(&store, request);
-        assert!(matches!(
-            issue.as_mut().poll(&mut Context::from_waker(Waker::noop())),
-            Poll::Pending
-        ));
+        let steady = ready(crate::application::ports::RegistryFence::steady(&*store)).unwrap();
+        let blocking = {
+            let store = Arc::clone(&store);
+            std::thread::spawn(move || store.issue_sync(member_issue("issue-held", "held-sync")))
+        };
+        let waiting = {
+            let store = Arc::clone(&store);
+            tokio::spawn(async move {
+                CredentialAdmin::issue(&*store, member_issue("issue-held-port", "held-port")).await
+            })
+        };
+        tokio::task::yield_now().await;
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(!blocking.is_finished(), "a blocking write did not wait");
+        assert!(!waiting.is_finished(), "an async write did not wait");
         drop(steady);
         assert!(matches!(
-            issue.as_mut().poll(&mut Context::from_waker(Waker::noop())),
-            Poll::Ready(Ok(IssueCredentialOutcome::Issued { .. }))
+            blocking.join().unwrap(),
+            Ok(IssueCredentialOutcome::Issued { .. })
         ));
+        assert!(matches!(
+            waiting.await.unwrap(),
+            Ok(IssueCredentialOutcome::Issued { .. })
+        ));
+    }
+
+    #[test]
+    fn only_the_slot_takes_the_registry_for_writing() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/adapters/local");
+        let mut files = vec![root.join("registry.rs")];
+        let mut directories = vec![root.join("registry")];
+        while let Some(directory) = directories.pop() {
+            for entry in std::fs::read_dir(directory).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    directories.push(path);
+                } else if path.extension().is_some_and(|extension| extension == "rs") {
+                    files.push(path);
+                }
+            }
+        }
+        let mut takes = Vec::new();
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            for (number, line) in text.lines().enumerate() {
+                if line.contains(concat!(".admission).", "write_owned"))
+                    || line.contains(concat!(".admission).", "try_write_owned"))
+                    || (line.contains(concat!("fenced", "_slot(")) && !line.contains("unfenced"))
+                {
+                    takes.push(format!("{}:{}", file.display(), number + 1));
+                }
+            }
+        }
+        assert_eq!(
+            takes.len(),
+            6,
+            "the registry is taken for writing at {takes:#?}"
+        );
+    }
+
+    #[test]
+    fn async_ports_take_the_registry_by_waiting() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/adapters/local");
+        let mut files = vec![root.join("registry.rs")];
+        let mut directories = vec![root.join("registry")];
+        while let Some(directory) = directories.pop() {
+            for entry in std::fs::read_dir(directory).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    directories.push(path);
+                } else if path.extension().is_some_and(|extension| extension == "rs") {
+                    files.push(path);
+                }
+            }
+        }
+        let blocking = [
+            ".slot()",
+            ".mutation_registry()",
+            "issue_sync(",
+            "revoke_sync(",
+            "issue_internal(",
+            "commit_pairing(",
+            "commit_authorized_pairing(",
+        ];
+        let mut blocked = Vec::new();
+        for file in files {
+            if file.to_string_lossy().ends_with("tests.rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).unwrap();
+            let source = text.split("#[cfg(test)]").next().unwrap();
+            let mut depth: Option<i64> = None;
+            for (number, line) in source.lines().enumerate() {
+                if depth.is_none()
+                    && (line.contains("async fn ")
+                        || line.contains("async move")
+                        || line.contains("async {"))
+                {
+                    depth = Some(0);
+                }
+                if let Some(open) = depth.as_mut() {
+                    if blocking.iter().any(|call| line.contains(call)) {
+                        blocked.push(format!("{}:{}", file.display(), number + 1));
+                    }
+                    *open += line.matches('{').count() as i64 - line.matches('}').count() as i64;
+                    if *open <= 0 && line.contains('}') {
+                        depth = None;
+                    }
+                }
+            }
+        }
+        assert!(
+            blocked.is_empty(),
+            "an async port blocks on the registry at {blocked:#?}"
+        );
     }
 
     #[test]

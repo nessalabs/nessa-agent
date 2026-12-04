@@ -36,7 +36,7 @@ import "./sidebar-view.css"
 export function useSidebarViewState(): SidebarView {
   const [state, dispatch] = useReducer(nextSidebarView, initialSidebarView)
   const store = useWorkspaceStore()
-  const places = state.view === "places"
+  const places = state.view !== "tasks"
   useEffect(() => {
     if (!places) return
     const held = store.getState()
@@ -77,19 +77,36 @@ export function useSidebarView(): SidebarView | null {
   return useContext(SidebarViewContext)
 }
 
-const PlaceContent = createContext<Readonly<Partial<Record<SidebarPlaceId, ReactNode>>>>(
-  {},
-)
+/** A page over the content: a place's, or Shared with you's. */
+export type PageId = SidebarPlaceId | "shared"
 
-/** What each place's page shows, from the window that composes the features. */
+const PlaceContent = createContext<Readonly<Partial<Record<PageId, ReactNode>>>>({})
+const TopRows = createContext<ReactNode>(null)
+
+/**
+ * What each page over the content shows, and the rows a feature adds to the
+ * top of the Tasks sidebar (Shared with you), from the window that composes
+ * the features.
+ */
 export function PlaceContentProvider({
   views,
+  rows = null,
   children,
 }: {
-  views: Readonly<Partial<Record<SidebarPlaceId, ReactNode>>>
+  views: Readonly<Partial<Record<PageId, ReactNode>>>
+  rows?: ReactNode
   children: ReactNode
 }) {
-  return <PlaceContent.Provider value={views}>{children}</PlaceContent.Provider>
+  return (
+    <PlaceContent.Provider value={views}>
+      <TopRows.Provider value={rows}>{children}</TopRows.Provider>
+    </PlaceContent.Provider>
+  )
+}
+
+/** The rows features add to the top of the Tasks sidebar. */
+export function SidebarTopRows() {
+  return <>{useContext(TopRows)}</>
 }
 
 const placeIcons: Record<SidebarPlaceId, DesktopIconRole> = { devices: "device" }
@@ -173,11 +190,13 @@ const besideTheSidebar =
 export function PlaceView() {
   const view = useSidebarView()
   const views = useContext(PlaceContent)
+  if (view?.state.view === "shared")
+    return <PlacePage place="shared">{views.shared}</PlacePage>
   if (view?.state.view !== "places") return null
   return <PlacePage place={view.state.place}>{views[view.state.place]}</PlacePage>
 }
 
-function PlacePage({ place, children }: { place: SidebarPlaceId; children: ReactNode }) {
+function PlacePage({ place, children }: { place: PageId; children: ReactNode }) {
   const layer = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     const workspace = layer.current?.closest(".workspace")
@@ -187,7 +206,10 @@ function PlacePage({ place, children }: { place: SidebarPlaceId; children: React
     )
     return () => coverings.forEach((covering) => covering.release())
   }, [])
-  const name = sidebarPlaces.find((entry) => entry.id === place)?.name ?? place
+  const name =
+    place === "shared"
+      ? "Shared with you"
+      : (sidebarPlaces.find((entry) => entry.id === place)?.name ?? place)
   return (
     <section
       ref={layer}

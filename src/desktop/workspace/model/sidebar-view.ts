@@ -8,6 +8,11 @@
  * This reducer is the one owner of the choice. Every way in or out is an
  * event here, so the sidebar, the cover and the keys read one fact. The
  * place is kept while Tasks shows, so flipping back opens the place left.
+ *
+ * Shared with you is a third: the Tasks sidebar, with a page over the content
+ * listing what others shared with the person, or one shared chat open in it
+ * (`shares/`). It is a page like a place's, so whatever moves the workspace
+ * closes it the same way.
  */
 
 /** The places, in the order the Places view lists them. */
@@ -16,9 +21,11 @@ export const sidebarPlaces = [{ id: "devices", name: "Devices" }] as const
 export type SidebarPlaceId = (typeof sidebarPlaces)[number]["id"]
 
 export interface SidebarViewState {
-  readonly view: "tasks" | "places"
+  readonly view: "tasks" | "places" | "shared"
   /** The place Places shows; kept while Tasks shows. */
   readonly place: SidebarPlaceId
+  /** The shared chat open in Shared with you, or null for its list; null on any other view. */
+  readonly shared: string | null
 }
 
 export type SidebarViewEvent =
@@ -35,10 +42,13 @@ export type SidebarViewEvent =
    * Tasks comes back to show it.
    */
   | { readonly type: "workspaceMoved" }
+  /** Shared with you: its list (`chat` null) or one shared chat in it. */
+  | { readonly type: "showShared"; readonly chat: string | null }
 
 export const initialSidebarView: SidebarViewState = {
   view: "tasks",
   place: sidebarPlaces[0].id,
+  shared: null,
 }
 
 export function nextSidebarView(
@@ -47,12 +57,20 @@ export function nextSidebarView(
 ): SidebarViewState {
   switch (event.type) {
     case "flip":
-      return { ...state, view: state.view === "tasks" ? "places" : "tasks" }
+      return {
+        ...state,
+        view: state.view === "places" ? "tasks" : "places",
+        shared: null,
+      }
     case "pick":
       return state.view === "places" && state.place === event.place
         ? state
-        : { view: "places", place: event.place }
+        : { view: "places", place: event.place, shared: null }
     case "workspaceMoved":
-      return state.view === "tasks" ? state : { ...state, view: "tasks" }
+      return state.view === "tasks" ? state : { ...state, view: "tasks", shared: null }
+    case "showShared":
+      return state.view === "shared" && state.shared === event.chat
+        ? state
+        : { ...state, view: "shared", shared: event.chat }
   }
 }

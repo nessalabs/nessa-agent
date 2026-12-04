@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
+import { DescriptionCut, WholeComment } from "./issue-texts"
 import { Meter } from "@nessa-ui/react/meter"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import {
@@ -9,6 +10,13 @@ import {
 import { issueRefusal, type IssueCard, type IssueEntry } from "@nessa/client"
 import { useDispatch } from "react-redux"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  MenuItem,
+} from "../../ui/menu"
+import { sharedHere, useSharePeople } from "../../workspace/ui/share-people"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { openSession } from "../../workspace/adapters/store/commands"
 import { parseQualifiedId, qualifyEntityId } from "../../workspace/model/gateway-id"
@@ -197,7 +205,10 @@ export function IssueDetail({
           </>
         ) : null}
       </p>
-      <h2 className="issue-detail-title">{card.title}</h2>
+      <div className="issue-detail-heading">
+        <h2 className="issue-detail-title">{card.title}</h2>
+        <IssueMenu issueId={issueId} title={`#${card.number} ${card.title}`} />
+      </div>
       <Properties project={project} card={card} />
       <Owner project={project} card={card} onOpenThread={onOpenThread} />
       <Description
@@ -619,9 +630,7 @@ function Description({
       >
         <IssueMarkdown project={project}>{text}</IssueMarkdown>
       </div>
-      {data.descriptionCut ? (
-        <p className="issue-detail-quiet">Cut here. GitHub has the whole description.</p>
-      ) : null}
+      <DescriptionCut cut={data.descriptionCut} />
       {clamp && long ? (
         <Button
           variant="plain"
@@ -712,6 +721,12 @@ function TimelineEntry({
 }) {
   const who = authorOf(project, entry, sessions)
   const when = useAge(entry.at)
+  const issues = useIssues()
+  const readWhole = async (entryId: string) => {
+    const gateway = issues.gateway(project)
+    if (!gateway) throw new Error("issues are not connected")
+    return (await gateway.readText({ issue: issueId, entryId, field: "body" })).text
+  }
   if (entry.kind === "event" && entry.event) {
     const event = entry.event as {
       change: string
@@ -768,10 +783,9 @@ function TimelineEntry({
         <div className="issue-comment-text">
           {entry.bodyCut ? (
             <WholeComment
-              project={project}
-              issueId={issueId}
-              entryId={entry.entryId}
               preview={entry.body ?? ""}
+              read={() => readWhole(entry.entryId)}
+              render={(text) => <IssueMarkdown project={project}>{text}</IssueMarkdown>}
             />
           ) : (
             <IssueMarkdown project={project}>{entry.body ?? ""}</IssueMarkdown>
@@ -788,55 +802,6 @@ function TimelineEntry({
         ) : null}
       </div>
     </div>
-  )
-}
-
-function WholeComment({
-  project,
-  issueId,
-  entryId,
-  preview,
-}: {
-  project: string
-  issueId: string
-  entryId: string
-  preview: string
-}) {
-  const issues = useIssues()
-  const [whole, setWhole] = useState<
-    | { state: "cut" }
-    | { state: "reading" }
-    | { state: "read"; text: string }
-    | { state: "failed" }
-  >({ state: "cut" })
-  const read = async () => {
-    const gateway = issues.gateway(project)
-    if (!gateway || whole.state === "reading") return
-    setWhole({ state: "reading" })
-    try {
-      const answer = await gateway.readText({ issue: issueId, entryId, field: "body" })
-      setWhole({ state: "read", text: answer.text })
-    } catch {
-      setWhole({ state: "failed" })
-    }
-  }
-  if (whole.state === "read")
-    return <IssueMarkdown project={project}>{whole.text}</IssueMarkdown>
-  return (
-    <>
-      <IssueMarkdown project={project}>{preview}</IssueMarkdown>
-      <p className="issue-detail-quiet">
-        {whole.state === "failed" ? "The rest could not be read. " : null}
-        <Button
-          variant="plain"
-          size="24"
-          disabled={whole.state === "reading"}
-          onClick={() => void read()}
-        >
-          {whole.state === "reading" ? "Reading…" : "Show the rest"}
-        </Button>
-      </p>
-    </>
   )
 }
 
@@ -983,4 +948,28 @@ export function useOpenThread(onShown: () => void) {
     dispatch(openSession({ sessionId: threadId }))
     onShown()
   }
+}
+
+function IssueMenu({ issueId, title }: { issueId: string; title: string }) {
+  const share = useSharePeople()
+  const here = sharedHere(issueId)
+  if (!share || here === undefined) return null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="plain" size="icon-sm" aria-label="Issue actions" data-issue-menu>
+          <DesktopIcon name="moreHorizontal" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <MenuItem
+          data-share-people
+          onSelect={() => share({ kind: "issue", id: here, name: title })}
+        >
+          <DesktopIcon name="share" />
+          Share…
+        </MenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 }

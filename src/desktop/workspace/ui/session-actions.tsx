@@ -27,6 +27,7 @@ import { DesktopIcon } from "../../ui/icons"
 import { MenuItem, MenuSeparator, MenuShortcut } from "../../ui/menu"
 import { isMac } from "../../adapters/platform"
 import { commandKey, commandLabel } from "../../model/keyboard"
+import { sharedHere, useSharePeople } from "./share-people"
 
 /**
  * Whether a click or ↩ on a row asks for beside: the command key held, while
@@ -78,10 +79,11 @@ export function SessionMenuItems({
 }) {
   const dispatch = useWorkspaceDispatch()
   const { open, beside, besideKey } = useOpenFromRow()
-  const { pinned, begun } = useWorkspaceSelector((state) => {
+  const { pinned, begun, title } = useWorkspaceSelector((state) => {
     const session = selectSession(state, sessionId)
     return {
       pinned: session?.pinned === true,
+      title: session?.title ?? "this chat",
       // Pinning and archiving are the source's: a session it has not spoken of has neither yet.
       begun: session !== undefined && knownToSource(session),
     }
@@ -94,6 +96,12 @@ export function SessionMenuItems({
     }
   }, shallowEqual)
   const shareable = useWorkspaceSelector(selectShareable)
+  const sharing = useSharePeople()
+  const here = sharedHere(sessionId)
+  const sharePeople =
+    here === undefined || sharing === null
+      ? null
+      : () => sharing({ kind: "conversation", id: here, name: title })
   const shown = pane !== undefined
   return (
     <>
@@ -151,13 +159,19 @@ export function SessionMenuItems({
       </MenuItem>
       {/* Sharing is the gateway's: a window without one offers none, and a
           session it has not spoken of has no conversation to share yet. */}
+      {sharePeople ? (
+        <MenuItem disabled={!begun} data-share-people onSelect={sharePeople}>
+          <DesktopIcon name="share" />
+          Share…
+        </MenuItem>
+      ) : null}
       {shareable ? (
         <MenuItem
           disabled={!begun}
           onSelect={() => void dispatch(openShare({ sessionId }))}
         >
-          <DesktopIcon name="share" />
-          Share…
+          {sharePeople ? null : <DesktopIcon name="share" />}
+          {sharePeople ? "Share with a device…" : "Share…"}
         </MenuItem>
       ) : null}
       <MenuSeparator />

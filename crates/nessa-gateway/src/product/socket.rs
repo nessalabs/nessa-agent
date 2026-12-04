@@ -2409,7 +2409,8 @@ async fn dispatch_authorized(
         ProductMethod::ShareGrant
         | ProductMethod::ShareRevoke
         | ProductMethod::ShareList
-        | ProductMethod::ShareReceived => super::shares::dispatch(state, session, frame).await,
+        | ProductMethod::ShareReceived
+        | ProductMethod::ShareCandidates => super::shares::dispatch(state, session, frame).await,
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             super::trusted_apps::dispatch(state, session, frame).await
         }

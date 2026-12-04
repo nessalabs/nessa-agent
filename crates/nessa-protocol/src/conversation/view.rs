@@ -1793,6 +1793,8 @@ pub struct ConversationNoteAuthor {
     pub kind: ConversationNoteAuthorKind,
     pub surface: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<ConversationAgentSource>,
 }
 /// Under which authority a note was left.

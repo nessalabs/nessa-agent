@@ -1,9 +1,69 @@
 //! Supervisor ordering observed at the actual response wake, before task exit.
 use super::*;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth::adapters::local::BootstrapRequest;
+use nessa_auth::application::credential_admin::CredentialIssuePurpose;
+use nessa_auth::application::dto::{
+    CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+    OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+};
 use std::task::{Context, Poll, Wake, Waker};
 use std::time::Duration;
 use tokio::sync::Notify;
+
+fn grant(action: &str) -> CredentialGrantDto {
+    CredentialGrantDto {
+        action: action.into(),
+        resource: ResourceDto {
+            organization_id: "org".into(),
+            id: "gateway".into(),
+        },
+    }
+}
+fn bootstrap() -> BootstrapRequest {
+    BootstrapRequest {
+        gateway_id: "gateway".into(),
+        organization: OrganizationInputDto { id: "org".into() },
+        principal: PrincipalInputDto {
+            id: "owner".into(),
+            kind: PrincipalKindDto::Human,
+        },
+        membership: MembershipInputDto {
+            id: "owner-member".into(),
+            principal_id: "owner".into(),
+            organization_id: "org".into(),
+            role: MembershipRoleDto::Admin,
+            state: MembershipStateDto::Active,
+        },
+        credential_id: "owner-key".into(),
+        issued_at: 1,
+        expires_at: None,
+        grants: vec![grant("credential.manage")],
+    }
+}
+fn member_issue() -> IssueCredentialRequest {
+    IssueCredentialRequest {
+        purpose: CredentialIssuePurpose::Product,
+        request_id: "issue-person".into(),
+        issuer_principal_id: "owner".into(),
+        credential_id: "person-key".into(),
+        principal: PrincipalInputDto {
+            id: "person".into(),
+            kind: PrincipalKindDto::Human,
+        },
+        membership: MembershipInputDto {
+            id: "person-member".into(),
+            principal_id: "person".into(),
+            organization_id: "org".into(),
+            role: MembershipRoleDto::Member,
+            state: MembershipStateDto::Active,
+        },
+        audience_id: "gateway".into(),
+        issued_at: 1,
+        expires_at: None,
+        grants: vec![grant("conversation.read")],
+    }
+}
 struct Time;
 impl Clock for Time {
     fn unix_milliseconds(&self) -> u64 {
@@ -11,6 +71,10 @@ impl Clock for Time {
     }
 }
 fn runtime() -> (tempfile::TempDir, WebhookRuntime) {
+    let (root, runtime, _) = runtime_with_outbox();
+    (root, runtime)
+}
+fn runtime_with_outbox() -> (tempfile::TempDir, WebhookRuntime, Arc<SqlOutbox>) {
     let root = tempfile::tempdir().unwrap();
     let private = root.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
@@ -31,9 +95,15 @@ fn runtime() -> (tempfile::TempDir, WebhookRuntime) {
         )
         .unwrap(),
     );
-    let runtime =
-        WebhookRuntime::new(Vec::new(), credentials.clone(), credentials, store, clock).unwrap();
-    (root, runtime)
+    let runtime = WebhookRuntime::new(
+        Vec::new(),
+        credentials.clone(),
+        credentials,
+        store.clone(),
+        clock,
+    )
+    .unwrap();
+    (root, runtime, store)
 }
 struct PanicObserver {
     runtime: WebhookRuntime,
@@ -135,4 +205,30 @@ async fn ordinary_capacity_precedes_spawn_and_control_capacity_remains_available
         MAX_OUTBOX_WORKERS,
         "physical admitted work survives all observers"
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_ordinary_issue_waits_for_a_delivery_in_flight_instead_of_failing() {
+    let (_root, runtime, store) = runtime_with_outbox();
+    runtime.credentials().bootstrap(bootstrap()).unwrap();
+    let held = store.hold_attempt();
+    let mut issue = Box::pin(CredentialAdmin::issue(&runtime, member_issue()));
+    assert!(matches!(
+        issue.as_mut().poll(&mut Context::from_waker(Waker::noop())),
+        Poll::Pending
+    ));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(
+        matches!(
+            issue.as_mut().poll(&mut Context::from_waker(Waker::noop())),
+            Poll::Pending
+        ),
+        "an ordinary issue answered while a delivery was in flight"
+    );
+    store.release_held_attempt(held);
+    let issued = tokio::time::timeout(Duration::from_secs(10), issue)
+        .await
+        .unwrap();
+    assert!(matches!(issued, Ok(IssueCredentialOutcome::Issued { .. })));
+    runtime.shutdown().await.unwrap();
 }

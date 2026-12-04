@@ -236,12 +236,23 @@ impl IssuesService {
         ))
     }
 
-    pub async fn issue_owner(
+    pub async fn shared_issue(
         &self,
         organization: &OrganizationId,
         id: IssueId,
-    ) -> Result<Option<Owner>, IssueError> {
-        Ok(self.store.owner_of(organization.clone(), id).await?)
+    ) -> Result<Option<(Owner, String)>, IssueError> {
+        let Some(owner) = self
+            .store
+            .owner_of(organization.clone(), id.clone())
+            .await?
+        else {
+            return Ok(None);
+        };
+        Ok(self
+            .store
+            .read(owner.clone(), id)
+            .await?
+            .map(|issue| (owner, issue.title.as_str().to_owned())))
     }
 
     pub async fn sharing_owner(
