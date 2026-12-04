@@ -1,0 +1,126 @@
+---
+id: gateway-team-profile
+title: "Edit a team's agent profile while its chats run"
+kind: statechart
+status: proposed
+parent: gateway
+summary: "A team chat's turn fixes its owning team, model and payer at turn
+  start; a connector call is decided against the profile's attachments at the
+  moment of the call; only team- or org-owned connectors can be attached, and a
+  chat can only be bound to a profile its owning team may use, so a person's own
+  sign-in never reaches a connector from a team chat."
+sources:
+  - docs/state/tla/services/gateway/TeamProfile.tla
+  - docs/adr/todo/1705-logical-gateway-per-organization.md
+  - crates/nessa-server/src/composition/mcp_servers.rs
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/TeamProfile.tla
+  config: tla/services/gateway/TeamProfile.cfg
+  steps:
+    Attach: "A connector is attached to the profile (Cedar connector.attach)."
+    Detach: "A connector is detached."
+    SetModel: "The profile's model changes."
+    Transfer: "The chat moves to another team (owner.transfer)."
+    StartTurn: "The leader writes the turn record: owning team, model, attachments now."
+    EndTurn: "The turn ends."
+    Request: "The agent sends a model request."
+    Call: "The leader sends a connector call the agent asked for."
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-04T12:00:10.971Z
+  config: tla/services/gateway/TeamProfile.cfg
+  modelDigest: 10d7e032cf101483a2ed465a60b9309317f41255ec8579c144dee8d5f383b45b
+  states: 464
+  held:
+    - TypeOK
+    - NoPersonCredential
+    - CallOwnedByTurnTeamOrOrg
+    - AttachedAtCall
+    - ModelFixedPerTurn
+    - Witness
+  broke: []
+  unchecked: []
+---
+# Edit a team's agent profile while its chats run
+
+An `AgentProfile` belongs to a team or to the org. It names the agent, the
+model and the connectors attached. A team chat is bound to one profile its
+owning team may use (owned by that team or by the org). Who pays is not on
+the profile: it is the owning team's `model_use` (ModelEgress).
+
+## What a running turn keeps and what it does not
+
+| Fact | When it is read | Authority |
+| --- | --- | --- |
+| Owning team, payer, initiator | once, at turn start, into the turn record | turn record (event store, leader-fenced) |
+| Agent and model | once, at turn start, into the turn record | turn record |
+| Connector set the agent is offered | at provider open (the MCP server list is fixed for that open, `AcpConfig::mcp_servers`) | profile row |
+| Whether a connector call may be sent | at each call | profile row, read by the leader |
+
+So a detach stops the next call even inside a running turn; an attach is
+seen from the next provider open; a model change applies from the next turn.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Bound: conversation.setProfile (owner may use profile)
+    Bound --> Running: StartTurn / record team, payer, model
+    Running --> Running: Call c / c attached now
+    Running --> Running: Call c / refused, c detached
+    Running --> Bound: EndTurn
+    Bound --> Bound: Attach (team/org-owned only), Detach, SetModel
+    Bound --> Bound: Transfer to T2 (profile usable by T2)
+```
+
+## What the model shows about the design
+
+- **The attach rule is the defence that keeps a person's sign-in out.** The
+  leader's call path checks only "attached now"; if a person-owned connector
+  could be attached, it would be used (`NoPersonCredential`). Cedar
+  `connector.attach` forbids it, and `connector.use` forbids it again at the
+  call (defence in depth, tested on its own).
+- **Resolve the connector set at each call.** A set snapshotted at turn start
+  keeps using a connector the team detached (`AttachedAtCall`).
+- **Moving a chat must re-check its profile.** With neither the transfer nor
+  the turn start checking that the owning team may use the profile, a chat
+  moved to T2 keeps calling with T1's connector (`CallOwnedByTurnTeamOrOrg`).
+  One of the two checks is enough; the plan keeps the turn-start check as
+  the authority and the transfer check for a clear error.
+- **The model comes from the turn record** (`ModelFixedPerTurn`), as the
+  payer does in ModelEgress.
+
+## Bounded rule model
+
+Teams T1, T2 and the org; connectors cT1, cOrg and a's own cA; two turns run
+one at a time; one connector call or one model request per behaviour.
+Scenarios `connectors` and `model`. 464 distinct states. A deposed leader's
+late call is SandboxTurn's (contract 18) and is not repeated here.
+
+## Adversary actions
+
+Each row is an action of the model that the design text gives an adversary
+or a fault, the defence that stops it, and the negative control that removes
+that defence and must break the named rule.
+`scripts/state-docs/adversary-actions.test.mjs` checks that each action and
+defence is in the model and that the control removes the defence.
+
+| Adversary action | Defence | Control | Breaks |
+| --- | --- | --- | --- |
+| `Attach`: a person attaches their own sign-in to a team profile | `AttachTeamOrOrgOnly` | Let a person attach their own sign-in to a team profile | `NoPersonCredential` |
+| `Detach`: an admin detaches a connector while a turn runs | `ResolveAtCall` | Resolve the connector set once at turn start | `AttachedAtCall` |
+| `SetModel`: the profile's model changes while a turn runs | `ModelFixedAtStart` | Read the model from the profile on every request | `ModelFixedPerTurn` |
+| `Transfer`: the chat moves to a team that may not use its profile | `TransferChecksProfile`, `StartChecksProfile` | Move a chat to another team and start turns without checking its profile | `CallOwnedByTurnTeamOrOrg` |
+
+## Negative controls and witnesses
+
+`scripts/state-docs/probes/team-profile.mjs`:
+
+| Scenario | Probe | Expected to break |
+| --- | --- | --- |
+| `connectors` | Let a person attach their own sign-in to a team profile | `NoPersonCredential` |
+| `connectors` | Resolve the connector set once at turn start | `AttachedAtCall` |
+| `connectors` | Move a chat to another team and start turns without checking its profile | `CallOwnedByTurnTeamOrOrg` |
+| `model` | Read the model from the profile on every request | `ModelFixedPerTurn` |
+| `connectors` | Witness: a call with an org-owned connector | `Witness` |
+| `connectors` | Witness: a call in a turn started after the chat moved to T2 | `Witness` |
+| `connectors` | Witness: a connector is detached while a turn runs | `Witness` |

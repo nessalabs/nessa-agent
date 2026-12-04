@@ -21,6 +21,11 @@
 \* that may be one TTL stale. Turn end revokes the token at the proxy before
 \* the turn counts as ended. One leader change (epoch 1 -> 2) can happen;
 \* processes of interrupted runs keep running until the runner kills them.
+\* The new leader never re-mints for the interrupted run: it resumes the turn
+\* as a successor turn (a new execution and run, P2-6 resume_owed), and the
+\* successor's record inherits the predecessor's turn facts (payer, owning
+\* team, initiator, accounts) instead of computing them at admission. Turn
+\* index t below names the logical turn: the predecessor and its successor.
 \*
 \* Costs are in cost units from a price table: input, output, cache read and
 \* cache write are folded into one number per forward. A forward's real cost
@@ -43,7 +48,7 @@ PerUserToken == TRUE          \* FALSE: sandbox-wide outbound injection: every p
                               \* carries the token of the turn live now
 WorkloadBound == TRUE         \* token accepted only from the sandbox's workload identity
 PayerFromToken == TRUE        \* FALSE: the proxy re-reads model_use per request
-AdoptKeepsPayer == TRUE       \* FALSE: adopting a turn after a leader change re-reads model_use
+SuccessorInheritsFacts == TRUE \* FALSE: the successor turn's admission recomputes the payer from model_use
 ProxyEpochFence == TRUE       \* the proxy checks the token's epoch (through its cache)
 LedgerKey == "forward"        \* "forward" (proxy's id per upstream request) | "client" (agent's
                               \* retry id) | "turn" (no request id)
@@ -172,10 +177,11 @@ StartTurn(t, x) ==
   /\ alive' = alive \cup {r}
   /\ UNCHANGED <<epoch, pcache, revoked, intr, profile, fwds, rows>>
 
-\* The new leader adopts an interrupted turn with a new run and token.
-Adopt(t) ==
+\* The new leader resumes an interrupted turn as a successor turn: a new run
+\* and token, with the facts copied from the predecessor's record.
+Successor(t) ==
   LET r == <<t, 2>>
-      py == IF AdoptKeepsPayer THEN payer0[t] ELSE PayerFrom(profile, init[t]) IN
+      py == IF SuccessorInheritsFacts THEN payer0[t] ELSE PayerFrom(profile, init[t]) IN
   /\ Open
   /\ epoch = 2 /\ Live = {} /\ t \in intr /\ st[r] = "none"
   /\ tokPayer' = [tokPayer EXCEPT ![r] = py]
@@ -266,7 +272,7 @@ Lose(f) ==
 
 NextStep ==
   \/ \E t \in Turns, x \in People : StartTurn(t, x)
-  \/ \E t \in Turns : Adopt(t) \/ EndTurn(t)
+  \/ \E t \in Turns : Successor(t) \/ EndTurn(t)
   \/ Acquire \/ RefreshCache \/ ChangeProfile
   \/ \E r \in Runs : Kill(r)
   \/ \E p \in Runs \cup {Out}, c \in Cids, k \in 1..Cmax : Forward(p, c, k)

@@ -8,6 +8,7 @@ pub enum IdentityError {
     Exhausted { field: &'static str },
     Zero { field: &'static str },
     NotAnAddress,
+    NotAnIncarnation,
 }
 
 impl fmt::Display for IdentityError {
@@ -26,6 +27,10 @@ impl fmt::Display for IdentityError {
             Self::Exhausted { field } => write!(formatter, "{field} cannot go higher"),
             Self::Zero { field } => write!(formatter, "{field} starts at 1"),
             Self::NotAnAddress => write!(formatter, "relay address must be host:port"),
+            Self::NotAnIncarnation => write!(
+                formatter,
+                "store incarnation must be a lowercase hyphenated UUID"
+            ),
         }
     }
 }
