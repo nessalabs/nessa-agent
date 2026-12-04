@@ -20,9 +20,6 @@ use nessa_deployment::{
 };
 use std::{path::Path, sync::Arc};
 
-/// Where the credential registry is kept: a file under the auth directory on
-/// one machine, or a shared deployment's registry store, written at the
-/// leader's epoch (ADR 1705).
 #[derive(Clone)]
 pub(super) enum RegistrySource {
     File,
@@ -33,7 +30,6 @@ pub(super) enum RegistrySource {
 }
 
 impl RegistrySource {
-    /// Whether a registry was set up already, without opening it for writes.
     pub(super) fn initialized(&self, directory: &Path) -> Result<bool, RunError> {
         match self {
             Self::File => Ok(directory.join(FILE).exists()),

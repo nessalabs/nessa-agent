@@ -347,3 +347,20 @@ second replica can show:
   creating anything, and a missing store counts as fence 0.
 - **Secrets in the configuration.** The shared deployment's URL can carry a
   password, so it is never printed.
+
+### The shared credential registry
+
+In a shared deployment, the credential registry is one document in the
+`RegistryStore` under the `credentials` scope. Nothing on disk is locked:
+the deployment lease is what lets one process write it, and `root` holds only
+the process's private files. Opening the registry as the leader at an epoch
+raises the store's fence first, so no older leader can write it after that
+read. Every write sends the whole registry and names the revision this
+process last read or wrote. Any answer other than a commit means another
+writer moved the registry, and since only the leader writes, that writer is a
+newer leader. The store is then closed for good, the same as after a failed
+durable write. A write that fails without an answer may or may not have
+landed, and only a re-read can tell, so that case also ends in a restart.
+Offline `auth` commands in a shared deployment lead only for the command
+(`lead_now` refuses when a replica already leads) and release the lease
+afterwards.

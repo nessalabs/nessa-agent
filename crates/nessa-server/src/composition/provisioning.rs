@@ -23,14 +23,11 @@ use crate::{core::RunError, env::Environment};
 pub(super) trait AuthCommand {
     fn execute(&self, args: &[String]) -> Result<(), RunError>;
 
-    /// Whether the registry this command writes was set up already.
     fn initialized(&self, auth: &std::path::Path) -> Result<bool, RunError> {
         Ok(auth.join("credentials.v1.json").exists())
     }
 }
 
-/// The real one: this binary's own `auth` subcommand, in process, on the
-/// leader's registry.
 pub(super) struct NessaAuth(pub(super) RegistrySource);
 
 impl AuthCommand for NessaAuth {

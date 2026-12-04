@@ -142,8 +142,6 @@ pub enum LocalStoreError {
     },
     Capacity,
     Conflict,
-    /// A newer leader raised the shared registry's fence, or wrote it since
-    /// this process last read it; this process may not write it again.
     Deposed,
     NotFound,
     /// A matching webhook receipt retains an older ambiguous issuance origin.
@@ -327,9 +325,6 @@ struct Registry {
 /// child that has no interest in it. Since this lock is what refuses a second
 /// gateway for a stage, leaving it held by an exec'ing child refuses one that
 /// should have been allowed to start.
-///
-/// A registry kept in a shared store has no file lock: the deployment lease
-/// is what lets one process write it.
 struct RegistryLock(Option<File>);
 impl Drop for RegistryLock {
     fn drop(&mut self) {
@@ -342,9 +337,6 @@ impl Drop for RegistryLock {
     }
 }
 
-/// Where a shared registry lives and what this process last read of it: the
-/// store, the leader's epoch every write carries, and the revision the next
-/// write must name.
 struct SharedRegistry {
     store: Arc<dyn RegistryStore>,
     epoch: Epoch,
@@ -352,7 +344,6 @@ struct SharedRegistry {
     revision: Mutex<Option<Revision>>,
 }
 
-/// The scope the credential registry is kept under in a shared store.
 pub const CREDENTIAL_REGISTRY_SCOPE: &str = "credentials";
 /// The id prefix only offline surface provisioning mints, for the principal
 /// and the membership alike. A surface is the owner's own window, so this
@@ -522,10 +513,6 @@ impl LocalCredentialStore {
         )
     }
 
-    /// Open the registry kept in `store`, the deployment's shared registry,
-    /// as the leader at `epoch`. Raises the store's fence first, so no older
-    /// leader writes it after this read. Nothing is locked on disk; `root`
-    /// still holds this process's private files.
     pub fn open_shared(
         root: impl AsRef<Path>,
         store: Arc<dyn RegistryStore>,
@@ -1483,10 +1470,6 @@ impl LocalCredentialStore {
         Ok(())
     }
 
-    /// Write the whole registry to the shared store, naming the revision this
-    /// process last read or wrote. Any other answer than a commit means some
-    /// other writer moved it: a newer leader, since only the leader writes. The
-    /// store is then closed for good, like a failed durable write.
     fn persist_shared(
         &self,
         shared: &SharedRegistry,
@@ -1513,8 +1496,6 @@ impl LocalCredentialStore {
                 Err(LocalStoreError::Deposed)
             }
             Err(RegistryError::Unavailable(detail)) => {
-                // The write may or may not have landed; only a re-read can
-                // tell, and a re-read is a restart.
                 self.healthy.store(false, Ordering::Release);
                 Err(LocalStoreError::Io(io::Error::other(detail)))
             }
@@ -1951,8 +1932,6 @@ fn shared_error(error: RegistryError) -> LocalStoreError {
     }
 }
 
-/// Parse and check stored registry bytes; `true` when an older schema was
-/// converted and must be written back.
 fn decode_registry(
     bytes: &[u8],
     config: &LocalStoreConfig,
