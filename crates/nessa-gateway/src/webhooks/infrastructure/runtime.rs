@@ -21,7 +21,7 @@ use nessa_protocol::protocol::{
 use nessa_webhooks::application::{
     ExpiryObserver, ObserveRegistrationStop, OutboxError, RegisterWebhook, RegistrationConfig,
     RegistrationFailure, RegistrationIntent, StopObservationResult, MAX_OUTBOX_WORKERS,
-    MAX_REGISTRATIONS,
+    MAX_REGISTRATIONS, POST_DEADLINE,
 };
 use nessa_webhooks::infrastructure::SqlOutbox;
 use std::collections::HashMap;
@@ -363,7 +363,7 @@ impl WebhookRuntime {
         let _issuance = self.owner.issuance.lock().await;
         // Retained history selects the command route even after seed removal.
         // Unknown history is not evidence that this is an ordinary principal.
-        let originals = self.owner.store.intents().await.map_err(store_error)?;
+        let originals = self.settled_intents().await?;
         let has_history = originals
             .iter()
             .any(|intent| intent.issue.principal.id == request.principal.id);
@@ -447,6 +447,13 @@ impl WebhookRuntime {
             transitions: registered.transitions,
         })
     }
+    async fn settled_intents(&self) -> Result<Vec<RegistrationIntent>, CredentialAdminError> {
+        tokio::time::timeout(2 * POST_DEADLINE, self.owner.store.settled_intents())
+            .await
+            .map_err(|_| CredentialAdminError::Unavailable)?
+            .map_err(store_error)
+    }
+
     /// Reconcile original private inputs before product/source admission starts.
     pub async fn recover(&self) -> Result<(), CredentialAdminError> {
         let this = self.clone();
