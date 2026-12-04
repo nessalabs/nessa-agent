@@ -8,7 +8,7 @@ pub use app::{
     ReadCurrentAppSession, ScopedAppSession,
 };
 pub use guest::{
-    EnterGuestSession, GuestCallFacts, GuestCallPolicy, GuestRefusal, GuestSession,
+    EnterGuestSession, GuestCallFacts, GuestCallPolicy, GuestEntry, GuestRefusal, GuestSession,
     GuestSessionAudit, GuestSessionEnd, GuestSessionEvent, GuestSessionRecord, HeldGuests,
     GUEST_CREDENTIAL_PREFIX,
 };

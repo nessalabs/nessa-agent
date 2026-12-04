@@ -26,6 +26,7 @@ pub fn stored(record: &GuestSessionRecord) -> Value {
         "kind": "guest_session",
         "event": record.event.as_str(),
         "code": record.event.code(),
+        "sessionId": record.session.as_str(),
         "initiatorId": record.initiator.as_ref().map(PrincipalId::as_str),
         "organizationId": record.organization.as_str(),
         "personId": record.person.as_str(),
@@ -59,7 +60,9 @@ impl GuestSessionAudit for DurableGuestSessionAudit {
 mod tests {
     use super::*;
     use nessa_auth::application::session::{GuestSessionEnd, GuestSessionEvent};
-    use nessa_auth::domain::{org_statement::StatementRefusal, pairing::DeviceKey, OrganizationId};
+    use nessa_auth::domain::{
+        org_statement::StatementRefusal, pairing::DeviceKey, CredentialId, OrganizationId,
+    };
 
     struct ClockAt(u64);
     impl Clock for ClockAt {
@@ -71,6 +74,7 @@ mod tests {
     fn record(event: GuestSessionEvent) -> GuestSessionRecord {
         GuestSessionRecord {
             event,
+            session: CredentialId::new("guest:05.1").unwrap(),
             organization: OrganizationId::new("acme").unwrap(),
             person: PrincipalId::new("kai").unwrap(),
             guest_key: DeviceKey::new([5; DeviceKey::LENGTH]),

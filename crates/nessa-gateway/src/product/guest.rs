@@ -5,7 +5,9 @@ use crate::conversation::application::ConversationService;
 use crate::timer::clock;
 use nessa_auth::adapters::org_statement::open;
 use nessa_auth::application::ports::Clock;
-use nessa_auth::application::session::{AuthenticatedSession, EnterGuestSession, GuestRefusal};
+use nessa_auth::application::session::{
+    AuthenticatedSession, EnterGuestSession, GuestEntry, GuestRefusal,
+};
 use nessa_auth::domain::org_statement::StatementRefusal;
 use nessa_protocol::product::generated::{GuestErrorCode, GuestRefreshParams, GuestRefreshResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -62,7 +64,7 @@ async fn refreshed(
                 audit: guests.audit.as_ref(),
                 held: guests.roster.as_ref(),
             }
-            .execute(&statement, held.guest_key(), Some(&held))
+            .execute(&statement, held.guest_key(), GuestEntry::Refresh(&held))
             .await
             .map_err(|refusal| match refusal {
                 GuestRefusal::Statement(refusal) => statement_code(refusal),

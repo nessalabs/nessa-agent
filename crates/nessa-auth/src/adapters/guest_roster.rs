@@ -6,6 +6,7 @@ use crate::{
     },
     domain::{
         org_statement::{is_org_qualified, GuestSessionFacts},
+        pairing::DeviceKey,
         CredentialId, GroupId, OrganizationId, PrincipalId,
     },
 };
@@ -20,6 +21,17 @@ use tokio::sync::watch;
 pub struct GuestSlot {
     principal: PrincipalId,
     generation: u64,
+}
+
+pub struct GuestTicket {
+    generation: u64,
+    credential: CredentialId,
+}
+
+impl GuestTicket {
+    pub fn session(&self) -> &CredentialId {
+        &self.credential
+    }
 }
 
 impl GuestSlot {
@@ -116,20 +128,33 @@ impl GuestRoster {
         Arc::clone(&self.transitions).read_owned().await
     }
 
-    pub fn hold(&self, _: &Transition, session: GuestSession) -> (GuestSlot, GuestSession) {
+    pub fn mint(&self, _: &Transition, key: &DeviceKey) -> Option<GuestTicket> {
         let mut held = self.held();
         held.next += 1;
+        let generation = held.next;
+        let credential = CredentialId::new(format!(
+            "{GUEST_CREDENTIAL_PREFIX}{}.{generation}",
+            key.hex()
+        ))
+        .ok()?;
+        Some(GuestTicket {
+            generation,
+            credential,
+        })
+    }
+
+    pub fn hold(
+        &self,
+        _: &Transition,
+        ticket: GuestTicket,
+        session: GuestSession,
+    ) -> (GuestSlot, GuestSession) {
+        let mut held = self.held();
         let slot = GuestSlot {
             principal: session.principal().clone(),
-            generation: held.next,
+            generation: ticket.generation,
         };
-        let credential = CredentialId::new(format!(
-            "{GUEST_CREDENTIAL_PREFIX}{}.{}",
-            session.guest_key().hex(),
-            slot.generation
-        ))
-        .unwrap_or_else(|_| session.identity().context().credential_id().clone());
-        let session = session.bound_to(credential);
+        let session = session.bound_to(ticket.credential);
         held.last.insert(
             slot.generation,
             Last {

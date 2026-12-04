@@ -667,6 +667,17 @@ async fn a_second_socket_with_the_same_key_ends_the_first() {
     .unwrap();
     assert_eq!(replaced["code"], "replaced");
     assert_eq!(replaced["registryRevision"], 1);
+    let entered: Vec<Value> = journaled(&journal)
+        .into_iter()
+        .filter(|record| record["event"] == "entered")
+        .collect();
+    assert_eq!(entered.len(), 2);
+    assert_ne!(entered[0]["sessionId"], entered[1]["sessionId"]);
+    let first_entry = entered
+        .iter()
+        .find(|record| record["registryRevision"] == 1)
+        .unwrap();
+    assert_eq!(replaced["sessionId"], first_entry["sessionId"]);
 }
 
 #[tokio::test]

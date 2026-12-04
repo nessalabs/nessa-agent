@@ -136,6 +136,8 @@ fn enter_beside(
     proved: u8,
     held: Option<&GuestSession>,
 ) -> Result<GuestSession, GuestRefusal> {
+    let ticket = CredentialId::new(format!("guest:{}.1", key(proved).hex())).unwrap();
+    let entry = held.map_or(GuestEntry::New(&ticket), GuestEntry::Refresh);
     ready(
         EnterGuestSession {
             links,
@@ -146,7 +148,7 @@ fn enter_beside(
             audit: journal,
             held: others,
         }
-        .execute(statement, &key(proved), held),
+        .execute(statement, &key(proved), entry),
     )
 }
 
@@ -158,7 +160,7 @@ fn a_guest_enters_as_the_org_qualified_person_of_this_gateways_organization() {
     assert_eq!(context.organization_id().as_str(), "personal");
     assert_eq!(
         context.credential_id().as_str(),
-        format!("guest:{}", key(5).hex())
+        format!("guest:{}.1", key(5).hex())
     );
     assert_eq!(session.identity().expires_at(), Some((NOW + 60_000) / 1000));
     assert_eq!(session.facts().qualified_groups(), ["org:acme/platform"]);
@@ -223,7 +225,11 @@ fn entry_refresh_and_signed_refusals_are_journaled_before_they_are_answered() {
             GuestSessionEvent::Refused(StatementRefusal::OtherKey),
         ]
     );
-    let refused = journal.records.lock().unwrap()[2].clone();
+    let records = journal.records.lock().unwrap().clone();
+    let session = held.identity().context().credential_id();
+    assert_eq!(records[0].session, *session);
+    assert_eq!(records[1].session, *session);
+    let refused = records[2].clone();
     assert_eq!(refused.person.as_str(), "kai");
     assert_eq!(refused.guest_key, key(5));
     assert_eq!(refused.registry_revision, 4);

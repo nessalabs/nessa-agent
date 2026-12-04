@@ -36,8 +36,8 @@ use nessa_auth::application::session::{
     AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession, ScopedAppSession,
 };
 use nessa_auth::application::session::{
-    EnterGuestSession, GuestCallFacts, GuestRefusal, GuestSessionEvent, GuestSessionRecord,
-    GUEST_CREDENTIAL_PREFIX,
+    EnterGuestSession, GuestCallFacts, GuestEntry, GuestRefusal, GuestSessionEvent,
+    GuestSessionRecord, GUEST_CREDENTIAL_PREFIX,
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{Action, AudienceId, CredentialId};
@@ -605,6 +605,10 @@ async fn enter_guest(
                 .service
                 .as_ref()
                 .ok_or(GuestRefusal::Unavailable)?;
+            let ticket = guests
+                .roster
+                .mint(&transition, &proved)
+                .ok_or(GuestRefusal::Unavailable)?;
             let session = EnterGuestSession {
                 links: &super::org_link::ServiceLinks(service),
                 clock: state.clock.as_ref(),
@@ -614,9 +618,9 @@ async fn enter_guest(
                 audit: guests.audit.as_ref(),
                 held: guests.roster.as_ref(),
             }
-            .execute(&statement, &proved, None)
+            .execute(&statement, &proved, GuestEntry::New(ticket.session()))
             .await?;
-            let (slot, held) = guests.roster.hold(&transition, session);
+            let (slot, held) = guests.roster.hold(&transition, ticket, session);
             Ok((held.identity().clone(), GuestRelease(Some((guests, slot)))))
         })
         .await;

@@ -69,6 +69,28 @@ impl From<AccessError> for GuestRefusal {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum GuestEntry<'a> {
+    New(&'a CredentialId),
+    Refresh(&'a GuestSession),
+}
+
+impl<'a> GuestEntry<'a> {
+    fn held(self) -> Option<&'a GuestSession> {
+        match self {
+            Self::New(_) => None,
+            Self::Refresh(held) => Some(held),
+        }
+    }
+
+    fn session(&self) -> &CredentialId {
+        match self {
+            Self::New(session) => session,
+            Self::Refresh(held) => held.identity.context().credential_id(),
+        }
+    }
+}
+
 pub struct EnterGuestSession<'a> {
     pub links: &'a dyn OrgLinks,
     pub clock: &'a dyn Clock,
@@ -84,8 +106,9 @@ impl EnterGuestSession<'_> {
         &self,
         statement: &VerifiedStatement,
         proved_key: &DeviceKey,
-        held: Option<&GuestSession>,
+        entry: GuestEntry<'_>,
     ) -> Result<GuestSession, GuestRefusal> {
+        let held = entry.held();
         let link = self.links.current().await?.ok_or(GuestRefusal::NotLinked)?;
         if held.is_some_and(|held| held.guest_key != *proved_key) {
             return Err(GuestRefusal::Statement(StatementRefusal::OtherKey));
@@ -100,7 +123,7 @@ impl EnterGuestSession<'_> {
         ) {
             Ok(facts) => facts,
             Err(refusal) => {
-                if let Some(record) = refused(statement, &link, refusal) {
+                if let Some(record) = refused(statement, &link, entry.session(), refusal) {
                     self.audit.record(record).await?;
                 }
                 return Err(GuestRefusal::Statement(refusal));
@@ -116,7 +139,9 @@ impl EnterGuestSession<'_> {
                 .held_facts(&principal)
                 .is_some_and(|newest| newest.newer_than(&facts))
         {
-            if let Some(record) = refused(statement, &link, StatementRefusal::Older) {
+            if let Some(record) =
+                refused(statement, &link, entry.session(), StatementRefusal::Older)
+            {
                 self.audit.record(record).await?;
             }
             return Err(GuestRefusal::Statement(StatementRefusal::Older));
@@ -125,8 +150,7 @@ impl EnterGuestSession<'_> {
             principal.clone(),
             self.organization.clone(),
             MembershipId::new(principal.as_str()).map_err(|_| GuestRefusal::Unavailable)?,
-            CredentialId::new(format!("{GUEST_CREDENTIAL_PREFIX}{}", proved_key.hex()))
-                .map_err(|_| GuestRefusal::Unavailable)?,
+            entry.session().clone(),
             self.audience.clone(),
         );
         let session = GuestSession {
@@ -153,6 +177,7 @@ impl EnterGuestSession<'_> {
 fn refused(
     statement: &VerifiedStatement,
     link: &crate::application::org_link::OrgLink,
+    session: &CredentialId,
     refusal: StatementRefusal,
 ) -> Option<GuestSessionRecord> {
     let statement = statement.statement();
@@ -169,6 +194,7 @@ fn refused(
         .signed_for(&link.trust())
         .then(|| GuestSessionRecord {
             event: GuestSessionEvent::Refused(refusal),
+            session: session.clone(),
             organization: statement.organization().clone(),
             person: person.clone(),
             guest_key: *guest_key,
@@ -241,6 +267,7 @@ impl GuestSessionEvent {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuestSessionRecord {
     pub event: GuestSessionEvent,
+    pub session: CredentialId,
     pub organization: OrganizationId,
     pub person: PrincipalId,
     pub guest_key: DeviceKey,
@@ -254,6 +281,7 @@ impl GuestSessionRecord {
         let facts = session.facts();
         Self {
             event,
+            session: session.identity.context().credential_id().clone(),
             organization: facts.organization().clone(),
             person: facts.person().clone(),
             guest_key: session.guest_key,
