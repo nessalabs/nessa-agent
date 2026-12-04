@@ -23,6 +23,7 @@
  * them from its read through the provider's answer to its write, and a
  * sign-in or sign-out waits for it rather than being undone by it.
  */
+import { parseUniqueJson } from "./unique-json.js"
 import type { IdentityProviderDiscovery } from "../generated/product.js"
 import {
   NessaCredentialUnavailableError,
@@ -155,12 +156,16 @@ export function tokenTimes(token: string): { expiresAt: number; issuedAt?: numbe
   const payload = token.split(".")[1]
   if (!payload)
     throw new HostedSignInError("provider_mismatch", "the provider's token is not a JWT")
-  let claims: { exp?: unknown; iat?: unknown }
+  let text: string
   try {
-    claims = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")))
+    text = atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
   } catch {
     throw new HostedSignInError("provider_mismatch", "the provider's token is not a JWT")
   }
+  const parsed = parseUniqueJson(text)
+  if (typeof parsed !== "object" || parsed === null)
+    throw new HostedSignInError("provider_mismatch", "the provider's token is not a JWT")
+  const claims = parsed as { exp?: unknown; iat?: unknown }
   if (typeof claims.exp !== "number" || !Number.isFinite(claims.exp))
     throw new HostedSignInError("provider_mismatch", "the provider's token has no expiry")
   return {
@@ -197,7 +202,8 @@ export async function discoverHostedSignIn(
       "provider_unreachable",
       `the gateway answered ${answer.status}`,
     )
-  const body = (await answer.json()) as Partial<IdentityProviderDiscovery>
+  const body = (parseUniqueJson(await answer.text()) ??
+    {}) as Partial<IdentityProviderDiscovery>
   if (
     typeof body.issuer !== "string" ||
     typeof body.clientId !== "string" ||
@@ -285,7 +291,7 @@ export class HostedSignIn {
         "provider_unreachable",
         `the identity provider answered ${answer.status}`,
       )
-    const body = (await answer.json()) as Record<string, unknown>
+    const body = (parseUniqueJson(await answer.text()) ?? {}) as Record<string, unknown>
     if (body.issuer !== this.descriptor.issuer)
       throw new HostedSignInError(
         "provider_mismatch",
@@ -388,7 +394,7 @@ export class HostedSignIn {
         "the identity provider could not be reached",
       )
     }
-    const parsed: unknown = await answer.json().catch(() => undefined)
+    const parsed = parseUniqueJson(await answer.text().catch(() => ""))
     const body =
       typeof parsed === "object" && parsed !== null
         ? (parsed as Record<string, unknown>)

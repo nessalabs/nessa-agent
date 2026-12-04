@@ -129,6 +129,18 @@ pub struct Answer {
     pub body: Value,
 }
 
+impl Answer {
+    /// The answer to `bytes`. A body that is not JSON, or that repeats a key
+    /// in any object, is `Value::Null`: an ambiguous answer means nothing.
+    pub fn from_bytes(status: u16, bytes: &[u8]) -> Self {
+        let body = std::str::from_utf8(bytes)
+            .ok()
+            .and_then(|text| nessa_protocol::protocol::unique_value(text).ok())
+            .unwrap_or_default();
+        Self { status, body }
+    }
+}
+
 /// Plain HTTP to the gateway and its provider. Redirects are not followed.
 pub trait HostedHttp {
     fn get(&self, url: &str) -> Result<Answer, HostedError>;
@@ -320,7 +332,10 @@ pub fn token_times(token: &str) -> Result<(u64, Option<u64>), HostedError> {
     let bytes = URL_SAFE_NO_PAD
         .decode(payload.trim_end_matches('='))
         .map_err(|_| HostedError::Mismatch)?;
-    let claims: Value = serde_json::from_slice(&bytes).map_err(|_| HostedError::Mismatch)?;
+    let claims = std::str::from_utf8(&bytes)
+        .ok()
+        .and_then(|text| nessa_protocol::protocol::unique_value(text).ok())
+        .ok_or(HostedError::Mismatch)?;
     let expires = claims["exp"].as_u64().ok_or(HostedError::Mismatch)?;
     let issued = claims["iat"].as_u64().filter(|issued| *issued < expires);
     Ok((expires, issued))

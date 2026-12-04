@@ -25,7 +25,7 @@ function provider(
     discovery?: number
     presented?: "id_token" | "access_token"
     gate?: Promise<void>
-    refreshAnswer?: { status: number; body: unknown }
+    refreshAnswer?: { status: number; body?: unknown; raw?: string }
   } = {},
 ) {
   const calls: Call[] = []
@@ -64,7 +64,10 @@ function provider(
       if (form.get("grant_type") === "refresh_token" && options.refusesRefresh)
         return json(400, { error: "invalid_grant" })
       if (form.get("grant_type") === "refresh_token" && options.refreshAnswer)
-        return json(options.refreshAnswer.status, options.refreshAnswer.body)
+        return new Response(
+          options.refreshAnswer.raw ?? JSON.stringify(options.refreshAnswer.body),
+          { status: options.refreshAnswer.status },
+        )
       issued += 1
       return json(200, {
         id_token: jwt(5_000 + issued * 300),
@@ -178,15 +181,21 @@ describe("hosted sign-in", () => {
         "utf8",
       ),
     ) as {
-      answers: Array<{ name: string; status: number; body: unknown; outcome: string }>
+      answers: Array<{
+        name: string
+        status: number
+        body?: unknown
+        raw?: string
+        outcome: string
+      }>
     }
     const codes: Record<string, string> = {
       refused: "refused",
       unreachable: "provider_unreachable",
       mismatch: "provider_mismatch",
     }
-    for (const { name, status, body, outcome } of table.answers) {
-      const { fetcher } = provider({ refreshAnswer: { status, body } })
+    for (const { name, status, body, raw, outcome } of table.answers) {
+      const { fetcher } = provider({ refreshAnswer: { status, body, raw } })
       const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher, now }))!
       const held = { token: jwt(100), refreshToken: "r", expiresAt: 100 }
       await signIn.hold(held)

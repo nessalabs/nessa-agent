@@ -514,10 +514,13 @@ fn every_provider_answer_in_the_shared_table_means_what_the_table_says() {
         };
         let store = Store::default();
         store.save(GATEWAY, Some(&held));
-        http.answers.lock().unwrap().push(Answer {
-            status: case["status"].as_u64().unwrap() as u16,
-            body: case["body"].clone(),
-        });
+        let sent = case["raw"]
+            .as_str()
+            .map_or_else(|| case["body"].to_string(), str::to_owned);
+        http.answers.lock().unwrap().push(Answer::from_bytes(
+            case["status"].as_u64().unwrap() as u16,
+            sent.as_bytes(),
+        ));
         let (error, kept) = match case["outcome"].as_str().unwrap() {
             "refused" => (HostedError::SignedOut, None),
             "unreachable" => (HostedError::Unreachable, Some(held.clone())),
@@ -532,4 +535,16 @@ fn every_provider_answer_in_the_shared_table_means_what_the_table_says() {
         );
         assert_eq!(store.load(GATEWAY), kept, "{}", case["name"]);
     }
+}
+
+#[test]
+fn the_cli_reads_provider_answers_only_through_the_strict_decoder() {
+    let infrastructure = include_str!("../../src/cli/infrastructure/hosted.rs");
+    assert!(infrastructure.contains("Answer::from_bytes(status, &body)"));
+    let application = include_str!("../../src/cli/application/hosted.rs");
+    assert!(
+        !application.contains("serde_json::from_slice")
+            && !application.contains("serde_json::from_str"),
+        "application/hosted.rs decodes JSON without refusing repeated keys; use Answer::from_bytes"
+    );
 }

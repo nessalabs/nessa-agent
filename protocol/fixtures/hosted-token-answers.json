@@ -1,61 +1,119 @@
 {
-  "description": "What a hosted client makes of each answer the identity provider's token endpoint gives a refresh. Only refused forgets the sign-in; the CLI (crates/nessa-gateway) and @nessa/client both read this table in their tests.",
+  "description": "What a hosted client makes of each answer the identity provider's token endpoint gives a refresh. A row gives the body as JSON (body) or as the exact text sent (raw). Only refused forgets the sign-in; the CLI (crates/nessa-gateway) and @nessa/client both run every row in their tests.",
   "answers": [
     {
       "name": "invalid_grant",
       "status": 400,
-      "body": { "error": "invalid_grant" },
+      "body": {
+        "error": "invalid_grant"
+      },
       "outcome": "refused"
     },
     {
       "name": "invalid_grant on 401",
       "status": 401,
-      "body": { "error": "invalid_grant" },
+      "body": {
+        "error": "invalid_grant"
+      },
       "outcome": "refused"
     },
     {
       "name": "rate limited",
       "status": 429,
-      "body": { "error": "rate_limited" },
+      "body": {
+        "error": "rate_limited"
+      },
       "outcome": "unreachable"
     },
-    { "name": "outage", "status": 503, "body": {}, "outcome": "unreachable" },
+    {
+      "name": "outage",
+      "status": 503,
+      "body": {},
+      "outcome": "unreachable"
+    },
     {
       "name": "server error with invalid_grant",
       "status": 500,
-      "body": { "error": "invalid_grant" },
+      "body": {
+        "error": "invalid_grant"
+      },
       "outcome": "refused"
     },
     {
       "name": "invalid_request",
       "status": 400,
-      "body": { "error": "invalid_request" },
+      "body": {
+        "error": "invalid_request"
+      },
       "outcome": "mismatch"
     },
     {
       "name": "invalid_client",
       "status": 401,
-      "body": { "error": "invalid_client" },
+      "body": {
+        "error": "invalid_client"
+      },
       "outcome": "mismatch"
     },
-    { "name": "not json", "status": 400, "body": null, "outcome": "mismatch" },
+    {
+      "name": "not json",
+      "status": 400,
+      "body": null,
+      "outcome": "mismatch"
+    },
     {
       "name": "no token for this gateway",
       "status": 200,
-      "body": { "access_token": "a" },
+      "body": {
+        "access_token": "a"
+      },
       "outcome": "mismatch"
     },
     {
       "name": "token is not a JWT",
       "status": 200,
-      "body": { "id_token": "not-a-jwt" },
+      "body": {
+        "id_token": "not-a-jwt"
+      },
       "outcome": "mismatch"
     },
     {
       "name": "token payload is not JSON",
       "status": 200,
-      "body": { "id_token": "a.%%%.b" },
+      "body": {
+        "id_token": "a.%%%.b"
+      },
       "outcome": "mismatch"
+    },
+    {
+      "name": "repeated error, invalid_grant last",
+      "status": 400,
+      "raw": "{\"error\":\"temporarily_unavailable\",\"error\":\"invalid_grant\"}",
+      "outcome": "mismatch"
+    },
+    {
+      "name": "repeated error, invalid_grant first",
+      "status": 400,
+      "raw": "{\"error\":\"invalid_grant\",\"error\":\"temporarily_unavailable\"}",
+      "outcome": "mismatch"
+    },
+    {
+      "name": "repeated error, equal copies",
+      "status": 400,
+      "raw": "{\"error\":\"invalid_grant\",\"error\":\"invalid_grant\"}",
+      "outcome": "mismatch"
+    },
+    {
+      "name": "repeated token",
+      "status": 200,
+      "raw": "{\"id_token\":\"a.e30.b\",\"id_token\":\"c.e30.d\"}",
+      "outcome": "mismatch"
+    },
+    {
+      "name": "rate limited, repeated error",
+      "status": 429,
+      "raw": "{\"error\":\"a\",\"error\":\"b\"}",
+      "outcome": "unreachable"
     }
   ]
 }

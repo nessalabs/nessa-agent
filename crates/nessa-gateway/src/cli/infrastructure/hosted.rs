@@ -32,10 +32,7 @@ fn answer(response: reqwest::blocking::Response) -> Answer {
     let status = response.status().as_u16();
     let mut body = Vec::new();
     let _ = response.take(1 << 20).read_to_end(&mut body);
-    Answer {
-        status,
-        body: serde_json::from_slice(&body).unwrap_or_default(),
-    }
+    Answer::from_bytes(status, &body)
 }
 
 impl HostedHttp for ReqwestHttp {
