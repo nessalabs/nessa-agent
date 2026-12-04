@@ -195,7 +195,6 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   copyFileSync(join(here, "..", HOOKS, "pre-push"), join(work, HOOKS, "pre-push"))
   chmodSync(join(work, HOOKS, "pre-push"), 0o755)
   // One check in the chain, which fails while `fail` exists.
-  // `check` and `frontend:check` fail: no push may reach the full check.
   const scripts = {
     check: "pnpm frontend:check",
     "frontend:check": 'node -e "process.exit(9)"',
