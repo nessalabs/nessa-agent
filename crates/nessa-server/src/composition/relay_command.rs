@@ -1,4 +1,4 @@
-//! `nessa relay serve --listen HOST:PORT`: run a relay until stopped
+//! `nessa relay serve --listen HOST:PORT [--org ORG --org-keys HEX[,HEX]]`: run a relay until stopped
 //! (issue #266, `docs/design/auth/relay.md`).
 //!
 //! ```text
@@ -9,39 +9,69 @@
 //! Arrows are construction, then calls in order. The relay keeps nothing on
 //! disk and reads no configuration: everything it holds ends with it.
 use crate::{
+    cli::entrypoint::RelayOrg,
     core::RunError,
     relay::{
         application::{Relay, RelayLimits},
-        infrastructure::{serve_tcp, Ed25519Proofs, OsRelayEntropy},
+        infrastructure::{serve_tcp, Ed25519Proofs, OrgStatements, OsRelayEntropy},
     },
     timer::{Timer, TokioTimer},
 };
+use nessa_auth::domain::{pairing::DeviceKey, OrganizationId};
 use std::{
     io::{self, Write},
     sync::Arc,
 };
 use tokio::net::TcpListener;
 
-/// `nessa relay serve --listen HOST:PORT`.
+/// `nessa relay serve --listen HOST:PORT [--org ORG --org-keys HEX[,HEX]]`.
 ///
 /// # Errors
-/// The address cannot be listened on.
-pub(super) async fn execute(listen: &str) -> Result<(), RunError> {
+/// The address cannot be listened on, or the organization or a key is malformed.
+pub(super) async fn execute(listen: &str, org: Option<RelayOrg>) -> Result<(), RunError> {
+    let org = org.map(statements).transpose()?;
     let listener = TcpListener::bind(listen)
         .await
         .map_err(|error| RunError::Agent(format!("{listen}: cannot listen: {error}")))?;
     let address = listener.local_addr()?;
     let timer: Arc<dyn Timer> = Arc::new(TokioTimer::new());
-    let relay = Relay::new(
-        timer.clone(),
-        Arc::new(OsRelayEntropy),
-        Arc::new(Ed25519Proofs),
-        RelayLimits::default(),
-    );
+    let relay = match org {
+        Some(org) => Relay::for_org(
+            timer.clone(),
+            Arc::new(OsRelayEntropy),
+            Arc::new(Ed25519Proofs),
+            Arc::new(org),
+            RelayLimits::default(),
+        ),
+        None => Relay::new(
+            timer.clone(),
+            Arc::new(OsRelayEntropy),
+            Arc::new(Ed25519Proofs),
+            RelayLimits::default(),
+        ),
+    };
     // Best effort: a closed or broken stderr must not stop a bound relay.
     let _ = writeln!(io::stderr(), "Relay listening on {address}");
     serve_tcp(listener, relay, timer, stopped()).await;
     Ok(())
+}
+
+fn statements(org: RelayOrg) -> Result<OrgStatements, RunError> {
+    let organization = OrganizationId::new(&org.organization)
+        .map_err(|_| RunError::Agent(format!("{}: not an organization id", org.organization)))?;
+    let keys = org
+        .keys
+        .iter()
+        .map(|key| {
+            DeviceKey::from_hex(key)
+                .ok_or_else(|| RunError::Agent(format!("{key}: not a 64-digit hex key")))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(OrgStatements::new(
+        organization,
+        keys,
+        Arc::new(super::local_auth::SystemClock),
+    ))
 }
 
 /// Resolves on the first SIGINT or SIGTERM, or on Ctrl-C where there are

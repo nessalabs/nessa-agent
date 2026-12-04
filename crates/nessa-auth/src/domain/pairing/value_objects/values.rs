@@ -91,6 +91,25 @@ impl DeviceKey {
     pub fn bytes(&self) -> &[u8; DEVICE_KEY_BYTES] {
         &self.0
     }
+    /// The key in lowercase hex, as principal ids and statements name it.
+    pub fn hex(&self) -> String {
+        self.0.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+    /// The key lowercase hex names; `None` for any other text.
+    pub fn from_hex(text: &str) -> Option<Self> {
+        if text.len() != DEVICE_KEY_BYTES * 2
+            || !text
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        {
+            return None;
+        }
+        let mut bytes = [0u8; DEVICE_KEY_BYTES];
+        for (index, byte) in bytes.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(&text[index * 2..index * 2 + 2], 16).ok()?;
+        }
+        Some(Self(bytes))
+    }
 }
 
 /// Who an enrollment enrolls, and the capabilities the credential it issues
@@ -222,13 +241,8 @@ impl ConsentClass {
 /// the key in lowercase hex. One key is one peer, so pairing the same peer
 /// again names the same principal.
 pub fn peer_principal(key: &DeviceKey) -> Result<PrincipalId, PairingError> {
-    let mut id = String::with_capacity(PEER_PRINCIPAL_PREFIX.len() + 2 * DEVICE_KEY_BYTES);
-    id.push_str(PEER_PRINCIPAL_PREFIX);
-    for byte in key.bytes() {
-        id.push(char::from_digit(u32::from(byte >> 4), 16).ok_or(PairingError::Invalid)?);
-        id.push(char::from_digit(u32::from(byte & 0x0f), 16).ok_or(PairingError::Invalid)?);
-    }
-    PrincipalId::new(id).map_err(|_| PairingError::Invalid)
+    PrincipalId::new(format!("{PEER_PRINCIPAL_PREFIX}{}", key.hex()))
+        .map_err(|_| PairingError::Invalid)
 }
 
 /// Whether `principal` is a paired peer gateway's. The registry holds an id

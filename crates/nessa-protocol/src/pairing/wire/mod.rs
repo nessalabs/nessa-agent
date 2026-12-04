@@ -100,6 +100,10 @@ pub enum NativePairingRequest {
     /// Select the protected product session on this connection. Only a first
     /// envelope selects it; it carries no credential and grants nothing.
     OpenProduct,
+    /// Select a guest product session of a linked organization's person on
+    /// this connection. Only a first envelope selects it; the guest's signed
+    /// statement is presented when the session authenticates.
+    OpenGuest,
     /// Select the bounded record carrier on this proved native connection.
     OpenRecordCarrierV1(RecordCarrierOpen),
     /// Select discovery-key agreement on this connection. Only a first
@@ -242,6 +246,7 @@ pub fn decode_request(bytes: &[u8]) -> Result<NativePairingRequest, NativeWireEr
             })
         }
         WireRequest::OpenProduct {} => Ok(NativePairingRequest::OpenProduct),
+        WireRequest::OpenGuest {} => Ok(NativePairingRequest::OpenGuest),
         WireRequest::OpenRecordCarrierV1 {
             credential,
             access_epoch,
@@ -294,6 +299,7 @@ pub fn encode_request(request: &NativePairingRequest) -> Result<Vec<u8>, NativeW
             }
         }
         NativePairingRequest::OpenProduct => WireRequest::OpenProduct {},
+        NativePairingRequest::OpenGuest => WireRequest::OpenGuest {},
         NativePairingRequest::OpenRecordCarrierV1(opening) => {
             if opening.access_epoch == 0 {
                 return Err(NativeWireError::Invalid);

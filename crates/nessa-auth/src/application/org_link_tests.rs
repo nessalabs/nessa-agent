@@ -1,0 +1,85 @@
+use super::*;
+use crate::domain::{
+    org_statement::{OrgStatement, StatementBody},
+    PrincipalId,
+};
+
+fn key(byte: u8) -> DeviceKey {
+    DeviceKey::new([byte; DeviceKey::LENGTH])
+}
+
+fn org(id: &str) -> OrganizationId {
+    OrganizationId::new(id).unwrap()
+}
+
+fn registration(signer: u8, gateway: u8, owner: &str, issued: u64) -> VerifiedStatement {
+    VerifiedStatement::signature_checked(
+        OrgStatement::new(
+            org("acme"),
+            key(signer),
+            issued,
+            issued + 60_000,
+            StatementBody::GatewayRegistration {
+                gateway_key: key(gateway),
+                owner: PrincipalId::new(owner).unwrap(),
+            },
+        )
+        .unwrap(),
+        format!("sealed-{issued}"),
+    )
+}
+
+fn link(
+    statement: &VerifiedStatement,
+    name: &str,
+    held: Option<&OrgLink>,
+) -> Result<OrgLink, LinkRefusal> {
+    LinkOrg {
+        this_gateway: &key(9),
+        now_ms: 1_000,
+    }
+    .execute(
+        org("acme"),
+        name.to_owned(),
+        vec![key(1)],
+        statement,
+        Some("wss://relay.acme.test".to_owned()),
+        held,
+    )
+}
+
+#[test]
+fn a_registration_for_this_gateway_and_owner_links() {
+    let linked = link(&registration(1, 9, "saurav", 1_000), "Acme", None).unwrap();
+    assert_eq!(linked.organization().as_str(), "acme");
+    assert_eq!(linked.registration(), "sealed-1000");
+    assert_eq!(linked.registered_until_ms(), 61_000);
+    assert_eq!(linked.relay(), Some("wss://relay.acme.test"));
+    assert_eq!(OrgLink::restore(linked.parts()), Some(linked));
+}
+
+#[test]
+fn each_mismatch_is_refused() {
+    assert_eq!(
+        link(&registration(2, 9, "saurav", 1_000), "Acme", None),
+        Err(LinkRefusal::Statement(StatementRefusal::UnknownSigner))
+    );
+    assert_eq!(
+        link(&registration(1, 8, "saurav", 1_000), "Acme", None),
+        Err(LinkRefusal::Statement(StatementRefusal::OtherGateway))
+    );
+    assert_eq!(
+        link(&registration(1, 9, "saurav", 1_000), " ", None),
+        Err(LinkRefusal::Malformed)
+    );
+}
+
+#[test]
+fn a_relink_needs_a_newer_registration() {
+    let held = link(&registration(1, 9, "saurav", 1_000), "Acme", None).unwrap();
+    assert_eq!(
+        link(&registration(1, 9, "saurav", 1_000), "Acme", Some(&held)),
+        Err(LinkRefusal::Statement(StatementRefusal::Older))
+    );
+    assert!(link(&registration(1, 9, "saurav", 1_001), "Acme", Some(&held)).is_ok());
+}

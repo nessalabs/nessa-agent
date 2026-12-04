@@ -23,7 +23,10 @@ use crate::conversation::application::{
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{GroupId, GroupStatus, OwnerRef, PrincipalId};
+use nessa_auth::domain::org_statement::{
+    is_org_qualified, org_of_qualified, org_qualified, split_org_qualified,
+};
+use nessa_auth::domain::{GroupId, GroupStatus, OrganizationId, OwnerRef, PrincipalId};
 use nessa_protocol::product::generated::{
     OwnerPerson, ShareAccessLevel, ShareCandidateTeam, ShareCandidatesParams,
     ShareCandidatesResult, ShareChangeResult, ShareErrorCode, ShareGrantParams, ShareListParams,
@@ -126,6 +129,12 @@ async fn change(
     let subject = ask.subject.clone();
     let organization = caller.organization_id.clone();
     let eligible = async {
+        if let Some(linked) = org_of_qualified(subject.id()) {
+            return Ok(service
+                .org_link()
+                .await?
+                .is_some_and(|link| link.organization().as_str() == linked));
+        }
         match &subject {
             OwnerRef::Person(principal) => service.share_subject_active(&organization, principal),
             OwnerRef::Group(group) => {
@@ -363,7 +372,15 @@ fn resource(reference: &SharedResourceRef) -> Result<(SharedKind, String), Share
 }
 
 fn subject(reference: &ShareSubjectRef) -> Result<OwnerRef, ShareErrorCode> {
-    OwnerRef::parse(&reference.kind, &reference.id).ok_or(ShareErrorCode::InvalidRequest)
+    let id = match &reference.organization_id {
+        Some(organization) => OrganizationId::new(organization.as_str())
+            .ok()
+            .and_then(|organization| org_qualified(&organization, &reference.id))
+            .ok_or(ShareErrorCode::InvalidRequest)?,
+        None if is_org_qualified(&reference.id) => return Err(ShareErrorCode::InvalidRequest),
+        None => reference.id.clone(),
+    };
+    OwnerRef::parse(&reference.kind, &id).ok_or(ShareErrorCode::InvalidRequest)
 }
 
 fn role(access: ShareAccessLevel) -> ShareRole {
@@ -390,9 +407,14 @@ fn resource_ref(kind: SharedKind, id: &str) -> SharedResourceRef {
 }
 
 fn subject_ref(subject: &OwnerRef) -> ShareSubjectRef {
+    let (organization_id, id) = match split_org_qualified(subject.id()) {
+        Some((organization, id)) => (Some(organization.to_owned()), id.to_owned()),
+        None => (None, subject.id().to_owned()),
+    };
     ShareSubjectRef {
         kind: subject.kind().to_owned(),
-        id: subject.id().to_owned(),
+        id,
+        organization_id,
     }
 }
 

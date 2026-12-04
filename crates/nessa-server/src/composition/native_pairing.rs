@@ -32,9 +32,12 @@ use crate::device_pairing::ConversationReceivers;
 use crate::product::{DeviceCredentials, NativeSessions, ProductRouteState};
 use crate::relay::gateway::{
     application::{Backoff, Relayed, ThroughRelay},
-    infrastructure::{IdentityKey, RelayedAccept, TcpRelayDial},
+    infrastructure::{IdentityKey, OrgRelayDial, RelayedAccept, TcpRelayDial},
 };
 use crate::timer::TokioTimer;
+use nessa_auth::adapters::org_statement::{SignerError, StatementSigner};
+use nessa_auth::application::org_relay::OrgRelayCredential;
+use nessa_auth::domain::{org_statement::StatementKind, pairing::DeviceKey};
 use nessa_auth::{
     adapters::{
         local::LocalCredentialStore,
@@ -99,6 +102,7 @@ pub(super) struct NativeInputs {
     pub gateway: Resource,
     /// The same gateway as the key store names it.
     pub audience: AudienceId,
+    pub org_relay: Option<Arc<dyn OrgRelayCredential>>,
 }
 
 /// A gateway whose key is restored and whose enrollments are settled, not yet
@@ -130,9 +134,14 @@ pub(super) struct PreparedNative {
     /// The web tunnel, when one is on.
     #[cfg(unix)]
     tunnel: Option<super::tunnel::PreparedTunnel>,
+    org_relay: Option<Arc<dyn OrgRelayCredential>>,
 }
 
 impl PreparedNative {
+    pub(super) fn statement_signer(&self) -> Arc<dyn StatementSigner> {
+        Arc::new(GatewaySigner(self.gateway.clone()))
+    }
+
     /// The tunnel secrets this gateway issues at pairing.
     pub(super) fn tunnel_secrets(
         &self,
@@ -150,6 +159,10 @@ impl PreparedNative {
     /// Record a pairing cancellation in the deletion inventory. The inventory
     /// is opened before `prepare`, and a cancellation commits inside Auth,
     /// which does not call the credential admin.
+    pub(super) fn gateway_key(&self) -> nessa_auth::domain::pairing::DeviceKey {
+        self.gateway.identity().device_key()
+    }
+
     pub(super) fn bind_fence_capture(&self, capture: Arc<dyn FenceCapture>) {
         self.gateway.bind_fence_capture(capture);
     }
@@ -276,10 +289,23 @@ pub(super) async fn prepare(
             record_page_pair: false,
             #[cfg(unix)]
             tunnel: None,
+            org_relay: inputs.org_relay,
         },
         commands,
         peers,
     ))
+}
+
+struct GatewaySigner(Arc<GatewayPairing>);
+
+impl StatementSigner for GatewaySigner {
+    fn public_key(&self) -> DeviceKey {
+        StatementSigner::public_key(self.0.identity())
+    }
+
+    fn sign(&self, kind: StatementKind, body: &[u8]) -> Result<[u8; 64], SignerError> {
+        StatementSigner::sign(self.0.identity(), kind, body)
+    }
 }
 
 /// The listening socket, the readers a relay joined and the connections that
@@ -298,9 +324,7 @@ pub(super) struct BoundNative {
     /// Announces the listener on the local network once it serves; `None`
     /// announces nothing.
     announcer: Option<Arc<dyn LinkingAnnouncer>>,
-    /// Serving through the relay, when one is configured: started with the
-    /// listener.
-    relay: Option<ThroughRelay<TcpStream, RelayPermit>>,
+    relays: Vec<ThroughRelay<TcpStream, RelayPermit>>,
     peers: Arc<PeerCommands>,
     audit: Arc<DurablePeerAudit>,
     clock: Arc<dyn Clock>,
@@ -379,6 +403,7 @@ pub(super) async fn bind(
         record_page_pair,
         #[cfg(unix)]
         tunnel,
+        org_relay,
     } = prepared;
     let bind_failed = |source| RunError::Native(NativeFailure::Bind { address, source });
     let listener = match bound_socket {
@@ -462,15 +487,33 @@ pub(super) async fn bind(
             }
         });
     }
-    let relay = relay.map(|relay| ThroughRelay {
-        dial: Arc::new(TcpRelayDial(relay.as_str().to_owned())),
-        key: Arc::new(IdentityKey(gateway.clone())),
-        admission: connections.clone(),
-        timer: Arc::new(TokioTimer::new()),
-        joined,
-        address: published,
-        secrets: gateway.tunnel_secrets(),
+    let org_relay = org_relay.map(|org_relay| {
+        let serve = org_relay.watch();
+        ThroughRelay {
+            dial: Arc::new(OrgRelayDial(serve.clone())),
+            key: Arc::new(IdentityKey(gateway.clone())),
+            admission: connections.clone(),
+            timer: Arc::new(TokioTimer::new()),
+            joined: joined.clone(),
+            address: watch::channel(None).1,
+            secrets: gateway.tunnel_secrets(),
+            org: Some(serve),
+        }
     });
+    let relays = relay
+        .map(|relay| ThroughRelay {
+            dial: Arc::new(TcpRelayDial(relay.as_str().to_owned())),
+            key: Arc::new(IdentityKey(gateway.clone())),
+            admission: connections.clone(),
+            timer: Arc::new(TokioTimer::new()),
+            joined,
+            address: published,
+            secrets: gateway.tunnel_secrets(),
+            org: None,
+        })
+        .into_iter()
+        .chain(org_relay)
+        .collect();
     // Keep the watch alive when nothing forwards a tunnel status into it.
     let _published = published_tx;
     // Likewise with no tunnel: the listener's tunnel source is closed.
@@ -515,7 +558,7 @@ pub(super) async fn bind(
         address: bound,
         configured: address,
         announcer: None,
-        relay,
+        relays,
         peers,
         audit,
         clock: wall,
@@ -558,7 +601,7 @@ pub(super) struct RunningNative {
     stop: Option<oneshot::Sender<()>>,
     task: JoinHandle<IoResult<()>>,
     /// Serving through the relay, if configured: stopped with the listener.
-    relay: Option<(watch::Sender<bool>, JoinHandle<()>)>,
+    relays: Vec<(watch::Sender<bool>, JoinHandle<()>)>,
     /// Reads what each peer granted; stopped and joined with the listener.
     poller: PeerPoller,
     /// The peer commands: closed once the poller is joined.
@@ -619,7 +662,7 @@ pub(super) fn start(
         listener,
         peers,
         audit,
-        relay,
+        relays,
         #[cfg(unix)]
         tunnel,
         ..
@@ -635,10 +678,13 @@ pub(super) fn start(
     });
     #[cfg(not(unix))]
     let tunnel = None;
-    let relay = relay.map(|relay| {
-        let (stop, stopped) = watch::channel(false);
-        (stop, tokio::spawn(relay.serve(Backoff::default(), stopped)))
-    });
+    let relays = relays
+        .into_iter()
+        .map(|relay| {
+            let (stop, stopped) = watch::channel(false);
+            (stop, tokio::spawn(relay.serve(Backoff::default(), stopped)))
+        })
+        .collect();
     let (stop, stopped) = oneshot::channel::<()>();
     let task = tokio::spawn(listener.run(
         OsEntropy::default,
@@ -654,7 +700,7 @@ pub(super) fn start(
         gateway,
         stop: Some(stop),
         task,
-        relay,
+        relays,
         poller,
         peers,
         audit,
@@ -675,7 +721,7 @@ impl RunningNative {
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
         }
-        if let Some((stop, _)) = &self.relay {
+        for (stop, _) in &self.relays {
             stop.send_replace(true);
         }
         if let Some(tunnel) = &self.tunnel {
@@ -717,7 +763,7 @@ impl RunningNative {
         }
         // The relay registration and its accept legs, which hold relay
         // permits the listener's drain waits for.
-        if let Some((_, relay)) = self.relay.take() {
+        for (_, relay) in self.relays.drain(..) {
             if let Err(error) = relay.await {
                 tracing::error!(?error, "relay registration task fault");
             }
