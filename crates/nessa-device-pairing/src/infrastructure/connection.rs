@@ -38,6 +38,7 @@ use tokio::{
 /// take the permits enrollment and pinned status need (design row PR10).
 /// Equal to the connection bound, which also sizes the wake report.
 const PRODUCT_SESSION_CAPACITY: usize = NATIVE_CONNECTION_CAPACITY;
+const GUEST_SESSION_CAPACITY: usize = NATIVE_CONNECTION_CAPACITY;
 /// Bound on connections a relay joined, and on readers being accepted
 /// through it: a pool of their own, so readers a relay sends, however many,
 /// never take the connection permits direct readers need
@@ -80,6 +81,11 @@ pub enum NativeConnectionFailure {
     ProductUnregistered,
     /// Whether the key holds a device credential could not be read.
     ProductUnverifiable,
+    /// `openGuest` to a gateway that serves no guest sessions.
+    GuestsNotServed,
+    /// `openGuest` while every guest session permit is held, or after
+    /// shutdown closed guest admission.
+    GuestCapacity,
     /// A connection through the tunnel whose key holds no active credential:
     /// closed after its handshake, before its first request is read.
     TunnelUnregistered,
@@ -132,6 +138,7 @@ pub struct NativeEnrollmentConnections {
     drained: Arc<Notify>,
     wake: Arc<Mutex<WakeEndpoints>>,
     product: Pool,
+    guest: Pool,
     sessions: Option<Arc<dyn ProtectedSessions>>,
     relay: Pool,
     tunnel: Pool,
@@ -194,6 +201,7 @@ impl NativeEnrollmentConnections {
             drained: Arc::new(Notify::new()),
             wake: Arc::new(Mutex::new(WakeEndpoints::new())),
             product: Pool::new(PRODUCT_SESSION_CAPACITY),
+            guest: Pool::new(GUEST_SESSION_CAPACITY),
             sessions: None,
             relay: Pool::new(RELAY_CAPACITY),
             tunnel: Pool::new(TUNNEL_CAPACITY),
@@ -341,6 +349,10 @@ impl NativeEnrollmentConnections {
                 sessions: sessions.clone(),
                 pool: admission(&self.product),
             }),
+            guest: self.sessions.as_ref().map(|sessions| ProductAdmission {
+                sessions: sessions.clone(),
+                pool: admission(&self.guest),
+            }),
             discovery: self.discovery.clone(),
             record_carrier: self.record_carrier.clone(),
         };
@@ -371,6 +383,7 @@ impl NativeEnrollmentConnections {
         wake.close();
         drop(wake);
         self.product.close();
+        self.guest.close();
         self.relay.close();
         self.tunnel.close();
     }
@@ -386,6 +399,11 @@ impl NativeEnrollmentConnections {
     /// happened; as with [`Self::wake_report`], not evidence of a drain.
     pub fn product_wake_report(&self) -> Option<NativeWakeReport> {
         self.product.report()
+    }
+    /// The guest sessions' wake sweep from the first shutdown, if it has
+    /// happened; likewise not evidence of a drain.
+    pub fn guest_wake_report(&self) -> Option<NativeWakeReport> {
+        self.guest.report()
     }
     /// The relayed connections' wake sweep from the first shutdown, if it
     /// has happened; likewise not evidence of a drain.
@@ -408,6 +426,7 @@ impl NativeEnrollmentConnections {
             notified.as_mut().enable();
             if self.capacity.available_permits() == NATIVE_CONNECTION_CAPACITY
                 && self.product.drained()
+                && self.guest.drained()
                 && self.relay.drained()
                 && self.tunnel.drained()
             {
@@ -534,6 +553,7 @@ impl std::fmt::Debug for TunnelPermit {
 struct Admissions {
     record_carrier: Option<Arc<dyn RecordCarrier>>,
     product: Option<ProductAdmission>,
+    guest: Option<ProductAdmission>,
     discovery: Option<Arc<dyn GrantorDiscovery>>,
 }
 impl Admissions {
@@ -792,7 +812,9 @@ fn answers_with_refusal(failure: NativeConnectionFailure) -> bool {
         | NativeConnectionFailure::ProductUnavailable
         | NativeConnectionFailure::ProductCapacity
         | NativeConnectionFailure::ProductUnregistered
-        | NativeConnectionFailure::ProductUnverifiable => true,
+        | NativeConnectionFailure::ProductUnverifiable
+        | NativeConnectionFailure::GuestsNotServed
+        | NativeConnectionFailure::GuestCapacity => true,
         NativeConnectionFailure::Capacity
         | NativeConnectionFailure::Crypto(_)
         | NativeConnectionFailure::Io(_)
@@ -855,6 +877,20 @@ fn exchange<R: RngCore + CryptoRng>(
             return product
                 .pool
                 .admit(NativeConnectionFailure::ProductCapacity)
+                .map(Exchanged::ProductSelected);
+        }
+        NativePairingRequest::OpenGuest => {
+            let guest = admissions
+                .guest
+                .as_ref()
+                .ok_or(NativeConnectionFailure::ProductUnavailable)?;
+            match guest.sessions.admits_guest() {
+                Ok(true) => {}
+                Ok(false) | Err(_) => return Err(NativeConnectionFailure::GuestsNotServed.into()),
+            }
+            return guest
+                .pool
+                .admit(NativeConnectionFailure::GuestCapacity)
                 .map(Exchanged::ProductSelected);
         }
         NativePairingRequest::OpenDiscovery { public, credential } => {

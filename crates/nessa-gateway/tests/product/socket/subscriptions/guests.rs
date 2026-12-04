@@ -1,0 +1,416 @@
+use super::*;
+use crate::conversation::application::{
+    ResourceShareChange, ResourceShareTransition, ResourceShares, SharedTarget,
+};
+use crate::product::GuestRoutes;
+use nessa_auth::adapters::guest_roster::GuestRoster;
+use nessa_auth::adapters::org_statement::{seal, SignerError, StatementSigner};
+use nessa_auth::adapters::pairing::NativeIdentity;
+use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
+use nessa_auth::application::org_link::{OrgLink, OrgLinkParts};
+use nessa_auth::application::pairing::PrivateKeyMaterial;
+use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
+use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, StatementKind};
+use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth::domain::{GroupId, OwnerRef};
+use nessa_auth::application::ports::{CredentialVerifier, PortFuture, VerifiedCredential};
+use nessa_auth::application::ports::CredentialEvidence;
+use nessa_auth::domain::AudienceId;
+use nessa_auth::application::ports::Clock;
+use crate::conversation::infrastructure::{
+    CedarConversationAccessPolicy, LocalChannelStore, LocalShareRows,
+};
+use zeroize::Zeroizing;
+
+struct OrgSigner(NativeIdentity);
+
+impl StatementSigner for OrgSigner {
+    fn public_key(&self) -> DeviceKey {
+        self.0.device_key()
+    }
+
+    fn sign(&self, kind: StatementKind, body: &[u8]) -> Result<[u8; 64], SignerError> {
+        self.0
+            .sign_org_statement(kind, body)
+            .map_err(|_| SignerError::Unavailable)
+    }
+}
+
+fn identity(seed: u8) -> NativeIdentity {
+    NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([seed; 32]))).unwrap()
+}
+
+struct NoGroups;
+
+impl GroupClosureReader for NoGroups {
+    fn closure(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> Result<GroupClosure, AccessError> {
+        Ok(GroupClosure {
+            revision: 0,
+            groups: vec![],
+        })
+    }
+}
+
+#[derive(Default)]
+struct LateClock(std::sync::OnceLock<Arc<dyn Clock>>);
+
+impl Clock for LateClock {
+    fn unix_milliseconds(&self) -> u64 {
+        self.0.get().map_or(0, |clock| clock.unix_milliseconds())
+    }
+}
+
+struct GuestProof(DeviceKey);
+
+struct RefusesEvery;
+
+impl CredentialVerifier for RefusesEvery {
+    fn verify<'a>(
+        &'a self,
+        _: &'a CredentialEvidence,
+        _: &'a AudienceId,
+    ) -> PortFuture<'a, VerifiedCredential> {
+        Box::pin(async { Err(AccessError::InvalidCredential) })
+    }
+}
+
+impl<S> SessionProof<S> for GuestProof {
+    fn verifier<'a>(
+        &'a self,
+        _: &'a S,
+        _: &'a ProductRouteState,
+    ) -> Box<dyn CredentialVerifier + 'a> {
+        Box::new(RefusesEvery)
+    }
+
+    fn proved_key(&self, _: &S) -> Option<DeviceKey> {
+        Some(self.0)
+    }
+}
+
+struct Org {
+    signer: OrgSigner,
+    gateway: DeviceKey,
+}
+
+impl Org {
+    fn session(&self, guest: &DeviceKey, issued: u64, revision: u64) -> String {
+        let statement = OrgStatement::new(
+            OrganizationId::new("acme").unwrap(),
+            self.signer.public_key(),
+            issued,
+            issued + 60_000,
+            StatementBody::GuestSession {
+                person: PrincipalId::new("kai").unwrap(),
+                guest_key: *guest,
+                gateway_key: self.gateway,
+                groups: vec![GroupId::new("platform").unwrap()],
+                registry_revision: revision,
+            },
+        )
+        .unwrap();
+        seal(&statement, &self.signer).unwrap()
+    }
+}
+
+struct Linked {
+    fixture: SubscriptionFixture,
+    state: ProductRouteState,
+    org: Org,
+}
+
+async fn linked() -> Linked {
+    let organization = OrganizationId::new("organization").unwrap();
+    let clock = Arc::new(LateClock::default());
+    let roster = Arc::new(GuestRoster::new(
+        organization.clone(),
+        Arc::new(NoGroups),
+        clock.clone(),
+    ));
+    let closures = roster.clone();
+    let fixture = SubscriptionFixture::open_with(
+        |metadata| metadata.clone(),
+        |storage| {
+            storage.clone()
+                as Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorage>
+        },
+        move |private| {
+            let channels = private.join("channels.sqlite3");
+            LocalChannelStore::open(&channels).unwrap();
+            Arc::new(
+                CedarConversationAccessPolicy::new()
+                    .unwrap()
+                    .with_groups(closures)
+                    .with_shares(Arc::new(LocalShareRows::new(
+                        &private.join("metadata.grants.sqlite3"),
+                        &channels,
+                    ))),
+            )
+        },
+    )
+    .await;
+    let _ = clock.0.set(fixture.state.clock.clone());
+    let org = Org {
+        signer: OrgSigner(identity(41)),
+        gateway: identity(42).device_key(),
+    };
+    fixture.service.bind_org_links(fixture.metadata.clone());
+    fixture
+        .service
+        .bind_resource_shares(fixture.metadata.clone());
+    let now = fixture.state.clock.unix_milliseconds();
+    let link = OrgLink::restore(OrgLinkParts {
+        organization: OrganizationId::new("acme").unwrap(),
+        organization_name: "Acme".into(),
+        keys: vec![org.signer.public_key()],
+        registration: "sealed-registration".into(),
+        registration_issued_at_ms: now,
+        registered_until_ms: now + 86_400_000,
+        relay: None,
+    })
+    .unwrap();
+    fixture
+        .service
+        .link_org(link, &PrincipalId::new("principal").unwrap(), now)
+        .await
+        .unwrap();
+    let state = fixture.state.clone().with_guests(Arc::new(GuestRoutes {
+        roster,
+        this_gateway: org.gateway,
+        organization,
+    }));
+    Linked {
+        fixture,
+        state,
+        org,
+    }
+}
+
+async fn share_with_kai(fixture: &SubscriptionFixture, conversation: &ConversationId) {
+    let now = fixture.state.clock.unix_milliseconds();
+    let receipt = fixture
+        .metadata
+        .change_share(ResourceShareChange {
+            target: SharedTarget {
+                organization: OrganizationId::new("organization").unwrap(),
+                kind: SharedKind::Conversation,
+                id: conversation.to_string(),
+            },
+            subject: OwnerRef::Person(PrincipalId::new("org:acme/kai").unwrap()),
+            transition: ResourceShareTransition::Grant {
+                role: ShareRole::Read,
+                ends_at_ms: None,
+            },
+            expected_revision: None,
+            initiator: PrincipalId::new("principal").unwrap(),
+            request: Uuid::new_v4().to_string(),
+            at_ms: now,
+        })
+        .await
+        .unwrap();
+    assert!(receipt.applied);
+}
+
+struct Guest {
+    input: tokio::sync::mpsc::UnboundedSender<Result<Message, Error>>,
+    output: tokio::sync::mpsc::UnboundedReceiver<Message>,
+    socket: JoinHandle<()>,
+    next: u64,
+}
+
+impl Guest {
+    fn open(state: ProductRouteState, key: DeviceKey) -> Self {
+        let (input, incoming) = tokio::sync::mpsc::unbounded_channel();
+        let (outgoing, output) = tokio::sync::mpsc::unbounded_channel();
+        let socket = tokio::spawn(async move {
+            serve_session(
+                GatedSocket {
+                    incoming,
+                    outgoing,
+                    gate: Arc::new(Gate::default()),
+                    pending: Vec::new(),
+                },
+                state,
+                &GuestProof(key),
+            )
+            .await;
+        });
+        Self {
+            input,
+            output,
+            socket,
+            next: 0,
+        }
+    }
+
+    async fn frame(&mut self) -> Option<Value> {
+        loop {
+            match timeout(EXPECTED, self.output.recv()).await.unwrap()? {
+                Message::Text(text) => return Some(serde_json::from_str(&text).unwrap()),
+                Message::Close(_) => return None,
+                _ => {}
+            }
+        }
+    }
+
+    async fn call(&mut self, method: &str, params: Value) -> Option<Value> {
+        self.next += 1;
+        let id = self.next.to_string();
+        let frame = RequestFrame::new(&id, method, &params).unwrap();
+        self.input
+            .send(Ok(Message::Text(
+                serde_json::to_string(&frame).unwrap().into(),
+            )))
+            .ok()?;
+        loop {
+            let frame = self.frame().await?;
+            if frame["type"] == "res" && frame["id"] == id.as_str() {
+                return Some(frame);
+            }
+        }
+    }
+
+    async fn authenticate(&mut self, statement: &str) -> Value {
+        let challenge = self.frame().await.unwrap();
+        assert_eq!(challenge["event"], "session.challenge", "{challenge}");
+        self.call(
+            "session.authenticate",
+            json!({"minVersion":1,"maxVersion":1,"nonce":challenge["payload"]["nonce"],
+                "credential":statement,"client":{"id":"guest"},
+                "surface":{"kind":"panel","instance":"guest"}}),
+        )
+        .await
+        .unwrap()
+    }
+}
+
+#[tokio::test]
+async fn a_guest_reads_what_was_shared_with_its_org_principal_and_nothing_else() {
+    let Linked {
+        fixture,
+        state,
+        org,
+    } = linked().await;
+    let unshared = fixture.create().await;
+    share_with_kai(&fixture, &fixture.id).await;
+    let key = identity(43).device_key();
+    let now = state.clock.unix_milliseconds();
+    let mut guest = Guest::open(state.clone(), key);
+    let ready = guest.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(ready["ok"], true, "{ready}");
+    assert_eq!(ready["payload"]["principalId"], "org:acme/kai", "{ready}");
+    let read = guest
+        .call(
+            "conversation.read",
+            json!({"conversationId": fixture.id.to_string()}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(read["ok"], true, "{read}");
+    let other = guest
+        .call(
+            "conversation.read",
+            json!({"conversationId": unshared.to_string()}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(other["ok"], false, "{other}");
+    let create = guest
+        .call(
+            "conversation.create",
+            json!({"conversationId": Uuid::new_v4().to_string(), "requestId": "guest-create"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(create["error"]["code"], "forbidden", "{create}");
+    let refreshed = guest
+        .call(
+            "guest.refresh",
+            json!({"statement": org.session(&key, now + 1, 2)}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(refreshed["ok"], true, "{refreshed}");
+    let older = guest
+        .call(
+            "guest.refresh",
+            json!({"statement": org.session(&key, now, 1)}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(older["error"]["code"], "statement_older", "{older}");
+    let stranger = identity(44).device_key();
+    let other_key = guest
+        .call(
+            "guest.refresh",
+            json!({"statement": org.session(&stranger, now + 2, 3)}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(other_key["error"]["code"], "statement_other_key", "{other_key}");
+    drop(guest.input);
+    timeout(EXPECTED, guest.socket).await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn a_statement_for_another_key_or_an_unlinked_gateway_opens_nothing() {
+    let Linked {
+        fixture,
+        state,
+        org,
+    } = linked().await;
+    let key = identity(43).device_key();
+    let now = state.clock.unix_milliseconds();
+    let mut guest = Guest::open(state.clone(), identity(45).device_key());
+    let refused = guest.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(refused["ok"], false, "{refused}");
+    fixture
+        .service
+        .unlink_org(&PrincipalId::new("principal").unwrap(), now)
+        .await
+        .unwrap();
+    let mut guest = Guest::open(state, key);
+    let unlinked = guest.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(unlinked["ok"], false, "{unlinked}");
+}
+
+#[tokio::test]
+async fn unlinking_ends_a_live_guest_session() {
+    let Linked {
+        fixture,
+        state,
+        org,
+    } = linked().await;
+    *fixture.authority.snapshot.lock().unwrap() = super::super::route_fixture::snapshot_with(
+        MembershipRole::Admin,
+        nessa_auth::domain::MembershipStatus::Active,
+        &["conversation.write", "server.read", "credential.manage"],
+    );
+    share_with_kai(&fixture, &fixture.id).await;
+    let key = identity(43).device_key();
+    let now = state.clock.unix_milliseconds();
+    let mut guest = Guest::open(state.clone(), key);
+    let ready = guest.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(ready["ok"], true, "{ready}");
+    let frame = RequestFrame::new("unlink", "org.unlink", &json!({})).unwrap();
+    let OutgoingMessage::Response(unlinked) = dispatch(&state, &fixture.session, frame).await
+    else {
+        panic!("response expected")
+    };
+    assert!(unlinked.ok, "{:?}", unlinked.error);
+    let after = guest
+        .call(
+            "conversation.read",
+            json!({"conversationId": fixture.id.to_string()}),
+        )
+        .await;
+    assert!(
+        after.as_ref().is_none_or(|frame| frame["ok"] == false),
+        "{after:?}"
+    );
+    timeout(EXPECTED, guest.socket).await.unwrap().unwrap();
+}

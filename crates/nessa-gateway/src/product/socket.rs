@@ -21,6 +21,7 @@ use axum::extract::ws::{CloseFrame, Message};
 use axum::Error;
 use futures_util::stream::{FuturesUnordered, SplitSink};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
+use nessa_auth::adapters::guest_roster::GuestSlot;
 use nessa_auth::application::authorization::AuthorizeAction;
 use nessa_auth::application::credential_admin::{
     CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
@@ -34,7 +35,6 @@ use nessa_auth::application::ports::{
 use nessa_auth::application::session::{
     AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession, ScopedAppSession,
 };
-use nessa_auth::adapters::guest_roster::GuestSlot;
 use nessa_auth::application::session::{EnterGuestSession, GuestRefusal, GUEST_CREDENTIAL_PREFIX};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{Action, AudienceId, CredentialId};
@@ -481,7 +481,7 @@ enum Entered {
 /// What a session stands on now: the registry's credential, or a guest's
 /// live statement held by the guest roster.
 pub(super) enum Standing {
-    Registry(AccessSnapshot),
+    Registry(Box<AccessSnapshot>),
     Guest { revision: u64 },
 }
 
@@ -1049,11 +1049,7 @@ enum AuthenticatedInput {
 
 type AuthorityCheck<'a> = Pin<Box<dyn Future<Output = Option<AccessError>> + Send + 'a>>;
 type RefreshCheck<'a> = Pin<
-    Box<
-        dyn Future<Output = Result<(AuthenticatedSession, Standing), AccessError>>
-            + Send
-            + 'a,
-    >,
+    Box<dyn Future<Output = Result<(AuthenticatedSession, Standing), AccessError>> + Send + 'a>,
 >;
 
 /// An authenticated connection from a client its tests name `test-client`.
@@ -2999,7 +2995,7 @@ async fn current_snapshot(
     session: &AuthenticatedSession,
 ) -> Result<AccessSnapshot, AccessError> {
     match current_identity(state, session).await? {
-        (_, Standing::Registry(snapshot)) => Ok(snapshot),
+        (_, Standing::Registry(snapshot)) => Ok(*snapshot),
         (_, Standing::Guest { .. }) => Err(AccessError::InvalidCredential),
     }
 }
@@ -3067,7 +3063,9 @@ async fn current_identity_inner(
         .execute(&evidence, &state.audience)
         .await
         {
-            Ok((current, snapshot)) => return Ok((current, Standing::Registry(snapshot))),
+            Ok((current, snapshot)) => {
+                return Ok((current, Standing::Registry(Box::new(snapshot))))
+            }
             Err(error) => {
                 if let Some(reason) = invalidation_reason(error) {
                     store
@@ -3084,7 +3082,7 @@ async fn current_identity_inner(
     }
     .execute(session)
     .await?;
-    Ok((session.clone(), Standing::Registry(snapshot)))
+    Ok((session.clone(), Standing::Registry(Box::new(snapshot))))
 }
 
 async fn ensure_browser_session_present(
@@ -7121,7 +7119,12 @@ mod tests {
         let (state, _) = fixture(MembershipRole::Member);
         let session = authenticate(&state).await;
         let snapshot = current_snapshot(&state, &session).await.unwrap();
-        let value = serde_json::to_value(session_ready(&state, &session, &snapshot)).unwrap();
+        let value = serde_json::to_value(session_ready(
+            &state,
+            &session,
+            &Standing::Registry(Box::new(snapshot)),
+        ))
+        .unwrap();
         assert!(
             wire_shape_product_session_ready(&value),
             "producer readiness must satisfy its published schema: {} methods",

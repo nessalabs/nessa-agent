@@ -35,8 +35,8 @@ async fn refreshed(
         .as_ref()
         .filter(|_| is_guest(session))
         .ok_or(GuestErrorCode::NotAGuest)?;
-    let params: GuestRefreshParams = serde_json::from_value(frame.params.clone())
-        .map_err(|_| GuestErrorCode::InvalidRequest)?;
+    let params: GuestRefreshParams =
+        serde_json::from_value(frame.params.clone()).map_err(|_| GuestErrorCode::InvalidRequest)?;
     let statement = open(&params.statement).map_err(statement_code)?;
     let credential = session.context().credential_id();
     let held = guests

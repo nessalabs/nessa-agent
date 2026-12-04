@@ -13,7 +13,9 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 type Answer = Result<OutgoingMessage, OrgLinkErrorCode>;
 
-pub(super) struct ServiceLinks<'a>(pub(super) &'a crate::conversation::application::ConversationService);
+pub(super) struct ServiceLinks<'a>(
+    pub(super) &'a crate::conversation::application::ConversationService,
+);
 
 impl OrgLinks for ServiceLinks<'_> {
     fn current(&self) -> PortFuture<'_, Option<OrgLink>, AccessError> {

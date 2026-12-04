@@ -89,6 +89,9 @@ impl ProtectedSessions for NativeSessions {
     fn admits(&self, proof: &DeviceConnectionProof) -> Result<bool, AccessError> {
         self.proof.0.holds_credential(proof, &self.state.audience)
     }
+    fn admits_guest(&self) -> Result<bool, AccessError> {
+        Ok(self.state.accounts.guests.is_some())
+    }
     fn serve(&self, connection: ProtectedConnection) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         let state = self.state.clone();
         let proof = self.proof.clone();
