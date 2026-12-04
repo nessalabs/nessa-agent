@@ -1,0 +1,198 @@
+use super::socket::{failure, success};
+use super::state::ProductRouteState;
+use crate::conversation::application::ConversationError;
+use nessa_auth::adapters::org_statement::open;
+use nessa_auth::application::org_link::{LinkOrg, LinkRefusal, OrgLink, OrgLinks};
+use nessa_auth::application::ports::{AccessError, PortFuture};
+use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::domain::{org_statement::StatementRefusal, pairing::DeviceKey, OrganizationId};
+use nessa_protocol::product::generated::{
+    OrgLinkErrorCode, OrgLinkParams, OrgLinkStatusResult, OrgLinkView, OrgUnlinkResult,
+};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use std::sync::Arc;
+
+type Answer = Result<OutgoingMessage, OrgLinkErrorCode>;
+
+pub(super) struct ServiceLinks<'a>(
+    pub(super) &'a crate::conversation::application::ConversationService,
+);
+
+impl OrgLinks for ServiceLinks<'_> {
+    fn current(&self) -> PortFuture<'_, Option<OrgLink>, AccessError> {
+        Box::pin(async move {
+            self.0
+                .org_link()
+                .await
+                .map_err(|_| AccessError::Unavailable)
+        })
+    }
+}
+
+pub(super) async fn dispatch(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    match super::read_access::paired_binding(state, session).await {
+        Ok(None) => {}
+        Ok(Some(_)) => return failure(&frame.id, "forbidden"),
+        Err(code) => return failure(&frame.id, code),
+    }
+    let answer = match frame.method.as_str() {
+        "org.link" => link(state, session, &frame).await,
+        "org.unlink" => unlink(state, session, &frame).await,
+        "org.linkStatus" => status(state, &frame).await,
+        _ => Err(OrgLinkErrorCode::InvalidRequest),
+    };
+    answer.unwrap_or_else(|code| {
+        tracing::info!(code = code.as_str(), "org link command refused");
+        failure(&frame.id, code.as_str())
+    })
+}
+
+fn view(link: &OrgLink) -> OrgLinkView {
+    OrgLinkView {
+        organization_id: link.organization().as_str().to_owned(),
+        organization_name: link.organization_name().to_owned(),
+        keys: link.keys().iter().map(DeviceKey::hex).collect(),
+        registered_until_ms: link.registered_until_ms(),
+        relay: link.relay().map(str::to_owned),
+    }
+}
+
+fn unavailable(_: ConversationError) -> OrgLinkErrorCode {
+    OrgLinkErrorCode::OrgLinkUnavailable
+}
+
+fn statement_code(refusal: StatementRefusal) -> OrgLinkErrorCode {
+    match refusal {
+        StatementRefusal::Malformed => OrgLinkErrorCode::StatementMalformed,
+        StatementRefusal::BadSignature => OrgLinkErrorCode::StatementBadSignature,
+        StatementRefusal::WrongKind => OrgLinkErrorCode::StatementWrongKind,
+        StatementRefusal::UnknownSigner => OrgLinkErrorCode::StatementUnknownSigner,
+        StatementRefusal::OtherOrganization => OrgLinkErrorCode::StatementOtherOrganization,
+        StatementRefusal::OtherGateway => OrgLinkErrorCode::StatementOtherGateway,
+        StatementRefusal::OtherKey => OrgLinkErrorCode::StatementOtherKey,
+        StatementRefusal::NotYetValid => OrgLinkErrorCode::StatementNotYetValid,
+        StatementRefusal::Expired => OrgLinkErrorCode::StatementExpired,
+        StatementRefusal::TooLong => OrgLinkErrorCode::StatementTooLong,
+        StatementRefusal::Older => OrgLinkErrorCode::StatementOlder,
+    }
+}
+
+async fn link(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: &RequestFrame,
+) -> Answer {
+    let params: OrgLinkParams = serde_json::from_value(frame.params.clone())
+        .map_err(|_| OrgLinkErrorCode::InvalidRequest)?;
+    let guests = state
+        .accounts
+        .guests
+        .as_ref()
+        .ok_or(OrgLinkErrorCode::OrgLinkUnavailable)?;
+    let service = state
+        .conversation
+        .service
+        .as_ref()
+        .ok_or(OrgLinkErrorCode::OrgLinkUnavailable)?;
+    let organization = OrganizationId::new(params.organization_id)
+        .map_err(|_| OrgLinkErrorCode::InvalidRequest)?;
+    let keys = params
+        .keys
+        .iter()
+        .map(|key| DeviceKey::from_hex(key))
+        .collect::<Option<Vec<_>>>()
+        .ok_or(OrgLinkErrorCode::InvalidRequest)?;
+    let registration = open(&params.registration).map_err(statement_code)?;
+    let held = service.org_link().await.map_err(unavailable)?;
+    if held
+        .as_ref()
+        .is_some_and(|held| held.organization() != &organization)
+    {
+        return Err(OrgLinkErrorCode::OrgMismatch);
+    }
+    let now = state.clock.unix_milliseconds();
+    let link = LinkOrg {
+        this_gateway: &guests.this_gateway,
+        now_ms: now,
+    }
+    .execute(
+        organization,
+        params.organization_name,
+        keys,
+        &registration,
+        params.relay,
+        held.as_ref(),
+    )
+    .map_err(|refusal| match refusal {
+        LinkRefusal::Malformed => OrgLinkErrorCode::InvalidRequest,
+        LinkRefusal::Statement(refusal) => statement_code(refusal),
+    })?;
+    service
+        .link_org(link.clone(), session.context().principal_id(), now)
+        .await
+        .map_err(|error| match error {
+            ConversationError::IdempotencyConflict => OrgLinkErrorCode::OrgMismatch,
+            ConversationError::OrgLinkStale => OrgLinkErrorCode::StatementOlder,
+            other => unavailable(other),
+        })?;
+    Ok(success(
+        &frame.id,
+        &OrgLinkStatusResult {
+            link: Some(view(&link)),
+        },
+    ))
+}
+
+async fn unlink(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: &RequestFrame,
+) -> Answer {
+    let service = state
+        .conversation
+        .service
+        .as_ref()
+        .ok_or(OrgLinkErrorCode::OrgLinkUnavailable)?;
+    let principal = session.context().principal_id().clone();
+    let at_ms = state.clock.unix_milliseconds();
+    let removed = match state.accounts.guests.clone() {
+        Some(guests) => {
+            let service = service.clone();
+            let roster = Arc::clone(&guests.roster);
+            roster
+                .transact(move |transition| async move {
+                    let removed = service.unlink_org(&principal, at_ms).await?;
+                    guests.roster.release_all(&transition, &principal);
+                    Ok(removed)
+                })
+                .await
+        }
+        None => service.unlink_org(&principal, at_ms).await,
+    }
+    .map_err(unavailable)?;
+    Ok(success(
+        &frame.id,
+        &OrgUnlinkResult {
+            removed_shares: u64::try_from(removed).unwrap_or(u64::MAX),
+        },
+    ))
+}
+
+async fn status(state: &ProductRouteState, frame: &RequestFrame) -> Answer {
+    let service = state
+        .conversation
+        .service
+        .as_ref()
+        .ok_or(OrgLinkErrorCode::OrgLinkUnavailable)?;
+    let link = service.org_link().await.map_err(unavailable)?;
+    Ok(success(
+        &frame.id,
+        &OrgLinkStatusResult {
+            link: link.as_ref().map(view),
+        },
+    ))
+}

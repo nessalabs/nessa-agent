@@ -43,6 +43,7 @@ fn small() -> RelayLimits {
         registrations: 2,
         waiting_per_gateway: 2,
         joined: 4,
+        guests_per_gateway: 2,
     }
 }
 
@@ -456,10 +457,10 @@ async fn rl7_a_serve_connection_that_sends_anything_but_pong_is_dropped() {
 async fn rl8_a_malformed_or_unexpected_first_frame_is_closed() {
     let fixture = fixture(small());
     let mut wrong_version = fixture.open();
-    wrong_version.write_all(&[9, 1, 32]).await.unwrap();
+    wrong_version.write_all(&[9, 1, 0, 32]).await.unwrap();
     closed(&mut wrong_version).await;
     let mut unknown = fixture.open();
-    unknown.write_all(&[1, 99, 0]).await.unwrap();
+    unknown.write_all(&[2, 99, 0, 0]).await.unwrap();
     closed(&mut unknown).await;
     let mut out_of_place = fixture.open();
     send(&mut out_of_place, RelayFrame::Pong).await;
@@ -594,4 +595,141 @@ async fn rl8_past_the_waiting_or_joined_limit_a_reader_is_no_answer_and_nothing_
     assert_eq!(receive(&mut accepted).await, RelayFrame::Joined);
     let mut over = fixture.connect(key).await;
     assert_eq!(receive(&mut over).await, RelayFrame::NoAnswer);
+}
+
+struct Statements;
+impl OrgAdmission for Statements {
+    fn registration(&self, _: &GatewayKey, credential: &Credential) -> bool {
+        credential.as_bytes() == b"registration"
+    }
+    fn guest(
+        &self,
+        _: &GatewayKey,
+        credential: &Credential,
+        challenge: &[u8; 32],
+        signature: &[u8; 64],
+    ) -> bool {
+        credential.as_bytes() == b"guest" && signature[..32] == challenge[..]
+    }
+}
+
+fn org_fixture(limits: RelayLimits) -> Fixture {
+    let timer = Arc::new(ManualTimer::default());
+    let relay = Relay::for_org(
+        timer.clone(),
+        Arc::new(Counting::default()),
+        Arc::new(Ed25519Proofs),
+        Arc::new(Statements),
+        limits,
+    );
+    Fixture { relay, timer }
+}
+
+fn credential(bytes: &[u8]) -> RelayFrame {
+    RelayFrame::Credential {
+        bytes: Credential::new(bytes.to_vec()).unwrap(),
+    }
+}
+
+impl Fixture {
+    async fn serve_with(&self, gateway: &NativeIdentity, bytes: Option<&[u8]>) -> DuplexStream {
+        let mut serve = self.open();
+        send(
+            &mut serve,
+            RelayFrame::Serve {
+                key: gateway.public_key(),
+            },
+        )
+        .await;
+        let RelayFrame::Challenge { nonce } = receive(&mut serve).await else {
+            panic!("no challenge");
+        };
+        if let Some(bytes) = bytes {
+            send(&mut serve, credential(bytes)).await;
+        }
+        let signature = gateway.sign_relay_challenge(&nonce).unwrap();
+        send(&mut serve, RelayFrame::Proof { signature }).await;
+        serve
+    }
+
+    async fn guest(&self, key: GatewayKey, bytes: Option<&[u8]>, proves: bool) -> DuplexStream {
+        let mut reader = self.connect(key).await;
+        let RelayFrame::Challenge { nonce } = receive(&mut reader).await else {
+            panic!("no challenge");
+        };
+        if let Some(bytes) = bytes {
+            send(&mut reader, credential(bytes)).await;
+        }
+        let mut signature = [0; 64];
+        if proves {
+            signature[..32].copy_from_slice(&nonce);
+        }
+        send(&mut reader, RelayFrame::Proof { signature }).await;
+        reader
+    }
+}
+
+#[tokio::test]
+async fn a_plain_relay_registers_a_gateway_that_also_sends_a_credential() {
+    let fixture = fixture(small());
+    let gateway = identity(1);
+    let mut serve = fixture.serve_with(&gateway, Some(b"anything")).await;
+    assert_eq!(receive(&mut serve).await, RelayFrame::Registered);
+}
+
+#[tokio::test]
+async fn an_org_relay_serves_only_a_gateway_with_a_registration() {
+    let fixture = org_fixture(small());
+    let gateway = identity(1);
+    let mut bare = fixture.serve_with(&gateway, None).await;
+    closed(&mut bare).await;
+    let mut wrong = fixture.serve_with(&gateway, Some(b"forged")).await;
+    closed(&mut wrong).await;
+    let mut serve = fixture.serve_with(&gateway, Some(b"registration")).await;
+    assert_eq!(receive(&mut serve).await, RelayFrame::Registered);
+}
+
+#[tokio::test]
+async fn an_org_relay_joins_only_a_guest_whose_statement_and_proof_hold() {
+    let fixture = org_fixture(small());
+    let gateway = identity(1);
+    let key = gateway.public_key();
+    let mut serve = fixture.serve_with(&gateway, Some(b"registration")).await;
+    assert_eq!(receive(&mut serve).await, RelayFrame::Registered);
+    for (bytes, proves) in [
+        (None, true),
+        (Some(&b"forged"[..]), true),
+        (Some(&b"guest"[..]), false),
+    ] {
+        let mut refused = fixture.guest(key, bytes, proves).await;
+        assert_eq!(receive(&mut refused).await, RelayFrame::NoAnswer);
+    }
+    let mut reader = fixture.guest(key, Some(b"guest"), true).await;
+    let mut accepted = fixture.accept(&mut serve, key).await;
+    assert_eq!(receive(&mut reader).await, RelayFrame::Joined);
+    assert_eq!(receive(&mut accepted).await, RelayFrame::Joined);
+}
+
+#[tokio::test]
+async fn an_org_relay_holds_a_bounded_number_of_guests_per_gateway() {
+    let fixture = org_fixture(RelayLimits {
+        guests_per_gateway: 1,
+        ..small()
+    });
+    let gateway = identity(1);
+    let key = gateway.public_key();
+    let mut serve = fixture.serve_with(&gateway, Some(b"registration")).await;
+    assert_eq!(receive(&mut serve).await, RelayFrame::Registered);
+    let mut first = fixture.guest(key, Some(b"guest"), true).await;
+    let mut accepted = fixture.accept(&mut serve, key).await;
+    assert_eq!(receive(&mut first).await, RelayFrame::Joined);
+    assert_eq!(receive(&mut accepted).await, RelayFrame::Joined);
+    let mut second = fixture.guest(key, Some(b"guest"), true).await;
+    assert_eq!(receive(&mut second).await, RelayFrame::NoAnswer);
+    drop(first);
+    closed(&mut accepted).await;
+    let mut third = fixture.guest(key, Some(b"guest"), true).await;
+    let mut again = fixture.accept(&mut serve, key).await;
+    assert_eq!(receive(&mut third).await, RelayFrame::Joined);
+    assert_eq!(receive(&mut again).await, RelayFrame::Joined);
 }

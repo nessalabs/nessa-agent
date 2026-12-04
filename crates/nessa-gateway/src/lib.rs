@@ -26,6 +26,7 @@ pub mod installed_apps;
 pub mod leader_relay;
 pub mod limits;
 pub mod mcp_servers;
+pub mod org_attest;
 pub mod product;
 pub mod relay;
 pub mod remote_gateways;

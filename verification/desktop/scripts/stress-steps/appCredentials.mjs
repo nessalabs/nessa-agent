@@ -9,7 +9,7 @@ import { INSTANCE, prompt, settled } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "appCredentials",
   default: 1,
-  what: "installed apps that sign in with their own credential: the owner issues it after install with exactly the capabilities the package requests; the app connects with @nessa/client and sees, creates and runs only its own conversations, never the owner's; every method outside its capabilities is forbidden; uninstalling revokes it and its open session is closed",
+  what: "installed apps that sign in with their own credential: the owner issues it after install with exactly the capabilities the package requests; the app connects with @nessa/client and sees, creates and runs only its own conversations, never the owner's; every method outside its capabilities is forbidden and journaled as denied; uninstalling revokes it and its open session is closed, its entry and end in the session journal",
   after: 140,
 }
 
@@ -28,11 +28,12 @@ export const plan = {
 export default async function appCredentialsStep(run, step, failures) {
   const base = `stress-c${step.index}-s${run.knobs.seed}`
   const namespace = join(run.stack.gateway.directory, "ci", "instances", INSTANCE)
-  const auditDir = join(namespace, "conversations", "audit", "apps")
-  const audit = () =>
-    (existsSync(auditDir) ? readdirSync(auditDir) : []).map((name) =>
-      JSON.parse(readFileSync(join(auditDir, name), "utf8")),
+  const records = (dir) => () =>
+    (existsSync(dir) ? readdirSync(dir) : []).map((name) =>
+      JSON.parse(readFileSync(join(dir, name), "utf8")),
     )
+  const audit = records(join(namespace, "conversations", "audit", "apps"))
+  const sessions = records(join(namespace, "conversations", "audit", "sessions"))
   // The starter, asking for `capabilities`, installed by the owner as
   // Settings does once its dialog is answered Install.
   const install = async (appId, capabilities) => {
@@ -255,6 +256,22 @@ export default async function appCredentialsStep(run, step, failures) {
       )
     )
       failures.push("the apps audit has no record of uninstall deleting the app's chats")
+    const journaled = (event) =>
+      sessions().filter(
+        (record) =>
+          record.kind === "session" &&
+          record.sessionKind === "app" &&
+          record.principalId === principal &&
+          record.event === event,
+      )
+    if (journaled("entered").length === 0)
+      failures.push("the session journal has no entered record for the app's socket")
+    const denied = new Set(journaled("denied").map((record) => record.method))
+    for (const method of ["apps.installed", "conversation.rename", "conversation.delete"])
+      if (!denied.has(method))
+        failures.push(`the session journal has no denied record for the app's ${method}`)
+    if (!(await waitFor(() => journaled("ended").length > 0 || null, 10_000)))
+      failures.push("the session journal has no ended record for the app's closed socket")
     await install(appId, ["list"])
     if ((await activity())?.conversations !== 0)
       failures.push(`the app installed again keeps ${JSON.stringify(await activity())}`)

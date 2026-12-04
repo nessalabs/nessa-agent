@@ -20,10 +20,11 @@
 //! carries afterwards is the same TLS a direct one does, which the relay
 //! cannot read.
 use crate::timer::{within, Timer};
+use nessa_auth::application::org_relay::OrgRelayServe;
 use nessa_device_pairing::tunnel::application::DeviceTunnelSecrets;
 use nessa_protocol::relay::wire::{next_frame, read_frame, write_frame};
 use nessa_protocol::relay::{
-    GatewayKey, JoinToken, PublishedOrigin, RelayFrame, JOIN_DEADLINE, PING_INTERVAL,
+    Credential, GatewayKey, JoinToken, PublishedOrigin, RelayFrame, JOIN_DEADLINE, PING_INTERVAL,
     PREAMBLE_DEADLINE,
 };
 use std::{future::Future, io, pin::Pin, sync::Arc, time::Duration};
@@ -108,6 +109,7 @@ pub struct ThroughRelay<S, P> {
     pub address: watch::Receiver<Option<PublishedOrigin>>,
     /// Paired devices' tunnel secrets, for a lookup.
     pub secrets: Arc<dyn DeviceTunnelSecrets>,
+    pub org: Option<watch::Receiver<Option<OrgRelayServe>>>,
 }
 
 impl<S, P> ThroughRelay<S, P>
@@ -124,7 +126,11 @@ where
     /// cannot change that.
     pub async fn serve(self, backoff: Backoff, mut stop: watch::Receiver<bool>) {
         let mut wait = backoff.first;
+        let mut org = self.org.clone();
         loop {
+            if let Some(org) = org.as_mut() {
+                org.borrow_and_update();
+            }
             let registered = tokio::select! {
                 biased;
                 () = stopped(&mut stop) => return,
@@ -133,7 +139,8 @@ where
             match registered {
                 Ok(stream) => {
                     let since = self.timer.now();
-                    self.serve_registration(stream, stop.clone()).await;
+                    self.serve_registration(stream, stop.clone(), org.clone())
+                        .await;
                     if self.timer.now().since(since) >= backoff.most {
                         wait = backoff.first;
                     }
@@ -141,6 +148,16 @@ where
                 Err(Unregistered::Unprovable) => {
                     tracing::error!("the gateway key cannot make its relay proof; not registering");
                     return;
+                }
+                Err(Unregistered::Unlinked) => {
+                    let Some(org) = org.as_mut() else { return };
+                    tokio::select! {
+                        biased;
+                        () = stopped(&mut stop) => return,
+                        changed = org.changed() => if changed.is_err() { return },
+                    }
+                    wait = backoff.first;
+                    continue;
                 }
                 Err(Unregistered::Failed(error)) => {
                     tracing::warn!(%error, ?wait, "registering with the relay failed")
@@ -159,12 +176,26 @@ where
     async fn register(&self) -> Result<S, Unregistered> {
         let deadline = self.timer.now() + PREAMBLE_DEADLINE;
         let key = self.key.key();
+        let credential = match &self.org {
+            None => None,
+            Some(org) => {
+                let registration = org
+                    .borrow()
+                    .as_ref()
+                    .map(|serve| serve.registration.clone().into_bytes())
+                    .ok_or(Unregistered::Unlinked)?;
+                Some(Credential::new(registration).ok_or(Unregistered::Unlinked)?)
+            }
+        };
         let preamble = async {
             let mut stream = self.dial.dial().await?;
             write_frame(&mut stream, RelayFrame::Serve { key }).await?;
             let RelayFrame::Challenge { nonce } = read_frame(&mut stream).await? else {
                 return Err(unexpected("a challenge").into());
             };
+            if let Some(bytes) = credential {
+                write_frame(&mut stream, RelayFrame::Credential { bytes }).await?;
+            }
             let signature = self.key.prove(&nonce).ok_or(Unregistered::Unprovable)?;
             write_frame(&mut stream, RelayFrame::Proof { signature }).await?;
             match read_frame(&mut stream).await? {
@@ -180,7 +211,12 @@ where
     /// Answer pings and accept readers until the registration ends, falls
     /// silent for [`SILENCE`], or stop is asked. Accept legs still under
     /// way end with it.
-    async fn serve_registration(&self, stream: S, mut stop: watch::Receiver<bool>) {
+    async fn serve_registration(
+        &self,
+        stream: S,
+        mut stop: watch::Receiver<bool>,
+        mut org: Option<watch::Receiver<Option<OrgRelayServe>>>,
+    ) {
         let (reader, mut writer) = split(stream);
         let mut reading = Box::pin(next_frame(reader));
         let mut legs = JoinSet::new();
@@ -261,6 +297,7 @@ where
                     tracing::info!("relay registration went silent");
                     return;
                 }
+                _ = changed(&mut org) => return,
             }
         }
     }
@@ -342,12 +379,24 @@ async fn stopped(stop: &mut watch::Receiver<bool>) {
     let _ = stop.wait_for(|stop| *stop).await;
 }
 
+async fn changed(org: &mut Option<watch::Receiver<Option<OrgRelayServe>>>) {
+    match org {
+        Some(org) => {
+            if org.changed().await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        }
+        None => std::future::pending().await,
+    }
+}
+
 /// Why a registration was not made.
 #[derive(Debug)]
 enum Unregistered {
     /// The gateway key cannot make its relay proof: trying again cannot
     /// change that.
     Unprovable,
+    Unlinked,
     /// Dialing, the relay's answer, or the deadline: worth trying again.
     Failed(io::Error),
 }
