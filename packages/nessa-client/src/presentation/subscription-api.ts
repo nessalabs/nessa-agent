@@ -211,8 +211,15 @@ type Unclaimed = {
   end?: SubscriptionEnd
 }
 
+/** Events whose frames are changes: each one is kept, in order. */
+export const orderedEvents: ReadonlySet<string> = new Set([
+  ProductEvent.ConversationEvents,
+  ProductEvent.IssueChanged,
+  ProductEvent.ConversationListed,
+])
+
 /** Events that are a subscription's second, latest-state stream. */
-const sideEvents: ReadonlySet<string> = new Set([
+export const sideEvents: ReadonlySet<string> = new Set([
   ProductEvent.IssueSourceChanged,
   ProductEvent.IssueCounts,
   ProductEvent.IssueGithubChanged,
@@ -296,23 +303,22 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
     if (id === undefined) return
     const entry = live.get(id)
     if (!entry) {
-      if (
-        event === ProductEvent.ConversationEvents ||
-        event === ProductEvent.IssueChanged
-      ) {
+      if (orderedEvents.has(event)) {
         if (opening === 0 || openingFailure) return
         let batch: object
         try {
           // Check before retaining: an unanswered open has no live owner to
           // validate a frame later, and malformed payloads cannot consume its budget.
-          checkedEvent(event, payload)
+          const checked = checkedEvent(event, payload)
           batch =
             event === ProductEvent.IssueChanged
               ? issueChangedFrame(payload)
-              : (eventsFrame(payload) satisfies Omit<
-                  ConversationEvents,
-                  "subscriptionId"
-                >)
+              : event === ProductEvent.ConversationEvents
+                ? (eventsFrame(payload) satisfies Omit<
+                    ConversationEvents,
+                    "subscriptionId"
+                  >)
+                : (checked as object)
         } catch {
           failOpening("invalid_frame")
           return
