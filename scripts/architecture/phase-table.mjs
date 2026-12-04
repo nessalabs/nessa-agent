@@ -329,7 +329,10 @@ export function treeChecks(root) {
     ...stressViolations(table, null, () => true),
   ]
   const page = join(root, OUTCOME_PAGE)
-  if (!existsSync(page) || readFileSync(page, "utf8") !== renderOutcomes(table))
+  if (
+    !existsSync(page) ||
+    readFileSync(page, "utf8").replaceAll("\r\n", "\n") !== renderOutcomes(table)
+  )
     failures.push(
       `${OUTCOME_PAGE}: out of date; run node scripts/architecture/phase-table.mjs --write-outcomes`,
     )
