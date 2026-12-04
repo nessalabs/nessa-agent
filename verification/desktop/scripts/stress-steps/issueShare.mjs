@@ -97,6 +97,16 @@ export default async function issueShareStep(run, step, failures) {
     )
     if (reshared !== "share_not_found")
       failures.push(`sharing someone else's issue: ${reshared}, not share_not_found`)
+    const own = await refusal(
+      owner.client.shares.grant({
+        requestId: id("self"),
+        resource,
+        subject: { kind: "person", id: owner.principalId },
+        access: "read",
+      }),
+    )
+    if (own !== "share_not_found")
+      failures.push(`sharing an issue with its own owner: ${own}, not share_not_found`)
 
     await owner.client.shares.grant({
       requestId: id("comment"),

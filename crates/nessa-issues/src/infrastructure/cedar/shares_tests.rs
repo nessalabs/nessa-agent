@@ -424,18 +424,23 @@ fn only_someone_in_the_owner_shares_an_issue() {
     let policy = CedarIssuePolicyEvaluator::new()
         .unwrap()
         .with_groups(Arc::new(Teams(true)));
-    let ask = |who: &str, owner: OwnerRef, organization: &str| {
+    let granting = |who: &str, owner: OwnerRef, organization: &str, grantee: Option<&OwnerRef>| {
         matches!(
             policy
-                .share(BoardFacts {
-                    organization: OrganizationId::new("org").unwrap(),
-                    principal: PrincipalId::new(who).unwrap(),
-                    owner: Owner::new(OrganizationId::new(organization).unwrap(), owner),
-                })
+                .share(
+                    BoardFacts {
+                        organization: OrganizationId::new("org").unwrap(),
+                        principal: PrincipalId::new(who).unwrap(),
+                        owner: Owner::new(OrganizationId::new(organization).unwrap(), owner),
+                    },
+                    grantee,
+                )
                 .unwrap(),
             PolicyAnswer::Permit { .. }
         )
     };
+    let ask =
+        |who: &str, owner: OwnerRef, organization: &str| granting(who, owner, organization, None);
     let person = |id: &str| OwnerRef::Person(PrincipalId::new(id).unwrap());
     let team = |id: &str| OwnerRef::Group(GroupId::new(id).unwrap());
     assert!(ask("p", person("p"), "org"));
@@ -443,4 +448,9 @@ fn only_someone_in_the_owner_shares_an_issue() {
     assert!(!ask("p", person("q"), "org"));
     assert!(!ask("p", team("h"), "org"));
     assert!(!ask("p", person("p"), "other"));
+    assert!(granting("p", person("p"), "org", Some(&person("q"))));
+    assert!(granting("p", person("p"), "org", Some(&team("g"))));
+    assert!(granting("p", team("g"), "org", Some(&team("g"))));
+    assert!(!granting("p", person("p"), "org", Some(&person("p"))));
+    assert!(!granting("p", team("g"), "org", Some(&person("p"))));
 }

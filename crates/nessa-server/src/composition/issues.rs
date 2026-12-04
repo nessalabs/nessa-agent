@@ -450,12 +450,17 @@ impl crate::conversation::application::IssueShareAdmission for IssueShares {
         organization: &'a nessa_auth::domain::OrganizationId,
         principal: &'a nessa_auth::domain::PrincipalId,
         issue: &'a str,
+        grantee: Option<&'a nessa_auth::domain::OwnerRef>,
     ) -> crate::conversation::application::ConversationFuture<'a, ()> {
         use crate::conversation::application::ConversationError;
         Box::pin(async move {
             let id = nessa_issues::domain::IssueId::new(issue)
                 .map_err(|_| ConversationError::NotFound)?;
-            match self.0.sharing_owner(organization, principal, id).await {
+            match self
+                .0
+                .sharing_owner(organization, principal, id, grantee)
+                .await
+            {
                 Ok(_) => Ok(()),
                 Err(nessa_issues::application::IssueError::NotFound) => {
                     Err(ConversationError::NotFound)

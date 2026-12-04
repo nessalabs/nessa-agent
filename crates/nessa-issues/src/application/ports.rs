@@ -2,7 +2,7 @@ use crate::domain::{
     AssignmentId, AssignmentRecord, Change, Entry, EntryId, Issue, IssueId, IssueNumber, ProjectId,
     Role, Status, ThreadId,
 };
-use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use std::{future::Future, pin::Pin};
 
 pub type IssueFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, StoreError>> + Send + 'a>>;
@@ -285,5 +285,9 @@ pub trait IssuePolicyEvaluator: Send + Sync {
     fn read_github(&self, facts: GithubReadFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
     fn use_board(&self, facts: BoardFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
     fn use_shared(&self, facts: SharedFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
-    fn share(&self, facts: BoardFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
+    fn share(
+        &self,
+        facts: BoardFacts,
+        grantee: Option<&OwnerRef>,
+    ) -> Result<PolicyAnswer, PolicyUnavailable>;
 }

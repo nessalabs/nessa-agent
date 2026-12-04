@@ -63,6 +63,9 @@ permit(
     resource is NessaIssues::Issue
 )
 when {
+    !(context has grantee &&
+      context.grantee.kind == "person" &&
+      principal in context.grantee.owner) &&
     principal in resource.owner &&
     principal.organization == resource.organization
 };

@@ -38,7 +38,11 @@ impl IssuePolicyEvaluator for Broken {
         Err(PolicyUnavailable)
     }
 
-    fn share(&self, _: crate::application::BoardFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
+    fn share(
+        &self,
+        _: crate::application::BoardFacts,
+        _: Option<&nessa_auth::domain::OwnerRef>,
+    ) -> Result<PolicyAnswer, PolicyUnavailable> {
         Err(PolicyUnavailable)
     }
 }
@@ -1106,7 +1110,11 @@ impl IssuePolicyEvaluator for DenyAll {
         })
     }
 
-    fn share(&self, _: crate::application::BoardFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
+    fn share(
+        &self,
+        _: crate::application::BoardFacts,
+        _: Option<&nessa_auth::domain::OwnerRef>,
+    ) -> Result<PolicyAnswer, PolicyUnavailable> {
         Ok(PolicyAnswer::Deny {
             policy_ids: Box::new([]),
         })

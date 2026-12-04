@@ -96,7 +96,7 @@ impl ConversationService {
                     .get()
                     .ok_or(ConversationError::NotFound)?;
                 issues
-                    .admit_issue_share(&caller.organization_id, &caller.principal_id, id)
+                    .admit_issue_share(&caller.organization_id, &caller.principal_id, id, grantee)
                     .await
             }
         }

@@ -7,6 +7,10 @@ namespace NessaIssues {
         organization: String
     };
     entity Thread;
+    type Grantee = {
+        owner: Owner,
+        kind: String
+    };
     type Share = {
         subject: Owner,
         capabilities: Set<String>,
@@ -41,7 +45,9 @@ namespace NessaIssues {
     action "share" appliesTo {
         principal: Person,
         resource: Issue,
-        context: {}
+        context: {
+            grantee?: Grantee
+        }
     };
     action "readGithub" appliesTo {
         principal: [Person, Thread],

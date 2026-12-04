@@ -223,11 +223,22 @@ impl IssuePolicyEvaluator for CedarIssuePolicyEvaluator {
     }
 
     fn use_board(&self, facts: BoardFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
-        self.owner_action("use", &facts)
+        self.owner_action("use", &facts, json!({}))
     }
 
-    fn share(&self, facts: BoardFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
-        self.owner_action("share", &facts)
+    fn share(
+        &self,
+        facts: BoardFacts,
+        grantee: Option<&OwnerRef>,
+    ) -> Result<PolicyAnswer, PolicyUnavailable> {
+        let context = match grantee {
+            Some(grantee) => json!({ "grantee": {
+                "owner": { "__entity": { "type": "NessaIssues::Owner", "id": grantee.cedar_id() } },
+                "kind": grantee.kind(),
+            } }),
+            None => json!({}),
+        };
+        self.owner_action("share", &facts, context)
     }
 
     fn use_shared(&self, facts: SharedFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
@@ -288,6 +299,7 @@ impl CedarIssuePolicyEvaluator {
         &self,
         action: &str,
         facts: &BoardFacts,
+        context: serde_json::Value,
     ) -> Result<PolicyAnswer, PolicyUnavailable> {
         let mut entities = vec![issue(&facts.owner)?];
         entities.extend(self.person(
@@ -299,7 +311,7 @@ impl CedarIssuePolicyEvaluator {
         self.decide(
             named("Person", facts.principal.as_str())?,
             action,
-            json!({}),
+            context,
             entities,
         )
     }

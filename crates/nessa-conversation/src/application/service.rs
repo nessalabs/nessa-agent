@@ -277,6 +277,8 @@ const MAX_AGENTS_ASKED_AT_ONCE: usize = 2;
 /// How long a stopping gateway waits for every MCP App call to record its
 /// last step.
 const APP_CALLS_SETTLE: Duration = Duration::from_secs(10);
+/// Most committed reads a close makes to list a conversation's files.
+const PUBLISHED_FILES_READS: usize = 8;
 
 /// Authenticated identity and stable logical action supplied by the gateway boundary.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -7913,6 +7915,10 @@ impl ConversationService {
         let Some(attachments) = &self.inner.attachments else {
             return Ok(());
         };
+        // Only a publish records a file, and only while it holds this gate.
+        // Held from the read to the release, no file can be recorded that
+        // the read does not list, nor a hold claimed that the release takes.
+        let _publishes = self.inner.records.publishes().lock(id).await;
         let listed = self.published_files(id).await?;
         attachments
             .release_all_but(
@@ -7929,30 +7935,48 @@ impl ConversationService {
             .await
     }
 
+    /// The files `id`'s records list, read while the publish gate is held.
+    /// A read may stop short of the newest record and still list every file:
+    /// what it must reach is the end of the history as it stood once the
+    /// gate was taken, which the first read's observed head is at or past.
+    /// Records after it are not publishes. Each read goes on from where the
+    /// last stopped, so a history that keeps growing is followed only while
+    /// reads make progress, and for at most [`PUBLISHED_FILES_READS`] reads.
     async fn published_files(
         &self,
         id: &ConversationId,
     ) -> Result<Vec<PublishedFile>, ConversationError> {
-        let Some((committed, _)) = self.committed_if_present_with_order(id).await? else {
-            return Ok(Vec::new());
-        };
-        if !matches!(
-            committed.state(),
-            nessa_sdk::application::agent_execution::sessions::CommittedViewState::Complete
-                | nessa_sdk::application::agent_execution::sessions::CommittedViewState::CompleteEmpty
-        ) {
-            return Err(ConversationError::Unavailable);
+        let mut target = None;
+        let mut reached = None;
+        for _ in 0..PUBLISHED_FILES_READS {
+            let Some((committed, _)) = self.committed_if_present_with_order(id).await? else {
+                return Ok(Vec::new());
+            };
+            // Without the head, nothing says how far the history reached.
+            if committed.status().freshness()
+                == nessa_sdk::application::agent_execution::sessions::CommittedFreshness::Unknown
+            {
+                return Err(ConversationError::Unavailable);
+            }
+            let target = *target.get_or_insert(committed.observed_head());
+            if covers_published_files(&committed, target) {
+                return Ok(committed
+                    .snapshot()
+                    .map(|snapshot| {
+                        snapshot
+                            .artifacts
+                            .iter()
+                            .map(|record| record.file.clone())
+                            .collect()
+                    })
+                    .unwrap_or_default());
+            }
+            if reached.is_some_and(|reached| committed.downloaded() <= reached) {
+                break;
+            }
+            reached = Some(committed.downloaded());
         }
-        Ok(committed
-            .snapshot()
-            .map(|snapshot| {
-                snapshot
-                    .artifacts
-                    .iter()
-                    .map(|record| record.file.clone())
-                    .collect()
-            })
-            .unwrap_or_default())
+        Err(ConversationError::Unavailable)
     }
 
     /// Join `stop` for at most the owner's stop budget. Past that, this
@@ -8228,6 +8252,20 @@ struct StopBy<'a> {
 
 /// Whether a stop let its agent go: it closed, or it confirmed the cleanup
 /// and only saving the record of it failed.
+/// Whether `committed` lists every file recorded at or before `target`: its
+/// history is whole through what it downloaded, and that reaches `target`.
+/// Fresher records do not matter to it (`published_files`).
+fn covers_published_files(
+    committed: &nessa_sdk::application::agent_execution::sessions::CommittedSession,
+    target: u64,
+) -> bool {
+    use nessa_sdk::application::agent_execution::sessions::CommittedCompleteness;
+    matches!(
+        committed.status().completeness(),
+        CommittedCompleteness::Complete | CommittedCompleteness::CompleteEmpty
+    ) && committed.downloaded() >= target
+}
+
 fn let_go(stopped: &Result<(), AgentError>, resources: Option<LeaseCleanup>) -> bool {
     match stopped {
         Ok(()) => true,

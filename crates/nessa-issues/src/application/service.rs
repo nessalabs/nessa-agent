@@ -12,7 +12,7 @@ use crate::domain::{
     IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Labels, LinkedWork, PersonMove,
     Priority, ProjectId, Role, Status, Tally, ThreadId, Title, MAX_LINKED_ISSUES,
 };
-use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use tokio::sync::Notify;
@@ -248,17 +248,21 @@ impl IssuesService {
         organization: &OrganizationId,
         principal: &PrincipalId,
         id: IssueId,
+        grantee: Option<&OwnerRef>,
     ) -> Result<Owner, IssueError> {
         let owner = self
             .store
             .owner_of(organization.clone(), id)
             .await?
             .ok_or(IssueError::NotFound)?;
-        match self.policy.share(BoardFacts {
-            organization: organization.clone(),
-            principal: principal.clone(),
-            owner: owner.clone(),
-        }) {
+        match self.policy.share(
+            BoardFacts {
+                organization: organization.clone(),
+                principal: principal.clone(),
+                owner: owner.clone(),
+            },
+            grantee,
+        ) {
             Ok(PolicyAnswer::Permit { .. }) => Ok(owner),
             Ok(PolicyAnswer::Deny { .. }) => Err(IssueError::NotFound),
             Err(PolicyUnavailable) => Err(IssueError::PolicyUnavailable),

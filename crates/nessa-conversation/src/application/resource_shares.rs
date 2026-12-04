@@ -113,6 +113,7 @@ pub trait IssueShareAdmission: Send + Sync {
         organization: &'a OrganizationId,
         principal: &'a PrincipalId,
         issue: &'a str,
+        grantee: Option<&'a nessa_auth::domain::OwnerRef>,
     ) -> ConversationFuture<'a, ()>;
 
     /// # Errors
