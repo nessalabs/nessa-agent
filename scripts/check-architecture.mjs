@@ -29,6 +29,8 @@ import { desktopVerticalViolations } from "./architecture/desktop-verticals.mjs"
 import { sampleBoundaryViolations } from "./architecture/sample-boundary.mjs"
 import { workspaceShellSplitViolations } from "./architecture/workspace-shell-split.mjs"
 import { teamsGatewayRuleViolations } from "./architecture/teams-gateway-rules.mjs"
+import { streamOwnerViolations } from "./architecture/stream-owners.mjs"
+import { answerListViolations } from "./architecture/answer-lists.mjs"
 import {
   normalizedPath,
   rustBoundaryViolations,
@@ -284,6 +286,10 @@ for (const file of walk(src)) {
     fail(file, violation)
   }
 
+  for (const violation of streamOwnerViolations(path, withoutComments(text))) {
+    fail(file, violation)
+  }
+
   if (!path.startsWith("src/session/") && !path.endsWith(".test.ts")) {
     for (const item of imports) {
       if (!/(?:^|\/)session(?:\/|$)/.test(item) && !item.endsWith("/session")) continue
@@ -530,6 +536,17 @@ for (const crate of readdirSync(join(root, "crates"))) {
 }
 
 for (const failure of logicalGatewayFailures(root, rustSources)) failures.push(failure)
+
+{
+  const product = (name) =>
+    JSON.parse(readFileSync(join(root, "protocol/product", name), "utf8"))
+  for (const violation of answerListViolations(
+    root,
+    product("v1.json"),
+    product("manifest.json"),
+  ))
+    failures.push(`protocol/product/v1.json: ${violation}`)
+}
 
 if (failures.length > 0) {
   console.error("architecture check failed:\n")

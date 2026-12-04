@@ -32,6 +32,16 @@ new flow, over the same parts. Then the steps, each naming the commit that
 does it. A list of files and what each now does belongs in the commits.
 -->
 
+## Who owns what
+
+<!--
+One row per fact, stream, limit, decision, or state this change reads, keeps,
+or adds: who owned it before (with a path), and whether this change used it,
+extended it, or is its new owner, and why nothing owned it before. This is
+the result of the authority review run before the push. "None" only when the
+change touches no state at all.
+-->
+
 ## How we checked it
 
 <!--

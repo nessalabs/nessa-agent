@@ -221,6 +221,7 @@
       "description": "Every share on the work, live and ended, oldest first.",
       "properties": {
         "shares": {
+          "x-whole": "crates/nessa-conversation/src/application/resource_shares.rs#MAX_RESOURCE_SHARES",
           "type": "array",
           "maxItems": 64,
           "items": { "$ref": "#/$defs/ShareView" },
@@ -461,6 +462,7 @@
           "description": "Current credential restrictions; not permanent authorization."
         },
         "methods": {
+          "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
           "maxItems": 217,
@@ -785,6 +787,7 @@
           "description": "The registry revision this list was read at. Every group change names it."
         },
         "groups": {
+          "x-whole": "crates/nessa-auth/src/adapters/local/registry/groups.rs#MAX_LIVE_GROUPS",
           "type": "array",
           "maxItems": 64,
           "items": { "$ref": "#/$defs/GroupView" },
@@ -883,6 +886,7 @@
           "description": "The group read."
         },
         "members": {
+          "x-whole": "crates/nessa-auth/src/adapters/local/registry/groups.rs#MAX_GROUP_MEMBERS",
           "type": "array",
           "maxItems": 32,
           "items": { "$ref": "#/$defs/GroupMemberView" },
@@ -4964,6 +4968,7 @@
       "description": "A conversation's decisions, newest first: at most 100, an older one going when a newer one is asked.",
       "properties": {
         "decisions": {
+          "x-whole": "crates/nessa-protocol/src/conversation/view.rs#MAX_DECISIONS_KEPT",
           "type": "array",
           "maxItems": 100,
           "items": { "$ref": "#/$defs/OwnerDecision" },
@@ -6141,6 +6146,7 @@
       "description": "The apps the person always allows (apps.trusted): every MCP server whose app was answered \"Always allow this app\", in name order. An app listed here sends messages as the person without a review.",
       "properties": {
         "servers": {
+          "x-whole": "crates/nessa-conversation/src/infrastructure/trusted_apps.rs#MAX_TRUSTED_APPS",
           "type": "array",
           "maxItems": 256,
           "items": {
@@ -6274,6 +6280,7 @@
           "description": "Lowercase hex SHA-256 of the package's exact manifest bytes. The manifest declares every asset's size and digest, so this names the whole package."
         },
         "requestedCapabilities": {
+          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
           "maxItems": 6,
@@ -6476,6 +6483,7 @@
       "description": "Every installed app, in identity order (apps.installed). An empty list means none is installed.",
       "properties": {
         "apps": {
+          "x-whole": "crates/nessa-gateway/src/installed_apps/application.rs#MAX_INSTALLED_APPS",
           "type": "array",
           "maxItems": 256,
           "items": { "$ref": "#/$defs/InstalledApp" },
@@ -6609,6 +6617,7 @@
           "description": "When the credential stops working, in Unix seconds."
         },
         "capabilities": {
+          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
           "minItems": 1,
@@ -9751,6 +9760,7 @@
       "additionalProperties": false,
       "properties": {
         "items": {
+          "x-whole": "crates/nessa-protocol/src/product/generated.rs#MAX_PEERS",
           "type": "array",
           "items": { "$ref": "#/$defs/PeerGateway" },
           "maxItems": 64,
@@ -10586,6 +10596,7 @@
           "description": "Original action identifier."
         },
         "rules": {
+          "x-whole": "crates/nessa-conversation/src/infrastructure/permission_rules/memory.rs#MAX_RULES",
           "type": "array",
           "maxItems": 256,
           "items": { "$ref": "#/$defs/PermissionRule" },
@@ -11594,6 +11605,7 @@
           "description": "The group registry revision the owners were read at."
         },
         "owners": {
+          "x-whole": "crates/nessa-auth/src/adapters/local/registry/groups.rs#MAX_LIVE_GROUPS+1",
           "type": "array",
           "minItems": 1,
           "maxItems": 65,
@@ -13317,6 +13329,7 @@
       "description": "The person's terminals on this gateway, oldest first. After this answer the connection is sent terminal.listed whenever the list changes.",
       "properties": {
         "terminals": {
+          "x-whole": "crates/nessa-gateway/src/terminal/model.rs#MAX_TERMINALS_PER_OWNER",
           "type": "array",
           "maxItems": 64,
           "items": { "$ref": "#/$defs/TerminalSummary" },
@@ -15771,6 +15784,7 @@
       "description": "Result of remote.list.",
       "properties": {
         "items": {
+          "x-whole": "crates/nessa-gateway/src/remote_gateways/domain/list.rs#MAX_REMOTES",
           "type": "array",
           "items": { "$ref": "#/$defs/RemoteGateway" },
           "maxItems": 64,
