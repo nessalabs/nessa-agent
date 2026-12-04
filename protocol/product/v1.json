@@ -344,6 +344,7 @@
           "description": "At most 256."
         },
         "complete": {
+          "x-continues": "people teams",
           "type": "boolean",
           "description": "False when the organization has more people or teams than one answer lists."
         }
@@ -16150,7 +16151,7 @@
       "type": "string",
       "enum": [
         "invalid_request",
-                "org_mismatch",
+        "org_mismatch",
         "org_link_unavailable",
         "statement_malformed",
         "statement_bad_signature",
