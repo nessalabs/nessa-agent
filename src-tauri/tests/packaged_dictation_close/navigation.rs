@@ -229,17 +229,24 @@ impl NavigationObserver {
         }
         Ok(observer)
     }
-}
 
-impl Drop for NavigationObserver {
-    fn drop(&mut self) {
-        let Some(view) = self.view.load() else {
-            return;
-        };
+    pub(super) fn restore(self) -> Result<(), &'static str> {
+        let view = self
+            .view
+            .load()
+            .ok_or("fixture view disappeared before restoration")?;
         let proxy: &OriginalDelegate = ProtocolObject::from_ref(&*self.proxy);
-        if unsafe { view.navigationDelegate() }.is_some_and(|installed| ptr::eq(&*installed, proxy))
+        if !unsafe { view.navigationDelegate() }
+            .is_some_and(|installed| ptr::eq(&*installed, proxy))
         {
-            unsafe { view.setNavigationDelegate(Some(&self.proxy.ivars().original)) };
+            return Err("fixture proxy was displaced before restoration");
         }
+        let original = &*self.proxy.ivars().original;
+        unsafe { view.setNavigationDelegate(Some(original)) };
+        if !unsafe { view.navigationDelegate() }.is_some_and(|current| ptr::eq(&*current, original))
+        {
+            return Err("Wry navigation delegate was not restored");
+        }
+        Ok(())
     }
 }

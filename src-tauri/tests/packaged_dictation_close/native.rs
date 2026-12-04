@@ -1,4 +1,6 @@
 use std::cell::{Cell, RefCell};
+use std::mem;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr;
 use std::rc::Rc;
 use std::sync::{mpsc, Arc, Mutex};
@@ -22,8 +24,11 @@ use tauri::{
 
 use super::gate::{Admission, Flight, Gate, Sender, Settlement};
 
+pub(super) mod controls;
+mod dispatch;
 mod driver;
 use super::navigation::{NavigationEvent, NavigationObserver};
+use dispatch::on_view;
 
 type Result<T> = std::result::Result<T, String>;
 type Reply = DynBlock<dyn Fn(*mut AnyObject, *mut NSString)>;
@@ -36,6 +41,10 @@ const BLOCKED: &str = "tauri://localhost/blocked.html";
 const LIMIT: Duration = Duration::from_secs(8);
 const CLOSE_WAIT: Duration = Duration::from_secs(4);
 const FIXTURE_EXIT_REQUEST: i32 = 70;
+const READY_STOP_REASON: &str = "fixture stopped before document binding";
+const HANDLER_PRESENT: &str = "typeof window.webkit?.messageHandlers?.nessaPackagedCloseFixture";
+const READY_REJECTED: &str =
+    "return (await window.fixtureReadyWitness()) + ':' + typeof window.webkit?.messageHandlers?.nessaPackagedCloseFixture";
 
 #[derive(Default)]
 struct Routes {
@@ -345,15 +354,17 @@ impl State {
 
 struct Installed {
     state: Rc<RefCell<State>>,
-    _navigation: NavigationObserver,
+    navigation: NavigationObserver,
     controller: Retained<WKUserContentController>,
     worlds: Vec<Retained<WKContentWorld>>,
 }
 
-impl Drop for Installed {
-    fn drop(&mut self) {
-        let (ready, listeners) = {
+impl Installed {
+    fn finalize(self, view: &WKWebView) -> Result<Cleanup> {
+        let (ready, listeners, failure) = {
             let mut state = self.state.borrow_mut();
+            let failure = state.failure;
+            state.failure = Some("fixture is stopping");
             state.gate.revoke();
             (
                 state.document.ready.take(),
@@ -365,11 +376,13 @@ impl Drop for Installed {
                         .as_mut()
                         .and_then(|retired| retired.waiting.take()),
                 ],
+                failure,
             )
         };
+        let was_ready = ready.is_some();
         if let Some((_, held)) = ready {
-            let reason = ns_string!("fixture stopped before document binding");
-            held.call((ptr::null_mut(), ptr::from_ref(reason).cast_mut()));
+            let reason = NSString::from_str(READY_STOP_REASON);
+            held.call((ptr::null_mut(), Retained::as_ptr(&reason).cast_mut()));
         }
         for held in listeners.into_iter().flatten() {
             send(held, "retire");
@@ -383,27 +396,112 @@ impl Drop for Installed {
                     )
             };
         }
+        self.navigation.restore()?;
+        let (tx, witnesses) = mpsc::channel();
+        for (index, world) in self.worlds.iter().enumerate() {
+            let ready_world = was_ready && index + 1 == self.worlds.len();
+            let (script, expected) = if ready_world {
+                (
+                    READY_REJECTED,
+                    format!("rejected:{READY_STOP_REASON}:undefined"),
+                )
+            } else {
+                (HANDLER_PRESENT, "undefined".into())
+            };
+            let tx = tx.clone();
+            evaluate_native(view, world, script, ready_world, move |value| {
+                let _ = tx.send(value.as_deref() == Some(expected.as_str()));
+            });
+        }
+        Ok(Cleanup {
+            witnesses,
+            worlds: self.worlds.len(),
+            ready: was_ready,
+            failure,
+        })
+    }
+}
+
+struct Cleanup {
+    witnesses: mpsc::Receiver<bool>,
+    worlds: usize,
+    ready: bool,
+    failure: Option<&'static str>,
+}
+
+impl Cleanup {
+    fn verify(self, needs_ready: bool) -> Result<()> {
+        check(self.worlds > 0, "cleanup did not inspect any content world")?;
+        check(
+            !needs_ready || self.ready,
+            "control did not leave Ready parked",
+        )?;
+        let deadline = clock::os::now() + LIMIT;
+        for _ in 0..self.worlds {
+            check(
+                self.witnesses
+                    .recv_timeout(dispatch::remaining(deadline))
+                    .map_err(|_| "cleanup witness did not arrive")?,
+                "cleanup did not observe handler removal or the exact Ready rejection",
+            )?;
+        }
+        if let Some(failure) = self.failure {
+            return Err(failure.into());
+        }
+        println!(
+            "packaged_dictation_close: live-cleanup delegate-restored handlers-absent ready-rejected={}",
+            self.ready
+        );
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+enum Installation {
+    #[default]
+    Empty,
+    Live(Installed),
+    Stopped(Option<Result<Cleanup>>),
+}
+
+impl Installation {
+    fn as_ref(&self) -> Option<&Installed> {
+        match self {
+            Self::Live(installed) => Some(installed),
+            _ => None,
+        }
     }
 }
 
 thread_local! {
-    static INSTALLED: RefCell<Option<Installed>> = const { RefCell::new(None) };
+    static INSTALLED: RefCell<Installation> = const { RefCell::new(Installation::Empty) };
 }
 
-fn on_view<T: Send + 'static>(
-    window: &WebviewWindow,
-    action: impl FnOnce(&WKWebView) -> Result<T> + Send + 'static,
-) -> Result<T> {
-    let (tx, rx) = mpsc::sync_channel(1);
-    window
-        .with_webview(move |platform| {
-            let result = unsafe { platform.inner().cast::<WKWebView>().as_ref() }
-                .ok_or_else(|| "missing WKWebView".into())
-                .and_then(action);
-            let _ = tx.send(result);
-        })
-        .map_err(|error| error.to_string())?;
-    rx.recv_timeout(LIMIT).map_err(|error| error.to_string())?
+fn finalize(view: &WKWebView) {
+    let installed = INSTALLED.with_borrow_mut(|slot| {
+        if matches!(slot, Installation::Stopped(_)) {
+            return None;
+        }
+        Some(mem::replace(slot, Installation::Stopped(None)))
+    });
+    if let Some(installed) = installed {
+        let cleanup = match installed {
+            Installation::Live(installed) => {
+                catch_unwind(AssertUnwindSafe(|| installed.finalize(view)))
+                    .unwrap_or_else(|_| Err("native fixture cleanup panicked".into()))
+            }
+            _ => Err("fixture was not installed before cleanup".into()),
+        };
+        INSTALLED.with_borrow_mut(|slot| *slot = Installation::Stopped(Some(cleanup)));
+    }
+}
+
+fn take_cleanup(view: &WKWebView) -> Result<Cleanup> {
+    finalize(view);
+    INSTALLED.with_borrow_mut(|slot| match slot {
+        Installation::Stopped(cleanup) => cleanup.take().ok_or("missing cleanup evidence")?,
+        _ => Err("fixture cleanup was not initiated".into()),
+    })
 }
 
 fn with_state<T>(action: impl FnOnce(&Rc<RefCell<State>>) -> Result<T>) -> Result<T> {
@@ -439,7 +537,9 @@ fn register_channel(
 
 fn assign_channel(view: &WKWebView, sender: Sender) -> Result<()> {
     INSTALLED.with_borrow_mut(|slot| {
-        let installed = slot.as_mut().ok_or("fixture was not installed")?;
+        let Installation::Live(installed) = slot else {
+            return Err("fixture was not installed".into());
+        };
         {
             let mut state = installed.state.borrow_mut();
             check(
@@ -458,6 +558,7 @@ fn assign_channel(view: &WKWebView, sender: Sender) -> Result<()> {
         let main = MainThreadMarker::from(view);
         let name = NSString::from_str(&format!("NessaPackagedCloseDocument{}", sender.0));
         let world = unsafe { WKContentWorld::worldWithName(&name, main) };
+        installed.worlds.push(world.clone());
         register_channel(
             main,
             &installed.controller,
@@ -465,7 +566,6 @@ fn assign_channel(view: &WKWebView, sender: Sender) -> Result<()> {
             installed.state.clone(),
             Some(sender),
         );
-        installed.worlds.push(world);
         Ok(())
     })
 }
@@ -495,7 +595,15 @@ fn install(view: &WKWebView, window: &NSWindow) -> Result<()> {
     let world =
         unsafe { WKContentWorld::worldWithName(ns_string!("NessaPackagedCloseSubframes"), main) };
     let controller = unsafe { view.configuration().userContentController() };
-    register_channel(main, &controller, &world, state.clone(), None);
+    INSTALLED.with_borrow_mut(|slot| {
+        *slot = Installation::Live(Installed {
+            state: state.clone(),
+            navigation,
+            controller: controller.clone(),
+            worlds: vec![world.clone()],
+        })
+    });
+    register_channel(main, &controller, &world, state, None);
     unsafe {
         let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
             main.alloc(),
@@ -506,15 +614,47 @@ fn install(view: &WKWebView, window: &NSWindow) -> Result<()> {
         );
         controller.addUserScript(&script);
     }
-    INSTALLED.with_borrow_mut(|slot| {
-        *slot = Some(Installed {
-            state,
-            _navigation: navigation,
-            controller,
-            worlds: vec![world],
-        })
-    });
     Ok(())
+}
+
+fn evaluate_native(
+    view: &WKWebView,
+    world: &WKContentWorld,
+    script: &'static str,
+    asynchronous: bool,
+    observe: impl Fn(Option<String>) + 'static,
+) {
+    let callback = RcBlock::new(move |value: *mut AnyObject, error: *mut NSError| {
+        let value = if error.is_null() {
+            unsafe { value.as_ref() }
+                .and_then(AnyObject::downcast_ref::<NSString>)
+                .map(NSString::to_string)
+        } else {
+            None
+        };
+        observe(value);
+    });
+    let script = NSString::from_str(script);
+    if asynchronous {
+        unsafe {
+            view.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(
+                &script,
+                None,
+                None,
+                world,
+                Some(&callback),
+            )
+        };
+    } else {
+        unsafe {
+            view.evaluateJavaScript_inFrame_inContentWorld_completionHandler(
+                &script,
+                None,
+                world,
+                Some(&callback),
+            )
+        };
+    }
 }
 
 fn evaluate_in_world(
@@ -524,16 +664,6 @@ fn evaluate_in_world(
 ) -> Result<String> {
     let (tx, rx) = mpsc::sync_channel(1);
     on_view(window, move |view| {
-        let callback = RcBlock::new(move |value: *mut AnyObject, error: *mut NSError| {
-            let value = if error.is_null() {
-                unsafe { value.as_ref() }
-                    .and_then(AnyObject::downcast_ref::<NSString>)
-                    .map(NSString::to_string)
-            } else {
-                None
-            };
-            let _ = tx.send(value);
-        });
         let world = if fixture_world {
             INSTALLED
                 .with_borrow(|slot| {
@@ -544,14 +674,9 @@ fn evaluate_in_world(
         } else {
             unsafe { WKContentWorld::pageWorld(MainThreadMarker::from(view)) }
         };
-        unsafe {
-            view.evaluateJavaScript_inFrame_inContentWorld_completionHandler(
-                &NSString::from_str(script),
-                None,
-                &world,
-                Some(&callback),
-            )
-        };
+        evaluate_native(view, &world, script, false, move |value| {
+            let _ = tx.send(value);
+        });
         Ok(())
     })?;
     rx.recv_timeout(LIMIT)
@@ -582,7 +707,7 @@ fn check(case: bool, reason: &str) -> Result<()> {
     }
 }
 
-pub(super) fn run() -> Result<()> {
+pub(super) fn run(control: Option<controls::Control>) -> Result<()> {
     let routes = Arc::new(Mutex::new(Routes::default()));
     let page_routes = routes.clone();
     let policy_routes = routes.clone();
@@ -661,7 +786,7 @@ pub(super) fn run() -> Result<()> {
     let app_handle = app.handle().clone();
     let (ready_tx, ready_rx) = mpsc::sync_channel(1);
     let worker = std::thread::spawn(move || {
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let result = catch_unwind(AssertUnwindSafe(|| {
             ready_rx
                 .recv_timeout(LIMIT)
                 .map_err(|_| "Tauri did not publish Ready after setting up fixture windows")?;
@@ -671,14 +796,25 @@ pub(super) fn run() -> Result<()> {
             let pill = app_handle
                 .get_webview_window("fixture-talk-pill")
                 .ok_or("missing synthetic Talk pill")?;
-            driver::exercise(&window, &pill, &routes)
+            match control {
+                Some(control) => control.exercise(&window, &routes),
+                None => driver::exercise(&window, &pill, &routes),
+            }
         }))
         .unwrap_or_else(|_| Err("native fixture worker panicked".into()));
+        let cleanup = app_handle
+            .get_webview_window(LABEL)
+            .ok_or("fixture view unavailable for live cleanup".into())
+            .and_then(|window| dispatch::finish(&window))
+            .and_then(|cleanup| cleanup.verify(control.is_some()));
+        if let Err(failure) = &cleanup {
+            eprintln!("packaged_dictation_close: live cleanup failed: {failure}");
+        }
         app_handle.exit(FIXTURE_EXIT_REQUEST);
-        result
+        result.and(cleanup)
     });
-    let completion = Rc::new(Cell::new(None));
-    let finalized = completion.clone();
+    let observed_exit = Rc::new(Cell::new(false));
+    let exited = observed_exit.clone();
     let requested_exit = Rc::new(Cell::new(false));
     let observed_exit_request = requested_exit.clone();
     let exit = app.run_return(move |_, event| match event {
@@ -692,30 +828,24 @@ pub(super) fn run() -> Result<()> {
             observed_exit_request.set(true);
         }
         tauri::RunEvent::Exit => {
-            let installed = INSTALLED.with_borrow_mut(Option::take);
-            let state = installed.as_ref().map(|installed| installed.state.clone());
-            drop(installed);
-            let teardown_failure = state.and_then(|state| state.borrow().failure);
-            finalized.set(Some(teardown_failure));
-            if let Some(failure) = teardown_failure {
-                eprintln!("packaged_dictation_close: terminal native failure: {failure}");
-            }
+            exited.set(true);
         }
         _ => {}
     });
     worker
         .join()
         .map_err(|_| "native fixture worker panicked")??;
-    if let Some(failure) = completion
-        .get()
-        .ok_or("Tauri did not finalize fixture teardown")?
-    {
-        return Err(failure.into());
-    }
     check(
-        requested_exit.get() && exit == 0,
+        requested_exit.get() && observed_exit.get() && exit == 0,
         &format!("unexpected Tauri exit code {exit}"),
     )?;
-    println!("packaged_dictation_close: PASS packaged-origin-and-policy verified-replacement native-close-timeout-fail-visible");
+    if let Some(control) = control {
+        println!(
+            "packaged_dictation_close: CONTROL {} exit-observed",
+            control.name()
+        );
+    } else {
+        println!("packaged_dictation_close: PASS packaged-origin-and-policy verified-replacement native-close-timeout-fail-visible");
+    }
     Ok(())
 }

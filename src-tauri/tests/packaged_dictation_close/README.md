@@ -37,9 +37,20 @@ window. It does not trigger Finder, tray or Talk clicks in the installed
 product, prove physical capture or permission cleanup, qualify macOS 13.5,
 or establish the observer is attached before Nessa's configured first load.
 
+The same test target runs two fault cases in separate fixture processes before
+the ordinary path. `late-dispatch` holds the actual bind callback until the
+worker times out, then checks main-thread refusal and still-parked Ready.
+`main-unwind` injects a Rust panic inside that bind before Ready extraction.
+Both cases require the exact Ready rejection, absence of the WebKit message
+handlers, and the restored Wry delegate while the view is still live, before
+the sentinel Exit request. The parent requires the case-specific nonzero
+status and ordered receipts, not a crash or ordinary `PASS`. The fixture does
+not claim rollback of a started action or cleanup after native abort.
+
     cargo clippy --locked -p nessa-app --no-default-features --test packaged_dictation_close -- -D warnings
     cargo test --locked -p nessa-app --no-default-features --test packaged_dictation_close --test packaged_dictation_close_gate
 
-Count native acceptance only when the exact hosted source emits the
-old-sender, exact-stop, policy, timeout and final `PASS` receipts and
-exits successfully. Cross-target lint or a Linux skip is not a native pass.
+Count native acceptance only when the exact hosted source emits both fault
+receipts with live cleanup, then the normal old-sender, exact-stop, policy,
+timeout and final `PASS` receipts and exits successfully. Cross-target lint
+or a Linux skip is not a native pass.

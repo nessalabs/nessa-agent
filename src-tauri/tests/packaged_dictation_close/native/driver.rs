@@ -4,6 +4,7 @@ use std::time::Duration;
 use nessa_timer::clock;
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSWindow};
 use objc2_foundation::{ns_string, MainThreadMarker, NSURLRequest, NSURL};
+use objc2_web_kit::WKWebView;
 use tauri::{ActivationPolicy, Manager, WebviewWindow};
 
 use super::{
@@ -31,7 +32,7 @@ fn navigate(window: &WebviewWindow, reload: bool) -> Result<()> {
     })
 }
 
-fn bind(window: &WebviewWindow, sender: Sender) -> Result<String> {
+pub(super) fn park_ready(window: &WebviewWindow, sender: Sender) -> Result<String> {
     until(
         || {
             on_view(window, |_| {
@@ -56,35 +57,50 @@ fn bind(window: &WebviewWindow, sender: Sender) -> Result<String> {
         },
         "committed document did not register its reply channel",
     )?;
-    let marker = evaluate(window, "window.fixtureMarker()")?;
+    evaluate(window, "window.fixtureMarker()")
+}
+
+pub(super) fn bind_ready(
+    view: &WKWebView,
+    sender: Sender,
+    given: &str,
+    before_bind: impl FnOnce(),
+) -> Result<()> {
+    with_state(|state| {
+        let held = {
+            let mut state = state.borrow_mut();
+            let (reported, _) = state.document.ready.as_ref().ok_or("missing Ready")?;
+            let expected = state.document.expected.as_deref().map(address);
+            check(
+                state.view == address(view)
+                    && state.document.committed
+                    && state.document.source == Some(sender)
+                    && given == reported
+                    && expected == state.document.provisional
+                    && state.retired.as_ref().is_none_or(|retired| {
+                        retired.binding.0 != given
+                            && expected != Some(address(&*retired.navigation))
+                    }),
+                "marker, navigation or native sender did not identify the committed document",
+            )?;
+            before_bind();
+            check(
+                state.gate.bind(sender),
+                "outgoing adapter work was not proved clear",
+            )?;
+            let (reported, held) = state.document.ready.take().ok_or("missing Ready")?;
+            state.document.bound = Some((reported, sender));
+            held
+        };
+        send(held, "bound");
+        Ok(())
+    })
+}
+
+fn bind(window: &WebviewWindow, sender: Sender) -> Result<String> {
+    let marker = park_ready(window, sender)?;
     let given = marker.clone();
-    on_view(window, move |_| {
-        with_state(|state| {
-            let held = {
-                let mut state = state.borrow_mut();
-                let (reported, _) = state.document.ready.as_ref().ok_or("missing Ready")?;
-                let expected = state.document.expected.as_deref().map(address);
-                check(
-                    &given == reported
-                        && expected == state.document.provisional
-                        && state.retired.as_ref().is_none_or(|retired| {
-                            retired.binding.0 != given
-                                && expected != Some(address(&*retired.navigation))
-                        }),
-                    "marker or navigation did not identify the committed packaged document",
-                )?;
-                check(
-                    state.gate.bind(sender),
-                    "outgoing adapter work was not proved clear",
-                )?;
-                let (reported, held) = state.document.ready.take().ok_or("missing Ready")?;
-                state.document.bound = Some((reported, sender));
-                held
-            };
-            send(held, "bound");
-            Ok(())
-        })
-    })?;
+    on_view(window, move |view| bind_ready(view, sender, &given, || {}))?;
     wait_for_listener(window)?;
     Ok(marker)
 }
@@ -104,19 +120,20 @@ fn wait_for_listener(window: &WebviewWindow) -> Result<()> {
 }
 
 fn reopen(window: &WebviewWindow) -> Result<()> {
-    on_view(window, |_| {
+    let native = window.clone();
+    on_view(window, move |_| {
         with_state(|state| {
             state.borrow_mut().gate.start_show();
             Ok(())
-        })
+        })?;
+        native
+            .app_handle()
+            .set_activation_policy(ActivationPolicy::Regular)
+            .map_err(|error| format!("request the regular AppKit activation policy: {error}"))?;
+        native
+            .show()
+            .map_err(|error| format!("request fixture window show through Tauri: {error}"))
     })?;
-    window
-        .app_handle()
-        .set_activation_policy(ActivationPolicy::Regular)
-        .map_err(|error| format!("request the regular AppKit activation policy: {error}"))?;
-    window
-        .show()
-        .map_err(|error| format!("request fixture window show through Tauri: {error}"))?;
     until(
         || {
             on_view(window, |view| {
@@ -345,11 +362,7 @@ fn deliver_outgoing_replies(window: &WebviewWindow, current: Flight, marker: &st
     assert_window(window, true, true)
 }
 
-pub(super) fn exercise(
-    window: &WebviewWindow,
-    pill: &WebviewWindow,
-    routes: &Mutex<Routes>,
-) -> Result<()> {
+pub(super) fn setup(window: &WebviewWindow, routes: &Mutex<Routes>) -> Result<()> {
     until(
         || Ok(routes.lock().map_err(|_| "routes lock poisoned")?.booted),
         "bootstrap page did not finish",
@@ -362,7 +375,15 @@ pub(super) fn exercise(
             .ok_or("Tauri returned no AppKit window during setup")?;
         install(view, native)
     })?;
-    navigate(window, false)?;
+    navigate(window, false)
+}
+
+pub(super) fn exercise(
+    window: &WebviewWindow,
+    pill: &WebviewWindow,
+    routes: &Mutex<Routes>,
+) -> Result<()> {
+    setup(window, routes)?;
     bind(window, Sender(1))?;
     println!("packaged_dictation_close: first embedded document bound");
     reopen(window)?;

@@ -11,7 +11,10 @@ sources:
   - "src-tauri/src/desktop_window.rs"
   - "src-tauri/tests/dictation_close_acceptance/native.rs"
   - "src-tauri/tests/packaged_dictation_close/native.rs"
+  - "src-tauri/tests/packaged_dictation_close/native/controls.rs"
+  - "src-tauri/tests/packaged_dictation_close/native/dispatch.rs"
   - "src-tauri/tests/packaged_dictation_close/native/driver.rs"
+  - "src-tauri/tests/packaged_dictation_close/navigation.rs"
   - "src-tauri/tests/packaged_dictation_close/gate.rs"
   - "src-tauri/src/main.rs"
   - "src-tauri/src/tray.rs"
@@ -235,6 +238,40 @@ unchanged, including whether Dock presence is retained. Exercise tray and
 Dock reopen, and keep Talk and its pill independent of Dictate-only cleanup.
 Where the fixture exercises a routing entry point rather than a physical click,
 name that limit. The fixture must not call any microphone or provider API.
+
+#### Fixture dispatch and live teardown
+
+This describes the test host, not product Close. The worker sequences the
+test, but the queued action gains authority only on the main thread. `State`
+and `Gate` retain authority over the document and Close flight. The
+installation owns held replies, WebKit handlers, and the navigation proxy.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Queued
+    Queued --> Refused: main reaches action at or after deadline
+    Queued --> Admitted: main enters before deadline
+    Admitted --> Exercising: exact state permits the effect
+    Admitted --> Stopping: catch Rust action unwind
+    Refused --> Stopping: fixture fails
+    Exercising --> Stopping: test ends or reports an error
+    Stopping --> Witnessed: main settles held replies and restores the live view
+    Stopping --> Failed: cleanup failed or could not be witnessed
+    Witnessed --> Exited: observe sentinel request and normal runtime exit
+    Witnessed --> Failed: exit evidence missing
+```
+
+| Ordering | Authority and disposition | Fixture evidence |
+| --- | --- | --- |
+| Worker timeout precedes main admission | The queued dispatch checks its own cutoff before effects. A missed cutoff cannot consume Ready or bind. | Hold the real callback before admission until the worker's wait expires; release it and observe deadline refusal and still-pending Ready. |
+| Main admission precedes worker timeout | The callback has already started; a lost response does not retract the action. The fixture fails without claiming rollback. | The normal bind is the timely neighbor; a worker timeout is an error even if the result arrives later. |
+| Bind is attempted after the document changed | `State` checks view, committed navigation, marker and native sender; `Gate` requires exact synthetic clearance. Dispatch timing alone is not document authority. | Same-URL replacement and both old-sender ACK refusals remain required. |
+| Rust action unwinds before taking Ready | The main-thread action catch takes the installation once and begins live cleanup; it does not wait for Tauri Exit to do so. | Inject a panic inside the real bind callback before it takes Ready. Require the typed unwind and exact WebKit promise rejection. |
+| Live cleanup precedes Exit | Stop fixture effects, remove handlers and verify the Wry delegate identity. WebKit evaluation observes handler absence in the registered worlds and Ready rejection when it was held. Exit attests normal shutdown separately. | The child controls require ordered fault, cleanup and Exit receipts and their distinct nonzero statuses. The normal path still requires the ordinary PASS receipt. |
+
+Missing native evidence is a failed run. A destroyed document cannot attest a
+promise result. The fixture does not claim recovery from native abort, foreign
+unwind, permanent event-loop failure, or an effect already in progress.
 
 Keep Dictate disabled on each operating system, native WebView, and adapter
 combination until it demonstrates the exact document binding and serialized

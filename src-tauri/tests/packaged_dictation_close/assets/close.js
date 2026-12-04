@@ -14,9 +14,28 @@
   Object.defineProperty(window, "fixtureWaiting", {
     value: () => (waiting ? marker : ""),
   })
+  let readySettlement = "pending"
+  Object.defineProperty(window, "fixtureReadySettlement", {
+    value: () => readySettlement,
+  })
 
-  post("ready")
-    .then(async () => {
+  const ready = post("ready").then(
+    (value) => {
+      if (value !== "bound") throw new Error("unexpected Ready reply")
+      readySettlement = value
+      return value
+    },
+    (error) => {
+      readySettlement = `rejected:${String(error?.message ?? error)}`
+      return "retire"
+    },
+  )
+  Object.defineProperty(window, "fixtureReadyWitness", {
+    value: () => ready.then(() => readySettlement),
+  })
+  ready
+    .then(async (ready) => {
+      if (ready === "retire") return
       if (document.readyState === "loading") {
         await new Promise((resolve) =>
           document.addEventListener("DOMContentLoaded", resolve, { once: true }),
