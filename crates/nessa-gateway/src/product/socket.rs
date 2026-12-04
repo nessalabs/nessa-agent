@@ -36,8 +36,8 @@ use nessa_auth::application::session::{
     AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession, ScopedAppSession,
 };
 use nessa_auth::application::session::{
-    EnterGuestSession, GuestCallFacts, GuestRefusal, GuestSessionEvent, GuestSessionRecord,
-    GUEST_CREDENTIAL_PREFIX,
+    EnterGuestSession, GuestCallFacts, GuestRefusal, GuestSession, GuestSessionEvent,
+    GuestSessionRecord, GUEST_CREDENTIAL_PREFIX,
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{Action, AudienceId, CredentialId};
@@ -221,28 +221,26 @@ where
     drop(release);
 }
 
-struct GuestRelease(
-    Option<(
-        Arc<super::state::GuestRoutes>,
-        (GuestSlot, GuestSessionRecord),
-    )>,
-);
+struct GuestRelease(Option<(Arc<super::state::GuestRoutes>, GuestSlot)>);
 impl Drop for GuestRelease {
     fn drop(&mut self) {
-        let Some((guests, (slot, entered))) = self.0.take() else {
+        let Some((guests, slot)) = self.0.take() else {
             return;
         };
-        let ended = guests.roster.current(&slot).map_or(entered, |last| {
-            GuestSessionRecord::of(GuestSessionEvent::Ended, &last)
-        });
-        guests.roster.release(&slot);
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            runtime.spawn(async move {
-                if guests.audit.record(ended).await.is_err() {
-                    tracing::warn!("guest session end was not journaled");
-                }
-            });
+        if let Some(last) = guests.roster.release(&slot) {
+            journal_end(guests, &last);
         }
+    }
+}
+
+fn journal_end(guests: Arc<super::state::GuestRoutes>, last: &GuestSession) {
+    let ended = GuestSessionRecord::of(GuestSessionEvent::Ended, last);
+    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+        runtime.spawn(async move {
+            if guests.audit.record(ended).await.is_err() {
+                tracing::warn!("guest session end was not journaled");
+            }
+        });
     }
 }
 
@@ -493,7 +491,7 @@ where
 /// or an installed app.
 enum Entered {
     Person(AuthenticatedSession),
-    Guest(AuthenticatedSession, (GuestSlot, GuestSessionRecord)),
+    Guest(AuthenticatedSession, GuestSlot),
     App(Box<ScopedAppSession>),
 }
 
@@ -589,12 +587,13 @@ async fn enter_guest(
     state: &ProductRouteState,
     proved: Option<DeviceKey>,
     credential: &str,
-) -> Option<Result<(AuthenticatedSession, (GuestSlot, GuestSessionRecord)), AccessError>> {
+) -> Option<Result<(AuthenticatedSession, GuestSlot), AccessError>> {
     let guests = state.accounts.guests.as_ref()?;
     let proved = proved?;
     let statement = nessa_auth::adapters::org_statement::open(credential).ok()?;
     let service = state.conversation.service.as_ref()?;
     let links = super::org_link::ServiceLinks(service);
+    let epoch = guests.roster.epoch();
     let entered = EnterGuestSession {
         links: &links,
         clock: state.clock.as_ref(),
@@ -608,8 +607,13 @@ async fn enter_guest(
     Some(match entered {
         Ok(session) => {
             let identity = session.identity().clone();
-            let entered = GuestSessionRecord::of(GuestSessionEvent::Ended, &session);
-            Ok((identity, (guests.roster.hold(session), entered)))
+            match guests.roster.hold(epoch, session.clone()) {
+                Some(slot) => Ok((identity, slot)),
+                None => {
+                    journal_end(guests.clone(), &session);
+                    Err(AccessError::InvalidCredential)
+                }
+            }
         }
         Err(GuestRefusal::Unavailable) => Err(AccessError::Unavailable),
         Err(refusal) => {

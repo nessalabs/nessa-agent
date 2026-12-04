@@ -27,7 +27,9 @@ impl GuestSlot {
 #[derive(Default)]
 struct Held {
     next: u64,
+    epoch: u64,
     live: HashMap<PrincipalId, (u64, GuestSession)>,
+    last: HashMap<u64, GuestSession>,
 }
 
 pub struct GuestRoster {
@@ -62,18 +64,26 @@ impl GuestRoster {
             .send_modify(|count| *count = count.wrapping_add(1));
     }
 
-    pub fn hold(&self, session: GuestSession) -> GuestSlot {
+    pub fn epoch(&self) -> u64 {
+        self.held().epoch
+    }
+
+    pub fn hold(&self, epoch: u64, session: GuestSession) -> Option<GuestSlot> {
         let mut held = self.held();
+        if held.epoch != epoch {
+            return None;
+        }
         held.next += 1;
         let slot = GuestSlot {
             principal: session.principal().clone(),
             generation: held.next,
         };
+        held.last.insert(slot.generation, session.clone());
         held.live
             .insert(slot.principal.clone(), (slot.generation, session));
         drop(held);
         self.bump();
-        slot
+        Some(slot)
     }
 
     pub fn refresh(&self, slot: &GuestSlot, session: GuestSession) -> bool {
@@ -88,7 +98,8 @@ impl GuestRoster {
         {
             return false;
         }
-        *current = session;
+        *current = session.clone();
+        held.last.insert(slot.generation, session);
         drop(held);
         self.bump();
         true
@@ -131,8 +142,9 @@ impl GuestRoster {
         slot.is_some_and(|slot| self.refresh(&slot, session))
     }
 
-    pub fn release(&self, slot: &GuestSlot) {
+    pub fn release(&self, slot: &GuestSlot) -> Option<GuestSession> {
         let mut held = self.held();
+        let last = held.last.remove(&slot.generation);
         if held
             .live
             .get(&slot.principal)
@@ -142,11 +154,13 @@ impl GuestRoster {
             drop(held);
             self.bump();
         }
+        last
     }
 
     pub fn release_all(&self) {
         let emptied = {
             let mut held = self.held();
+            held.epoch = held.epoch.wrapping_add(1);
             let any = !held.live.is_empty();
             held.live.clear();
             any

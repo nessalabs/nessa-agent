@@ -67,7 +67,11 @@ P accepts a statement only when O's key signed it (one of the org link's keys), 
 
 ## Journal
 
-P keeps one durable record, in `conversations/audit/guest-sessions`, for each step that changes who can reach the owner's chats: a session entered, refreshed or ended, and a statement O signed that P refused (another key or gateway, too early, expired, older). Entering and refreshing write the record before the step takes effect, so a session whose record cannot be kept does not open. The end is written when the socket that held the session closes, with the last statement it held. A statement O did not sign leaves no record: anyone can present one, and a log line is enough. Each guest call is not recorded; what a guest reads through a share is the share's own use record.
+P keeps one durable record, in `conversations/audit/guest-sessions`, for each step that changes who can reach the owner's chats: a session entered, refreshed or ended, and a statement O signed that P refused (another key or gateway, too early, expired, older). Entering and refreshing write the record before the step takes effect, so a session whose record cannot be kept does not open. The end is written when the socket that held the session closes, with the last statement P accepted for it, whether it expired, a newer session replaced it, or the owner unlinked. The roster keeps that statement until the socket releases its slot. A statement O did not sign leaves no record: anyone can present one, and a log line is enough. Each guest call is not recorded; what a guest reads through a share is the share's own use record.
+
+## Unlink and entry
+
+An unlink moves the roster to a new epoch after the link row is gone. Entry reads the epoch before it checks the link and holds the session only if the epoch is unchanged, so a session checked against the old link is never held after the unlink, and never comes back if the owner links again.
 
 ## Rules
 
