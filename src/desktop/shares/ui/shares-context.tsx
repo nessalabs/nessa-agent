@@ -87,13 +87,16 @@ export function SharesProvider({
   const shown = <T,>(value: Shown<T>): Shown<T> => (gateway ? value : { kind: "reading" })
   useEffect(() => {
     if (!gateway) return
+    // Turned on (or opened): read now, not at the next half minute.
+    reread()
+    rereadCandidates()
     const timer = window.setInterval(reread, RECEIVED_EVERY_MS)
     window.addEventListener("focus", reread)
     return () => {
       window.clearInterval(timer)
       window.removeEventListener("focus", reread)
     }
-  }, [gateway, reread])
+  }, [gateway, reread, rereadCandidates])
   return (
     <SharesContext.Provider value={gateway}>
       <ReceivedContext.Provider

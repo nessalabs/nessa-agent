@@ -57,6 +57,19 @@ function offers(candidates: Candidates | undefined): readonly Offer[] {
   ]
 }
 
+/**
+ * Whether an offer answers what the person typed: its name or its id, the
+ * same rule `share.candidates` searches by, so a match the gateway found is
+ * never hidden here.
+ */
+function matches(offer: Offer, needle: string): boolean {
+  return (
+    needle === "" ||
+    offer.name.toLocaleLowerCase().includes(needle) ||
+    offer.subject.id.toLocaleLowerCase().includes(needle)
+  )
+}
+
 const SEARCH_AFTER_MS = 200
 
 /**
@@ -359,7 +372,7 @@ function Picker({
   const all = useMemo(() => offers(found ?? known), [found, known])
   const shown = all
     .filter((offer) => !picked.some((each) => sameSubject(each, offer.subject)))
-    .filter((offer) => needle === "" || offer.name.toLocaleLowerCase().includes(needle))
+    .filter((offer) => matches(offer, needle))
     .slice(0, 8)
   return (
     <div className="shares-picker">
