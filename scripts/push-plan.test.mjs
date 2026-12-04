@@ -50,7 +50,6 @@ test("a path no row owns runs only the committed-file check", () => {
 test("a desktop change runs changed-file checks, the architecture contract and TypeScript", () => {
   assert.deepEqual(commands("src/desktop/app.tsx"), [
     "push:files",
-    "comments:changed",
     "frontend:changed",
     "architecture:check",
     "typecheck",
@@ -60,7 +59,6 @@ test("a desktop change runs changed-file checks, the architecture contract and T
 test("a crate change lints only that crate and checks the architecture", () => {
   assert.deepEqual(commands("crates/nessa-issues/src/lib.rs"), [
     "push:files",
-    "comments:changed",
     "architecture:check",
     "rust:changed",
   ])
@@ -78,7 +76,6 @@ test("protocol sources run the drift check and TypeScript", () => {
 test("a changed script runs its own tests, and formatting and lint configs run in full", () => {
   assert.deepEqual(commands("scripts/pre-push.mjs"), [
     "push:files",
-    "comments:changed",
     "frontend:changed",
     "scripts:changed",
   ])

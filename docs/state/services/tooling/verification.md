@@ -126,8 +126,7 @@ no check. What it keeps is what fails in seconds and used to break `main`:
 
 | Changed inputs | Push check |
 | --- | --- |
-| Anything | `push:files`: a file `.gitignore` excludes, or a leftover conflict marker. |
-| Rust, TypeScript, JavaScript or CSS sources | `comments:changed`: a prose comment the branch adds to source. |
+| Anything | `push:files`: a file `.gitignore` excludes, a leftover conflict marker, or a prose comment the branch adds to source. |
 | Formatter or lint configuration | `format:check` or `lint` over the repository. |
 | Frontend, package, verification or script sources | `frontend:changed`: Prettier and ESLint on the changed files, the Vitest files that import them, and tests selected by their inputs. |
 | A script or a node test | `scripts:changed`: the changed test, and the test beside each changed script. |

@@ -199,7 +199,6 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
     check: "pnpm frontend:check",
     "frontend:check": 'node -e "process.exit(9)"',
     "push:files": 'node -e ""',
-    "comments:changed": 'node -e ""',
     "frontend:changed":
       "node -e \"process.exit(require('fs').existsSync('src/fail') ? 3 : process.env.GIT_DIR ? 4 : 0)\"",
     "architecture:check": 'node -e ""',
@@ -233,7 +232,7 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   assert.notEqual(failing.status, 0)
   assert.match(
     failing.stderr,
-    /running pnpm push:files, pnpm comments:changed, pnpm frontend:changed, pnpm architecture:check, pnpm typecheck/,
+    /running pnpm push:files, pnpm frontend:changed, pnpm architecture:check, pnpm typecheck/,
   )
   assert.match(failing.stderr, /refused: a selected check failed/)
 
@@ -249,7 +248,7 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   assert.equal(clean.status, 0, clean.stderr)
   assert.match(
     clean.stderr,
-    /running pnpm push:files, pnpm comments:changed, pnpm frontend:changed, pnpm architecture:check, pnpm typecheck/,
+    /running pnpm push:files, pnpm frontend:changed, pnpm architecture:check, pnpm typecheck/,
   )
 
   // From a linked worktree git runs the hook with GIT_DIR set; the check
@@ -265,7 +264,7 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   assert.equal(linked.status, 0, linked.stderr)
   assert.match(
     linked.stderr,
-    /running pnpm push:files, pnpm comments:changed, pnpm frontend:changed, pnpm architecture:check, pnpm typecheck/,
+    /running pnpm push:files, pnpm frontend:changed, pnpm architecture:check, pnpm typecheck/,
   )
 
   git("checkout", "-b", "lockfile", "main")

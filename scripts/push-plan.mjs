@@ -43,10 +43,6 @@ const PROTOCOL = either(
 
 export const ROWS = [
   { command: "push:files", owns: () => true },
-  {
-    command: "comments:changed",
-    owns: (path) => /\.(rs|css|ts|tsx|mjs|js)$/.test(path),
-  },
   { command: "format:check", owns: FORMAT_CONFIG },
   { command: "lint", owns: LINT_CONFIG },
   {

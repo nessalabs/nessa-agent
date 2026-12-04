@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process"
-import { pathToFileURL } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { changedPaths, gitBase, gitOutput } from "./check-changed.mjs"
 
@@ -41,5 +41,18 @@ if (invoked) {
   if (problems.length > 0) {
     process.stderr.write(`${problems.join("\n")}\n`)
     process.exitCode = 1
+  } else if (base) {
+    const comments = spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL("./source-comments.mjs", import.meta.url)),
+        "check",
+        "--base",
+        base,
+      ],
+      { stdio: "inherit" },
+    )
+    if (comments.error) throw comments.error
+    process.exitCode = comments.status ?? 1
   }
 }
