@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url"
 import { isUiSource } from "./ui-sources.mjs"
 
 export const SECTION = "## Looks like the app"
-const CLEAN = /^\*\*Verdict:\*\*[ \t]*clean[ \t]*(\([^)\n]*\))?[ \t]*$/im
+const CLEAN = /^\*\*Verdict:\*\*[ \t]*clean[ \t]*(\(round \d+\))?[ \t]*$/im
 const UNSEEN = /^\*\*Verdict:\*\*[ \t]*no visible change[ \t]*[:,—-][ \t]*\S.*$/im
 const IMAGE = /!\[[^\]]*\]\([^)]+\)|<img\s[^>]*src=/i
 
@@ -26,6 +26,11 @@ export function reviewFailures(changed, body) {
   const found = section(body)
   const why = `it changes what a person sees (${ui.slice(0, 3).join(", ")}${ui.length > 3 ? ", …" : ""})`
   if (found === null) return [`the description has no "${SECTION}" section, and ${why}`]
+  const verdicts = found.match(/^\*\*Verdict:\*\*/gim) ?? []
+  if (verdicts.length > 1)
+    return [
+      `"${SECTION}" has ${verdicts.length} verdict lines; keep the last review's one`,
+    ]
   if (UNSEEN.test(found)) return []
   return [
     ...(IMAGE.test(found) ? [] : [`"${SECTION}" shows no screenshot, and ${why}`]),

@@ -5,7 +5,7 @@ const teams = (view, query = "") => ({
   page: `${teamsPreview.page}?view=${view}${query}`,
   ready: teamsPreview.ready,
   size: { width: 760, height: 900 },
-  sources: ["src/desktop/teams/"],
+  sources: ["src/desktop/teams/", "teams-preview.html"],
 })
 
 export const screens = [
@@ -18,6 +18,8 @@ export const screens = [
       "src/desktop/workspace/",
       "src/desktop/ui/",
       "src/desktop/styles.css",
+      "src/styles.css",
+      "src/main.tsx",
       "src/conversation/",
       "desktop.html",
       "nessa-ui-revision",

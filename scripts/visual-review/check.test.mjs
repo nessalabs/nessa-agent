@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { reviewFailures, section } from "./check.mjs"
+import { isUiSource } from "./ui-sources.mjs"
 
 const ui = ["src/desktop/teams/ui/team-page.tsx", "crates/a/src/lib.rs"]
 const body = (inside) =>
@@ -67,4 +68,30 @@ test("a UI source that changes nothing seen says so, with why", () => {
   assert.equal(reviewFailures(ui, body("**Verdict:** no visible change")).length, 2)
   assert.deepEqual(reviewFailures(["src/desktop/teams/ui/teams-ui.test.tsx"], ""), [])
   assert.deepEqual(reviewFailures(["src/ui/button.stories.tsx"], ""), [])
+})
+
+test("UI sources are views, styles, pages and the kit pin", () => {
+  for (const path of [
+    "src/desktop/teams/ui/team-page.tsx",
+    "src/conversation/ui/said.css",
+    "teams-preview.html",
+    "nessa-ui-revision",
+  ])
+    assert.equal(isUiSource(path), true, path)
+  for (const path of [
+    "src/desktop/teams/model/tree.ts",
+    "docs/a.md",
+    "crates/x/src/a.rs",
+  ])
+    assert.equal(isUiSource(path), false, path)
+})
+
+test("a verdict names no open finding, and there is only one", () => {
+  assert.equal(
+    reviewFailures(ui, body(`${shot}\n**Verdict:** clean (2 blockers open)`)).length,
+    1,
+  )
+  assert.deepEqual(reviewFailures(ui, body(`${shot}\n**Verdict:** clean (round 3)`)), [])
+  const two = body(`**Verdict:** 2 findings open\n**Verdict:** no visible change: a prop`)
+  assert.match(reviewFailures(ui, two)[0], /2 verdict lines/)
 })

@@ -4,7 +4,6 @@ import {
   actionFindings,
   alignmentFindings,
   columns,
-  isUiSource,
   markFindings,
   nearMisses,
   screenFindings,
@@ -128,20 +127,4 @@ test("changed UI files pick the screens that show them and name the rest", () =>
     ["teams"],
   )
   assert.deepEqual(found.unshown, ["src/desktop/issues/ui/board.css"])
-})
-
-test("UI sources are views, styles, pages and the kit pin", () => {
-  for (const path of [
-    "src/desktop/teams/ui/team-page.tsx",
-    "src/conversation/ui/said.css",
-    "teams-preview.html",
-    "nessa-ui-revision",
-  ])
-    assert.equal(isUiSource(path), true, path)
-  for (const path of [
-    "src/desktop/teams/model/tree.ts",
-    "docs/a.md",
-    "crates/x/src/a.rs",
-  ])
-    assert.equal(isUiSource(path), false, path)
 })

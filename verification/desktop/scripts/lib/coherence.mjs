@@ -1,7 +1,5 @@
 import { isUiSource } from "../../../../scripts/visual-review/ui-sources.mjs"
 
-export { isUiSource }
-
 export const EDGE_SAME = 0.5
 export const EDGE_NEAR = 6
 export const LINE_SLACK = 2

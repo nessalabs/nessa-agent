@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { changedPaths, gitOutput } from "../../../scripts/check-changed.mjs"
+import { changedPaths, gitBase, gitOutput } from "../../../scripts/check-changed.mjs"
 import { openPage, waitUntilSettled, withEngines } from "./lib/browser.mjs"
 import { attempt, CannotRun, UsageError } from "./lib/cli.mjs"
 import { collectRows, screenFindings, screensFor } from "./lib/coherence.mjs"
@@ -26,7 +26,8 @@ Usage: node verification/desktop/scripts/coherence.mjs --shots <dir> [--screens 
 
 With neither --screens nor --page, shoots the screens whose sources the
 branch changes against --base (default: the merge base with origin/main).
-A changed UI file no screen shows is reported as not run: add its screen to
+A changed UI file no screen shows, a base with no merge base, or a branch
+that changes no UI file is reported as not run: add its screen to
 lib/coherence-screens.mjs, or shoot it with --page.
 
 Writes <screen>-<theme>.png, <screen>-<theme>-hover.png and coherence.json
@@ -64,8 +65,16 @@ function picked(options) {
       unshown: [],
     }
   }
-  const changed = changedPaths(gitOutput, options.base)
-  const found = screensFor(changed, screens)
+  const base = options.base
+    ? gitOutput(["merge-base", "HEAD", options.base])?.trim()
+    : gitBase(gitOutput)
+  if (!base)
+    throw new CannotRun(
+      `no merge base with ${options.base ?? "origin/main or main"}: name one with --base`,
+    )
+  const found = screensFor(changedPaths(gitOutput, base), screens)
+  if (!found.screens.length && !found.unshown.length)
+    throw new CannotRun("the branch changes no UI source: name screens with --screens")
   return { chosen: found.screens, unshown: found.unshown }
 }
 
