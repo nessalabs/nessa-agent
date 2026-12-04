@@ -174,8 +174,23 @@ All the types above derive `Clone, Debug, Eq, PartialEq, Serialize, Deserialize`
 pub struct RequestId([u8; 16]);                                     // UUIDv7 the egress mints per upstream request; never the agent's
 pub struct RunRef { pub store: StoreIncarnation, pub conversation: String, pub turn: String, pub run_epoch: Epoch }
 pub enum LedgerOutcome { Settled, Forfeit, RefusedBudget, RefusedKeyRemoved, ProviderRefused }
-pub struct TokenUsage { pub input: u64, pub output: u64, pub reasoning: u64, pub cache_read: u64,
-                        pub cache_write_5m: u64, pub cache_write_1h: u64, pub server_tool_uses: u64 }
+pub enum CacheTtl { M5, M30, H1, H12 }                             // closed; a provider lifetime outside it fails PriceTable::load
+pub enum InputBucket { Uncached, CacheWrite(CacheTtl) }             // buckets an unsplit count can be capped at; CacheRead is never a ceiling
+pub struct TokenUsage {                                             // the input buckets are disjoint: each input token is in exactly one
+    pub uncached_input: u64, pub cache_read: u64,
+    pub cache_write: [u64; 4],                                      // indexed by CacheTtl
+    pub unsplit_input: u64, pub unsplit_ceiling: Option<InputBucket>, // Some exactly when unsplit_input > 0
+    pub output: u64, pub reasoning: u64, pub server_tool_uses: u64,
+}
+pub enum Reported { Count(u64), Absent }                            // an absent field is never read as 0
+pub struct UsageReport {                                            // what an adapter read, per provider field
+    pub input_total: Reported, pub cache_read: Reported,
+    pub cache_write_total: Reported, pub cache_write_by_ttl: Option<Vec<(CacheTtl, u64)>>,
+    pub output: Reported, pub reasoning: Reported, pub server_tool_uses: Reported,
+}
+pub struct CacheRequest { pub ttls: Vec<CacheTtl> }                 // lifetimes the forwarded body selects, default ones included; empty = no writes possible
+pub fn normalize(provider: EgressProvider, report: &UsageReport, request: &CacheRequest) -> Usage;   // pure
+pub enum Usage { Known(TokenUsage), Missing }
 pub struct LedgerRow {
     pub request_id: RequestId,
     pub run: RunRef,                                                // conversation, turn, run epoch, store incarnation
@@ -203,7 +218,7 @@ pub enum Admission {
     Revoked,
 }
 // domain/price.rs
-pub struct PriceTable { pub version: String, /* per (provider, model): input, output, cache_read, cache_write_5m, cache_write_1h, per server tool use */ }
+pub struct PriceTable { pub version: String, /* per (provider, model): uncached input, output, cache_read, one rate per CacheTtl the model offers, per server tool use */ }
 impl PriceTable {
     pub fn load(json: &str) -> Result<Self, PriceError>;           // schema of protocol/defaults/model-prices.json
     pub fn cost(&self, provider: EgressProvider, model: &str, usage: &TokenUsage) -> Option<CostMicros>;
@@ -212,7 +227,24 @@ impl PriceTable {
 }
 ```
 
-The egress prices and records the model that the request body names. The profile's model is only the launch default (m7). `ModelFixedPerTurn` (TeamProfile) is a launch property on the leader, not an egress check. A request for a model with no price gets a `provider_refused` row with cost 0, and the metric `nessa.egress.unpriced_model` counts it. `reservation` is the worst case: input at the cache-write price, plus `max_tokens` at the output price, plus server-tool fees.
+The egress prices and records the model that the request body names. The profile's model is only the launch default (m7). `ModelFixedPerTurn` (TeamProfile) is a launch property on the leader, not an egress check. A request for a model with no price gets a `provider_refused` row with cost 0, and the metric `nessa.egress.unpriced_model` counts it. `reservation` is the worst case: input at the costliest input rate the request can reach (the uncached rate or the write rate of the longest lifetime it selects), plus `max_tokens` at the output price, plus server-tool fees.
+
+#### 1.3.1 Pricing usage (one bucket, one rate)
+
+Each input token is priced exactly once, at the rate of the one bucket it is in. Cache-write rates are total rates, not surcharges on top of the input rate. `cost` is `uncached_input × input + cache_read × read + Σ cache_write[t] × write(t) + unsplit_input × rate(unsplit_ceiling) + output × out + server_tool_uses × tool`, where `reasoning` is part of `output` and is not priced again. Rates are integer pico-USD per token (`$2.00` per million tokens is 2,000,000), so the sum is exact; it is rounded up to micro-USD once, at the end.
+
+`normalize` turns a provider report into disjoint buckets:
+- **Anthropic.** `input_tokens` excludes cache reads and writes, so `uncached_input = input_tokens`, `cache_read = cache_read_input_tokens`, and `cache_creation.ephemeral_5m_input_tokens` / `ephemeral_1h_input_tokens` fill `cache_write[M5]` / `cache_write[H1]`.
+- **OpenAI Responses.** `input_tokens` includes reads and writes, so `uncached_input = input_tokens − cached_tokens − cache_write_tokens` (both under `input_tokens_details`). A request whose body selects one lifetime (`prompt_cache_options.ttl` and every `prompt_cache_breakpoint.ttl`, default `"30m"`) puts all of `cache_write_tokens` in that lifetime. A token covered by writes of several lifetimes is billed once, at the longest.
+- **A missing breakdown is never 0.**
+  - If a total is `Absent` (no `input_tokens`, or no `output_tokens`), the usage is `Missing`, and the row is a `forfeit` at the reservation.
+  - If the total is known but its split is not, the unsplit tokens go to `unsplit_input`, capped at the costliest bucket they could be in. Examples: `input_tokens_details` absent; `cache_write_tokens` absent on a model with a write rate; a mixed-lifetime request with no per-lifetime split; `cache_creation` absent while `cache_creation_input_tokens` is present.
+  - A split that sums to more than its total is treated as an absent split.
+- A price row lists one write rate for each lifetime the model offers. A model that offers none (OpenAI models before prompt-cache lifetimes) lists none; its requests select no lifetime, so `normalize` puts no tokens in a write bucket. A write count above 0 on a request that selected no lifetime is an absent split, capped at the uncached rate. `PriceTable::load` refuses a row that lacks a rate for a lifetime the model offers, so no bucket is ever priced at an implied 0.
+
+Vectors: `protocol/egress/usage-vectors.json`. The Rust `normalize` and `cost` tests run every entry. Each entry gives the provider, the request's lifetimes, the raw usage JSON, the expected `TokenUsage` (or `Missing`), a price row, and the expected cost. It includes:
+- The mixed case: 1,000 input = 100 uncached + 700 read + 80 written at 30 minutes + 120 written at 12 hours, priced at 1×, 0.1×, 1.25× and 2.5× of the input rate, each bucket once.
+- One case for each absent-field rule above.
 
 Deleted from the plans: `BudgetKey`, `BudgetScope::{Shared, TeamLimit}`, `Outcome::Lost`, `ModelAccount.limit`, `BudgetLimits`, `BudgetAdmission`, `Admission.permits`, `OwnerKind` (m7: hosted refuses person-owned chats, so a ledger row always has an owning group), and the egress's own `TurnAccounts`/`PayerKind` (m6).
 
@@ -449,13 +481,13 @@ Routes:
 
 Adapters:
 - `infrastructure/anthropic.rs` (Messages, SSE). Usage comes from `message_start` plus `message_delta`: `cache_creation.ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`, and `server_tool_use.web_search_requests`.
-- `infrastructure/openai.rs` (Responses). Usage comes from `response.completed.usage`: `input_tokens`, `input_tokens_details.cached_tokens`, `output_tokens`, `output_tokens_details.reasoning_tokens`.
+- `infrastructure/openai.rs` (Responses). Usage comes from `response.completed.usage`: `input_tokens`, `input_tokens_details.cached_tokens`, `input_tokens_details.cache_write_tokens`, `output_tokens`, `output_tokens_details.reasoning_tokens`. The request's lifetimes come from the forwarded body's `prompt_cache_options` and `prompt_cache_breakpoint`. A field the recorded fixtures show splitting writes by lifetime fills `cache_write_by_ttl`, and its name is pinned by a fixture, never guessed.
 - `infrastructure/fake.rs`: in-process; scripted usage, delays and loss.
 - `infrastructure/sqlite.rs` (local, `<namespace>/egress/ledger.sqlite`, §3) and `infrastructure/postgres.rs` (hosted, `NESSA_LEDGER_DATABASE_URL`).
 - `infrastructure/route_term.rs`: `EpochView`.
 
 Contract suites:
-- **`ModelGateway`.** Usage is reported for a streamed and for a non-streamed answer. A cut stream yields `Missing`, never a silent zero. Cache read and write and reasoning counts land in the right fields. Server-tool uses are counted. The idempotency key is sent. A cancelled client still drains to the usage event.
+- **`ModelGateway`.** Usage is reported for a streamed and for a non-streamed answer. A cut stream yields `Missing`, never a silent zero. Cache read, each cache-write lifetime and reasoning counts land in the right fields. An absent field reaches `normalize` as `Absent`, never as 0. Server-tool uses are counted. The idempotency key is sent. A cancelled client still drains to the usage event.
 - **`EgressStore` and `TurnRevocations`.**
   - Settling twice gives one row. Settling after a revoke keeps the row.
   - Admitting after a revoke gives `Revoked`.
@@ -884,7 +916,10 @@ CREATE TABLE model_usage(
   initiator_id text NOT NULL, origin_kind text NOT NULL,
   payer_kind text NOT NULL, payer_id text NOT NULL, payer_fallback boolean NOT NULL,
   provider text NOT NULL, model text NOT NULL,
-  input bigint, output bigint, reasoning bigint, cache_read bigint, cache_write_5m bigint, cache_write_1h bigint, server_tool_uses bigint,
+  uncached_input bigint, output bigint, reasoning bigint, cache_read bigint,
+  cache_write_5m bigint, cache_write_30m bigint, cache_write_1h bigint, cache_write_12h bigint,
+  unsplit_input bigint, unsplit_ceiling text CHECK (unsplit_ceiling IN ('uncached','cache_write_5m','cache_write_30m','cache_write_1h','cache_write_12h')),
+  server_tool_uses bigint,
   cost_micros bigint NOT NULL, reserved_micros bigint NOT NULL, price_version text NOT NULL,
   outcome text NOT NULL CHECK (outcome IN ('settled','forfeit','refused_budget','refused_key_removed','provider_refused')),
   admitted_at_ms bigint NOT NULL, settled_at_ms bigint);

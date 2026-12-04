@@ -17118,11 +17118,11 @@
       "additionalProperties": false,
       "description": "Provider-reported usage of one request, as the provider counted it.",
       "properties": {
-        "input": {
+        "uncachedInput": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "Uncached input tokens."
+          "description": "Input tokens billed at the uncached input rate. Disjoint from every cache bucket."
         },
         "output": {
           "type": "integer",
@@ -17146,13 +17146,36 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "Input tokens written to the 5-minute prompt cache."
+          "description": "Input tokens written to the cache with a 5-minute lifetime."
+        },
+        "cacheWrite30m": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Input tokens written to the cache with a 30-minute lifetime."
         },
         "cacheWrite1h": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "Input tokens written to the 1-hour prompt cache."
+          "description": "Input tokens written to the cache with a 1-hour lifetime."
+        },
+        "cacheWrite12h": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Input tokens written to the cache with a 12-hour lifetime."
+        },
+        "unsplitInput": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Input tokens whose bucket the provider did not report, priced at the unsplitCeiling rate."
+        },
+        "unsplitCeiling": {
+          "type": "string",
+          "enum": ["uncached", "cacheWrite5m", "cacheWrite30m", "cacheWrite1h", "cacheWrite12h"],
+          "description": "The costliest bucket the unsplit tokens could be in. Present exactly when unsplitInput is above 0."
         },
         "serverToolUses": {
           "type": "integer",
@@ -17162,12 +17185,15 @@
         }
       },
       "required": [
-        "input",
+        "uncachedInput",
         "output",
         "reasoning",
         "cacheRead",
         "cacheWrite5m",
+        "cacheWrite30m",
         "cacheWrite1h",
+        "cacheWrite12h",
+        "unsplitInput",
         "serverToolUses"
       ]
     },

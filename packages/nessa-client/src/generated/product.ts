@@ -6684,18 +6684,27 @@ export interface ModelUsageRow {
 }
 /** Provider-reported usage of one request, as the provider counted it. */
 export interface ModelUsageTokens {
-  /** Uncached input tokens. */
-  input: number
+  /** Input tokens billed at the uncached input rate. Disjoint from every cache bucket. */
+  uncachedInput: number
   /** Output tokens, reasoning included. */
   output: number
   /** Reasoning tokens (a part of output). */
   reasoning: number
   /** Input tokens read from the prompt cache. */
   cacheRead: number
-  /** Input tokens written to the 5-minute prompt cache. */
+  /** Input tokens written to the cache with a 5-minute lifetime. */
   cacheWrite5m: number
-  /** Input tokens written to the 1-hour prompt cache. */
+  /** Input tokens written to the cache with a 30-minute lifetime. */
+  cacheWrite30m: number
+  /** Input tokens written to the cache with a 1-hour lifetime. */
   cacheWrite1h: number
+  /** Input tokens written to the cache with a 12-hour lifetime. */
+  cacheWrite12h: number
+  /** Input tokens whose bucket the provider did not report, priced at the unsplitCeiling rate. */
+  unsplitInput: number
+  /** The costliest bucket the unsplit tokens could be in. Present exactly when unsplitInput is above 0. */
+  unsplitCeiling?:
+    "uncached" | "cacheWrite5m" | "cacheWrite30m" | "cacheWrite1h" | "cacheWrite12h"
   /** Provider-side tool uses billed per use, such as web search. */
   serverToolUses: number
 }

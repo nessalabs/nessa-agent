@@ -7398,12 +7398,17 @@ pub struct ModelUsageRow {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ModelUsageTokens {
-    pub input: u64,
+    pub uncached_input: u64,
     pub output: u64,
     pub reasoning: u64,
     pub cache_read: u64,
     pub cache_write5m: u64,
+    pub cache_write30m: u64,
     pub cache_write1h: u64,
+    pub cache_write12h: u64,
+    pub unsplit_input: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsplit_ceiling: Option<String>,
     pub server_tool_uses: u64,
 }
 #[derive(Deserialize, Serialize)]

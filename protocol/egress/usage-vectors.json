@@ -1,0 +1,390 @@
+{
+  "vectors": [
+    {
+      "name": "mixed lifetimes, each bucket priced once",
+      "provider": "openai",
+      "price": {
+        "input": 2000000,
+        "cacheRead": 200000,
+        "cacheWrite": {
+          "30m": 2500000,
+          "12h": 5000000
+        },
+        "output": 8000000,
+        "serverToolUse": 0
+      },
+      "usage": {
+        "uncachedInput": 100,
+        "cacheRead": 700,
+        "cacheWrite5m": 0,
+        "cacheWrite30m": 80,
+        "cacheWrite1h": 0,
+        "cacheWrite12h": 120,
+        "unsplitInput": 0,
+        "output": 50,
+        "reasoning": 0,
+        "serverToolUses": 0
+      },
+      "costMicros": 1540
+    },
+    {
+      "name": "one lifetime puts every write in it",
+      "provider": "openai",
+      "price": {
+        "input": 2000000,
+        "cacheRead": 200000,
+        "cacheWrite": {
+          "30m": 2500000,
+          "12h": 5000000
+        },
+        "output": 8000000,
+        "serverToolUse": 0
+      },
+      "requestTtls": [
+        "30m"
+      ],
+      "rawUsage": {
+        "input_tokens": 1000,
+        "input_tokens_details": {
+          "cached_tokens": 700,
+          "cache_write_tokens": 200
+        },
+        "output_tokens": 50,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "usage": {
+        "uncachedInput": 100,
+        "cacheRead": 700,
+        "cacheWrite5m": 0,
+        "cacheWrite30m": 200,
+        "cacheWrite1h": 0,
+        "cacheWrite12h": 0,
+        "unsplitInput": 0,
+        "output": 50,
+        "reasoning": 0,
+        "serverToolUses": 0
+      },
+      "costMicros": 1240
+    },
+    {
+      "name": "mixed lifetimes with no split are capped at the longest",
+      "provider": "openai",
+      "price": {
+        "input": 2000000,
+        "cacheRead": 200000,
+        "cacheWrite": {
+          "30m": 2500000,
+          "12h": 5000000
+        },
+        "output": 8000000,
+        "serverToolUse": 0
+      },
+      "requestTtls": [
+        "30m",
+        "12h"
+      ],
+      "rawUsage": {
+        "input_tokens": 1000,
+        "input_tokens_details": {
+          "cached_tokens": 700,
+          "cache_write_tokens": 200
+        },
+        "output_tokens": 50,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "usage": {
+        "uncachedInput": 100,
+        "cacheRead": 700,
+        "cacheWrite5m": 0,
+        "cacheWrite30m": 0,
+        "cacheWrite1h": 0,
+        "cacheWrite12h": 0,
+        "unsplitInput": 200,
+        "output": 50,
+        "reasoning": 0,
+        "serverToolUses": 0,
+        "unsplitCeiling": "cacheWrite12h"
+      },
+      "costMicros": 1740
+    },
+    {
+      "name": "absent input details are not zero",
+      "provider": "openai",
+      "price": {
+        "input": 2000000,
+        "cacheRead": 200000,
+        "cacheWrite": {
+          "30m": 2500000,
+          "12h": 5000000
+        },
+        "output": 8000000,
+        "serverToolUse": 0
+      },
+      "requestTtls": [
+        "30m"
+      ],
+      "rawUsage": {
+        "input_tokens": 1000,
+        "output_tokens": 50
+      },
+      "usage": {
+        "uncachedInput": 0,
+        "cacheRead": 0,
+        "cacheWrite5m": 0,
+        "cacheWrite30m": 0,
+        "cacheWrite1h": 0,
+        "cacheWrite12h": 0,
+        "unsplitInput": 1000,
+        "output": 50,
+        "reasoning": 0,
+        "serverToolUses": 0,
+        "unsplitCeiling": "cacheWrite30m"
+      },
+      "costMicros": 2900
+    },
+    {
+      "name": "absent write count is not zero",
+      "provider": "openai",
+      "price": {
+        "input": 2000000,
+        "cacheRead": 200000,
+        "cacheWrite": {
+          "30m": 2500000,
+          "12h": 5000000
+        },
+        "output": 8000000,
+        "serverToolUse": 0
+      },
+      "requestTtls": [
+        "30m"
+      ],
+      "rawUsage": {
+        "input_tokens": 1000,
+        "input_tokens_details": {
+          "cached_tokens": 700
+        },
+        "output_tokens": 50
+      },
+      "usage": {
+        "uncachedInput": 0,
+        "cacheRead": 700,
+        "cacheWrite5m": 0,
+        "cacheWrite30m": 0,
+        "cacheWrite1h": 0,
+        "cacheWrite12h": 0,
+        "unsplitInput": 300,
+        "output": 50,
+        "reasoning": 0,
+        "serverToolUses": 0,
+        "unsplitCeiling": "cacheWrite30m"
+      },
+      "costMicros": 1290
+    },
+    {
+      "name": "absent input total is missing usage",
+      "provider": "openai",
+      "price": {
+        "input": 2000000,
+        "cacheRead": 200000,
+        "cacheWrite": {
+          "30m": 2500000,
+          "12h": 5000000
+        },
+        "output": 8000000,
+        "serverToolUse": 0
+      },
+      "requestTtls": [
+        "30m"
+      ],
+      "rawUsage": {
+        "output_tokens": 50
+      },
+      "usage": "missing",
+      "costMicros": null
+    },
+    {
+      "name": "a split above its total is an absent split",
+      "provider": "openai",
+      "price": {
+        "input": 2000000,
+        "cacheRead": 200000,
+        "cacheWrite": {
+          "30m": 2500000,
+          "12h": 5000000
+        },
+        "output": 8000000,
+        "serverToolUse": 0
+      },
+      "requestTtls": [
+        "30m"
+      ],
+      "rawUsage": {
+        "input_tokens": 1000,
+        "input_tokens_details": {
+          "cached_tokens": 900,
+          "cache_write_tokens": 200
+        },
+        "output_tokens": 50
+      },
+      "usage": {
+        "uncachedInput": 0,
+        "cacheRead": 0,
+        "cacheWrite5m": 0,
+        "cacheWrite30m": 0,
+        "cacheWrite1h": 0,
+        "cacheWrite12h": 0,
+        "unsplitInput": 1000,
+        "output": 50,
+        "reasoning": 0,
+        "serverToolUses": 0,
+        "unsplitCeiling": "cacheWrite30m"
+      },
+      "costMicros": 2900
+    },
+    {
+      "name": "no lifetime selected means no writes",
+      "provider": "openai",
+      "price": {
+        "input": 2000000,
+        "cacheRead": 1000000,
+        "cacheWrite": {},
+        "output": 8000000,
+        "serverToolUse": 0
+      },
+      "requestTtls": [],
+      "rawUsage": {
+        "input_tokens": 1000,
+        "input_tokens_details": {
+          "cached_tokens": 700
+        },
+        "output_tokens": 50
+      },
+      "usage": {
+        "uncachedInput": 300,
+        "cacheRead": 700,
+        "cacheWrite5m": 0,
+        "cacheWrite30m": 0,
+        "cacheWrite1h": 0,
+        "cacheWrite12h": 0,
+        "unsplitInput": 0,
+        "output": 50,
+        "reasoning": 0,
+        "serverToolUses": 0
+      },
+      "costMicros": 1700
+    },
+    {
+      "name": "anthropic input excludes the cache buckets",
+      "provider": "anthropic",
+      "price": {
+        "input": 3000000,
+        "cacheRead": 300000,
+        "cacheWrite": {
+          "5m": 3750000,
+          "1h": 6000000
+        },
+        "output": 15000000,
+        "serverToolUse": 10000000000
+      },
+      "requestTtls": [
+        "5m",
+        "1h"
+      ],
+      "rawUsage": {
+        "input_tokens": 100,
+        "cache_read_input_tokens": 700,
+        "cache_creation_input_tokens": 200,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 80,
+          "ephemeral_1h_input_tokens": 120
+        },
+        "output_tokens": 50,
+        "server_tool_use": {
+          "web_search_requests": 1
+        }
+      },
+      "usage": {
+        "uncachedInput": 100,
+        "cacheRead": 700,
+        "cacheWrite5m": 80,
+        "cacheWrite30m": 0,
+        "cacheWrite1h": 120,
+        "cacheWrite12h": 0,
+        "unsplitInput": 0,
+        "output": 50,
+        "reasoning": 0,
+        "serverToolUses": 1
+      },
+      "costMicros": 12280
+    },
+    {
+      "name": "anthropic write total without its split is capped at the longest",
+      "provider": "anthropic",
+      "price": {
+        "input": 3000000,
+        "cacheRead": 300000,
+        "cacheWrite": {
+          "5m": 3750000,
+          "1h": 6000000
+        },
+        "output": 15000000,
+        "serverToolUse": 10000000000
+      },
+      "requestTtls": [
+        "5m",
+        "1h"
+      ],
+      "rawUsage": {
+        "input_tokens": 100,
+        "cache_read_input_tokens": 700,
+        "cache_creation_input_tokens": 200,
+        "output_tokens": 50
+      },
+      "usage": {
+        "uncachedInput": 100,
+        "cacheRead": 700,
+        "cacheWrite5m": 0,
+        "cacheWrite30m": 0,
+        "cacheWrite1h": 0,
+        "cacheWrite12h": 0,
+        "unsplitInput": 200,
+        "output": 50,
+        "reasoning": 0,
+        "serverToolUses": 0,
+        "unsplitCeiling": "cacheWrite1h"
+      },
+      "costMicros": 2460
+    },
+    {
+      "name": "a fraction of a micro-USD rounds up once",
+      "provider": "openai",
+      "price": {
+        "input": 625000,
+        "cacheRead": 62500,
+        "cacheWrite": {
+          "30m": 781250,
+          "12h": 1562500
+        },
+        "output": 0,
+        "serverToolUse": 0
+      },
+      "usage": {
+        "uncachedInput": 1,
+        "cacheRead": 1,
+        "cacheWrite5m": 0,
+        "cacheWrite30m": 0,
+        "cacheWrite1h": 0,
+        "cacheWrite12h": 0,
+        "unsplitInput": 0,
+        "output": 0,
+        "reasoning": 0,
+        "serverToolUses": 0
+      },
+      "costMicros": 1
+    }
+  ]
+}
