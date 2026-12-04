@@ -6,10 +6,13 @@ status: "implemented"
 summary: "Opening the desktop shows its native window and restores its local
   workspace view."
 parent: "desktop-workspace"
-sourceRevision: "883c8abd6071e0e2867ea4168c82ca5e5032ec63"
+sourceRevision: "4bacc23b781f6dc92fae608ef238d3e92a2fd59e"
 sources:
   - "src-tauri/src/desktop_window.rs"
   - "src-tauri/tests/dictation_close_acceptance/native.rs"
+  - "src-tauri/tests/packaged_dictation_close/native.rs"
+  - "src-tauri/tests/packaged_dictation_close/native/driver.rs"
+  - "src-tauri/tests/packaged_dictation_close/gate.rs"
   - "src-tauri/src/main.rs"
   - "src-tauri/src/tray.rs"
   - "src-tauri/src/call_pill.rs"
@@ -36,9 +39,9 @@ work:
       desktop
     anchor: { diagram: 1, node: Preparing }
 modelCheck:
-  sourceRevision: "883c8abd6071e0e2867ea4168c82ca5e5032ec63"
+  sourceRevision: "4bacc23b781f6dc92fae608ef238d3e92a2fd59e"
   checker: tlc-1.7.4
-  date: 2026-12-02T03:45:02.119Z
+  date: 2026-12-04T10:00:30.155Z
   config: tla/services/desktop/workspace/open-dismiss-and-reopen-the-desktop-window.cfg
   modelDigest: f2125464c23359c1c5381c01d12a3b453da363045c11540539bfd42d08c8b428
   states: 308
@@ -210,7 +213,7 @@ older action can change its accepted scope.
 
 ### Release qualification
 
-The next fixture targets a real Tauri/Wry native window serving the packaged
+The packaged fixture opens a real Tauri/Wry native window serving the packaged
 desktop origin. Attach through Tauri's public main-thread WebView seam and
 preserve the original Wry navigation delegate's policy and callbacks. Stage
 the first fixture navigation only after the observer is attached; startup of
@@ -252,8 +255,12 @@ or device behavior is established by this model.
 
 Disposition: direct model. The bounded rule model section names this owner, its guarded transitions and the finite design checked. Pure value parsing and geometry stay with the linked source contracts. No claim is made that a checked design is an implementation proof.
 
-The source checkpoint covers the shipped Close paths and the standalone
-Cocoa probe. The private host and renderer proofs are design provenance,
+The source checkpoint covers the shipped Close paths, the standalone
+Cocoa probe, and the test-only packaged fixture. The hosted macOS 26.7.2
+run on the earlier fixture head `cb8282ff` observed both retired replies
+refused, exact synthetic stop before hide, and timeout without hide.
+That is not runtime evidence for this checkpoint or the installed app.
+The private host and renderer proofs are design provenance,
 not product code at that checkpoint. There is no product Dictate adapter
 on main. Talk's browser transport can stop the exact returned DOM tracks,
 but a local cancellation, timeout or destroyed document supplies no
