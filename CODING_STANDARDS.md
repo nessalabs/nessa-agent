@@ -26,9 +26,9 @@ must apply these merge gates together with [AGENTS.md](AGENTS.md),
    typed cases.
 6. **Checks that touch the change pass.** Formatters, linters, and the relevant
    `cargo` / `pnpm` suites for what you edited. `pnpm install` turns on a
-   pre-push hook ([scripts/pre-push.mjs](scripts/pre-push.mjs)) that runs what
-   `pnpm check:changed --plan --push --git` selects and refuses the push when one
-   fails. A Rust rule every crate holds goes in the `[workspace.lints]` table of
+   pre-push hook ([scripts/pre-push.mjs](scripts/pre-push.mjs)) that runs the
+   quick checks [scripts/push-plan.mjs](scripts/push-plan.mjs) selects for the
+   changed paths and refuses the push when one fails; CI runs the suites. A Rust rule every crate holds goes in the `[workspace.lints]` table of
    the root [Cargo.toml](Cargo.toml), with one line on why.
 7. **Degrade honestly.** Survivable edge failures stay survivable (log and
    continue). Apply [feature failure isolation](#feature-failure-isolation) at the owning boundary. Missing capabilities stay explicit no-ops — no fake success.
