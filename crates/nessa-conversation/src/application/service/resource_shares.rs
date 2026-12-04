@@ -181,36 +181,58 @@ impl ConversationService {
         self.resource_shares()?.shares_of(&target).await
     }
 
+    /// Who owns the shared work now, what it is called, and a shared
+    /// project's lead chat: what a share's view says beside the share.
+    /// `None` when the work is gone or is not the share's organization's.
+    ///
     /// # Errors
     /// `Unavailable` or `Storage` when it could not be read.
-    pub async fn shared_owner(
+    pub async fn shared_work(
         &self,
         target: &SharedTarget,
-    ) -> Result<Option<nessa_auth::domain::Owner>, ConversationError> {
-        let owner = match target.kind {
+    ) -> Result<Option<SharedWork>, ConversationError> {
+        let work = match target.kind {
             SharedKind::Conversation => {
                 let Ok(id) = ConversationId::new(&target.id) else {
                     return Ok(None);
                 };
-                load_conversation(self.inner.metadata.as_ref(), &id)
-                    .await?
-                    .map(|conversation| conversation.owner().clone())
+                match load_conversation(self.inner.metadata.as_ref(), &id).await? {
+                    Some(conversation) => Some(SharedWork {
+                        owner: conversation.owner().clone(),
+                        title: self.title(&id).await,
+                        lead: None,
+                    }),
+                    None => None,
+                }
             }
             SharedKind::Channel => {
                 let Ok(id) = ChannelId::new(&target.id) else {
                     return Ok(None);
                 };
                 match self.channel_store() {
-                    Some(store) => store.get(&id).await?.map(|channel| channel.owner().clone()),
+                    Some(store) => store.get(&id).await?.map(|channel| SharedWork {
+                        owner: channel.owner().clone(),
+                        title: Some(channel.name().as_str().to_owned()),
+                        lead: channel
+                            .coordinator_on()
+                            .then(|| channel.coordinator_id().to_string()),
+                    }),
                     None => None,
                 }
             }
             SharedKind::Issue => match self.inner.issue_shares.get() {
-                Some(issues) => issues.issue_owner(&target.organization, &target.id).await?,
+                Some(issues) => issues
+                    .shared_issue(&target.organization, &target.id)
+                    .await?
+                    .map(|(owner, title)| SharedWork {
+                        owner,
+                        title: Some(title),
+                        lead: None,
+                    }),
                 None => None,
             },
         };
-        Ok(owner.filter(|owner| owner.organization() == &target.organization))
+        Ok(work.filter(|work| work.owner.organization() == &target.organization))
     }
 
     /// Whether `principal` is an active person of `organization` now. With
@@ -255,4 +277,14 @@ impl ConversationService {
             )
             .await
     }
+}
+
+/// The shared work as a share's view names it, read at that answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SharedWork {
+    pub owner: nessa_auth::domain::Owner,
+    /// A chat's title, a project's name or an issue's title.
+    pub title: Option<String>,
+    /// A shared project's lead chat, while its lead is on.
+    pub lead: Option<String>,
 }

@@ -74,6 +74,10 @@ pub struct ShareView {
     pub resource: SharedResourceRef,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<WorkOwner>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead: Option<String>,
     pub subject: ShareSubjectRef,
     pub access: ShareAccessLevel,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -91,6 +95,7 @@ pub struct ShareListParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ShareListResult {
     pub shares: Vec<ShareView>,
+    pub server_now_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -108,8 +113,26 @@ pub struct ShareReceivedParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ShareReceivedResult {
     pub shares: Vec<ShareView>,
+    pub server_now_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ShareReceivedCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareCandidatesParams {}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareCandidatesResult {
+    pub people: Vec<OwnerPerson>,
+    pub teams: Vec<ShareCandidateTeam>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareCandidateTeam {
+    pub id: String,
+    pub name: String,
+    pub people: u64,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ShareErrorCode {
@@ -7206,6 +7229,7 @@ pub mod product_method {
     pub const SHARE_REVOKE: &str = "share.revoke";
     pub const SHARE_LIST: &str = "share.list";
     pub const SHARE_RECEIVED: &str = "share.received";
+    pub const SHARE_CANDIDATES: &str = "share.candidates";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -7411,7 +7435,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 217
+                items.len() <= 218
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -7654,6 +7678,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "share.revoke",
     "share.list",
     "share.received",
+    "share.candidates",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -8157,6 +8182,8 @@ pub enum ProductMethod {
     ShareList,
     /// `share.received`
     ShareReceived,
+    /// `share.candidates`
+    ShareCandidates,
 }
 
 impl ProductMethod {
@@ -8380,6 +8407,7 @@ impl ProductMethod {
         ProductMethod::ShareRevoke,
         ProductMethod::ShareList,
         ProductMethod::ShareReceived,
+        ProductMethod::ShareCandidates,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -8610,6 +8638,7 @@ impl ProductMethod {
             "share.revoke" => Some(ProductMethod::ShareRevoke),
             "share.list" => Some(ProductMethod::ShareList),
             "share.received" => Some(ProductMethod::ShareReceived),
+            "share.candidates" => Some(ProductMethod::ShareCandidates),
             _ => None,
         }
     }
@@ -8837,6 +8866,7 @@ impl ProductMethod {
             ProductMethod::ShareRevoke => "share.revoke",
             ProductMethod::ShareList => "share.list",
             ProductMethod::ShareReceived => "share.received",
+            ProductMethod::ShareCandidates => "share.candidates",
         }
     }
 
@@ -9062,6 +9092,7 @@ impl ProductMethod {
             ProductMethod::ShareRevoke => Some("conversation.write"),
             ProductMethod::ShareList => Some("conversation.write"),
             ProductMethod::ShareReceived => Some("conversation.write"),
+            ProductMethod::ShareCandidates => Some("conversation.write"),
         }
     }
 
@@ -9286,6 +9317,7 @@ impl ProductMethod {
             ProductMethod::ShareRevoke => ProductLane::Requests,
             ProductMethod::ShareList => ProductLane::Requests,
             ProductMethod::ShareReceived => ProductLane::Requests,
+            ProductMethod::ShareCandidates => ProductLane::Requests,
         }
     }
 
@@ -9529,6 +9561,7 @@ impl ProductMethod {
             ProductMethod::ShareRevoke => Some(&["ShareChangeResult"]),
             ProductMethod::ShareList => Some(&["ShareListResult"]),
             ProductMethod::ShareReceived => Some(&["ShareReceivedResult"]),
+            ProductMethod::ShareCandidates => Some(&["ShareCandidatesResult"]),
         }
     }
 
@@ -10251,6 +10284,9 @@ impl ProductMethod {
             ProductMethod::ShareReceived => ProductParams::ShareReceived(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ShareCandidates => ProductParams::ShareCandidates(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
         })
     }
 }
@@ -10479,6 +10515,7 @@ pub enum ProductParams {
     ShareRevoke(ShareRevokeParams),
     ShareList(ShareListParams),
     ShareReceived(ShareReceivedParams),
+    ShareCandidates(ShareCandidatesParams),
 }
 
 impl ProductParams {
@@ -10727,6 +10764,7 @@ impl ProductParams {
             ProductParams::ShareRevoke(_) => ProductMethod::ShareRevoke,
             ProductParams::ShareList(_) => ProductMethod::ShareList,
             ProductParams::ShareReceived(_) => ProductMethod::ShareReceived,
+            ProductParams::ShareCandidates(_) => ProductMethod::ShareCandidates,
         }
     }
 }

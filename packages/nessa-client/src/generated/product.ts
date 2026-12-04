@@ -52,6 +52,10 @@ export interface ShareView {
   resource: SharedResourceRef
   /** Who owns it now, read at this answer: where the person it is shared with reaches it. For an issue, the board it is on: pass it as `owner` to issue.read, issue.readText, issue.comment, issue.list and issue.subscribe. Absent when it is gone. */
   owner?: WorkOwner
+  /** What the work is called now, read at this answer: a chat's title, a project's name or an issue's title. Absent when it is gone. */
+  title?: string
+  /** A shared project's lead chat, read at this answer. Absent for a chat or an issue, and for a project with no lead. */
+  lead?: string
   subject: ShareSubjectRef
   access: ShareAccessLevel
   /** When it ends or ended; absent for no end. */
@@ -71,6 +75,8 @@ export interface ShareListParams {
 export interface ShareListResult {
   /** At most 64. */
   shares: ShareView[]
+  /** The gateway's clock when it read these shares: a share whose endsAtMs is at or before it has ended. */
+  serverNowMs: number
 }
 /** Where the next page of share.received starts. */
 export interface ShareReceivedCursor {
@@ -86,8 +92,28 @@ export interface ShareReceivedParams {
 export interface ShareReceivedResult {
   /** At most 32. */
   shares: ShareView[]
+  /** The gateway's clock when it read these shares: a share whose endsAtMs is at or before it has ended. */
+  serverNowMs: number
   /** Present when there may be more. */
   next?: ShareReceivedCursor
+}
+/** Who in the caller's organization work can be shared with. */
+export interface ShareCandidatesParams {}
+/** The people of the caller's organization, the caller first, and its teams, the root first. Nobody outside the organization is listed. Whether a share is given is still share.grant's to decide. */
+export interface ShareCandidatesResult {
+  /** At most 128. */
+  people: OwnerPerson[]
+  /** At most 256. */
+  teams: ShareCandidateTeam[]
+  /** False when the organization has more people or teams than one answer lists. */
+  complete: boolean
+}
+/** A team of the caller's organization. */
+export interface ShareCandidateTeam {
+  id: string
+  name: string
+  /** How many people reach it. */
+  people: number
 }
 /** Why the gateway refused a share method; nothing changed. invalid_request: a malformed resource, subject, access or end time, or an end time not after now. share_not_found: the work does not exist or the caller is not in its owner. share_subject_not_found: no active person or live team of the organization has that id. share_changed: the share is no longer at expectedRevision. share_capacity: the work already holds 64 shares. share_store_unavailable: the shares could not be read or saved. */
 export const ShareErrorCode = {
@@ -6329,7 +6355,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 217,
+  maxReadyMethods: 218,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6768,6 +6794,7 @@ export const ProductMethod = {
   ShareRevoke: "share.revoke",
   ShareList: "share.list",
   ShareReceived: "share.received",
+  ShareCandidates: "share.candidates",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -7008,6 +7035,7 @@ export const productReadyMethods = [
   "share.revoke",
   "share.list",
   "share.received",
+  "share.candidates",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -7229,4 +7257,5 @@ export const productMethodGrants = {
   "share.revoke": "conversation.write",
   "share.list": "conversation.write",
   "share.received": "conversation.write",
+  "share.candidates": "conversation.write",
 } as const

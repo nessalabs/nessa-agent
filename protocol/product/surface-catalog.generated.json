@@ -1416,6 +1416,13 @@
       "grant": "conversation.write",
       "readOnly": true,
       "destructive": false
+    },
+    {
+      "name": "share.candidates",
+      "params": "ShareCandidatesParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
     }
   ]
 }

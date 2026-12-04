@@ -116,13 +116,15 @@ pub trait IssueShareAdmission: Send + Sync {
         grantee: Option<&'a nessa_auth::domain::OwnerRef>,
     ) -> ConversationFuture<'a, ()>;
 
+    /// Who owns `issue` and its title now.
+    ///
     /// # Errors
     /// `Unavailable` when the store could not be read.
-    fn issue_owner<'a>(
+    fn shared_issue<'a>(
         &'a self,
         organization: &'a OrganizationId,
         issue: &'a str,
-    ) -> ConversationFuture<'a, Option<nessa_auth::domain::Owner>>;
+    ) -> ConversationFuture<'a, Option<(nessa_auth::domain::Owner, String)>>;
 }
 
 /// What an agent runs on, as the gateway would launch it now: a provider API

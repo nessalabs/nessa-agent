@@ -337,7 +337,7 @@ pub use service::{
     MAX_RESOURCE_META_BYTES,
 };
 pub use service::{ChangesFailure, ConversationChanges};
-pub use service::{CommandStanding, SharedRefusal, SharedUse};
+pub use service::{CommandStanding, SharedRefusal, SharedUse, SharedWork};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use service::{
     DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
