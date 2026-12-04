@@ -132,13 +132,14 @@ async fn an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn()
     fixture
         .grant_to(ShareGrantTransition::Grant(ShareAccess::read()))
         .await;
-    let expected = ExpectedCatalogue {
+    let mut expected = ExpectedCatalogue {
         main: fixture.id.to_string(),
         active: BTreeSet::from([fixture.id.to_string()]),
+        held: std::collections::BTreeMap::new(),
     };
     let mut client = fixture.connect();
     let (subscription, first) = open_list(&mut client).await;
-    expected.frame(&first, &subscription);
+    expected.replay(&mut client, &first, &subscription).await;
     let (finish, executing) = oneshot::channel();
     *fixture.provider.execution_gate.lock().unwrap() = Some(executing);
     let (owner, authority) = super::super::super::fixture(MembershipRole::Member);
@@ -158,7 +159,7 @@ async fn an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn()
     fixture.provider.execution_started.notified().await;
     for frame in client
         .until(&subscription, |frame| {
-            frame["payload"]["list"]["conversations"][0]["running"] == true
+            frame["payload"]["conversations"][0]["running"] == true
         })
         .await
     {
@@ -169,7 +170,7 @@ async fn an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn()
     fixture.turn_settled(execution).await;
     let idle = client
         .until(&subscription, |frame| {
-            frame["payload"]["list"]["conversations"][0]["running"] == false
+            frame["payload"]["conversations"][0]["running"] == false
         })
         .await;
     for frame in &idle {
@@ -177,7 +178,7 @@ async fn an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn()
     }
     let idle = idle.last().unwrap();
     assert_ne!(
-        idle["payload"]["list"]["conversations"][0]["preview"],
+        idle["payload"]["conversations"][0]["preview"],
         reply
     );
     assert!(
@@ -194,7 +195,7 @@ async fn an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn()
         expected.frame(frame, &subscription);
     }
     let mut still_running = final_frames.last().unwrap().clone();
-    still_running["payload"]["list"]["conversations"][0]["running"] = json!(true);
+    still_running["payload"]["conversations"][0]["running"] = json!(true);
     assert!(
         !reply_settled(&still_running, &expected.main, &reply),
         "a final preview alone does not settle a running turn"

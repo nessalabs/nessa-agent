@@ -26,7 +26,7 @@ mod stage;
 mod stage_port;
 
 pub use config::key::{HOST, PORT, SOCKET_DIR, STAGE};
-pub use environment::{home_folder_from_system, Environment};
+pub use environment::{home_folder_from_system, Environment, SharedDeployment};
 pub use error::EnvironmentError;
 /// This build's release version: the one `src-tauri/tauri.conf.json` names
 /// and the updater carries (`build.rs`), so a gateway and the app built
@@ -42,4 +42,4 @@ pub use backend::UptimeBackend;
 mod paths;
 pub use paths::{gateway_lock, gateway_socket, host_data_root, host_install_root, listen_record};
 mod namespace_lock;
-pub use namespace_lock::{MissingNamespace, NamespaceLock, NamespaceLockError};
+pub use namespace_lock::{LocalLease, MissingNamespace, NamespaceLock, NamespaceLockError};

@@ -35,6 +35,7 @@
  *   pnpm test:e2e:stress -- --rounds 60 --parallel 12 --seed 7
  *   NESSA_STRESS_ROUNDS=60 pnpm test:e2e:stress # the same, from the environment
  */
+import { css } from "./lib/selectors.mjs"
 import { CannotRun, closeAfterFailure, log } from "./lib/cli.mjs"
 import { FAKE_VOICE_KEY, startFakeRealtime } from "./lib/fake-realtime.mjs"
 import { Follower } from "./lib/stress-followers.mjs"
@@ -78,7 +79,10 @@ import {
 } from "./lib/stress-review-answers.mjs"
 import { observeGatewayRestarts } from "./lib/stress-restart.mjs"
 import { openPage, withCleanup, withEngines } from "./lib/browser.mjs"
-import { openStressConversation } from "./lib/stress-conversation.mjs"
+import {
+  openStressConversation,
+  selectedStressConversation,
+} from "./lib/stress-conversation.mjs"
 import { phoneFilesVerifier } from "./lib/stress-input-files.mjs"
 import { preparePairedCatalogue } from "./lib/stress-paired-catalogue.mjs"
 import { randomUUID } from "node:crypto"
@@ -191,6 +195,21 @@ async function noDialogLeftOpen(page, failures) {
     )
     .catch(() => "unnamed")
   failures.push(`the step left a dialog open: ${named}`)
+}
+
+/**
+ * The transcript draws only the turns near the screen, so the main chat left
+ * scrolled up hides the turns later steps send it: they read as never shown,
+ * in a step that did nothing wrong. A step that scrolls the main chat away
+ * returns it to its newest turn before it ends.
+ */
+async function mainNotLeftAway(run, failures) {
+  if ((await selectedStressConversation(run.page, run.main.title)) !== run.main.id) return
+  const away = run.page
+    .locator(css.focusedPane)
+    .getByRole("button", { name: "Jump to Latest" })
+  if (await away.isVisible().catch(() => false))
+    failures.push("the step left the main chat scrolled away from its newest turn")
 }
 
 /**
@@ -750,6 +769,7 @@ await main(
                 : action())
               if (run.restarts !== restarts) await unlockAfterRestart(run)
               await noDialogLeftOpen(run.page, failures)
+              await mainNotLeftAway(run, failures)
             },
           )
           if (!entry.ok) {

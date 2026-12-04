@@ -11,6 +11,10 @@ summary: A channel, conversation or issue is owned by a person or a group. Every
 sources:
   - docs/state/tla/services/auth/GroupAccess.tla
   - crates/nessa-auth/src/domain/owner.rs
+  - crates/nessa-auth/src/application/owner_moves.rs
+  - crates/nessa-auth/src/application/group_admin.rs
+  - crates/nessa-conversation/src/domain/entities/conversation.rs
+  - crates/nessa-conversation/src/application/access_policy.rs
   - crates/nessa-conversation/src/infrastructure/access_policy/cedar/evaluator.rs
   - crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar
   - crates/nessa-conversation/src/application/service/group_owners.rs
@@ -91,6 +95,18 @@ stateDiagram-v2
 | Stream page | Reads the closure fresh before each page. The route ends the stream when a revision drops the group. |
 
 Group structure, deletes, admin self-membership and concurrent edits are [the registry's rules](auth-group-registry.md).
+
+## Where the types hold these rules
+
+Each rule below is kept by a type, so a change that breaks it stops compiling instead of waiting for review to find the next site.
+
+| Rule | Type | What it stops |
+| --- | --- | --- |
+| An owner is a person or a group | `OwnerRef::{Person, Group}`, matched exhaustively. There is no `as_person()` or `owner_person()`. | A site treating "no person owner" as "no owner" by falling through an `Option`. A new owner kind breaks every match. |
+| Who made work is fixed when it is made | `Creation` (owner made under, creator, surface, action, time), set by `Conversation::new` and never changed by `transferred_to`. | Re-deriving the creator or creation owner from who owns the work now. |
+| One owner move at a time, against owner-dependent writes | `OwnerMoves` hands out `OwnerMoving` (the ports' `transfer` take it) and `OwnersSteady` (channel owner reads for a new conversation, `IssueService::create`, `person_change` and `IssueSources::set` take it). | A move or an owner-dependent write that forgot the lock. |
+| Every work store is asked | `OwnerWorkStores` (group delete) and `ChannelWorkStores` (channel transfer) have one field per store; a store that did not open is `NotOpened`, which answers unavailable. | A store left out of the list because it was not composed. |
+| A question is answered only by whom it was asked of | `AskedOf`, made only by `OwnerAccess::asked_of` from Cedar's `ask.answer`. Answering a live question and taking a question down with a message take one. | Comparing principals in Rust to decide who answers. |
 
 ## Rules
 

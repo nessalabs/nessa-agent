@@ -166,7 +166,10 @@ impl ConversationService {
         let access = self.access();
         let mut mine = Vec::with_capacity(decisions.len());
         for decision in decisions {
-            if access.ask_is_for(&record, decision.ask.asked_of.as_deref(), &caller)? {
+            if access
+                .asked_of(&record, decision.ask.asked_of.as_deref(), &caller)?
+                .is_some()
+            {
                 mine.push(decision);
             }
         }
@@ -251,9 +254,10 @@ impl ConversationService {
         let Some(waiting) = waiting else {
             return Ok(false);
         };
-        if !self
+        if self
             .access()
-            .ask_is_for(&record, waiting.ask.asked_of.as_deref(), &caller)?
+            .asked_of(&record, waiting.ask.asked_of.as_deref(), &caller)?
+            .is_none()
         {
             return Ok(false);
         }

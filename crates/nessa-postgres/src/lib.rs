@@ -1,0 +1,13 @@
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
+
+mod error;
+mod lease;
+mod pool;
+mod records;
+mod schema;
+
+pub use error::PostgresError;
+pub use lease::PostgresLease;
+pub use pool::{Pool, PoolOptions, PooledClient};
+pub use records::record_store;
+pub use schema::{ensure_schema, DeploymentSchemas, SchemaComponent};

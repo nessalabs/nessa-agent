@@ -12,9 +12,8 @@
  *   (`send`), or an app called in (`appCall`, #436) — at most the gateway's
  *   published `subscriptionLimits.conversationTargets`, the least recently
  *   opened let go first (D7). Every frame is the gateway's own bounded
- *   replacement; nothing here asks again on a timer. When the list is not the
- *   whole catalogue, a frame whose conversations differ from the last one's
- *   walks `conversation.observe` (D6).
+ *   replacement; nothing here asks again on a timer. The client folds the
+ *   list's change feed, so each list it hands over is every row (D6).
  * - **One subscription per conversation** (`follow`): an open on its way is
  *   joined, never repeated (D14), and the frames and end of any open but the
  *   current one are let go (D13).
@@ -119,7 +118,6 @@ import {
   conversationTitle,
   conversationWorkspaceTimeoutMs,
   type ConversationListResult,
-  type ConversationObserveCursor,
   type ConversationQuestionEntry,
   type ConversationSummary,
   type ConversationEarlier,
@@ -189,7 +187,6 @@ import {
 export interface GatewayClient {
   readonly conversation: Pick<
     ConversationApi,
-    | "observe"
     | "create"
     | "submit"
     | "answer"
@@ -614,6 +611,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   // A subscription that ended or could not open, or an index that failed,
   // since the last resync: the next list frame says resync.
   let gap = false
+  let indexAnswered = false
+  let listWhole = false
+  let heldWhole = false
   const resync = () => {
     gap = false
     emit({ kind: "resync" })
@@ -864,7 +864,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     return request(connected)
   }
 
-  // List frames, their observe walks, and archives run one at a time.
   let listing: Promise<unknown> = Promise.resolve()
   const inTurn = <T>(after: Promise<unknown>, work: () => Promise<T>) => {
     const turn = after.then(work, work)
@@ -911,13 +910,16 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     // A channel made since the index was read (from another window, or an
     // agent's thread) is read with the index again, once per channel: the
     // session is placed in it then.
+    if (indexAnswered) askForUnknownChannel(summary.channelId)
+  }
+  const askForUnknownChannel = (channelId: string): void => {
     if (
-      !channels.some((channel) => channel.id === summary.channelId) &&
-      !unknownChannels.has(summary.channelId)
-    ) {
-      unknownChannels.add(summary.channelId)
-      resync()
-    }
+      channels.some((channel) => channel.id === channelId) ||
+      unknownChannels.has(channelId)
+    )
+      return
+    unknownChannels.add(channelId)
+    resync()
   }
   // Channels a session was in before the index listed them, each read for once.
   const unknownChannels = new Set<string>()
@@ -941,15 +943,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   // way: the gateway counts one against the limit until it is answered and
   // closed, so the next open waits for them (D25).
   let evicted: Promise<void> | undefined
-  // The last incomplete frame whose walk failed, walked again on the retry
-  // clock unless a newer frame walks first (D18).
-  let unwalked: (() => void) | undefined
-  /** Walks again the list frame whose walk failed, if one is owed and its subscription is open. */
-  const walkOwed = () => {
-    const walk = unwalked
-    unwalked = undefined
-    if (walk && list.handle) walk()
-  }
   // How many list frames have come: only the newest queued is applied (D18).
   let listFrames = 0
   // The frame that last named each session, and the newest complete frame
@@ -958,10 +951,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   let listClock = 0
   const namedAt = new Map<string, number>()
   const omittedAt = new Map<string, number>()
-  // Shared chats the last list named in `sharedConversationIds`. That set is
-  // the whole shared membership even when the local page is incomplete, so a
-  // grant that leaves it is taken out without waiting for a finished walk.
-  let sharedSeen = new Set<string>()
 
   /** Lets a conversation's subscription go: no frame or end of it applies after. */
   const unfollow = (sessionId: string, why: unknown) => {
@@ -991,11 +980,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     emit({ kind: "session-removed", sessionId, revision })
   }
 
-  /**
-   * Applies a list or a finished observation pass: each row said again, and —
-   * only when `complete` is true — a session it does not name taken out. An
-   * incomplete result proves nothing of what it leaves out.
-   */
   const applyList = (result: ConversationListResult, clock: number): void => {
     const listed = new Set<string>()
     for (const row of result.conversations) {
@@ -1007,26 +991,16 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       rows.set(row.conversationId, row)
       publish(row.conversationId)
     }
-    if (result.complete)
-      for (const sessionId of summaries.keys()) {
-        if (listed.has(sessionId)) continue
-        omittedAt.set(sessionId, Math.max(omittedAt.get(sessionId) ?? 0, clock))
-        if (takenOut(sessionId)) continue
-        // This result was read before a later frame named the session.
-        if ((namedAt.get(sessionId) ?? 0) > clock) continue
-        remove(sessionId)
-      }
-    const sharedIds = result.sharedConversationIds
-    if (sharedIds) {
-      const now = new Set(sharedIds)
-      for (const sessionId of sharedSeen) {
-        if (now.has(sessionId)) continue
-        omittedAt.set(sessionId, Math.max(omittedAt.get(sessionId) ?? 0, clock))
-        if (takenOut(sessionId)) continue
-        if ((namedAt.get(sessionId) ?? 0) > clock) continue
-        remove(sessionId)
-      }
-      sharedSeen = now
+    if (!result.complete) {
+      noteAsks()
+      return
+    }
+    for (const sessionId of summaries.keys()) {
+      if (listed.has(sessionId)) continue
+      omittedAt.set(sessionId, Math.max(omittedAt.get(sessionId) ?? 0, clock))
+      if (takenOut(sessionId)) continue
+      if ((namedAt.get(sessionId) ?? 0) > clock) continue
+      remove(sessionId)
     }
     noteAsks()
   }
@@ -1053,80 +1027,20 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   }
 
   /**
-   * Walks `conversation.observe` after an incomplete list. A page that finishes
-   * the pass replaces the list as membership. A page that cannot resume —
-   * no cursor, or a cursor that is not strictly later in creation order —
-   * keeps every row seen so far and does not claim the catalogue is exhausted.
-   */
-  const observedCatalogue = async (
-    connected: GatewayClient,
-    listed: ConversationListResult,
-    live: () => boolean,
-    caller: () => boolean,
-  ): Promise<ConversationListResult> => {
-    const observed = new Map<string, ConversationSummary>()
-    let cursor: ConversationObserveCursor | undefined
-    for (;;) {
-      if (!live() || !caller()) throw new WorkspaceSourceError("unavailable")
-      const page = await connected.conversation.observe(
-        cursor === undefined ? {} : { cursor },
-      )
-      for (const row of page.conversations) observed.set(row.conversationId, row)
-      if (page.complete) {
-        // The list frame already named these rows. A finished walk fills in
-        // what that frame cut; it does not drop a row the frame named, such
-        // as a granted chat the local catalogue page does not repeat.
-        const merged = new Map(
-          listed.conversations.map((row) => [row.conversationId, row] as const),
-        )
-        for (const [id, row] of observed) merged.set(id, row)
-        return {
-          conversations: [...merged.values()],
-          complete: true,
-          serverNowMs: listed.serverNowMs,
-        }
-      }
-      if (page.cursor === undefined || !cursorAdvances(cursor, page.cursor)) {
-        const merged = new Map(
-          listed.conversations.map((row) => [row.conversationId, row] as const),
-        )
-        for (const [id, row] of observed) merged.set(id, row)
-        return {
-          conversations: [...merged.values()],
-          complete: false,
-          serverNowMs: listed.serverNowMs,
-        }
-      }
-      cursor = page.cursor
-    }
-  }
-
-  /**
-   * One list frame, in the list's turn. A complete one is the membership. An
-   * incomplete one walks `conversation.observe` in the same turn, until the
-   * pass finishes or a page cannot resume (`docs/design/ui-workspace-load.md`):
-   * the gateway sends one when a row it left out changed, though the rows it
-   * carries are the same, and only a walk sees that row (D18). A frame of
-   * a subscription no longer current, or one whose walk outlived the
-   * subscription, applies nothing.
+   * One list frame, in the list's turn: the client hands over every row, so
+   * a frame is the membership. A frame of a subscription no longer current,
+   * or one a newer frame overtook in the turn, applies nothing.
    */
   const listFrame = (
-    connected: GatewayClient,
     result: ConversationListResult,
     current: () => boolean,
     clock: number,
-    // What was on its way as the frame came; a walk owed again keeps them,
-    // since the frame was read no later than then.
-    crossed = new Set(archiving),
-    crossedRenames = new Map(renaming),
   ) => {
+    const crossed = new Set(archiving)
+    const crossedRenames = new Map(renaming)
     const mine = ++listFrames
     const { settled } = inTurn(listing, async () => {
-      // A frame is a replacement: one queued behind a walk gives way to the
-      // newest, so frames that come during a walk cost one more walk (D18).
       if (!current() || mine !== listFrames) return
-      // This frame walks now: a walk owed by an earlier one is no longer owed.
-      unwalked = undefined
       const apply = (applied: ConversationListResult) =>
         applyList(
           {
@@ -1138,8 +1052,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
               )
               .map((row) => {
                 const renamed = crossedRenames.get(row.conversationId)
-                // Only while it is still the newest title: a walk owed again
-                // may come after a later rename, here or elsewhere.
                 const newest =
                   renaming.get(row.conversationId) === renamed ||
                   (!renaming.has(row.conversationId) &&
@@ -1161,35 +1073,17 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           },
           clock,
         )
-      let applied = result
-      if (!result.complete) {
-        try {
-          applied = await within(
-            (live) => observedCatalogue(connected, result, live, current),
-            { subject: "index" },
-          )
-        } catch (error) {
-          if (!current() || mine !== listFrames) return
-          // The rows the frame named still apply. The rest is not known, and
-          // an unchanged list sends no frame to walk again: the list stays
-          // unapplied, a gap, and the walk is owed to the retry clock, as an
-          // open that failed is (D18, D17).
-          apply(result)
-          unwalked = () =>
-            listFrame(connected, result, current, clock, crossed, crossedRenames)
-          gap = true
-          settle(list, { error })
-          scheduleRetry()
-          return
-        }
+      apply(result)
+      if (result.complete) {
+        list.applied = true
+        listWhole = true
+        heldWhole = true
+        if (gap) resync()
+        settle(list, { value: undefined })
+      } else if (!indexAnswered) {
+        list.applied = true
+        settle(list, { value: undefined })
       }
-      // A frame that arrived while this walk ran is the membership. Applying
-      // this older page would take its rows back out.
-      if (!current() || mine !== listFrames) return
-      apply(applied)
-      list.applied = true
-      if (gap) resync()
-      settle(list, { value: undefined })
     })
     listing = settled
   }
@@ -1215,6 +1109,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     const token = {}
     list.token = token
     list.applied = false
+    listWhole = false
     const { signal } = (list.giveUp = new AbortController())
     const current = () => list.token === token && !disposed
     const opening = within(
@@ -1222,20 +1117,19 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         const connected = await client(who)
         if (list.closing) await list.closing
         if (!live() || !current()) throw new WorkspaceSourceError("unavailable")
+        const listed = (result: ConversationListResult) => {
+          if (!current()) return
+          const clock = ++listClock
+          gatewayOffsetMs = options.clock.now() - result.serverNowMs
+          applyList(result, clock)
+          listFrame(result, current, clock)
+        }
         const handle = await connected.subscriptions
           .list(
             {
-              list: (result) => {
-                if (!current()) return
-                // This frame names its rows now, before any walk. A writer
-                // still working from an older frame cannot take them out.
-                const clock = ++listClock
-                gatewayOffsetMs = options.clock.now() - result.serverNowMs
-                // A complete frame is membership, including what it leaves
-                // out. An incomplete one only names the rows it carries; the
-                // walk decides the rest.
-                applyList(result, clock)
-                listFrame(connected, result, current, clock)
+              list: (result) => listed(result),
+              firstRows: (result) => {
+                if (!heldWhole) listed(result)
               },
               ended: (end) => {
                 if (current()) listEnded(end)
@@ -1280,6 +1174,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     list.handle = undefined
     list.opening = undefined
     list.applied = false
+    listWhole = false
     list.token = {}
     if (end.reason === "disconnected") return
     if (end.reason === "lagging") {
@@ -1313,14 +1208,12 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
 
   /** The index once a list frame is applied: opening the list subscription as `who`. */
   const listReady = async (who: Caller): Promise<void> => {
-    if (list.applied) return
+    if (list.applied && (listWhole || !indexAnswered)) return
     const ready = new Promise<void>((resolve, reject) =>
       list.waiters.add({ resolve, reject }),
     )
     // An open that fails rejects both; the open's rejection is the one answered.
     ready.catch(noop)
-    // A walk that failed is asked again now, not left to the retry clock.
-    walkOwed()
     await openList(who)
     await ready
   }
@@ -1758,10 +1651,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       restore()
     })
   }
-  /** Opens every subscription this source keeps that is not open: the list, and each conversation followed; and walks again a list frame whose walk failed. */
   const restore = () => {
     if (disposed || listeners.size === 0) return
-    walkOwed()
     void openList("stream").catch(noop)
     for (const [sessionId, follow] of views) open(sessionId, follow, "stream")
   }
@@ -1827,13 +1718,19 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   return {
     index: () =>
       within(async (live) => {
+        const channelsRead = listChannels(live)
+        channelsRead.catch(noop)
         await listReady("person").catch((error: unknown) => {
           gap = true
           throw error
         })
-        // The index is the resync: what any gap missed is read now (S20).
         gap = false
-        channels = await listChannels(live)
+        channels = await channelsRead
+        if (!indexAnswered) {
+          indexAnswered = true
+          for (const summary of summaries.values())
+            askForUnknownChannel(summary.channelId)
+        }
         const index: WorkspaceIndex = {
           sections: [gatewaySection],
           channels,
@@ -2612,8 +2509,7 @@ function refusedForGood(error: unknown): boolean {
 
 /**
  * Which subscription the desktop opened. `index` is the list subscription,
- * `conversation.subscribeList`; an incomplete list frame's walk of
- * `conversation.observe` is traced under it. `conversation` is one
+ * `conversation.subscribeList`. `conversation` is one
  * conversation's `conversation.subscribe`.
  */
 type ReadTrace = { subject: "index" | "conversation"; sessionId?: string }
@@ -2654,52 +2550,6 @@ function noteReadRefused(
   } catch {
     // A diagnostic must not change the refusal.
   }
-}
-
-/**
- * Whether `next` is strictly later than `previous` in one observation pass.
- * Creation revisions compare as integers. `"10"` is after `"9"`.
- */
-function cursorAdvances(
-  previous: ConversationObserveCursor | undefined,
-  next: ConversationObserveCursor,
-): boolean {
-  if (previous === undefined) return true
-  const owner = ownerOrder(previous.owner, next.owner)
-  if (owner !== 0) return owner < 0
-  // Boundary 0 starts an owner's catalogue: its first page names the
-  // catalogue's own incarnation and boundary.
-  if (previous.boundary === "0") return next.boundary !== "0"
-  if (next.incarnation !== previous.incarnation || next.boundary !== previous.boundary)
-    return false
-  let creation: bigint
-  let earlier: bigint
-  try {
-    creation = BigInt(next.creation)
-    earlier = BigInt(previous.creation)
-  } catch {
-    return false
-  }
-  if (creation > earlier) return true
-  if (creation < earlier) return false
-  return next.id > previous.id
-}
-
-/**
- * Where two cursors' owners sit in a walk: the caller's own catalogue
- * (no owner, or a person) first, then each group in id order, as the gateway
- * walks them. Negative when `previous` comes first.
- */
-function ownerOrder(
-  previous: ConversationObserveCursor["owner"],
-  next: ConversationObserveCursor["owner"],
-): number {
-  const rank = (owner: ConversationObserveCursor["owner"]) =>
-    owner === undefined || owner.kind === "person" ? "" : `group:${owner.id}`
-  const before = rank(previous)
-  const after = rank(next)
-  if (before === after) return 0
-  return before < after ? -1 : 1
 }
 
 function readTrace(subject: "index" | "conversation", sessionId?: string) {

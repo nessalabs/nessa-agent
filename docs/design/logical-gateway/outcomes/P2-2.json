@@ -989,5 +989,47 @@
     "text": "Not gateway state",
     "note": "A surface's own local store; it reconnects to whichever replica relays to the leader.",
     "added": "P2-0"
+  },
+  {
+    "id": "S20",
+    "item": "`deployment.epoch` beside `gateway.lock`",
+    "sites": ["crates/nessa-gateway/src/env/namespace_lock.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "The local lease's epoch counter: on one machine the namespace lock is the deployment lease, and each start writes the next epoch here before using it. A shared deployment keeps its epoch in the Postgres lease row instead."
+  },
+  {
+    "id": "N13",
+    "item": "Postgres pool, schema versions and deployment lease (`nessa-postgres`)",
+    "sites": [
+      "crates/nessa-postgres/src/pool.rs",
+      "crates/nessa-postgres/src/error.rs",
+      "crates/nessa-postgres/src/lease.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["DeploymentLease"],
+        "phase": "P2-2"
+      }
+    ],
+    "text": "Port `DeploymentLease`, P2-2",
+    "note": "The adapter crate every later Postgres adapter uses: one pool per deployment, a version row per schema component (a mismatch refuses to start, contract 9), and the lease row whose deadline is the database's own clock."
+  },
+  {
+    "id": "B22",
+    "item": "Term watcher (`Leader::stop_when_deposed`)",
+    "sites": ["crates/nessa-server/src/composition/leader.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Each process watches its own term: when the lease is lost or cannot be renewed in time it stops every leader job and exits, and the supervisor starts it again as a new incarnation that waits its turn."
   }
 ]

@@ -1805,6 +1805,66 @@ it("pins after observed layout, respects scrolling away, and rejects late delive
   }
 })
 
+it("brings the chat back to its newest turn when the person sends, and only then", async () => {
+  let notify: ResizeObserverCallback | null = null
+  class LayoutObserver {
+    constructor(callback: ResizeObserverCallback) {
+      notify = callback
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  const previous = globalThis.ResizeObserver
+  Object.assign(globalThis, { ResizeObserver: LayoutObserver })
+  const geometry = vi
+    .spyOn(HTMLElement.prototype, "scrollHeight", "get")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("workspace-transcript") ? 1000 : 0
+    })
+  const source = fakeSource()
+  source.hold("send")
+  try {
+    const { store } = await shown(source)
+    const scroller = host.querySelector<HTMLElement>(".workspace-transcript")
+    if (!scroller) throw new Error("no transcript")
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 200 })
+    const deliver = async () => {
+      ;(notify as ResizeObserverCallback | null)?.([], {} as ResizeObserver)
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+    await act(deliver)
+    expect(scroller.scrollTop).toBe(800)
+    // Read back up the chat, away from the end.
+    scroller.scrollTop = 100
+    await act(async () => scroller.dispatchEvent(new Event("scroll")))
+    await act(deliver)
+    expect(scroller.scrollTop).toBe(100)
+    await act(async () => {
+      void store.dispatch(
+        sendMessage({ initiator: "person", sessionId: "b", text: "next" }),
+      )
+      await settle()
+    })
+    await act(deliver)
+    expect(scroller.scrollTop).toBe(800)
+    await act(async () => scroller.dispatchEvent(new Event("scroll")))
+    expect(host.querySelector(".workspace-jump")?.hasAttribute("data-hidden")).toBe(true)
+    // The message leaving the outbox is no new send: a reader who went back up stays.
+    scroller.scrollTop = 100
+    await act(async () => scroller.dispatchEvent(new Event("scroll")))
+    await act(async () => {
+      await source.release("send")
+      await settle()
+    })
+    await act(deliver)
+    expect(scroller.scrollTop).toBe(100)
+  } finally {
+    geometry.mockRestore()
+    Object.assign(globalThis, { ResizeObserver: previous })
+  }
+})
+
 it("offers the way back to the latest only half a screen from the end, and returns there within the motion budget", async () => {
   let notify: ResizeObserverCallback | null = null
   class LayoutObserver {

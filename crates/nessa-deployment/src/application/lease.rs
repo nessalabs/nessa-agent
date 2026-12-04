@@ -1,0 +1,44 @@
+use crate::{Epoch, ReplicaId, SlotId};
+use async_trait::async_trait;
+use std::{fmt, time::Duration};
+
+#[async_trait]
+pub trait DeploymentLease: Send + Sync + 'static {
+    async fn join(&self, slot: &SlotId) -> Result<ReplicaId, LeaseError>;
+
+    async fn acquire(&self, replica: &ReplicaId) -> Result<Option<LeaseGrant>, LeaseError>;
+
+    async fn keep_alive(&self, grant: &LeaseGrant) -> Result<Held, LeaseError>;
+
+    async fn release(&self, grant: &LeaseGrant) -> Result<(), LeaseError>;
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LeaseGrant {
+    pub replica: ReplicaId,
+    pub epoch: Epoch,
+    pub ttl: Duration,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Held {
+    Yours,
+    Lost,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum LeaseError {
+    Unavailable(String),
+    Corrupt(String),
+}
+
+impl fmt::Display for LeaseError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unavailable(detail) => write!(formatter, "lease store unavailable: {detail}"),
+            Self::Corrupt(detail) => write!(formatter, "lease store corrupt: {detail}"),
+        }
+    }
+}
+
+impl std::error::Error for LeaseError {}

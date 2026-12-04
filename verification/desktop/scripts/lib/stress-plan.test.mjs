@@ -277,6 +277,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         groupChannels: "0",
         groupRemovals: "0",
         groupDeletes: "0",
+        groupStoresOffline: "0",
         groupAsks: "0",
         largeApps: "0",
         zooms: "0",

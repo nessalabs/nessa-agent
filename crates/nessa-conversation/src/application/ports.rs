@@ -3,6 +3,7 @@ use super::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState, Reader,
 };
 use crate::domain::{Capabilities, Conversation, ConversationDeletion, ProviderSessionErasure};
+use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationSummary,
@@ -308,11 +309,13 @@ pub trait ConversationRepository: Send + Sync {
     /// Move `id` from `transfer.from` to `transfer.to`, recording the move in
     /// the same write: it enters the new owner's catalogue as new and both
     /// owners' heads move. `false`, and nothing written, when it is not
-    /// `transfer.from`'s now or is deleted.
+    /// `transfer.from`'s now or is deleted. Only an owner move, holding
+    /// `moving`, writes one.
     fn transfer(
         &self,
         id: &ConversationId,
         transfer: &OwnerTransfer,
+        moving: &OwnerMoving,
     ) -> ConversationFuture<'_, bool>;
     /// The conversation and its admission token from one read.
     ///
@@ -602,6 +605,21 @@ pub trait ConversationListing: Send + Sync {
         max_entries: usize,
         reader: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations>;
+    fn changes(
+        &self,
+        owner: &Owner,
+        archived: bool,
+        since: u64,
+        after: Option<ChangeCursor>,
+        limit: usize,
+        reader: &Reader,
+    ) -> ConversationFuture<'_, ChangedConversations>;
+    fn listed(
+        &self,
+        ids: &[ConversationId],
+        archived: bool,
+        reader: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>>;
     /// Every catalogue owner. The usage-limit preference scans these, not the
     /// caller who changed it. An owner id that cannot be read is an error:
     /// skipping it would report the walk finished.
@@ -631,6 +649,27 @@ pub struct ObservedConversations {
     pub complete: bool,
     /// Present when [`Self::complete`] is false and another page can be asked.
     pub cursor: Option<ObservationCursor>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangeCursor {
+    pub revision: u64,
+    pub id: ConversationId,
+    pub until: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Changed {
+    Listed(Box<ListedConversation>),
+    Removed(ConversationId),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangedConversations {
+    pub head: CatalogueHead,
+    pub rows: Vec<(Option<ChangeCursor>, Changed)>,
+    pub unreadable: usize,
+    pub next: Option<ChangeCursor>,
 }
 
 /// What [`ConversationListing::list`] read.

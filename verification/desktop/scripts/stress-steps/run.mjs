@@ -10,6 +10,7 @@ import { waitFor } from "../lib/gateway-stack.mjs"
 import {
   gridRows,
   prompt,
+  returnToLatest,
   send,
   settled,
   showMainAgain,
@@ -170,6 +171,9 @@ export default async function runStep(run, step, failures) {
       if (each.kind === "run" && each.conversationId === run.main.id)
         await run.client.terminals.close(each.terminalId).catch(() => {})
     await showMainAgain(run, failures)
+    // The wheel above scrolled the chat up: back to its newest turn, which
+    // later steps send to.
+    await returnToLatest(run, failures)
   })
 }
 

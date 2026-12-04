@@ -1,6 +1,7 @@
 //! Deletion inventory: revoked grants and credentials, idempotent fences,
 //! and a failed append that leaves the previous log.
 
+use crate::conversation::domain::Creation;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
@@ -776,18 +777,21 @@ fn new_id() -> ConversationId {
 fn owned(id: &ConversationId) -> Conversation {
     Conversation::new(
         id.clone(),
-        nessa_auth::domain::Owner::person(
-            OrganizationId::new("org").unwrap(),
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("alice").unwrap(),
+            ),
             PrincipalId::new("alice").unwrap(),
-        ),
-        "panel".into(),
-        "create".into(),
-        1,
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
     )
-    .unwrap()
 }
 
 async fn grant(

@@ -3226,6 +3226,7 @@ mod tests {
     use super::super::state::SessionSettings;
     use super::route_fixture::*;
     use super::*;
+    use crate::conversation::domain::Creation;
 
     /// A writer's close slot whose owner ended without a reason.
     fn no_close() -> oneshot::Receiver<SessionCloseReason> {
@@ -3637,18 +3638,21 @@ mod tests {
     fn owned_conversation(id: &str, owner: &str) -> Conversation {
         Conversation::new(
             ConversationId::new(id).unwrap(),
-            nessa_auth::domain::Owner::person(
-                OrganizationId::new("organization").unwrap(),
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("organization").unwrap(),
+                    PrincipalId::new(owner).unwrap(),
+                ),
                 PrincipalId::new(owner).unwrap(),
-            ),
-            "panel".into(),
-            "create".into(),
-            1,
+                "panel".into(),
+                "create".into(),
+                1,
+            )
+            .unwrap(),
             AgentId::Claude,
             ConversationModelId::new("model").unwrap(),
             ConversationApprovalMode::Ask,
         )
-        .unwrap()
     }
 
     fn repository_of(rows: Vec<Conversation>) -> Arc<MemoryRepository> {
@@ -5000,22 +5004,23 @@ mod tests {
         );
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         conversations
-            .create(
-                Conversation::new(
-                    id.clone(),
+            .create(Conversation::new(
+                id.clone(),
+                Creation::new(
                     nessa_auth::domain::Owner::person(
                         OrganizationId::new("organization").unwrap(),
                         PrincipalId::new("principal").unwrap(),
                     ),
+                    PrincipalId::new("principal").unwrap(),
                     "panel".into(),
                     "create".into(),
                     1,
-                    AgentId::Claude,
-                    ConversationModelId::new("model").unwrap(),
-                    ConversationApprovalMode::Ask,
                 )
                 .unwrap(),
-            )
+                AgentId::Claude,
+                ConversationModelId::new("model").unwrap(),
+                ConversationApprovalMode::Ask,
+            ))
             .await
             .unwrap();
         let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
@@ -6726,18 +6731,21 @@ mod tests {
                 id.clone(),
                 Conversation::new(
                     id.clone(),
-                    nessa_auth::domain::Owner::person(
-                        OrganizationId::new("organization").unwrap(),
+                    Creation::new(
+                        nessa_auth::domain::Owner::person(
+                            OrganizationId::new("organization").unwrap(),
+                            PrincipalId::new("principal").unwrap(),
+                        ),
                         PrincipalId::new("principal").unwrap(),
-                    ),
-                    "panel".into(),
-                    "create".into(),
-                    1,
+                        "panel".into(),
+                        "create".into(),
+                        1,
+                    )
+                    .unwrap(),
                     AgentId::Claude,
                     ConversationModelId::new("model").unwrap(),
                     ConversationApprovalMode::Ask,
-                )
-                .unwrap(),
+                ),
             );
             let source = Arc::new(RecordAdmissionSpy(AtomicU64::new(0)));
             let mut state = state

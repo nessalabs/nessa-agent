@@ -3388,7 +3388,7 @@ async fn fenced_by(fixture: &Fixture, request: &str) {
         fixture.owner.principal_id.clone(),
         fixture.owner.surface_id.clone(),
         request.to_owned(),
-        record.creation_requested_at_ms(),
+        record.creation().requested_at_ms(),
     )
     .unwrap();
     fixture

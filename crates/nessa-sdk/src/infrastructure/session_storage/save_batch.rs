@@ -1,44 +1,83 @@
-//! One save's physical events share one SQLite transaction.
 //!
 //! `SaveCommits` is the only owner of that grouping. The record runtime still
 //! admits each event through `Runtime::append`. The first append of an armed
-//! attempt is the one that calls `SqliteStore::append_batch`. Later events in
 //! the committed chunk return the receipts from that call. A chunk the store
 //! rolls back is not retried as a group: the rest of the attempt appends one
 //! event at a time, so a refused later row leaves the earlier rows durable.
 
 use crate::infrastructure::session_storage::MAX_STORED_RECORD_BYTES;
 use async_trait::async_trait;
+#[cfg(feature = "postgres")]
+use event_stream::infrastructure::{PostgresOptions, PostgresStore};
 use event_stream::{
     infrastructure::{SqliteOptions, SqliteStore},
-    AdvanceRetentionFloor, AdvanceRetentionFloorReceipt, AdvanceRetryGeneration,
-    AdvanceRetryGenerationReceipt, AppendBatch, AppendBatchLimits, AppendReceipt, AppendRequest,
-    CleanupLimits, CleanupProgress, EnableRetryPolicy, EnableRetryPolicyReceipt, Error, EventStore,
-    ExpireRetryGenerations, ExpireRetryGenerationsReceipt, GeneratedEvent, LifecycleReceipt,
-    LifecycleRequest, LifecycleStore, NewEvent, Page, PageLimits, RecoveryLeaseId, RecoveryPlan,
-    RecoveryRelease, Result, RetentionCleanupLimits, RetentionCleanupProgress, RetentionResult,
-    RetentionStatus, RetentionStore, RetryGeneration, SnapshotAbortReceipt, SnapshotBytePage,
-    SnapshotChunk, SnapshotCleanupLimits, SnapshotCleanupProgress, SnapshotContinuation,
-    SnapshotDescriptor, SnapshotId, SnapshotPage, SnapshotResult, SnapshotStore,
-    SnapshotUploadPage, SnapshotUploadProgress, StoreCapabilities, StreamId, StreamKey,
-    VerificationLimits, MAX_APPEND_BATCH_RECORDS,
+    AppendBatch, AppendBatchLimits, AppendReceipt, AppendRequest, CleanupLimits, CleanupProgress,
+    Error, EventStore, FenceEpoch, LifecycleReceipt, LifecycleRequest, LifecycleStore, NewEvent,
+    Page, PageLimits, Result, StoreCapabilities, StreamCatalog, StreamId, StreamKey, StreamPage,
+    MAX_APPEND_BATCH_RECORDS,
 };
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc, Mutex,
 };
-use std::time::Duration;
 
 pub(super) type RecordRuntime = event_stream::Runtime<RecordStore>;
 
+#[derive(Clone, Debug)]
+pub(super) enum RecordLocation {
+    Sqlite(Box<SqliteOptions>),
+    #[cfg(feature = "postgres")]
+    Postgres(Box<PostgresOptions>),
+}
+
+impl RecordLocation {
+    pub(super) fn fenced(self, epoch: FenceEpoch) -> Self {
+        match self {
+            Self::Sqlite(mut options) => {
+                options.fence = epoch;
+                Self::Sqlite(options)
+            }
+            #[cfg(feature = "postgres")]
+            Self::Postgres(mut options) => {
+                options.fence = epoch;
+                Self::Postgres(options)
+            }
+        }
+    }
+
+    pub(super) fn groups_saves(&self) -> bool {
+        match self {
+            Self::Sqlite(options) => options.failure_injection.is_none(),
+            #[cfg(feature = "postgres")]
+            Self::Postgres(_) => true,
+        }
+    }
+}
+
 pub(super) struct RecordStoreOptions {
-    pub(super) sqlite: SqliteOptions,
+    pub(super) location: RecordLocation,
     pub(super) saves: Arc<SaveCommits>,
 }
 
 pub(super) struct RecordStore {
-    sqlite: SqliteStore,
+    backend: Backend,
     saves: Arc<SaveCommits>,
+}
+
+enum Backend {
+    Sqlite(Box<SqliteStore>),
+    #[cfg(feature = "postgres")]
+    Postgres(Box<PostgresStore>),
+}
+
+macro_rules! on_backend {
+    ($backend:expr, $store:ident => $call:expr) => {
+        match $backend {
+            Backend::Sqlite($store) => $call,
+            #[cfg(feature = "postgres")]
+            Backend::Postgres($store) => $call,
+        }
+    };
 }
 
 /// Groups the physical events of one save attempt.
@@ -284,31 +323,41 @@ impl EventStore for RecordStore {
     type Options = RecordStoreOptions;
 
     async fn open(options: Self::Options) -> Result<Self> {
-        let sqlite = SqliteStore::open(options.sqlite).await?;
+        let backend = match options.location {
+            RecordLocation::Sqlite(sqlite) => {
+                Backend::Sqlite(Box::new(SqliteStore::open(*sqlite).await?))
+            }
+            #[cfg(feature = "postgres")]
+            RecordLocation::Postgres(postgres) => {
+                Backend::Postgres(Box::new(PostgresStore::open(*postgres).await?))
+            }
+        };
         Ok(Self {
-            sqlite,
+            backend,
             saves: options.saves,
         })
     }
 
     fn capabilities(&self) -> StoreCapabilities {
-        self.sqlite.capabilities()
+        on_backend!(&self.backend, store => store.capabilities())
     }
 
     async fn create_if_absent(&self, id: &StreamId) -> Result<StreamKey> {
-        self.sqlite.create_if_absent(id).await
+        on_backend!(&self.backend, store => store.create_if_absent(id).await)
     }
 
     async fn find_stream(&self, id: &StreamId) -> Result<Option<StreamKey>> {
-        self.sqlite.find_stream(id).await
+        on_backend!(&self.backend, store => store.find_stream(id).await)
     }
 
     async fn append_atomic(&self, stream: &StreamKey, event: NewEvent) -> Result<AppendReceipt> {
         match self.saves.prepare(stream, &event.id) {
-            Prepared::Passthrough => self.sqlite.append_atomic(stream, event).await,
+            Prepared::Passthrough => {
+                on_backend!(&self.backend, store => store.append_atomic(stream, event).await)
+            }
             Prepared::Cached(receipt) => Ok(receipt),
             Prepared::Lead { id, from, batch } => {
-                let results = self.sqlite.append_batch(&batch).await;
+                let results = self.append_batch(&batch).await;
                 if let Err(error) = batch.validate_results(&results) {
                     self.saves
                         .complete(id, from, vec![Err(error.clone()); results.len()]);
@@ -316,7 +365,9 @@ impl EventStore for RecordStore {
                 }
                 match self.saves.complete(id, from, results) {
                     Completed::Done(receipt) => Ok(receipt),
-                    Completed::RetryOne => self.sqlite.append_atomic(stream, event).await,
+                    Completed::RetryOne => {
+                        on_backend!(&self.backend, store => store.append_atomic(stream, event).await)
+                    }
                     Completed::Failed(error) => Err(error),
                 }
             }
@@ -324,7 +375,7 @@ impl EventStore for RecordStore {
     }
 
     async fn append_batch(&self, batch: &AppendBatch) -> Vec<Result<AppendReceipt>> {
-        self.sqlite.append_batch(batch).await
+        on_backend!(&self.backend, store => store.append_batch(batch).await)
     }
 
     async fn lookup_event(
@@ -332,11 +383,11 @@ impl EventStore for RecordStore {
         stream: &StreamKey,
         id: &event_stream::EventId,
     ) -> Result<Option<Arc<event_stream::Record>>> {
-        self.sqlite.lookup_event(stream, id).await
+        on_backend!(&self.backend, store => store.lookup_event(stream, id).await)
     }
 
     async fn bounds(&self, stream: &StreamKey) -> Result<event_stream::Bounds> {
-        self.sqlite.bounds(stream).await
+        on_backend!(&self.backend, store => store.bounds(stream).await)
     }
 
     async fn read_range(
@@ -345,177 +396,212 @@ impl EventStore for RecordStore {
         after: u64,
         through: u64,
         limits: PageLimits,
-    ) -> Result<event_stream::Page> {
-        self.sqlite.read_range(stream, after, through, limits).await
+    ) -> Result<Page> {
+        on_backend!(&self.backend, store => store.read_range(stream, after, through, limits).await)
     }
 
     async fn close(&self) -> Result<()> {
-        self.sqlite.close().await
+        on_backend!(&self.backend, store => store.close().await)
     }
 }
 
 #[async_trait]
 impl LifecycleStore for RecordStore {
     async fn change_lifecycle(&self, request: LifecycleRequest) -> Result<LifecycleReceipt> {
-        self.sqlite.change_lifecycle(request).await
+        on_backend!(&self.backend, store => store.change_lifecycle(request).await)
     }
 
     async fn cleanup_retired(&self, limits: CleanupLimits) -> Result<CleanupProgress> {
-        self.sqlite.cleanup_retired(limits).await
+        on_backend!(&self.backend, store => store.cleanup_retired(limits).await)
     }
 }
 
 #[async_trait]
-impl SnapshotStore for RecordStore {
+impl StreamCatalog for RecordStore {
+    async fn streams(&self, prefix: &str, after: u64, limit: usize) -> Result<StreamPage> {
+        on_backend!(&self.backend, store => store.streams(prefix, after, limit).await)
+    }
+}
+
+#[cfg(test)]
+#[async_trait]
+impl event_stream::SnapshotStore for RecordStore {
     async fn begin_snapshot(
         &self,
-        descriptor: SnapshotDescriptor,
-    ) -> SnapshotResult<SnapshotUploadProgress> {
-        self.sqlite.begin_snapshot(descriptor).await
+        descriptor: event_stream::SnapshotDescriptor,
+    ) -> event_stream::SnapshotResult<event_stream::SnapshotUploadProgress> {
+        self.sqlite().begin_snapshot(descriptor).await
     }
 
     async fn put_snapshot_chunk(
         &self,
-        id: SnapshotId,
-        chunk: SnapshotChunk,
-    ) -> SnapshotResult<SnapshotUploadProgress> {
-        self.sqlite.put_snapshot_chunk(id, chunk).await
+        id: event_stream::SnapshotId,
+        chunk: event_stream::SnapshotChunk,
+    ) -> event_stream::SnapshotResult<event_stream::SnapshotUploadProgress> {
+        self.sqlite().put_snapshot_chunk(id, chunk).await
     }
 
-    async fn snapshot_status(&self, id: SnapshotId) -> SnapshotResult<SnapshotUploadProgress> {
-        self.sqlite.snapshot_status(id).await
+    async fn snapshot_status(
+        &self,
+        id: event_stream::SnapshotId,
+    ) -> event_stream::SnapshotResult<event_stream::SnapshotUploadProgress> {
+        self.sqlite().snapshot_status(id).await
     }
 
     async fn verify_snapshot_step(
         &self,
-        id: SnapshotId,
-        limits: VerificationLimits,
-    ) -> SnapshotResult<SnapshotUploadProgress> {
-        self.sqlite.verify_snapshot_step(id, limits).await
+        id: event_stream::SnapshotId,
+        limits: event_stream::VerificationLimits,
+    ) -> event_stream::SnapshotResult<event_stream::SnapshotUploadProgress> {
+        self.sqlite().verify_snapshot_step(id, limits).await
     }
 
-    async fn publish_snapshot(&self, id: SnapshotId) -> SnapshotResult<SnapshotDescriptor> {
-        self.sqlite.publish_snapshot(id).await
+    async fn publish_snapshot(
+        &self,
+        id: event_stream::SnapshotId,
+    ) -> event_stream::SnapshotResult<event_stream::SnapshotDescriptor> {
+        self.sqlite().publish_snapshot(id).await
     }
 
-    async fn abort_snapshot(&self, id: SnapshotId) -> SnapshotResult<SnapshotAbortReceipt> {
-        self.sqlite.abort_snapshot(id).await
+    async fn abort_snapshot(
+        &self,
+        id: event_stream::SnapshotId,
+    ) -> event_stream::SnapshotResult<event_stream::SnapshotAbortReceipt> {
+        self.sqlite().abort_snapshot(id).await
     }
 
     async fn cleanup_snapshot_staging(
         &self,
-        limits: SnapshotCleanupLimits,
-    ) -> SnapshotResult<SnapshotCleanupProgress> {
-        self.sqlite.cleanup_snapshot_staging(limits).await
+        limits: event_stream::SnapshotCleanupLimits,
+    ) -> event_stream::SnapshotResult<event_stream::SnapshotCleanupProgress> {
+        self.sqlite().cleanup_snapshot_staging(limits).await
     }
 
     async fn list_snapshot_uploads(
         &self,
-        after: Option<SnapshotId>,
+        after: Option<event_stream::SnapshotId>,
         limits: PageLimits,
-    ) -> SnapshotResult<SnapshotUploadPage> {
-        self.sqlite.list_snapshot_uploads(after, limits).await
+    ) -> event_stream::SnapshotResult<event_stream::SnapshotUploadPage> {
+        self.sqlite().list_snapshot_uploads(after, limits).await
     }
 
     async fn list_snapshots(
         &self,
         stream: &StreamKey,
-        after: Option<SnapshotContinuation>,
+        after: Option<event_stream::SnapshotContinuation>,
         limits: PageLimits,
-    ) -> SnapshotResult<SnapshotPage> {
-        self.sqlite.list_snapshots(stream, after, limits).await
+    ) -> event_stream::SnapshotResult<event_stream::SnapshotPage> {
+        self.sqlite().list_snapshots(stream, after, limits).await
     }
 
     async fn acquire_recovery(
         &self,
-        id: SnapshotId,
-        lifetime: Duration,
-    ) -> SnapshotResult<RecoveryPlan> {
-        self.sqlite.acquire_recovery(id, lifetime).await
+        id: event_stream::SnapshotId,
+        lifetime: std::time::Duration,
+    ) -> event_stream::SnapshotResult<event_stream::RecoveryPlan> {
+        self.sqlite().acquire_recovery(id, lifetime).await
     }
 
     async fn read_snapshot_chunk(
         &self,
-        lease: RecoveryLeaseId,
+        lease: event_stream::RecoveryLeaseId,
         offset: u64,
         max_bytes: usize,
-    ) -> SnapshotResult<SnapshotBytePage> {
-        self.sqlite
+    ) -> event_stream::SnapshotResult<event_stream::SnapshotBytePage> {
+        self.sqlite()
             .read_snapshot_chunk(lease, offset, max_bytes)
             .await
     }
 
     async fn read_recovery_page(
         &self,
-        lease: RecoveryLeaseId,
+        lease: event_stream::RecoveryLeaseId,
         after: u64,
         limits: PageLimits,
-    ) -> SnapshotResult<Page> {
-        self.sqlite.read_recovery_page(lease, after, limits).await
+    ) -> event_stream::SnapshotResult<Page> {
+        self.sqlite().read_recovery_page(lease, after, limits).await
     }
 
-    async fn release_recovery(&self, lease: RecoveryLeaseId) -> SnapshotResult<RecoveryRelease> {
-        self.sqlite.release_recovery(lease).await
+    async fn release_recovery(
+        &self,
+        lease: event_stream::RecoveryLeaseId,
+    ) -> event_stream::SnapshotResult<event_stream::RecoveryRelease> {
+        self.sqlite().release_recovery(lease).await
     }
 }
 
+#[cfg(test)]
 #[async_trait]
-impl RetentionStore for RecordStore {
-    async fn retention_status(&self, stream: &StreamKey) -> RetentionResult<RetentionStatus> {
-        self.sqlite.retention_status(stream).await
+impl event_stream::RetentionStore for RecordStore {
+    async fn retention_status(
+        &self,
+        stream: &StreamKey,
+    ) -> event_stream::RetentionResult<event_stream::RetentionStatus> {
+        self.sqlite().retention_status(stream).await
     }
 
     async fn enable_retry_policy(
         &self,
-        request: EnableRetryPolicy,
-    ) -> RetentionResult<EnableRetryPolicyReceipt> {
-        self.sqlite.enable_retry_policy(request).await
+        request: event_stream::EnableRetryPolicy,
+    ) -> event_stream::RetentionResult<event_stream::EnableRetryPolicyReceipt> {
+        self.sqlite().enable_retry_policy(request).await
     }
 
     async fn advance_retry_generation(
         &self,
-        request: AdvanceRetryGeneration,
-    ) -> RetentionResult<AdvanceRetryGenerationReceipt> {
-        self.sqlite.advance_retry_generation(request).await
+        request: event_stream::AdvanceRetryGeneration,
+    ) -> event_stream::RetentionResult<event_stream::AdvanceRetryGenerationReceipt> {
+        self.sqlite().advance_retry_generation(request).await
     }
 
     async fn expire_retry_generations(
         &self,
-        request: ExpireRetryGenerations,
-    ) -> RetentionResult<ExpireRetryGenerationsReceipt> {
-        self.sqlite.expire_retry_generations(request).await
+        request: event_stream::ExpireRetryGenerations,
+    ) -> event_stream::RetentionResult<event_stream::ExpireRetryGenerationsReceipt> {
+        self.sqlite().expire_retry_generations(request).await
     }
 
     async fn append_generated(
         &self,
         stream: &StreamKey,
-        event: GeneratedEvent,
-    ) -> RetentionResult<AppendReceipt> {
-        self.sqlite.append_generated(stream, event).await
+        event: event_stream::GeneratedEvent,
+    ) -> event_stream::RetentionResult<AppendReceipt> {
+        self.sqlite().append_generated(stream, event).await
     }
 
     async fn lookup_generated(
         &self,
         stream: &StreamKey,
-        generation: RetryGeneration,
+        generation: event_stream::RetryGeneration,
         event_id: &event_stream::EventId,
-    ) -> RetentionResult<Option<Arc<event_stream::Record>>> {
-        self.sqlite
+    ) -> event_stream::RetentionResult<Option<Arc<event_stream::Record>>> {
+        self.sqlite()
             .lookup_generated(stream, generation, event_id)
             .await
     }
 
     async fn advance_retention_floor(
         &self,
-        request: AdvanceRetentionFloor,
-    ) -> RetentionResult<AdvanceRetentionFloorReceipt> {
-        self.sqlite.advance_retention_floor(request).await
+        request: event_stream::AdvanceRetentionFloor,
+    ) -> event_stream::RetentionResult<event_stream::AdvanceRetentionFloorReceipt> {
+        self.sqlite().advance_retention_floor(request).await
     }
 
     async fn cleanup_retention(
         &self,
-        limits: RetentionCleanupLimits,
-    ) -> RetentionResult<RetentionCleanupProgress> {
-        self.sqlite.cleanup_retention(limits).await
+        limits: event_stream::RetentionCleanupLimits,
+    ) -> event_stream::RetentionResult<event_stream::RetentionCleanupProgress> {
+        self.sqlite().cleanup_retention(limits).await
+    }
+}
+
+#[cfg(test)]
+impl RecordStore {
+    fn sqlite(&self) -> &SqliteStore {
+        match &self.backend {
+            Backend::Sqlite(store) => store,
+            #[cfg(feature = "postgres")]
+            Backend::Postgres(_) => panic!("retention tests run on SQLite"),
+        }
     }
 }

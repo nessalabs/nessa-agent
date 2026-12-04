@@ -12,6 +12,7 @@ use crate::domain::{
     IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Labels, LinkedWork, PersonMove,
     Priority, ProjectId, Role, Status, Tally, ThreadId, Title, MAX_LINKED_ISSUES,
 };
+use nessa_auth::application::owner_moves::OwnersSteady;
 use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -360,6 +361,7 @@ impl IssuesService {
         owner: Owner,
         author: Actor,
         create: CreateIssue,
+        _steady: &OwnersSteady,
     ) -> Result<Issue, IssueError> {
         let parent = match &create.parent {
             Some(parent) => Some(self.resolve(&owner, parent.clone()).await?.id),
@@ -569,6 +571,7 @@ impl IssuesService {
         issue: IssueRef,
         base: u64,
         change: PersonChange,
+        _steady: &OwnersSteady,
     ) -> Result<Issue, IssueError> {
         let issue = self.resolve(&owner, issue).await?;
         let now = self.clock.now_millis().max(issue.updated_at);

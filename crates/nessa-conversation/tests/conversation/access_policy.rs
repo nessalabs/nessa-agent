@@ -11,6 +11,7 @@ use crate::application::{
     AccessAction, AgentBilling, AgentBillings, OwnerAccess, PairedAccess, PairedParty,
     PairedRefusal,
 };
+use crate::domain::Creation;
 use crate::domain::{
     Conversation, ConversationDeletion, ConversationRefusal, Setting, SettingLevel,
 };
@@ -119,15 +120,18 @@ fn principal(name: &str) -> PrincipalId {
 fn conversation(org: &str, owner: &str, deleted: bool) -> Conversation {
     let live = Conversation::new(
         ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
-        nessa_auth::domain::Owner::person(organization(org), principal(owner)),
-        "panel".into(),
-        "create".into(),
-        1,
+        Creation::new(
+            nessa_auth::domain::Owner::person(organization(org), principal(owner)),
+            principal(owner),
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
-    )
-    .unwrap();
+    );
     if deleted {
         live.deleted(
             ConversationDeletion::new(
@@ -2380,7 +2384,8 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 agent: None,
             },
         ];
-        let mine = owner.organization() == &home && owner.subject().as_person() == Some(&me);
+        let mine = owner.organization() == &home
+            && owner.subject() == &nessa_auth::domain::OwnerRef::Person(me.clone());
         for resource in resources {
             for action in AccessAction::ALL {
                 for held in held {
@@ -3056,7 +3061,7 @@ fn a_shared_turns_question_is_answered_only_by_its_person() {
 }
 
 /// A caller that opens a chat as its owner for the person a share admitted
-/// answers as that person: every ask routed through [`OwnerAccess::ask_is_for`]
+/// answers as that person: every ask routed through [`OwnerAccess::asked_of`]
 /// (lists, the question card, answers) sees their questions and not the owner's.
 #[test]
 fn an_owner_opened_caller_for_a_shared_person_answers_as_that_person() {
@@ -3079,17 +3084,21 @@ fn an_owner_opened_caller_for_a_shared_person_answers_as_that_person() {
         person: person.map(principal),
     };
     assert!(access
-        .ask_is_for(&chat, Some("kai"), &opened(Some("kai")))
-        .unwrap());
+        .asked_of(&chat, Some("kai"), &opened(Some("kai")))
+        .unwrap()
+        .is_some());
     assert!(!access
-        .ask_is_for(&chat, Some("boss"), &opened(Some("kai")))
-        .unwrap());
+        .asked_of(&chat, Some("boss"), &opened(Some("kai")))
+        .unwrap()
+        .is_some());
     assert!(!access
-        .ask_is_for(&chat, Some("kai"), &opened(None))
-        .unwrap());
+        .asked_of(&chat, Some("kai"), &opened(None))
+        .unwrap()
+        .is_some());
     assert!(access
-        .ask_is_for(&chat, Some("boss"), &opened(None))
-        .unwrap());
+        .asked_of(&chat, Some("boss"), &opened(None))
+        .unwrap()
+        .is_some());
 }
 
 /// A share reaches only an active member: someone whose membership ended

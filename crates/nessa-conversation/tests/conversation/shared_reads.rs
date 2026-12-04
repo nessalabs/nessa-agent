@@ -186,7 +186,7 @@ async fn a_share_change_waits_for_an_owner_move_to_finish() {
         )
         .await
         .unwrap();
-    let moving = service.inner.owner_moves.clone().write_owned().await;
+    let moving = service.inner.owner_moves.moving().await;
     let ask = ShareAsk {
         kind: SharedKind::Conversation,
         id: id.to_string(),

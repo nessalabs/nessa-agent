@@ -70,7 +70,7 @@ GitHub workflows in this repository set `node-version: 24`. Desktop evidence on 
 
 ## How the desktop observes every owned summary
 
-The workspace gateway source follows one `conversation.subscribeList` subscription ([record subscriptions](record-subscriptions.md)); each `conversation.listed` frame is what `conversation.list` returns. It does not call `conversation.catalogueManifest`. When a frame is incomplete, the list's turn walks `conversation.observe` until the pass finishes or a page cannot resume. The gateway sends an incomplete frame again when the owner's catalogue changed though the rows it carries did not, because a row it left out may have gone, and only a walk sees that ([record subscriptions](record-subscriptions.md), rows L5 and D18). [ADR 596](../adr/done/596-observe-every-owned-conversation.md).
+The workspace gateway source follows one `conversation.subscribeList` subscription ([record subscriptions](record-subscriptions.md)). The subscription is a change feed: a replay of every row first, then only the rows that changed and the ids that left ([list feed](../state/services/gateway/list-feed.md)). `@nessa/client` folds the frames and hands the source the whole list as each pass ends, so every list the source applies is the membership, and it never walks `conversation.observe`. No transcript is read to show the list; a conversation is read when a pane, the overview or a call needs it.
 
 ```mermaid
 sequenceDiagram

@@ -2,6 +2,7 @@ use super::*;
 use crate::application::{GithubReadFacts, IssueFuture, PolicyUnavailable, ThreadFacts};
 use crate::domain::{Label, PersonMove, Role};
 use crate::infrastructure::{cedar::CedarIssuePolicyEvaluator, LocalIssueStore};
+use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -98,7 +99,12 @@ fn body(text: &str) -> CommentBody {
 async fn opening_with_a_lead_starts_the_work_and_records_each_step() {
     let (_directory, service) = service();
     let issue = service
-        .create(owner(), person(), create(Some("t1")))
+        .create(
+            owner(),
+            person(),
+            create(Some("t1")),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     assert_eq!(issue.status, Status::Working);
@@ -134,7 +140,12 @@ async fn opening_with_a_lead_starts_the_work_and_records_each_step() {
 async fn the_lead_moves_status_and_a_helper_may_only_post() {
     let (_directory, service) = service();
     let issue = service
-        .create(owner(), person(), create(Some("t1")))
+        .create(
+            owner(),
+            person(),
+            create(Some("t1")),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let issue = service
@@ -144,6 +155,7 @@ async fn the_lead_moves_status_and_a_helper_may_only_post() {
             IssueRef::Id(issue.id),
             issue.version,
             PersonChange::AddHelper(thread("t2")),
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -187,7 +199,12 @@ async fn the_lead_moves_status_and_a_helper_may_only_post() {
 async fn a_late_write_from_a_replaced_lead_is_refused() {
     let (_directory, service) = service();
     let issue = service
-        .create(owner(), person(), create(Some("t1")))
+        .create(
+            owner(),
+            person(),
+            create(Some("t1")),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let read_version = issue.version;
@@ -198,6 +215,7 @@ async fn a_late_write_from_a_replaced_lead_is_refused() {
             IssueRef::Id(issue.id.clone()),
             read_version,
             PersonChange::HandTo(thread("t2")),
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -241,7 +259,12 @@ async fn a_late_write_from_a_replaced_lead_is_refused() {
 async fn closing_and_reopening_does_not_let_an_earlier_round_land() {
     let (_directory, service) = service();
     let issue = service
-        .create(owner(), person(), create(Some("t1")))
+        .create(
+            owner(),
+            person(),
+            create(Some("t1")),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let earlier = issue.version;
@@ -253,6 +276,7 @@ async fn closing_and_reopening_does_not_let_an_earlier_round_land() {
             id.clone(),
             earlier,
             PersonChange::Move(PersonMove::Close),
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -263,6 +287,7 @@ async fn closing_and_reopening_does_not_let_an_earlier_round_land() {
             id.clone(),
             closed.version,
             PersonChange::Move(PersonMove::Reopen),
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -273,6 +298,7 @@ async fn closing_and_reopening_does_not_let_an_earlier_round_land() {
             id.clone(),
             reopened.version,
             PersonChange::HandTo(thread("t1")),
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -288,7 +314,12 @@ async fn closing_and_reopening_does_not_let_an_earlier_round_land() {
 async fn a_policy_that_cannot_answer_refuses_the_write() {
     let (_directory, service) = service_with(Arc::new(Broken));
     let issue = service
-        .create(owner(), person(), create(Some("t1")))
+        .create(
+            owner(),
+            person(),
+            create(Some("t1")),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -309,7 +340,12 @@ async fn a_policy_that_cannot_answer_refuses_the_write() {
 async fn another_owner_cannot_read_or_change_the_issue() {
     let (_directory, service) = service();
     let issue = service
-        .create(owner(), person(), create(None))
+        .create(
+            owner(),
+            person(),
+            create(None),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let stranger = Owner::person(
@@ -329,7 +365,8 @@ async fn another_owner_cannot_read_or_change_the_issue() {
                 person(),
                 IssueRef::Id(issue.id),
                 0,
-                PersonChange::Move(PersonMove::Close)
+                PersonChange::Move(PersonMove::Close),
+                &OwnerMoves::default().steady().await
             )
             .await,
         Err(IssueError::NotFound)
@@ -342,16 +379,36 @@ async fn a_parent_must_be_one_of_the_owners_issues() {
     let mut orphan = create(None);
     orphan.parent = Some(IssueRef::Number(IssueNumber::new(9).unwrap()));
     assert!(matches!(
-        service.create(owner(), person(), orphan).await,
+        service
+            .create(
+                owner(),
+                person(),
+                orphan,
+                &OwnerMoves::default().steady().await
+            )
+            .await,
         Err(IssueError::NotFound)
     ));
     let parent = service
-        .create(owner(), person(), create(None))
+        .create(
+            owner(),
+            person(),
+            create(None),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let mut child = create(None);
     child.parent = Some(IssueRef::Number(parent.number));
-    let child = service.create(owner(), person(), child).await.unwrap();
+    let child = service
+        .create(
+            owner(),
+            person(),
+            child,
+            &OwnerMoves::default().steady().await,
+        )
+        .await
+        .unwrap();
     assert_eq!(child.parent, Some(parent.id));
     let listed = service
         .list(owner(), IssueFilter::default(), None)
@@ -365,7 +422,12 @@ async fn a_parent_must_be_one_of_the_owners_issues() {
 async fn a_comment_by_the_person_is_appended() {
     let (_directory, service) = service();
     let issue = service
-        .create(owner(), person(), create(None))
+        .create(
+            owner(),
+            person(),
+            create(None),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     service
@@ -399,7 +461,12 @@ async fn a_comment_by_the_person_is_appended() {
 async fn the_lead_splits_off_a_sub_issue_that_nobody_is_on_yet() {
     let (_directory, service) = service();
     let parent = service
-        .create(owner(), person(), create(Some("lead")))
+        .create(
+            owner(),
+            person(),
+            create(Some("lead")),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     service
@@ -409,6 +476,7 @@ async fn the_lead_splits_off_a_sub_issue_that_nobody_is_on_yet() {
             IssueRef::Id(parent.id.clone()),
             parent.version,
             PersonChange::AddHelper(thread("helper")),
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -450,7 +518,12 @@ async fn the_lead_splits_off_a_sub_issue_that_nobody_is_on_yet() {
 async fn a_thread_reads_only_an_issue_it_is_on_and_only_the_newest_entries() {
     let (_directory, service) = service();
     let issue = service
-        .create(owner(), person(), create(Some("lead")))
+        .create(
+            owner(),
+            person(),
+            create(Some("lead")),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     for n in 0..3 {
@@ -501,7 +574,12 @@ async fn a_thread_reads_only_an_issue_it_is_on_and_only_the_newest_entries() {
 async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
     let (_directory, service) = service();
     let parent = service
-        .create(owner(), person(), create(Some("lead")))
+        .create(
+            owner(),
+            person(),
+            create(Some("lead")),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let split = |base: u64| {
@@ -583,6 +661,7 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
             IssueRef::Id(parent.id.clone()),
             parent.version,
             PersonChange::HandTo(thread("next")),
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -608,6 +687,7 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
             IssueRef::Id(parent.id.clone()),
             handed.version,
             PersonChange::Move(PersonMove::Cancel),
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -645,7 +725,12 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
 async fn an_edit_keeps_what_the_description_and_labels_were_and_became() {
     let (_directory, service) = service();
     let issue = service
-        .create(owner(), person(), create(None))
+        .create(
+            owner(),
+            person(),
+            create(None),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     service
@@ -659,6 +744,7 @@ async fn an_edit_keeps_what_the_description_and_labels_were_and_became() {
                 labels: Some(Labels::new(vec![Label::new("boat").unwrap()]).unwrap()),
                 ..IssueEdit::default()
             }),
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -688,7 +774,12 @@ async fn an_edit_keeps_what_the_description_and_labels_were_and_became() {
 async fn reads_show_the_newest_entries_and_page_back_to_the_first() {
     let (_directory, service) = service();
     let issue = service
-        .create(owner(), person(), create(Some("lead")))
+        .create(
+            owner(),
+            person(),
+            create(Some("lead")),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let large = "x".repeat(CommentBody::MAX_BYTES);
@@ -771,6 +862,7 @@ async fn chain(service: &IssuesService, top: Issue, levels: usize) -> Vec<Issue>
                 owner(),
                 person(),
                 under(issues.last().unwrap(), &format!("level {n}")),
+                &OwnerMoves::default().steady().await,
             )
             .await
             .unwrap();
@@ -798,6 +890,7 @@ async fn reparent(
                 parent: Some(parent.map(|parent| parent.id.clone())),
                 ..IssueEdit::default()
             }),
+            &OwnerMoves::default().steady().await,
         )
         .await
 }
@@ -806,13 +899,23 @@ async fn reparent(
 async fn the_tree_refuses_loops_depth_past_eight_and_other_projects() {
     let (_directory, service) = service();
     let top = service
-        .create(owner(), person(), create(None))
+        .create(
+            owner(),
+            person(),
+            create(None),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let levels = chain(&service, top, 8).await;
     assert_eq!(
         service
-            .create(owner(), person(), under(&levels[7], "ninth"))
+            .create(
+                owner(),
+                person(),
+                under(&levels[7], "ninth"),
+                &OwnerMoves::default().steady().await
+            )
             .await
             .unwrap_err(),
         IssueError::ParentTooDeep
@@ -837,6 +940,7 @@ async fn the_tree_refuses_loops_depth_past_eight_and_other_projects() {
                 project: ProjectId::new("ch_other").unwrap(),
                 ..create(None)
             },
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -855,6 +959,7 @@ async fn the_tree_refuses_loops_depth_past_eight_and_other_projects() {
                     project: ProjectId::new("ch_other").unwrap(),
                     ..under(&levels[0], "across")
                 },
+                &OwnerMoves::default().steady().await
             )
             .await
             .unwrap_err(),
@@ -866,12 +971,22 @@ async fn the_tree_refuses_loops_depth_past_eight_and_other_projects() {
 async fn a_move_counts_everything_under_the_issue_that_moves() {
     let (_directory, service) = service();
     let tall_top = service
-        .create(owner(), person(), create(None))
+        .create(
+            owner(),
+            person(),
+            create(None),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let tall = chain(&service, tall_top, 6).await;
     let branch_top = service
-        .create(owner(), person(), create(None))
+        .create(
+            owner(),
+            person(),
+            create(None),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let branch = chain(&service, branch_top, 4).await;
@@ -894,7 +1009,12 @@ async fn a_move_counts_everything_under_the_issue_that_moves() {
     assert_eq!(old_parent_count, 2);
     assert_eq!(
         service
-            .create(owner(), person(), under(&tall[5], "too deep"))
+            .create(
+                owner(),
+                person(),
+                under(&tall[5], "too deep"),
+                &OwnerMoves::default().steady().await
+            )
             .await
             .unwrap_err(),
         IssueError::ParentTooDeep
@@ -910,6 +1030,7 @@ async fn a_move_counts_everything_under_the_issue_that_moves() {
                 .unwrap()
                 .version,
             PersonChange::HandTo(thread("deep")),
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -935,11 +1056,21 @@ async fn every_write_moves_the_change_number_and_the_feed_reads_it_once() {
     let project = ProjectId::new("ch_gateway").unwrap();
     let start = service.head(owner()).await.unwrap();
     let a = service
-        .create(owner(), person(), create(None))
+        .create(
+            owner(),
+            person(),
+            create(None),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let b = service
-        .create(owner(), person(), under(&a, "child"))
+        .create(
+            owner(),
+            person(),
+            under(&a, "child"),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let a_now = service
@@ -1038,11 +1169,21 @@ fn replay(entries: &[Entry]) -> crate::domain::OpenedValues {
 async fn a_timeline_replayed_from_opened_rebuilds_the_issue() {
     let (_directory, service) = service();
     let parent = service
-        .create(owner(), person(), create(None))
+        .create(
+            owner(),
+            person(),
+            create(None),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let issue = service
-        .create(owner(), person(), create(Some("first")))
+        .create(
+            owner(),
+            person(),
+            create(Some("first")),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let id = IssueRef::Id(issue.id.clone());
@@ -1065,7 +1206,14 @@ async fn a_timeline_replayed_from_opened_rebuilds_the_issue() {
     for change in changes {
         let now = service.issue(owner(), id.clone()).await.unwrap();
         service
-            .person_change(owner(), person(), id.clone(), now.version, change)
+            .person_change(
+                owner(),
+                person(),
+                id.clone(),
+                now.version,
+                change,
+                &OwnerMoves::default().steady().await,
+            )
             .await
             .unwrap();
     }
@@ -1137,7 +1285,12 @@ async fn every_thread_read_and_write_keeps_cedars_decision_before_it_answers() {
         Arc::new(Ticking(AtomicI64::new(1000))),
     );
     let issue = service
-        .create(owner(), person(), create(Some("t1")))
+        .create(
+            owner(),
+            person(),
+            create(Some("t1")),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let issue = service
@@ -1147,6 +1300,7 @@ async fn every_thread_read_and_write_keeps_cedars_decision_before_it_answers() {
             IssueRef::Id(issue.id),
             issue.version,
             PersonChange::AddHelper(thread("t2")),
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1225,7 +1379,12 @@ async fn every_thread_read_and_write_keeps_cedars_decision_before_it_answers() {
 async fn a_thread_cedar_does_not_let_read_sees_nothing_of_the_issue() {
     let (_directory, service) = service_with(Arc::new(DenyAll));
     let issue = service
-        .create(owner(), person(), create(Some("t1")))
+        .create(
+            owner(),
+            person(),
+            create(Some("t1")),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     assert!(service
@@ -1247,7 +1406,12 @@ async fn a_thread_cedar_does_not_let_read_sees_nothing_of_the_issue() {
     ));
     let (_directory, service) = service_with(Arc::new(Broken));
     service
-        .create(owner(), person(), create(Some("t1")))
+        .create(
+            owner(),
+            person(),
+            create(Some("t1")),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -1402,7 +1566,12 @@ async fn a_decision_that_cannot_be_kept_refuses_the_read_and_writes_nothing() {
         Arc::new(Ticking(AtomicI64::new(1000))),
     );
     let issue = service
-        .create(owner(), person(), create(Some("t1")))
+        .create(
+            owner(),
+            person(),
+            create(Some("t1")),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let before = store
@@ -1456,11 +1625,21 @@ async fn a_decision_that_cannot_be_kept_refuses_the_read_and_writes_nothing() {
 async fn two_issues_never_become_each_others_parent() {
     let (_directory, service) = service();
     let a = service
-        .create(owner(), person(), create(None))
+        .create(
+            owner(),
+            person(),
+            create(None),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let b = service
-        .create(owner(), person(), create(None))
+        .create(
+            owner(),
+            person(),
+            create(None),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     reparent(&service, &a, Some(&b)).await.unwrap();

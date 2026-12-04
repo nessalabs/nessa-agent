@@ -16,12 +16,11 @@ use crate::application::agent_execution::{
 };
 use crate::domain::agent_execution::{executions::ExecutionId, sessions::SessionId};
 use event_stream::{
-    Cursor, EventId, EventReader, EventSink, NewEvent, PageLimits, Payload, SchemaId, SchemaRef,
-    StreamId, StreamKey, MAX_IDENTIFIER_BYTES,
+    Cursor, EventId, EventReader, EventSink, LifecycleAction, LifecycleOperationId,
+    LifecycleRequest, NewEvent, PageLimits, Payload, SchemaId, SchemaRef, StreamId, StreamKey,
 };
-use nessa_local_database::rusqlite::{self, Connection, OpenFlags};
 use sha2::{Digest, Sha256};
-use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc};
 use tokio::sync::Mutex;
 
 pub(super) const CONTROL_STREAM_PREFIX: &str = "nessa:commands:";
@@ -46,10 +45,18 @@ enum Held {
     Creation(CreationReceipt),
     Mutation(MutationReceipt),
 }
+enum Slot {
+    Missing,
+    Empty(StreamKey),
+    Written(StreamKey),
+}
+
 struct ControlInner {
     _reservation: Reservation,
     runtime: RecordRuntime,
-    stream: StreamKey,
+    id: StreamId,
+    stream: Mutex<Slot>,
+    admissions: Arc<Mutex<()>>,
     principal: String,
     request: String,
     receipts: Mutex<HashMap<String, Held>>,
@@ -73,15 +80,9 @@ impl RecordStorage {
         Box::pin(async move {
             ActionContext::new(&principal, "control", "observe")
                 .map_err(|_| corrupt("invalid command principal"))?;
-            self.runtime().await?;
-            let path = self.command_path();
-            let received = self
-                .owner
-                .read(move || read_commands(path, Some(principal), project))
-                .await?;
-            received
+            let runtime = self.runtime().await?;
+            read_commands(runtime, Some(&principal), project)
                 .await
-                .map_err(|_| StorageError::ReadWorkerPanicked)?
                 .map_err(Into::into)
         })
     }
@@ -101,21 +102,13 @@ impl CreationStorage for RecordStorage {
     }
     fn observed_mutations(&self) -> CreationFuture<'_, Vec<MutationReceipt>> {
         Box::pin(async move {
-            self.runtime().await?;
-            let path = self.command_path();
-            let received = self
-                .owner
-                .read(move || {
-                    read_commands(path, None, |held| match held {
-                        Held::Mutation(receipt) => Some(receipt),
-                        Held::Creation(_) => None,
-                    })
-                })
-                .await?;
-            received
-                .await
-                .map_err(|_| StorageError::ReadWorkerPanicked)?
-                .map_err(Into::into)
+            let runtime = self.runtime().await?;
+            read_commands(runtime, None, |held| match held {
+                Held::Mutation(receipt) => Some(receipt),
+                Held::Creation(_) => None,
+            })
+            .await
+            .map_err(Into::into)
         })
     }
     fn open_creation(
@@ -132,23 +125,42 @@ impl CreationStorage for RecordStorage {
             let request = actor.request_id().to_owned();
             let id = control_stream_id(&principal, &request);
             let reservation = Reservation::acquire(self.owner.clone(), &id)?;
+            let admissions = self.admissions.clone();
             let runtime = self.runtime().await?.clone();
             tokio::spawn(async move {
                 let id = StreamId::new(&id).map_err(|_| corrupt("invalid control stream ID"))?;
-                let stream = if create {
-                    runtime.create_stream(&id).await.map_err(store_error)?
-                } else {
-                    match runtime.find_stream(&id).await.map_err(store_error)? {
-                        Some(stream) => stream,
-                        None => return Ok::<_, CreationStorageError>(None),
+                let stream = runtime.find_stream(&id).await.map_err(store_error)?;
+                if stream.is_none() && !create {
+                    return Ok::<_, CreationStorageError>(None);
+                }
+                let receipts = match &stream {
+                    Some(stream) => {
+                        replay(&runtime, stream, Some(&principal), Some(&request)).await?
                     }
+                    None => HashMap::new(),
                 };
-                let receipts = replay(&runtime, &stream, &principal, &request).await?;
+                let slot = match stream {
+                    None => Slot::Missing,
+                    Some(stream)
+                        if runtime
+                            .bounds(&stream)
+                            .await
+                            .map_err(store_error)?
+                            .tail
+                            .offset
+                            == 0 =>
+                    {
+                        Slot::Empty(stream)
+                    }
+                    Some(stream) => Slot::Written(stream),
+                };
                 Ok(Some(Arc::new(Control {
                     inner: Arc::new(ControlInner {
                         _reservation: reservation,
                         runtime,
-                        stream,
+                        id,
+                        stream: Mutex::new(slot),
+                        admissions,
                         principal,
                         request,
                         receipts: Mutex::new(receipts),
@@ -164,125 +176,40 @@ impl CreationStorage for RecordStorage {
     }
 }
 
-const OBSERVED_COMMANDS_SQL: &str = "WITH observed AS (
-             SELECT s.public_id,r.offset,r.event_id,r.schema_id,r.schema_version,r.payload,
-                (SELECT MIN(first.rowid) FROM event_records first
-                 WHERE first.stream_key=s.stream_key) AS admitted,
-                typeof(s.public_id)='text' AND octet_length(s.public_id)<=?2
-                AND typeof(r.offset)='blob' AND length(r.offset)=8
-                AND typeof(r.event_id)='text' AND octet_length(r.event_id) BETWEEN 1 AND ?2
-                AND typeof(r.schema_id)='text' AND octet_length(r.schema_id) BETWEEN 1 AND ?2
-                AND typeof(r.schema_version)='integer'
-                AND typeof(r.payload)='blob' AND octet_length(r.payload)<=?3 AS bounded
-             FROM event_stream_names n
-             JOIN event_streams s ON n.active_stream_key=s.stream_key
-             JOIN event_records r ON r.stream_key=s.stream_key
-             WHERE s.public_id GLOB ?1 AND s.retired=0
-         ) SELECT CASE WHEN bounded THEN public_id END,
-                  CASE WHEN bounded THEN offset END,
-                  CASE WHEN bounded THEN event_id END,
-                  CASE WHEN bounded THEN schema_id END,
-                  CASE WHEN bounded THEN schema_version END,
-                  CASE WHEN bounded THEN payload END
-           FROM observed ORDER BY admitted,CASE WHEN bounded THEN offset END";
+const LISTING_PAGE: usize = 256;
 
-// SQLite's existing physical Accepted row supplies the observation order. No
-// index or additional command publication is written by this read. The first
-// row lookup stays within the matched command stream, so unrelated history
-// records do not participate in admission ordering.
-fn read_commands<T>(
-    path: PathBuf,
-    principal: Option<String>,
+async fn read_commands<T>(
+    runtime: &RecordRuntime,
+    principal: Option<&str>,
     project: fn(Held) -> Option<T>,
 ) -> Result<Vec<T>, StorageError> {
-    let connection =
-        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(query_error)?;
-    connection
-        .busy_timeout(Duration::from_secs(5))
-        .map_err(query_error)?;
-    let mut statement = connection
-        .prepare(OBSERVED_COMMANDS_SQL)
-        .map_err(query_error)?;
-    let mut rows = statement
-        .query(rusqlite::params![
-            format!("{CONTROL_STREAM_PREFIX}*"),
-            i64::try_from(MAX_IDENTIFIER_BYTES).map_err(|_| corrupt("invalid identity bound"))?,
-            i64::try_from(MAX_COMMAND_BYTES.max(MAX_RECORD_BYTES))
-                .map_err(|_| corrupt("invalid payload bound"))?
-        ])
-        .map_err(query_error)?;
-    let mut current = String::new();
-    let mut offset = 0;
-    let mut held = HashMap::new();
     let mut result = Vec::new();
-    while let Some(row) = rows.next().map_err(query_error)? {
-        // The persistence boundary CASE-gates every external field before the
-        // SQLite driver can allocate it. NULL is typed malformed input, not I/O.
-        let stream: String = row
-            .get::<_, Option<String>>(0)
-            .map_err(query_error)?
-            .ok_or_else(|| corrupt("command observation record exceeds field bounds"))?;
-        if stream != current {
-            collect_commands(&mut held, principal.as_deref(), &mut result, project);
-            current = stream;
-            offset = 0;
-        }
-        let position: Vec<u8> = row.get(1).map_err(query_error)?;
-        let position = u64::from_be_bytes(
-            position
-                .try_into()
-                .map_err(|_| corrupt("invalid command position"))?,
-        );
-        offset += 1;
-        if position != offset || offset > MAX_REQUEST_EVENTS {
-            return Err(corrupt(
-                "command observation lost its prefix or exceeds request bounds",
-            ));
-        }
-        let event = NewEvent {
-            id: EventId::new(row.get::<_, String>(2).map_err(query_error)?)
-                .map_err(|_| corrupt("invalid command event ID"))?,
-            schema: SchemaRef {
-                id: SchemaId::new(row.get::<_, String>(3).map_err(query_error)?)
-                    .map_err(|_| corrupt("invalid command schema"))?,
-                version: row.get(4).map_err(query_error)?,
-            },
-            payload: Payload::copy_from_slice(&row.get::<_, Vec<u8>>(5).map_err(query_error)?),
-        };
-        let (request, owner, next) = match event.schema.id.as_str() {
-            SCHEMA => {
-                let receipt = decode(&event)?;
-                check_creation(&held, &receipt).map_err(replay_error)?;
-                if encode(&receipt)? != event {
-                    return Err(corrupt("creation event identity disagrees"));
+    let mut after = 0;
+    loop {
+        let page = runtime
+            .streams(CONTROL_STREAM_PREFIX, after, LISTING_PAGE)
+            .await
+            .map_err(store_error)?;
+        for listing in &page.streams {
+            after = listing.position;
+            let mut held = replay(runtime, &listing.stream, None, None).await?;
+            for receipt in held.values() {
+                let actor = match receipt {
+                    Held::Creation(receipt) => receipt.binding().actor(),
+                    Held::Mutation(receipt) => receipt.binding().actor(),
+                };
+                if listing.stream.id.as_str()
+                    != control_stream_id(actor.principal_id(), actor.request_id())
+                {
+                    return Err(corrupt("command observation identity disagrees"));
                 }
-                (
-                    receipt.binding().actor().request_id().to_owned(),
-                    receipt.binding().actor().principal_id().to_owned(),
-                    Held::Creation(receipt),
-                )
             }
-            COMMAND_SCHEMA => {
-                let receipt = decode_mutation(&event)?;
-                check_mutation(&held, &receipt).map_err(replay_error)?;
-                if encode_mutation(&receipt)? != event {
-                    return Err(corrupt("command event identity disagrees"));
-                }
-                (
-                    receipt.binding().actor().request_id().to_owned(),
-                    receipt.binding().actor().principal_id().to_owned(),
-                    Held::Mutation(receipt),
-                )
-            }
-            _ => return Err(corrupt("unknown command control schema")),
-        };
-        if current != control_stream_id(&owner, &request) {
-            return Err(corrupt("command observation identity disagrees"));
+            collect_commands(&mut held, principal, &mut result, project);
         }
-        held.insert(request, next);
+        if page.complete {
+            return Ok(result);
+        }
     }
-    collect_commands(&mut held, principal.as_deref(), &mut result, project);
-    Ok(result)
 }
 
 fn collect_commands<T>(
@@ -304,15 +231,63 @@ fn collect_commands<T>(
     }
 }
 
-fn query_error(error: rusqlite::Error) -> StorageError {
-    match error.sqlite_error_code() {
-        Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked) => {
-            StorageError::Busy
-        }
-        _ => StorageError::Io(error.to_string()),
-    }
-}
 impl ControlInner {
+    async fn append(&self, event: NewEvent) -> Result<(), StorageError> {
+        let mut slot = self.stream.lock().await;
+        if let Slot::Written(stream) = &*slot {
+            self.runtime
+                .append(stream, event)
+                .await
+                .map_err(store_error)?;
+            return Ok(());
+        }
+        let _admitting = self.admissions.lock().await;
+        let stale = match std::mem::replace(&mut *slot, Slot::Missing) {
+            Slot::Missing => self
+                .runtime
+                .find_stream(&self.id)
+                .await
+                .map_err(store_error)?,
+            Slot::Empty(stream) | Slot::Written(stream) => Some(stream),
+        };
+        let fresh = match stale {
+            None => self
+                .runtime
+                .create_stream(&self.id)
+                .await
+                .map_err(store_error)?,
+            Some(stale) => self.restart(stale).await?,
+        };
+        match self.runtime.append(&fresh, event).await {
+            Ok(_) => {
+                *slot = Slot::Written(fresh);
+                Ok(())
+            }
+            Err(error) => {
+                *slot = Slot::Empty(fresh);
+                Err(store_error(error))
+            }
+        }
+    }
+
+    async fn restart(&self, stale: StreamKey) -> Result<StreamKey, StorageError> {
+        let mut digest = Sha256::new();
+        digest.update(stale.id.as_str().as_bytes());
+        digest.update(stale.incarnation.0);
+        let operation = LifecycleOperationId::new(format!("nessa-admit-{:x}", digest.finalize()))
+            .map_err(|error| corrupt(&error.to_string()))?;
+        self.runtime
+            .change_lifecycle(LifecycleRequest {
+                operation_id: operation,
+                expected: stale,
+                action: LifecycleAction::Reset,
+            })
+            .await
+            .map_err(store_error)?
+            .replacement
+            .ok_or_else(|| corrupt("a reset command stream has no new lifetime"))
+    }
+
     /// A lease answers for the one request it was opened for.
     fn holds(&self, request_id: &str) -> Result<(), CreationStorageError> {
         if request_id == self.request {
@@ -351,11 +326,7 @@ impl CreationStorageLease for Control {
                 let event = encode(&receipt)?;
                 // Outstanding append keeps this same principal reservation even
                 // when its caller stops waiting. Event identity stays unchanged.
-                inner
-                    .runtime
-                    .append(&inner.stream, event)
-                    .await
-                    .map_err(store_error)?;
+                inner.append(event).await?;
                 receipts.insert(
                     receipt.binding().actor().request_id().into(),
                     Held::Creation(receipt),
@@ -394,11 +365,7 @@ impl CreationStorageLease for Control {
                 let mut receipts = inner.receipts.lock().await;
                 check_mutation(&receipts, &receipt)?;
                 let event = encode_mutation(&receipt)?;
-                inner
-                    .runtime
-                    .append(&inner.stream, event)
-                    .await
-                    .map_err(store_error)?;
+                inner.append(event).await?;
                 receipts.insert(
                     receipt.binding().actor().request_id().into(),
                     Held::Mutation(receipt),
@@ -463,8 +430,8 @@ fn replay_error(error: CreationStorageError) -> StorageError {
 async fn replay(
     runtime: &RecordRuntime,
     stream: &StreamKey,
-    principal: &str,
-    request: &str,
+    principal: Option<&str>,
+    request: Option<&str>,
 ) -> Result<HashMap<String, Held>, StorageError> {
     let bounds = runtime.bounds(stream).await.map_err(store_error)?;
     if bounds.floor.offset != 0 || bounds.tail.offset > MAX_REQUEST_EVENTS {
@@ -489,7 +456,9 @@ async fn replay(
             let held = match record.event.schema.id.as_str() {
                 SCHEMA => {
                     let receipt = decode(&record.event)?;
-                    if receipt.binding().actor().principal_id() != principal {
+                    if principal.is_some_and(|principal| {
+                        receipt.binding().actor().principal_id() != principal
+                    }) {
                         return Err(StorageError::IdentityMismatch);
                     }
                     check_creation(&receipts, &receipt).map_err(replay_error)?;
@@ -500,7 +469,9 @@ async fn replay(
                 }
                 COMMAND_SCHEMA => {
                     let receipt = decode_mutation(&record.event)?;
-                    if receipt.binding().actor().principal_id() != principal {
+                    if principal.is_some_and(|principal| {
+                        receipt.binding().actor().principal_id() != principal
+                    }) {
                         return Err(StorageError::IdentityMismatch);
                     }
                     check_mutation(&receipts, &receipt).map_err(replay_error)?;
@@ -515,7 +486,8 @@ async fn replay(
                 Held::Creation(receipt) => receipt.binding().actor().request_id().to_owned(),
                 Held::Mutation(receipt) => receipt.binding().actor().request_id().to_owned(),
             };
-            if request_id != request {
+            let expected = request.or_else(|| receipts.keys().next().map(String::as_str));
+            if expected.is_some_and(|expected| expected != request_id) {
                 return Err(corrupt("control stream holds another request"));
             }
             receipts.insert(request_id, held);

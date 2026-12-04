@@ -1,5 +1,6 @@
 //! Bounded discovery, shared command availability and corruption refusal.
 use super::*;
+use crate::conversation::domain::Creation;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available() {
@@ -19,22 +20,23 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
     for n in 0..nessa_webhooks::application::MAX_CURSORS {
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         f.grants
-            .create(
-                Conversation::new(
-                    id.clone(),
+            .create(Conversation::new(
+                id.clone(),
+                Creation::new(
                     nessa_auth::domain::Owner::person(
                         OrganizationId::new("org").unwrap(),
                         PrincipalId::new("owner").unwrap(),
                     ),
+                    PrincipalId::new("owner").unwrap(),
                     "synthetic".into(),
                     format!("overflow-create-{n}"),
                     1,
-                    AgentId::Claude,
-                    ConversationModelId::new("synthetic").unwrap(),
-                    ConversationApprovalMode::Ask,
                 )
                 .unwrap(),
-            )
+                AgentId::Claude,
+                ConversationModelId::new("synthetic").unwrap(),
+                ConversationApprovalMode::Ask,
+            ))
             .await
             .unwrap();
         let shared = client

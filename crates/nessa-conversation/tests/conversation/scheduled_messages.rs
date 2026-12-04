@@ -3,6 +3,7 @@
 use super::super::mutation::SubmissionPermit;
 use super::fold_catalogue_page;
 use crate::application::ConversationError;
+use crate::domain::Creation;
 use tokio::sync::Notify;
 
 #[test]
@@ -774,6 +775,25 @@ struct TwoOwners {
 }
 
 impl ConversationListing for TwoOwners {
+    fn changes(
+        &self,
+        _: &nessa_auth::domain::Owner,
+        _: bool,
+        _: u64,
+        _: Option<crate::application::ChangeCursor>,
+        _: usize,
+        _: &Reader,
+    ) -> ConversationFuture<'_, crate::application::ChangedConversations> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
+    fn listed(
+        &self,
+        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: bool,
+        _: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
     fn list(
         &self,
         _: &nessa_auth::domain::Owner,
@@ -1936,9 +1956,17 @@ async fn a_failed_schedule_plan_does_not_submit() {
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
-            "desktop".into(),
-            "create".into(),
-            1,
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("person").unwrap(),
+                ),
+                PrincipalId::new("person").unwrap(),
+                "desktop".into(),
+                "create".into(),
+                1,
+            )
+            .unwrap(),
             None,
             ConversationModelId::new("opus").unwrap(),
             ConversationApprovalMode::Ask,
@@ -1997,9 +2025,17 @@ async fn a_failed_delivery_plan_waits_out_its_backoff() {
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
-            "desktop".into(),
-            "create".into(),
-            1,
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("person").unwrap(),
+                ),
+                PrincipalId::new("person").unwrap(),
+                "desktop".into(),
+                "create".into(),
+                1,
+            )
+            .unwrap(),
             None,
             ConversationModelId::new("opus").unwrap(),
             ConversationApprovalMode::Ask,
@@ -2072,9 +2108,17 @@ async fn a_delivery_plan_the_database_refuses_does_not_spin() {
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
-            "desktop".into(),
-            "create".into(),
-            1,
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("person").unwrap(),
+                ),
+                PrincipalId::new("person").unwrap(),
+                "desktop".into(),
+                "create".into(),
+                1,
+            )
+            .unwrap(),
             None,
             ConversationModelId::new("opus").unwrap(),
             ConversationApprovalMode::Ask,
@@ -2141,9 +2185,17 @@ async fn a_model_request_records_absence_even_without_a_committed_session() {
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
-            "desktop".into(),
-            "create".into(),
-            1,
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("person").unwrap(),
+                ),
+                PrincipalId::new("person").unwrap(),
+                "desktop".into(),
+                "create".into(),
+                1,
+            )
+            .unwrap(),
             Some(nessa_protocol::agents::AgentId::Claude),
             ConversationModelId::new("opus").unwrap(),
             ConversationApprovalMode::Ask,
@@ -2193,9 +2245,14 @@ async fn an_applied_model_change_is_not_complete_until_reconciliation_commits() 
         crate::domain::Conversation::restore(
             id.clone(),
             nessa_auth::domain::Owner::person(organization.clone(), principal.clone()),
-            "desktop".into(),
-            "create".into(),
-            1,
+            Creation::new(
+                nessa_auth::domain::Owner::person(organization.clone(), principal.clone()),
+                principal.clone(),
+                "desktop".into(),
+                "create".into(),
+                1,
+            )
+            .unwrap(),
             None,
             prior_model.clone(),
             ConversationApprovalMode::Ask,
@@ -2290,9 +2347,14 @@ async fn a_failed_model_reconciliation_is_retried_when_nothing_is_pending() {
         crate::domain::Conversation::restore(
             id.clone(),
             nessa_auth::domain::Owner::person(organization.clone(), principal.clone()),
-            "desktop".into(),
-            "create".into(),
-            1,
+            Creation::new(
+                nessa_auth::domain::Owner::person(organization.clone(), principal.clone()),
+                principal.clone(),
+                "desktop".into(),
+                "create".into(),
+                1,
+            )
+            .unwrap(),
             None,
             prior_model.clone(),
             ConversationApprovalMode::Ask,
@@ -2352,6 +2414,25 @@ struct SettleThenFail {
 }
 
 impl ConversationListing for SettleThenFail {
+    fn changes(
+        &self,
+        _: &nessa_auth::domain::Owner,
+        _: bool,
+        _: u64,
+        _: Option<crate::application::ChangeCursor>,
+        _: usize,
+        _: &Reader,
+    ) -> ConversationFuture<'_, crate::application::ChangedConversations> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
+    fn listed(
+        &self,
+        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: bool,
+        _: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
     fn list(
         &self,
         _: &nessa_auth::domain::Owner,
@@ -2761,6 +2842,25 @@ struct FailThenPlan {
 }
 
 impl ConversationListing for FailThenPlan {
+    fn changes(
+        &self,
+        _: &nessa_auth::domain::Owner,
+        _: bool,
+        _: u64,
+        _: Option<crate::application::ChangeCursor>,
+        _: usize,
+        _: &Reader,
+    ) -> ConversationFuture<'_, crate::application::ChangedConversations> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
+    fn listed(
+        &self,
+        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: bool,
+        _: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
     fn list(
         &self,
         _: &nessa_auth::domain::Owner,
@@ -2832,9 +2932,17 @@ async fn a_failed_catch_up_scan_schedules_the_skipped_owner_on_a_later_pass() {
             OrganizationId::new("org-b").unwrap(),
             PrincipalId::new("person-b").unwrap(),
         ),
-        "desktop".into(),
-        "create".into(),
-        1,
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org-b").unwrap(),
+                PrincipalId::new("person-b").unwrap(),
+            ),
+            PrincipalId::new("person-b").unwrap(),
+            "desktop".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         None,
         ConversationModelId::new("opus").unwrap(),
         ConversationApprovalMode::Ask,
@@ -2922,9 +3030,17 @@ async fn a_failed_preference_read_retries_catch_up_when_nothing_is_due() {
             OrganizationId::new("org-b").unwrap(),
             PrincipalId::new("person-b").unwrap(),
         ),
-        "desktop".into(),
-        "create".into(),
-        1,
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org-b").unwrap(),
+                PrincipalId::new("person-b").unwrap(),
+            ),
+            PrincipalId::new("person-b").unwrap(),
+            "desktop".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         None,
         ConversationModelId::new("opus").unwrap(),
         ConversationApprovalMode::Ask,
@@ -3012,9 +3128,17 @@ fn blocked_conversation(id: &ConversationId) -> crate::domain::Conversation {
             OrganizationId::new("org").unwrap(),
             PrincipalId::new("person").unwrap(),
         ),
-        "desktop".into(),
-        "create".into(),
-        1,
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
+            PrincipalId::new("person").unwrap(),
+            "desktop".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         None,
         ConversationModelId::new("opus").unwrap(),
         ConversationApprovalMode::Ask,

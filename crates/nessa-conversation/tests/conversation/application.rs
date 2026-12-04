@@ -10,6 +10,7 @@ use super::{
 use crate::application::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
 };
+use crate::domain::Creation;
 use crate::{
     conversation_test_support::{
         capabilities, fixture, mode_agents, mode_fixture, only, AcceptingCreationAudit,
@@ -19,6 +20,7 @@ use crate::{
     },
     domain::{Conversation, ConversationDeletion},
 };
+use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_protocol::conversation::view::{
     ConversationApprovalModeChangeStatus, ConversationDisposition, ConversationLifecyclePhase,
@@ -856,18 +858,21 @@ async fn a_cold_open_recovers_an_unfinished_intent_from_the_committed_mode() {
         conversation_id.clone(),
         Conversation::new(
             conversation_id.clone(),
-            nessa_auth::domain::Owner::person(
-                OrganizationId::new("org").unwrap(),
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("person").unwrap(),
+                ),
                 PrincipalId::new("person").unwrap(),
-            ),
-            "panel".into(),
-            "create-mode-chat".into(),
-            1_700_000_000_123,
+                "panel".into(),
+                "create-mode-chat".into(),
+                1_700_000_000_123,
+            )
+            .unwrap(),
             AgentId::Claude,
             ConversationModelId::new("test").unwrap(),
             ConversationApprovalMode::Ask,
-        )
-        .unwrap(),
+        ),
     );
     records
         .begin_mode_change(super::ConversationModeRequest {
@@ -1721,18 +1726,21 @@ async fn malformed_controls_do_not_open_a_dormant_owned_provider() {
         id.clone(),
         Conversation::new(
             id.clone(),
-            nessa_auth::domain::Owner::person(
-                OrganizationId::new("org").unwrap(),
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("person").unwrap(),
+                ),
                 PrincipalId::new("person").unwrap(),
-            ),
-            "panel".into(),
-            "create".into(),
-            1_700_000_000_123,
+                "panel".into(),
+                "create".into(),
+                1_700_000_000_123,
+            )
+            .unwrap(),
             AgentId::Claude,
             ConversationModelId::new("test").unwrap(),
             ConversationApprovalMode::Ask,
-        )
-        .unwrap(),
+        ),
     );
 
     assert!(matches!(
@@ -2536,18 +2544,21 @@ async fn an_answer_naming_another_reviews_key_is_stale_and_answers_nothing() {
 fn ownership_and_creation_context_are_domain_state() {
     let record = Conversation::new(
         id(),
-        nessa_auth::domain::Owner::person(
-            OrganizationId::new("org").unwrap(),
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             PrincipalId::new("person").unwrap(),
-        ),
-        "panel".into(),
-        "create".into(),
-        1_700_000_000_123,
+            "panel".into(),
+            "create".into(),
+            1_700_000_000_123,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("test").unwrap(),
         ConversationApprovalMode::Ask,
-    )
-    .unwrap();
+    );
     assert!(record.allows(&nessa_auth::domain::Owner::person(
         OrganizationId::new("org").unwrap().clone(),
         PrincipalId::new("person").unwrap().clone()
@@ -2556,22 +2567,19 @@ fn ownership_and_creation_context_are_domain_state() {
         OrganizationId::new("elsewhere").unwrap().clone(),
         PrincipalId::new("person").unwrap().clone()
     )));
-    assert_eq!(record.creator_surface(), "panel");
-    assert_eq!(record.creation_action(), "create");
-    assert_eq!(record.creation_requested_at_ms(), 1_700_000_000_123);
+    assert_eq!(record.creation().surface(), "panel");
+    assert_eq!(record.creation().action(), "create");
+    assert_eq!(record.creation().requested_at_ms(), 1_700_000_000_123);
     assert!(ConversationId::new("../../file").is_err());
     assert!(ConversationId::new("00000000-0000-4000-8000-000000000001").is_ok());
     assert!(ConversationId::new("00000000-0000-4000-8000-00000000000A").is_err());
     assert!(ConversationId::new("{00000000-0000-4000-8000-000000000001}").is_err());
-    assert!(Conversation::new(
-        id(),
+    assert!(Creation::new(
         record.owner().clone(),
+        record.creation().creator().clone(),
         "\n".into(),
         "create".into(),
         1_700_000_000_123,
-        AgentId::Claude,
-        ConversationModelId::new("test").unwrap(),
-        ConversationApprovalMode::Ask,
     )
     .is_err());
 }
@@ -2595,7 +2603,7 @@ async fn surfaces_share_one_agent_and_keep_original_creator() {
     b.unwrap();
     opened(&provider, 1).await;
     let record = repository.records.lock().unwrap().get(&id).unwrap().clone();
-    assert!(["original", "retry"].contains(&record.creation_action()));
+    assert!(["original", "retry"].contains(&record.creation().action()));
     let mut foreign = caller("phone", "read");
     foreign.principal_id = PrincipalId::new("other").unwrap();
     assert!(matches!(
@@ -2810,18 +2818,21 @@ async fn first_read_caller_loss_cannot_leave_an_unstarted_shutdown_slot() {
         id.clone(),
         Conversation::new(
             id.clone(),
-            nessa_auth::domain::Owner::person(
-                OrganizationId::new("org").unwrap(),
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("person").unwrap(),
+                ),
                 PrincipalId::new("person").unwrap(),
-            ),
-            "panel".into(),
-            "create".into(),
-            1_700_000_000_123,
+                "panel".into(),
+                "create".into(),
+                1_700_000_000_123,
+            )
+            .unwrap(),
             AgentId::Claude,
             ConversationModelId::new("test").unwrap(),
             ConversationApprovalMode::Ask,
-        )
-        .unwrap(),
+        ),
     );
     let (release, gate) = oneshot::channel();
     *provider.open_gate.lock().unwrap() = Some(gate);
@@ -2926,8 +2937,9 @@ impl ConversationRepository for GatedCreateRepository {
         &self,
         id: &ConversationId,
         transfer: &crate::application::OwnerTransfer,
+        moving: &OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
-        self.inner.transfer(id, transfer)
+        self.inner.transfer(id, transfer, moving)
     }
     fn begin_agent_switch(
         &self,
@@ -4620,18 +4632,21 @@ async fn a_context_only_fingerprint_change_opens_fresh_and_keeps_the_conversatio
         id.clone(),
         Conversation::new(
             id.clone(),
-            nessa_auth::domain::Owner::person(
-                OrganizationId::new("org").unwrap(),
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("person").unwrap(),
+                ),
                 PrincipalId::new("person").unwrap(),
-            ),
-            "panel".into(),
-            "create".into(),
-            1_700_000_000_123,
+                "panel".into(),
+                "create".into(),
+                1_700_000_000_123,
+            )
+            .unwrap(),
             AgentId::Claude,
             ConversationModelId::new("test").unwrap(),
             ConversationApprovalMode::Ask,
-        )
-        .unwrap(),
+        ),
     );
     let session_id = SessionId::new(id.to_string()).unwrap();
     let lease = storage.open(session_id.clone()).await.unwrap();
