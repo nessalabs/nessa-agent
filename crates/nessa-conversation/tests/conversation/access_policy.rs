@@ -3112,3 +3112,69 @@ fn a_share_reaches_no_one_whose_membership_ended() {
         );
     }
 }
+
+/// A turn a share started calls Nessa's own turn tools on its person's
+/// share (`share.turn_tools`), never on the name the chat was opened in: a
+/// use share on an API key lets it, a read share, a subscription or an owner
+/// turn's flag does not, and the tools only an owner's turn may call stay so.
+#[test]
+fn a_shared_turns_tools_are_decided_by_its_persons_share() {
+    let chat = conversation("org", "boss", false);
+    let shared = |role, api_key| {
+        policy()
+            .with_groups(std::sync::Arc::new(KaiInTeam(false)))
+            .with_shares(std::sync::Arc::new(Rows(Ok(vec![row(
+                nessa_auth::domain::OwnerRef::Person(principal("kai")),
+                role,
+                None,
+            )]))))
+            .with_billings(std::sync::Arc::new(Billed(api_key)))
+    };
+    let (org, kai) = (organization("org"), principal("kai"));
+    let calls = |policy: &CedarConversationAccessPolicy, action, owner_initiated| {
+        allowed(&policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization: &org,
+                principal: &kai,
+                owner_initiated,
+                conversation: "turn-chat",
+            },
+            action,
+            resource: AccessResource::of(&chat),
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        }))
+    };
+    for action in [
+        AccessAction::ReadTurns,
+        AccessAction::AskOwner,
+        AccessAction::PublishFile,
+        AccessAction::ChangesRead,
+        AccessAction::ChangesGuideWrite,
+        AccessAction::PlanWrite,
+    ] {
+        assert!(
+            calls(&shared(ShareRole::Use, true), action, false),
+            "{action:?}"
+        );
+        assert!(
+            !calls(&shared(ShareRole::Use, false), action, false),
+            "{action:?}"
+        );
+        assert!(
+            !calls(&shared(ShareRole::Comment, true), action, false),
+            "{action:?}"
+        );
+        assert!(
+            !calls(&shared(ShareRole::Use, true), action, true),
+            "{action:?}"
+        );
+    }
+    for action in [AccessAction::AgentTools, AccessAction::RequestAccess] {
+        assert!(
+            !calls(&shared(ShareRole::Use, true), action, false),
+            "{action:?}"
+        );
+    }
+}

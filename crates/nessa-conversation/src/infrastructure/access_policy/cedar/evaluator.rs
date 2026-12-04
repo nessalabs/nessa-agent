@@ -681,16 +681,42 @@ const SHARED_ACTIONS: [AccessAction; 5] = [
     AccessAction::AskAnswer,
 ];
 
+/// The Nessa tools a turn a share started may call, each decided by the
+/// share of the person who started it (`share.turn_tools`), never by the
+/// name the chat was opened in.
+const SHARED_TURN_ACTIONS: [AccessAction; 6] = [
+    AccessAction::ReadTurns,
+    AccessAction::AskOwner,
+    AccessAction::PublishFile,
+    AccessAction::ChangesRead,
+    AccessAction::ChangesGuideWrite,
+    AccessAction::PlanWrite,
+];
+
 /// The actions a share's use is asked for, which the chat's agent
 /// credential decides with it.
-const BILLED_ACTIONS: [AccessAction; 2] = [AccessAction::Drive, AccessAction::AskAnswer];
+const BILLED_ACTIONS: [AccessAction; 8] = [
+    AccessAction::Drive,
+    AccessAction::AskAnswer,
+    AccessAction::ReadTurns,
+    AccessAction::AskOwner,
+    AccessAction::PublishFile,
+    AccessAction::ChangesRead,
+    AccessAction::ChangesGuideWrite,
+    AccessAction::PlanWrite,
+];
 
 fn shared<'a>(ask: &'a AccessAsk<'_>) -> Option<(&'a OrganizationId, SharedKind, String)> {
-    if !SHARED_ACTIONS.contains(&ask.action) {
-        return None;
-    }
-    let AccessSubject::Person { organization, .. } = ask.subject else {
-        return None;
+    let organization = match ask.subject {
+        AccessSubject::Person { organization, .. } if SHARED_ACTIONS.contains(&ask.action) => {
+            organization
+        }
+        AccessSubject::AgentTurn {
+            organization,
+            owner_initiated: false,
+            ..
+        } if SHARED_TURN_ACTIONS.contains(&ask.action) => organization,
+        _ => return None,
     };
     match ask.resource {
         AccessResource::Conversation { id: Some(id), .. } => {

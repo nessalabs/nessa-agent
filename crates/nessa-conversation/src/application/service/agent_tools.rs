@@ -405,9 +405,13 @@ impl ConversationService {
             _ => None,
         };
         let conversation = source.to_string();
+        // A turn a share started is asked about as the person who started
+        // it, whose share decides it (`share.turn_tools`), never as the name
+        // the chat was opened in, which may no longer act on it.
+        let asked_as = shared.as_ref().unwrap_or(&principal);
         let subject = AccessSubject::AgentTurn {
             organization: record.organization(),
-            principal: &principal,
+            principal: asked_as,
             owner_initiated,
             conversation: &conversation,
         };
@@ -500,7 +504,9 @@ impl ConversationService {
             principal_id: principal,
             surface_id: actor.surface_id().into(),
             action_id: request.command,
-            person: None,
+            // A tool of a turn a share started opens the chat on that share,
+            // as every command a share admitted does.
+            person: shared.clone(),
         };
         caller.actor()?;
         let asked_of = shared.unwrap_or_else(|| caller.principal_id.clone());

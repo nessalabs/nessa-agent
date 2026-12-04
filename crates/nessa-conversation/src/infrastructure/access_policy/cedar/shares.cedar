@@ -202,3 +202,34 @@ when {
 @id("share.member_only")
 forbid (principal, action, resource)
 when { context has share && !(context has memberNow && context.memberNow) };
+
+// A turn a share started calls Nessa's own tools that a turn of the owner's
+// agent may (read its turns, ask, publish a file, read or explain its change,
+// keep its plan) while the share still lets the person who started it use
+// the chat, on an API key: the share, not the name the chat was opened in,
+// decides them.
+@id("share.turn_tools")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action in [
+        NessaConversation::Action::"conversation.read_turns",
+        NessaConversation::Action::"conversation.ask_owner",
+        NessaConversation::Action::"conversation.publish_file",
+        NessaConversation::Action::"changes.read",
+        NessaConversation::Action::"changes.guide_write",
+        NessaConversation::Action::"plan.write"
+    ],
+    resource is NessaConversation::Conversation
+)
+when {
+    context has share &&
+    context has nowMs &&
+    context has agentCredential &&
+    context.agentCredential == "api_key" &&
+    !principal.ownerInitiated &&
+    principal in context.share.subject &&
+    context.share.capabilities.contains("drive") &&
+    principal.organization == resource.organization &&
+    !resource.deleted &&
+    (if context.share has endsAtMs then context.nowMs < context.share.endsAtMs else true)
+};
