@@ -1,0 +1,226 @@
+/**
+ * "Add device › Organization": join a hosted organization gateway by
+ * signing in with the identity provider it names
+ * (`docs/state/services/auth/auth-hosted-sign-in.md`). The person types the
+ * gateway's address; the window reads which provider it uses, opens that
+ * provider in the person's browser, takes the answer back on its return
+ * address (`../adapters/hosted-return.ts`), exchanges the code with its
+ * PKCE verifier, and adds the gateway with the provider's tokens as its
+ * credential. Those tokens are only ever sent to that gateway.
+ */
+import { Button } from "@nessa-ui/react/button"
+import { PageHeader } from "@nessa-ui/react/page-header"
+import { HostedSignIn } from "@nessa/client"
+import { useEffect, useRef, useState } from "react"
+import { useClock } from "../../../clock"
+import { BackButton } from "./back-button"
+import { hostedCredential } from "../../workspace/adapters/gateway/hosted-credential"
+import type { GatewayRegistryPort } from "../../workspace/application/gateway-registry"
+import type { HostedReturn, HostedReturnPort } from "../adapters/hosted-return"
+
+type Step =
+  | { readonly kind: "address" }
+  | { readonly kind: "checking" }
+  | { readonly kind: "ready"; readonly signIn: HostedSignIn; readonly provider: string }
+  | { readonly kind: "waiting"; readonly provider: string }
+  | { readonly kind: "adding" }
+
+/** `team.example.com` or `https://…` as the gateway's https origin, or `undefined`. */
+export function organizationOrigin(typed: string): string | undefined {
+  const text = typed.trim()
+  if (text === "") return undefined
+  try {
+    const url = new URL(/^[a-z]+:\/\//i.test(text) ? text : `https://${text}`)
+    if (url.username || url.password) return undefined
+    if (url.protocol === "wss:") url.protocol = "https:"
+    if (url.protocol === "ws:") url.protocol = "http:"
+    const loopback = ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname)
+    if (url.protocol === "https:" || (url.protocol === "http:" && loopback))
+      return url.origin
+  } catch {
+    return undefined
+  }
+  return undefined
+}
+
+/** The socket address the registry keeps for a gateway at `origin`. */
+function socketUrl(origin: string): string {
+  return origin.replace(/^https:/, "wss:").replace(/^http:/, "ws:") + "/"
+}
+
+export function AddOrganization({
+  registry,
+  hostedReturn,
+  openInBrowser,
+  onBack,
+  onDone,
+}: {
+  registry: GatewayRegistryPort | undefined
+  hostedReturn: HostedReturnPort
+  openInBrowser: (url: string) => void
+  onBack: () => void
+  onDone: () => void
+}) {
+  const now = useClock()
+  const [address, setAddress] = useState("")
+  const [step, setStep] = useState<Step>({ kind: "address" })
+  const [message, setMessage] = useState("")
+  const pending = useRef<HostedReturn | undefined>(undefined)
+  const generation = useRef(0)
+  useEffect(
+    () => () => {
+      generation.current += 1
+      pending.current?.cancel()
+    },
+    [],
+  )
+
+  async function check() {
+    const origin = organizationOrigin(address)
+    if (!origin) {
+      setMessage("Enter the gateway's address, such as team.example.com.")
+      return
+    }
+    const ticket = ++generation.current
+    setMessage("")
+    setStep({ kind: "checking" })
+    try {
+      const signIn = await HostedSignIn.forGateway(origin, { now })
+      if (ticket !== generation.current) return
+      if (!signIn) {
+        setStep({ kind: "address" })
+        setMessage(
+          "That gateway does not sign people in with an organization. Add it as a gateway instead.",
+        )
+        return
+      }
+      setStep({ kind: "ready", signIn, provider: new URL(signIn.descriptor.issuer).host })
+    } catch {
+      if (ticket !== generation.current) return
+      setStep({ kind: "address" })
+      setMessage("Nessa could not reach that gateway. Check the address and try again.")
+    }
+  }
+
+  async function signIn(signIn: HostedSignIn, provider: string) {
+    if (!registry) return
+    const ticket = ++generation.current
+    setMessage("")
+    setStep({ kind: "waiting", provider })
+    try {
+      const back = await hostedReturn()
+      pending.current = back
+      const { url, request } = await signIn.authorization(back.redirectUri)
+      openInBrowser(url)
+      const answered = await back.wait()
+      pending.current = undefined
+      if (ticket !== generation.current) return
+      const tokens = await signIn.complete(request, answered)
+      setStep({ kind: "adding" })
+      await registry.add({
+        label: new URL(signIn.origin).hostname,
+        url: socketUrl(signIn.origin),
+        credential: hostedCredential(tokens),
+      })
+      if (ticket === generation.current) onDone()
+    } catch (error) {
+      if (ticket !== generation.current) return
+      setStep({ kind: "ready", signIn, provider })
+      setMessage(
+        error instanceof Error && error.message !== "cancelled"
+          ? error.message
+          : "Sign-in was cancelled.",
+      )
+    }
+  }
+
+  function cancel() {
+    generation.current += 1
+    pending.current?.cancel()
+    pending.current = undefined
+    setStep({ kind: "address" })
+  }
+
+  return (
+    <div
+      className="devices-page devices-add-page"
+      data-devices-page="add-organization"
+      data-organization-step={step.kind}
+    >
+      <BackButton onBack={onBack} />
+      <div className="devices-heading">
+        <PageHeader title="Join an organization" />
+        <p className="devices-muted">
+          Your organization decides who can use its gateway and who is an admin.
+        </p>
+      </div>
+      {(step.kind === "address" || step.kind === "checking") && (
+        <form
+          className="devices-card"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void check()
+          }}
+        >
+          <label className="devices-gateway-field">
+            Gateway address
+            <input
+              className="devices-gateway-input"
+              value={address}
+              placeholder="team.example.com"
+              autoComplete="off"
+              spellCheck={false}
+              autoFocus
+              disabled={step.kind === "checking"}
+              onChange={(event) => setAddress(event.target.value)}
+              data-organization-address
+            />
+          </label>
+          <div className="devices-actions">
+            <Button type="submit" disabled={step.kind === "checking" || !address.trim()}>
+              {step.kind === "checking" ? "Checking…" : "Continue"}
+            </Button>
+          </div>
+        </form>
+      )}
+      {step.kind === "ready" && (
+        <div className="devices-card">
+          <p>
+            {new URL(step.signIn.origin).host} signs people in with {step.provider}.
+          </p>
+          <div className="devices-actions">
+            <Button
+              onClick={() => void signIn(step.signIn, step.provider)}
+              data-organization-action="sign-in"
+            >
+              Sign in with {step.provider}
+            </Button>
+            <Button variant="ghost" onClick={cancel}>
+              Use another address
+            </Button>
+          </div>
+        </div>
+      )}
+      {step.kind === "waiting" && (
+        <div className="devices-card">
+          <p>Finish signing in with {step.provider} in your browser.</p>
+          <div className="devices-actions">
+            <Button variant="ghost" onClick={cancel}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+      {step.kind === "adding" && (
+        <div className="devices-card">
+          <p>Signed in. Adding the gateway…</p>
+        </div>
+      )}
+      {message && (
+        <p className="devices-muted" role="status" data-organization-message>
+          {message}
+        </p>
+      )}
+    </div>
+  )
+}

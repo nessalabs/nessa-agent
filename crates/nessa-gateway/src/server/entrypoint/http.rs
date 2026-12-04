@@ -53,10 +53,14 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
         .with_state(product)
 }
 
+/// Readable from any page: a desktop app's window and a browser window on
+/// another origin both ask before they can sign in. The answer names no
+/// person and no secret, and no cookie is read or sent with it.
 async fn identity_discovery(State(state): State<crate::product::ProductRouteState>) -> Response {
     use nessa_protocol::product::generated::{AuthorizeParameter, IdentityProviderDiscovery};
+    const ANY_ORIGIN: (header::HeaderName, &str) = (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
     let Some(descriptor) = &state.browser.hosted_sign_in else {
-        return StatusCode::NOT_FOUND.into_response();
+        return ([ANY_ORIGIN], StatusCode::NOT_FOUND).into_response();
     };
     let parameters: Vec<AuthorizeParameter> = descriptor
         .authorize_parameters
@@ -73,7 +77,11 @@ async fn identity_discovery(State(state): State<crate::product::ProductRouteStat
         scopes: descriptor.scopes.clone(),
         authorize_parameters: (!parameters.is_empty()).then_some(parameters),
     };
-    ([(header::CACHE_CONTROL, "no-store")], axum::Json(body)).into_response()
+    (
+        [(header::CACHE_CONTROL, "no-store"), ANY_ORIGIN],
+        axum::Json(body),
+    )
+        .into_response()
 }
 
 async fn product_upgrade(

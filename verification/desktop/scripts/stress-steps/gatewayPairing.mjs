@@ -36,7 +36,7 @@ export default async function gatewayPairingStep(run, step, failures) {
   const kinds = await page
     .locator("[data-devices-add]")
     .evaluateAll((each) => each.map((button) => button.getAttribute("data-devices-add")))
-  if (JSON.stringify(kinds) !== JSON.stringify(["gateway", "phone", "cloud"]))
+  if (JSON.stringify(kinds) !== JSON.stringify(["gateway", "organization", "phone", "cloud"]))
     failures.push(`Add device offers ${JSON.stringify(kinds)}`)
   await page.locator(css.devicesBackAction).click()
   for (const samePerson of [false, true]) {
@@ -85,7 +85,7 @@ export default async function gatewayPairingStep(run, step, failures) {
  * Devices, the sidebar's place for the hub's machines and Add device, as a
  * person reaches it: Settings closed, nessa's mark, then the Devices row.
  */
-async function openDevices(page) {
+export async function openDevices(page) {
   if (await page.$(css.settings)) await closeSettings(page)
   await openPlace(page, names.devicesPlace)
   await page.locator(css.devicesAddAction).waitFor({ timeout: 15_000 })
