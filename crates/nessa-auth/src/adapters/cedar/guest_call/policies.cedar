@@ -22,6 +22,8 @@ when {
         "conversation.stop",
         "conversation.answer",
         "conversation.answerQuestion",
+        "conversation.permissionReview",
+        "conversation.questionReview",
         "conversation.decisions",
         "share.received",
         "guest.refresh"

@@ -16,6 +16,8 @@ fn a_current_guest_calls_only_the_guest_methods() {
     for method in [
         "conversation.read",
         "conversation.send",
+        "conversation.permissionReview",
+        "conversation.questionReview",
         "guest.refresh",
         "share.received",
     ] {

@@ -585,6 +585,10 @@ pub(super) async fn product_state(
                         access_policy: access_policy.clone(),
                         share_rows: share_rows.clone(),
                         registry: store.clone(),
+                        fence: Arc::new(nessa_auth::adapters::guest_roster::GuestFence {
+                            roster: guest_roster.clone(),
+                            registry: store.clone(),
+                        }),
                         #[cfg(unix)]
                         github: github.as_ref().map(|github| github.connections.clone()),
                         telemetry: telemetry.clone(),
@@ -1092,6 +1096,8 @@ struct ConversationSettings {
     /// The registry a shared turn's checks hold still, and whose changes
     /// wake the turns a member change can end.
     registry: Arc<LocalCredentialStore>,
+    /// What a shared turn's checks hold still: the guest roster, then the registry.
+    fence: Arc<dyn nessa_auth::application::ports::RegistryFence>,
     /// The gateway-owned GitHub sign-in used only by source-authorized reads.
     #[cfg(unix)]
     github: Option<Arc<crate::github::application::GithubConnections>>,
@@ -1445,6 +1451,7 @@ async fn conversations(
         access_policy,
         share_rows,
         registry,
+        fence,
         github,
         telemetry,
         issues,
@@ -1855,7 +1862,7 @@ async fn conversations(
     service.bind_resource_shares(metadata.clone());
     service.bind_org_links(metadata.clone());
     service.bind_shared_use(
-        registry.clone() as Arc<dyn nessa_auth::application::ports::RegistryFence>,
+        fence,
         registry as Arc<dyn nessa_auth::application::credential_admin::AuthRevisionSource>,
         share_rows.clone(),
     );
