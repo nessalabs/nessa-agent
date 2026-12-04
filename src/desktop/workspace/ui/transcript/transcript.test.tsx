@@ -1789,6 +1789,67 @@ it("watches no box holding the turns, so WebKit reports no ResizeObserver loop",
   }
 })
 
+it("offers the way back when the last reply grows past half a screen with no scroll and no resize report", async () => {
+  // The turns are the stack's to report: the transcript watches no box holding
+  // them, so the stack's own layout report is what moves the button.
+  class LayoutObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  const previous = globalThis.ResizeObserver
+  Object.assign(globalThis, { ResizeObserver: LayoutObserver })
+  let height = 1000
+  const geometry = vi
+    .spyOn(HTMLElement.prototype, "scrollHeight", "get")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("workspace-transcript") ? height : 0
+    })
+  const source = fakeSource()
+  try {
+    const { store } = await shown(source)
+    store.dispatch(followWorkspace())
+    const scroller = host.querySelector<HTMLElement>(".workspace-transcript")
+    const jump = host.querySelector<HTMLButtonElement>(".workspace-jump")
+    if (!scroller || !jump) throw new Error("no transcript")
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 200 })
+    // At the end first, then a little above it: not following, not yet away.
+    scroller.scrollTop = 800
+    await act(async () => scroller.dispatchEvent(new Event("scroll")))
+    scroller.scrollTop = 700
+    await act(async () => scroller.dispatchEvent(new Event("scroll")))
+    await act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+    expect(jump.hasAttribute("data-hidden")).toBe(true)
+    // The last reply grows by screens: only the stack changes.
+    height = 1600
+    await act(async () => {
+      source.emit({
+        kind: "transcript",
+        transcript: {
+          ...conversation,
+          revision: 5,
+          messages: [
+            ...conversation.messages,
+            {
+              id: "m3",
+              role: "agent",
+              at: 3,
+              parts: [{ kind: "text", text: "Much more." }],
+            },
+          ],
+        },
+      })
+      await settle()
+    })
+    await act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+    expect(scroller.scrollTop).toBe(700)
+    expect(jump.hasAttribute("data-hidden")).toBe(false)
+  } finally {
+    geometry.mockRestore()
+    Object.assign(globalThis, { ResizeObserver: previous })
+  }
+})
+
 it("pins after observed layout, respects scrolling away, and rejects late deliveries", async () => {
   let notify: ResizeObserverCallback | null = null
   class LayoutObserver {

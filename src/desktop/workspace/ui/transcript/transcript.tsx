@@ -203,6 +203,9 @@ export const Transcript = memo(function Transcript({
   // The turns' window: it owns whether the reader follows the end, and where
   // they are when anything above them changes (`@nessa-ui/react/virtual-stack`).
   const stack = useRef<VirtualStackHandle>(null)
+  /** Told by the stack after each of its passes; set while the scroller is watched. */
+  const layoutChanged = useRef<(() => void) | null>(null)
+  const onLayout = useCallback(() => layoutChanged.current?.(), [])
   // Messages there when the conversation first showed stay put; later ones rise
   // into place. Messages already on screen before it loaded — sent while it was
   // read — stay put too, and so do earlier turns loaded above them.
@@ -264,6 +267,12 @@ export const Transcript = memo(function Transcript({
         measure()
       })
     })
+    // The turns growing are the stack's to report, not a box to watch: after
+    // each of its passes, how far the end is is read again. Reading layout and
+    // setting state change nothing inside the resize report it may come from.
+    layoutChanged.current = () => {
+      if (active) measure()
+    }
     const inner = scroller.firstElementChild
     const watched = new Set<Element>()
     const follow = () => {
@@ -284,6 +293,7 @@ export const Transcript = memo(function Transcript({
     return () => {
       active = false
       if (frame) view.cancelAnimationFrame(frame)
+      layoutChanged.current = null
       stopWatchingDisclosure()
       arrivals.disconnect()
       observer.disconnect()
@@ -542,6 +552,7 @@ export const Transcript = memo(function Transcript({
             followWithin={pinnedWithin}
             holdEnd={holdEnd}
             handleRef={stack}
+            onLayout={onLayout}
             firstGrowsUp={reading}
             sizes={sizes}
             keep={appRows}
