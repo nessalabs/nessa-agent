@@ -8,6 +8,8 @@
 //!   ──▶ a grant's subject is an active person or a live team ──▶ one write
 //! share.list ──▶ Cedar share.manage ──▶ the resource's shares
 //! share.received ──▶ the shares naming the caller or a team they are in
+//! share.candidates ──▶ the caller's organization only: its people (who
+//!   reach its root, the caller first) and its live teams
 //! ```
 //!
 //! A paired device acts for its owner's surface only and is refused: a share
@@ -16,16 +18,24 @@ use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::{
     ConversationError, ReceivedCursor, ResourceShare, ResourceShareTransition, ShareAnswer,
-    ShareAsk, MAX_RECEIVED_PAGE,
+    ShareAsk, SharedWork, MAX_RECEIVED_PAGE,
 };
+use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{GroupStatus, Owner, OwnerRef};
+use nessa_auth::domain::{GroupId, GroupStatus, OwnerRef, PrincipalId};
 use nessa_protocol::product::generated::{
-    ShareAccessLevel, ShareChangeResult, ShareErrorCode, ShareGrantParams, ShareListParams,
+    OwnerPerson, ShareAccessLevel, ShareCandidateTeam, ShareCandidatesParams,
+    ShareCandidatesResult, ShareChangeResult, ShareErrorCode, ShareGrantParams, ShareListParams,
     ShareListResult, ShareReceivedCursor, ShareReceivedParams, ShareReceivedResult,
     ShareRevokeParams, ShareSubjectRef, ShareView, SharedResourceRef, WorkOwner,
 };
+use std::collections::{BTreeSet, HashMap};
+
+/// The most people one `share.candidates` answer lists.
+const MAX_CANDIDATE_PEOPLE: usize = 128;
+/// The most teams one `share.candidates` answer lists.
+const MAX_CANDIDATE_TEAMS: usize = 256;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 pub(super) async fn dispatch(
@@ -43,6 +53,7 @@ pub(super) async fn dispatch(
         "share.revoke" => revoke(state, session, &frame).await,
         "share.list" => list(state, session, &frame).await,
         "share.received" => received(state, session, &frame).await,
+        "share.candidates" => candidates(state, session, &frame).await,
         _ => Err(ShareErrorCode::InvalidRequest),
     };
     match answer {
@@ -170,7 +181,8 @@ async fn list(
     Ok(success(
         &frame.id,
         &ShareListResult {
-            shares: views(service, &shares).await?,
+            shares: views(service, &shares, None).await?,
+            server_now_ms: state.clock.unix_milliseconds(),
         },
     ))
 }
@@ -203,6 +215,7 @@ async fn received(
         })
         .transpose()?;
     let caller = super::conversation::caller(session, frame.id.clone());
+    let now = state.clock.unix_milliseconds();
     let shares = service
         .shares_received(&caller, after)
         .await
@@ -217,8 +230,126 @@ async fn received(
     Ok(success(
         &frame.id,
         &ShareReceivedResult {
-            shares: views(service, &shares).await?,
+            shares: views(service, &shares, Some(now)).await?,
             next,
+            server_now_ms: now,
+        },
+    ))
+}
+
+/// Who in the caller's organization work may be shared with: the people
+/// who reach its root group, which is every active person of that
+/// organization and nobody else, and its live teams with how many of those
+/// people reach each. Both are read from the caller's own organization;
+/// share.grant still decides each share.
+async fn candidates(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: &RequestFrame,
+) -> Answer {
+    let params: ShareCandidatesParams = if frame.params.is_null() {
+        ShareCandidatesParams { query: None }
+    } else {
+        serde_json::from_value(frame.params.clone()).map_err(|_| ShareErrorCode::InvalidRequest)?
+    };
+    let needle = params.query.as_deref().map(str::to_lowercase);
+    let matches = |text: &str| {
+        needle
+            .as_deref()
+            .is_none_or(|needle| text.to_lowercase().contains(needle))
+    };
+    let groups = state
+        .accounts
+        .groups
+        .as_ref()
+        .ok_or(ShareErrorCode::ShareStoreUnavailable)?;
+    let context = session.context();
+    let organization = context.organization_id();
+    let reach = groups
+        .owners(organization, context.principal_id())
+        .await
+        .map_err(|error| match error {
+            AccessError::Denied | AccessError::InactiveMembership => ShareErrorCode::InvalidRequest,
+            _ => ShareErrorCode::ShareStoreUnavailable,
+        })?;
+    let Some(root) = reach.groups.into_iter().find(|group| group.depth == 0) else {
+        return Err(ShareErrorCode::ShareStoreUnavailable);
+    };
+    let view = groups
+        .groups(organization)
+        .await
+        .map_err(|_| ShareErrorCode::ShareStoreUnavailable)?;
+    let active: BTreeSet<&PrincipalId> =
+        root.people.iter().map(|person| &person.principal).collect();
+    let mut people: Vec<_> = root
+        .people
+        .iter()
+        .filter(|person| matches(person.principal.as_str()))
+        .cloned()
+        .collect();
+    people.sort_by(|a, b| {
+        b.you
+            .cmp(&a.you)
+            .then_with(|| a.principal.cmp(&b.principal))
+    });
+    let live: Vec<_> = view
+        .groups
+        .iter()
+        .filter(|group| group.organization == *organization && group.status == GroupStatus::Active)
+        .collect();
+    let mut children: HashMap<&GroupId, Vec<&GroupId>> = HashMap::new();
+    for group in &live {
+        if let Some(parent) = &group.parent {
+            children.entry(parent).or_default().push(&group.id);
+        }
+    }
+    let reached = |team: &GroupId| -> usize {
+        let mut inside = vec![team];
+        let mut seen = BTreeSet::new();
+        while let Some(next) = inside.pop() {
+            if seen.insert(next) {
+                inside.extend(children.get(next).into_iter().flatten().copied());
+            }
+        }
+        view.members
+            .iter()
+            .filter(|member| seen.contains(&member.group) && active.contains(&member.principal))
+            .map(|member| &member.principal)
+            .collect::<BTreeSet<_>>()
+            .len()
+    };
+    let mut teams: Vec<ShareCandidateTeam> = live
+        .iter()
+        .filter(|group| matches(group.name.as_str()) || matches(group.id.as_str()))
+        .map(|group| ShareCandidateTeam {
+            id: group.id.as_str().to_owned(),
+            name: group.name.as_str().to_owned(),
+            people: if group.parent.is_none() {
+                u64::try_from(active.len()).unwrap_or(u64::MAX)
+            } else {
+                u64::try_from(reached(&group.id)).unwrap_or(u64::MAX)
+            },
+        })
+        .collect();
+    teams.sort_by(|a, b| {
+        (a.id != root.id.as_str())
+            .cmp(&(b.id != root.id.as_str()))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    let complete = people.len() <= MAX_CANDIDATE_PEOPLE && teams.len() <= MAX_CANDIDATE_TEAMS;
+    Ok(success(
+        &frame.id,
+        &ShareCandidatesResult {
+            people: people
+                .into_iter()
+                .take(MAX_CANDIDATE_PEOPLE)
+                .map(|person| OwnerPerson {
+                    principal_id: person.principal.as_str().to_owned(),
+                    you: person.you,
+                })
+                .collect(),
+            teams: teams.into_iter().take(MAX_CANDIDATE_TEAMS).collect(),
+            complete,
         },
     ))
 }
@@ -268,22 +399,32 @@ fn subject_ref(subject: &OwnerRef) -> ShareSubjectRef {
 async fn views(
     service: &crate::conversation::application::ConversationService,
     shares: &[ResourceShare],
+    ended_at: Option<u64>,
 ) -> Result<Vec<ShareView>, ShareErrorCode> {
     let mut views = Vec::with_capacity(shares.len());
     for share in shares {
-        let owner = service.shared_owner(&share.target).await.map_err(code)?;
-        views.push(view(share, owner.as_ref()));
+        let ended = ended_at
+            .zip(share.ends_at_ms)
+            .is_some_and(|(now, ends)| ends <= now);
+        let work = if ended {
+            None
+        } else {
+            service.shared_work(&share.target).await.map_err(code)?
+        };
+        views.push(view(share, work.as_ref()));
     }
     Ok(views)
 }
 
-fn view(share: &ResourceShare, owner: Option<&Owner>) -> ShareView {
+fn view(share: &ResourceShare, work: Option<&SharedWork>) -> ShareView {
     ShareView {
         resource: resource_ref(share.target.kind, &share.target.id),
-        owner: owner.map(|owner| WorkOwner {
-            kind: owner.subject().kind().to_owned(),
-            id: owner.subject().id().to_owned(),
+        owner: work.map(|work| WorkOwner {
+            kind: work.owner.subject().kind().to_owned(),
+            id: work.owner.subject().id().to_owned(),
         }),
+        title: work.and_then(|work| work.title.clone()),
+        lead: work.and_then(|work| work.lead.clone()),
         subject: subject_ref(&share.subject),
         access: access(share.role),
         ends_at_ms: share.ends_at_ms,

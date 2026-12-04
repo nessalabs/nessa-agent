@@ -5,8 +5,9 @@ import { createShareApi, shareRefusal } from "./share-api.js"
 const replies: Record<string, unknown> = {
   "share.grant": { requestId: "r1", applied: true, revision: 3 },
   "share.revoke": { requestId: "r2", applied: true },
-  "share.list": { shares: [] },
-  "share.received": { shares: [] },
+  "share.list": { shares: [], serverNowMs: 1 },
+  "share.received": { shares: [], serverNowMs: 1 },
+  "share.candidates": { people: [], teams: [], complete: true },
 }
 
 function recording() {
@@ -31,12 +32,14 @@ describe("shares", () => {
     await api.list(resource)
     await api.received()
     await api.received({ resource, subject })
+    await api.candidates()
     expect(asked).toEqual([
       ["share.grant", { requestId: "r1", resource, subject, access: "read" }],
       ["share.revoke", { requestId: "r2", resource, subject, expectedRevision: 3 }],
       ["share.list", { resource }],
       ["share.received", {}],
       ["share.received", { cursor: { resource, subject } }],
+      ["share.candidates", {}],
     ])
   })
 

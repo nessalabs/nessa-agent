@@ -1,0 +1,253 @@
+/**
+ * Sharing a project, a chat or an issue with a person or a team, as the
+ * window holds it: what the gateway last answered (`share.list`,
+ * `share.received`, `share.candidates`) and the words a person reads for it.
+ * The gateway owns every rule: who may share, whether a share lands, what
+ * the person it is shared with may do. Whether a share has ended is the
+ * gateway's clock, sent beside the shares (`nowMs`), never this window's.
+ */
+
+/** What a share lets its person do; each allows what the ones before it do. */
+export type ShareAccess = "read" | "comment" | "use"
+
+export const shareAccesses: readonly ShareAccess[] = ["read", "comment", "use"]
+
+/** Who a share is with: a person, or a team (a group, in the gateway's words). */
+export interface ShareSubject {
+  readonly kind: "person" | "group"
+  readonly id: string
+}
+
+/** The work a share is on. */
+export interface SharedWork {
+  readonly kind: "channel" | "conversation" | "issue"
+  readonly id: string
+}
+
+/** One share, as the gateway answered it. */
+export interface Share {
+  readonly work: SharedWork
+  readonly subject: ShareSubject
+  readonly access: ShareAccess
+  readonly endsAtMs?: number
+  /** Whether its end has passed, by the gateway's clock at the read. */
+  readonly ended: boolean
+  /** Its revision, which a change names. */
+  readonly revision: number
+  /** What the work is called now; absent when it is gone. */
+  readonly title?: string
+  /** Who owns the work now; absent when it is gone. */
+  readonly owner?: ShareSubject
+  /** A shared project's lead chat. */
+  readonly lead?: string
+}
+
+/** One read of shares, with the gateway's clock at that read. */
+export interface SharesRead {
+  readonly shares: readonly Share[]
+  readonly nowMs: number
+  /** Whether the gateway has more shares than this read took. */
+  readonly more?: boolean
+}
+
+/** A person of the organization, as `share.candidates` lists them. */
+export interface CandidatePerson {
+  readonly id: string
+  readonly you: boolean
+}
+
+/** A team of the organization, as `share.candidates` lists it. */
+export interface CandidateTeam {
+  readonly id: string
+  readonly name: string
+  readonly people: number
+}
+
+/** Who work can be shared with: the organization's people and teams. */
+export interface Candidates {
+  readonly people: readonly CandidatePerson[]
+  readonly teams: readonly CandidateTeam[]
+  readonly complete: boolean
+}
+
+export const accessLabels: Record<ShareAccess, string> = {
+  read: "Can read",
+  comment: "Can comment",
+  use: "Can use",
+}
+
+export function sameSubject(a: ShareSubject, b: ShareSubject): boolean {
+  return a.kind === b.kind && a.id === b.id
+}
+
+export function subjectKey(subject: ShareSubject): string {
+  return `${subject.kind}:${subject.id}`
+}
+
+export function sameWork(a: SharedWork, b: SharedWork): boolean {
+  return a.kind === b.kind && a.id === b.id
+}
+
+/** Whether a share whose end is `endsAtMs` has ended by the gateway's `nowMs`. */
+export function hasEnded(endsAtMs: number | undefined, nowMs: number): boolean {
+  return endsAtMs !== undefined && endsAtMs <= nowMs
+}
+
+const dayFormat = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+})
+
+/** "Wed 10 Dec", in the person's time zone. */
+export function dayLabel(ms: number): string {
+  return dayFormat.format(new Date(ms)).replace(",", "")
+}
+
+/** What a share row says on its right: "Can use · until Wed 10 Dec", "Ended Mon 1 Dec". */
+export function shareStatus(share: Share): string {
+  if (share.ended && share.endsAtMs !== undefined)
+    return `Ended ${dayLabel(share.endsAtMs)}`
+  const access = accessLabels[share.access]
+  return share.endsAtMs === undefined
+    ? access
+    : `${access} · until ${dayLabel(share.endsAtMs)}`
+}
+
+/** The name a person reads for who a share is with. */
+export function subjectName(subject: ShareSubject, candidates?: Candidates): string {
+  if (subject.kind === "group")
+    return candidates?.teams.find((team) => team.id === subject.id)?.name ?? "A team"
+  const person = candidates?.people.find((each) => each.id === subject.id)
+  return person?.you ? "You" : subject.id
+}
+
+/** The end of the day `ms` falls on, in the person's time zone. */
+export function endOfDay(ms: number): number {
+  const day = new Date(ms)
+  day.setHours(23, 59, 59, 999)
+  return day.getTime()
+}
+
+const dayMs = 24 * 60 * 60 * 1000
+
+/** The end dates the Ends menu offers, from the person's `now`. */
+export function endChoices(now: number): readonly { label: string; endsAtMs: number }[] {
+  return [
+    { label: "Until tomorrow", endsAtMs: endOfDay(now + dayMs) },
+    { label: `Until ${dayLabel(now + 7 * dayMs)}`, endsAtMs: endOfDay(now + 7 * dayMs) },
+    {
+      label: `Until ${dayLabel(now + 30 * dayMs)}`,
+      endsAtMs: endOfDay(now + 30 * dayMs),
+    },
+  ]
+}
+
+/** What the Ends control says for an end, or none. */
+export function endLabel(endsAtMs: number | undefined): string {
+  return endsAtMs === undefined ? "No end date" : `Until ${dayLabel(endsAtMs)}`
+}
+
+/** A date from a date field ("2026-12-10") as the end of that day, or undefined. */
+export function endFromDateField(value: string): number | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return undefined
+  const day = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  return Number.isNaN(day.getTime()) ? undefined : endOfDay(day.getTime())
+}
+
+/**
+ * What the person it is shared with may do with a piece of work, by the
+ * shares the newest `share.received` answer lists for it: the most any of
+ * them that has not ended gives. A chat in a shared project is reached by
+ * the project's shares too. `undefined` when none reaches it. This is what
+ * the view offers; the gateway admits every step itself.
+ */
+/**
+ * Whether a received share still reaches anything: not ended, and its work
+ * still exists (the gateway names an owner only for work it still holds).
+ * The one test every reading of what is shared with the person uses.
+ */
+export function inForce(share: Share): boolean {
+  return !share.ended && share.owner !== undefined
+}
+
+export function offeredAccess(
+  read: SharesRead,
+  work: SharedWork,
+  project?: string,
+): ShareAccess | undefined {
+  let best: ShareAccess | undefined
+  for (const share of read.shares) {
+    if (!inForce(share)) continue
+    const reaches =
+      sameWork(share.work, work) ||
+      (project !== undefined &&
+        share.work.kind === "channel" &&
+        share.work.id === project)
+    if (!reaches) continue
+    if (best === undefined || rank(share.access) > rank(best)) best = share.access
+  }
+  return best
+}
+
+function rank(access: ShareAccess): number {
+  return shareAccesses.indexOf(access)
+}
+
+/**
+ * The pieces of work shared with the person, one row each, newest share
+ * first, leaving out ended ones: Shared with you lists these. Several shares
+ * on the same work (one to the person, one to their team) are one row with
+ * the most access.
+ */
+export function receivedWork(read: SharesRead): readonly Share[] {
+  const rows = new Map<string, Share>()
+  for (const share of read.shares) {
+    if (!inForce(share)) continue
+    const key = `${share.work.kind}:${share.work.id}`
+    const held = rows.get(key)
+    if (!held || rank(share.access) > rank(held.access)) rows.set(key, share)
+  }
+  return [...rows.values()]
+}
+
+/**
+ * The share that gives the person the most on one piece of work, by the
+ * newest `share.received` answer: a share on the work itself, or, for a
+ * chat, a share on the project it leads. Ended shares give nothing.
+ */
+export function reachingShare(read: SharesRead, work: SharedWork): Share | undefined {
+  let best: Share | undefined
+  for (const share of read.shares) {
+    if (!inForce(share)) continue
+    const reaches =
+      sameWork(share.work, work) ||
+      (work.kind === "conversation" &&
+        share.work.kind === "channel" &&
+        share.lead === work.id)
+    if (!reaches) continue
+    if (best === undefined || rank(share.access) > rank(best.access)) best = share
+  }
+  return best
+}
+
+/**
+ * A timeline's earlier pages joined to its newest page, read again: held
+ * only while that page still holds `boundary`, the entry the earlier pages
+ * end just before, so nothing can fall between them. Each entry once.
+ */
+export function joinedPages<T extends { readonly entryId: string }>(
+  earlier: { readonly entries: readonly T[]; readonly boundary: string | undefined },
+  newest: readonly T[],
+): { readonly joined: boolean; readonly entries: readonly T[] } {
+  const joined =
+    earlier.boundary !== undefined &&
+    newest.some((entry) => entry.entryId === earlier.boundary)
+  if (!joined) return { joined, entries: newest }
+  const seen = new Set(newest.map((entry) => entry.entryId))
+  return {
+    joined,
+    entries: [...earlier.entries.filter((entry) => !seen.has(entry.entryId)), ...newest],
+  }
+}

@@ -247,6 +247,10 @@ pub fn note(note: &NoteRecord, state: &NoteState) -> ConversationNote {
                 Initiator::Agent(_) => ConversationNoteAuthorKind::Agent,
             },
             surface: note.actor.surface_id().into(),
+            person: match &note.author {
+                Initiator::Shared(person) => Some(person.person().into()),
+                _ => None,
+            },
             agent: match &note.author {
                 Initiator::Agent(source) => Some(source.into_view()),
                 _ => None,

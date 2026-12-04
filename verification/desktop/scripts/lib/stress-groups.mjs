@@ -57,10 +57,12 @@ export async function groupWithPeople(run, step, tag) {
           state: "active",
         },
         expiresAt: null,
-        grants: ["conversation.read", "conversation.write"].map((action) => ({
-          action,
-          resource: { organizationId, id: gatewayId },
-        })),
+        grants: ["server.read", "conversation.read", "conversation.write"].map(
+          (action) => ({
+            action,
+            resource: { organizationId, id: gatewayId },
+          }),
+        ),
       })
       if (typeof issued.secret !== "string")
         throw new CannotRun(`${principalId} was issued no secret to connect with`)
@@ -72,7 +74,7 @@ export async function groupWithPeople(run, step, tag) {
         `${INSTANCE}-${base}-${name}`,
         issued.secret,
       )
-      people.push({ principalId, membershipId, client })
+      people.push({ principalId, membershipId, client, secret: issued.secret })
     }
     const model = (await readWithReviews(run.client, run.main.id)).runtime?.model
     if (!model) throw new CannotRun("the main conversation names no model for a channel")

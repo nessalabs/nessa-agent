@@ -15,6 +15,8 @@ import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store
 import { selectChannel } from "../../adapters/store/selectors"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { moveRefusal } from "../move-refusal"
+import { SharedWithSection } from "../../../shares"
+import { sharedHere } from "../share-people"
 import {
   ProjectAccess,
   sameOwner,
@@ -46,6 +48,7 @@ export function ProjectAccessPage({ channelId }: { channelId: string }) {
     `${gatewayId} ${ownerKey}`,
   )
   if (!channel || !owner) return null
+  const shareId = sharedHere(channelId)
   if (choices.kind === "reading") return null
   if (choices.kind === "failed")
     return <ReadFailure text="Who owns it couldn’t be read." retry={choices.retry} />
@@ -77,6 +80,16 @@ export function ProjectAccessPage({ channelId }: { channelId: string }) {
             : reached
         }
         refusal={moveRefusal}
+        {...(shareId === undefined
+          ? {}
+          : {
+              shared: (
+                <SharedWithSection
+                  work={{ kind: "channel", id: shareId }}
+                  workName={channel.name}
+                />
+              ),
+            })}
         onMove={async (to) => {
           try {
             await dispatch(transferChannelOwner({ channelId, to }))
