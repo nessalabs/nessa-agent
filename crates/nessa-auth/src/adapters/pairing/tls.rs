@@ -125,6 +125,17 @@ impl NativeIdentity {
         bytes.copy_from_slice(signature.as_ref());
         Ok(bytes)
     }
+    fn sign_org_statement(&self, message: &[u8]) -> Result<[u8; 64], PairingCryptoError> {
+        if !message.starts_with(crate::adapters::org_statement::SIGNING_CONTEXT) {
+            return Err(PairingCryptoError::Unavailable);
+        }
+        let pair = Ed25519KeyPair::from_seed_unchecked(self.seed.expose_bytes())
+            .map_err(|_| PairingCryptoError::Unavailable)?;
+        let signature = pair.sign(message);
+        let mut bytes = [0; 64];
+        bytes.copy_from_slice(signature.as_ref());
+        Ok(bytes)
+    }
     fn certified_key(&self) -> Result<Arc<CertifiedKey>, PairingCryptoError> {
         let mut bytes = Zeroizing::new(Vec::with_capacity(48));
         bytes.extend_from_slice(&PKCS8_PREFIX);
@@ -566,3 +577,18 @@ impl<S: Read + Write> Write for NativeStream<S> {
 #[cfg(test)]
 #[path = "tls/tests.rs"]
 mod tests;
+
+impl crate::adapters::org_statement::StatementSigner for NativeIdentity {
+    fn public_key(&self) -> crate::domain::org_statement::PublicKey {
+        crate::domain::org_statement::PublicKey::new(NativeIdentity::public_key(self))
+    }
+
+    fn sign(
+        &self,
+        _: crate::domain::org_statement::StatementKind,
+        message: &[u8],
+    ) -> Result<[u8; 64], crate::adapters::org_statement::SignerError> {
+        self.sign_org_statement(message)
+            .map_err(|_| crate::adapters::org_statement::SignerError::Unavailable)
+    }
+}
