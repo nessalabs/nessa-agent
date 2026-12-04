@@ -39,6 +39,7 @@ import {
 import { withoutComments } from "./architecture/without-comments.mjs"
 import { tsconfigTextViolations } from "./nessa-ui-paths.mjs"
 import { logicalGatewayFailures } from "./architecture/logical-gateway.mjs"
+import { storeOwnerFailures } from "./architecture/store-owners.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const src = join(root, "src")
@@ -536,6 +537,7 @@ for (const crate of readdirSync(join(root, "crates"))) {
 }
 
 for (const failure of logicalGatewayFailures(root, rustSources)) failures.push(failure)
+for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
 
 {
   const product = (name) =>

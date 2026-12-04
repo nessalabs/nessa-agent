@@ -158,8 +158,7 @@ fn the_postgres_registry_keeps_the_contract() {
     };
     let schemas = fresh("registry");
     let registry = nessa_postgres::PostgresRegistry::open(
-        &url,
-        PoolOptions::default(),
+        nessa_postgres::BlockingDatabase::open(&url, PoolOptions::default()).unwrap(),
         &schemas.deployment,
         Duration::from_millis(50),
     )
@@ -174,8 +173,7 @@ async fn the_registry_answers_from_inside_an_async_caller() {
     };
     let schemas = fresh("registry-async");
     let registry = nessa_postgres::PostgresRegistry::open(
-        &url,
-        PoolOptions::default(),
+        nessa_postgres::BlockingDatabase::open(&url, PoolOptions::default()).unwrap(),
         &schemas.deployment,
         Duration::from_secs(1),
     )
@@ -205,8 +203,7 @@ fn a_registry_call_from_the_only_worker_does_not_wait_on_that_worker() {
             let lease_pool = Pool::new(&url, PoolOptions::default()).unwrap();
             drop(lease_pool.get().await.unwrap());
             let registry = nessa_postgres::PostgresRegistry::open(
-                &url,
-                PoolOptions::default(),
+                nessa_postgres::BlockingDatabase::open(&url, PoolOptions::default()).unwrap(),
                 &schemas.deployment,
                 Duration::from_secs(1),
             )
