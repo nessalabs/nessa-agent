@@ -42,6 +42,7 @@ import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
 import { probes as demoRun } from "./probes/demo-run.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
+import { probes as teamMembers } from "./probes/team-members.mjs"
 import { probes as deploymentLeader } from "./probes/deployment-leader.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
@@ -86,6 +87,7 @@ const probes = [
   ...browserTabPreview,
   ...demoRun,
   ...teamOwners,
+  ...teamMembers,
   ...deploymentLeader,
   ...sandboxTurn,
   ...modelEgress,

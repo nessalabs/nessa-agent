@@ -106,7 +106,8 @@ impl GroupChange {
 pub enum GroupRefusal {
     NotFound,
     ParentNotFound,
-    /// The root group is never moved or deleted.
+    /// The root group is never moved or deleted, and holds every person, so
+    /// no one is added to or removed from it.
     RootFixed,
     Cycle,
     TooDeep,
@@ -231,13 +232,27 @@ impl GroupTree {
                 next.members.retain(|(group, _)| group != id);
             }
             GroupChange::AddMember { id, membership } => {
-                next.live(id).ok_or(GroupRefusal::NotFound)?;
+                if next
+                    .live(id)
+                    .ok_or(GroupRefusal::NotFound)?
+                    .parent
+                    .is_none()
+                {
+                    return Err(GroupRefusal::RootFixed);
+                }
                 if !next.members.insert((id.clone(), membership.clone())) {
                     return Err(GroupRefusal::AlreadyMember);
                 }
             }
             GroupChange::RemoveMember { id, membership } => {
-                next.live(id).ok_or(GroupRefusal::NotFound)?;
+                if next
+                    .live(id)
+                    .ok_or(GroupRefusal::NotFound)?
+                    .parent
+                    .is_none()
+                {
+                    return Err(GroupRefusal::RootFixed);
+                }
                 if !next.members.remove(&(id.clone(), membership.clone())) {
                     return Err(GroupRefusal::NotMember);
                 }

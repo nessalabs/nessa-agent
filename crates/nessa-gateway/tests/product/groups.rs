@@ -213,6 +213,21 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         ),
         "group_root_fixed"
     );
+    for method in ["group.addMember", "group.removeMember"] {
+        assert_eq!(
+            code(
+                call(
+                    &state,
+                    &session,
+                    method,
+                    json!({"revision": revision, "groupId": root, "membershipId": "reader-membership"})
+                )
+                .await
+            ),
+            "group_root_fixed",
+            "{method} on the root, which holds every person"
+        );
+    }
     let joined = call(
         &state,
         &session,

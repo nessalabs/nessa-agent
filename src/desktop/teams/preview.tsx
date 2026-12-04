@@ -39,7 +39,12 @@ const people: TeamPerson[] = names.map((name, at) => ({
   name,
   admin: at < 2,
   you: at === 0,
-  removable: at !== 0,
+}))
+
+const extra: TeamPerson[] = ["Kofi", "Ines"].map((name, at) => ({
+  principalId: `person-${names.length + at}`,
+  membershipId: `membership-${names.length + at}`,
+  name,
 }))
 
 const owned: OwnedWork[] = [
@@ -88,8 +93,7 @@ function Preview() {
             people={{ kind: "read", value: { people, complete: true } }}
             owned={teamId === "design" ? owned : []}
             onOpenTeam={(id) => setTeamId(id ?? "org")}
-            onAddPeople={() => {}}
-            onRemovePerson={() => {}}
+            everyone={{ kind: "read", value: [...people, ...extra] }}
             onChange={(change) =>
               change.kind === "delete" && teamId === "design"
                 ? settle().then(() => {

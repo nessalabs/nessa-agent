@@ -139,6 +139,87 @@ fn the_root_team_holds_every_person_in_the_organization() {
     assert_eq!(everyone, people, "the root lists exactly who reaches it");
 }
 
+/// A group holds people: a change naming the owner's window adds the owner,
+/// and the window reaches what the owner reaches, for the closure, the owner
+/// choices and who the root lists alike.
+#[test]
+fn a_window_stands_for_its_person_in_every_group_reading() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, root, base) = store(&directory);
+    store
+        .provision_surface(
+            "panel",
+            "provision".into(),
+            "panel".into(),
+            vec!["conversation.read".into()],
+            105,
+            Some(200),
+        )
+        .unwrap();
+    let base = store
+        .groups_sync(&organization())
+        .unwrap()
+        .revision
+        .max(base);
+    let revision = change(&store, base, create("design", &root)).unwrap();
+    let window = MembershipId::new("surface:panel").unwrap();
+    let revision = change(
+        &store,
+        revision,
+        GroupChange::AddMember {
+            id: id("design"),
+            membership: window.clone(),
+        },
+    )
+    .unwrap();
+    let view = store.groups_sync(&organization()).unwrap();
+    let design: Vec<_> = view
+        .members
+        .iter()
+        .filter(|member| member.group == id("design"))
+        .map(|member| member.principal.as_str().to_owned())
+        .collect();
+    assert_eq!(
+        design,
+        vec!["owner".to_owned()],
+        "the group holds the person"
+    );
+    assert!(view
+        .members
+        .iter()
+        .all(|member| !member.principal.as_str().starts_with("surface:")));
+    let panel = PrincipalId::new("surface:panel").unwrap();
+    for principal in [PrincipalId::new("owner").unwrap(), panel.clone()] {
+        assert!(store
+            .closure(&organization(), &principal)
+            .unwrap()
+            .groups
+            .contains(&id("design")));
+        let reach = ready(store.owners(&organization(), &principal)).unwrap();
+        let group = reach
+            .groups
+            .iter()
+            .find(|group| group.id == id("design"))
+            .unwrap();
+        assert_eq!(group.people.len(), 1);
+        assert!(group.people[0].you);
+    }
+    change(
+        &store,
+        revision,
+        GroupChange::RemoveMember {
+            id: id("design"),
+            membership: window,
+        },
+    )
+    .unwrap();
+    assert!(!store
+        .closure(&organization(), &panel)
+        .unwrap()
+        .groups
+        .contains(&id("design")));
+}
+
 struct Owns(Mutex<Vec<Owner>>);
 impl GroupResources for Owns {
     fn keeps(&self, owner: &Owner) -> Result<Option<GroupRefusal>, AccessError> {
