@@ -116,9 +116,7 @@ impl RecordWriter {
         let cursor = stream_fact::commit_fact(runtime, &self.stream, &self.cursor, &fact)
             .await
             .map_err(fact_error)?;
-        self.accept(fact, cursor)?;
-        self.binding = None;
-        Ok(())
+        self.accept(fact, cursor)
     }
     fn publish_committed(&self) {
         if let Some(changes) = &self.changes {

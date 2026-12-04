@@ -21,9 +21,9 @@ model:
   config: tla/services/sdk/SaveTakeover.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-04T18:56:18.790Z
+  date: 2026-12-04T22:24:11.367Z
   config: tla/services/sdk/SaveTakeover.cfg
-  modelDigest: f0d5740e9dc51a653fb1475944e8710a7236b0589e289aa08a76a27830879aaf
+  modelDigest: 8d0c88cf3b854d677becde13bfc107f715bbb1d6955d1cce21a0b5eb96c97183
   states: 115
   held:
     - TypeOK
@@ -48,9 +48,8 @@ The writer that opens the conversation next is the save's new owner. One
 writer holds a conversation at a time: inside a process the lease reservation
 says so, across processes and replicas the leader term and its store fence do.
 So a save that a fresh replay finds open belongs to a writer that is gone, and
-nobody else will ever finish it. The takeover ends that save: its binding is
-refused afterwards, even to a caller that still holds it, and the next save
-starts from the takeover's completion.
+nobody else will ever finish it. Nothing about the takeover is kept outside
+the stream: the takeover's completion is an ordinary completion in the stream, the one authority, so the save afterwards is a completed prefix like any other: a caller that still holds its binding can only extend it with an exact retry whose units match the durable ones (O6), and every new save starts from the takeover's completion.
 
 Opening a conversation with an open save now writes, so it needs a store that
 accepts writes. While the store refuses appends, or the opener's term is
@@ -63,7 +62,7 @@ open tries again.
 | --- | --- | --- |
 | Which writer may append | the record store's fence, raised by the leader term before any conversation opens | an append under an older term is refused (`Deposed`) |
 | Which save is open, and how many units it sealed | the save lineage (`GroupProgress`), the one fold every reader uses | a completion closes its own open save at its sealed count |
-| What happens to a save found open | the next writer's replay (`RecordWriter::replay` → `take_over`) | it appends a completion of the sealed units through the fenced store, then refuses that save's binding |
+| What happens to a save found open | the next writer's replay (`RecordWriter::replay` → `take_over`) | it appends a completion of the sealed units through the fenced store; nothing else records that a takeover happened |
 | Where a save's own facts begin | the writer (`RecordWriter::start`), set only when a unit of a new binding is accepted or a new save starts | a retry compares only its own binding's facts, never an aborted attempt before them |
 | Who is told a save published | the writer's change publisher, attached after the replay's scan | replaying old completions tells nobody; a takeover completion is published like any other |
 
@@ -116,7 +115,8 @@ position before the takeover. Each breaks its rule.
 
 - `crates/nessa-sdk/src/infrastructure/session_storage/record.rs`: a reopened
   conversation whose save was left open reads its sealed units as published,
-  the original binding is refused, the next binding saves, and a later
+  a second opening finds nothing open, the original exact retry extends the
+  completed prefix, and a later
   reopen tells no watcher.
 - `crates/nessa-sdk/tests/infrastructure/session_storage/`: a killed child's
   cut unit leaves nothing open; a completed prefix with a sealed extension is

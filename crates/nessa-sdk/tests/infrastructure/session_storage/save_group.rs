@@ -345,19 +345,12 @@ async fn completed_prefix_stays_published_during_same_generation_extension_and_c
     };
     let mut extended = snapshot;
     extended.provider_context = final_context;
-    let units = vec![SessionSaveUnit::new(vec![second]).unwrap()];
-    assert!(matches!(
-        lease
-            .save_changes(
-                original,
-                vec![SessionSaveUnit::new(vec![first]).unwrap(), units[0].clone()]
-            )
-            .await,
-        Err(StorageError::Corrupt(_))
-    ));
-    let next = loaded.binding().clone();
+    let units = vec![
+        SessionSaveUnit::new(vec![first]).unwrap(),
+        SessionSaveUnit::new(vec![second]).unwrap(),
+    ];
     let receipt = lease
-        .save_changes(next.clone(), units.clone())
+        .save_changes(original.clone(), units.clone())
         .await
         .unwrap();
     assert_eq!(rows(&root), 6);
@@ -367,7 +360,7 @@ async fn completed_prefix_stays_published_during_same_generation_extension_and_c
         Poll::Ready(ChangeWatchState::Dirty)
     );
     drop(wait);
-    assert_eq!(lease.save_changes(next, units).await.unwrap(), receipt);
+    assert_eq!(lease.save_changes(original, units).await.unwrap(), receipt);
     assert_eq!(rows(&root), 6);
     let (scope, records) = emitted_records(&storage, &id).await;
     let mut fold = TranscriptFold::new(scope.clone()).unwrap();

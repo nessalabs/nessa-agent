@@ -7,7 +7,7 @@ EXTENDS Integers, Sequences
 \* replays the stream and takes over an open save it finds by completing its
 \* sealed units, then saves on its own from the position of the last
 \* completion. The older writer keeps trying while it lives; the fence
-\* refuses it. After a takeover the older writer's binding is refused.
+\* refuses it.
 \*
 \* `Fold` is the one lineage rule (GroupProgress): a unit continues its group
 \* at the next ordinal (an open one, or a completed one in the same

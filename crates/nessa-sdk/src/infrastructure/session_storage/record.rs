@@ -1469,16 +1469,17 @@ mod tests {
         assert_eq!(loaded.binding().base(), 4);
         assert_eq!(loaded.binding().generation(), original.generation() + 1);
         assert_eq!(rows(&root), 4, "the sealed unit and its new completion");
-        assert!(matches!(
-            lease.save_changes(original, vec![a, b.clone()]).await,
-            Err(StorageError::Corrupt(_))
-        ));
-        assert_eq!(rows(&root), 4, "the taken-over binding is not retried");
-        lease
-            .save_changes(loaded.binding().clone(), vec![b])
-            .await
-            .unwrap();
+        drop(lease);
+        let lease = storage.open_existing(id.clone()).await.unwrap().unwrap();
+        assert_eq!(lease.load().await.unwrap().snapshot(), Some(&sealed));
+        assert_eq!(rows(&root), 4, "a second opening finds nothing open");
+        lease.save_changes(original, vec![a, b]).await.unwrap();
         assert_eq!(lease.load().await.unwrap().snapshot(), Some(&both));
+        assert_eq!(
+            rows(&root),
+            6,
+            "the exact retry extends the completed prefix"
+        );
         drop(lease);
 
         let mut watch = storage.watch_committed(&id).unwrap();
