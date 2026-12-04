@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { IssueEntry } from "@nessa/client"
 import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
+import { DescriptionCut, WholeComment } from "../../issues"
 import { OwnerMark, useTeamRead } from "../../teams"
 import {
   accessLabels,
@@ -135,6 +136,7 @@ export function SharedIssue({
         {issue?.description ? (
           <div className="shared-issue-text">
             <ReplyMarkdown>{issue.description}</ReplyMarkdown>
+            <DescriptionCut cut={issue.descriptionCut} />
           </div>
         ) : null}
         {more ? (
@@ -163,6 +165,7 @@ export function SharedIssue({
                     <WholeComment
                       preview={entry.body ?? ""}
                       read={() => gateway.readComment(issueId, owner, entry.entryId)}
+                      render={markdown}
                     />
                   ) : (
                     <ReplyMarkdown>{entry.body ?? ""}</ReplyMarkdown>
@@ -189,46 +192,4 @@ export function SharedIssue({
   )
 }
 
-/**
- * A comment the timeline read cut short: its preview, marked as cut, and a
- * way to read the rest.
- */
-function WholeComment({
-  preview,
-  read,
-}: {
-  preview: string
-  read: () => Promise<string>
-}) {
-  const [whole, setWhole] = useState<
-    | { state: "cut" }
-    | { state: "reading" }
-    | { state: "read"; text: string }
-    | { state: "failed" }
-  >({ state: "cut" })
-  if (whole.state === "read") return <ReplyMarkdown>{whole.text}</ReplyMarkdown>
-  const readRest = async () => {
-    if (whole.state === "reading") return
-    setWhole({ state: "reading" })
-    try {
-      setWhole({ state: "read", text: await read() })
-    } catch {
-      setWhole({ state: "failed" })
-    }
-  }
-  return (
-    <>
-      <ReplyMarkdown>{`${preview}…`}</ReplyMarkdown>
-      {whole.state === "failed" ? <span>The rest couldn’t be read. </span> : null}
-      <button
-        type="button"
-        className="teams-text-button"
-        data-shared-whole-comment
-        disabled={whole.state === "reading"}
-        onClick={() => void readRest()}
-      >
-        {whole.state === "reading" ? "Reading…" : "Show the rest"}
-      </button>
-    </>
-  )
-}
+const markdown = (text: string) => <ReplyMarkdown>{text}</ReplyMarkdown>
