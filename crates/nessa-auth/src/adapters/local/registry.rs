@@ -382,9 +382,7 @@ pub struct LocalCredentialStore {
     fail_before_replace: AtomicBool,
 }
 
-/// The longest a write waits for readers holding the registry steady.
 const WRITE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
-/// How often a blocking write looks again while it waits.
 const WRITE_POLL: std::time::Duration = std::time::Duration::from_millis(1);
 
 struct RegistrySlot<'a> {
@@ -1280,9 +1278,6 @@ impl LocalCredentialStore {
         self.revoke_in_slot(request, &mut slot)
     }
 
-    /// The registry for an async writer. Like [`Self::slot`] it waits up to
-    /// [`WRITE_WAIT`] for readers holding the registry steady to let go, but
-    /// yields while it waits instead of blocking its thread.
     async fn waited_slot(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
         let fence = match Arc::clone(&self.admission).try_write_owned() {
             Ok(fence) => fence,
@@ -1386,13 +1381,6 @@ impl LocalCredentialStore {
         })
     }
 
-    /// The registry for a writer: the one place every write takes the
-    /// admission fence. A reader holding the registry steady (an access
-    /// hold, a share check) is brief, so the write waits up to
-    /// [`WRITE_WAIT`] for it to let go and only then answers `Locked`; a
-    /// held registry never fails a write at once. The fence is taken before
-    /// the registry mutex, as [`Self::waited_slot`] takes it, so writers
-    /// never wait on each other in two orders.
     fn slot(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
         let started = nessa_timer::clock::os::now();
         let fence = loop {
@@ -1419,11 +1407,18 @@ impl LocalCredentialStore {
     }
 
     fn mutation_registry(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
-        let guard = self.slot()?;
-        if guard.is_none() {
+        Self::initialized(self.slot()?)
+    }
+
+    async fn waited_mutation_registry(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
+        Self::initialized(self.waited_slot().await?)
+    }
+
+    fn initialized(slot: RegistrySlot<'_>) -> Result<RegistrySlot<'_>, LocalStoreError> {
+        if slot.is_none() {
             return Err(LocalStoreError::NotInitialized);
         }
-        Ok(guard)
+        Ok(slot)
     }
 
     fn registry(&self) -> Result<MutexGuard<'_, Option<Registry>>, LocalStoreError> {
@@ -2820,9 +2815,6 @@ mod tests {
         );
     }
 
-    /// Every write waits for a reader holding the registry steady (an access
-    /// hold, a share check) instead of refusing at once: a blocking writer
-    /// and an async one both commit once the hold lets go.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn every_write_waits_for_a_held_registry_instead_of_refusing() {
         let root = tempfile::tempdir().unwrap();
@@ -2854,10 +2846,6 @@ mod tests {
         ));
     }
 
-    /// The guard behind the test above: the admission fence is taken for
-    /// writing in exactly two places, [`LocalCredentialStore::slot`] and
-    /// [`LocalCredentialStore::waited_slot`], so a new write path cannot
-    /// take it its own way and refuse at once.
     #[test]
     fn only_the_slot_takes_the_registry_for_writing() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/adapters/local");
@@ -2885,12 +2873,59 @@ mod tests {
                 }
             }
         }
-        // slot's try, waited_slot's try and wait, and the two calls into
-        // fenced_slot plus its definition.
         assert_eq!(
             takes.len(),
             6,
             "the registry is taken for writing at {takes:#?}"
+        );
+    }
+
+    #[test]
+    fn async_ports_take_the_registry_by_waiting() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/adapters/local");
+        let mut files = vec![root.join("registry.rs")];
+        let mut directories = vec![root.join("registry")];
+        while let Some(directory) = directories.pop() {
+            for entry in std::fs::read_dir(directory).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    directories.push(path);
+                } else if path.extension().is_some_and(|extension| extension == "rs") {
+                    files.push(path);
+                }
+            }
+        }
+        let blocking = [
+            ".slot()",
+            ".mutation_registry()",
+            "issue_sync(",
+            "revoke_sync(",
+            "issue_internal(",
+            "commit_pairing(",
+            "commit_authorized_pairing(",
+        ];
+        let mut blocked = Vec::new();
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            let mut depth: Option<i64> = None;
+            for (number, line) in text.lines().enumerate() {
+                if depth.is_none() && line.contains("Box::pin(async") {
+                    depth = Some(0);
+                }
+                if let Some(open) = depth.as_mut() {
+                    if blocking.iter().any(|call| line.contains(call)) {
+                        blocked.push(format!("{}:{}", file.display(), number + 1));
+                    }
+                    *open += line.matches('{').count() as i64 - line.matches('}').count() as i64;
+                    if *open <= 0 && line.contains('}') {
+                        depth = None;
+                    }
+                }
+            }
+        }
+        assert!(
+            blocked.is_empty(),
+            "an async port blocks on the registry at {blocked:#?}"
         );
     }
 

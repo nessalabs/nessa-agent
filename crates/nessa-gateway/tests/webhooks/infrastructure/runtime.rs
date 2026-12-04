@@ -207,9 +207,6 @@ async fn ordinary_capacity_precedes_spawn_and_control_capacity_remains_available
     );
 }
 
-/// A person's credential issued while a webhook delivery is in flight waits
-/// for that delivery instead of failing: the attempt refuses every outbox
-/// read at once, and issuing reads the outbox to tell a person from a webhook.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_ordinary_issue_waits_for_a_delivery_in_flight_instead_of_failing() {
     let (_root, runtime, store) = runtime_with_outbox();
@@ -217,9 +214,7 @@ async fn an_ordinary_issue_waits_for_a_delivery_in_flight_instead_of_failing() {
     let held = store.hold_attempt();
     let mut issue = Box::pin(CredentialAdmin::issue(&runtime, member_issue()));
     assert!(matches!(
-        issue
-            .as_mut()
-            .poll(&mut Context::from_waker(Waker::noop())),
+        issue.as_mut().poll(&mut Context::from_waker(Waker::noop())),
         Poll::Pending
     ));
     tokio::time::sleep(Duration::from_millis(200)).await;

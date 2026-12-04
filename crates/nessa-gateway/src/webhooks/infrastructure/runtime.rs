@@ -447,24 +447,8 @@ impl WebhookRuntime {
             transitions: registered.transitions,
         })
     }
-    /// The retained registration intents, read once no delivery attempt is
-    /// in flight. An attempt refuses every outbox read at once while its POST
-    /// runs, and issuing for an ordinary person needs this read to tell it
-    /// from a webhook's, so it waits for the attempt (bounded by two POST
-    /// deadlines) instead of refusing the person's credential.
     async fn settled_intents(&self) -> Result<Vec<RegistrationIntent>, CredentialAdminError> {
-        let store = &self.owner.store;
-        let read = async {
-            loop {
-                match store.intents().await {
-                    Err(OutboxError::Unavailable) if store.attempt_pending() => {
-                        store.attempt_settled().await;
-                    }
-                    read => return read,
-                }
-            }
-        };
-        tokio::time::timeout(2 * POST_DEADLINE, read)
+        tokio::time::timeout(2 * POST_DEADLINE, self.owner.store.settled_intents())
             .await
             .map_err(|_| CredentialAdminError::Unavailable)?
             .map_err(store_error)

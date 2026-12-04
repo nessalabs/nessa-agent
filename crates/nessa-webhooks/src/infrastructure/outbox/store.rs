@@ -43,7 +43,6 @@ use uuid::Uuid;
 pub(super) struct Owner {
     connection: Mutex<Connection>,
     attempt: Mutex<Option<Uuid>>,
-    /// Woken when a pinned attempt is acknowledged and the outbox opens again.
     settled: Notify,
     lock: File,
     audit: PathBuf,
@@ -118,6 +117,11 @@ enum TransitionCommit {
     Ordinary(Option<Instant>),
     Attempt(Option<Instant>),
 }
+enum Admitted<T, W> {
+    Ran(Result<T, OutboxError>),
+    Pinned(W),
+}
+
 enum AttemptWork {
     Admit,
     Response,
@@ -149,21 +153,6 @@ impl SqlOutbox {
         })
         .await
         .map_err(unavailable)?
-    }
-
-    /// Wait until no delivery attempt is pinned. An attempt is acknowledged
-    /// once its POST settles, within that POST's deadline; the caller bounds
-    /// the wait for one that never is.
-    pub async fn attempt_settled(&self) {
-        loop {
-            let settled = self.owner.settled.notified();
-            tokio::pin!(settled);
-            settled.as_mut().enable();
-            if !self.attempt_pending() {
-                return;
-            }
-            settled.await;
-        }
     }
 
     pub fn attempt_pending(&self) -> bool {
@@ -223,37 +212,85 @@ impl SqlOutbox {
 
     /// Correlate supplied original facts before owed publication. This check
     /// grants no credential or conversation permission.
-    pub(super) async fn run_checked<T: Send + 'static, C: Send + 'static>(
-        &self,
-        check: impl FnOnce(&Connection) -> Result<C, OutboxError> + Send + 'static,
-        work: impl FnOnce(&mut Connection, &Path, C) -> Result<T, OutboxError> + Send + 'static,
-    ) -> Result<T, OutboxError> {
-        let owner = self.owner.clone();
-        if owner.attempt.lock().map_err(unavailable)?.is_some() {
-            return Err(OutboxError::Unavailable);
+    pub(super) async fn run_checked<T, C, K, W>(&self, check: K, work: W) -> Result<T, OutboxError>
+    where
+        T: Send + 'static,
+        C: Send + 'static,
+        K: FnOnce(&Connection) -> Result<C, OutboxError> + Send + 'static,
+        W: FnOnce(&mut Connection, &Path, C) -> Result<T, OutboxError> + Send + 'static,
+    {
+        match self.admit(check, work).await {
+            Admitted::Ran(result) => result,
+            Admitted::Pinned(_) => Err(OutboxError::Unavailable),
         }
-        let permit = owner
-            .capacity
-            .clone()
-            .try_acquire_owned()
-            .map_err(|_| OutboxError::Capacity)?;
-        tokio::task::spawn_blocking(move || {
-            let _permit = permit;
-            let mut connection = owner.connection.lock().map_err(unavailable)?;
-            // An operation may already have been queued when admission pinned.
-            if owner.attempt.lock().map_err(unavailable)?.is_some() {
-                return Err(OutboxError::Unavailable);
+    }
+
+    pub(super) async fn run_settled<T, W>(&self, work: W) -> Result<T, OutboxError>
+    where
+        T: Send + 'static,
+        W: FnOnce(&mut Connection, &Path) -> Result<T, OutboxError> + Send + 'static,
+    {
+        let mut pending = (
+            |_: &Connection| Ok::<(), OutboxError>(()),
+            move |connection: &mut Connection, audit: &Path, (): ()| work(connection, audit),
+        );
+        loop {
+            let settled = self.owner.settled.notified();
+            tokio::pin!(settled);
+            settled.as_mut().enable();
+            match self.admit(pending.0, pending.1).await {
+                Admitted::Ran(result) => return result,
+                Admitted::Pinned(back) => {
+                    pending = back;
+                    settled.await;
+                }
             }
-            let checked = check(&connection)?;
-            finish(
+        }
+    }
+
+    async fn admit<T, C, K, W>(&self, check: K, work: W) -> Admitted<T, (K, W)>
+    where
+        T: Send + 'static,
+        C: Send + 'static,
+        K: FnOnce(&Connection) -> Result<C, OutboxError> + Send + 'static,
+        W: FnOnce(&mut Connection, &Path, C) -> Result<T, OutboxError> + Send + 'static,
+    {
+        let owner = self.owner.clone();
+        match owner.attempt.lock() {
+            Err(error) => return Admitted::Ran(Err(unavailable(error))),
+            Ok(attempt) if attempt.is_some() => return Admitted::Pinned((check, work)),
+            Ok(_) => {}
+        }
+        let permit = match owner.capacity.clone().try_acquire_owned() {
+            Ok(permit) => permit,
+            Err(_) => return Admitted::Ran(Err(OutboxError::Capacity)),
+        };
+        let ran = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            let mut connection = match owner.connection.lock() {
+                Ok(connection) => connection,
+                Err(error) => return Admitted::Ran(Err(unavailable(error))),
+            };
+            match owner.attempt.lock() {
+                Err(error) => return Admitted::Ran(Err(unavailable(error))),
+                Ok(attempt) if attempt.is_some() => return Admitted::Pinned((check, work)),
+                Ok(_) => {}
+            }
+            let checked = match check(&connection) {
+                Ok(checked) => checked,
+                Err(error) => return Admitted::Ran(Err(error)),
+            };
+            if let Err(error) = finish(
                 &mut connection,
                 &owner.audit,
                 owner.clock.unix_milliseconds(),
-            )?;
-            work(&mut connection, &owner.audit, checked)
+            ) {
+                return Admitted::Ran(Err(error));
+            }
+            Admitted::Ran(work(&mut connection, &owner.audit, checked))
         })
-        .await
-        .map_err(unavailable)?
+        .await;
+        ran.unwrap_or_else(|error| Admitted::Ran(Err(unavailable(error))))
     }
 
     pub fn delivery_attempt(
@@ -566,8 +603,6 @@ impl SqlOutbox {
 }
 
 impl SqlOutbox {
-    /// Pin an attempt as a delivery in flight does, so a fixture can hold the
-    /// outbox shut; [`Self::release_held_attempt`] acknowledges it.
     #[cfg(any(test, feature = "test-support"))]
     pub fn hold_attempt(&self) -> Uuid {
         let id = Uuid::new_v4();
