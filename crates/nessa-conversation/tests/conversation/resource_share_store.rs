@@ -482,5 +482,12 @@ async fn an_org_subject_is_shared_only_while_that_org_is_linked_and_unlink_drops
         .map(|share| share.subject)
         .collect::<Vec<_>>();
     assert_eq!(left, [person("ana")]);
+    assert!(matches!(
+        store
+            .change_share(grant("c1", person("org:acme/kai"), ShareRole::Read, "r9"))
+            .await,
+        Err(ConversationError::InvalidInput)
+    ));
+    assert_eq!(store.shares_of(&target("c1")).await.unwrap().len(), 1);
     assert_eq!(store.unlink_org(&boss, 21).await.unwrap(), 0);
 }
