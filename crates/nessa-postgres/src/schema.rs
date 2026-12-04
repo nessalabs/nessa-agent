@@ -18,42 +18,33 @@ pub struct DeploymentSchemas {
 impl DeploymentSchemas {
     pub fn for_deployment(id: &DeploymentId) -> Self {
         Self {
-            deployment: name('d', id),
-            records: name('r', id),
+            deployment: name("d", id),
+            records: name("r", id),
         }
+    }
+
+    pub fn store(id: &DeploymentId, store: &str) -> Result<String, PostgresError> {
+        let plain = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
+        if store.is_empty() || !store.bytes().all(plain) || store.len() > 24 {
+            return Err(PostgresError::Invalid(format!("store name {store:?}")));
+        }
+        Ok(name(&format!("s{store}"), id))
     }
 }
 
 const MAX_NAME: usize = 63;
 
-pub fn store_schema(id: &DeploymentId, store: &str) -> Result<String, PostgresError> {
-    let plain_name = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
-    if store.is_empty() || !store.bytes().all(plain_name) || store.len() > 24 {
-        return Err(PostgresError::Invalid(format!("store name {store:?}")));
-    }
+fn name(prefix: &str, id: &DeploymentId) -> String {
     let label = id.as_str().replace('-', "_");
-    let plain = format!("s_{store}_{label}");
-    if plain.len() <= MAX_NAME {
-        return Ok(plain);
-    }
-    let digest: String = Sha256::digest(id.as_str().as_bytes())[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    Ok(format!("sh_{store}_{digest}"))
-}
-
-fn name(kind: char, id: &DeploymentId) -> String {
-    let label = id.as_str().replace('-', "_");
-    if 2 + label.len() <= MAX_NAME {
-        return format!("{kind}_{label}");
+    if prefix.len() + 1 + label.len() <= MAX_NAME {
+        return format!("{prefix}_{label}");
     }
     let digest: String = Sha256::digest(id.as_str().as_bytes())[..16]
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    let keep = MAX_NAME - 3 - digest.len() - 1;
-    format!("{kind}h_{digest}_{}", &label[..keep])
+    let keep = MAX_NAME.saturating_sub(prefix.len() + 2 + digest.len() + 1);
+    format!("{prefix}h_{digest}_{}", &label[..keep.min(label.len())])
 }
 
 pub async fn ensure_schema(
@@ -139,25 +130,25 @@ mod tests {
     fn store_schemas_are_valid_and_apart_per_store_and_deployment() {
         let short = DeploymentId::new("acme-eu").unwrap();
         assert_eq!(
-            store_schema(&short, "webhooks").unwrap(),
-            "s_webhooks_acme_eu"
+            DeploymentSchemas::store(&short, "webhooks").unwrap(),
+            "swebhooks_acme_eu"
         );
         let long = DeploymentId::new("a".repeat(63)).unwrap();
         let other = DeploymentId::new(format!("{}b", "a".repeat(62))).unwrap();
         for store in ["browsersessions", "webhooks"] {
-            let name = store_schema(&long, store).unwrap();
+            let name = DeploymentSchemas::store(&long, store).unwrap();
             assert!(valid_identifier(&name), "{name}");
-            assert_ne!(name, store_schema(&other, store).unwrap());
+            assert_ne!(name, DeploymentSchemas::store(&other, store).unwrap());
         }
         assert_ne!(
-            store_schema(&long, "webhooks").unwrap(),
-            store_schema(&long, "browsersessions").unwrap()
+            DeploymentSchemas::store(&long, "webhooks").unwrap(),
+            DeploymentSchemas::store(&long, "browsersessions").unwrap()
         );
-        assert!(store_schema(&short, "Bad-Name").is_err());
-        assert!(store_schema(&short, "a_b").is_err());
+        assert!(DeploymentSchemas::store(&short, "Bad-Name").is_err());
+        assert!(DeploymentSchemas::store(&short, "a_b").is_err());
         assert_ne!(
-            store_schema(&DeploymentId::new("b-c").unwrap(), "a").unwrap(),
-            store_schema(&DeploymentId::new("c").unwrap(), "ab").unwrap()
+            DeploymentSchemas::store(&DeploymentId::new("b-c").unwrap(), "a").unwrap(),
+            DeploymentSchemas::store(&DeploymentId::new("c").unwrap(), "ab").unwrap()
         );
     }
 

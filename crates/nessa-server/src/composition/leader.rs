@@ -19,7 +19,13 @@ pub(crate) struct Leader {
     tasks: Arc<TermTasks>,
     records: Records,
     relay: Option<Relay>,
-    sql: std::collections::BTreeMap<&'static str, nessa_sql::SqlStore>,
+    sql: std::collections::BTreeMap<&'static str, OpenedStore>,
+}
+
+#[derive(Clone)]
+pub(crate) struct OpenedStore {
+    pub(crate) store: nessa_sql::SqlStore,
+    pub(crate) place: std::path::PathBuf,
 }
 
 pub(crate) struct SqlStoreSpec {
@@ -295,16 +301,13 @@ impl Leader {
             return Ok(());
         };
         for spec in &SQL_STORES {
-            let path = auth.join(spec.file);
-            let store = self
-                .open_sql_store(&path, spec)
-                .map_err(|error| (spec.opening)(&path, error))?;
-            self.sql.insert(spec.name, store);
+            let opened = self.open_sql_store(auth, spec)?;
+            self.sql.insert(spec.name, opened);
         }
         Ok(())
     }
 
-    pub(crate) fn sql(&self, spec: &SqlStoreSpec) -> Option<nessa_sql::SqlStore> {
+    pub(crate) fn sql(&self, spec: &SqlStoreSpec) -> Option<OpenedStore> {
         self.sql.get(spec.name).cloned()
     }
 
@@ -328,24 +331,34 @@ impl Leader {
         }
     }
 
-    fn open_sql_store(
-        &self,
-        local: &Path,
-        spec: &SqlStoreSpec,
-    ) -> Result<nessa_sql::SqlStore, nessa_sql::SqlError> {
-        match &self.records {
-            Records::Local => nessa_sql::SqlStore::sqlite(local, spec.schema, self.epoch()),
+    fn open_sql_store(&self, auth: &Path, spec: &SqlStoreSpec) -> Result<OpenedStore, RunError> {
+        let local = auth.join(spec.file);
+        let (place, store) = match &self.records {
+            Records::Local => {
+                let store = nessa_sql::SqlStore::sqlite(&local, spec.schema, self.epoch());
+                (local, store)
+            }
             Records::Shared {
                 database,
                 deployment,
                 ..
             } => {
+                let schema = nessa_postgres::DeploymentSchemas::store(deployment, spec.name)
+                    .map_err(|error| (spec.opening)(&local, error.into()))?;
+                let place = std::path::PathBuf::from(format!("postgres:{schema}"));
                 let target = nessa_sql::PostgresTarget {
                     database: database.clone(),
-                    schema: nessa_postgres::store_schema(deployment, spec.name)?,
+                    schema,
                 };
-                nessa_sql::SqlStore::postgres(&target, spec.schema, self.epoch())
+                (
+                    place,
+                    nessa_sql::SqlStore::postgres(&target, spec.schema, self.epoch()),
+                )
             }
+        };
+        match store {
+            Ok(store) => Ok(OpenedStore { store, place }),
+            Err(error) => Err((spec.opening)(&place, error)),
         }
     }
 
@@ -490,7 +503,10 @@ mod tests {
         std::fs::write(auth.join("browser-sessions.jsonl"), b"{}\n").unwrap();
         let leader = lead_locally(Some(&namespace), Some(&auth)).await.unwrap();
         assert_eq!(leader.epoch().get(), 8);
-        assert!(leader.sql(&BROWSER_SESSIONS).is_some());
+        assert_eq!(
+            leader.sql(&BROWSER_SESSIONS).unwrap().place,
+            auth.join(BROWSER_SESSIONS.file)
+        );
         assert!(!auth.join("browser-sessions.jsonl").exists());
     }
 

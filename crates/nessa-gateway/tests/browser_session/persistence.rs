@@ -939,12 +939,15 @@ async fn invalid_journal_correlations_fail_closed() {
         drop(store);
         let mut record: serde_json::Value =
             serde_json::from_str(&journal_text(&path).unwrap()).unwrap();
+        let mut sequence = 1;
         match field {
-            "sequence" => record["sequence"] = serde_json::json!(2),
+            "sequence" => sequence = 2,
             "initiator" => record["changes"][0]["initiator"] = serde_json::json!("other"),
             _ => record["changes"][0]["after"]["idle_expires_at"] = serde_json::json!(99999999),
         }
-        write_journal(&path, format!("{record}\n")).unwrap();
+        let line = record.to_string();
+        crate::browser_session::adapters::journal_fixture::write_rows(&path, &[(sequence, &line)])
+            .unwrap();
         assert!(matches!(
             reopen(&path),
             Err(JournalOpenError::Unreadable { .. })

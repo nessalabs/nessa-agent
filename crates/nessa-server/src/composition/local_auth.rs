@@ -724,12 +724,11 @@ pub(super) async fn product_state(
     .with_settings(settings.session()?)
     .with_limits(limits)
     .with_browser_sessions(Arc::new({
-        let path = directory.join("browser-sessions.sqlite3");
         let journal = leader
             .sql(&super::leader::BROWSER_SESSIONS)
             .ok_or_else(|| RunError::Authentication("set NESSA_DATA_DIR or HOME".into()))?;
-        PersistentSessions::open(journal, SystemClock.unix_seconds())
-            .map_err(|cause| RunError::opening_browser_sessions(&path, cause))?
+        PersistentSessions::open(journal.store, SystemClock.unix_seconds())
+            .map_err(|cause| RunError::opening_browser_sessions(&journal.place, cause))?
     }));
     if let Some(owner) = catalogue_owner {
         product = product.with_catalogue_owner(owner);

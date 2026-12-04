@@ -4,7 +4,7 @@ use crate::browser_session::{
 };
 use nessa_auth::application::ports::{AccessError, PortFuture};
 use nessa_auth::domain::CredentialId;
-use nessa_sql::{params, SqlError, SqlSchema, SqlStore};
+use nessa_sql::{params, Dialect, SqlError, SqlSchema, SqlStore};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -20,10 +20,10 @@ pub const SCHEMA: SqlSchema = SqlSchema {
     sqlite: "PRAGMA user_version = 1;
 CREATE TABLE records(
     sequence INTEGER PRIMARY KEY CHECK(sequence > 0),
-    record TEXT NOT NULL CHECK(length(CAST(record AS BLOB)) <= 1048576));",
+    record TEXT NOT NULL);",
     postgres: "CREATE TABLE records(
     sequence bigint PRIMARY KEY CHECK(sequence > 0),
-    record text NOT NULL CHECK(octet_length(record) <= 1048576));",
+    record text NOT NULL);",
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,7 +88,6 @@ struct StoredChange {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StoredRecord {
-    sequence: u64,
     at: u64,
     changes: Vec<StoredChange>,
 }
@@ -105,11 +104,10 @@ struct Record {
     at: u64,
     changes: Vec<Change>,
 }
-impl TryFrom<StoredRecord> for Record {
-    type Error = AccessError;
-    fn try_from(value: StoredRecord) -> Result<Self, Self::Error> {
+impl Record {
+    fn stored(sequence: u64, value: StoredRecord) -> Result<Self, AccessError> {
         Ok(Self {
-            sequence: value.sequence,
+            sequence,
             at: value.at,
             changes: value
                 .changes
@@ -134,7 +132,6 @@ impl TryFrom<StoredRecord> for Record {
 impl From<&Record> for StoredRecord {
     fn from(value: &Record) -> Self {
         Self {
-            sequence: value.sequence,
             at: value.at,
             changes: value
                 .changes
@@ -290,15 +287,35 @@ impl PersistentSessions {
         }
         let rows: Vec<(u64, String)> = journal
             .read(|tx| {
+                let length = match tx.dialect() {
+                    Dialect::Sqlite => "length(CAST(record AS BLOB))",
+                    Dialect::Postgres => "octet_length(record)",
+                };
+                let total: i64 = tx
+                    .query_one(
+                        &format!(
+                            "SELECT CAST(coalesce(sum({length} + 1), 0) AS BIGINT) FROM records"
+                        ),
+                        params![],
+                    )?
+                    .get(0)?;
+                if u64::try_from(total).map_or(true, |total| total > max_journal_bytes) {
+                    return Ok(None);
+                }
                 tx.query(
                     "SELECT sequence, record FROM records ORDER BY sequence",
                     params![],
                 )?
                 .into_iter()
                 .map(|row| Ok((row.get::<u64>(0)?, row.get::<String>(1)?)))
-                .collect::<Result<_, SqlError>>()
+                .collect::<Result<Vec<_>, SqlError>>()
+                .map(Some)
             })
-            .map_err(JournalOpenError::from)?;
+            .map_err(JournalOpenError::from)?
+            .ok_or(Unreadable {
+                line: None,
+                problem: "larger than a journal may grow",
+            })?;
         let mut state = State {
             sessions: BTreeMap::new(),
             login_replacements: BTreeMap::new(),
@@ -322,11 +339,7 @@ impl PersistentSessions {
             }
             let record: StoredRecord =
                 serde_json::from_str(&line).map_err(|_| unreadable("is not a journal record"))?;
-            if record.sequence != sequence {
-                return Err(unreadable("is not a legal next step"));
-            }
-            let record: Record = record
-                .try_into()
+            let record = Record::stored(sequence, record)
                 .map_err(|_| unreadable("holds a value that is not valid"))?;
             state
                 .apply(&record)
@@ -892,12 +905,24 @@ pub(crate) mod journal_fixture {
         path: impl AsRef<std::path::Path>,
         text: impl AsRef<str>,
     ) -> Result<(), SqlError> {
+        let rows: Vec<(u64, &str)> = text
+            .as_ref()
+            .lines()
+            .enumerate()
+            .map(|(index, line)| (index as u64 + 1, line))
+            .collect();
+        write_rows(path, &rows)
+    }
+    pub(crate) fn write_rows(
+        path: impl AsRef<std::path::Path>,
+        rows: &[(u64, &str)],
+    ) -> Result<(), SqlError> {
         journal(path.as_ref()).write(|tx| {
             tx.execute("DELETE FROM records", params![])?;
-            for (index, line) in text.as_ref().lines().enumerate() {
+            for (sequence, line) in rows {
                 tx.execute(
                     "INSERT INTO records(sequence, record) VALUES(?1, ?2)",
-                    params![index + 1, line],
+                    params![*sequence, *line],
                 )?;
             }
             Ok(())

@@ -52,3 +52,12 @@ test("a SQL store opened or an older store reset outside the leader is refused",
   ])
   assert.equal(storeOwnerFailures(sources).length, 3)
 })
+
+test("a second deposed comparison outside Epoch is refused", () => {
+  const sources = new Map([
+    ["crates/nessa-x/src/store.rs", "if state.fence != epoch.get() { return Deposed }"],
+    ["crates/nessa-y/src/store.rs", "if fence > mine { return Err(Deposed) }"],
+    ["crates/nessa-deployment/src/domain/epoch.rs", "if fence > self.0 {"],
+  ])
+  assert.equal(storeOwnerFailures(sources).length, 2)
+})

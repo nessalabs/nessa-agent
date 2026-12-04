@@ -4,7 +4,8 @@ use crate::{
     Body, Dialect, Engine, Epoch, Row, SqlError, SqlSchema, ToSql, Tx,
 };
 use bytes::{BufMut, BytesMut};
-use nessa_postgres::{ensure_schema, BlockingDatabase, Fence, SchemaComponent, Standing};
+use nessa_deployment::Fenced;
+use nessa_postgres::{ensure_schema, BlockingDatabase, Fence, SchemaComponent};
 use std::{error::Error, sync::mpsc};
 use tokio_postgres::types::{self, IsNull, Type};
 
@@ -56,10 +57,10 @@ impl PostgresEngine {
     }
 }
 
-fn standing(answer: Standing) -> Result<(), SqlError> {
+fn admitted(answer: Fenced) -> Result<(), SqlError> {
     match answer {
-        Standing::Holds => Ok(()),
-        Standing::Deposed => Err(SqlError::Deposed),
+        Fenced::Holds => Ok(()),
+        Fenced::Deposed => Err(SqlError::Deposed),
     }
 }
 
@@ -99,7 +100,7 @@ impl Engine for PostgresEngine {
             let opened = async {
                 transaction.batch_execute(&search_path).await?;
                 if let Some(epoch) = fenced {
-                    standing(fence.check(&transaction, epoch).await?)?;
+                    admitted(fence.check(&transaction, epoch).await?)?;
                 }
                 Ok::<_, SqlError>(())
             }
@@ -183,7 +184,7 @@ impl Engine for PostgresEngine {
             let mut client = pool.get().await?;
             let transaction = client.transaction().await?;
             transaction.batch_execute(&search_path).await?;
-            standing(fence.raise(&transaction, epoch).await?)?;
+            admitted(fence.raise(&transaction, epoch).await?)?;
             transaction.commit().await?;
             Ok(())
         })?

@@ -23,4 +23,32 @@ impl Epoch {
     pub fn get(self) -> u64 {
         self.0
     }
+
+    pub fn against(self, fence: u64) -> Fenced {
+        if fence > self.0 {
+            Fenced::Deposed
+        } else {
+            Fenced::Holds
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Fenced {
+    Holds,
+    Deposed,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Epoch, Fenced};
+
+    #[test]
+    fn an_epoch_holds_a_fence_at_or_below_it_and_is_deposed_above_it() {
+        let epoch = Epoch::new(5).unwrap();
+        assert_eq!(epoch.against(0), Fenced::Holds);
+        assert_eq!(epoch.against(5), Fenced::Holds);
+        assert_eq!(epoch.against(6), Fenced::Deposed);
+        assert_eq!(epoch.against(u64::MAX), Fenced::Deposed);
+    }
 }

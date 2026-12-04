@@ -1,12 +1,6 @@
 use crate::PostgresError;
-use nessa_deployment::Epoch;
+use nessa_deployment::{Epoch, Fenced};
 use tokio_postgres::GenericClient;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Standing {
-    Holds,
-    Deposed,
-}
 
 #[derive(Clone, Debug)]
 pub struct Fence {
@@ -26,32 +20,29 @@ impl Fence {
         &self,
         client: &(impl GenericClient + Sync),
         epoch: Epoch,
-    ) -> Result<Standing, PostgresError> {
-        let mine = stored(epoch)?;
-        let fence: i64 = client.query_one(&self.raise, &[&mine]).await?.get(0);
-        Ok(if fence > mine {
-            Standing::Deposed
-        } else {
-            Standing::Holds
-        })
+    ) -> Result<Fenced, PostgresError> {
+        let fence: i64 = client
+            .query_one(&self.raise, &[&stored(epoch)?])
+            .await?
+            .get(0);
+        Ok(epoch.against(read(fence)?))
     }
 
     pub async fn check(
         &self,
         transaction: &(impl GenericClient + Sync),
         epoch: Epoch,
-    ) -> Result<Standing, PostgresError> {
-        let mine = stored(epoch)?;
+    ) -> Result<Fenced, PostgresError> {
         let fence: i64 = transaction.query_one(&self.read, &[]).await?.get(0);
-        Ok(if fence == mine {
-            Standing::Holds
-        } else {
-            Standing::Deposed
-        })
+        Ok(epoch.against(read(fence)?))
     }
 }
 
 fn stored(epoch: Epoch) -> Result<i64, PostgresError> {
     i64::try_from(epoch.get())
         .map_err(|_| PostgresError::Invalid(format!("epoch {} does not fit", epoch.get())))
+}
+
+fn read(fence: i64) -> Result<u64, PostgresError> {
+    u64::try_from(fence).map_err(|_| PostgresError::Invalid(format!("fence {fence}")))
 }

@@ -2,6 +2,7 @@ use crate::{
     value::{values, Value},
     Body, Dialect, Engine, Epoch, Row, SqlError, SqlSchema, ToSql, Tx,
 };
+use nessa_deployment::Fenced;
 use nessa_local_database::rusqlite::{
     self, types::Value as SqliteValue, Connection, TransactionBehavior,
 };
@@ -59,6 +60,12 @@ pub(crate) fn stored_fence(path: &Path) -> Result<u64, SqlError> {
     u64::try_from(epoch).map_err(|_| SqlError::Conversion(format!("fence {epoch}")))
 }
 
+fn fence(transaction: &rusqlite::Transaction<'_>) -> Result<u64, SqlError> {
+    let fence: i64 =
+        transaction.query_row("SELECT epoch FROM nessa_store_fence", [], |row| row.get(0))?;
+    u64::try_from(fence).map_err(|_| SqlError::Conversion(format!("fence {fence}")))
+}
+
 impl Engine for SqliteEngine {
     fn transaction(&self, fenced: Option<Epoch>, body: Body<'_>) -> Result<(), SqlError> {
         let mut connection = self.connection()?;
@@ -69,10 +76,7 @@ impl Engine for SqliteEngine {
         };
         let transaction = connection.transaction_with_behavior(behavior)?;
         if let Some(epoch) = fenced {
-            let fence: i64 =
-                transaction
-                    .query_row("SELECT epoch FROM nessa_store_fence", [], |row| row.get(0))?;
-            if u64::try_from(fence).ok() != Some(epoch.get()) {
+            if epoch.against(fence(&transaction)?) == Fenced::Deposed {
                 return Err(SqlError::Deposed);
             }
         }
@@ -88,9 +92,7 @@ impl Engine for SqliteEngine {
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mine = i64::try_from(epoch.get())
             .map_err(|_| SqlError::Invalid("epoch does not fit a stored integer".into()))?;
-        let fence: i64 =
-            transaction.query_row("SELECT epoch FROM nessa_store_fence", [], |row| row.get(0))?;
-        if fence > mine {
+        if epoch.against(fence(&transaction)?) == Fenced::Deposed {
             return Err(SqlError::Deposed);
         }
         transaction.execute("UPDATE nessa_store_fence SET epoch = ?1", [mine])?;

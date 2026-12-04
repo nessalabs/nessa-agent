@@ -1,11 +1,11 @@
 use crate::{
     ensure_schema, schema::valid_identifier, BlockingDatabase, Fence, Pool, PostgresError,
-    SchemaComponent, Standing,
+    SchemaComponent,
 };
 use nessa_deployment::application::{
     Applied, ChangeNotify, RegistryError, RegistryScope, RegistryStore, Revision, StoredDocument,
 };
-use nessa_deployment::Epoch;
+use nessa_deployment::{Epoch, Fenced};
 use std::{
     collections::HashMap,
     future::Future,
@@ -138,8 +138,8 @@ impl RegistryStore for PostgresRegistry {
         self.run(async move {
             let client = shared.pool.get().await.map_err(unavailable)?;
             match shared.sql.fence.raise(&*client, epoch).await {
-                Ok(Standing::Holds) => Ok(()),
-                Ok(Standing::Deposed) => Err(RegistryError::Deposed),
+                Ok(Fenced::Holds) => Ok(()),
+                Ok(Fenced::Deposed) => Err(RegistryError::Deposed),
                 Err(error) => Err(unavailable(error)),
             }
         })
@@ -183,7 +183,7 @@ impl RegistryStore for PostgresRegistry {
                 .check(&transaction, epoch)
                 .await
                 .map_err(unavailable)?
-                == Standing::Deposed
+                == Fenced::Deposed
             {
                 return Ok(Applied::Deposed);
             }
