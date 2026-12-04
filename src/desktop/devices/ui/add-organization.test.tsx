@@ -6,7 +6,8 @@ import { HostedSignIn } from "@nessa/client"
 import { ClockProvider } from "../../../clock"
 import type { GatewayRegistryPort } from "../../workspace/application/gateway-registry"
 import type { HostedReturn } from "../adapters/hosted-return"
-import { AddOrganization, organizationOrigin } from "./add-organization"
+import { AddOrganization, organizationOrigin, socketUrl } from "./add-organization"
+import { normalizeGatewayUrl } from "../../workspace/model/gateway-id"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -207,4 +208,31 @@ it("reads a typed address as the gateway's https origin", () => {
   expect(organizationOrigin("ws://127.0.0.1:4100")).toBe("http://127.0.0.1:4100")
   expect(organizationOrigin("http://team.example.com")).toBeUndefined()
   expect(organizationOrigin("https://a@team.example.com")).toBeUndefined()
+  expect(organizationOrigin("http://localhost:8080")).toBeUndefined()
+  expect(organizationOrigin("http://[::1]:8080")).toBe("http://[::1]:8080")
+})
+
+it("accepts only an address whose socket the registry keeps, before anyone signs in", () => {
+  const typed = [
+    "team.example.com",
+    "team.example.com:8443",
+    "https://team.example.com/path",
+    "wss://team.example.com",
+    "http://team.example.com",
+    "http://localhost:8080",
+    "http://LOCALHOST",
+    "http://127.0.0.1:4100",
+    "ws://127.0.0.1",
+    "http://[::1]",
+    "http://127.0.0.2",
+    "ftp://team.example.com",
+    "https://u:p@team.example.com",
+    "",
+    "not a url",
+  ]
+  for (const each of typed) {
+    const origin = organizationOrigin(each)
+    if (origin !== undefined)
+      expect(normalizeGatewayUrl(socketUrl(origin)), each).not.toBeNull()
+  }
 })

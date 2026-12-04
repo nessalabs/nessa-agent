@@ -17,6 +17,7 @@ import { attempts } from "./attempts"
 import { BackButton } from "./back-button"
 import { hostedCredential } from "../../workspace/adapters/gateway/hosted-credential"
 import type { GatewayRegistryPort } from "../../workspace/application/gateway-registry"
+import { normalizeGatewayUrl } from "../../workspace/model/gateway-id"
 import type { HostedReturn, HostedReturnPort } from "../adapters/hosted-return"
 
 type Step =
@@ -30,22 +31,23 @@ type Step =
 export function organizationOrigin(typed: string): string | undefined {
   const text = typed.trim()
   if (text === "") return undefined
+  let url: URL
   try {
-    const url = new URL(/^[a-z]+:\/\//i.test(text) ? text : `https://${text}`)
-    if (url.username || url.password) return undefined
-    if (url.protocol === "wss:") url.protocol = "https:"
-    if (url.protocol === "ws:") url.protocol = "http:"
-    const loopback = ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname)
-    if (url.protocol === "https:" || (url.protocol === "http:" && loopback))
-      return url.origin
+    url = new URL(/^[a-z]+:\/\//i.test(text) ? text : `https://${text}`)
   } catch {
     return undefined
   }
-  return undefined
+  if (url.protocol === "https:") url.protocol = "wss:"
+  if (url.protocol === "http:") url.protocol = "ws:"
+  const kept = normalizeGatewayUrl(url.href)
+  if (kept === null) return undefined
+  const origin = new URL(kept)
+  origin.protocol = origin.protocol === "wss:" ? "https:" : "http:"
+  return origin.origin
 }
 
 /** The socket address the registry keeps for a gateway at `origin`. */
-function socketUrl(origin: string): string {
+export function socketUrl(origin: string): string {
   return origin.replace(/^https:/, "wss:").replace(/^http:/, "ws:") + "/"
 }
 
