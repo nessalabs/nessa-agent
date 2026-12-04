@@ -340,7 +340,7 @@ fn token_times_read_exp_and_iat() {
         token_times(&jwt(2_000, 1_000)).unwrap(),
         (2_000, Some(1_000))
     );
-    assert_eq!(token_times("not-a-jwt"), Err(HostedError::Refused));
+    assert_eq!(token_times("not-a-jwt"), Err(HostedError::Mismatch));
 }
 
 #[test]
@@ -492,5 +492,69 @@ fn a_sign_out_or_sign_in_while_a_refresh_is_out_waits_for_it_and_stays() {
         assert_eq!(refreshed, Ok(jwt(1_202, 1_080)));
         let store = FileTokenStore::new(&auth);
         assert_eq!(store.hold(GATEWAY).unwrap().tokens(), person.as_ref());
+    }
+}
+
+#[test]
+fn only_the_providers_invalid_grant_forgets_the_sign_in() {
+    let kept = HostedTokens {
+        token: jwt(1_100, 1_000),
+        refresh_token: Some("r1".into()),
+        expires_at: 1_100,
+        issued_at: Some(1_000),
+    };
+    for (answer, error) in [
+        (
+            Answer {
+                status: 429,
+                body: json!({"error": "rate_limited"}),
+            },
+            HostedError::Unreachable,
+        ),
+        (
+            Answer {
+                status: 503,
+                body: Value::Null,
+            },
+            HostedError::Unreachable,
+        ),
+        (
+            Answer {
+                status: 400,
+                body: json!({"error": "invalid_request"}),
+            },
+            HostedError::Mismatch,
+        ),
+        (
+            Answer {
+                status: 401,
+                body: json!({"error": "invalid_client"}),
+            },
+            HostedError::Mismatch,
+        ),
+        (
+            Answer {
+                status: 200,
+                body: json!({"access_token": "a"}),
+            },
+            HostedError::Mismatch,
+        ),
+        (
+            Answer {
+                status: 200,
+                body: json!({"id_token": "not-a-jwt"}),
+            },
+            HostedError::Mismatch,
+        ),
+    ] {
+        let http = Provider {
+            hosted: true,
+            ..Provider::default()
+        };
+        let store = Store::default();
+        store.save(GATEWAY, Some(&kept));
+        http.answers.lock().unwrap().push(answer);
+        assert_eq!(current_token(&http, &store, GATEWAY, 1_090), Err(error));
+        assert_eq!(store.load(GATEWAY), Some(kept.clone()));
     }
 }

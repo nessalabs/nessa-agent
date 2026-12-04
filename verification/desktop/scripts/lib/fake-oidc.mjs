@@ -70,6 +70,7 @@ export async function startFakeOidc({
   const asked = { events: 0, memberships: 0, token: 0, refused: 0 }
   let signInAs = null
   let lifetime = ttl
+  let throttled = 0
   let sequence = 0
   let base = ""
 
@@ -209,6 +210,10 @@ export async function startFakeOidc({
             return json(response, 400, { error: "invalid_grant" })
           return json(response, 200, tokens(held.user))
         }
+        if (form.get("grant_type") === "refresh_token" && throttled > 0) {
+          throttled -= 1
+          return json(response, 429, { error: "rate_limited" })
+        }
         if (form.get("grant_type") === "refresh_token") {
           const user = refreshTokens.get(form.get("refresh_token"))
           refreshTokens.delete(form.get("refresh_token"))
@@ -314,6 +319,10 @@ export async function startFakeOidc({
     /** The person the next browser approval signs in. */
     signInAs(user) {
       signInAs = user
+    },
+    /** Answer the next `count` refreshes 429, spending no refresh token. */
+    throttle(count) {
+      throttled = count
     },
     /** Change the lifetime of tokens minted from now on. */
     lifetime(seconds) {

@@ -154,11 +154,15 @@ async function challengeOf(verifier: string): Promise<string> {
 export function tokenTimes(token: string): { expiresAt: number; issuedAt?: number } {
   const payload = token.split(".")[1]
   if (!payload)
-    throw new HostedSignInError("refused", "the provider's token is not a JWT")
-  const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
-  const claims = JSON.parse(json) as { exp?: unknown; iat?: unknown }
+    throw new HostedSignInError("provider_mismatch", "the provider's token is not a JWT")
+  let claims: { exp?: unknown; iat?: unknown }
+  try {
+    claims = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")))
+  } catch {
+    throw new HostedSignInError("provider_mismatch", "the provider's token is not a JWT")
+  }
   if (typeof claims.exp !== "number" || !Number.isFinite(claims.exp))
-    throw new HostedSignInError("refused", "the provider's token has no expiry")
+    throw new HostedSignInError("provider_mismatch", "the provider's token has no expiry")
   return {
     expiresAt: claims.exp,
     issuedAt:
@@ -384,18 +388,23 @@ export class HostedSignIn {
         "the identity provider could not be reached",
       )
     }
-    if (answer.status >= 500)
+    const body = (await answer.json().catch(() => ({}))) as Record<string, unknown>
+    if (!answer.ok && body.error === "invalid_grant")
+      throw new HostedSignInError("refused", "the identity provider refused the sign-in")
+    if (answer.status === 429 || answer.status >= 500)
       throw new HostedSignInError(
         "provider_unreachable",
         `the identity provider answered ${answer.status}`,
       )
     if (!answer.ok)
-      throw new HostedSignInError("refused", "the identity provider refused the sign-in")
-    const body = (await answer.json()) as Record<string, unknown>
+      throw new HostedSignInError(
+        "provider_mismatch",
+        `the identity provider answered ${answer.status}`,
+      )
     const token = body[this.descriptor.presentedToken]
     if (typeof token !== "string")
       throw new HostedSignInError(
-        "refused",
+        "provider_mismatch",
         "the identity provider returned no token for this gateway",
       )
     return {
@@ -530,7 +539,10 @@ export class HostedSignIn {
         await session.refresh(tokens.token)
         await arm()
       } catch (error) {
-        if (error instanceof HostedSignInError && error.code !== "provider_unreachable") {
+        if (
+          error instanceof HostedSignInError &&
+          (error.code === "refused" || error.code === "signed_out")
+        ) {
           options.onSignedOut?.(error)
           return
         }

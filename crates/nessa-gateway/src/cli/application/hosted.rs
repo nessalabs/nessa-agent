@@ -57,7 +57,7 @@ pub enum HostedError {
     Mismatch,
     /// The answer came back for another sign-in.
     StateMismatch,
-    /// The provider refused the sign-in.
+    /// The provider answered `invalid_grant`: the code or refresh token is dead.
     Refused,
     /// No sign-in is held, or the provider ended it.
     SignedOut,
@@ -316,12 +316,12 @@ pub fn callback_code(
 /// The `exp` and `iat` of a JWT, read without verifying it: the gateway
 /// verifies; this only schedules the refresh.
 pub fn token_times(token: &str) -> Result<(u64, Option<u64>), HostedError> {
-    let payload = token.split('.').nth(1).ok_or(HostedError::Refused)?;
+    let payload = token.split('.').nth(1).ok_or(HostedError::Mismatch)?;
     let bytes = URL_SAFE_NO_PAD
         .decode(payload.trim_end_matches('='))
-        .map_err(|_| HostedError::Refused)?;
-    let claims: Value = serde_json::from_slice(&bytes).map_err(|_| HostedError::Refused)?;
-    let expires = claims["exp"].as_u64().ok_or(HostedError::Refused)?;
+        .map_err(|_| HostedError::Mismatch)?;
+    let claims: Value = serde_json::from_slice(&bytes).map_err(|_| HostedError::Mismatch)?;
+    let expires = claims["exp"].as_u64().ok_or(HostedError::Mismatch)?;
     let issued = claims["iat"].as_u64().filter(|issued| *issued < expires);
     Ok((expires, issued))
 }
@@ -337,12 +337,13 @@ fn exchange(
     let answer = http.post_form(provider.token_endpoint.as_str(), &form)?;
     match answer.status {
         200..=299 => {}
-        500.. => return Err(HostedError::Unreachable),
-        _ => return Err(HostedError::Refused),
+        _ if answer.body["error"] == "invalid_grant" => return Err(HostedError::Refused),
+        429 | 500.. => return Err(HostedError::Unreachable),
+        _ => return Err(HostedError::Mismatch),
     }
     let token = answer.body[discovery.presented_token.as_str()]
         .as_str()
-        .ok_or(HostedError::Refused)?
+        .ok_or(HostedError::Mismatch)?
         .to_owned();
     let (expires_at, issued_at) = token_times(&token)?;
     Ok(HostedTokens {

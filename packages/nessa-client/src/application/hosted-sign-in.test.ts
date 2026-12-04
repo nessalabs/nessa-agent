@@ -24,6 +24,7 @@ function provider(
     discovery?: number
     presented?: "id_token" | "access_token"
     gate?: Promise<void>
+    refreshAnswer?: { status: number; body: unknown }
   } = {},
 ) {
   const calls: Call[] = []
@@ -61,6 +62,8 @@ function provider(
       if (form.get("grant_type") === "refresh_token") await options.gate
       if (form.get("grant_type") === "refresh_token" && options.refusesRefresh)
         return json(400, { error: "invalid_grant" })
+      if (form.get("grant_type") === "refresh_token" && options.refreshAnswer)
+        return json(options.refreshAnswer.status, options.refreshAnswer.body)
       issued += 1
       return json(200, {
         id_token: jwt(5_000 + issued * 300),
@@ -162,6 +165,56 @@ describe("hosted sign-in", () => {
     clock = 90_000
     await expect(ended.token()).rejects.toBeInstanceOf(HostedSignInError)
     expect(await ended.tokens()).toBeUndefined()
+  })
+
+  it("forgets the sign-in only on the provider's invalid_grant", async () => {
+    for (const [status, body, code] of [
+      [429, { error: "rate_limited" }, "provider_unreachable"],
+      [503, {}, "provider_unreachable"],
+      [400, { error: "invalid_request" }, "provider_mismatch"],
+      [401, { error: "invalid_client" }, "provider_mismatch"],
+      [200, { access_token: jwt(9_000) }, "provider_mismatch"],
+      [200, { id_token: "not-a-jwt" }, "provider_mismatch"],
+      [200, { id_token: "a.%%%.b" }, "provider_mismatch"],
+    ] as const) {
+      const { fetcher } = provider({ refreshAnswer: { status, body } })
+      const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher, now }))!
+      const held = { token: jwt(100), refreshToken: "r", expiresAt: 100 }
+      await signIn.hold(held)
+      clock = 90_000
+      await expect(signIn.refresh()).rejects.toMatchObject({ code })
+      expect(await signIn.tokens()).toEqual(held)
+      await signIn.signOut()
+      clock = 0
+    }
+  })
+
+  it("keeps refreshing on its retry timer while the provider rate-limits it", async () => {
+    const { fetcher } = provider({ refreshAnswer: { status: 429, body: {} } })
+    const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher, now }))!
+    await signIn.hold({ token: jwt(1_000), refreshToken: "r", expiresAt: 1_000 })
+    const timers: Array<() => void> = []
+    const ended: unknown[] = []
+    clock = 900_000
+    const stop = signIn.keepFresh(
+      { refresh: async () => {} },
+      {
+        setTimer: (_ms, run) => {
+          timers.push(run)
+          return () => {}
+        },
+        onSignedOut: (error) => void ended.push(error),
+      },
+    )
+    await new Promise((done) => setTimeout(done, 0))
+    timers[0]!()
+    await new Promise((done) => setTimeout(done, 0))
+    expect(ended).toEqual([])
+    expect(timers).toHaveLength(2)
+    expect(await signIn.tokens()).toBeDefined()
+    stop()
+    await signIn.signOut()
+    clock = 0
   })
 
   it("never brings back tokens a sign-out forgot while a refresh was out", async () => {

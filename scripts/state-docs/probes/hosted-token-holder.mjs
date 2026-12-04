@@ -39,6 +39,18 @@ export const probes = [
   },
   {
     document: "auth-hosted-token-holder",
+    name: "A refresh forgets the sign-in when the provider is only busy",
+    expectedRules: ["SignInKept"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nForgetOnlyDeadGrant == TRUE",
+        "\nForgetOnlyDeadGrant == FALSE",
+        refreshOnly,
+      ),
+  },
+  {
+    document: "auth-hosted-token-holder",
     name: "An attempt adds the gateway without checking it is still current",
     expectedRules: ["NoAddAfterCancel"],
     mutate: (spec) =>

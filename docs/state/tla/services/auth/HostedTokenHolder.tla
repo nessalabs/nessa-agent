@@ -17,7 +17,9 @@
 \*   valid, next  the provider: which refresh tokens it still accepts.
 \*   pc, seen, got
 \*                each process, for itself: where its refresh is, what it read,
-\*                and what the provider answered (-1 = refused).
+\*                and what the provider answered (-1 = refused: the grant
+\*                is dead). Busy is a rate limit or an outage: it says
+\*                nothing about the grant and ends the refresh unwritten.
 \*   attempt, current, waiting, added
 \*                the desktop: how many attempts began, the one still current
 \*                (0 = none: cancelled or finished), the attempts whose code
@@ -39,6 +41,7 @@ SingleFlight == TRUE    \* a refresh holds the tokens from its read through its 
 PersonHolds == TRUE     \* a sign-in or sign-out holds the tokens to write them
 CompareOnWrite == FALSE \* a write lands only over what its writer read
 AttemptChecked == TRUE  \* every await in an attempt checks it is still current
+ForgetOnlyDeadGrant == TRUE \* only the provider's "this grant is dead" forgets the sign-in
 
 VARIABLES store, holder, valid, next, pc, seen, got, starts,
           attempt, current, waiting, added, out, cancelled
@@ -89,6 +92,14 @@ Exchange(p) ==
   /\ pc' = [pc EXCEPT ![p] = "answered"]
   /\ UNCHANGED <<store, holder, seen, starts, attempt, current, waiting, added, out, cancelled>>
 
+Busy(p) ==
+  /\ p = "a"
+  /\ pc[p] = "read"
+  /\ store' = IF ForgetOnlyDeadGrant THEN store ELSE 0
+  /\ holder' = IF holder = p THEN "none" ELSE holder
+  /\ pc' = [pc EXCEPT ![p] = "idle"]
+  /\ UNCHANGED <<valid, next, seen, got, starts, attempt, current, waiting, added, out, cancelled>>
+
 Write(p) ==
   /\ pc[p] = "answered"
   /\ store' = IF CompareOnWrite /\ store # seen[p] THEN store
@@ -134,7 +145,7 @@ Exchanged(w) ==
   /\ UNCHANGED <<store, holder, valid, next, pc, seen, got, starts, attempt, out, cancelled>>
 
 Next ==
-  \/ \E p \in Procs : Read(p) \/ Exchange(p) \/ Write(p)
+  \/ \E p \in Procs : Read(p) \/ Exchange(p) \/ Busy(p) \/ Write(p)
   \/ SignIn \/ SignOut
   \/ Begin \/ Cancel \/ \E w \in 1..MaxAttempts : Exchanged(w)
 

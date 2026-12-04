@@ -15,7 +15,7 @@ import { FAKE_OIDC_CLIENT, FAKE_OIDC_ORGANIZATION } from "../lib/fake-oidc.mjs"
 export const plan = {
   knob: "hostedSignIns",
   default: 1,
-  what: "times a hosted organization gateway signs people in through a fake WorkOS-shaped provider: the gateway describes its provider, a member signs in through it (PKCE code exchange) and connects with the ID token, session.refresh moves the session's end to the new token's, another person's token is refused, the sign-in's token is never handed to another gateway, the gateway's own credential still works, a browser signs in with the ID token and its cookie ends with it, and a person the provider removed is refused; with a plain OIDC provider (no directory feed) a demotion arrives with the next token and an older token does not undo it",
+  what: "times a hosted organization gateway signs people in through a fake WorkOS-shaped provider: the gateway describes its provider, a member signs in through it (PKCE code exchange) and connects with the ID token, session.refresh moves the session's end to the new token's, a refresh the provider rate-limits keeps the sign-in and the next one succeeds, another person's token is refused, the sign-in's token is never handed to another gateway, the gateway's own credential still works, a browser signs in with the ID token and its cookie ends with it, and a person the provider removed is refused; with a plain OIDC provider (no directory feed) a demotion arrives with the next token and an older token does not undo it",
   after: 350,
 }
 
@@ -94,6 +94,18 @@ export default async function hostedSignInStep(run, step, failures) {
       failures.push(
         `session.refresh left the session ending at ${renewed.expiresAt} (was ${before})`,
       )
+    idp.throttle(1)
+    const throttled = await admin.signIn.refresh().then(
+      () => "refreshed",
+      (error) => error?.code,
+    )
+    if (throttled !== "provider_unreachable")
+      failures.push(`a rate-limited refresh ended as ${throttled}`)
+    if ((await admin.signIn.tokens())?.token !== fresh.token)
+      failures.push("a rate-limited refresh forgot the sign-in")
+    const after = await admin.signIn.refresh().catch(() => undefined)
+    if (!after || after.token === fresh.token)
+      failures.push("the refresh after a rate limit did not get a new token")
     const member = await hosted.signIn("user_member")
     const theirs = (await member.signIn.tokens()).token
     const refused = await admin.client.auth.refresh(theirs).then(

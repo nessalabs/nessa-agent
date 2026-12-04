@@ -26,6 +26,8 @@ model:
     Exchange: "That process spends the refresh token at the provider. The provider
       accepts each refresh token once and answers with a new one; it refuses one
       it has already accepted."
+    Busy: "The provider does not answer the refresh: it rate-limits it or is down.
+      That says nothing about the refresh token, which it has not spent."
     Write: "That process writes the answer (or forgets the sign-in on a refusal) and
       lets go of the tokens."
     SignIn: "The person signs in again; the provider issues a new refresh token and
@@ -37,10 +39,10 @@ model:
       only if it is still the current one."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-04T11:40:22.475Z
+  date: 2026-12-04T16:11:02.352Z
   config: tla/services/auth/HostedTokenHolder.cfg
-  modelDigest: 6086c61611aa105b179dffe997b1cecf36f03c0acd101c245fccc632f5148fe1
-  states: 1000
+  modelDigest: 098350bd1abc4264bb7d6cc624b5bb299a7bb5f5a29f44b928a551471fb3a613
+  states: 1925
   held:
     - TypeOK
     - SignOutSticks
@@ -60,7 +62,7 @@ modelCheck:
 |---|---|
 | The CLI's tokens for a gateway | `FileTokenStore`: one file per gateway origin and one lock file beside it. Whoever holds the lock is the only reader-and-writer of that gateway's tokens. |
 | A web window's or the phone's tokens for a gateway | `HostedSignIn` in `@nessa/client`: every read and write of a gateway's tokens in this window waits for the one before it, whichever connection it came through, so a refresh is held from its read through its write the same way, and `signOut()` waits for it. |
-| Which refresh tokens still work | the identity provider. A refresh token is spent once; the provider answers with a new one. |
+| Which refresh tokens still work | the identity provider. A refresh token is spent once; the provider answers with a new one. Only its `invalid_grant` answer says a refresh token no longer works, so only that answer forgets the sign-in. A rate limit (429), an outage (5xx), any other error or an answer without a token leaves the tokens as they were, and the refresh is tried again while the token lasts. |
 | The desktop's sign-in attempt | `Attempts` in `add-organization.tsx`: the current attempt. A cancel, a newer attempt or leaving the page ends it. |
 | The desktop's saved tokens for a gateway | the gateway's registry entry, for the entry's whole life, not one connection's. Each connection reads the entry's saved credential every time it takes the tokens, and a refresh's answer is saved to the entry while the entry lives, whichever connection made it. A reconnect waits for the refresh the last connection has out (the `@nessa/client` holder is per gateway in the window, not per connection) and then reads what it wrote. |
 
@@ -73,6 +75,8 @@ A CLI process that needs an identity token takes the gateway's tokens with `Toke
 - `nessa login` while a refresh is out waits for it, then writes the new sign-in over it.
 
 The provider answering a refresh is bounded by the HTTP timeout (15 s), so a holder never waits longer than that. A sign-in waits for the person in the browser without holding the tokens; it takes them only to write.
+
+A refresh forgets the tokens only when the provider answers `invalid_grant`, the OAuth answer for a refresh token it will not accept again. A busy provider (429 or 5xx), an unreachable one, another error or an answer without the gateway's token keeps them: the CLI reports the failure and the next run tries again; a window keeps refreshing on its retry timer while the token lasts.
 
 An earlier design wrote with a compare (write only over what you read) and no holder across the exchange. It kept a sign-out from being undone, but two refreshes at once spent the same refresh token: the provider refused the second, that process forgot the sign-in, and the first process's good answer then found nothing to write over. The model's negative controls show both.
 
@@ -96,7 +100,7 @@ A desktop sign-in awaits several things in turn: a return address, the authoriza
 | Rule | Meaning |
 |---|---|
 | `SignOutSticks` | after a sign-out no refresh writes tokens back |
-| `SignInKept` | while signed in and no refresh is out, the stored refresh token is one the provider still accepts |
+| `SignInKept` | while signed in and no refresh is out, the stored refresh token is one the provider still accepts, even after the provider was busy |
 | `NoAddAfterCancel` | a cancelled attempt never adds its gateway |
 
-Negative controls (`scripts/state-docs/probes/hosted-token-holder.mjs`): letting go of the tokens between the read and the write, even with a compare on the write, loses the sign-in (`SignInKept`); with neither a holder nor a compare a refresh undoes a sign-out (`SignOutSticks`); a sign-out that does not take the tokens is undone by the refresh that holds them (`SignOutSticks`); an attempt that does not check it is current after the exchange adds a cancelled gateway (`NoAddAfterCancel`). A bounded abstraction; it does not check the code.
+Negative controls (`scripts/state-docs/probes/hosted-token-holder.mjs`): letting go of the tokens between the read and the write, even with a compare on the write, loses the sign-in (`SignInKept`); with neither a holder nor a compare a refresh undoes a sign-out (`SignOutSticks`); a refresh that forgets the sign-in when the provider is only busy loses it (`SignInKept`); a sign-out that does not take the tokens is undone by the refresh that holds them (`SignOutSticks`); an attempt that does not check it is current after the exchange adds a cancelled gateway (`NoAddAfterCancel`). A bounded abstraction; it does not check the code.
