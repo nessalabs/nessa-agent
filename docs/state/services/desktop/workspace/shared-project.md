@@ -2,14 +2,14 @@
 id: desktop-workspace-shared-project
 title: Open a project shared with you
 kind: statechart
-status: planned
+status: mixed
 parent: desktop-workspace
-summary: A project shared with a person opens as the owner's project page,
-  with its lead chat, its Chats tab and its Issues tab. The chats come from
+summary: A project shared with a person opens as the owner's project page, with
+  its lead chat, its Chats tab and its Issues tab. The chats come from
   share.chats, each admitted by the gateway's Cedar through the share as the
-  answer is made; the newest answer wins and a cut-short one adds without
-  taking away. Opening a chat or an issue is admitted again then. The tabs
-  only the owner has are offered by who views the page, never to a share.
+  answer is made; the newest answer wins and a cut-short one adds without taking
+  away. Opening a chat or an issue is admitted again then. The tabs only the
+  owner has are offered by who views the page, never to a share.
 sources:
   - docs/state/tla/services/desktop/workspace/SharedProject.tla
   - crates/nessa-gateway/src/product/shares.rs
@@ -23,6 +23,20 @@ diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/SharedProject.tla
   config: tla/services/desktop/workspace/SharedProject.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-05T02:38:13.684Z
+  config: tla/services/desktop/workspace/SharedProject.cfg
+  modelDigest: 305d2d9bf3fd2f966d58b2c6ea0419ca12bd44cbd1184c957ed110ca789f611d
+  states: 1001
+  held:
+    - TypeOK
+    - ListedIsNewest
+    - ListedWasAnswered
+    - ReadWithinShare
+    - NoTabOnlyTheOwnerHas
+  broke: []
+  unchecked: []
 ---
 # Open a project shared with you
 
