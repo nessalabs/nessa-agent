@@ -238,7 +238,8 @@ export async function startFakeBoat({ clientId = CLIENT_ID, expiresIn = 3600 } =
         const env = environments.find((each) => each.id === decodeURIComponent(put[1]))
         if (!env) return json(response, 404, { ok: false, error: { code: "not_found" } })
         const changes = JSON.parse(body || "{}")
-        for (const key of SETTINGS) if (key in changes) env[key] = changes[key]
+        for (const key of SETTINGS)
+          if (Object.hasOwn(changes, key)) env[key] = changes[key]
         if ("repositories" in changes) env.selectedRepositories = changes.repositories
         const version = env.latestVersionNumber + 1
         env.latestVersionNumber = version
