@@ -9,10 +9,7 @@
       "requires_openai_auth": false,
       "auth": {
         "command": "/usr/bin/helper",
-        "args": [
-          "openai",
-          "--flag"
-        ],
+        "args": ["openai", "--flag"],
         "refresh_interval_ms": 1500
       }
     }
