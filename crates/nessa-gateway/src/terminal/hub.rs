@@ -392,6 +392,9 @@ pub struct TerminalHub {
     /// A close that has started and not yet committed its file delete.
     /// The pump can end the row first; that cleanup leaves the file to this close.
     closing: Mutex<HashMap<String, String>>,
+    /// A test pause before a dirty title is read inside its transaction.
+    #[cfg(test)]
+    before_title_reconcile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     me: std::sync::Weak<TerminalHub>,
 }
 
@@ -507,6 +510,8 @@ impl TerminalHub {
             adopt_tx: Mutex::new(()),
             terminal_gates: Mutex::new(HashMap::new()),
             closing: Mutex::new(HashMap::new()),
+            #[cfg(test)]
+            before_title_reconcile: Mutex::new(None),
             me: me.clone(),
         });
         if let Some(engine) = hooked {
@@ -607,6 +612,14 @@ impl TerminalHub {
         let lease = self.terminal_gate(id);
         let _held = lease.gate.lock();
         body()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn arm_title_reconcile(&self, hook: Box<dyn FnOnce() + Send>) {
+        *self
+            .before_title_reconcile
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(hook);
     }
 
     #[cfg(test)]
@@ -1522,6 +1535,11 @@ impl TerminalHub {
                         return Err(TerminalError::Storage(error));
                     }
                     resume.keep(id);
+                    resume
+                        .title_dirty
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .remove(id);
                 }
             }
             let mut hub = self.lock();

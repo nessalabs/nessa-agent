@@ -60,6 +60,15 @@ struct FakeEngine {
     during_close: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     confirm_close: std::sync::atomic::AtomicBool,
     forget_times: Mutex<Vec<Option<u64>>>,
+    rename_calls: std::sync::atomic::AtomicUsize,
+    fail_rename_call: Mutex<Option<usize>>,
+    rename_pause: Mutex<Option<Arc<RenamePause>>>,
+}
+
+struct RenamePause {
+    entered: std::sync::atomic::AtomicUsize,
+    release: Mutex<bool>,
+    wake: std::sync::Condvar,
 }
 
 impl TerminalEngine for FakeEngine {
@@ -114,7 +123,27 @@ impl TerminalEngine for FakeEngine {
         _id: &str,
         title: &str,
     ) -> Result<Option<RecordedRename>, TerminalError> {
+        let call = self
+            .rename_calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if self
+            .fail_rename_call
+            .lock()
+            .unwrap()
+            .is_some_and(|at| at == call)
+        {
+            return Err(TerminalError::Unavailable);
+        }
         self.renames.lock().unwrap().push(title.to_owned());
+        if let Some(pause) = self.rename_pause.lock().unwrap().clone() {
+            pause
+                .entered
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let mut release = pause.release.lock().unwrap();
+            while !*release {
+                release = pause.wake.wait(release).unwrap();
+            }
+        }
         Ok(None)
     }
 
@@ -2485,6 +2514,74 @@ fn a_rename_whose_file_commit_fails_restores_the_helper_title() {
     );
     assert_eq!(hub.list(&owner("ana"))[0].title, "edit");
     assert_eq!(store.saved()[0].title, "edit");
+}
+
+#[test]
+fn a_title_reconcile_does_not_overwrite_a_rename_that_committed() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    *engine.fail_rename_call.lock().unwrap() = Some(1);
+    store
+        .fail_audit
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        hub.rename(&owner("ana"), "t_kept", "logs".into()),
+        Err(TerminalError::Storage(_))
+    ));
+    store
+        .fail_audit
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    *engine.fail_rename_call.lock().unwrap() = None;
+    let pause = Arc::new(RenamePause {
+        entered: std::sync::atomic::AtomicUsize::new(0),
+        release: Mutex::new(false),
+        wake: std::sync::Condvar::new(),
+    });
+    *engine.rename_pause.lock().unwrap() = Some(Arc::clone(&pause));
+    let renaming = Arc::clone(&hub);
+    let rename =
+        std::thread::spawn(move || renaming.rename(&owner("ana"), "t_kept", "build".into()));
+    while pause.entered.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+        std::thread::yield_now();
+    }
+    let reached = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = Arc::clone(&reached);
+    hub.arm_title_reconcile(Box::new(move || {
+        flag.store(true, std::sync::atomic::Ordering::SeqCst);
+    }));
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    let reconcile = std::thread::spawn(move || {
+        hook(
+            vec![described(
+                "t_kept",
+                ipc::SessionLife::Running,
+                ipc::InventoryResume::Unset,
+            )],
+            Vec::new(),
+        );
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while !reached.load(std::sync::atomic::Ordering::SeqCst) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "title reconcile did not start"
+        );
+        std::thread::yield_now();
+    }
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    *pause.release.lock().unwrap() = true;
+    pause.wake.notify_all();
+    assert!(rename.join().unwrap().is_ok());
+    reconcile.join().unwrap();
+    let titles = engine.renames.lock().unwrap().clone();
+    assert_eq!(titles.last().map(String::as_str), Some("build"));
+    assert!(titles
+        .iter()
+        .skip_while(|title| title.as_str() != "build")
+        .all(|title| title == "build"));
+    assert_eq!(store.saved()[0].title, "build");
+    assert_eq!(hub.list(&owner("ana"))[0].title, "build");
 }
 
 #[test]

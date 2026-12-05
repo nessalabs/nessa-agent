@@ -581,21 +581,47 @@ impl TerminalHub {
             return;
         };
         for id in dirty {
-            let Some(saved) = resume
-                .store
-                .saved()
-                .into_iter()
-                .find(|saved| saved.id == id)
-            else {
-                resume
+            #[cfg(test)]
+            if let Some(hook) = self
+                .before_title_reconcile
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .take()
+            {
+                hook();
+            }
+            self.with_terminal_tx(&id, || {
+                if !resume
                     .title_dirty
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .remove(&id);
-                continue;
-            };
-            self.with_terminal_tx(&id, || {
-                if engine.rename_session(&id, &saved.title).is_ok() {
+                    .contains(&id)
+                {
+                    return;
+                }
+                let Some(saved) = resume
+                    .store
+                    .saved()
+                    .into_iter()
+                    .find(|saved| saved.id == id)
+                else {
+                    resume
+                        .title_dirty
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .remove(&id);
+                    return;
+                };
+                if engine.rename_session(&id, &saved.title).is_err() {
+                    return;
+                }
+                let unchanged = resume
+                    .store
+                    .saved()
+                    .into_iter()
+                    .find(|held| held.id == id)
+                    .is_some_and(|held| held.title == saved.title);
+                if unchanged {
                     resume
                         .title_dirty
                         .lock()
