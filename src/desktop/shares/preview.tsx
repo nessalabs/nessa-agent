@@ -154,6 +154,7 @@ function Preview() {
   return (
     <div
       className="workspace"
+      data-surface="window"
       style={{ height: "100svh", background: "var(--background)", display: "flex" }}
     >
       <section className="place-view" data-place="shared" style={{ left: 0 }}>
