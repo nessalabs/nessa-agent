@@ -41,13 +41,16 @@ jobs:
       - name: Install nftables
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables
       - name: Build the root test
-        run: cargo test -p nessa-sandbox-runner --test root_sandbox --test firewall --no-run
+        run: |
+          cargo test -p nessa-sandbox-runner --test root_sandbox --test firewall --no-run --message-format=json \
+            | jq -r 'select(.reason == "compiler-artifact" and .executable != null and .profile.test) | .executable' \
+            > "$RUNNER_TEMP/root-tests"
+          test "$(wc -l < "$RUNNER_TEMP/root-tests")" -eq 2
       - name: Run it as root
         run: |
-          for test in root_sandbox firewall; do
-            binary=$(ls -t target/debug/deps/${test}-* | grep -v '\.d$' | head -1)
-            sudo -E "$binary"
-          done
+          while read -r binary; do
+            sudo "$binary"
+          done < "$RUNNER_TEMP/root-tests"
 
   image:
     name: Sandbox image boots
