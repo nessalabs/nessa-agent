@@ -143,6 +143,8 @@ jobs:
       - run: cargo build -p nessa-client-core --example read_only_sync
       # The dynamicApps step runs its app's server through this example.
       - run: cargo build -p nessa-app-package --example app_server
+      # The hostedSignIn step signs the phone's Rust path in through this example.
+      - run: cargo build -p nessa-device-client --example hosted_phone
       - name: Pick the seed
         env:
           SEED: ${{ inputs.seed }}

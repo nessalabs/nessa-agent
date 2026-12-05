@@ -9,10 +9,50 @@ use nessa_auth::adapters::pairing::NativeTransport;
 use nessa_protocol::pairing::{encode_frame, FrameReader, MAX_PROTECTED_REQUEST_BYTES};
 use std::io::{Error, ErrorKind, Read, Write};
 
-/// Product frames over the pinned TLS connection.
+/// Product frames over one of the two links a product session runs on.
 pub(crate) struct Channel {
-    pub(crate) transport: NativeTransport<DeadlineStream>,
+    pub(crate) transport: Link,
     pub(crate) frames: FrameReader,
+}
+
+/// What carries a channel's frames. Both ends in the same [`DeadlineStream`],
+/// so a session's deadlines, stop and drain do not depend on the link.
+pub(crate) enum Link {
+    /// The native TLS to a paired gateway, its key pinned at pairing.
+    Native(Box<NativeTransport<DeadlineStream>>),
+    /// The loopback end of a hosted gateway's link (`hosted_link`), whose
+    /// WebSocket runs over TLS checked against the platform's trust store.
+    Hosted(DeadlineStream),
+}
+impl Link {
+    pub(crate) fn stream_mut(&mut self) -> &mut DeadlineStream {
+        match self {
+            Self::Native(transport) => transport.stream_mut(),
+            Self::Hosted(stream) => stream,
+        }
+    }
+}
+impl Read for Link {
+    fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Native(transport) => transport.read(bytes),
+            Self::Hosted(stream) => stream.read(bytes),
+        }
+    }
+}
+impl Write for Link {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Native(transport) => transport.write(bytes),
+            Self::Hosted(stream) => stream.write(bytes),
+        }
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            Self::Native(transport) => transport.flush(),
+            Self::Hosted(stream) => stream.flush(),
+        }
+    }
 }
 impl Channel {
     pub(crate) fn send(&mut self, text: &str) -> Result<(), GatewayError> {

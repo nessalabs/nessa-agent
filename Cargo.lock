@@ -3974,6 +3974,7 @@ dependencies = [
  "nessa-sync",
  "nessa-timer",
  "regex",
+ "reqwest 0.13.4",
  "rustls",
  "rustls-platform-verifier",
  "serde",
@@ -3987,6 +3988,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tungstenite",
+ "url",
  "uuid",
  "zeroize",
 ]
@@ -4080,6 +4082,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "uniffi",
+ "url",
  "uuid",
  "zeroize",
 ]

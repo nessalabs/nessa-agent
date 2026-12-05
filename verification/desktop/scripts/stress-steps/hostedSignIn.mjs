@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process"
 import { createServer } from "node:http"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { log } from "../lib/cli.mjs"
+import { repoRoot } from "../lib/server.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"
 import { css } from "../lib/selectors.mjs"
 import { closeSettings, openGateways } from "../lib/stress-shared.mjs"
@@ -16,7 +17,7 @@ import { FAKE_OIDC_CLIENT, FAKE_OIDC_ORGANIZATION } from "../lib/fake-oidc.mjs"
 export const plan = {
   knob: "hostedSignIns",
   default: 1,
-  what: "times a hosted organization gateway signs people in through a fake WorkOS-shaped provider: the gateway describes its provider, a member signs in through it (PKCE code exchange) and connects with the ID token, session.refresh moves the session's end to the new token's, a refresh the provider rate-limits keeps the sign-in and the next one succeeds, another person's token is refused, the sign-in's token is never handed to another gateway, the gateway's own credential still works, a browser signs in with the ID token and its cookie ends with it, and a person the provider removed is refused; with a plain OIDC provider (no directory feed) a demotion arrives with the next token and an older token does not undo it",
+  what: "times a hosted organization gateway signs people in through a fake WorkOS-shaped provider: the gateway describes its provider, a member signs in through it (PKCE code exchange) and connects with the ID token, session.refresh moves the session's end to the new token's, a refresh the provider rate-limits keeps the sign-in and the next one succeeds, another person's token is refused, the sign-in's token is never handed to another gateway, the phone's Rust path (hosted_phone) signs in into its Keychain, opens over the gateway's WebSocket with the ID token, refreshes, and signs out, the gateway's own credential still works, a browser signs in with the ID token and its cookie ends with it, and a person the provider removed is refused; with a plain OIDC provider (no directory feed) a demotion arrives with the next token and an older token does not undo it",
   after: 350,
 }
 
@@ -159,6 +160,7 @@ export default async function hostedSignInStep(run, step, failures) {
     if (run.stack.webDirectory && run.page) await webSignIn(run, hosted, failures)
     if (run.page) await run.exclusive(() => desktopSignIn(run, hosted, failures))
     await cliSignIn(hosted, failures)
+    await phoneSignIn(hosted, failures)
 
     const token = idp.token("user_member")
     const removedAt = Date.now()
@@ -481,6 +483,63 @@ export async function desktopSignIn(
   if (await remove.count()) await remove.click().catch(() => {})
   await closeSettings(page).catch(() => {})
   await showTasks(page)
+}
+
+/**
+ * The phone's Rust path (nessa-device-client's `NativeHostedGateway`, run
+ * by the `hosted_phone` example): sign in through the provider into a
+ * Keychain stand-in, open a product session over the gateway's WebSocket
+ * with the ID token, `session.refresh` it, sign out, and find no sign-in.
+ */
+async function phoneSignIn(hosted, failures) {
+  const bin = join(repoRoot, "target/debug/examples/hosted_phone")
+  if (!existsSync(bin)) {
+    failures.push(
+      "the phone example is not built (cargo build -p nessa-device-client --example hosted_phone)",
+    )
+    return
+  }
+  const { code, out, err } = await new Promise((resolve) => {
+    const child = spawn(bin, [hosted.gateway.url, "user_member"])
+    let out = ""
+    let err = ""
+    child.stdout.on("data", (chunk) => (out += chunk))
+    child.stderr.on("data", (chunk) => (err += chunk))
+    const timer = setTimeout(() => child.kill("SIGKILL"), 60_000)
+    child.on("close", (code) => {
+      clearTimeout(timer)
+      resolve({ code, out, err })
+    })
+  })
+  const line = out.trim().split("\n").at(-1) ?? ""
+  let phone
+  try {
+    phone = JSON.parse(line)
+  } catch {
+    failures.push(
+      `the phone's hosted sign-in exited ${code}: ${out} ${err}`.slice(0, 600),
+    )
+    return
+  }
+  const expect = (what, actual, wanted) => {
+    if (actual !== wanted)
+      failures.push(
+        `the phone's ${what} was ${JSON.stringify(actual)}, not ${JSON.stringify(wanted)}`,
+      )
+  }
+  expect("sign-in before signing in", phone.signedInBefore, "Ok(false)")
+  expect("sign-in", phone.signIn, "Ok(())")
+  expect("sign-in after signing in", phone.signedInAfter, "Ok(true)")
+  expect("Keychain holding the token", phone.keychainHoldsToken, true)
+  if (!(phone.refreshDueInMs > 0))
+    failures.push(`a fresh phone sign-in is due a refresh in ${phone.refreshDueInMs} ms`)
+  if (!phone.principalId?.startsWith("ext_principal_"))
+    failures.push(
+      `the phone's hosted session opened as ${JSON.stringify(phone)}`.slice(0, 600),
+    )
+  expect("session.refresh", phone.refresh?.ok, true)
+  expect("sign-out", phone.signOut, "Ok(())")
+  expect("connection after signing out", phone.openAfterSignOut, "SignedOut")
 }
 
 /** Run the gateway's CLI in `environment`; `onError` hears its stderr as it comes. */

@@ -138,6 +138,15 @@ impl HostedAddress {
         let loopback = matches!(host.as_str(), "127.0.0.1" | "localhost" | "[::1]");
         (tls || loopback).then_some(Self { host, port, tls })
     }
+    pub(crate) fn host(&self) -> &str {
+        &self.host
+    }
+    pub(crate) fn port(&self) -> u16 {
+        self.port
+    }
+    pub(crate) fn tls(&self) -> bool {
+        self.tls
+    }
     /// The origin as `scheme://host[:port]`, the key its tokens are kept under.
     pub fn origin(&self) -> String {
         let scheme = if self.tls { "https" } else { "http" };
@@ -148,7 +157,7 @@ impl HostedAddress {
             format!("{scheme}://{}:{}", self.host, self.port)
         }
     }
-    fn socket_url(&self) -> String {
+    pub(crate) fn socket_url(&self) -> String {
         let scheme = if self.tls { "wss" } else { "ws" };
         format!("{scheme}://{}:{}/session", self.host, self.port)
     }
