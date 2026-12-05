@@ -5,18 +5,30 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const MODELS = /^(docs\/state\/|scripts\/state-docs\/)/
-const EVIDENCE = /^(design\/features\/|scripts\/spec-evidence\.sh$|scripts\/spec-scope\.mjs$|\.config\/nextest\.toml$)|_proofs\.rs$/
+const EVIDENCE =
+  /^(design\/features\/|scripts\/spec-evidence\.sh$|scripts\/spec-scope\.mjs$|\.config\/nextest\.toml$)|_proofs\.rs$/
 const CHECK = "fn (spec|prop|proof)_[a-z][a-z0-9]*_[0-9]+"
 const BINDING = /^\s*Model rules:\s*(.+)$/
 
 export function checkedCrates(root) {
   let listed = ""
   try {
-    listed = execFileSync("git", ["-C", root, "grep", "-lE", CHECK, "--", "crates/*.rs"], { encoding: "utf8" })
+    listed = execFileSync(
+      "git",
+      ["-C", root, "grep", "-lE", CHECK, "--", "crates/*.rs"],
+      { encoding: "utf8" },
+    )
   } catch (error) {
     if (error.status !== 1) throw error
   }
-  return [...new Set(listed.split("\n").filter(Boolean).map((file) => file.split("/")[1]))].sort()
+  return [
+    ...new Set(
+      listed
+        .split("\n")
+        .filter(Boolean)
+        .map((file) => file.split("/")[1]),
+    ),
+  ].sort()
 }
 
 function featureFiles(directory) {
@@ -43,8 +55,15 @@ export function scope(changed, crates, pages) {
   const models = changed.some((file) => MODELS.test(file))
   const evidence =
     models ||
-    changed.some((file) => EVIDENCE.test(file) || crates.some((crate) => file.startsWith(`crates/${crate}/`)))
-  const probes = models || pages.length === 0 ? "--registered" : pages.map((page) => `--page=${page}`).join(" ")
+    changed.some(
+      (file) =>
+        EVIDENCE.test(file) ||
+        crates.some((crate) => file.startsWith(`crates/${crate}/`)),
+    )
+  const probes =
+    models || pages.length === 0
+      ? "--registered"
+      : pages.map((page) => `--page=${page}`).join(" ")
   return { models, evidence, probes }
 }
 

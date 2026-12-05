@@ -12,11 +12,15 @@ test("a change to a checked crate, its tests or the nextest profile runs rule ev
     "crates/nessa-host-core/tests/client/operation.rs",
     ".config/nextest.toml",
   ]) {
-    assert.deepEqual(scope([file], crates, pages), {
-      models: false,
-      evidence: true,
-      probes: "--page=host-remote-remote-operation",
-    }, file)
+    assert.deepEqual(
+      scope([file], crates, pages),
+      {
+        models: false,
+        evidence: true,
+        probes: "--page=host-remote-remote-operation",
+      },
+      file,
+    )
   }
 })
 
@@ -32,17 +36,27 @@ test("a rule file, a proof or the evidence scripts run rule evidence", () => {
 })
 
 test("a state page or model script runs every model and every control, then rule evidence", () => {
-  for (const file of ["docs/state/services/host/remote/remote-operation.md", "scripts/state-docs/check.mjs"]) {
-    assert.deepEqual(scope([file], crates, pages), { models: true, evidence: true, probes: "--registered" }, file)
+  for (const file of [
+    "docs/state/services/host/remote/remote-operation.md",
+    "scripts/state-docs/check.mjs",
+  ]) {
+    assert.deepEqual(
+      scope([file], crates, pages),
+      { models: true, evidence: true, probes: "--registered" },
+      file,
+    )
   }
 })
 
 test("a crate with no rule checks and an unrelated file run neither", () => {
-  assert.deepEqual(scope(["crates/nessa-gateway/src/lib.rs", "README.md"], crates, pages), {
-    models: false,
-    evidence: false,
-    probes: "--page=host-remote-remote-operation",
-  })
+  assert.deepEqual(
+    scope(["crates/nessa-gateway/src/lib.rs", "README.md"], crates, pages),
+    {
+      models: false,
+      evidence: false,
+      probes: "--page=host-remote-remote-operation",
+    },
+  )
 })
 
 test("with no bound model page the controls fall back to every registered one", () => {
