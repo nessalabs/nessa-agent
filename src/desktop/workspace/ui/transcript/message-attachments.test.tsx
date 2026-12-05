@@ -18,7 +18,8 @@ it("shows retained input metadata, reading back only the image the conversation 
   const transcript = transcriptFrom(
     view("original", {
       messages: [
-        { turn: 0,
+        {
+          turn: 0,
           executionId: "e1",
           userText: "Inspect `this` [report].",
           attachments: [{ digest: "a".repeat(64), mimeType: "image/png", size: 2048 }],

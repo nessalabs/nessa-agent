@@ -132,7 +132,11 @@ export function withPage(
     !page.more && first !== undefined && first.turn === 0 && first.startsAt === undefined
   return {
     turns,
-    ...(reachedStart ? { forks: page.handoffs } : held.forks ? { forks: held.forks } : {}),
+    ...(reachedStart
+      ? { forks: page.handoffs }
+      : held.forks
+        ? { forks: held.forks }
+        : {}),
     truncated: held.truncated || page.truncated,
   }
 }
@@ -197,7 +201,10 @@ export function absorbed(
         !samePoint(startOf(message), startOf(was.message))
       )
         edit().set(message.turn, joinedTurn(was, read))
-      else if (was.message.executionId === message.executionId && startsEarlier(message, was.message))
+      else if (
+        was.message.executionId === message.executionId &&
+        startsEarlier(message, was.message)
+      )
         edit().set(message.turn, read)
     }
   }
@@ -217,7 +224,9 @@ export function withEarlier(view: ConversationView, held: EarlierTurns): ViewWit
     if (last && last.to === from) last.to = to
     else runs.push({ from, to })
   }
-  const places = [...held.turns.keys()].filter((place) => place < first.turn).sort((a, b) => a - b)
+  const places = [...held.turns.keys()]
+    .filter((place) => place < first.turn)
+    .sort((a, b) => a - b)
   let next = 0
   for (const place of places) {
     const turn = held.turns.get(place)!
@@ -231,7 +240,11 @@ export function withEarlier(view: ConversationView, held: EarlierTurns): ViewWit
   const head = held.turns.get(first.turn)
   let listed = view.messages
   let listedTools = view.tools
-  if (head && first.startsAt !== undefined && head.message.executionId === first.executionId) {
+  if (
+    head &&
+    first.startsAt !== undefined &&
+    head.message.executionId === first.executionId
+  ) {
     const joinedFirst = joinedTurn(head, {
       message: first,
       tools: view.tools.filter((tool) => tool.executionId === first.executionId),
@@ -272,11 +285,16 @@ export interface NextRead {
   readonly end?: ConversationPoint
 }
 
-export function nextRead(shown: ViewWithEarlier, wanted: Iterable<number>): NextRead | undefined {
+export function nextRead(
+  shown: ViewWithEarlier,
+  wanted: Iterable<number>,
+): NextRead | undefined {
   const heads = new Set(shown.unread.heads)
   let best: number | undefined
   for (const place of wanted) {
-    const open = heads.has(place) || shown.unread.runs.some((run) => run.from <= place && place < run.to)
+    const open =
+      heads.has(place) ||
+      shown.unread.runs.some((run) => run.from <= place && place < run.to)
     if (open && (best === undefined || place > best)) best = place
   }
   if (best === undefined) return undefined

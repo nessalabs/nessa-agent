@@ -3223,7 +3223,8 @@ describe("writes", () => {
       conversationA,
       view(conversationA, {
         messages: [
-          { turn: 0,
+          {
+            turn: 0,
             executionId: "e1",
             userText: "Plan a trip",
             attachments: [],
@@ -4633,7 +4634,8 @@ it("keeps input attachments when a fresh desktop source reopens a retained conve
     conversationA,
     view(conversationA, {
       messages: [
-        { turn: 0,
+        {
+          turn: 0,
           executionId: "original-turn",
           userText: "Inspect this.",
           attachments: [image],
@@ -4732,7 +4734,11 @@ describe("earlier turns", () => {
     )
     gateway.views.set(
       conversationA,
-      view(conversationA, { revision: "1", earlier: true, messages: [done("t6", "six")] }),
+      view(conversationA, {
+        revision: "1",
+        earlier: true,
+        messages: [done("t6", "six")],
+      }),
     )
     follow()
     await source.transcript(conversationA)
@@ -4744,7 +4750,11 @@ describe("earlier turns", () => {
       { from: 0, to: 1 },
       { from: 3, to: 5 },
     ])
-    expect(latest(updates)?.messages.map((message) => message.role === "agent" && message.turn)).toContain(2)
+    expect(
+      latest(updates)?.messages.map(
+        (message) => message.role === "agent" && message.turn,
+      ),
+    ).toContain(2)
   })
 
   it("keeps the turns the view moved on from as the frame before drew them, reading nothing", async () => {
@@ -4884,7 +4894,11 @@ describe("earlier turns", () => {
     gateway.earlier.set(conversationA, [done("t1", "one"), done("t2", "two")])
     gateway.views.set(
       conversationA,
-      view(conversationA, { revision: "1", earlier: true, messages: [done("t3", "three")] }),
+      view(conversationA, {
+        revision: "1",
+        earlier: true,
+        messages: [done("t3", "three")],
+      }),
     )
     follow()
     await source.transcript(conversationA)

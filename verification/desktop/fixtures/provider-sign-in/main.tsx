@@ -55,7 +55,8 @@ source.transcripts.set(
         reasoning: true,
       },
       messages: [
-        { turn: 0,
+        {
+          turn: 0,
           executionId: "refused",
           userText: "Hello",
           attachments: [],
@@ -98,7 +99,8 @@ function publishRetry(phase: "queued" | "running" | "completed") {
           reasoning: true,
         },
         messages: [
-          { turn: 0,
+          {
+            turn: 0,
             executionId: "refused",
             userText: "Hello",
             attachments: [],
@@ -173,7 +175,8 @@ function publishRefusal(executionId: string) {
         reasoning: true,
       },
       messages: [
-        { turn: 0,
+        {
+          turn: 0,
           executionId,
           userText: "Later wire input",
           attachments: [],

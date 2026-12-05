@@ -92,7 +92,10 @@ describe("earlier turns", () => {
     const none = withEarlier(shown, noTurns)
     expect(none.unread).toEqual({ runs: [{ from: 0, to: 4 }], heads: [] })
     expect(none.handoffs).toEqual([])
-    const some = withPage(noTurns, page([turn("c", 2, ["three"]), turn("d", 3, ["four"])], true))!
+    const some = withPage(
+      noTurns,
+      page([turn("c", 2, ["three"]), turn("d", 3, ["four"])], true),
+    )!
     const read = withEarlier(shown, some)
     expect(said(read.messages).map(([id]) => id)).toEqual(["c", "d", "e"])
     expect(read.unread.runs).toEqual([{ from: 0, to: 2 }])
@@ -103,14 +106,23 @@ describe("earlier turns", () => {
       handoffs: [fork],
     })!
     const whole = withEarlier(shown, all)
-    expect(whole.messages.map((message) => message.executionId)).toEqual(["a", "b", "c", "d", "e"])
+    expect(whole.messages.map((message) => message.executionId)).toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+      "e",
+    ])
     expect(whole.earlier).toBe(false)
     expect(whole.unread).toEqual({ runs: [], heads: [] })
     expect(whole.handoffs).toEqual([fork])
   })
 
   it("joins pages read in any order by place, leaving the places between unread", () => {
-    const shown = view(conversationId, { earlier: true, messages: [turn("j", 9, ["ten"])] })
+    const shown = view(conversationId, {
+      earlier: true,
+      messages: [turn("j", 9, ["ten"])],
+    })
     let held: EarlierTurns = noTurns
     held = withPage(held, page([turn("f", 5, ["six"]), turn("g", 6, ["seven"])], true))!
     held = withPage(held, page([turn("b", 1, ["two"])], true))!
@@ -135,7 +147,10 @@ describe("earlier turns", () => {
   })
 
   it("reads the most wanted unread place, back no further than the turn read before it", () => {
-    const shown = view(conversationId, { earlier: true, messages: [turn("j", 9, ["ten"])] })
+    const shown = view(conversationId, {
+      earlier: true,
+      messages: [turn("j", 9, ["ten"])],
+    })
     const held = withPage(noTurns, page([turn("c", 2, ["three"])], true))!
     const read = withEarlier(shown, held)
     expect(nextRead(read, [4, 6, 1])).toEqual({ before: 7, after: 3 })

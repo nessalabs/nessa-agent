@@ -83,7 +83,8 @@ const wire = view(conversation, {
     reasoning: false,
   },
   messages: [
-    { turn: 0,
+    {
+      turn: 0,
       executionId: "run-fail",
       userText: "Check the deploy.",
       attachments: [],
@@ -92,7 +93,8 @@ const wire = view(conversation, {
       error: "Provider connection lost",
       parts: [],
     },
-    { turn: 0,
+    {
+      turn: 0,
       executionId: "run-cancel",
       userText: "Keep going.",
       attachments: [],
@@ -109,7 +111,8 @@ const wire = view(conversation, {
         },
       ],
     },
-    { turn: 0,
+    {
+      turn: 0,
       executionId: "run-open",
       userText: "Wait.",
       attachments: [],
@@ -117,7 +120,8 @@ const wire = view(conversation, {
       status: "unresolved",
       parts: [],
     },
-    { turn: 0,
+    {
+      turn: 0,
       executionId: "run-ask",
       userText: "Ask me where.",
       attachments: [],

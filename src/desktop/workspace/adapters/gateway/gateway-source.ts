@@ -1992,7 +1992,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         const generation = generations.get(sessionId) ?? 0
         const page = await readEarlierPage(sessionId, read.before, read.after)
         if (!page) return false
-        if ((generations.get(sessionId) ?? 0) !== generation || !reads.has(sessionId)) return true
+        if ((generations.get(sessionId) ?? 0) !== generation || !reads.has(sessionId))
+          return true
         const held = withPage(earlier.get(sessionId) ?? noTurns, page, read.end)
         if (held) earlier.set(sessionId, held)
         else forget(sessionId)

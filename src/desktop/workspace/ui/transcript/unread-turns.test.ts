@@ -2,9 +2,27 @@ import { describe, expect, it } from "vitest"
 import type { Message } from "../../model/transcript"
 import { growingRow, isUnread, rowGroup, turnHeight, withUnread } from "./unread-turns"
 
-const said = (turn: number): Message => ({ id: `in:${turn}`, role: "user", at: 0, turn, parts: [] })
-const reply = (turn: number): Message => ({ id: `out:${turn}`, role: "agent", at: 0, turn, parts: [] })
-const note: Message = { id: "note", role: "note", at: 0, parts: [], note: { kind: "info", text: "n" } } as never
+const said = (turn: number): Message => ({
+  id: `in:${turn}`,
+  role: "user",
+  at: 0,
+  turn,
+  parts: [],
+})
+const reply = (turn: number): Message => ({
+  id: `out:${turn}`,
+  role: "agent",
+  at: 0,
+  turn,
+  parts: [],
+})
+const note: Message = {
+  id: "note",
+  role: "note",
+  at: 0,
+  parts: [],
+  note: { kind: "info", text: "n" },
+} as never
 
 describe("unread turns", () => {
   it("lays out a stand-in at each unread place, a head before its reply", () => {
@@ -27,7 +45,18 @@ describe("unread turns", () => {
       "head:5",
       "out:5",
     ])
-    expect(rows.map(rowGroup)).toEqual(["0", "1", "2", "2", undefined, "3", "4", "5", "5", "5"])
+    expect(rows.map(rowGroup)).toEqual([
+      "0",
+      "1",
+      "2",
+      "2",
+      undefined,
+      "3",
+      "4",
+      "5",
+      "5",
+      "5",
+    ])
   })
 
   it("leaves messages as they are when nothing is unread", () => {

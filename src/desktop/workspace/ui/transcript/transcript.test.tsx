@@ -1412,7 +1412,8 @@ describe("provider recovery ownership", () => {
       view("b", {
         runtime: claudeRuntime,
         messages: [
-          { turn: 0,
+          {
+            turn: 0,
             executionId: "m1",
             userText: "Hello",
             attachments: [],
@@ -1460,7 +1461,8 @@ describe("provider recovery ownership", () => {
       view("b", {
         runtime: claudeRuntime,
         messages: [
-          { turn: 0,
+          {
+            turn: 0,
             executionId: "m1",
             userText: "Hello",
             attachments: [],
@@ -1535,7 +1537,8 @@ describe("provider recovery ownership", () => {
     const [retry] = store.getState().workspace.outbox.b ?? []
     const accepted = view("b", {
       messages: [
-        { turn: 0,
+        {
+          turn: 0,
           executionId: "m1",
           userText: "Why cargo fails?",
           attachments: [],
@@ -1644,7 +1647,8 @@ it("keeps an older failed outbox message from hiding a later observed refusal", 
           reasoning: true,
         },
         messages: [
-          { turn: 0,
+          {
+            turn: 0,
             executionId,
             userText: "Later wire input",
             attachments: [],
@@ -2237,7 +2241,8 @@ describe("usage limit card", () => {
       view("b", {
         usageLimitAutoContinue: true,
         messages: [
-          { turn: 0,
+          {
+            turn: 0,
             executionId: "m1",
             userText: "Hello",
             attachments: [],

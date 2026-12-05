@@ -24,7 +24,8 @@ const requiredWorkFailed = params.get("requiredWork") === "failed"
 const wire = {
   ...view("panel-auth", {
     messages: [
-      { turn: 0,
+      {
+        turn: 0,
         executionId: "refused",
         userText: "Hello",
         attachments: [],

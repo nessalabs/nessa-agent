@@ -385,7 +385,9 @@ export function multiGatewaySource(
 
     async loadEarlier(sessionId: string, wanted: readonly number[]): Promise<boolean> {
       const { gateway, rawId } = resolveOwner(sessionId)
-      return gateway.workspace.loadEarlier ? gateway.workspace.loadEarlier(rawId, wanted) : false
+      return gateway.workspace.loadEarlier
+        ? gateway.workspace.loadEarlier(rawId, wanted)
+        : false
     },
 
     async answerQuestion(

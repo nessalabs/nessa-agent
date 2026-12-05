@@ -40,7 +40,9 @@ function watchPlace({ transcript, message, heading }) {
     const title = scroller.querySelector(heading)
     const view = scroller.getBoundingClientRect()
     const titleBox = title?.getBoundingClientRect()
-    const headingShown = Boolean(titleBox && titleBox.bottom > view.top && titleBox.top < view.bottom)
+    const headingShown = Boolean(
+      titleBox && titleBox.bottom > view.top && titleBox.top < view.bottom,
+    )
     if (headingShown && watched.headingShown === false) watched.headings += 1
     watched.headingShown = headingShown
     const held = watched.last
@@ -250,7 +252,9 @@ export default async function longChatStep(run, step, failures) {
   }
   if (!atTop) failures.push("wheeling up never reached the long chat's first turn")
   if (headings > 1)
-    failures.push(`the chat's heading came into view ${headings} times on the way up, not once at the top`)
+    failures.push(
+      `the chat's heading came into view ${headings} times on the way up, not once at the top`,
+    )
   if (moves.length)
     failures.push(
       `the message under the top edge moved ${JSON.stringify(moves.slice(0, 5))} px while the scroll stood still`,
@@ -369,8 +373,12 @@ export default async function longChatStep(run, step, failures) {
   await page.waitForTimeout(400)
   await wheelStream(page, transcript, { from: -600, frames: 12, decay: 1 })
   const toTop = page.locator(".workspace-to-top").first()
-  const offered = await waitFor(async () => (await toTop.getAttribute("aria-hidden")) !== "true", 5_000)
-  if (!offered) failures.push("Back to the Top was not offered after wheeling up several screens")
+  const offered = await waitFor(
+    async () => (await toTop.getAttribute("aria-hidden")) !== "true",
+    5_000,
+  )
+  if (!offered)
+    failures.push("Back to the Top was not offered after wheeling up several screens")
   else {
     await toTop.click()
     const top = await waitFor(

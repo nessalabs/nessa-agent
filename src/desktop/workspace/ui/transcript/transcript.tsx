@@ -480,7 +480,10 @@ export const Transcript = memo(function Transcript({
       (stayPut.current as Set<string>).add(message.id)
     let newestShown = -1
     for (const message of shownBefore.current)
-      if ((message.role === "user" || message.role === "agent") && message.turn !== undefined)
+      if (
+        (message.role === "user" || message.role === "agent") &&
+        message.turn !== undefined
+      )
         newestShown = Math.max(newestShown, message.turn)
     for (const message of messages)
       if (
@@ -510,7 +513,8 @@ export const Transcript = memo(function Transcript({
   const pump = useCallback(() => {
     const places = [...wanted.current]
     const now = unreadRef.current
-    if (readingRef.current || !now || !places.some((place) => isUnread(now, place))) return
+    if (readingRef.current || !now || !places.some((place) => isUnread(now, place)))
+      return
     readingRef.current = true
     const growing = growingRow(rowsRef.current, now, places)
     if (growing) flushSync(() => setGrowsUp(growing))
