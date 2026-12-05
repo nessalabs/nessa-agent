@@ -10,7 +10,7 @@ import {
 } from "../../../workspace/adapters/gateway/gateway-views"
 import { parseQualifiedId, qualifyEntityId } from "../../../workspace/model/gateway-id"
 import { IssuesNotOffered, type IssuesGateway } from "../../application/ports"
-import type { BoardOwner } from "../../model/board-key"
+import { sharedBoardOf, type BoardOwner } from "../../model/board-key"
 import { isEveryProject } from "../../model/feed-key"
 
 export interface IssueClient {
@@ -20,7 +20,8 @@ export interface IssueClient {
 }
 
 export function gatewayProjectId(project: string): string {
-  return gatewayChannelRef(parseQualifiedId(project).rawId)
+  const shared = sharedBoardOf(project)?.project
+  return gatewayChannelRef(shared ?? parseQualifiedId(project).rawId)
 }
 
 export function issueGateway(
@@ -37,7 +38,7 @@ export function issueGateway(
       (await connected()).subscriptions.issues(
         isEveryProject(project) ? null : gatewayProjectId(project),
         events,
-        options,
+        { ...options, ...whose },
       ),
     page: async (subscriptionId, options) =>
       (await issues()).page(subscriptionId, options),

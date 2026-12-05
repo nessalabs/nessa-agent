@@ -7,7 +7,12 @@ import {
   type SidebarViewState,
 } from "./sidebar-view"
 
-const chats = [null, "chat-a", "chat-b"] as const
+const chats = [
+  null,
+  { kind: "issue", id: "a" },
+  { kind: "issue", id: "b" },
+  { kind: "channel", id: "a" },
+] as const
 const states: SidebarViewState[] = [
   ...(["tasks", "places"] as const).flatMap((view) =>
     sidebarPlaces.map((place) => ({ view, place: place.id, shared: null })),
@@ -20,12 +25,13 @@ const events: SidebarViewEvent[] = [
   { type: "flip" },
   { type: "workspaceMoved" },
   ...sidebarPlaces.map((place) => ({ type: "pick" as const, place: place.id })),
-  ...chats.map((issue) => ({ type: "showShared" as const, issue })),
+  ...chats.map((open) => ({ type: "showShared" as const, open })),
 ]
 
 /** Every state reachable from the first by any run of events. */
 function reachable(): SidebarViewState[] {
-  const key = (state: SidebarViewState) => `${state.view}/${state.place}/${state.shared}`
+  const key = (state: SidebarViewState) =>
+    `${state.view}/${state.place}/${JSON.stringify(state.shared)}`
   const seen = new Map([[key(initialSidebarView), initialSidebarView]])
   const queue = [initialSidebarView]
   while (queue.length) {
@@ -51,7 +57,7 @@ describe("the sidebar's view, every state by every event", () => {
   })
 
   for (const state of states)
-    describe(`from ${state.view} on ${state.place} with ${state.shared}`, () => {
+    describe(`from ${state.view} on ${state.place} with ${JSON.stringify(state.shared)}`, () => {
       it("the mark flips the view and keeps the place", () => {
         const next = nextSidebarView(state, { type: "flip" })
         expect(next.view).toBe(state.view === "places" ? "tasks" : "places")
@@ -76,11 +82,18 @@ describe("the sidebar's view, every state by every event", () => {
             expect(next).toBe(state)
         })
 
-      for (const chat of chats)
-        it(`Shared with you opens ${chat ?? "its list"}`, () => {
-          const next = nextSidebarView(state, { type: "showShared", issue: chat })
-          expect(next).toEqual({ view: "shared", place: state.place, shared: chat })
-          if (state.view === "shared" && state.shared === chat) expect(next).toBe(state)
+      for (const open of chats)
+        it(`Shared with you opens ${JSON.stringify(open) ?? "its list"}`, () => {
+          const next = nextSidebarView(state, { type: "showShared", open })
+          expect(next).toEqual({ view: "shared", place: state.place, shared: open })
+          if (
+            state.view !== "shared" ||
+            JSON.stringify(state.shared) !== JSON.stringify(open)
+          )
+            return
+          expect(next).toBe(state)
+          const copy = open === null ? null : { ...open }
+          expect(nextSidebarView(state, { type: "showShared", open: copy })).toBe(state)
         })
     })
 })

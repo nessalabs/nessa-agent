@@ -2,7 +2,7 @@
 resolver = "2"
 members = [
   "crates/nessa-vault","crates/nessa-mcp", "crates/nessa-server", "crates/nessa-protocol", "crates/nessa-client-core", "crates/nessa-device-client", "crates/nessa-auth", "crates/nessa-agent-credentials", "crates/nessa-local-storage", "crates/nessa-local-database", "crates/nessa-gateway-endpoint", "crates/nessa-sdk", "crates/nessa-images", "crates/nessa-timer", "crates/nessa-types", "crates/nessa-projection", "crates/nessa-agent-install", "crates/nessa-attachments", "crates/nessa-peer-gateways", "crates/nessa-mcp-authorization", "crates/nessa-webhooks", "crates/nessa-device-pairing", "crates/nessa-ssh-forward",
-    "crates/nessa-backup", "crates/nessa-app-package", "crates/nessa-desktop-notices", "crates/nessa-telemetry", "crates/nessa-conversation", "crates/nessa-issues", "crates/nessa-changes", "crates/nessa-gateway", "crates/nessa-deployment", "crates/nessa-agent-launch", "crates/nessa-sandbox", "crates/nessa-postgres", "crates/nessa-sql", "src-tauri"]
+    "crates/nessa-backup", "crates/nessa-app-package", "crates/nessa-desktop-notices", "crates/nessa-telemetry", "crates/nessa-conversation", "crates/nessa-issues", "crates/nessa-changes", "crates/nessa-gateway", "crates/nessa-host-core", "crates/nessa-deployment", "crates/nessa-agent-launch", "crates/nessa-sandbox", "crates/nessa-postgres", "crates/nessa-sql", "src-tauri"]
 
 [workspace.dependencies]
 nessa-sync = { git = "https://github.com/nessalabs/sync-engine", rev = "341c9b844257403bb297f27d7ed9aecbe93e4406", default-features = false, features = ["transport"] }
@@ -16,6 +16,9 @@ rust-version = "1.85"
 # true`, which scripts/workspace-lints.test.mjs checks; clippy runs with
 # `-D warnings`, so a `warn` here fails the check. A crate cannot add lints of
 # its own beside this table, so a rule for one crate stays an attribute there.
+[workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
 [workspace.lints.clippy]
 # Debug output left in after a session of print debugging.
 dbg_macro = "warn"

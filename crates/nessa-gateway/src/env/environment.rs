@@ -3,6 +3,7 @@ use super::error::EnvironmentError;
 use super::source::EnvSource;
 use super::stage::Stage;
 use super::stage_port::stage_port;
+use crate::core::served_origin::{PublicOrigin, ServedOrigin};
 use std::path::PathBuf;
 
 /// Fully parsed runtime configuration for this process.
@@ -26,6 +27,7 @@ pub struct Environment {
     socket_directory: Option<PathBuf>,
     shared_deployment: Option<SharedDeployment>,
     hosted_identity: Option<HostedIdentity>,
+    public_origin: Option<PublicOrigin>,
 }
 
 /// A hosted organization gateway's identity provider (ADR 1705, contract
@@ -106,7 +108,13 @@ impl Environment {
                 variable: key::HOST,
             });
         }
-        validate_bind_host(stage, &bind_host, source)?;
+        let public_origin = read_optional(source, key::PUBLIC_ORIGIN)?
+            .map(|value| {
+                PublicOrigin::parse(&value)
+                    .map_err(|reason| EnvironmentError::InvalidPublicOrigin { value, reason })
+            })
+            .transpose()?;
+        validate_bind_host(stage, &bind_host, public_origin.is_some())?;
 
         // An explicit NESSA_PORT always wins; otherwise the stage decides, so a
         // dev server and an installed product gateway do not want one port.
@@ -160,6 +168,7 @@ impl Environment {
             socket_directory,
             shared_deployment,
             hosted_identity,
+            public_origin,
         })
     }
 
@@ -229,6 +238,14 @@ impl Environment {
 
     pub fn shared_deployment(&self) -> Option<&SharedDeployment> {
         self.shared_deployment.as_ref()
+    }
+
+    pub fn public_origin(&self) -> Option<&PublicOrigin> {
+        self.public_origin.as_ref()
+    }
+
+    pub fn served_origin(&self) -> ServedOrigin {
+        ServedOrigin::from(self.public_origin.clone())
     }
 
     pub fn hosted_identity(&self) -> Option<&HostedIdentity> {
@@ -456,9 +473,9 @@ fn parse_port(variable: &'static str, value: &str) -> Result<u16, EnvironmentErr
 fn validate_bind_host(
     stage: Stage,
     bind_host: &str,
-    _source: &impl EnvSource,
+    public_origin: bool,
 ) -> Result<(), EnvironmentError> {
-    if is_loopback(bind_host) {
+    if public_origin || is_loopback(bind_host) {
         return Ok(());
     }
 

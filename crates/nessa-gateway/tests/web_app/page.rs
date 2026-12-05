@@ -9,7 +9,7 @@ fn allows_each_inline_script_by_its_hash_and_no_module_by_one() {
     .unwrap();
     let expected = format!("'sha256-{}'", STANDARD.encode(Sha256::digest("run()")));
     assert_eq!(page.script_hashes, vec![expected.clone()]);
-    let policy = page.content_policy("127.0.0.1:51235", &[]);
+    let policy = page.content_policy("ws://127.0.0.1:51235", &[]);
     assert!(policy.contains(&format!("script-src 'self' 'wasm-unsafe-eval' {expected};")));
     assert!(policy.contains("connect-src 'self' ws://127.0.0.1:51235 "));
 }

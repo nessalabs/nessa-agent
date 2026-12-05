@@ -25,6 +25,8 @@ export interface FollowContext {
   readonly copy: () => IssuesCopy
   readonly events: IssuesEvents
   readonly feed?: boolean
+  readonly readsSource?: boolean
+  readonly reopensEnded?: boolean
   readonly refused?: (issueId: string, error: unknown) => void
 }
 
@@ -110,6 +112,7 @@ export function followProject(context: FollowContext): ProjectFollower {
   let controller: AbortController | undefined
   let opening = 0
   let cancelSettled: (() => void) | undefined
+  let openedBefore = false
   const again = retrier(timers)
   const refused = new Set<string>()
   const asked = new Set<string>()
@@ -211,7 +214,8 @@ export function followProject(context: FollowContext): ProjectFollower {
   }
 
   function readSource(stamp: number, mine: number) {
-    if (!alive(stamp, mine) || isEveryProject(project)) return
+    if (!alive(stamp, mine) || isEveryProject(project) || context.readsSource === false)
+      return
     events.sourceAsked({ project, feed: stamp })
     gateway.readSource(project).then(
       (answer) => {
@@ -319,7 +323,13 @@ export function followProject(context: FollowContext): ProjectFollower {
   }
 
   async function open() {
-    if (stopped || copy().phase === "ended") return
+    if (stopped) return
+    const first = !openedBefore
+    openedBefore = true
+    if (copy().phase === "ended") {
+      if (!context.reopensEnded || !first) return
+      events.feedReopened({ project })
+    }
     events.feedSubscribing({ project })
     const before = copy()
     const stamp = before.feed

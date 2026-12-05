@@ -121,6 +121,17 @@ pub struct ShareReceivedResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareChatsParams {
+    pub channel_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareChatsResult {
+    pub chats: Vec<ConversationSummary>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ShareCandidatesParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
@@ -4405,6 +4416,10 @@ pub struct ConversationNoteAuthor {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub you: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<ConversationAgentSource>,
 }
 #[derive(Deserialize, Serialize)]
@@ -7011,6 +7026,7 @@ pub struct OrgAttestGatewayParams {
 pub struct OrgStatementResult {
     pub statement: String,
     pub until_ms: u64,
+    pub server_now_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -7130,12 +7146,27 @@ pub struct OrgLinkStatusResult {
 pub struct OrgUnlinkResult {
     pub removed_shares: u64,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgGatewayProofParams {
+    pub organization_id: String,
+    pub person: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgGatewayProofResult {
+    pub gateway_key: String,
+    pub proof: String,
+    pub proved_at_ms: u64,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum OrgLinkErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
     #[serde(rename = "org_mismatch")]
     OrgMismatch,
+    #[serde(rename = "person_mismatch")]
+    PersonMismatch,
     #[serde(rename = "org_link_unavailable")]
     OrgLinkUnavailable,
     #[serde(rename = "statement_malformed")]
@@ -7166,6 +7197,7 @@ impl OrgLinkErrorCode {
         match self {
             Self::InvalidRequest => "invalid_request",
             Self::OrgMismatch => "org_mismatch",
+            Self::PersonMismatch => "person_mismatch",
             Self::OrgLinkUnavailable => "org_link_unavailable",
             Self::StatementMalformed => "statement_malformed",
             Self::StatementBadSignature => "statement_bad_signature",
@@ -7190,6 +7222,78 @@ pub struct GuestRefreshParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GuestRefreshResult {
     pub until_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GuestKeyResult {
+    pub guest_key: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GuestDialParams {
+    pub gateway_key: String,
+    pub statement: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GuestDialResult {
+    pub path: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GuestHangUpParams {
+    pub gateway_key: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum GuestDialErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "org_not_linked")]
+    OrgNotLinked,
+    #[serde(rename = "guest_capacity")]
+    GuestCapacity,
+    #[serde(rename = "guest_unavailable")]
+    GuestUnavailable,
+    #[serde(rename = "statement_malformed")]
+    StatementMalformed,
+    #[serde(rename = "statement_bad_signature")]
+    StatementBadSignature,
+    #[serde(rename = "statement_wrong_kind")]
+    StatementWrongKind,
+    #[serde(rename = "statement_unknown_signer")]
+    StatementUnknownSigner,
+    #[serde(rename = "statement_other_organization")]
+    StatementOtherOrganization,
+    #[serde(rename = "statement_other_gateway")]
+    StatementOtherGateway,
+    #[serde(rename = "statement_other_key")]
+    StatementOtherKey,
+    #[serde(rename = "statement_not_yet_valid")]
+    StatementNotYetValid,
+    #[serde(rename = "statement_expired")]
+    StatementExpired,
+    #[serde(rename = "statement_too_long")]
+    StatementTooLong,
+}
+impl GuestDialErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::OrgNotLinked => "org_not_linked",
+            Self::GuestCapacity => "guest_capacity",
+            Self::GuestUnavailable => "guest_unavailable",
+            Self::StatementMalformed => "statement_malformed",
+            Self::StatementBadSignature => "statement_bad_signature",
+            Self::StatementWrongKind => "statement_wrong_kind",
+            Self::StatementUnknownSigner => "statement_unknown_signer",
+            Self::StatementOtherOrganization => "statement_other_organization",
+            Self::StatementOtherGateway => "statement_other_gateway",
+            Self::StatementOtherKey => "statement_other_key",
+            Self::StatementNotYetValid => "statement_not_yet_valid",
+            Self::StatementExpired => "statement_expired",
+            Self::StatementTooLong => "statement_too_long",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum GuestErrorCode {
@@ -8167,6 +8271,7 @@ pub mod product_method {
     pub const SHARE_REVOKE: &str = "share.revoke";
     pub const SHARE_LIST: &str = "share.list";
     pub const SHARE_RECEIVED: &str = "share.received";
+    pub const SHARE_CHATS: &str = "share.chats";
     pub const SHARE_CANDIDATES: &str = "share.candidates";
     pub const ORG_KEYS: &str = "org.keys";
     pub const ORG_ATTEST_GATEWAY: &str = "org.attestGateway";
@@ -8175,9 +8280,13 @@ pub mod product_method {
     pub const SHARE_OFFER_REVOKE: &str = "share.offerRevoke";
     pub const SHARE_OFFERS: &str = "share.offers";
     pub const ORG_LINK: &str = "org.link";
+    pub const ORG_GATEWAY_PROOF: &str = "org.gatewayProof";
     pub const ORG_UNLINK: &str = "org.unlink";
     pub const ORG_LINK_STATUS: &str = "org.linkStatus";
     pub const GUEST_REFRESH: &str = "guest.refresh";
+    pub const GUEST_KEY: &str = "guest.key";
+    pub const GUEST_DIAL: &str = "guest.dial";
+    pub const GUEST_HANG_UP: &str = "guest.hangUp";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -8383,7 +8492,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 230
+                items.len() <= 235
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -8628,6 +8737,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "share.revoke",
     "share.list",
     "share.received",
+    "share.chats",
     "share.candidates",
     "org.keys",
     "org.attestGateway",
@@ -8636,9 +8746,13 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "share.offerRevoke",
     "share.offers",
     "org.link",
+    "org.gatewayProof",
     "org.unlink",
     "org.linkStatus",
     "guest.refresh",
+    "guest.key",
+    "guest.dial",
+    "guest.hangUp",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -9146,6 +9260,8 @@ pub enum ProductMethod {
     ShareList,
     /// `share.received`
     ShareReceived,
+    /// `share.chats`
+    ShareChats,
     /// `share.candidates`
     ShareCandidates,
     /// `org.keys`
@@ -9162,12 +9278,20 @@ pub enum ProductMethod {
     ShareOffers,
     /// `org.link`
     OrgLink,
+    /// `org.gatewayProof`
+    OrgGatewayProof,
     /// `org.unlink`
     OrgUnlink,
     /// `org.linkStatus`
     OrgLinkStatus,
     /// `guest.refresh`
     GuestRefresh,
+    /// `guest.key`
+    GuestKey,
+    /// `guest.dial`
+    GuestDial,
+    /// `guest.hangUp`
+    GuestHangUp,
 }
 
 impl ProductMethod {
@@ -9393,6 +9517,7 @@ impl ProductMethod {
         ProductMethod::ShareRevoke,
         ProductMethod::ShareList,
         ProductMethod::ShareReceived,
+        ProductMethod::ShareChats,
         ProductMethod::ShareCandidates,
         ProductMethod::OrgKeys,
         ProductMethod::OrgAttestGateway,
@@ -9401,9 +9526,13 @@ impl ProductMethod {
         ProductMethod::ShareOfferRevoke,
         ProductMethod::ShareOffers,
         ProductMethod::OrgLink,
+        ProductMethod::OrgGatewayProof,
         ProductMethod::OrgUnlink,
         ProductMethod::OrgLinkStatus,
         ProductMethod::GuestRefresh,
+        ProductMethod::GuestKey,
+        ProductMethod::GuestDial,
+        ProductMethod::GuestHangUp,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -9636,6 +9765,7 @@ impl ProductMethod {
             "share.revoke" => Some(ProductMethod::ShareRevoke),
             "share.list" => Some(ProductMethod::ShareList),
             "share.received" => Some(ProductMethod::ShareReceived),
+            "share.chats" => Some(ProductMethod::ShareChats),
             "share.candidates" => Some(ProductMethod::ShareCandidates),
             "org.keys" => Some(ProductMethod::OrgKeys),
             "org.attestGateway" => Some(ProductMethod::OrgAttestGateway),
@@ -9644,9 +9774,13 @@ impl ProductMethod {
             "share.offerRevoke" => Some(ProductMethod::ShareOfferRevoke),
             "share.offers" => Some(ProductMethod::ShareOffers),
             "org.link" => Some(ProductMethod::OrgLink),
+            "org.gatewayProof" => Some(ProductMethod::OrgGatewayProof),
             "org.unlink" => Some(ProductMethod::OrgUnlink),
             "org.linkStatus" => Some(ProductMethod::OrgLinkStatus),
             "guest.refresh" => Some(ProductMethod::GuestRefresh),
+            "guest.key" => Some(ProductMethod::GuestKey),
+            "guest.dial" => Some(ProductMethod::GuestDial),
+            "guest.hangUp" => Some(ProductMethod::GuestHangUp),
             _ => None,
         }
     }
@@ -9876,6 +10010,7 @@ impl ProductMethod {
             ProductMethod::ShareRevoke => "share.revoke",
             ProductMethod::ShareList => "share.list",
             ProductMethod::ShareReceived => "share.received",
+            ProductMethod::ShareChats => "share.chats",
             ProductMethod::ShareCandidates => "share.candidates",
             ProductMethod::OrgKeys => "org.keys",
             ProductMethod::OrgAttestGateway => "org.attestGateway",
@@ -9884,9 +10019,13 @@ impl ProductMethod {
             ProductMethod::ShareOfferRevoke => "share.offerRevoke",
             ProductMethod::ShareOffers => "share.offers",
             ProductMethod::OrgLink => "org.link",
+            ProductMethod::OrgGatewayProof => "org.gatewayProof",
             ProductMethod::OrgUnlink => "org.unlink",
             ProductMethod::OrgLinkStatus => "org.linkStatus",
             ProductMethod::GuestRefresh => "guest.refresh",
+            ProductMethod::GuestKey => "guest.key",
+            ProductMethod::GuestDial => "guest.dial",
+            ProductMethod::GuestHangUp => "guest.hangUp",
         }
     }
 
@@ -10114,6 +10253,7 @@ impl ProductMethod {
             ProductMethod::ShareRevoke => Some("conversation.write"),
             ProductMethod::ShareList => Some("conversation.write"),
             ProductMethod::ShareReceived => Some("conversation.write"),
+            ProductMethod::ShareChats => Some("conversation.write"),
             ProductMethod::ShareCandidates => Some("conversation.write"),
             ProductMethod::OrgKeys => Some("conversation.write"),
             ProductMethod::OrgAttestGateway => Some("conversation.write"),
@@ -10122,9 +10262,13 @@ impl ProductMethod {
             ProductMethod::ShareOfferRevoke => Some("conversation.write"),
             ProductMethod::ShareOffers => Some("conversation.write"),
             ProductMethod::OrgLink => Some("credential.manage"),
+            ProductMethod::OrgGatewayProof => Some("credential.manage"),
             ProductMethod::OrgUnlink => Some("credential.manage"),
             ProductMethod::OrgLinkStatus => Some("conversation.write"),
             ProductMethod::GuestRefresh => Some("conversation.write"),
+            ProductMethod::GuestKey => Some("credential.manage"),
+            ProductMethod::GuestDial => Some("credential.manage"),
+            ProductMethod::GuestHangUp => Some("credential.manage"),
         }
     }
 
@@ -10351,6 +10495,7 @@ impl ProductMethod {
             ProductMethod::ShareRevoke => ProductLane::Requests,
             ProductMethod::ShareList => ProductLane::Requests,
             ProductMethod::ShareReceived => ProductLane::Requests,
+            ProductMethod::ShareChats => ProductLane::Requests,
             ProductMethod::ShareCandidates => ProductLane::Requests,
             ProductMethod::OrgKeys => ProductLane::Requests,
             ProductMethod::OrgAttestGateway => ProductLane::Requests,
@@ -10359,9 +10504,13 @@ impl ProductMethod {
             ProductMethod::ShareOfferRevoke => ProductLane::Requests,
             ProductMethod::ShareOffers => ProductLane::Requests,
             ProductMethod::OrgLink => ProductLane::Requests,
+            ProductMethod::OrgGatewayProof => ProductLane::Requests,
             ProductMethod::OrgUnlink => ProductLane::Requests,
             ProductMethod::OrgLinkStatus => ProductLane::Requests,
             ProductMethod::GuestRefresh => ProductLane::Requests,
+            ProductMethod::GuestKey => ProductLane::Requests,
+            ProductMethod::GuestDial => ProductLane::Requests,
+            ProductMethod::GuestHangUp => ProductLane::Requests,
         }
     }
 
@@ -10607,6 +10756,7 @@ impl ProductMethod {
             ProductMethod::ShareRevoke => Some(&["ShareChangeResult"]),
             ProductMethod::ShareList => Some(&["ShareListResult"]),
             ProductMethod::ShareReceived => Some(&["ShareReceivedResult"]),
+            ProductMethod::ShareChats => Some(&["ShareChatsResult"]),
             ProductMethod::ShareCandidates => Some(&["ShareCandidatesResult"]),
             ProductMethod::OrgKeys => Some(&["OrgKeysResult"]),
             ProductMethod::OrgAttestGateway => Some(&["OrgStatementResult"]),
@@ -10615,9 +10765,13 @@ impl ProductMethod {
             ProductMethod::ShareOfferRevoke => Some(&["EmptyResult"]),
             ProductMethod::ShareOffers => Some(&["ShareOffersResult"]),
             ProductMethod::OrgLink => Some(&["OrgLinkStatusResult"]),
+            ProductMethod::OrgGatewayProof => Some(&["OrgGatewayProofResult"]),
             ProductMethod::OrgUnlink => Some(&["OrgUnlinkResult"]),
             ProductMethod::OrgLinkStatus => Some(&["OrgLinkStatusResult"]),
             ProductMethod::GuestRefresh => Some(&["GuestRefreshResult"]),
+            ProductMethod::GuestKey => Some(&["GuestKeyResult"]),
+            ProductMethod::GuestDial => Some(&["GuestDialResult"]),
+            ProductMethod::GuestHangUp => Some(&["EmptyResult"]),
         }
     }
 
@@ -11346,6 +11500,9 @@ impl ProductMethod {
             ProductMethod::ShareReceived => ProductParams::ShareReceived(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ShareChats => ProductParams::ShareChats(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ShareCandidates => ProductParams::ShareCandidates(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -11372,6 +11529,9 @@ impl ProductMethod {
             ProductMethod::OrgLink => {
                 ProductParams::OrgLink(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
+            ProductMethod::OrgGatewayProof => ProductParams::OrgGatewayProof(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::OrgUnlink => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::OrgUnlink,
                 _ => return Err(ParamsRefused),
@@ -11381,6 +11541,16 @@ impl ProductMethod {
                 _ => return Err(ParamsRefused),
             },
             ProductMethod::GuestRefresh => ProductParams::GuestRefresh(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::GuestKey => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::GuestKey,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::GuestDial => {
+                ProductParams::GuestDial(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::GuestHangUp => ProductParams::GuestHangUp(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
         })
@@ -11613,6 +11783,7 @@ pub enum ProductParams {
     ShareRevoke(ShareRevokeParams),
     ShareList(ShareListParams),
     ShareReceived(ShareReceivedParams),
+    ShareChats(ShareChatsParams),
     ShareCandidates(ShareCandidatesParams),
     OrgKeys,
     OrgAttestGateway(OrgAttestGatewayParams),
@@ -11621,9 +11792,13 @@ pub enum ProductParams {
     ShareOfferRevoke(ShareOfferRevokeParams),
     ShareOffers,
     OrgLink(OrgLinkParams),
+    OrgGatewayProof(OrgGatewayProofParams),
     OrgUnlink,
     OrgLinkStatus,
     GuestRefresh(GuestRefreshParams),
+    GuestKey,
+    GuestDial(GuestDialParams),
+    GuestHangUp(GuestHangUpParams),
 }
 
 impl ProductParams {
@@ -11874,6 +12049,7 @@ impl ProductParams {
             ProductParams::ShareRevoke(_) => ProductMethod::ShareRevoke,
             ProductParams::ShareList(_) => ProductMethod::ShareList,
             ProductParams::ShareReceived(_) => ProductMethod::ShareReceived,
+            ProductParams::ShareChats(_) => ProductMethod::ShareChats,
             ProductParams::ShareCandidates(_) => ProductMethod::ShareCandidates,
             ProductParams::OrgKeys => ProductMethod::OrgKeys,
             ProductParams::OrgAttestGateway(_) => ProductMethod::OrgAttestGateway,
@@ -11882,9 +12058,13 @@ impl ProductParams {
             ProductParams::ShareOfferRevoke(_) => ProductMethod::ShareOfferRevoke,
             ProductParams::ShareOffers => ProductMethod::ShareOffers,
             ProductParams::OrgLink(_) => ProductMethod::OrgLink,
+            ProductParams::OrgGatewayProof(_) => ProductMethod::OrgGatewayProof,
             ProductParams::OrgUnlink => ProductMethod::OrgUnlink,
             ProductParams::OrgLinkStatus => ProductMethod::OrgLinkStatus,
             ProductParams::GuestRefresh(_) => ProductMethod::GuestRefresh,
+            ProductParams::GuestKey => ProductMethod::GuestKey,
+            ProductParams::GuestDial(_) => ProductMethod::GuestDial,
+            ProductParams::GuestHangUp(_) => ProductMethod::GuestHangUp,
         }
     }
 }

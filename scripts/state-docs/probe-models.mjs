@@ -37,6 +37,7 @@ import { probes as personNames } from "./probes/person-names.mjs"
 import { probes as resourceShares } from "./probes/resource-shares.mjs"
 import { probes as guestSession } from "./probes/guest-session.mjs"
 import { probes as orgAttest } from "./probes/org-attest.mjs"
+import { probes as guestBridge } from "./probes/guest-bridge.mjs"
 import { probes as conversationStoreReset } from "./probes/conversation-store-reset.mjs"
 import { probes as remoteHost } from "./probes/remote-host.mjs"
 import { probes as sshWeb } from "./probes/ssh-web.mjs"
@@ -48,6 +49,7 @@ import { probes as demoRun } from "./probes/demo-run.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
 import { probes as shareDialog } from "./probes/share-dialog.mjs"
 import { probes as sharedWithYou } from "./probes/shared-with-you.mjs"
+import { probes as sharedProject } from "./probes/shared-project.mjs"
 import { probes as teamMembers } from "./probes/team-members.mjs"
 import { probes as deploymentLeader } from "./probes/deployment-leader.mjs"
 import { probes as hostedSignIn } from "./probes/hosted-sign-in.mjs"
@@ -100,6 +102,7 @@ const probes = [
   ...resourceShares,
   ...guestSession,
   ...orgAttest,
+  ...guestBridge,
   ...conversationStoreReset,
   ...remoteHost,
   ...sshWeb,
@@ -111,6 +114,7 @@ const probes = [
   ...teamOwners,
   ...shareDialog,
   ...sharedWithYou,
+  ...sharedProject,
   ...teamMembers,
   ...deploymentLeader,
   ...hostedSignIn,

@@ -13,6 +13,7 @@ import type {
   IssueCounts,
   IssueGithubChanged,
   IssueCursor,
+  WorkOwner,
   ConversationListResult,
   ConversationSubscriptionEnded,
   ConversationView,
@@ -182,7 +183,7 @@ export interface SubscriptionApi {
   issues(
     projectId: string | null,
     handlers: IssueFeedHandlers,
-    options?: { after?: IssueCursor; signal?: AbortSignal },
+    options?: { after?: IssueCursor; owner?: WorkOwner; signal?: AbortSignal },
   ): Promise<IssueFeedSubscription>
 }
 
@@ -563,10 +564,12 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
     issues: (projectId, handlers, options = {}) => {
       if (projectId !== null && projectId.length === 0)
         return Promise.reject(new TypeError("Invalid project ID"))
-      return gated(`issues:${projectId ?? "*"}`, options.signal, () =>
+      const whose = options.owner ? `${options.owner.kind}:${options.owner.id}@` : ""
+      return gated(`issues:${whose}${projectId ?? "*"}`, options.signal, () =>
         open(
           ProductMethod.IssueSubscribe,
           {
+            ...(options.owner === undefined ? {} : { owner: options.owner }),
             ...(projectId === null ? {} : { projectId }),
             ...(options.after === undefined ? {} : { after: options.after }),
           },

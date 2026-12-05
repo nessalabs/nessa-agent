@@ -341,7 +341,6 @@ impl ServedOrigin {
     pub fn page_host<'h>(&self, headers: &'h HeaderMap) -> Option<&'h str>;
     pub fn page_origin(&self, headers: &HeaderMap) -> Option<PageOrigin>;
     pub fn bearer(&self, headers: &HeaderMap) -> BearerOrigin;
-    pub fn is_bearer_route(path: &str) -> bool;            // "/session", "/v1/sandbox-runner", "/health"
     pub fn admits_session_origin(&self, origin: &BrowserSessionOrigin) -> bool;
     pub fn socket_source(&self, page_host: &str) -> String;
     pub fn hsts(&self) -> Option<HeaderValue>;
@@ -1127,7 +1126,7 @@ Hosted refuses person-owned conversations (M18, m9). It does this with one Cedar
 
 ### 12.1 Origin rules
 
-A Host other than A answers 421, except `/health`. Page routes require Origin = A and the cookie `__Host-nessa-session`. Bearer routes (`/session`, `/v1/sandbox-runner`) need Host = A and either no Origin or Origin = A. Spoofed `X-Forwarded-*` headers are ignored. HSTS is sent on pages. P3-2 moves `PublicOrigin` into `nessa-deployment::domain` when one cell serves many hosts.
+A Host other than A answers 421, except `/health`. Host is compared with A's authority exactly as `NESSA_PUBLIC_ORIGIN` spells it, ignoring ASCII case, so a spelled default port (`A:443`) is refused like any other Host. A local client on the cell's own machine reaches the gateway through A as well (`nessa call --gateway https://A`): a loopback Host is refused, and in public mode the gateway neither prints the loopback sign-in link nor publishes its local endpoint record, so it may listen on a non-loopback address (`NESSA_HOST=0.0.0.0`) behind its TLS front. Page routes require Origin = A and the cookie `__Host-nessa-session`. Bearer routes (`/session`, `/v1/sandbox-runner`, and the ticket routes `/attachments`, `/mcp-resources`) need Host = A and either no Origin, Origin = A, or one of the local origins the desktop shell and a development window use (`tauri://localhost`, a loopback `http(s)` origin): the credential on these routes is in-band, so the Origin is defence in depth and the desktop app's window can still reach a hosted gateway. Cookie routes admit Origin = A only. Spoofed `X-Forwarded-*` headers are ignored. HSTS is sent on pages. P3-2 moves `PublicOrigin` into `nessa-deployment::domain` when one cell serves many hosts.
 
 ### 12.2 Config and env (the one table)
 

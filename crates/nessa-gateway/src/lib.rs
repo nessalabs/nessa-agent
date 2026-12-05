@@ -19,6 +19,7 @@ pub mod env;
 pub mod external_events;
 pub mod github;
 pub mod github_relay;
+pub mod guest_bridge;
 pub mod health;
 pub mod host_client;
 pub mod host_install;

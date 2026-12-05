@@ -311,6 +311,39 @@
       },
       "required": ["shares", "serverNowMs"]
     },
+    "ShareChatsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The chats of one project, as a share of it, or of a chat in it, lets the caller read them.",
+      "properties": {
+        "channelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "The shared project's channel id, as share.received names it."
+        }
+      },
+      "required": ["channelId"]
+    },
+    "ShareChatsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The unarchived chats in that project the caller may read now, newest first, each admitted by the same conversation.read decision every read takes. A project that reaches the caller no chat, or is not there, answers none.",
+      "properties": {
+        "chats": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/ConversationSummary" },
+          "description": "At most 200."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when more chats than these were left out."
+        }
+      },
+      "required": ["chats", "complete"]
+    },
     "ShareCandidatesParams": {
       "type": "object",
       "additionalProperties": false,
@@ -574,7 +607,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 230,
+          "maxItems": 235,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -1265,7 +1298,10 @@
         "gateway_restarting",
         "gateway_overloaded",
         "server_shutdown",
-        "transport_interrupted"
+        "transport_interrupted",
+        "guest_away",
+        "guest_retry",
+        "guest_ended"
       ],
       "x-close-policy": {
         "authentication_failed": { "webSocketCode": 4001, "retryable": false },
@@ -1278,9 +1314,12 @@
         "gateway_restarting": { "webSocketCode": 1012, "retryable": true },
         "gateway_overloaded": { "webSocketCode": 1013, "retryable": true },
         "server_shutdown": { "webSocketCode": 1000, "retryable": false },
-        "transport_interrupted": { "webSocketCode": 1006, "retryable": true }
+        "transport_interrupted": { "webSocketCode": 1006, "retryable": true },
+        "guest_away": { "webSocketCode": 4011, "retryable": true },
+        "guest_retry": { "webSocketCode": 4012, "retryable": true },
+        "guest_ended": { "webSocketCode": 4013, "retryable": false }
       },
-      "description": "Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader."
+      "description": "Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader. A session bridged to a teammate's personal gateway (/guest/<key>/session) closes with the bridge's own reasons for anything the personal gateway or the relay decided: guest_away (the relay says the gateway is not connected to it), guest_retry (ask for a fresh statement and open again), guest_ended (the personal gateway refused or ended the guest, or another window of the person took the bridge); the bridged client does not reconnect by itself."
     },
     "PrincipalKind": {
       "type": "string",
@@ -10445,6 +10484,17 @@
           "x-utf8MaxBytes": 256,
           "description": "The person who left it through a share of the conversation, by principal id. Absent for every other note."
         },
+        "personName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 256,
+          "description": "That person's display name, read from the reader's organization registry as the view was read. Absent when the registry holds no name for them."
+        },
+        "you": {
+          "type": "boolean",
+          "description": "True when that person is the one reading this view, so a client names them as itself. Absent otherwise."
+        },
         "agent": {
           "$ref": "#/$defs/ConversationAgentSource",
           "description": "The verified source turn when kind is agent."
@@ -16214,9 +16264,15 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "When the statement lapses, in Unix milliseconds."
+        },
+        "serverNowMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The organization gateway's clock when it answered: untilMs minus this is how long the statement holds, whatever the caller's clock says."
         }
       },
-      "required": ["statement", "untilMs"]
+      "required": ["statement", "untilMs", "serverNowMs"]
     },
     "OrgAttestSessionParams": {
       "type": "object",
@@ -16531,11 +16587,64 @@
       },
       "required": ["removedShares"]
     },
+    "OrgGatewayProofParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Have this gateway prove, now, that the named person of an organization may register it there (org.attestGateway at the organization's gateway).",
+      "properties": {
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The organization's id at its org gateway."
+        },
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The caller's own principal id at the organization's gateway."
+        }
+      },
+      "required": ["organizationId", "person"]
+    },
+    "OrgGatewayProofResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "This gateway's possession proof, to pass to org.attestGateway unchanged.",
+      "properties": {
+        "gatewayKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "This gateway's Ed25519 public key, lowercase hex."
+        },
+        "proof": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{128}$",
+          "minLength": 128,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "The gateway's signature, lowercase hex."
+        },
+        "provedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the gateway signed it, in Unix milliseconds."
+        }
+      },
+      "required": ["gatewayKey", "proof", "provedAtMs"]
+    },
     "OrgLinkErrorCode": {
       "type": "string",
       "enum": [
         "invalid_request",
         "org_mismatch",
+        "person_mismatch",
         "org_link_unavailable",
         "statement_malformed",
         "statement_bad_signature",
@@ -16549,7 +16658,7 @@
         "statement_too_long",
         "statement_older"
       ],
-      "description": "Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one)."
+      "description": "Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. person_mismatch: this gateway is linked for another person of the organization; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one)."
     },
     "GuestRefreshParams": {
       "type": "object",
@@ -16579,6 +16688,85 @@
         }
       },
       "required": ["untilMs"]
+    },
+    "GuestKeyResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "This gateway's dedicated guest key, made once when native pairing first starts. It is never the gateway's native or peer key.",
+      "properties": {
+        "guestKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The guest key's Ed25519 public half, hex."
+        }
+      },
+      "required": ["guestKey"]
+    },
+    "GuestDialParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Keep the caller's dial to a teammate's personal gateway with a guest session statement the organization signed for this gateway's guest key. The dial belongs to the person behind the caller; their windows share it. An older statement than the held one is kept out, not refused.",
+      "properties": {
+        "gatewayKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The personal gateway's key, hex."
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "The sealed guest session statement org.attestSession answered for this gateway's guest key."
+        }
+      },
+      "required": ["gatewayKey", "statement"]
+    },
+    "GuestDialResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the caller's window opens the bridged session.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^/guest/[0-9a-f]{64}/session$",
+          "description": "The bridged session's path on this gateway; the window authenticates there with its own credential for this gateway."
+        }
+      },
+      "required": ["path"]
+    },
+    "GuestHangUpParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "End the caller's person's dial to a gateway and close its bridge.",
+      "properties": {
+        "gatewayKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The personal gateway's key, hex."
+        }
+      },
+      "required": ["gatewayKey"]
+    },
+    "GuestDialErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "org_not_linked",
+        "guest_capacity",
+        "guest_unavailable",
+        "statement_malformed",
+        "statement_bad_signature",
+        "statement_wrong_kind",
+        "statement_unknown_signer",
+        "statement_other_organization",
+        "statement_other_gateway",
+        "statement_other_key",
+        "statement_not_yet_valid",
+        "statement_expired",
+        "statement_too_long"
+      ],
+      "description": "Why the gateway refused guest.key, guest.dial or guest.hangUp; nothing changed. org_not_linked: this gateway is not linked to an organization. guest_capacity: it holds the most dials it keeps. guest_unavailable: the guest key could not be read or made. statement_*: the statement failed that check against this gateway's org link (statement_other_key: for another guest key or person; statement_other_gateway: for another gateway than gatewayKey)."
     },
     "GuestErrorCode": {
       "type": "string",

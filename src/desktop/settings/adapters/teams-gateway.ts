@@ -5,6 +5,7 @@
  * shows the gateway's reason (`teams/ui/refusal-text.ts`) and reads again.
  * Nothing here decides whether a change is allowed.
  */
+import { personName } from "../../../conversation"
 import {
   groupRefusal,
   personRefusal,
@@ -12,13 +13,7 @@ import {
   type GroupApi,
   type PeopleApi,
 } from "@nessa/client"
-import {
-  personName,
-  sendTeamChange,
-  type Team,
-  type TeamChange,
-  type TeamPerson,
-} from "../../teams"
+import { sendTeamChange, type Team, type TeamChange, type TeamPerson } from "../../teams"
 
 /** What Settings asks of the window's gateway client. */
 export interface TeamsClient {
