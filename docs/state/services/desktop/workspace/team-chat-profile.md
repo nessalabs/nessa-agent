@@ -3,6 +3,7 @@ id: desktop-workspace-team-chat-profile
 title: Send in a team chat on a profile
 kind: statechart
 status: implemented
+sourceRevision: "fd7f3ac88b33fad72179e7939d701aafdecbab8e"
 parent: desktop-workspace
 summary: A team chat runs only on a profile its team may use. The composer shows
   the profile the next message goes with (the person's pick, else the one the
