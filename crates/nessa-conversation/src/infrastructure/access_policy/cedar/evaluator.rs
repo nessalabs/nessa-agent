@@ -59,7 +59,14 @@ impl CedarConversationAccessPolicy {
     /// The receiver profile owner hashes these exact enforcing sources; no
     /// caller copies this bundle or derives authorization from the digest.
     pub fn profile_sources() -> [&'static str; 6] {
-        [SCHEMA, POLICIES[0], POLICIES[1], POLICIES[2], POLICIES[3], POLICIES[4]]
+        [
+            SCHEMA,
+            POLICIES[0],
+            POLICIES[1],
+            POLICIES[2],
+            POLICIES[3],
+            POLICIES[4],
+        ]
     }
 
     /// Load and strictly validate the checked-in bundle.
