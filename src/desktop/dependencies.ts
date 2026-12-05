@@ -630,6 +630,10 @@ export function createDesktopDependencies(
           const read = heldFileReader(async () => {
             if (gatewayId === LOCAL_GATEWAY_ID)
               return (await source.connected()).attachments
+            const guest = reached
+              ?.entries()
+              .find((entry) => entry.gatewayId === gatewayId)
+            if (guest) return (await guest.source.connected()).attachments
             if (!gatewayRegistry) throw new HeldFileReadError("unavailable")
             return gatewayRegistry.remoteAttachmentApi(gatewayId)
           })
@@ -686,12 +690,11 @@ function windowReached(
     reachedPorts({
       organization: async () => {
         const found = await linkedGateway(ports)
-        return (
-          found && {
-            gatewayId: found.gatewayId,
-            client: (await registry.remoteClient(found.gatewayId)) as NessaClient,
-          }
-        )
+        if (typeof found === "string") return found
+        return {
+          gatewayId: found.gatewayId,
+          client: (await registry.remoteClient(found.gatewayId)) as NessaClient,
+        }
       },
       mac: async () => (await source.connected()) as unknown as NessaClient,
       bridged,

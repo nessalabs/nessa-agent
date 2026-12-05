@@ -50,29 +50,33 @@ function setup() {
     resolve: (value: SharesRead) => void
   }[] = []
   let organizationId = "org"
+  let link: "linked" | "unlinked" | "unreachable" = "linked"
   const sources: FakeSource[] = []
   const stop = vi.fn(async () => {})
   const ports: ReachedPorts<Session, FakeSource> = {
-    organization: async () => ({
-      id: organizationId,
-      offers: async () => ({
-        offers: offered.map((offer, at) => ({
-          offerId: `o${at}`,
-          from: "saurav",
-          subject: { kind: "person" as const, id: "kai" },
-          offeredAtMs: 1,
-          ...offer,
-        })),
-      }),
-      reaches: (told) => {
-        changed = told
-        return {
-          read: (offers) =>
-            read.push(offers.offers.map((offer) => offer.gatewayKey).join()),
-          stop,
-        }
-      },
-    }),
+    organization: async () =>
+      link !== "linked"
+        ? link
+        : {
+            id: organizationId,
+            offers: async () => ({
+              offers: offered.map((offer, at) => ({
+                offerId: `o${at}`,
+                from: "saurav",
+                subject: { kind: "person" as const, id: "kai" },
+                offeredAtMs: 1,
+                ...offer,
+              })),
+            }),
+            reaches: (told) => {
+              changed = told
+              return {
+                read: (offers) =>
+                  read.push(offers.offers.map((offer) => offer.gatewayKey).join()),
+                stop,
+              }
+            },
+          },
     received: (session, pages) =>
       new Promise((resolve) => answers.push({ session, pages, resolve })),
     source: (_key, connect) => {
@@ -96,6 +100,9 @@ function setup() {
     show: (key: string, view: ReachView<Session> | undefined) => changed?.(key, view),
     replaceClients: (id: string) => {
       organizationId = id
+    },
+    link: (now: typeof link) => {
+      link = now
     },
   }
 }
@@ -213,6 +220,28 @@ describe("the window's reaches", () => {
       shown: "opening",
       generation: 2,
     })
+  })
+
+  it("keeps what it holds while the organization can't be reached, and lets go once unlinked", async () => {
+    const run = setup()
+    run.offer("k")
+    run.reached.read()
+    await run.settle()
+    run.show("k", { shown: "live", session: { id: "s1" } })
+    run.answers[0]?.resolve({ shares: [chat], nowMs: 1 })
+    await run.settle()
+    run.link("unreachable")
+    run.reached.read()
+    await run.settle()
+    expect(run.stop).not.toHaveBeenCalled()
+    expect(run.sources[0]?.disposed).toBe(false)
+    expect(run.reached.reached().get("k")?.chats).toHaveLength(1)
+    run.link("unlinked")
+    run.reached.read()
+    await run.settle()
+    expect(run.stop).toHaveBeenCalledTimes(1)
+    expect(run.sources[0]?.disposed).toBe(true)
+    expect(run.reached.reached().size).toBe(0)
   })
 
   it("reads each live gateway as far as the person asked", async () => {

@@ -93,10 +93,11 @@ export async function linkedGateway(ports: OrgLinkPorts): Promise<
       readonly organizationId: string
       readonly name: string
     }
-  | undefined
+  | "unlinked"
+  | "unreachable"
 > {
   const { link } = await (await ports.mac()).org.linkStatus()
-  if (!link) return undefined
+  if (!link) return "unlinked"
   for (const { gatewayId } of ports.organizations()) {
     try {
       const organization = await ports.organization(gatewayId)
@@ -112,7 +113,7 @@ export async function linkedGateway(ports: OrgLinkPorts): Promise<
       continue
     }
   }
-  return undefined
+  return "unreachable"
 }
 
 /**
@@ -128,11 +129,10 @@ export async function linkedOrganization(ports: OrgLinkPorts): Promise<
   | undefined
 > {
   const found = await linkedGateway(ports)
-  return (
-    found && {
-      organizationId: found.organizationId,
-      name: found.name,
-      candidates: (query) => found.organization.shares.candidates(query),
-    }
-  )
+  if (typeof found === "string") return undefined
+  return {
+    organizationId: found.organizationId,
+    name: found.name,
+    candidates: (query) => found.organization.shares.candidates(query),
+  }
 }

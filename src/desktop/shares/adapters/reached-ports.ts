@@ -23,7 +23,9 @@ export interface BridgedConnect {
 export interface ReachedClients<W extends GuestSource> {
   /** The organization the Mac is linked to, when the window is signed in to it: its registry entry and the window's client there. */
   organization(): Promise<
-    { readonly gatewayId: string; readonly client: NessaClient } | undefined
+    | { readonly gatewayId: string; readonly client: NessaClient }
+    | "unlinked"
+    | "unreachable"
   >
   /** The window's client of its own gateway. */
   mac(): Promise<NessaClient>
@@ -51,10 +53,10 @@ export function reachedPorts<W extends GuestSource>(
   return {
     async organization() {
       const found = await clients.organization()
-      if (!found) return undefined
+      if (typeof found === "string") return found
       const laptop = await clients.mac()
       const url = laptop.sessionUrl
-      if (url === undefined) return undefined
+      if (url === undefined) return "unreachable"
       return {
         id: `${found.gatewayId}#${clientId(found.client)}#${clientId(laptop)}`,
         offers: () => found.client.shares.offers(),

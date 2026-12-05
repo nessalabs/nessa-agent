@@ -56,4 +56,14 @@ export const probes = [
         '  /\\ reach\' = "live"\n  /\\ UNCHANGED held',
       ),
   },
+  {
+    document: reach,
+    name: "Let go while the organization can't be reached",
+    expectedRules: ["KeptUntilTold"],
+    mutate: (spec) =>
+      spec.replace(
+        "OrgDown == /\\ orgUp /\\ orgUp' = FALSE /\\ UNCHANGED <<offered, reach, gen, seq, inflight, held, newest, linked, told>>",
+        "OrgDown == /\\ orgUp /\\ orgUp' = FALSE /\\ held' = NoEntry /\\ reach' = None /\\ newest' = 0 /\\ UNCHANGED <<offered, gen, seq, inflight, linked, told>>",
+      ),
+  },
 ]

@@ -1,5 +1,6 @@
 import { join } from "node:path"
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
+import { tinyPng } from "../../../../scripts/conversation-smoke/tiny-png.mjs"
 import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { connectClient, waitFor } from "../lib/gateway-stack.mjs"
 import { startHostedGateway } from "../lib/hosted-gateway.mjs"
@@ -15,7 +16,7 @@ import { forgetOrganization, unlinkQuietly } from "./orgLink.mjs"
 export const plan = {
   knob: "teammateReaches",
   default: 1,
-  what: "the window of a teammate signed in to an organization, its Mac linked there, lists under Shared with you a chat a colleague shared with them on the colleague's own gateway, named by that gateway; it opens in the window's own chat view over the bridge through the teammate's Mac, shows the colleague's turn, and takes the teammate's comment, which the colleague's gateway keeps; with the colleague's gateway gone the chat and its row say it is away and come back once it is, and once the colleague's gateway leaves the organization the row goes",
+  what: "the window of a teammate signed in to an organization, its Mac linked there, lists under Shared with you a chat a colleague shared with them on the colleague's own gateway, named by that gateway; it opens in the window's own chat view over the bridge through the teammate's Mac, shows the colleague's turn and its picture, read over the bridge, and takes the teammate's comment, which the colleague's gateway keeps; with the colleague's gateway gone the chat and its row say it is away and come back once it is, and once the colleague's gateway leaves the organization the row goes",
   after: 353,
 }
 
@@ -106,8 +107,9 @@ async function teammateReach(run, step, hosted, relayAddress, started, failures)
     conversationId: chatId,
     agent: run.stack.agent,
   })
+  const image = await holdImage(personal.client, chatId)
   await personal.client.conversation.submit(
-    personal.client.conversation.prepare(chatId, said),
+    personal.client.conversation.prepare(chatId, said, [image]),
   )
   const answered = await waitFor(async () => {
     const view = await personal.client.conversation.read(chatId)
@@ -176,6 +178,18 @@ async function teammateReach(run, step, hosted, relayAddress, started, failures)
     )
     return
   }
+  const picture = chat
+    .locator('.workspace-message[data-role="user"]')
+    .filter({ hasText: said })
+    .locator('ul[aria-label="1 attachment"] img')
+  const painted = await waitFor(
+    async () =>
+      (await picture.count()) === 1 &&
+      (await picture.evaluate((img) => img.complete && img.naturalWidth > 0)),
+    30_000,
+  )
+  if (!painted)
+    failures.push("the image in the colleague's turn is not read back over the bridge")
   await shot(run, "chat")
 
   const remark = prompt(run, "teammate remark", step)
@@ -224,4 +238,26 @@ async function teammateReach(run, step, hosted, relayAddress, started, failures)
       "Shared with you still lists the chat after the colleague's gateway left the organization",
     )
   await showTasks(page)
+}
+
+/** The colleague's chat holds a picture, as their own window would upload it. */
+async function holdImage(client, conversationId) {
+  const { asImageAttachment } = await import("@nessa/client")
+  const file = {
+    digest: `sha256:${createHash("sha256").update(tinyPng).digest("hex")}`,
+    mimeType: "image/png",
+    size: tinyPng.length,
+  }
+  const began = await client.attachments.begin(conversationId, file)
+  const stored =
+    began.state === "stored"
+      ? began.stored
+      : await client.attachments.upload(began.ticket, {
+          mimeType: "image/png",
+          bytes: new Blob([tinyPng], { type: "image/png" }),
+        })
+  const image = asImageAttachment(stored)
+  if (!image)
+    throw new Error(`the colleague's gateway holds the image as ${stored.mimeType}`)
+  return image
 }

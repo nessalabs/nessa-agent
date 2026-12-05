@@ -54,8 +54,12 @@ export interface GuestSource {
 }
 
 export interface ReachedPorts<S, W extends GuestSource> {
-  /** The organization the window reaches through now, if any. */
-  organization(): Promise<ReachOrganization<S> | undefined>
+  /**
+   * The organization the window reaches through now; `unlinked` when the Mac
+   * is linked to none, `unreachable` when it is linked but the window can't
+   * reach that organization now.
+   */
+  organization(): Promise<ReachOrganization<S> | "unlinked" | "unreachable">
   /** What a gateway shares with the person, read over its live session, at most `pages` pages. */
   received(session: S, pages: number): Promise<SharesRead>
   /** A guest-only source for one gateway, connecting to its live session. */
@@ -244,8 +248,10 @@ export function reachedGateways<S, W extends GuestSource>(
     const mine = offersAsked
     const organization = await ports.organization()
     if (stopped || mine !== offersAsked) return
-    if (running && running.id !== organization?.id) await letGo()
-    if (!organization) return
+    if (organization === "unreachable") return
+    if (organization === "unlinked" || (running && running.id !== organization.id))
+      await letGo()
+    if (organization === "unlinked") return
     const offers = await organization.offers()
     if (stopped || mine !== offersAsked) return
     if (!running)

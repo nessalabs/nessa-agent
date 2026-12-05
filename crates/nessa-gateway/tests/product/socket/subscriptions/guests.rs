@@ -442,6 +442,18 @@ async fn a_guest_reads_what_was_shared_with_its_org_principal_and_nothing_else()
         .await
         .unwrap();
     assert_eq!(other["ok"], false, "{other}");
+    let file = |conversation: &ConversationId| {
+        json!({
+            "conversationId": conversation.to_string(),
+            "digest": format!("sha256:{}", "ab".repeat(32)),
+            "mimeType": "image/png",
+            "size": 4,
+            "offset": 0,
+            "maxBytes": 4
+        })
+    };
+    let shared_file = guest.call("artifact.read", file(&fixture.id)).await.unwrap();
+    assert_ne!(shared_file["error"]["code"], "forbidden", "{shared_file}");
     let create = guest
         .call(
             "conversation.create",

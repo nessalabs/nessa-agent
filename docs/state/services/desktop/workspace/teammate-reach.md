@@ -18,6 +18,9 @@ sources:
   - src/desktop/shares/application/reached-gateways.ts
   - src/desktop/shares/adapters/reached-ports.ts
   - src/desktop/shares/adapters/reached-backing.ts
+  - src/desktop/org-link/application/link-mac.ts
+  - src/desktop/dependencies.ts
+  - crates/nessa-auth/src/adapters/cedar/guest_call/policies.cedar
   - src/desktop/shares/ui/shared-with-you.tsx
   - src/desktop/shares/ui/shares-context.tsx
   - src/desktop/workspace/adapters/gateway/gateway-source.ts
@@ -29,11 +32,12 @@ model:
   spec: tla/services/desktop/workspace/TeammateReach.tla
   config: tla/services/desktop/workspace/TeammateReach.cfg
 modelCheck:
+  sourceRevision: "8bb46d17270c77b5fa36ce17ab78f794d2fc56c3"
   checker: tlc-1.7.4
-  date: 2026-12-05T06:28:55.742Z
+  date: 2026-12-05T08:02:16.532Z
   config: tla/services/desktop/workspace/TeammateReach.cfg
-  modelDigest: 6bab829d539deb95921cb167dabbf0dce2b0c360d11c1251da1ae4dc0c952a5e
-  states: 800
+  modelDigest: 6ba45d40d2156baaa92f17516443f83def46fdcbde22dd9a9e71c7e59098dfc6
+  states: 640
   held:
     - TypeOK
     - WithdrawnHoldsNothing
@@ -42,6 +46,7 @@ modelCheck:
     - NewestApplied
     - AwayShown
     - LiveNotAway
+    - KeptUntilTold
   broke: []
   unchecked: []
 ---
@@ -68,7 +73,11 @@ linked to, and only while the window is signed in to it: the bridge runs from
 the Mac's link. The reaches are started over the window's client of that
 organization and its client of the Mac; when either client is replaced (its
 connection gave up and a new one was made), every reach is let go and started
-again over the new clients, as a new generation. The bridged sessions connect with the window's own
+again over the new clients, as a new generation. While the Mac says it is
+linked but the window can't reach that organization (signed in, but its
+connection is down), the window keeps every reach and everything it holds,
+and reads the offers again once it can; only the Mac saying it is linked no
+more lets every reach go. The bridged sessions connect with the window's own
 credential, so only the app's window reaches; a browser's cookie session has
 no guest route and lists only what the Mac itself shares.
 
@@ -112,7 +121,10 @@ route to it under `guest:<gatewayKey>` like any remote gateway, but the index
 never lists it (`listed: false`): the source holds only the guest chats the
 window tells it, which open in the window's one chat view with the access the
 share gives. Reads, comments and sends go over the bridge; a refusal reads the
-gateway's shares again.
+gateway's shares again. Pictures in those chats are read back over the same
+bridge: a held file's gateway is looked up among the reached gateways before
+the registry, and the guest methods allow `artifact.read`, which the
+colleague's gateway then decides by the share like any shared read.
 
 Each gateway's shares are read as far as Shared with you has asked (eight
 pages of 32 at first; Show more reads eight more, from every gateway). A read
@@ -126,9 +138,10 @@ session reads chats only.
 
 ## Model
 
-`TeammateReach.tla` has one gateway, two generations and three reads. The
-organization's offer comes and goes, the reach moves as the library moves it,
-and reads are asked and answered in any order. Its invariants:
+`TeammateReach.tla` has one gateway, two generations and two reads. The
+organization's offer comes and goes, the organization goes out of reach and
+comes back, the Mac's link ends, the reach moves as the library moves it, and
+reads are asked and answered in any order. Its invariants:
 
 - **WithdrawnHoldsNothing**: a gateway the window no longer holds has no chats.
 - **EndedHoldsNothing**: a reach that ended holds no chats.
@@ -137,8 +150,11 @@ and reads are asked and answered in any order. Its invariants:
 - **NewestApplied**: the read held is the newest the generation took.
 - **AwayShown**: chats held while the gateway is not live say it is away.
 - **LiveNotAway**: a live gateway's chats do not.
+- **KeptUntilTold**: the window keeps a gateway until an offers read or the
+  end of the link says otherwise, so an organization out of reach drops
+  nothing.
 
-Seven negative controls (`scripts/state-docs/probes/teammate-reach.mjs`) each
+Eight negative controls (`scripts/state-docs/probes/teammate-reach.mjs`) each
 remove one guard, and each breaks a rule:
 
 - taking a read asked in an earlier generation
@@ -148,7 +164,9 @@ remove one guard, and each breaks a rule:
 - keeping the chats of a gateway no longer offered
 - saying nothing when the gateway is away
 - still saying away once it is live again
+- letting go while the organization can't be reached
 
 `reached.test.ts` covers the reducer, `reached-gateways.test.ts` the loop with
 its sources, and the stress step `teammateReach` the whole path: a colleague's
-gateway, the organization's relay, the window's own Mac and its bridge.
+gateway, the organization's relay, the window's own Mac and its bridge, down
+to the picture in the colleague's turn read back over the bridge.

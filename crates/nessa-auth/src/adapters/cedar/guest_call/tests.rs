@@ -20,6 +20,7 @@ fn a_current_guest_calls_only_the_guest_methods() {
         "conversation.questionReview",
         "guest.refresh",
         "share.received",
+        "artifact.read",
     ] {
         assert!(admits(method, true), "{method}");
     }
@@ -27,6 +28,8 @@ fn a_current_guest_calls_only_the_guest_methods() {
         "conversation.create",
         "conversation.delete",
         "share.grant",
+        "artifact.unpublish",
+        "attachment.begin",
         "org.unlink",
         "credential.issue",
         "server.health",
