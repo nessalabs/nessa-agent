@@ -14,7 +14,7 @@ import {
 export const plan = {
   knob: "projectTabs",
   default: 1,
-  what: "times a project's page is walked in the Issues layout: a click opens its lead tab, a New tab's Tasks tile opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief; ⌘L selects a browser's address, ⌘T opens a New tab with the caret in its field, an address typed there turns it into a browser tab in place, tabs share one width and closing one never widens the rest; a browser tab reads as its page's title, resting on a tab behind the front one opens its card after a delay with the title, host and a picture of that page, the front tab opens none, the page under the card shows its own recent picture, a page playing sound puts a speaker on its tab, a page that moves while hidden drops its old picture, and closing the tab takes its card away",
+  what: "times a project's page is walked in the Issues layout: a click opens its lead tab, a New tab's Tasks tile opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief; ⌘L selects a browser's address, ⌘T opens a New tab with the caret in its field and no focus ring, ⌘W in the app window, ⌥⌘W and ⌘⇧W in a browser, close the tab in front and leave focus on a tab (never the lead, never a pane under it, never on a held repeat), an address typed there turns it into a browser tab in place, tabs share one width and closing one never widens the rest; a browser tab reads as its page's title, resting on a tab behind the front one opens its card after a delay with the title, host and a picture of that page, the front tab opens none, the page under the card shows its own recent picture, a page playing sound puts a speaker on its tab, a page that moves while hidden drops its old picture, and closing the tab takes its card away",
   shuffled: 410,
 }
 
@@ -349,6 +349,15 @@ async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
     5_000,
   )
   if (!typing) failures.push("a New tab opened with ⌘T left the caret off its field")
+  const ring = await field
+    .first()
+    .evaluate((input) => {
+      const frame = input.closest("[data-slot=search-field]") ?? input
+      const style = getComputedStyle(frame)
+      return style.outlineStyle === "none" ? "0px" : style.outlineWidth
+    })
+    .catch(() => null)
+  if (ring !== "0px") failures.push(`a New tab's field opened with a ${ring} focus ring`)
   await projectShot(run, "new-tab-key")
   const fresh = await front()
   await page.keyboard.type("example.com")
@@ -450,13 +459,125 @@ async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
       `closing the rightmost tab moved the strip's end from ${Math.round(right.x + right.width)} to ${Math.round(end.x + end.width)} (widths ${after.join(", ")} then ${rest.join(", ")})`,
     )
   await projectShot(run, "tab-widths")
-  for (const id of await tabIds())
-    if (id.startsWith("new:"))
-      await tab(id)
-        .click()
-        .then(() => page.keyboard.press("Delete"))
+  await closeTabKeys(run, { front, frontIs, tabIds, tab }, failures)
   await tab(browser).click()
   await frontIs(browser)
+}
+
+async function closeTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
+  const page = run.page
+  const panes = () => page.locator(css.pane).count()
+  const paneCount = await panes()
+  const fresh = async () => (await tabIds()).filter((id) => id.startsWith("new:"))
+  const surface = await page
+    .locator("[data-surface]")
+    .first()
+    .getAttribute("data-surface")
+  const chords =
+    surface === "browser"
+      ? [
+          [keys.closeTabBrowser, "⌥⌘W"],
+          [keys.closeTabAppWindow, "⌘⇧W"],
+        ]
+      : [[keys.closeTab, "⌘W"]]
+  const [closeChord, closeName] = chords[0]
+  const repeatClose = () =>
+    page.evaluate(
+      ({ alt }) =>
+        (document.activeElement ?? document.body).dispatchEvent(
+          new KeyboardEvent("keydown", {
+            code: "KeyW",
+            key: "w",
+            metaKey: true,
+            altKey: alt,
+            repeat: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        ),
+      { alt: surface === "browser" },
+    )
+  for (const [chord, name] of chords) {
+    const [shut] = await fresh()
+    if (!shut) {
+      failures.push(`no New tab was left to close with ${name}`)
+      continue
+    }
+    await tab(shut).click()
+    await frontIs(shut)
+    const before = await tabIds()
+    const neighbour = before[before.indexOf(shut) + 1] ?? before[before.indexOf(shut) - 1]
+    await page.keyboard.press(chord)
+    const closed = await waitFor(async () => {
+      const ids = await tabIds()
+      return !ids.includes(shut) && ids.length === before.length - 1
+    }, 5_000)
+    if (!closed)
+      failures.push(
+        `${name} on a New tab left ${JSON.stringify(await tabIds())}, from ${JSON.stringify(before)}`,
+      )
+    else if ((await front()) !== neighbour)
+      failures.push(`${name} fronted ${await front()}, not its neighbour ${neighbour}`)
+    const focused = await waitFor(
+      () =>
+        page.evaluate(
+          () =>
+            document.activeElement?.matches(
+              '[role="tab"][aria-selected="true"], .project-new-tab-field input',
+            ) ?? false,
+        ),
+      2_000,
+    )
+    if (!focused)
+      failures.push(
+        `${name} left focus on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80))}, not the tab in front`,
+      )
+    if ((await panes()) !== paneCount)
+      failures.push(`${name} on a project tab closed a pane under the page as well`)
+  }
+  if ((await fresh()).length === 0) {
+    await page.keyboard.press(keys.newTab)
+    await waitFor(async () => (await fresh()).length > 0, 5_000)
+  }
+  const [held] = await fresh()
+  if (!held) failures.push("no New tab was left to hold a close key on")
+  else {
+    await tab(held).click()
+    await frontIs(held)
+    const before = await tabIds()
+    await repeatClose()
+    await page.waitForTimeout(200)
+    if (JSON.stringify(await tabIds()) !== JSON.stringify(before))
+      failures.push(
+        `a repeat of ${closeName} closed a tab: ${JSON.stringify(await tabIds())}`,
+      )
+    if ((await panes()) !== paneCount)
+      failures.push(`a repeat of ${closeName} closed a pane under the page`)
+  }
+  await tab("lead").click()
+  await frontIs("lead")
+  const kept = await tabIds()
+  const leadPanes = await panes()
+  if (surface === "browser") await page.keyboard.press(closeChord)
+  else await repeatClose()
+  await page.waitForTimeout(200)
+  const onLead = surface === "browser" ? closeName : `a repeat of ${closeName}`
+  if (JSON.stringify(await tabIds()) !== JSON.stringify(kept))
+    failures.push(
+      `${onLead} on the lead changed the tabs to ${JSON.stringify(await tabIds())}`,
+    )
+  if ((await front()) !== "lead")
+    failures.push(`${onLead} on the lead fronted ${await front()}`)
+  if ((await panes()) !== leadPanes)
+    failures.push(`${onLead} on the lead left ${await panes()} panes, not ${leadPanes}`)
+  for (const id of await fresh()) {
+    await tab(id).click()
+    await frontIs(id)
+    await page.keyboard.press(closeChord)
+    await waitFor(async () => !(await tabIds()).includes(id), 5_000)
+  }
+  if ((await fresh()).length > 0)
+    failures.push(`${closeName} left New tabs open: ${JSON.stringify(await fresh())}`)
 }
 
 async function browserTabCards(run, { front, frontIs, tab }, failures) {

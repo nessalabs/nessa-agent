@@ -119,11 +119,9 @@ impl BiometricStore for TouchIdKeychain {
                 .map_err(|_| BiometricFailure::Unavailable)?,
         );
         let Some((state, passphrase)) = decode(&secret) else {
-            self.forget();
             return Err(BiometricFailure::Missing);
         };
         if now.as_deref() != Some(state) {
-            self.forget();
             return Err(BiometricFailure::Changed);
         }
         Ok(Zeroizing::new(passphrase.to_owned()))

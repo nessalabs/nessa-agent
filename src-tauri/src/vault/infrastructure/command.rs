@@ -20,14 +20,7 @@ pub async fn vault_command(
     let passphrase = request.passphrase.clone();
     let reply =
         crate::vault::application::execute(deps.vault.clone(), request, VAULT_DEADLINE).await?;
-    settle_biometric(
-        deps.biometrics.clone(),
-        &operation,
-        remember,
-        passphrase,
-        &reply,
-    )
-    .await;
+    settle_biometric(&deps.biometrics, &operation, remember, passphrase, &reply);
     Ok(reply)
 }
 /// Fingerprint unlock for the same trusted windows and the same vault child.
