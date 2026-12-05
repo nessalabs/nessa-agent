@@ -110,10 +110,7 @@ async fn guest_upgrade(
     axum::extract::Path(key): axum::extract::Path<String>,
     State(state): State<crate::product::ProductRouteState>,
 ) -> Response {
-    if headers
-        .get(header::ORIGIN)
-        .is_some_and(|value| !origin::is_trusted_ws_origin(value))
-    {
+    if state.browser.served.bearer(&headers) == BearerOrigin::Refused {
         return StatusCode::FORBIDDEN.into_response();
     }
     let Some(gateway) = nessa_auth::domain::pairing::DeviceKey::from_hex(&key) else {
