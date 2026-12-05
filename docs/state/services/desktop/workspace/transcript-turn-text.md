@@ -7,7 +7,7 @@ summary: What the transcript has shown of a turn and the live view no longer
   lists is kept, cut by bytes against the view; a page is joined only where it
   meets what is known of its turn, and a new history lets the old one go.
 parent: desktop-workspace
-sourceRevision: "1c73b1bbb6128edaa22d63b3a766679a99126c2b"
+sourceRevision: "62508942f10c4eb07b19c08f1294ad6271f3f3b4"
 sources:
   - src/desktop/workspace/adapters/gateway/earlier-turns.ts
   - src/desktop/workspace/adapters/gateway/gateway-source.ts
@@ -16,12 +16,12 @@ model:
   spec: tla/services/desktop/workspace/transcript-turn-text.tla
   config: tla/services/desktop/workspace/transcript-turn-text.cfg
 modelCheck:
-  sourceRevision: "1c73b1bbb6128edaa22d63b3a766679a99126c2b"
+  sourceRevision: "62508942f10c4eb07b19c08f1294ad6271f3f3b4"
   checker: tlc-1.7.4
-  date: 2026-12-05T14:22:22.860Z
+  date: 2026-12-05T14:47:33.187Z
   config: tla/services/desktop/workspace/transcript-turn-text.cfg
-  modelDigest: 84ec990b7408bcfdd83afe8196d680ac245e623fd8a607e41080296ce3b3e982
-  states: 1258
+  modelDigest: fd6ba83368f5f8587dc59e8cd59f3604d82edaae41255d0983f96e6aa0169539
+  states: 984
   held:
     - TypeOK
     - Contiguous

@@ -8,7 +8,7 @@ summary: The transcript lays out every turn of a chat from the first read,
   screen reaches in any order, and keeps the reader's place as stand-ins turn
   into turns.
 parent: desktop-workspace
-sourceRevision: "c37d1cc2f8270fd5e6aa6eda2663fcc6d7053280"
+sourceRevision: "62508942f10c4eb07b19c08f1294ad6271f3f3b4"
 sources:
   - src/desktop/workspace/ui/transcript/transcript.tsx
   - src/desktop/workspace/adapters/gateway/earlier-turns.ts
@@ -19,9 +19,9 @@ model:
   spec: tla/services/desktop/workspace/transcript-paging.tla
   config: tla/services/desktop/workspace/transcript-paging.cfg
 modelCheck:
-  sourceRevision: "c37d1cc2f8270fd5e6aa6eda2663fcc6d7053280"
+  sourceRevision: "62508942f10c4eb07b19c08f1294ad6271f3f3b4"
   checker: tlc-1.7.4
-  date: 2026-12-05T13:58:26.002Z
+  date: 2026-12-05T14:47:39.625Z
   config: tla/services/desktop/workspace/transcript-paging.cfg
   modelDigest: 30a2e8915769008e6f3502ab6f611bfffb131e323a4b6b0836a360e66465ef7a
   states: 735
