@@ -36,11 +36,9 @@ export function shortcutOf<Command extends string>(
 
 const taken = new WeakSet<Event>()
 
-const typing = ({ target, key, code }: KeyboardEvent) =>
+const typing = ({ target }: KeyboardEvent) =>
   target instanceof HTMLElement &&
-  (target.isContentEditable || target.matches("input, textarea, select")) &&
-  key.length === 1 &&
-  key.toLowerCase() !== code.replace(/^Key/, "").toLowerCase()
+  (target.isContentEditable || target.matches("input, textarea, select"))
 
 /**
  * Runs the command a window-wide key event is bound to. The listener is bound

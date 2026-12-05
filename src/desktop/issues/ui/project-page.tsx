@@ -147,12 +147,10 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         const live = selectProjectTabs(now as unknown as WithIssues, project)
         if (live.front === leadTab) return false
         const before = document.activeElement
-        const inPage =
-          before !== null && before !== document.body && root.contains(before)
+        const held = before !== null && before !== document.body
         workspaceDispatch(closeTab(project, live.front))
         requestAnimationFrame(() => {
           const focused = document.activeElement
-          const held = inPage || (before !== null && !before.isConnected)
           if (!held || (focused && focused !== document.body && focused.isConnected))
             return
           root.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()

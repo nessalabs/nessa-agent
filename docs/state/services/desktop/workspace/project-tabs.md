@@ -175,11 +175,11 @@ that is no longer in front.
 | Option-Command-W, Shift-Command-W (browser) | nothing | close the tab | close the tab | close the tab |
 
 Closing with a key closes the tab in front, so its neighbour comes forward
-(`CloseToNeighbour`). Unlike the ×, it does not start a width hold of its own (that hold only keeps the next × under a pointer); a hold an earlier × started still applies. Focus that was inside the closed tab
-moves to the tab that came forward. The tab in front is read
+(`CloseToNeighbour`). Unlike the ×, it does not start a width hold of its own (that hold only keeps the next × under a pointer); a hold an earlier × started still applies. When the close takes focus away with it, focus moves to the tab that came
+forward. The tab in front is read
 from the store as the key arrives, never from the last render. The lead has
 no close, so a fresh Command-W on it goes on to the window's own (close the
-focused pane). Off a Mac, a chord that types a character with AltGr held (AltGr is Ctrl+Alt there) in a text field is left to the field, so it still types; a Ctrl+Alt+W that types nothing still closes the tab. A held key's repeats close nothing: holding Command-W closes
+focused pane). Off a Mac, a Ctrl+Alt chord pressed in a text field is left to the field, because Ctrl+Alt is AltGr there and may type a character; in a browser that means the New tab field's own Ctrl+Alt+W types instead of closing, and its × still closes it. A held key's repeats close nothing: holding Command-W closes
 one tab, and can never run on into the lead and close its pane. In a browser
 tab (the web window) Chrome and Safari keep Command-W and Shift-Command-W for
 their own tab and window and never hand them to the page, except in an
