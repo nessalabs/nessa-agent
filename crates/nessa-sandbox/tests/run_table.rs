@@ -906,7 +906,8 @@ fn a_run_let_go_is_stopped_at_once_and_forgotten_when_it_ends() {
 }
 
 #[test]
-fn a_launch_refused_on_a_healthy_link_is_sent_again_at_the_next_tick_and_nothing_else_is_lost() {
+fn a_launch_refused_on_a_healthy_link_is_sent_again_into_its_awake_instance_and_nothing_else_is_lost(
+) {
     let mut table = adopted_table(1, &[]);
     table.open("other", EntryKind::Task, key(1), EPOCH).unwrap();
     let mut effects = Vec::new();
@@ -918,6 +919,10 @@ fn a_launch_refused_on_a_healthy_link_is_sent_again_at_the_next_tick_and_nothing
     assert_eq!(table.unlinked_since(), None);
     effects.clear();
     table.tick(20, &mut effects);
+    assert!(sends(&effects).is_empty());
+    table.launch_queued(&key(2), &mut effects);
+    assert!(sends(&effects).is_empty(), "never into another instance");
+    table.launch_queued(&key(1), &mut effects);
     assert!(matches!(sends(&effects)[..], [(1, LeaderFrame::Launch(_))]));
     assert_eq!(table.entry(RUN).unwrap().phase(), &Phase::Launching);
     table.not_sent(RUN, 30);

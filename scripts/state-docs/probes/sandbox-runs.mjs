@@ -87,6 +87,12 @@ export const probes = [
   },
   {
     document,
+    name: "A table that gives up a launch the hub refused while a snapshot holds the runs",
+    expectedRules: ["LostOnlyWhenUnheld"],
+    mutate: both(off("QueueLaunch"), only("held")),
+  },
+  {
+    document,
     name: "Witness: every output frame is delivered",
     expectedRules: ["Witness"],
     mutate: witness("NoFullDelivery"),
@@ -135,7 +141,7 @@ export const probes = [
   },
   {
     document,
-    name: "Witness: a launch waits queued for the next adopt",
+    name: "Witness: a launch waits queued for the next adopt or tick",
     expectedRules: ["Witness"],
     mutate: witness("NoQueued"),
   },
@@ -144,5 +150,11 @@ export const probes = [
     name: "Witness: an owed stop the hub did not route stays owed",
     expectedRules: ["Witness"],
     mutate: witness("NoLostStop"),
+  },
+  {
+    document,
+    name: "Witness: a launch the hub refused is sent again by the tick",
+    expectedRules: ["Witness"],
+    mutate: witness("NoResend"),
   },
 ]

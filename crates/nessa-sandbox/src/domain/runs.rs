@@ -244,6 +244,20 @@ impl RunTable {
         self.closing = false;
     }
 
+    pub fn needs_record(&self) -> bool {
+        !self.abandoned.is_empty()
+            || self
+                .entries
+                .values()
+                .any(|entry| entry.phase == Phase::Queued)
+    }
+
+    pub fn launch_queued(&mut self, awake: &InstanceKey, effects: &mut Vec<Effect>) {
+        if self.adopted_key() == Some(awake) {
+            self.send_queued(effects);
+        }
+    }
+
     pub fn owed_only_to(&mut self, live: Option<&InstanceKey>) {
         self.abandoned.retain(|(owner, _, _)| Some(owner) == live);
     }
@@ -679,7 +693,6 @@ impl RunTable {
         for run in waited {
             self.end(&run, Ended::Lost(Lost::NotSent), effects);
         }
-        self.send_queued(effects);
         let Some(since) = self.unlinked_since_ms else {
             return;
         };

@@ -45,7 +45,8 @@ Bound == 1
 VARIABLES
   scenario,  \* chosen at Init, never changes
   phase,     \* unlaunched, queued, launching, live, stopping, ended
-  cause,     \* why it ended: none, exited, refused, notheld, unreachable, superseded, gap, unsent
+  cause,     \* why it ended: none, exited, refused, notheld, unreachable, superseded, gap, unsent;
+             \* held while a launch the hub refused waits
   ends,      \* how many times the run ended
   started,   \* the runner said started
   next,      \* the next output sequence expected (1 first)
@@ -78,6 +79,7 @@ vars == <<scenario, phase, cause, ends, started, next, delivered, read, inNext, 
 \*   "stale":     frames of an older connection and of another epoch arrive.
 \*   "redial":    key 1's runner redials; the hub registers it before the table takes its hello.
 \*   "unanswered": the run is stopped and its runner never answers.
+\*   "held":      the hub refuses a launch while a snapshot holds the runs.
 Outputs == scenario = "output"
 Inputs == scenario = "input"
 Restarts == scenario = "restart"
@@ -86,10 +88,12 @@ Budgets == scenario = "budget"
 Stale == scenario = "stale"
 Redials == scenario = "redial"
 Unanswers == scenario = "unanswered"
+Helds == scenario = "held"
 RunnerKeys == IF Supersedes THEN Keys ELSE {1}
-MaxOut == CASE Outputs -> 2 [] Inputs -> 0 [] Redials -> 0 [] Unanswers -> 0 [] OTHER -> 1
+MaxOut == CASE Outputs -> 2 [] Inputs -> 0 [] Redials -> 0 [] Unanswers -> 0 [] Helds -> 0
+          [] OTHER -> 1
 MaxIn == IF Inputs THEN 2 ELSE 0
-MaxConns == IF Unanswers THEN 3 ELSE 2
+MaxConns == CASE Unanswers -> 3 [] Helds -> 1 [] OTHER -> 2
 
 NoLink == [conn |-> 0, key |-> 0, adopted |-> FALSE, listed |-> FALSE]
 NoPending == [conn |-> 0, key |-> 0, listed |-> FALSE]
@@ -218,7 +222,7 @@ Adopted ==
 
 \* The connection closes.
 Close ==
-  /\ link.conn # 0 /\ ~Redials /\ pending.conn = 0
+  /\ link.conn # 0 /\ ~Redials /\ ~Helds /\ pending.conn = 0
   /\ link' = NoLink
   /\ unlinked' = Budgets
   /\ UNCHANGED <<scenario, phase, cause, ends, started, next, delivered, read, inNext, inAcked,
@@ -270,16 +274,26 @@ Launch ==
 \* The hub refuses a launch on the table's own adopted link, as while a
 \* snapshot holds the runs: the launch waits queued.
 Held ==
-  /\ Redials /\ phase = "unlaunched" /\ Sendable /\ hub = link.conn
+  /\ Helds /\ phase = "unlaunched" /\ Sendable /\ hub = link.conn
   /\ phase' = IF QueueLaunch THEN "queued" ELSE "ended"
   /\ IF QueueLaunch
-       THEN UNCHANGED <<cause, ends, misjudged>>
+       THEN /\ cause' = "held"
+            /\ UNCHANGED <<ends, misjudged>>
        ELSE /\ cause' = "unsent" /\ ends' = ends + 1
             /\ misjudged' = (misjudged \/ ~long)
   /\ UNCHANGED <<scenario, started, next, delivered, read, inNext, inAcked, link, conns,
                  unlinked, long, runner, ran, applied, sends, hub, pending, owe>>
 
-\* The table's tick sends a queued launch again on an adopted link of its key.
+\* A queued launch no adopt or tick took within the lost budget of its own
+\* queueing is given up; its runner never got it.
+QueueTimeout ==
+  /\ Helds /\ phase = "queued"
+  /\ End("unsent")
+  /\ UNCHANGED <<scenario, started, next, delivered, read, inNext, inAcked, link, conns,
+                 unlinked, long, runner, ran, applied, sends, misjudged, hub, pending, owe>>
+
+\* The table's tick sends a queued launch again on an adopted link of its
+\* key, while its instance is awake.
 Resend ==
   /\ phase = "queued" /\ Sendable /\ (RouteByLink => hub = link.conn)
   /\ phase' = "launching"
@@ -339,7 +353,7 @@ Produce ==
 
 \* The run's process exits.
 Exit ==
-  /\ ~Outputs /\ ~Unanswers /\ runner[1].has
+  /\ ~Outputs /\ ~Unanswers /\ ~Helds /\ runner[1].has
   /\ runner' = [runner EXCEPT ![1].has = FALSE, ![1].owed = TRUE]
   /\ UNCHANGED <<scenario, phase, cause, ends, started, next, delivered, read, inNext, inAcked,
                  link, conns, unlinked, long, ran, applied, sends, misjudged, hub, pending, owe>>
@@ -427,7 +441,7 @@ Next ==
   \/ \E k \in Keys : Hello(k)
   \/ Dial \/ Greet
   \/ Adopted \/ Close \/ Elapse \/ Tick \/ Unanswered
-  \/ Launch \/ Held \/ Resend \/ Write \/ Read \/ Stop
+  \/ Launch \/ Held \/ Resend \/ QueueTimeout \/ Write \/ Read \/ Stop
   \/ Produce \/ Exit \/ Restart
   \/ Honest \/ Forged
 
@@ -473,6 +487,7 @@ NoInput == Len(applied) = 0
 NoUnanswered == cause # "unanswered"
 NoOwedStop == ~(cause = "unanswered" /\ ~owe /\ ~runner[1].has)
 NoQueued == phase # "queued"
+NoResend == ~(phase = "launching" /\ cause = "held")
 NoLostStop == ~(owe /\ cause = "unanswered" /\ conns = 3 /\ link.adopted /\ runner[1].has)
 
 \* Witness slot. It holds in the design. A witness probe replaces it.

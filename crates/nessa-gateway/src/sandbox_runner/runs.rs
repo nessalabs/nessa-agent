@@ -26,9 +26,12 @@ use nessa_protocol::{
 use nessa_sandbox::{
     application::{
         ControllerError, EgressConnectionEvent, Initiator, Refusal, SandboxAudit,
-        SandboxController, SandboxState, Woken,
+        SandboxController, SandboxRecord, SandboxState, Woken,
     },
-    domain::runs::{Effect, Ended, EntryKind, Lost, Refused, RunTable, StopAsk},
+    domain::{
+        lifecycle,
+        runs::{Effect, Ended, EntryKind, Lost, Refused, RunTable, StopAsk},
+    },
     InstanceKey, SandboxId,
 };
 use nessa_sdk::{
@@ -188,7 +191,11 @@ impl SandboxRuns {
                         None => Err(super::NotSent::NotConnected),
                     };
                     if let (Err(why), Some(run)) = (sent, launched) {
-                        tracing::info!(sandbox = %key, %run, ?why, "a launch was not sent");
+                        if matches!(why, super::NotSent::Snapshotting) {
+                            tracing::debug!(sandbox = %key, %run, "a launch waits for a snapshot");
+                        } else {
+                            tracing::info!(sandbox = %key, %run, ?why, "a launch was not sent");
+                        }
                         state.table.not_sent(&run, self.now_ms());
                     }
                 }
@@ -301,12 +308,11 @@ impl SandboxRuns {
         side.bump();
     }
 
-    fn live_instance(&self, conversation: &str) -> Result<Option<InstanceKey>, ()> {
-        let record = self.controller.record(conversation).map_err(|_| ())?;
-        Ok(record.and_then(|record| match record.state {
-            SandboxState::Awake { .. } | SandboxState::Waking { .. } => Some(record.instance_key()),
-            _ => None,
-        }))
+    fn instance(&self, side: &Side) -> Option<Option<SandboxRecord>> {
+        if !side.state().table.needs_record() {
+            return None;
+        }
+        self.controller.record(&side.conversation).ok()
     }
 
     fn note_failure(&self, conversation: &str) {
@@ -489,11 +495,16 @@ impl SandboxRuns {
         let sandbox = SandboxId::for_conversation(conversation)
             .map_err(|_| SandboxResetError::Unavailable)?;
         let side = self.side(&sandbox);
-        match self.close(&side).await {
-            Ok(()) => {}
-            Err(Refused::Busy) => return Err(SandboxResetError::TurnRunning),
-            Err(_) => return Err(SandboxResetError::Unavailable),
+        let drained = self.controller.budgets().lost_runner * 2 + self.timing.stop_margin;
+        match tokio::time::timeout(drained, self.close(&side)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(Refused::Busy)) | Err(_) => return Err(SandboxResetError::TurnRunning),
+            Ok(Err(_)) => return Err(SandboxResetError::Unavailable),
         }
+        let reopen = Reopen {
+            runs: &self,
+            side: &side,
+        };
         let reset = match self.hub() {
             Some(hub) => {
                 self.controller
@@ -502,7 +513,7 @@ impl SandboxRuns {
             }
             None => Err(ControllerError::NotServing),
         };
-        self.reopen(&side);
+        drop(reopen);
         self.publish(conversation);
         match reset {
             Ok(()) => {
@@ -546,11 +557,17 @@ impl SandboxRuns {
         let now = self.now_ms();
         let idle_after = u64::try_from(self.timing.idle_sleep.as_millis()).unwrap_or(u64::MAX);
         for side in self.all_sides() {
-            let live = self.live_instance(&side.conversation);
+            let record = self.instance(&side);
             let sleep = self.with_side(&side, |state, effects| {
                 state.table.tick(now, effects);
-                if let Ok(live) = &live {
-                    state.table.owed_only_to(live.as_ref());
+                if let Some(record) = &record {
+                    let serving = record.as_ref().and_then(lifecycle::serving_key);
+                    state.table.owed_only_to(serving.as_ref());
+                    if let Some(record) = record {
+                        if matches!(record.state, SandboxState::Awake { .. }) {
+                            state.table.launch_queued(&record.instance_key(), effects);
+                        }
+                    }
                 }
                 state.table.adopted_key().is_some()
                     && now.saturating_sub(state.idle_since_ms) >= idle_after
@@ -580,6 +597,7 @@ impl SandboxRuns {
     }
 
     async fn sleep(&self, side: &Side) {
+        let reopen = Reopen { runs: self, side };
         let slept = match self.hub() {
             Some(hub) => {
                 self.controller
@@ -591,8 +609,19 @@ impl SandboxRuns {
         if let Err(error) = &slept {
             tracing::info!(%error, conversation = %side.conversation, "an idle sandbox did not sleep");
         }
-        self.reopen(side);
+        drop(reopen);
         self.publish(&side.conversation);
+    }
+}
+
+struct Reopen<'a> {
+    runs: &'a SandboxRuns,
+    side: &'a Side,
+}
+
+impl Drop for Reopen<'_> {
+    fn drop(&mut self) {
+        self.runs.reopen(self.side);
     }
 }
 
