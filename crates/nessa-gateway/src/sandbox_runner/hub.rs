@@ -10,9 +10,9 @@ use nessa_agent_launch::protocol::{MintAnswer, MintRefusal, MintRequest};
 use nessa_protocol::{
     lease::{KEEPALIVE_INTERVAL, SILENCE_LIMIT},
     sandbox_runner::{
-        GitCredentialAnswer, GitCredentialMint, GitCredentialRefusal, Keepalive, LeaderFrame,
-        Refused, RefusedReason, RunnerFrame, Secret, Snapshot, SnapshotFailure, SnapshotUpload,
-        Snapshotted,
+        EgressPolicy, GitCredentialAnswer, GitCredentialMint, GitCredentialRefusal, Keepalive,
+        LeaderFrame, Refused, RefusedReason, RunnerFrame, Secret, Snapshot, SnapshotFailure,
+        SnapshotUpload, Snapshotted,
     },
 };
 use nessa_sandbox::{
@@ -71,6 +71,8 @@ struct Live {
     key: InstanceKey,
     admitted: Admitted,
     allow: AllowSet,
+    allow_revision: u64,
+    retired: bool,
     connection: u64,
     outbox: mpsc::UnboundedSender<Outgoing>,
     snapshots: BTreeMap<String, oneshot::Sender<SnapshotAnswer>>,
@@ -94,8 +96,11 @@ pub struct RunnerHub {
     links: Mutex<Links>,
 }
 
-#[derive(Debug, Eq, PartialEq)]
-pub struct NotConnected;
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NotSent {
+    NotConnected,
+    Snapshotting,
+}
 
 impl RunnerHub {
     pub fn new(
@@ -126,19 +131,24 @@ impl RunnerHub {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    pub fn send(&self, key: &InstanceKey, frame: LeaderFrame) -> Result<(), NotConnected> {
+    pub fn send(&self, key: &InstanceKey, frame: LeaderFrame) -> Result<(), NotSent> {
         let links = self.links();
         let live = links
             .live
             .get(&key.sandbox)
             .filter(|live| &live.key == key)
-            .ok_or(NotConnected)?;
+            .ok_or(NotSent::NotConnected)?;
+        if matches!(frame, LeaderFrame::Launch(_) | LeaderFrame::RunBound(_))
+            && !live.snapshots.is_empty()
+        {
+            return Err(NotSent::Snapshotting);
+        }
         live.outbox
             .send(Outgoing::Frame(Box::new(frame)))
-            .map_err(|_| NotConnected)
+            .map_err(|_| NotSent::NotConnected)
     }
 
-    pub async fn refresh_egress(&self, key: &InstanceKey) -> Result<(), NotConnected> {
+    pub async fn refresh_egress(&self, key: &InstanceKey) -> Result<(), NotSent> {
         let admitted = {
             let links = self.links();
             links
@@ -146,28 +156,38 @@ impl RunnerHub {
                 .get(&key.sandbox)
                 .filter(|live| &live.key == key)
                 .map(|live| live.admitted.clone())
-                .ok_or(NotConnected)?
+                .ok_or(NotSent::NotConnected)?
         };
+        let revision = self.next_egress_revision(key);
         let allow = self
             .admission
             .allow_set(&admitted)
             .await
-            .map_err(|_| NotConnected)?;
-        let revision = {
-            let mut links = self.links();
-            let live = links
-                .live
-                .get_mut(&key.sandbox)
-                .filter(|live| &live.key == key)
-                .ok_or(NotConnected)?;
-            live.egress_revision += 1;
-            live.allow = allow.clone();
-            live.egress_revision
+            .map_err(|_| NotSent::NotConnected)?;
+        if self.adopt_allow(key, revision, &allow) {
+            self.send(
+                key,
+                LeaderFrame::EgressPolicy(egress_policy(&allow, revision)),
+            )?;
+        }
+        Ok(())
+    }
+
+    fn adopt_allow(&self, key: &InstanceKey, revision: u64, allow: &AllowSet) -> bool {
+        let mut links = self.links();
+        let Some(live) = links
+            .live
+            .get_mut(&key.sandbox)
+            .filter(|live| &live.key == key)
+        else {
+            return false;
         };
-        self.send(
-            key,
-            LeaderFrame::EgressPolicy(egress_policy(&allow, revision)),
-        )
+        if revision <= live.allow_revision {
+            return false;
+        }
+        live.allow_revision = revision;
+        live.allow = allow.clone();
+        true
     }
 
     pub async fn serve(self: Arc<Self>, mut socket: WebSocket) {
@@ -249,6 +269,8 @@ impl RunnerHub {
                 key: key.clone(),
                 admitted: admitted.clone(),
                 allow: allow.clone(),
+                allow_revision: 0,
+                retired: false,
                 connection,
                 outbox,
                 snapshots: BTreeMap::new(),
@@ -264,21 +286,20 @@ impl RunnerHub {
 
     fn unregister(&self, key: &InstanceKey, connection: u64) {
         let mut links = self.links();
-        if links
-            .live
-            .get(&key.sandbox)
-            .is_some_and(|live| live.connection == connection)
-        {
-            links.live.remove(&key.sandbox);
-        }
-        if links.live.contains_key(&key.sandbox) {
-            return;
-        }
-        let now = nessa_timer::clock::now();
+        let retired = match links.live.get(&key.sandbox) {
+            Some(live) if live.connection == connection => live.retired,
+            Some(_) => return,
+            None => false,
+        };
+        links.live.remove(&key.sandbox);
         links
             .last_seen
             .retain(|seen, _| seen.sandbox != key.sandbox);
-        links.last_seen.insert(key.clone(), now);
+        if !retired {
+            links
+                .last_seen
+                .insert(key.clone(), nessa_timer::clock::now());
+        }
     }
 
     async fn run(
@@ -295,15 +316,7 @@ impl RunnerHub {
         loop {
             let silence = nessa_timer::clock::sleep_until(heard + self.timing.silence);
             tokio::select! {
-                incoming = next_frame(&mut socket) => {
-                    let Some(frame) = incoming else { return };
-                    heard = nessa_timer::clock::now();
-                    if let Some(answer) = self.answer(&admitted, frame).await {
-                        if send(&mut socket, &answer).await.is_err() {
-                            return;
-                        }
-                    }
-                }
+                biased;
                 outgoing = inbox.recv() => match outgoing {
                     Some(Outgoing::Frame(frame)) => {
                         if send(&mut socket, &frame).await.is_err() {
@@ -319,6 +332,15 @@ impl RunnerHub {
                         return;
                     }
                 },
+                incoming = next_frame(&mut socket) => {
+                    let Some(frame) = incoming else { return };
+                    heard = nessa_timer::clock::now();
+                    if let Some(answer) = self.answer(&admitted, frame).await {
+                        if send(&mut socket, &answer).await.is_err() {
+                            return;
+                        }
+                    }
+                }
                 _ = keepalive.tick() => {
                     if send(&mut socket, &LeaderFrame::Keepalive(Keepalive {})).await.is_err() {
                         return;
@@ -327,9 +349,10 @@ impl RunnerHub {
                 _ = renewal.tick() => {
                     let revision = self.next_egress_revision(&admitted.key);
                     match self.admission.renew(&admitted, revision).await {
-                        Ok(adoption) if self.still_serving(&adoption.admitted) => {
+                        Ok(mut adoption) if self.still_serving(&adoption.admitted) => {
                             admitted = adoption.admitted;
-                            self.renewed(&admitted, &adoption.allow);
+                            adoption.adopt.egress_policy =
+                                self.renewed(&admitted, revision, &adoption.allow);
                             if send(&mut socket, &LeaderFrame::Adopt(adoption.adopt)).await.is_err() {
                                 return;
                             }
@@ -353,15 +376,19 @@ impl RunnerHub {
         }
     }
 
-    fn renewed(&self, admitted: &Admitted, allow: &AllowSet) {
-        if let Some(live) = self
-            .links()
+    fn renewed(&self, admitted: &Admitted, revision: u64, allow: &AllowSet) -> EgressPolicy {
+        self.adopt_allow(&admitted.key, revision, allow);
+        let mut links = self.links();
+        match links
             .live
             .get_mut(&admitted.key.sandbox)
             .filter(|live| live.key == admitted.key)
         {
-            live.admitted = admitted.clone();
-            live.allow = allow.clone();
+            Some(live) => {
+                live.admitted = admitted.clone();
+                egress_policy(&live.allow, live.allow_revision)
+            }
+            None => egress_policy(allow, revision),
         }
     }
 
@@ -391,14 +418,23 @@ impl RunnerHub {
         let term = self.admission.controller().term();
         match frame {
             RunnerFrame::Keepalive(_) => None,
-            RunnerFrame::TurnTokenMint(request) => Some(LeaderFrame::TurnToken(
-                self.mint_turn_token(admitted, &request).await,
-            )),
+            RunnerFrame::TurnTokenMint(request) => {
+                Some(LeaderFrame::TurnToken(if self.still_serving(admitted) {
+                    self.mint_turn_token(admitted, &request).await
+                } else {
+                    MintAnswer::Refused {
+                        request: request.request.clone(),
+                        reason: MintRefusal::RunNotLive,
+                    }
+                }))
+            }
             RunnerFrame::GitCredentialMint(request) => {
                 let allow = self.allow(&admitted.key);
                 let answer = if request.cmd_epoch != term.epoch.get() {
                     refused_git(&request, GitCredentialRefusal::EpochMismatch)
-                } else if request.conversation != admitted.conversation {
+                } else if request.conversation != admitted.conversation
+                    || !self.still_serving(admitted)
+                {
                     refused_git(&request, GitCredentialRefusal::RunNotLive)
                 } else if !allow
                     .git_hosts
@@ -533,10 +569,16 @@ impl RunnerLink for RunnerHub {
 
     fn close(&self, key: &InstanceKey, why: Closing) {
         let mut links = self.links();
-        if matches!(why, Closing::Reset | Closing::Destroyed) {
+        let retired = matches!(why, Closing::Reset | Closing::Destroyed);
+        if retired {
             links.last_seen.remove(key);
         }
-        if let Some(live) = links.live.get(&key.sandbox).filter(|live| &live.key == key) {
+        if let Some(live) = links
+            .live
+            .get_mut(&key.sandbox)
+            .filter(|live| &live.key == key)
+        {
+            live.retired |= retired;
             let reason = match why {
                 Closing::Sleeping => None,
                 Closing::Reset | Closing::Superseded => Some(RefusedReason::Superseded),

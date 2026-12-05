@@ -21,6 +21,10 @@ const copies = [
     "services/gateway/SandboxController.tla",
     "services/gateway/SandboxControllerRestore.tla",
   ],
+  [
+    "services/gateway/SandboxController.tla",
+    "services/gateway/SandboxControllerLost.tla",
+  ],
 ]
 
 const withoutModuleLine = (text) => text.replace(/^-+ MODULE \w+ -+$/m, "")

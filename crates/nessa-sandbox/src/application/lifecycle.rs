@@ -89,7 +89,7 @@ pub enum HelloRefusal {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Hello {
-    Accept { next: Option<Box<SandboxRecord>> },
+    Accept { next: Box<SandboxRecord> },
     Refuse(HelloRefusal),
 }
 
@@ -119,18 +119,23 @@ pub fn hello(
     }
     match record.state {
         SandboxState::Waking { .. } => Hello::Accept {
-            next: Some(Box::new(SandboxRecord {
+            next: Box::new(SandboxRecord {
                 state: SandboxState::Awake {
                     instance,
                     since_ms: at.now_ms,
                 },
                 last_active_ms: at.now_ms,
                 ..record.clone()
-            })),
+            }),
         },
         SandboxState::Awake {
             instance: bound, ..
-        } if bound == instance => Hello::Accept { next: None },
+        } if bound == instance => Hello::Accept {
+            next: Box::new(SandboxRecord {
+                last_active_ms: at.now_ms,
+                ..record.clone()
+            }),
+        },
         SandboxState::Awake { .. }
         | SandboxState::Asleep
         | SandboxState::Stopping { .. }
@@ -264,13 +269,11 @@ pub fn destroy(
     }
 }
 
-pub fn abandon(record: &SandboxRecord, at: Decide) -> Option<SandboxRecord> {
-    matches!(record.state, SandboxState::Awake { .. }).then(|| SandboxRecord {
-        state: SandboxState::Stopping {
-            asked_at_ms: at.now_ms,
-        },
-        ..record.clone()
-    })
+pub fn runner_lost(record: &SandboxRecord, absent: Duration, budget: Duration, at: Decide) -> bool {
+    matches!(record.state, SandboxState::Awake { .. })
+        && record.store == at.store
+        && absent >= budget
+        && at.now_ms.saturating_sub(record.last_active_ms) >= millis(budget)
 }
 
 pub fn roll_forward(record: &SandboxRecord, at: Decide) -> Option<SandboxRecord> {

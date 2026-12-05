@@ -145,16 +145,20 @@ fn a_hello_is_accepted_only_for_the_live_records_key() {
                 match decided {
                     Hello::Accept { next } => {
                         assert!(expected, "{record:?} accepted {key} {nonce}");
-                        if let Some(next) = next {
-                            assert!(matches!(record.state, SandboxState::Waking { .. }));
-                            assert_eq!(
+                        assert_eq!(next.instance_key(), key);
+                        assert_eq!(
+                            next.last_active_ms, 50,
+                            "every accepted hello writes the record"
+                        );
+                        match record.state {
+                            SandboxState::Waking { .. } => assert_eq!(
                                 next.state,
                                 SandboxState::Awake {
                                     instance: nonce,
                                     since_ms: 50
                                 }
-                            );
-                            assert_eq!(next.instance_key(), key);
+                            ),
+                            _ => assert_eq!(next.state, record.state),
                         }
                     }
                     Hello::Refuse(_) => assert!(!expected, "{record:?} refused {key} {nonce}"),
@@ -318,17 +322,29 @@ fn destroying_a_sandbox_with_no_record_leaves_a_tombstone() {
 }
 
 #[test]
-fn abandon_stops_only_a_serving_record_and_keeps_its_snapshot() {
+fn a_runner_is_lost_only_when_absent_and_quiet_past_the_budget() {
+    let budget = Duration::from_secs(90);
     for record in records() {
-        let abandoned = lifecycle::abandon(&record, at(9));
-        match record.state {
-            SandboxState::Awake { .. } => {
-                let next = abandoned.unwrap();
-                assert_eq!(next.state, SandboxState::Stopping { asked_at_ms: 9 });
-                assert_eq!(next.snapshot, record.snapshot);
-                assert_eq!(next.generation, record.generation);
+        for absent in [Duration::ZERO, budget - Duration::from_millis(1), budget] {
+            for now_ms in [
+                record.last_active_ms,
+                record.last_active_ms + 89_999,
+                record.last_active_ms + 90_000,
+            ] {
+                let decide = Decide {
+                    store: mine(),
+                    now_ms,
+                };
+                let expected = matches!(record.state, SandboxState::Awake { .. })
+                    && record.store == mine()
+                    && absent >= budget
+                    && now_ms - record.last_active_ms >= 90_000;
+                assert_eq!(
+                    lifecycle::runner_lost(&record, absent, budget, decide),
+                    expected,
+                    "{record:?} {absent:?} {now_ms}"
+                );
             }
-            _ => assert_eq!(abandoned, None),
         }
     }
 }

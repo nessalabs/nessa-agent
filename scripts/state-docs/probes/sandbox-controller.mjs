@@ -23,7 +23,7 @@ export const probes = [
     document: "gateway-sandbox-controller",
     name: "Accept a hello from any running instance and run on any accepted connection",
     expectedRules: ["CommittedWorkKept"],
-    mutate: both(off("AcceptOnlyRecordKey"), reset),
+    mutate: both(off("AcceptOnlyRecordKey"), scope('scenario = "reset" /\\ snapq = {}')),
   },
   {
     document: "gateway-sandbox-controller",
@@ -60,5 +60,23 @@ export const probes = [
     name: "Witness: the sandbox wakes again after a restore",
     expectedRules: ["Witness"],
     mutate: witness("NoWakeAfterRestore"),
+  },
+  {
+    document: "gateway-sandbox-controller-lost",
+    name: "Accept a returning runner's hello without writing the record",
+    expectedRules: ["CommittedWorkKept"],
+    mutate: off("HelloTouches"),
+  },
+  {
+    document: "gateway-sandbox-controller-lost",
+    name: "Start runs while the leader awaits the connection's snapshot",
+    expectedRules: ["CommittedWorkKept"],
+    mutate: off("RunsWaitForSnapshot"),
+  },
+  {
+    document: "gateway-sandbox-controller-lost",
+    name: "Witness: a lost runner's sandbox goes to sleep with a snapshot",
+    expectedRules: ["Witness"],
+    mutate: witness("NoLostRunnerSleeps"),
   },
 ]

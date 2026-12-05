@@ -593,3 +593,100 @@ async fn a_reset_while_the_certificate_is_issued_refuses_the_runner() {
     assert_eq!(next(&mut client).await, None);
     assert!(matches!(world.hub.presence(&key), Presence::AbsentFor(_)));
 }
+
+#[tokio::test]
+async fn no_run_is_sent_while_the_leader_awaits_the_runners_snapshot() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    let bound = || {
+        LeaderFrame::RunBound(sandbox_runner::RunBound {
+            run: "run-1".to_owned(),
+            cmd_epoch: 3,
+            execution_id: "execution-1".to_owned(),
+        })
+    };
+    assert_eq!(world.hub.send(&key, bound()), Ok(()));
+    assert!(matches!(
+        next(&mut client).await,
+        Some(LeaderFrame::RunBound(_))
+    ));
+    let controller = world.controller.clone();
+    let hub = world.hub.clone();
+    let sleeping = tokio::spawn(async move { controller.sleep(CHAT, hub.as_ref()).await });
+    let Some(LeaderFrame::Snapshot(asked)) = next(&mut client).await else {
+        panic!("expected a snapshot request");
+    };
+    assert_eq!(world.hub.send(&key, bound()), Err(NotSent::Snapshotting));
+    send(
+        &mut client,
+        RunnerFrame::Snapshotted(Snapshotted {
+            request: asked.request,
+            cmd_epoch: 3,
+            bytes: 12,
+            sha256: "ab".repeat(32),
+            head: None,
+        }),
+    )
+    .await;
+    sleeping.await.unwrap().unwrap();
+}
+
+struct Unheard;
+
+#[async_trait]
+impl RunnerLink for Unheard {
+    fn presence(&self, _key: &InstanceKey) -> Presence {
+        Presence::Connected
+    }
+
+    fn close(&self, _key: &InstanceKey, _why: nessa_sandbox::application::Closing) {}
+
+    async fn snapshot(
+        &self,
+        _key: &InstanceKey,
+        _upload: Option<nessa_sandbox::application::PresignedUpload>,
+    ) -> Result<
+        nessa_sandbox::application::RunnerSnapshot,
+        nessa_sandbox::application::ControllerError,
+    > {
+        Err(nessa_sandbox::application::ControllerError::NotServing)
+    }
+}
+
+#[tokio::test]
+async fn a_connection_its_record_no_longer_names_gets_no_credential() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    world.controller.reset(CHAT, &Unheard).await.unwrap();
+    send(&mut client, mint(3, key.store.to_string(), CHAT)).await;
+    assert!(matches!(
+        next(&mut client).await,
+        Some(LeaderFrame::TurnToken(MintAnswer::Refused {
+            reason: MintRefusal::RunNotLive,
+            ..
+        }))
+    ));
+    send(&mut client, git(3, CHAT, "github.com")).await;
+    assert!(matches!(
+        next(&mut client).await,
+        Some(LeaderFrame::GitCredential(GitCredentialAnswer::Refused {
+            reason: GitCredentialRefusal::RunNotLive,
+            ..
+        }))
+    ));
+}
+
+#[tokio::test]
+async fn a_refreshed_allow_set_goes_out_at_a_higher_revision() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    world.hub.refresh_egress(&key).await.unwrap();
+    let Some(LeaderFrame::EgressPolicy(policy)) = next(&mut client).await else {
+        panic!("expected an egress policy");
+    };
+    assert_eq!(policy.revision, 1);
+    assert_eq!(policy.git_hosts, vec!["github.com"]);
+}

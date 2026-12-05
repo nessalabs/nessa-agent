@@ -33,6 +33,7 @@ const pages = [
   "services/gateway/model-egress-budget.md",
   "services/gateway/sandbox-controller.md",
   "services/gateway/sandbox-controller-restore.md",
+  "services/gateway/sandbox-controller-lost.md",
   "services/gateway/sandbox-lifecycle.md",
   "services/gateway/sandbox-lost-wake.md",
   "services/gateway/sandbox-turn.md",

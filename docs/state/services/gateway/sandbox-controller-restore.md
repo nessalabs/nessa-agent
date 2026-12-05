@@ -25,6 +25,9 @@ model:
     WakeTimeout: "The wake times out before a hello; the record sleeps again."
     Run: "A turn runs on an accepted connection and writes its work."
     AskSnapshot: "Idle: the leader asks the serving runner for a snapshot."
+    Drop: "The serving runner's connection drops; its instance keeps running."
+    LostRunner: "The runner is gone past the budget: the sweep asks the provider for
+      a snapshot of the instance's disk."
     Answer: "The snapshot answer commits 'stopping', or is dropped."
     Settle: "The provider reads the stopped generation at rest; the record sleeps."
     Sweep: "The leader stops a running instance that is not the record's serving key."
@@ -34,9 +37,9 @@ model:
       its own, keeping its snapshot."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T01:50:59.199Z
+  date: 2026-12-05T03:01:52.275Z
   config: tla/services/gateway/SandboxControllerRestore.cfg
-  modelDigest: 28baadf421bfec1ada8e9591cb9e2f25618c5679a8d4af0d2f6db813fd95ad89
+  modelDigest: e6d6975108611a35c4f89b3e76f4f717d14f71c1c4c968d21c473a1587cf3105
   states: 1593
   held:
     - TypeOK

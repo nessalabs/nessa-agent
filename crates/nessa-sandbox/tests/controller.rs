@@ -512,6 +512,7 @@ async fn a_runner_gone_past_the_budget_puts_the_sandbox_to_sleep() {
 
     world.provider.stop(&first).await.unwrap();
     *link.absent.lock().unwrap() = Duration::from_secs(120);
+    world.advance(Duration::from_secs(120));
     for _ in 0..4 {
         controller.sweep(&link).await.unwrap();
     }
@@ -519,7 +520,7 @@ async fn a_runner_gone_past_the_budget_puts_the_sandbox_to_sleep() {
 }
 
 #[tokio::test]
-async fn a_runner_lost_on_a_running_instance_is_stopped_then_settled() {
+async fn a_runner_lost_on_a_running_instance_sleeps_with_its_disk() {
     let world = World::new();
     let controller = world.controller(1, incarnation(1));
     let admission = world.admission(&controller);
@@ -527,20 +528,52 @@ async fn a_runner_lost_on_a_running_instance_is_stopped_then_settled() {
     let first = asked(controller.wake(CHAT).await.unwrap());
     world.boot(&first).await;
     admission.admit(&world.hello(&first, 1)).await.unwrap();
+    world
+        .provider
+        .write_workspace(&first, "src/lib.rs", b"work after the last snapshot")
+        .unwrap();
+    let digest = world.provider.workspace_digest(&first).unwrap();
 
     *link.absent.lock().unwrap() = Duration::from_secs(120);
     let swept = controller.sweep(&link).await.unwrap();
+    assert!(swept.abandoned.is_empty(), "a runner seen within the budget is not lost");
+    world.advance(Duration::from_secs(120));
+    let swept = controller.sweep(&link).await.unwrap();
     assert_eq!(swept.abandoned.len(), 1);
-    assert!(matches!(
-        world.record().state,
-        SandboxState::Stopping { .. }
-    ));
+    let record = world.record();
+    assert!(matches!(record.state, SandboxState::Stopping { .. }));
+    assert!(record.snapshot.is_some(), "the provider snapshots the disk");
     for _ in 0..4 {
         controller.sweep(&link).await.unwrap();
     }
     assert_eq!(world.record().state, SandboxState::Asleep);
     let second = asked(controller.wake(CHAT).await.unwrap());
-    assert_eq!(second.generation.get(), 2);
+    world.boot(&second).await;
+    assert_eq!(world.provider.workspace_digest(&second).unwrap(), digest);
+}
+
+#[tokio::test]
+async fn a_runner_that_dials_again_keeps_its_sandbox_awake() {
+    let world = World::new();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT).await.unwrap());
+    world.boot(&first).await;
+    admission.admit(&world.hello(&first, 1)).await.unwrap();
+    let before = world.store.load(&first.sandbox).unwrap().unwrap().revision;
+    world.advance(Duration::from_secs(120));
+    *link.absent.lock().unwrap() = Duration::from_secs(120);
+    let mut session = world.hello(&first, 1);
+    session.credential = admission.admit(&world.hello(&first, 1)).await.unwrap().adopt.session;
+    admission.admit(&session).await.unwrap();
+    assert!(
+        world.store.load(&first.sandbox).unwrap().unwrap().revision > before,
+        "every accepted hello writes the record"
+    );
+    let swept = controller.sweep(&link).await.unwrap();
+    assert!(swept.abandoned.is_empty());
+    assert!(matches!(world.record().state, SandboxState::Awake { .. }));
 }
 
 #[tokio::test]
@@ -673,4 +706,79 @@ async fn a_snapshot_asked_at_an_older_revision_is_dropped_and_deleted() {
     assert!(matches!(world.record().state, SandboxState::Awake { .. }));
     assert_eq!(world.record().snapshot, None);
     assert!(link.inner.connected(&first), "nothing was stopped");
+}
+
+#[tokio::test]
+async fn a_credential_differing_from_the_hello_in_any_claim_is_refused() {
+    let world = World::new();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let key = asked(controller.wake(CHAT).await.unwrap());
+    world.boot(&key).await;
+    let hello = world.hello(&key, 1);
+    let nonce = InstanceNonce([1; 16]);
+    let now = world.clock.load(Ordering::SeqCst);
+    let exp = now + 60_000;
+    let tokens = |deployment: &str, cell: &str| {
+        RunnerTokens::new(
+            world.signer.clone(),
+            DeploymentId::new(deployment).unwrap(),
+            CellId::new(cell).unwrap(),
+        )
+    };
+    let ours = tokens("acme", "cell-1");
+    let other_sandbox = InstanceKey {
+        sandbox: SandboxId::for_conversation("7e6d5c4b-3a29-4817-8f6e-5d4c3b2a1908").unwrap(),
+        ..key.clone()
+    };
+    let other_store = InstanceKey {
+        store: incarnation(9),
+        ..key.clone()
+    };
+    let other_generation = InstanceKey {
+        generation: key.generation.next().unwrap(),
+        ..key.clone()
+    };
+    let bootstrap: Vec<(&str, String)> = vec![
+        ("sandbox", ours.bootstrap(&other_sandbox, exp).unwrap()),
+        ("store", ours.bootstrap(&other_store, exp).unwrap()),
+        ("generation", ours.bootstrap(&other_generation, exp).unwrap()),
+        ("deployment", tokens("other", "cell-1").bootstrap(&key, exp).unwrap()),
+        ("cell", tokens("acme", "cell-2").bootstrap(&key, exp).unwrap()),
+        ("expiry", ours.bootstrap(&key, now).unwrap()),
+    ];
+    let session: Vec<(&str, String)> = vec![
+        ("sandbox", ours.session(&other_sandbox, nonce, exp).unwrap()),
+        ("store", ours.session(&other_store, nonce, exp).unwrap()),
+        ("generation", ours.session(&other_generation, nonce, exp).unwrap()),
+        ("instance", ours.session(&key, InstanceNonce([2; 16]), exp).unwrap()),
+        ("deployment", tokens("other", "cell-1").session(&key, nonce, exp).unwrap()),
+        ("expiry", ours.session(&key, nonce, now).unwrap()),
+    ];
+    let swapped = {
+        let token = ours.session(&key, nonce, exp).unwrap();
+        let (_, rest) = token.split_once('.').unwrap();
+        format!("nsb1.{rest}")
+    };
+    for (claim, credential) in bootstrap
+        .into_iter()
+        .chain(session)
+        .chain([("kind", swapped)])
+    {
+        let mut presented = hello.clone();
+        presented.credential = Secret(credential);
+        assert_eq!(
+            admission.admit(&presented).await.unwrap_err().0,
+            RefusedReason::BadCredential,
+            "a credential naming another {claim}"
+        );
+    }
+    for credential in [
+        ours.bootstrap(&key, exp).unwrap(),
+        ours.session(&key, nonce, exp).unwrap(),
+    ] {
+        let mut presented = hello.clone();
+        presented.credential = Secret(credential);
+        assert!(admission.admit(&presented).await.is_ok());
+    }
 }

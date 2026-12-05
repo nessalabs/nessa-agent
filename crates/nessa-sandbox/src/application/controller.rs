@@ -408,10 +408,9 @@ impl SandboxController {
         match lifecycle::hello(current, key, instance, self.decide()) {
             Hello::Refuse(refusal) => Ok(Err(refusal)),
             Hello::Accept { next } => {
-                if let (Some(next), Some(stored)) = (next, &stored) {
-                    self.committed(&key.sandbox, Some(stored.revision), &next)?;
-                    self.forget_bootstrap(key);
-                }
+                let expected = stored.as_ref().map(|stored| stored.revision);
+                self.committed(&key.sandbox, expected, &next)?;
+                self.forget_bootstrap(key);
                 Ok(Ok(Admitted {
                     key: key.clone(),
                     instance,
@@ -470,6 +469,17 @@ impl SandboxController {
                 "the runner and the provider describe the snapshot differently; the provider's is kept"
             );
         }
+        self.stop_with(&asked, snapshot, link).await
+    }
+
+    async fn stop_with(
+        &self,
+        asked: &Stored,
+        snapshot: SnapshotRef,
+        link: &dyn RunnerLink,
+    ) -> Result<SnapshotRef, ControllerError> {
+        let sandbox = asked.record.sandbox.clone();
+        let key = asked.record.instance_key();
         let Some(stopping) =
             lifecycle::commit_snapshot(&asked.record, snapshot.clone(), self.decide())
         else {
@@ -559,6 +569,11 @@ impl SandboxController {
                 next,
             )?;
         }
+        if let Some(stored) = &stored {
+            let key = stored.record.instance_key();
+            link.close(&key, Closing::Destroyed);
+            self.destroy_instance(&key, link).await;
+        }
         for listed in self.parts.provider.list(&sandbox).await? {
             link.close(&listed.key, Closing::Destroyed);
             self.destroy_instance(&listed.key, link).await;
@@ -625,9 +640,10 @@ impl SandboxController {
         }
         if let Some(next) = lifecycle::wake_timeout(&stored.record, self.parts.budgets.wake, decide)
         {
-            swept.timed_out.push(sandbox.clone());
-            self.forget_bootstrap(&stored.record.instance_key());
-            rewrite(next)?;
+            if rewrite(next)? {
+                swept.timed_out.push(sandbox.clone());
+                self.forget_bootstrap(&stored.record.instance_key());
+            }
             return Ok(());
         }
         let key = stored.record.instance_key();
@@ -643,22 +659,35 @@ impl SandboxController {
                     let _ = self.parts.provider.stop(&key).await;
                 }
             }
-            SandboxState::Awake { .. } if matches!(link.presence(&key), Presence::AbsentFor(absent) if absent >= self.parts.budgets.lost_runner) =>
-            {
+            SandboxState::Awake { .. } => {
+                let absent = match link.presence(&key) {
+                    Presence::Connected => Duration::ZERO,
+                    Presence::AbsentFor(absent) => absent,
+                };
+                if !lifecycle::runner_lost(
+                    &stored.record,
+                    absent,
+                    self.parts.budgets.lost_runner,
+                    decide,
+                ) {
+                    return Ok(());
+                }
                 let state = self.parts.provider.state(&key).await?;
                 if let Some(next) = lifecycle::settle(&stored.record, state) {
                     swept.settled.push(sandbox.clone());
                     rewrite(next)?;
                     return Ok(());
                 }
-                if let Some(next) = lifecycle::abandon(&stored.record, decide) {
-                    if rewrite(next)? {
-                        swept.abandoned.push(sandbox.clone());
-                        link.close(&key, Closing::Sleeping);
-                        if let Err(error) = self.parts.provider.stop(&key).await {
-                            tracing::info!(%error, sandbox = %key, "stop not asked; the sweep asks again");
-                        }
-                    }
+                let upload = self.parts.uploads.presign(&key).await?;
+                let snapshot = self
+                    .parts
+                    .provider
+                    .snapshot(&key, SnapshotRequest { upload })
+                    .await?;
+                match self.stop_with(&stored, snapshot, link).await {
+                    Ok(_) => swept.abandoned.push(sandbox.clone()),
+                    Err(ControllerError::Raced) => {}
+                    Err(error) => return Err(error),
                 }
             }
             _ => {}

@@ -29,6 +29,9 @@ model:
     Run: "A turn runs on an accepted connection and writes its work."
     AskSnapshot: "Idle: the leader asks the serving runner for a snapshot at the
       revision it read."
+    Drop: "The serving runner's connection drops; its instance keeps running."
+    LostRunner: "The runner is gone past the budget: the sweep asks the provider for
+      a snapshot of the instance's disk."
     Answer: "The snapshot answer arrives, possibly after a reset; it commits
       'stopping' with the snapshot, or is dropped."
     Settle: "The provider reads the stopped generation at rest; the record sleeps."
@@ -40,10 +43,10 @@ model:
     RollForward: "The leader rewrites a record of another incarnation asleep under its own."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T01:51:00.066Z
+  date: 2026-12-05T03:01:53.301Z
   config: tla/services/gateway/SandboxController.cfg
-  modelDigest: 90a1643c7bdae3ce9fec072cf8703953c3de4bb06d3644a18030da286514f859
-  states: 895
+  modelDigest: 9d69434d603f9a8d852f6c346a96ece8004e56ce1ff900beb2e3426f63087c4c
+  states: 841
   held:
     - TypeOK
     - ResetForgets
@@ -86,7 +89,7 @@ stateDiagram-v2
 | Rule | What it means |
 | --- | --- |
 | `ResetForgets` | After a reset, no run starts on a disk that holds work the reset discarded, and no snapshot committed after it holds that work. |
-| `CommittedWorkKept` | Every run starts on a disk that holds every turn's work since the last reset. |
+| `CommittedWorkKept` | Every run starts on a disk, and every committed snapshot holds, every turn's work since the last reset. |
 | `NoRetiredKeyAsked` | No wake asks the provider for a key it destroyed. |
 | `NoWakeAfterDelete` | Nothing wakes a deleted chat's sandbox. |
 
@@ -98,7 +101,7 @@ that defence and must break the named rule.
 `scripts/state-docs/adversary-actions.test.mjs` checks that each action and
 defence is in the model and that the control removes the defence.
 
-The restore adversary action is on [sandbox-controller-restore.md](sandbox-controller-restore.md).
+The restore adversary action is on [sandbox-controller-restore.md](sandbox-controller-restore.md), and the lost runner's on [sandbox-controller-lost.md](sandbox-controller-lost.md).
 
 | Adversary action | Defence | Control | Breaks |
 | --- | --- | --- | --- |
