@@ -262,7 +262,7 @@ impl NativeProductCompletion {
 /// Original admitted ticket; dropping an observer does not cancel its worker.
 #[derive(uniffi::Object)]
 pub struct NativeProductTicket {
-    pub(crate) value: ProductTicket,
+    value: ProductTicket,
 }
 #[uniffi::export]
 impl NativeProductTicket {

@@ -93,7 +93,15 @@ fn main() {
                         serde_json::from_str(&ready.json().unwrap_or_default()).unwrap_or_default();
                     outcome["principalId"] = ready["principalId"].clone();
                     outcome["expiresAt"] = ready["expiresAt"].clone();
-                    outcome["refresh"] = match gateway.refresh(session.clone()) {
+                    let refreshed = gateway
+                        .session_refresh_params()
+                        .map_err(|error| format!("{error:?}"))
+                        .and_then(|params| {
+                            session
+                                .request("session.refresh".into(), params)
+                                .map_err(|error| format!("{error:?}"))
+                        });
+                    outcome["refresh"] = match refreshed {
                         Ok(ticket) => {
                             let settled = ticket.wait();
                             json!({
@@ -107,7 +115,7 @@ fn main() {
                                         .is_some_and(|response| response["ok"] == true),
                             })
                         }
-                        Err(error) => json!({ "error": format!("{error:?}") }),
+                        Err(error) => json!({ "error": error }),
                     };
                     session.request_close();
                     let _ = session.close();

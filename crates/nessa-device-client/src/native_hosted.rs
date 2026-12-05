@@ -7,13 +7,12 @@
 //!                                         ◀── NativeHostedBrowser: the sheet's answer
 //!                                         ──▶ NativeHostedKeychain (tokens by origin)
 //! Swift ──open_product──▶ current token ──▶ ProductSession over the gateway's WebSocket
-//! Swift ──refresh──▶ current token ──▶ session.refresh on that same session
+//! Swift ──session_refresh_params──▶ current token ──▶ Swift sends session.refresh on that session
 //! ```
 //!
 //! Arrows are calls. Tokens go only to the origin they were kept under.
 use crate::infrastructure::Monotonic;
 use crate::native_product::NativeProductSession;
-use crate::native_product::NativeProductTicket;
 use crate::session::SessionProduct;
 use nessa_auth::adapters::pairing::{OsEntropy, RngCore};
 use nessa_client_core::hosted::http::ReqwestHttp;
@@ -23,9 +22,9 @@ use nessa_client_core::hosted::{
 };
 use nessa_client_core::local_product::HostedAddress;
 use nessa_client_core::product::{
-    LocalProductConnector, ProductFailure, ProductLimits, ProductSession, ThreadProductWake,
+    LocalProductConnector, ProductLimits, ProductSession, ThreadProductWake,
 };
-use nessa_protocol::product::generated::{product_method, SessionRefreshParams};
+use nessa_protocol::product::generated::SessionRefreshParams;
 use std::cell::RefCell;
 use std::error::Error;
 use std::fmt::{Display, Formatter, Result as FormatResult};
@@ -57,7 +56,7 @@ pub enum NativeHostedError {
     NotFinished,
     /// A sign-out or a newer sign-in replaced this one while it waited.
     Superseded,
-    /// The product session refused the refresh before sending it.
+    /// The product session could not be opened, or its refresh not written.
     Session,
 }
 impl From<HostedError> for NativeHostedError {
@@ -259,30 +258,18 @@ impl NativeHostedGateway {
             value: SessionProduct { value: session },
         }))
     }
-    /// Move `session`'s end to a current token's: `session.refresh` with the
-    /// token, renewed first when it is near its end. The ticket settles with
-    /// the gateway's answer.
+    /// The parameters of a `session.refresh` that moves a session's end to
+    /// a current token's, renewed first when it is near its end. The app
+    /// sends them on its own product session, so every request still goes
+    /// through that session's one submission path. Blocks for the renewal.
     ///
     /// # Errors
-    /// No sign-in is kept, the provider ended it, or the session refused
-    /// the request.
-    pub fn refresh(
-        &self,
-        session: Arc<NativeProductSession>,
-    ) -> Result<Arc<NativeProductTicket>, NativeHostedError> {
-        let token = self.token()?;
-        let params = Zeroizing::new(
-            serde_json::to_string(&SessionRefreshParams {
-                identity_token: token,
-            })
-            .map_err(|_| NativeHostedError::Session)?,
-        );
-        session
-            .value
-            .value
-            .request(product_method::SESSION_REFRESH, &params)
-            .map(|value| Arc::new(NativeProductTicket { value }))
-            .map_err(|_: ProductFailure| NativeHostedError::Session)
+    /// No sign-in is kept, or the provider ended it.
+    pub fn session_refresh_params(&self) -> Result<String, NativeHostedError> {
+        serde_json::to_string(&SessionRefreshParams {
+            identity_token: self.token()?,
+        })
+        .map_err(|_| NativeHostedError::Session)
     }
 }
 impl NativeHostedGateway {
