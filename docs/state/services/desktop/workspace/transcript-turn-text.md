@@ -18,13 +18,14 @@ model:
 modelCheck:
   sourceRevision: "1c73b1bbb6128edaa22d63b3a766679a99126c2b"
   checker: tlc-1.7.4
-  date: 2026-12-05T13:58:27.087Z
+  date: 2026-12-05T14:22:22.860Z
   config: tla/services/desktop/workspace/transcript-turn-text.cfg
-  modelDigest: e35a080df6fc62091f9bee37f3025214d00437b5a1aebabf83321d7d55eaa470
-  states: 387
+  modelDigest: 84ec990b7408bcfdd83afe8196d680ac245e623fd8a607e41080296ce3b3e982
+  states: 1258
   held:
     - TypeOK
     - Contiguous
+    - HeldFinal
     - NothingUnshown
     - OneHistory
     - ReadFills
@@ -55,16 +56,23 @@ the turns held, cut by bytes against the new frame:
 - A turn the new frame lists whole: nothing is held for it.
 - The frame's first turn, when it starts partway: what was shown before the
   frame's start is held, from wherever it started, so the held piece ends
-  exactly where the view begins.
+  exactly where the view begins. This holds only when the shown text reaches
+  the new start; a turn still running may have grown past what was shown, and
+  a piece that stops short would leave a hole, so nothing is held and the
+  stand-in reads the head again.
 - A turn the frame does not list, before its first turn or between two it
-  lists: kept whole, as it was shown.
+  lists: kept whole, as it was shown, once it has finished. Text shown of a
+  running turn may be stale, so it is let go and read again when drawn.
+- A head with no parts left still carries the person's message, so it is kept
+  at its turn's start.
 
 What was shown is always the held piece joined to the frame before, so a cut
 never depends on whether anything was held.
 
 A read for a turn's head asks for the text before the point its known text
 starts at. The page is joined only if that point is still where the known text
-starts when it lands; otherwise it is dropped, and the stand-in asks again. A
+starts when it lands; otherwise it is dropped, and the stand-in asks again after a pause: a read
+that changes nothing held is no progress, so it is not asked again at once. A
 read for a turn not shown at all is cut against the frame it lands in, like
 any held text.
 
@@ -84,15 +92,20 @@ stateDiagram-v2
 
 ## Bounded rule model
 
-Three places, turn 3 the newest, each turn two bytes. The view lists turn 3
-alone or turns 1 and 3, so turn 2 sits between two listed turns, and starts
-its first turn at byte 0 or 1; it can move to any other such frame. One read is in flight at a time, for a place with
+Three places, turn 3 the newest, each turn three bytes, its last byte written
+when it finishes. The view lists turn 3 alone or turns 1 and 3, so turn 2 sits
+between two listed turns, and shows its first turn from a start to an end; the
+end only grows past what is known of that turn, as a running turn's does, and
+the view can move to any other such frame. One read is in flight at a time, for a place with
 nothing known (the whole turn) or a head (the bytes before its known start).
 The history changes once, by a refusal or by another incarnation. A ghost
-records every byte shown since the history was last let go; two more record a
-read that landed and added nothing, and a head page joined over known text.
+records every byte shown since the history was last let go that could have
+been kept; two more record a read that landed and added nothing, and a head
+page joined over known text. A model state with a broken rule has no next
+state, so a broken design stops at its counterexample.
 
 - `Contiguous`: what is known of each turn runs without a hole to its end.
+- `HeldFinal`: text held of a turn the view does not list is the finished turn.
 - `NothingUnshown`: a byte once shown stays shown until the history is let go.
 - `OneHistory`: text held belongs to the incarnation shown now.
 - `ReadFills`: a page that lands for the history held, with nothing known of
@@ -102,5 +115,5 @@ read that landed and added nothing, and a head page joined over known text.
 ## Model coverage
 
 Disposition: direct model. It covers the cut on every frame move, head pages
-meeting the known start, turns between listed ones, and the history change.
+meeting the known start, a running first turn growing past what was shown, turns between listed ones, and the history change.
 Layout and the reader's place are `desktop-transcript-paging`.

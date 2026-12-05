@@ -167,9 +167,15 @@ async function sweepDown(page, transcript) {
   const read = async () => {
     const lines = await userLines(transcript)
     most = Math.max(most, await transcript.locator(css.message).count())
-    const from = lines.findIndex((line) => !shown.includes(line))
-    if (from >= 0)
-      for (const line of lines.slice(from)) if (!shown.includes(line)) shown.push(line)
+    let overlap = Math.min(lines.length, shown.length)
+    while (
+      overlap > 0 &&
+      lines
+        .slice(0, overlap)
+        .some((line, at) => line !== shown[shown.length - overlap + at])
+    )
+      overlap -= 1
+    shown.push(...lines.slice(overlap))
     return transcript.evaluate(
       (element) => element.scrollHeight - element.scrollTop - element.clientHeight < 2,
     )
@@ -225,6 +231,13 @@ export default async function longChatStep(run, step, failures) {
     return
   }
   const sent = chat.prompts.map((each) => FIRST_LINE(each.text))
+  const toLatest = async (when) => {
+    await page.getByRole("button", { name: "Jump to Latest" }).first().click()
+    const landed = await waitFor(() => atEnd(transcript), 15_000)
+    await page.waitForTimeout(300)
+    if (!landed || !(await atEnd(transcript)))
+      failures.push(`Jump to Latest did not land and stay at the long chat's end ${when}`)
+  }
   const startLaidOut = await transcript.evaluate(
     async (element, { unread, heading, message }) => {
       element.scrollTop = 0
@@ -252,9 +265,7 @@ export default async function longChatStep(run, step, failures) {
     failures.push(
       `the long chat was not laid out whole when it opened: its top showed ${JSON.stringify(startLaidOut)}`,
     )
-  await page.getByRole("button", { name: "Jump to Latest" }).first().click()
-  await waitFor(() => atEnd(transcript), 15_000)
-  await page.waitForTimeout(400)
+  await toLatest("before the place check")
   await wheelStream(page, transcript, { from: -600, frames: 4, decay: 1 })
   await page.waitForTimeout(300)
   const marked = await transcript.evaluate((element, message) => {
@@ -266,7 +277,19 @@ export default async function longChatStep(run, step, failures) {
     window.__longChatMark = row
     return row.getBoundingClientRect().top - top
   }, css.message)
-  await page.waitForTimeout(3_000)
+  const settled = await waitFor(
+    () =>
+      transcript.evaluate((element, unread) => {
+        const box = element.getBoundingClientRect()
+        return ![...element.querySelectorAll(unread)].some((row) => {
+          const at = row.getBoundingClientRect()
+          return at.bottom > box.top - box.height && at.top < box.bottom + box.height
+        })
+      }, css.unreadTurn),
+    15_000,
+  )
+  if (!settled) failures.push("the turns around the reader's place were never read in")
+  await page.waitForTimeout(200)
   const still = await transcript.evaluate((element) => {
     const row = window.__longChatMark
     delete window.__longChatMark
@@ -295,9 +318,7 @@ export default async function longChatStep(run, step, failures) {
         "Back to the Top, pressed before the chat was read, did not land on its first turn",
       )
   }
-  await page.getByRole("button", { name: "Jump to Latest" }).first().click()
-  await waitFor(() => atEnd(transcript), 15_000)
-  await page.waitForTimeout(400)
+  await toLatest("before wheeling up")
   await page.evaluate(watchPlace, {
     transcript: css.transcript,
     message: css.message,
@@ -405,7 +426,9 @@ export default async function longChatStep(run, step, failures) {
       button.click()
     })
   await momentum
-  const latest = await waitFor(() => atEnd(transcript), 15_000)
+  const landed = await waitFor(() => atEnd(transcript), 15_000)
+  await page.waitForTimeout(300)
+  const latest = landed && (await atEnd(transcript))
   if (!latest)
     failures.push(
       "Jump to Latest, pressed while a trackpad's momentum still ran, did not land and stay at the long chat's end",
@@ -435,9 +458,7 @@ export default async function longChatStep(run, step, failures) {
         )
     }
   }
-  await page.getByRole("button", { name: "Jump to Latest" }).first().click()
-  await waitFor(() => atEnd(transcript), 15_000)
-  await page.waitForTimeout(400)
+  await toLatest("after the diff turn")
   await wheelStream(page, transcript, { from: -600, frames: 12, decay: 1 })
   const toTop = page.locator(".workspace-to-top").first()
   const offered = await waitFor(
@@ -456,8 +477,7 @@ export default async function longChatStep(run, step, failures) {
     )
     if (!top) failures.push("Back to the Top did not land on the long chat's first turn")
   }
-  await page.getByRole("button", { name: "Jump to Latest" }).first().click()
-  await waitFor(() => atEnd(transcript), 15_000)
+  await toLatest("at the close")
   await backToMain(run)
   log(
     `long chat: ${seeded.turns} turns, ${shown.length} read on the way down, at most ${most} messages in the page, ${moves.length} place moves, heading shown ${headings} times`,

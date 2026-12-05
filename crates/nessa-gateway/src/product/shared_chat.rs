@@ -1368,7 +1368,8 @@ mod tests {
             if id.to_string() != self.id {
                 return Ok(None);
             }
-            if !matches!(before, ConversationBound::Point(point) if point.execution_id == "kept-turn") {
+            if !matches!(before, ConversationBound::Point(point) if point.execution_id == "kept-turn")
+            {
                 return Err(crate::conversation::application::ConversationError::InvalidInput);
             }
             Ok(Some(ConversationEarlier {

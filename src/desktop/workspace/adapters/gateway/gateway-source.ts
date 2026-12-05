@@ -175,6 +175,7 @@ import {
 import { waitingAsk, waitingReviews, type WaitingReview } from "./review-notices"
 import {
   absorbed,
+  sameEarlier,
   nextRead,
   noTurns,
   nothingUnread,
@@ -2001,7 +2002,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         if (!page) return false
         const now = reads.get(sessionId)
         if ((generations.get(sessionId) ?? 0) !== generation || !now) return true
-        const held = withPage(earlier.get(sessionId) ?? noTurns, page, now.sent, read.end)
+        const before = earlier.get(sessionId) ?? noTurns
+        const held = withPage(before, page, now.sent, read.end)
+        if (held && sameEarlier(held, before)) return false
         if (held) earlier.set(sessionId, held)
         else forget(sessionId)
         reapply(sessionId)

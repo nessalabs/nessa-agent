@@ -267,4 +267,64 @@ describe("earlier turns", () => {
     const moved = withEarlier(later, absorbed(held, shown, later))
     expect(moved.messages.map((message) => message.turn)).toEqual([2, 3, 4, 5])
   })
+  it("holds nothing of a running turn whose shown text stops short of the next start", () => {
+    const from = (byte: number, text: string) =>
+      turn("b", 1, [text], {
+        userText: "",
+        status: "running",
+        startsAt: { part: 0, byte },
+      })
+    const previous = view(conversationId, { earlier: true, messages: [from(2, "CD")] })
+    const next = view(conversationId, { earlier: true, messages: [from(6, "GHIJ")] })
+    const held = absorbed(noTurns, previous, next)
+    expect(held.turns.size).toBe(0)
+    expect(withEarlier(next, held).unread.heads).toEqual([1])
+  })
+
+  it("holds nothing of a running turn at a part's edge past its shown text", () => {
+    const previous = view(conversationId, {
+      earlier: true,
+      messages: [turn("b", 1, ["AB"], { status: "running" })],
+    })
+    const next = view(conversationId, {
+      earlier: true,
+      messages: [
+        turn("b", 1, ["next"], {
+          userText: "",
+          status: "running",
+          startsAt: { part: 1, byte: 0 },
+        }),
+      ],
+    })
+    expect(absorbed(noTurns, previous, next).turns.size).toBe(0)
+  })
+
+  it("lets go of a running turn the view stops listing, to read it again", () => {
+    const previous = view(conversationId, {
+      earlier: true,
+      messages: [turn("b", 1, ["tw"], { status: "running" }), turn("c", 2, ["three"])],
+    })
+    const next = view(conversationId, {
+      earlier: true,
+      messages: [turn("c", 2, ["three"])],
+    })
+    const held = absorbed(noTurns, previous, next)
+    expect(held.turns.size).toBe(0)
+    expect(withEarlier(next, held).unread.runs).toEqual([{ from: 0, to: 2 }])
+  })
+
+  it("keeps a head with no text left at its turn's start, for the person's message", () => {
+    const previous = view(conversationId, {
+      earlier: true,
+      messages: [turn("b", 1, ["AB"])],
+    })
+    const next = view(conversationId, {
+      earlier: true,
+      messages: [turn("b", 1, ["AB"], { userText: "", startsAt: { part: 0, byte: 0 } })],
+    })
+    const held = absorbed(noTurns, previous, next)
+    const shown = withEarlier(next, held)
+    expect(said(shown.messages)).toEqual([["b", "asked b", ["AB"]]])
+    expect(shown.unread.heads).toEqual([])
+  })
 })

@@ -98,6 +98,21 @@ export function joinedTools(
   return [...older.filter((tool) => !current.has(toolKey(tool))), ...newer]
 }
 
+function toolsByTurn(
+  tools: readonly ConversationTool[],
+): Map<string, ConversationTool[]> {
+  const calls = new Map<string, ConversationTool[]>()
+  for (const tool of tools) {
+    const list = calls.get(tool.executionId) ?? []
+    list.push(tool)
+    calls.set(tool.executionId, list)
+  }
+  return calls
+}
+
+const finished = (message: ConversationMessage) =>
+  message.status !== "running" && message.status !== "queued"
+
 export function withPage(
   held: EarlierTurns,
   page: ConversationEarlier,
@@ -105,12 +120,7 @@ export function withPage(
   end?: ConversationPoint,
 ): EarlierTurns | undefined {
   const turns = new Map(held.turns)
-  const calls = new Map<string, ConversationTool[]>()
-  for (const tool of page.tools) {
-    const list = calls.get(tool.executionId) ?? []
-    list.push(tool)
-    calls.set(tool.executionId, list)
-  }
+  const calls = toolsByTurn(page.tools)
   const first = view.messages[0]
   for (const message of page.messages) {
     const read: HeldTurn = { message, tools: calls.get(message.executionId) ?? [] }
@@ -176,25 +186,42 @@ export function absorbed(
   previous: ConversationView | undefined,
   view: ConversationView,
 ): EarlierTurns {
-  const shown = previous && !previous.truncated ? withEarlier(previous, held) : undefined
-  const source = shown ? shownTurns(shown) : held.turns
-  const turns = new Map<number, HeldTurn>()
-  for (const [place, turn] of source) {
-    const kept = cutAgainst(view, turn)
+  const turns = new Map(held.turns)
+  const places = new Set(view.messages.map((message) => message.turn))
+  const shownBefore = new Set<number>()
+  if (previous && !previous.truncated) {
+    const tools = toolsByTurn(previous.tools)
+    const first = previous.messages[0]
+    for (const message of previous.messages) {
+      const shown: HeldTurn = { message, tools: tools.get(message.executionId) ?? [] }
+      const head = message === first ? held.turns.get(message.turn) : undefined
+      turns.set(
+        message.turn,
+        head &&
+          message.startsAt !== undefined &&
+          head.message.executionId === message.executionId
+          ? joinedTurn(head, shown)
+          : shown,
+      )
+      places.add(message.turn)
+      shownBefore.add(message.turn)
+    }
+  }
+  for (const place of places) {
+    const turn = turns.get(place)
+    if (!turn) continue
+    const listed = view.messages.some((message) => message.turn === place)
+    const stale = !listed && shownBefore.has(place) && !finished(turn.message)
+    const kept = stale ? undefined : cutAgainst(view, turn)
     if (kept) turns.set(place, kept)
+    else turns.delete(place)
   }
   if (sameTurns(turns, held.turns)) return held
   return { ...held, turns }
 }
 
-function shownTurns(shown: ConversationView): Map<number, HeldTurn> {
-  const turns = new Map<number, HeldTurn>()
-  for (const message of shown.messages)
-    turns.set(message.turn, {
-      message,
-      tools: shown.tools.filter((tool) => tool.executionId === message.executionId),
-    })
-  return turns
+export function sameEarlier(a: EarlierTurns, b: EarlierTurns): boolean {
+  return a.forks === b.forks && a.truncated === b.truncated && sameTurns(a.turns, b.turns)
 }
 
 function sameTurns(
@@ -219,8 +246,8 @@ export function withEarlier(view: ConversationView, held: EarlierTurns): ViewWit
   const first = view.messages[0]
   if (!first) return { ...view, unread: nothingUnread }
   const listedPlaces = new Set(view.messages.map((message) => message.turn))
-  const viewTools = (executionId: string) =>
-    view.tools.filter((tool) => tool.executionId === executionId)
+  const tools = toolsByTurn(view.tools)
+  const viewTools = (executionId: string) => tools.get(executionId) ?? []
   const entries: { place: number; turn: HeldTurn }[] = []
   for (const [place, turn] of held.turns)
     if (!listedPlaces.has(place)) entries.push({ place, turn })
@@ -313,6 +340,7 @@ function headBefore(turn: HeldTurn, before: ConversationPoint): HeldTurn | undef
   const part = before.at.part - from.part
   const byte = before.at.byte - (part === 0 ? from.byte : 0)
   if (part < 0 || byte < 0 || part > message.parts.length) return undefined
+  if (part === message.parts.length && byte === 0 && !finished(message)) return undefined
   const parts = message.parts.slice(0, part)
   if (byte > 0) {
     const split = message.parts[part]
@@ -320,7 +348,7 @@ function headBefore(turn: HeldTurn, before: ConversationPoint): HeldTurn | undef
     if (!split || !bytes || byte > bytes.length) return undefined
     parts.push({ ...split, text: fromUtf8.decode(bytes.subarray(0, byte)) })
   }
-  if (parts.length === 0) return undefined
+  if (parts.length === 0 && message.startsAt !== undefined) return undefined
   const toolIds = new Set(
     parts.filter((each) => each.kind === "tool").map((each) => each.toolId),
   )

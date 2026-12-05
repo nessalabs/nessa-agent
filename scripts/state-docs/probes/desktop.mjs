@@ -541,14 +541,26 @@ export const probes = [
     [
       "Drop turns between two the view lists",
       "ReadFills",
+      "  ELSE IF Final(bytes) THEN bytes ELSE {}",
+      "  ELSE IF p > First(l) THEN {} ELSE IF Final(bytes) THEN bytes ELSE {}",
+    ],
+    [
+      "Hold the cut of the view's first turn where its shown text never reached the new start",
+      "Contiguous",
+      "(IF Reaches(bytes, v) THEN {b \\in bytes : b < v} ELSE {})",
+      "{b \\in bytes : b < v}",
+    ],
+    [
+      "Keep a turn that left the view while it was still running",
+      "HeldFinal",
+      "  ELSE IF Final(bytes) THEN bytes ELSE {}",
       "  ELSE bytes",
-      "  ELSE IF p > First(l) THEN {} ELSE bytes",
     ],
     [
       "Keep the old history's turns when another incarnation arrives",
       "OneHistory",
-      "       /\\ gen' = gen + 1\n       /\\ held' = [p \\in P |-> {}]",
-      "       /\\ gen' = gen + 1\n       /\\ held' = held",
+      "  /\\ inc' = 1 /\\ gen' = gen + 1\n  /\\ held' = [p \\in P |-> {}]",
+      "  /\\ inc' = 1 /\\ gen' = gen + 1\n  /\\ held' = held",
     ],
     [
       "Join a page asked of a history since let go",

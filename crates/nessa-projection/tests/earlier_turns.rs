@@ -8,8 +8,7 @@ use crate::tool_uis::NoMcpToolUis;
 use crate::{IntoView, ViewOf};
 use nessa_protocol::conversation::view::{
     ConversationBound, ConversationEarlier, ConversationMessage, ConversationPartPosition,
-    ConversationPoint,
-    ConversationView,
+    ConversationPoint, ConversationView,
 };
 use nessa_sdk::application::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
 use nessa_sdk::application::agent_execution::sessions::SessionSnapshot;
@@ -457,7 +456,11 @@ fn turns_are_read_by_their_place() {
     let places: Vec<u32> = start.messages.iter().map(|message| message.turn).collect();
     assert_eq!(places, vec![0, 1, 2, 3]);
     assert!(!start.more);
-    let middle = read(ConversationBound::Turn(30), Some(ConversationBound::Turn(27))).unwrap();
+    let middle = read(
+        ConversationBound::Turn(30),
+        Some(ConversationBound::Turn(27)),
+    )
+    .unwrap();
     let places: Vec<u32> = middle.messages.iter().map(|message| message.turn).collect();
     assert_eq!(places, vec![27, 28, 29]);
     let nearest = read(ConversationBound::Turn(30), None).unwrap();
