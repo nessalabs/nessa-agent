@@ -54,6 +54,9 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
         ConversationError::DeletionIncomplete(failures) => deletion_incomplete(failures),
         ConversationError::AgentNotConfigured => ConversationErrorCode::AgentNotConfigured,
         ConversationError::ChannelNotFound => ConversationErrorCode::ChannelNotFound,
+        ConversationError::ProfileRequired => ConversationErrorCode::ProfileRequired,
+        ConversationError::ProfileNotUsable => ConversationErrorCode::ProfileNotUsable,
+        ConversationError::OwnerRequired => ConversationErrorCode::OwnerRequired,
         ConversationError::AgentUnsupported => ConversationErrorCode::AgentUnsupported,
         ConversationError::LeaseRefused(LeaseRefusal::SandboxUnavailable) => {
             ConversationErrorCode::SandboxUnavailable

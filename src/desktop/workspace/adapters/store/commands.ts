@@ -142,6 +142,7 @@ export {
 export { chooseAccess, type AccessOutcome } from "./access-commands"
 export { setUsageLimitAutoContinue } from "./usage-limit-commands"
 export { changeModel } from "./model-commands"
+export { pickProfile, readChatProfiles } from "./profile-commands"
 export {
   cancelPlace,
   confirmPlace,

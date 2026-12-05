@@ -1,5 +1,6 @@
 import type { PlaceSwitch } from "../model/project-place"
 import type { ModelChoice } from "../model/model-choice"
+import type { ChatProfilesRead } from "../model/team-chat-profile"
 /**
  * The workspace as the window holds it: the source's index and the
  * transcripts it has loaded, the new sessions not yet started, where each
@@ -206,6 +207,9 @@ export interface WorkspaceState {
   readonly answers: Readonly<Record<string, readonly Answer[]>>
   /** The model the person chose for a session's next message, by session. */
   readonly modelChoices: Readonly<Record<string, ModelChoice>>
+  readonly chatProfiles: Readonly<Record<string, ChatProfilesRead>>
+  readonly chatProfileReads: Readonly<Record<string, string>>
+  readonly profilePicks: Readonly<Record<string, string>>
   readonly chosenModels: Readonly<Record<string, ModelRef>>
   /**
    * The model the person picked in an established session's composer, by
@@ -533,6 +537,9 @@ export const initialWorkspace: WorkspaceState = {
   stagedModels: {},
   steppedAccess: {},
   modelChoices: {},
+  chatProfiles: {},
+  chatProfileReads: {},
+  profilePicks: {},
   accessChoices: {},
   startingAccess: defaultAccess,
   composerText: {},
@@ -933,6 +940,9 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
     steppedAccess: without(state.steppedAccess, sessionId),
     accessChoices: without(state.accessChoices, sessionId),
     modelChoices: without(state.modelChoices, sessionId),
+    chatProfiles: without(state.chatProfiles, sessionId),
+    chatProfileReads: without(state.chatProfileReads, sessionId),
+    profilePicks: without(state.profilePicks, sessionId),
     composerText: without(state.composerText, sessionId),
     composerImages: without(state.composerImages, sessionId),
     overview:
@@ -970,6 +980,9 @@ export function rehomeDraft(
     steppedAccess: moved(state.steppedAccess),
     accessChoices: moved(state.accessChoices),
     modelChoices: moved(state.modelChoices),
+    chatProfiles: moved(state.chatProfiles),
+    chatProfileReads: moved(state.chatProfileReads),
+    profilePicks: moved(state.profilePicks),
     composerText: moved(state.composerText),
     composerImages: moved(state.composerImages),
     overview:

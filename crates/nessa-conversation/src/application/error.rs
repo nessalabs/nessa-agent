@@ -98,6 +98,9 @@ pub enum ConversationError {
     /// A creation named a channel the caller has no channel under, or one
     /// the policy does not let them use. Nothing was created.
     ChannelNotFound,
+    ProfileRequired,
+    ProfileNotUsable,
+    OwnerRequired,
     /// The conversation on disk names an agent this build has no adapter for.
     ///
     /// Apart from [`Self::Metadata`] because the record was read perfectly well

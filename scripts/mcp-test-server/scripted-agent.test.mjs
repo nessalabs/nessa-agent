@@ -1295,3 +1295,49 @@ test("two MCP servers with no name are refused as alike", async () => {
   agent.child.stdin.end()
   assert.equal(await exited(agent.child, 5000), true)
 })
+
+test("with --holds-asks a cancel still ends a turn waiting on a permission request", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "scripted-holds-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const scenario = join(root, "scenario.json")
+  writeFileSync(
+    scenario,
+    JSON.stringify({
+      turns: [
+        {
+          steps: [
+            {
+              do: "permission",
+              tool: "review_rows",
+              title: "Review rows",
+              arguments: {},
+              on: { "allow-once": [{ do: "end" }] },
+            },
+          ],
+        },
+      ],
+    }),
+  )
+  const asked = []
+  const agent = start(
+    "codex",
+    codexEnv,
+    "--scenario",
+    [scenario, "--holds-asks"],
+    (request) => asked.push(request.method),
+  )
+  await agent.request("initialize", { protocolVersion: 1 })
+  const opened = await agent.request("session/new", { cwd: root, mcpServers: [] })
+  const { sessionId } = opened.result
+  const turn = agent.request("session/prompt", {
+    sessionId,
+    prompt: [{ type: "text", text: "ask" }],
+  })
+  for (let tries = 0; asked.length === 0 && tries < 250; tries += 1) await sleep(20)
+  assert.deepEqual(asked, ["session/request_permission"])
+  agent.notify("session/cancel", { sessionId })
+  const answered = await turn
+  assert.deepEqual(answered.result, { stopReason: "cancelled" })
+  agent.child.stdin.end()
+  assert.equal(await exited(agent.child, 5000), true)
+})

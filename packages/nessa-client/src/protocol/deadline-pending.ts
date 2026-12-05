@@ -42,8 +42,19 @@ export function deadlinePendingLine(
   if (!Number.isFinite(remainingMs) || remainingMs <= 0)
     return `If nobody answers, this is ${outcome}${stop}.`
   const seconds = Math.ceil(remainingMs / 1000)
-  // Past a minute, whole minutes: "within 5 minutes", not "within 300 seconds".
-  const [count, unit] =
-    seconds > 60 ? [Math.ceil(seconds / 60), "minute"] : [seconds, "second"]
-  return `If nobody answers within ${count} ${unit}${count === 1 ? "" : "s"}, this is ${outcome}${stop}.`
+  return `If nobody answers within ${within(seconds)}, this is ${outcome}${stop}.`
+}
+
+const counted = (count: number, unit: string) =>
+  `${count} ${unit}${count === 1 ? "" : "s"}`
+
+function within(seconds: number): string {
+  if (seconds >= 3600) {
+    const minutes = Math.floor((seconds % 3600) / 60)
+    const hours = counted(Math.floor(seconds / 3600), "hour")
+    return minutes === 0 ? hours : `${hours} ${counted(minutes, "minute")}`
+  }
+  return seconds > 60
+    ? counted(Math.ceil(seconds / 60), "minute")
+    : counted(seconds, "second")
 }

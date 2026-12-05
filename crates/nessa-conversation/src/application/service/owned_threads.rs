@@ -192,10 +192,15 @@ impl ConversationService {
         };
         let service = self.clone();
         let made = id.clone();
-        let receipt = tokio::spawn(async move {
-            service
+        let parent = source.conversation().clone();
+        let asking = caller.clone();
+        let thread = made.clone();
+        let (receipt, inherited) = tokio::spawn(async move {
+            let receipt = service
                 .prepare_owned_thread(source, id, caller, preparation)
-                .await
+                .await?;
+            let inherited = service.inherit_profile(&asking, &parent, &thread).await;
+            Ok::<_, CreationFailure<ConversationError>>((receipt, inherited))
         })
         .await
         .map_err(|error| CreationFailure::TaskFault(CreationTaskFault::from_join_error(error)))??;
@@ -204,6 +209,7 @@ impl ConversationService {
                 ownership.unstarted().insert(made);
             }
         }
+        inherited.map_err(CreationFailure::Target)?;
         Ok(receipt)
     }
 

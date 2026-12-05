@@ -19,6 +19,7 @@ import {
   ModelMark,
 } from "./catalogue-model-picker"
 import { ComposerSpoken } from "./composer-spoken"
+import { ComposerProfilePicker, type ComposerProfile } from "./composer-profile-picker"
 import { DesktopIcon } from "./icons"
 import { IconButton } from "./icon-button"
 import { tooltip } from "./tooltip"
@@ -123,6 +124,7 @@ export function Composer({
   onTextChange,
   placeholder = "What would you like to work on?",
   settings = true,
+  profile,
 }: {
   /** Whether the composer shows as a full writing page rather than a card. */
   page: boolean
@@ -177,6 +179,7 @@ export function Composer({
    * them, only the draft and Send.
    */
   settings?: boolean
+  profile?: ComposerProfile
 }) {
   const draft = text
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -196,8 +199,17 @@ export function Composer({
   const images = attached?.images ?? noImages
   // Images alone are a message too: its text may be empty beside them.
   const empty = draft.trim() === "" && images.length === 0
+  const latest = useRef({ onSend, empty, draft })
+  latest.current = { onSend, empty, draft }
   const send = () => {
     if (!onSend || empty) return
+    if (profile && !profile.shown && !profile.sendsUnshown) {
+      profile.onAsk(() => {
+        const now = latest.current
+        if (now.onSend && !now.empty) now.onSend(now.draft.trim())
+      })
+      return
+    }
     onSend(draft.trim())
   }
   const model = shown && findComposerModel(shown.provider, shown.modelId)
@@ -208,9 +220,10 @@ export function Composer({
   // holds only + and what sends: the model and access are under + (`app-mode`).
   const simplified = useFeature("simplified-composer")
   const [pickerOpen, setPickerOpen] = useState(false)
-  const warning = [modelNote, access?.note, attached?.note].find(
-    (note) => note?.tone === "warning",
-  )
+  const notes = profile
+    ? [modelNote, attached?.note]
+    : [modelNote, access?.note, attached?.note]
+  const warning = notes.find((note) => note?.tone === "warning")
 
   const picker = (
     <ComposerModelPicker
@@ -230,7 +243,7 @@ export function Composer({
   return (
     <>
       {/* Before the form, so nothing stands under the composer card. */}
-      <ComposerSpoken notes={[modelNote, access?.note, attached?.note]} />
+      <ComposerSpoken notes={notes} />
       <form
         ref={formRef}
         className="desktop-composer"
@@ -318,60 +331,69 @@ export function Composer({
                 {attached ? (
                   <AttachButton onFiles={attached.onPaste} note={attached.note} />
                 ) : null}
-                <span
-                  className="desktop-tip-anchor"
-                  {...said(modelNote)}
-                  {...tooltip(
-                    modelNote?.text ??
-                      (onModelChange
-                        ? "Model and thinking"
-                        : "Thinking. Start a new conversation to choose another model"),
-                    { side: "above" },
-                  )}
-                >
-                  {picker}
-                </span>
-                <span
-                  className="desktop-tip-anchor"
-                  {...tooltip(
-                    model?.fastMode ? "Fast mode" : "This model has no Fast mode",
-                    { side: "above" },
-                  )}
-                >
-                  {/* Fast is remembered while switching models, but only on for one that has it. */}
-                  <ModelFastMode
-                    pressed={fast && model?.fastMode === true}
-                    onPressedChange={setFast}
-                    disabled={!model?.fastMode}
-                    className="desktop-chip desktop-composer-fast"
-                  />
-                </span>
+                {profile ? (
+                  <ComposerProfilePicker profile={profile} />
+                ) : (
+                  <>
+                    <span
+                      className="desktop-tip-anchor"
+                      {...said(modelNote)}
+                      {...tooltip(
+                        modelNote?.text ??
+                          (onModelChange
+                            ? "Model and thinking"
+                            : "Thinking. Start a new conversation to choose another model"),
+                        { side: "above" },
+                      )}
+                    >
+                      {picker}
+                    </span>
+                    <span
+                      className="desktop-tip-anchor"
+                      {...tooltip(
+                        model?.fastMode ? "Fast mode" : "This model has no Fast mode",
+                        { side: "above" },
+                      )}
+                    >
+                      <ModelFastMode
+                        pressed={fast && model?.fastMode === true}
+                        onPressedChange={setFast}
+                        disabled={!model?.fastMode}
+                        className="desktop-chip desktop-composer-fast"
+                      />
+                    </span>
+                  </>
+                )}
               </>
             ) : (
               <>
-                <MoreMenu
-                  attach={attached}
-                  model={model ? shortModelName(model) : undefined}
-                  modelDisabled={modelDisabled}
-                  modelNote={
-                    modelNote ??
-                    (onModelChange
-                      ? undefined
-                      : {
-                          tone: "neutral",
-                          text: "Thinking. Start a new conversation to choose another model",
-                        })
-                  }
-                  onModel={() => setPickerOpen(true)}
-                  access={access}
-                />
+                {profile && !attached ? null : (
+                  <MoreMenu
+                    profiled={profile !== undefined}
+                    attach={attached}
+                    model={model ? shortModelName(model) : undefined}
+                    modelDisabled={modelDisabled}
+                    modelNote={
+                      modelNote ??
+                      (onModelChange
+                        ? undefined
+                        : {
+                            tone: "neutral",
+                            text: "Thinking. Start a new conversation to choose another model",
+                          })
+                    }
+                    onModel={() => setPickerOpen(true)}
+                    access={access}
+                  />
+                )}
                 {/* Opened from +; its chip is not shown, and focus goes back to +. */}
-                <span hidden>{picker}</span>
+                {profile ? null : <span hidden>{picker}</span>}
+                {profile ? <ComposerProfilePicker profile={profile} /> : null}
               </>
             )}
           </div>
           <div className="desktop-composer-controls">
-            {simplified || !settings ? null : (
+            {simplified || !settings || profile ? null : (
               <ComposerAccessMode
                 value={access?.value ?? "ask-approval"}
                 onValueChange={access?.onChange}
@@ -392,7 +414,7 @@ export function Composer({
               />
             )}
             {/* Settings to its left, what acts to its right; simplified, none are here. */}
-            {simplified || !settings ? null : (
+            {simplified || !settings || profile ? null : (
               <span className="desktop-composer-divider" aria-hidden="true" />
             )}
             {voice ? <VoiceControls voice={voice} /> : null}
@@ -555,6 +577,7 @@ const accessModes = [
  * since the controls they belong to are not in the row.
  */
 function MoreMenu({
+  profiled,
   attach,
   model,
   modelDisabled,
@@ -562,6 +585,7 @@ function MoreMenu({
   onModel,
   access,
 }: {
+  profiled: boolean
   attach: ComposerImages | undefined
   /** The model's short name, where the catalogue lists it. */
   model: string | undefined
@@ -572,9 +596,9 @@ function MoreMenu({
   access: ComposerAccess | undefined
 }) {
   const files = useFilePicker(attach?.onPaste)
-  const notes = [attach?.note, modelNote, access?.note].filter(
-    (each) => each !== undefined,
-  )
+  const notes = (
+    profiled ? [attach?.note, modelNote] : [attach?.note, modelNote, access?.note]
+  ).filter((each) => each !== undefined)
   const note: ComposerNote | undefined = notes.length
     ? {
         tone: notes.some((each) => each.tone === "warning") ? "warning" : "neutral",
@@ -594,7 +618,11 @@ function MoreMenu({
             {...said(note)}
             {...tooltip(
               note?.text ??
-                (attach ? "Attach files, model and access" : "Model and access"),
+                (profiled
+                  ? "Attach files"
+                  : attach
+                    ? "Attach files, model and access"
+                    : "Model and access"),
               {
                 side: "above",
               },
@@ -610,34 +638,38 @@ function MoreMenu({
               Attach files
             </MenuItem>
           ) : null}
-          <MenuItem disabled={modelDisabled} onSelect={onModel} {...said(modelNote)}>
-            <DesktopIcon name="thinking" />
-            Model
-            {model ? <MenuShortcut>{model}</MenuShortcut> : null}
-          </MenuItem>
-          <MenuSub>
-            <MenuSubTrigger disabled={!access} {...said(access?.note)}>
-              <ComposerAccessModeIcon value={accessShown} />
-              Access
-              <MenuShortcut>{composerAccessModeLabels[accessShown]}</MenuShortcut>
-            </MenuSubTrigger>
-            <MenuSubContent sideOffset={4}>
-              <MenuRadioGroup
-                value={accessShown}
-                onValueChange={(next) => {
-                  const mode = accessModes.find((each) => each === next)
-                  if (mode && mode !== accessShown) access?.onChange(mode)
-                }}
-              >
-                {accessModes.map((mode) => (
-                  <MenuRadioItem key={mode} value={mode} data-access={mode}>
-                    <ComposerAccessModeIcon value={mode} />
-                    {composerAccessModeLabels[mode]}
-                  </MenuRadioItem>
-                ))}
-              </MenuRadioGroup>
-            </MenuSubContent>
-          </MenuSub>
+          {profiled ? null : (
+            <>
+              <MenuItem disabled={modelDisabled} onSelect={onModel} {...said(modelNote)}>
+                <DesktopIcon name="thinking" />
+                Model
+                {model ? <MenuShortcut>{model}</MenuShortcut> : null}
+              </MenuItem>
+              <MenuSub>
+                <MenuSubTrigger disabled={!access} {...said(access?.note)}>
+                  <ComposerAccessModeIcon value={accessShown} />
+                  Access
+                  <MenuShortcut>{composerAccessModeLabels[accessShown]}</MenuShortcut>
+                </MenuSubTrigger>
+                <MenuSubContent sideOffset={4}>
+                  <MenuRadioGroup
+                    value={accessShown}
+                    onValueChange={(next) => {
+                      const mode = accessModes.find((each) => each === next)
+                      if (mode && mode !== accessShown) access?.onChange(mode)
+                    }}
+                  >
+                    {accessModes.map((mode) => (
+                      <MenuRadioItem key={mode} value={mode} data-access={mode}>
+                        <ComposerAccessModeIcon value={mode} />
+                        {composerAccessModeLabels[mode]}
+                      </MenuRadioItem>
+                    ))}
+                  </MenuRadioGroup>
+                </MenuSubContent>
+              </MenuSub>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </>

@@ -145,6 +145,61 @@
           "memberNow": {
             "type": "Boolean",
             "required": false
+          },
+          "actorRole": {
+            "type": "String",
+            "required": false
+          },
+          "profile": {
+            "type": "Record",
+            "required": false,
+            "attributes": {
+              "owner": {
+                "type": "Entity",
+                "name": "Owner",
+                "required": true
+              },
+              "ownerIsRoot": {
+                "type": "Boolean",
+                "required": true
+              },
+              "connectors": {
+                "type": "Set",
+                "element": {
+                  "type": "String"
+                },
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          },
+          "connector": {
+            "type": "Record",
+            "required": false,
+            "attributes": {
+              "connectorId": {
+                "type": "String",
+                "required": true
+              },
+              "ownerKind": {
+                "type": "String",
+                "required": true
+              },
+              "owner": {
+                "type": "Entity",
+                "name": "Owner",
+                "required": true
+              },
+              "ownerIsRoot": {
+                "type": "Boolean",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          },
+          "hosted": {
+            "type": "Boolean",
+            "required": false
           }
         },
         "additionalAttributes": false
@@ -396,6 +451,60 @@
               "required": true
             },
             "level": {
+              "type": "String",
+              "required": true
+            }
+          },
+          "additionalAttributes": false
+        }
+      },
+      "Profile": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "organization": {
+              "type": "String",
+              "required": true
+            },
+            "owner": {
+              "type": "Entity",
+              "name": "Owner",
+              "required": true
+            },
+            "ownerIsRoot": {
+              "type": "Boolean",
+              "required": true
+            }
+          },
+          "additionalAttributes": false
+        }
+      },
+      "Connector": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "organization": {
+              "type": "String",
+              "required": true
+            },
+            "connectorId": {
+              "type": "String",
+              "required": true
+            },
+            "owner": {
+              "type": "Entity",
+              "name": "Owner",
+              "required": true
+            },
+            "ownerKind": {
+              "type": "String",
+              "required": true
+            },
+            "ownerIsRoot": {
+              "type": "Boolean",
+              "required": true
+            },
+            "kind": {
               "type": "String",
               "required": true
             }
@@ -766,6 +875,78 @@
         "appliesTo": {
           "principalTypes": ["Person"],
           "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "profile.read": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Profile"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "profile.manage": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Profile"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "connector.attach": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Profile"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "connector.read": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Connector"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "connector.manage": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Connector"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "conversation.set_profile": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "conversation.steer": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "connector.use": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Connector"],
           "context": {
             "type": "Ask"
           }

@@ -583,6 +583,12 @@ pub(super) async fn product_state(
         Some(issues) => WorkStore::Open(issues.store.clone()),
         None => WorkStore::NotOpened,
     };
+    let profiles = super::profiles::compose(
+        leader,
+        Arc::downgrade(
+            &(store.clone() as Arc<dyn nessa_auth::application::group_admin::GroupAdmin>),
+        ),
+    )?;
     let (conversations, agent_probe, warm_ups, mcp, (conversation_work, channel_work)) =
         match (&settings.agents, receivers.clone()) {
             (Some(agents), Some(receivers)) => {
@@ -639,6 +645,7 @@ pub(super) async fn product_state(
                     .bind_fence_capture(inventory.clone() as Arc<dyn FenceCapture>);
                 built.service.bind_credential_devices(store.clone());
                 built.service.bind_group_closure(closures.clone());
+                built.service.bind_team_profiles(profiles.team.clone());
                 if let Some(guests) = &guest_routes {
                     nessa_gateway::product::follow_guests(
                         guests,
@@ -712,6 +719,7 @@ pub(super) async fn product_state(
         conversations: conversation_work,
         channels: channel_work,
         issues: issue_work,
+        profiles: profiles.work.clone(),
     };
     // Offline recovery and surface rotation commit without a running gateway.
     // Reconcile after receiver adoption and metadata migrations, before routes

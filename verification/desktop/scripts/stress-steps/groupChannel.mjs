@@ -33,6 +33,7 @@ export default async function groupChannelStep(run, step, failures) {
       agent: run.stack.agent,
       channelId: channel.channelId,
     })
+    await group.bind(first, conversationId)
     const opening = prompt(run, STRESS.reply, step, " group first")
     await first.client.conversation.submit(
       first.client.conversation.prepare(conversationId, opening),

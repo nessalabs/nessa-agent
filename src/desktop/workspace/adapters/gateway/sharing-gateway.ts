@@ -142,6 +142,9 @@ const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
   [ConversationErrorCode.Revoked]: "other",
   [ConversationErrorCode.RevokedAfterSave]: "other",
   [ConversationErrorCode.UnavailableAfterSave]: "other",
+  [ConversationErrorCode.ProfileRequired]: "other",
+  [ConversationErrorCode.ProfileNotUsable]: "other",
+  [ConversationErrorCode.OwnerRequired]: "other",
 }
 
 /**

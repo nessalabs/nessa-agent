@@ -39,10 +39,10 @@ use nessa_protocol::product::generated::{
     ConversationPlanProgress, ConversationQuestionReviewParams, ConversationQuestionReviewResult,
     ConversationReadEarlierParams, ConversationReadParams, ConversationReceiptParams,
     ConversationReceiptResult, ConversationRemoveParams, ConversationRenameParams,
-    ConversationReorderParams, ConversationResetSandboxParams, ConversationResetSandboxResult,
-    ConversationRevokePermissionRuleParams, ConversationRevokePermissionRuleResult,
-    ConversationSandbox, ConversationSendParams, ConversationSetApprovalModeParams,
-    ConversationSetApprovalModeResult, ConversationSetModelParams, ConversationSetModelResult,
+    ConversationReorderParams, ConversationResetSandboxParams, ConversationResetSandboxResult, ConversationSandbox, ConversationRevokePermissionRuleParams,
+    ConversationRevokePermissionRuleResult, ConversationSendParams,
+    ConversationSetApprovalModeParams, ConversationSetApprovalModeResult,
+    ConversationSetModelParams, ConversationSetModelResult, ConversationSetProfileParams,
     ConversationSetUsageLimitAutoContinueParams, ConversationSetUsageLimitAutoContinueResult,
     ConversationStopParams, ConversationSummary, ConversationSwitchAgentParams,
     ConversationView as WireConversationView, DecisionSettings, ModelChangeEffect, OwnerAsk,
@@ -837,6 +837,29 @@ async fn answer(
                 Ok(success(
                     &frame.id,
                     &serde_json::json!({"requestId": params.request_id, "outcome": outcome}),
+                ))
+            }
+            "conversation.setProfile" => {
+                let params = target_params!(ConversationSetProfileParams);
+                let profile = crate::conversation::domain::ProfileId::new(params.profile_id)
+                    .ok_or(ConversationError::InvalidInput)?;
+                let _held = state
+                    .admission_hold(session.context().credential_id())
+                    .await
+                    .map_err(|_| ConversationError::Unavailable)?;
+                let applied = service
+                    .set_profile(
+                        conversation_id(&params.conversation_id)?,
+                        caller(params.request_id.clone()),
+                        profile,
+                    )
+                    .await?;
+                Ok(success(
+                    &frame.id,
+                    &ConversationMutationResult {
+                        request_id: params.request_id,
+                        applied,
+                    },
                 ))
             }
             "conversation.remove" => {

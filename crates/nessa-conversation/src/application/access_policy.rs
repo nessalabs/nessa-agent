@@ -191,12 +191,20 @@ pub enum AccessAction {
     ShareGrant,
     /// Change, revoke or list the shares of a conversation or channel.
     ShareManage,
+    ProfileRead,
+    ProfileManage,
+    ConnectorAttach,
+    ConnectorRead,
+    ConnectorManage,
+    SetProfile,
+    Steer,
+    ConnectorUse,
     SandboxReset,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 38] = [
+    pub const ALL: [Self; 46] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -234,6 +242,14 @@ impl AccessAction {
         Self::AskAnswer,
         Self::ShareGrant,
         Self::ShareManage,
+        Self::ProfileRead,
+        Self::ProfileManage,
+        Self::ConnectorAttach,
+        Self::ConnectorRead,
+        Self::ConnectorManage,
+        Self::SetProfile,
+        Self::Steer,
+        Self::ConnectorUse,
         Self::SandboxReset,
     ];
 
@@ -277,6 +293,14 @@ impl AccessAction {
             Self::AskAnswer => "ask.answer",
             Self::ShareGrant => "share.grant",
             Self::ShareManage => "share.manage",
+            Self::ProfileRead => "profile.read",
+            Self::ProfileManage => "profile.manage",
+            Self::ConnectorAttach => "connector.attach",
+            Self::ConnectorRead => "connector.read",
+            Self::ConnectorManage => "connector.manage",
+            Self::SetProfile => "conversation.set_profile",
+            Self::Steer => "conversation.steer",
+            Self::ConnectorUse => "connector.use",
             Self::SandboxReset => "sandbox.reset",
         }
     }
@@ -323,6 +347,18 @@ pub enum AccessResource<'a> {
         organization: &'a OrganizationId,
         owner: &'a PrincipalId,
         setting: Setting,
+    },
+    Profile {
+        organization: &'a OrganizationId,
+        owner: &'a OwnerRef,
+        owner_is_root: bool,
+    },
+    Connector {
+        organization: &'a OrganizationId,
+        id: &'a str,
+        owner: &'a OwnerRef,
+        owner_is_root: bool,
+        kind: &'static str,
     },
 }
 
@@ -403,6 +439,23 @@ pub struct RequestShape<'a> {
     pub receipt_operation: Option<&'a str>,
     /// For a share grant, the person or team it would name.
     pub grantee: Option<&'a OwnerRef>,
+    pub actor_role: Option<MembershipRole>,
+    pub profile: Option<ProfileFact<'a>>,
+    pub connector: Option<ConnectorFact<'a>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProfileFact<'a> {
+    pub owner: &'a OwnerRef,
+    pub owner_is_root: bool,
+    pub connectors: &'a [&'a str],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConnectorFact<'a> {
+    pub id: &'a str,
+    pub owner: &'a OwnerRef,
+    pub owner_is_root: bool,
 }
 
 /// The party a share would grant to, as the receiver authority and the
@@ -500,6 +553,14 @@ pub trait ConversationAccessPolicyEvaluator: Send + Sync {
     /// The decision for `ask`. Never an error: an evaluator that cannot
     /// decide logs why and answers [`AccessDenial::Unavailable`].
     fn evaluate(&self, ask: &AccessAsk<'_>) -> AccessDecision;
+}
+
+pub const HOSTED_REFUSALS: [&str; 2] = ["hosted.no_person_owner", "hosted.no_person_conversation"];
+
+pub fn hosted_refusal(policies: &[String]) -> bool {
+    policies
+        .iter()
+        .any(|policy| HOSTED_REFUSALS.contains(&policy.as_str()))
 }
 
 #[derive(Clone, Copy, Debug)]
