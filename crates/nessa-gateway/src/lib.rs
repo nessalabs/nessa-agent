@@ -31,6 +31,7 @@ pub mod org_attest;
 pub mod product;
 pub mod relay;
 pub mod remote_gateways;
+pub mod sandbox_runner;
 pub mod secrets;
 pub mod server;
 pub mod terminal;

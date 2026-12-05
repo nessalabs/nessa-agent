@@ -6,8 +6,21 @@ pub const TOKEN_PREFIX: &str = "nt1";
 pub const SIGNING_DOMAIN: &[u8] = b"nessa-turn-token/v1";
 pub const TOKEN_SOCKET: &str = "/run/nessa/turn-token.sock";
 pub const GIT_CREDENTIAL_SOCKET: &str = "/run/nessa/git-credential.sock";
-pub const RUNNER_MODEL_BASE_URL: &str = "http://127.0.0.1:7480";
-pub const RUNNER_EGRESS_PROXY: &str = "http://127.0.0.1:7481";
+macro_rules! runner_model_port {
+    () => {
+        7480
+    };
+}
+macro_rules! runner_proxy_port {
+    () => {
+        7481
+    };
+}
+pub const RUNNER_MODEL_PORT: u16 = runner_model_port!();
+pub const RUNNER_PROXY_PORT: u16 = runner_proxy_port!();
+pub const RUNNER_MODEL_BASE_URL: &str = concat!("http://127.0.0.1:", runner_model_port!());
+pub const RUNNER_EGRESS_PROXY: &str = concat!("http://127.0.0.1:", runner_proxy_port!());
+pub const HELPER_VERSION: u8 = 1;
 pub const RUNNER_NO_PROXY: &str = "127.0.0.1,localhost";
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]

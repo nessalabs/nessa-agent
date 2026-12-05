@@ -21,6 +21,21 @@ public final class NativeProductWorker: @unchecked Sendable {
 
     init(session: NativeProductSession) { self.session = session }
 
+    /// Open a product session to a hosted organization gateway with its
+    /// kept sign-in. The token may be renewed first, over the network, so
+    /// the opening runs off the caller's thread.
+    public static func openHosted(
+        _ gateway: NativeHostedGateway, instance: String
+    ) async throws -> NativeProductWorker {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue(label: "nessa.product.hosted-open").async {
+                continuation.resume(with: Result {
+                    NativeProductWorker(session: try gateway.openProduct(instance: instance))
+                })
+            }
+        }
+    }
+
     public func ready<Value: Sendable>(
         capture: @escaping @Sendable (NativeProductReady) throws -> Value
     ) async throws -> Value {

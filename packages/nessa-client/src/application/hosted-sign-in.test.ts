@@ -4,6 +4,8 @@ import {
   HostedSignIn,
   HostedSignInError,
   discoverHostedSignIn,
+  type HostedTokenStore,
+  type HostedTokens,
   gatewayOrigin,
 } from "./hosted-sign-in.js"
 
@@ -280,6 +282,63 @@ describe("hosted sign-in", () => {
       )
       await signIn.signOut()
     }
+  })
+
+  it("lets sign-ins kept in different places finish together, and makes one place one slot", async () => {
+    const started = async (signIn: HostedSignIn) => {
+      const pending = await signIn.begin("http://127.0.0.1:9999/callback")
+      const state = new URL(pending.url).searchParams.get("state")!
+      return () =>
+        pending.complete(`http://127.0.0.1:9999/callback?code=c&state=${state}`)
+    }
+    let release = () => {}
+    const codeGate = new Promise<void>((done) => {
+      release = done
+    })
+    const { fetcher } = provider({ codeGate })
+    const people = await Promise.all(
+      [1, 2, 3].map(
+        async () => (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher, now }))!,
+      ),
+    )
+    const exchanges = (await Promise.all(people.map(started))).map((complete) =>
+      complete(),
+    )
+    await new Promise((done) => setTimeout(done, 0))
+    release()
+    const held = await Promise.all(exchanges)
+    for (const [index, signIn] of people.entries())
+      expect(await signIn.tokens()).toEqual(held[index])
+
+    const place = {}
+    const kept = new Map<string, HostedTokens>()
+    const store = (): HostedTokenStore => ({
+      place,
+      load: async (key) => kept.get(key),
+      save: async (key, tokens) =>
+        void (tokens ? kept.set(key, tokens) : kept.delete(key)),
+    })
+    let releaseShared = () => {}
+    const sharedGate = new Promise<void>((done) => {
+      releaseShared = done
+    })
+    const shared = provider({ codeGate: sharedGate })
+    const first = (await HostedSignIn.forGateway(GATEWAY, {
+      fetch: shared.fetcher,
+      now,
+      store: store(),
+    }))!
+    const second = (await HostedSignIn.forGateway(GATEWAY, {
+      fetch: shared.fetcher,
+      now,
+      store: store(),
+    }))!
+    const late = (await started(first))()
+    await new Promise((done) => setTimeout(done, 0))
+    await second.signOut()
+    releaseShared()
+    await expect(late).rejects.toMatchObject({ code: "superseded" })
+    expect(await first.tokens()).toBeUndefined()
   })
 
   it("keeps a session fresh: refresh at the provider, then session.refresh", async () => {

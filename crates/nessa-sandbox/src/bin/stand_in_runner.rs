@@ -45,7 +45,7 @@ fn tree(root: &Path) -> std::io::Result<Tree> {
     Ok(tree)
 }
 
-fn entries(folder: &Path, name: &str, out: &mut Vec<TreeEntry>) -> std::io::Result<()> {
+fn entries(folder: &Path, name: &[u8], out: &mut Vec<TreeEntry>) -> std::io::Result<()> {
     let metadata = match std::fs::symlink_metadata(folder) {
         Ok(metadata) if metadata.is_dir() => metadata,
         Ok(_) => return Ok(()),
@@ -53,14 +53,14 @@ fn entries(folder: &Path, name: &str, out: &mut Vec<TreeEntry>) -> std::io::Resu
         Err(error) => return Err(error),
     };
     out.push(TreeEntry {
-        path: name.to_owned(),
+        path: name.to_vec(),
         kind: EntryKind::Directory,
         mode: metadata.mode(),
         content: None,
     });
     for child in std::fs::read_dir(folder)? {
         let child = child?;
-        let child_name = format!("{name}/{}", child.file_name().to_string_lossy());
+        let child_name = [name, b"/", child.file_name().as_encoded_bytes()].concat();
         let metadata = std::fs::symlink_metadata(child.path())?;
         if metadata.is_dir() {
             entries(&child.path(), &child_name, out)?;
@@ -87,7 +87,7 @@ fn entries(folder: &Path, name: &str, out: &mut Vec<TreeEntry>) -> std::io::Resu
 fn live_digest(root: &Path) -> std::io::Result<[u8; 32]> {
     let mut out = Vec::new();
     for part in ["workspace", "native"] {
-        entries(&root.join(part), part, &mut out)?;
+        entries(&root.join(part), part.as_bytes(), &mut out)?;
     }
     Ok(tree_digest(out))
 }

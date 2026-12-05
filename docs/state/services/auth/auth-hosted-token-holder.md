@@ -15,8 +15,10 @@ summary: "A client's tokens for a hosted gateway have one holder at a time. A
 sources:
   - docs/state/tla/services/auth/HostedTokenHolder.tla
   - docs/state/services/auth/auth-hosted-sign-in.md
-  - crates/nessa-gateway/src/cli/application/hosted.rs
+  - crates/nessa-client-core/src/hosted.rs
+  - crates/nessa-client-core/src/hosted/kept.rs
   - crates/nessa-gateway/src/cli/infrastructure/hosted.rs
+  - crates/nessa-device-client/src/native_hosted.rs
   - src/desktop/devices/ui/add-organization.tsx
   - packages/nessa-client/src/application/hosted-sign-in.ts
 diagramLinks: {}
@@ -69,14 +71,16 @@ modelCheck:
 
 | Fact | Owner |
 |---|---|
-| The CLI's tokens for a gateway | `FileTokenStore`: one file per gateway origin and one lock file beside it. Whoever holds the lock is the only reader-and-writer of that gateway's tokens. The file keeps the tokens' generation, which a sign-in's code exchange checks before it writes. |
-| A web window's or the phone's tokens for a gateway | `HostedSignIn` in `@nessa/client`: every read and write of a gateway's tokens in this window waits for the one before it, whichever connection it came through, so a refresh is held from its read through its write the same way, and `signOut()` waits for it. |
+| The CLI's and the phone's tokens for a gateway | `SlotTokenStore` (`hosted/kept.rs`): what is kept and how its generation moves, decided once. Where it is kept is a `TokenSlots` place that only reads and writes bytes and gives one holder a turn: on the CLI one file per gateway origin with a lock file beside it (the turn holds across processes), on the phone one Keychain item per origin with the process's turn for that origin (`process_turn`: one per origin for the whole app, however many gateway objects were built over the Keychain). Whoever has the turn is the only reader-and-writer of that gateway's tokens. The kept bytes carry the tokens' generation, which a sign-in's code exchange checks before it writes. |
+| A web window's tokens for a gateway | `HostedSignIn` in `@nessa/client`, per place the tokens are kept (the store's `place`: a store that names none is the window's one place, and each `MemoryHostedTokenStore` is a place of its own): every read and write of a gateway's tokens in that place waits for the one before it, whichever connection it came through, so a refresh is held from its read through its write the same way, and `signOut()` waits for it. |
 | Which refresh tokens still work | the identity provider. A refresh token is spent once; the provider answers with a new one. Only its `invalid_grant` answer says a refresh token no longer works, so only that answer forgets the sign-in. A rate limit (429), an outage (5xx), any other error or an answer without a token leaves the tokens as they were, and the refresh is tried again while the token lasts. |
-| Whether a code exchange may hold its tokens | `HostedSignIn` in `@nessa/client`: each gateway's tokens in the window have a generation that every sign-in and sign-out moves on. `complete()` reads it before the exchange goes out and holds the answer only if it has not moved, so an exchange that answers after a sign-out or a newer sign-in is refused (`superseded`) and writes nothing. |
+| Whether a code exchange may hold its tokens | `HostedSignIn` in `@nessa/client`: each gateway's tokens in a place have a generation that every sign-in and sign-out moves on. `complete()` reads it before the exchange goes out and holds the answer only if it has not moved, so an exchange that answers after a sign-out or a newer sign-in is refused (`superseded`) and writes nothing. |
 | The desktop's sign-in attempt | `Attempts` in `add-organization.tsx`: the current attempt. A cancel, a newer attempt or leaving the page ends it. |
 | The desktop's saved tokens for a gateway | the gateway's registry entry, for the entry's whole life, not one connection's. Each connection reads the entry's saved credential every time it takes the tokens, and a refresh's answer is saved to the entry, whichever connection made it; both the read and the write go through the entry's one credential slot and happen only while the entry lives, so a connection of an entry the gateway was re-paired over finds no tokens and cannot spend the new entry's refresh token. A reconnect waits for the refresh the last connection has out (the `@nessa/client` holder is per gateway in the window, not per connection) and then reads what it wrote. |
 
-## The CLI: one holder per gateway
+## The CLI and the phone: one holder per gateway
+
+The phone runs the same Rust sign-in as the CLI (`NativeHostedGateway` in nessa-device-client), so everything below holds for it too: its turn is the app's one turn per origin (`process_turn`) instead of a lock file, and its tokens are a Keychain item instead of a file.
 
 A CLI process that needs an identity token takes the gateway's tokens with `TokenStore::hold(origin)`. It keeps them while it reads them, while a refresh goes to the provider, and while it writes the answer. Another process that wants the same gateway's tokens waits. So:
 

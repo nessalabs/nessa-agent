@@ -230,6 +230,15 @@ async fn tls(
     address: &TunnelAddress,
     tcp: TcpStream,
 ) -> IoResult<tokio_rustls::client::TlsStream<TcpStream>> {
+    platform_tls(address.host(), tcp).await
+}
+
+/// TLS to `host`, its certificate checked against the platform's trust
+/// store.
+pub(crate) async fn platform_tls(
+    host: &str,
+    tcp: TcpStream,
+) -> IoResult<tokio_rustls::client::TlsStream<TcpStream>> {
     use rustls::pki_types::ServerName;
     use rustls_platform_verifier::BuilderVerifierExt;
     let provider = Arc::new(rustls::crypto::ring::default_provider());
@@ -239,7 +248,7 @@ async fn tls(
         .with_platform_verifier()
         .map_err(|error| Error::new(ErrorKind::InvalidInput, error))?
         .with_no_client_auth();
-    let name = ServerName::try_from(address.host().to_owned())
+    let name = ServerName::try_from(host.trim_matches(['[', ']']).to_owned())
         .map_err(|error| Error::new(ErrorKind::InvalidInput, error))?;
     tokio_rustls::TlsConnector::from(Arc::new(config))
         .connect(name, tcp)
