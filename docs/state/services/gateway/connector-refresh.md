@@ -51,8 +51,8 @@ model:
       shown account; the token is stored."
     Begin: "An authorize opens an attempt, unless a removal has retired it."
     Issue: "The code exchange: the provider issues a token (perhaps one being
-      revoked), parked in the revocation queue before it is shown, and parking
-      a token again keeps its claim."
+      revoked), parked in the revocation queue before it is shown, and parking a
+      token again keeps its claim."
     ConfirmTake: "Confirm takes the attempt's token under the connector's lock."
     ConfirmStore: "One write stores the token, releases it from the queue only if it
       is not yet due, and queues the token it replaces."
@@ -75,10 +75,10 @@ model:
 modelCheck:
   sourceRevision: "1c72a0afe6e0f797d189053b42c5fcf0eae292ad"
   checker: tlc-1.7.4
-  date: 2026-12-05T17:59:08.331Z
+  date: 2026-12-05T21:22:51.937Z
   config: tla/services/gateway/ConnectorRefresh.cfg
-  modelDigest: 606db6b825ea070badb6d37dc0ed86c503a96060044ffd2ade524aeaba2efe68
-  states: 1207
+  modelDigest: ad5e26d775ab18d295ee78d590b25608745bfa423e76ba9c5db9249c09a43905
+  states: 1695
   held:
     - TypeOK
     - NoRefreshReuse
@@ -88,6 +88,7 @@ modelCheck:
     - NothingDroppedStaysLive
     - RemovedHoldsNothing
     - HeldIsLive
+    - RetryKeepsLaterSignIn
     - Witness
   broke: []
   unchecked: []
