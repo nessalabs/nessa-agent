@@ -1,0 +1,642 @@
+use std::{collections::BTreeMap, fmt, sync::Arc, time::Duration};
+
+use async_trait::async_trait;
+use nessa_deployment::{
+    application::{Applied, Revision},
+    CellId, DeploymentId, Epoch, StoreIncarnation,
+};
+
+use super::{
+    bootstrap_token,
+    lifecycle::{self, Decide, Hello, HelloRefusal, ResetRefusal, Wake, WakeRefusal},
+    AllowSet, EgressAllowSet, EgressError, InstanceState, Listed, PresignedUpload, RunnerTokens,
+    SandboxError, SandboxProvider, SandboxRecord, SandboxSecrets, SandboxState, SandboxStore,
+    SandboxStoreError, SecretError, SignError, SnapshotRequest, Stored,
+};
+use crate::domain::{
+    EgressRule, EnvName, EnvValue, ImageRef, InstanceKey, InstanceNonce, SandboxId, SandboxIdError,
+    SandboxLabels, SandboxSize, SandboxSpec, SnapshotRef,
+};
+
+pub const RUNNER_URL: &str = "NESSA_RUNNER_URL";
+pub const BOOTSTRAP_TOKEN: &str = "NESSA_BOOTSTRAP_TOKEN";
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ControllerTerm {
+    pub epoch: Epoch,
+    pub store: StoreIncarnation,
+    pub deployment: DeploymentId,
+    pub cell: CellId,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SpecTemplate {
+    pub image: ImageRef,
+    pub size: SandboxSize,
+    pub runner_url: String,
+    pub outside: Vec<EgressRule>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Budgets {
+    pub wake: Duration,
+    pub lost_runner: Duration,
+}
+
+impl Default for Budgets {
+    fn default() -> Self {
+        Self {
+            wake: Duration::from_secs(180),
+            lost_runner: Duration::from_secs(90),
+        }
+    }
+}
+
+pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
+
+pub fn wall_clock() -> Clock {
+    Arc::new(|| {
+        nessa_timer::clock::wall_now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
+            .unwrap_or(0)
+    })
+}
+
+#[async_trait]
+pub trait SnapshotUploads: Send + Sync + 'static {
+    async fn presign(&self, key: &InstanceKey) -> Result<Option<PresignedUpload>, ControllerError>;
+}
+
+pub struct NativeSnapshots;
+
+#[async_trait]
+impl SnapshotUploads for NativeSnapshots {
+    async fn presign(
+        &self,
+        _key: &InstanceKey,
+    ) -> Result<Option<PresignedUpload>, ControllerError> {
+        Ok(None)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Closing {
+    Sleeping,
+    Reset,
+    Destroyed,
+    Superseded,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RunnerSnapshot {
+    pub bytes: u64,
+    pub sha256: [u8; 32],
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Presence {
+    Connected,
+    AbsentFor(Duration),
+}
+
+#[async_trait]
+pub trait RunnerLink: Send + Sync {
+    fn presence(&self, key: &InstanceKey) -> Presence;
+
+    fn connected(&self, key: &InstanceKey) -> bool {
+        self.presence(key) == Presence::Connected
+    }
+
+    fn close(&self, key: &InstanceKey, why: Closing);
+    async fn snapshot(
+        &self,
+        key: &InstanceKey,
+        upload: Option<PresignedUpload>,
+    ) -> Result<RunnerSnapshot, ControllerError>;
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ControllerError {
+    NotLeading,
+    Raced,
+    NotServing,
+    Refused(Refusal),
+    Store(SandboxStoreError),
+    Provider(SandboxError),
+    Secret(SecretError),
+    Sign(SignError),
+    Egress(EgressError),
+    Runner(String),
+    Invalid(String),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Refusal {
+    Wake(WakeRefusal),
+    Reset(ResetRefusal),
+}
+
+impl fmt::Display for ControllerError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotLeading => formatter.write_str("this replica no longer leads"),
+            Self::Raced => formatter.write_str("the sandbox record changed meanwhile"),
+            Self::NotServing => formatter.write_str("the sandbox has no serving runner"),
+            Self::Refused(refusal) => write!(formatter, "refused: {refusal:?}"),
+            Self::Store(error) => error.fmt(formatter),
+            Self::Provider(error) => error.fmt(formatter),
+            Self::Secret(error) => error.fmt(formatter),
+            Self::Sign(error) => error.fmt(formatter),
+            Self::Egress(error) => error.fmt(formatter),
+            Self::Runner(detail) => write!(formatter, "runner: {detail}"),
+            Self::Invalid(detail) => write!(formatter, "invalid sandbox request: {detail}"),
+        }
+    }
+}
+
+impl std::error::Error for ControllerError {}
+
+impl From<SandboxStoreError> for ControllerError {
+    fn from(error: SandboxStoreError) -> Self {
+        Self::Store(error)
+    }
+}
+
+impl From<SandboxError> for ControllerError {
+    fn from(error: SandboxError) -> Self {
+        Self::Provider(error)
+    }
+}
+
+impl From<SandboxIdError> for ControllerError {
+    fn from(error: SandboxIdError) -> Self {
+        Self::Invalid(error.to_string())
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Woken {
+    Asked(InstanceKey),
+    AlreadyLive(InstanceKey),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Admitted {
+    pub key: InstanceKey,
+    pub instance: InstanceNonce,
+    pub conversation: String,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Swept {
+    pub rolled_forward: Vec<SandboxId>,
+    pub timed_out: Vec<SandboxId>,
+    pub settled: Vec<SandboxId>,
+    pub destroyed: Vec<InstanceKey>,
+}
+
+pub struct ControllerParts {
+    pub term: ControllerTerm,
+    pub store: Arc<dyn SandboxStore>,
+    pub provider: Arc<dyn SandboxProvider>,
+    pub secrets: Arc<dyn SandboxSecrets>,
+    pub tokens: RunnerTokens,
+    pub egress: EgressAllowSet,
+    pub uploads: Arc<dyn SnapshotUploads>,
+    pub template: SpecTemplate,
+    pub budgets: Budgets,
+    pub clock: Clock,
+}
+
+pub struct SandboxController {
+    parts: ControllerParts,
+}
+
+enum Write {
+    Committed(Revision),
+    Raced,
+}
+
+impl SandboxController {
+    pub fn new(parts: ControllerParts) -> Self {
+        Self { parts }
+    }
+
+    pub fn term(&self) -> &ControllerTerm {
+        &self.parts.term
+    }
+
+    pub fn egress(&self) -> &EgressAllowSet {
+        &self.parts.egress
+    }
+
+    pub fn tokens(&self) -> &RunnerTokens {
+        &self.parts.tokens
+    }
+
+    pub fn now_ms(&self) -> u64 {
+        (self.parts.clock)()
+    }
+
+    fn decide(&self) -> Decide {
+        Decide {
+            store: self.parts.term.store,
+            now_ms: self.now_ms(),
+        }
+    }
+
+    fn write(
+        &self,
+        sandbox: &SandboxId,
+        expected: Option<Revision>,
+        record: &SandboxRecord,
+    ) -> Result<Write, ControllerError> {
+        match self
+            .parts
+            .store
+            .apply(self.parts.term.epoch, sandbox, expected, record)?
+        {
+            Applied::Committed(revision) => Ok(Write::Committed(revision)),
+            Applied::Conflict => Ok(Write::Raced),
+            Applied::Deposed => Err(ControllerError::NotLeading),
+        }
+    }
+
+    fn committed(
+        &self,
+        sandbox: &SandboxId,
+        expected: Option<Revision>,
+        record: &SandboxRecord,
+    ) -> Result<Revision, ControllerError> {
+        match self.write(sandbox, expected, record)? {
+            Write::Committed(revision) => Ok(revision),
+            Write::Raced => Err(ControllerError::Raced),
+        }
+    }
+
+    pub fn acquire(&self) -> Result<Vec<SandboxId>, ControllerError> {
+        self.parts.store.raise(self.parts.term.epoch)?;
+        let mut rolled = Vec::new();
+        for stored in self.parts.store.list()? {
+            if let Some(next) = lifecycle::roll_forward(&stored.record, self.decide()) {
+                if let Write::Committed(_) =
+                    self.write(&stored.record.sandbox, Some(stored.revision), &next)?
+                {
+                    rolled.push(next.sandbox);
+                }
+            }
+        }
+        Ok(rolled)
+    }
+
+    fn spec(&self, key: &InstanceKey, allow: &AllowSet) -> Result<SandboxSpec, ControllerError> {
+        let template = &self.parts.template;
+        let mut egress = template.outside.clone();
+        for rule in allow.rules() {
+            if !egress.contains(&rule) {
+                egress.push(rule);
+            }
+        }
+        let environment = BTreeMap::from([
+            (
+                EnvName::new(RUNNER_URL)?,
+                EnvValue::Literal(template.runner_url.clone()),
+            ),
+            (
+                EnvName::new(BOOTSTRAP_TOKEN)?,
+                EnvValue::Secret(bootstrap_token(&key.name())),
+            ),
+        ]);
+        Ok(SandboxSpec {
+            image: template.image.clone(),
+            size: template.size,
+            egress,
+            environment,
+            labels: SandboxLabels {
+                deployment: self.parts.term.deployment.clone(),
+                cell: self.parts.term.cell.clone(),
+                conversation: key.sandbox.conversation().to_owned(),
+                store: key.store,
+                generation: key.generation,
+            },
+        })
+    }
+
+    pub async fn wake(&self, conversation: &str) -> Result<Woken, ControllerError> {
+        let sandbox = SandboxId::for_conversation(conversation)?;
+        let allow = self
+            .parts
+            .egress
+            .derive(conversation)
+            .await
+            .map_err(ControllerError::Egress)?;
+        let current = self.parts.store.load(&sandbox)?;
+        let provider = self.parts.provider.capabilities().kind;
+        let planned = lifecycle::wake(
+            &sandbox,
+            current.as_ref().map(|stored| &stored.record),
+            provider,
+            [0; 32],
+            self.decide(),
+        )
+        .map_err(|refusal| ControllerError::Refused(Refusal::Wake(refusal)))?;
+        let (next, restore_from) = match planned {
+            Wake::AlreadyLive => {
+                let record = current.map(|stored| stored.record);
+                return record
+                    .map(|record| Woken::AlreadyLive(record.instance_key()))
+                    .ok_or(ControllerError::Raced);
+            }
+            Wake::Ask { next, restore_from } => (next, restore_from),
+        };
+        let key = next.instance_key();
+        let spec = self.spec(&key, &allow)?;
+        let next = SandboxRecord {
+            spec_digest: spec.digest(),
+            ..*next
+        };
+        let expected = current.as_ref().map(|stored| stored.revision);
+        let revision = self.committed(&sandbox, expected, &next)?;
+        let token = self
+            .parts
+            .tokens
+            .bootstrap(
+                &key,
+                self.now_ms()
+                    .saturating_add(millis(self.parts.budgets.wake)),
+            )
+            .map_err(ControllerError::Sign)?;
+        self.parts
+            .secrets
+            .write(&bootstrap_token(&key.name()), token.as_bytes())
+            .map_err(ControllerError::Secret)?;
+        let asked = match &restore_from {
+            Some(snapshot) => self.parts.provider.restore(&key, &spec, snapshot).await,
+            None => self.parts.provider.create(&key, &spec).await,
+        };
+        match asked {
+            Ok(_) | Err(SandboxError::Unavailable(_) | SandboxError::Uncertain(_)) => {
+                Ok(Woken::Asked(key))
+            }
+            Err(refused) => {
+                let abandoned = SandboxRecord {
+                    state: SandboxState::Asleep,
+                    ..next
+                };
+                let _ = self.write(&sandbox, Some(revision), &abandoned)?;
+                self.forget_bootstrap(&key);
+                Err(ControllerError::Provider(refused))
+            }
+        }
+    }
+
+    fn forget_bootstrap(&self, key: &InstanceKey) {
+        if let Err(error) = self.parts.secrets.delete(&bootstrap_token(&key.name())) {
+            tracing::warn!(%error, sandbox = %key, "bootstrap token secret not deleted");
+        }
+    }
+
+    pub fn admit(
+        &self,
+        key: &InstanceKey,
+        instance: InstanceNonce,
+    ) -> Result<Result<Admitted, HelloRefusal>, ControllerError> {
+        let stored = self.parts.store.load(&key.sandbox)?;
+        let current = stored.as_ref().map(|stored| &stored.record);
+        match lifecycle::hello(current, key, instance, self.decide()) {
+            Hello::Refuse(refusal) => Ok(Err(refusal)),
+            Hello::Accept { next } => {
+                if let (Some(next), Some(stored)) = (next, &stored) {
+                    self.committed(&key.sandbox, Some(stored.revision), &next)?;
+                    self.forget_bootstrap(key);
+                }
+                Ok(Ok(Admitted {
+                    key: key.clone(),
+                    instance,
+                    conversation: key.sandbox.conversation().to_owned(),
+                }))
+            }
+        }
+    }
+
+    pub fn serving(
+        &self,
+        key: &InstanceKey,
+        instance: InstanceNonce,
+    ) -> Result<bool, ControllerError> {
+        Ok(self
+            .parts
+            .store
+            .load(&key.sandbox)?
+            .is_some_and(|stored| {
+                stored.record.instance_key() == *key
+                    && stored.record.store == self.parts.term.store
+                    && matches!(stored.record.state, SandboxState::Awake { instance: bound, .. } if bound == instance)
+            }))
+    }
+
+    pub async fn sleep(
+        &self,
+        conversation: &str,
+        link: &dyn RunnerLink,
+    ) -> Result<SnapshotRef, ControllerError> {
+        let sandbox = SandboxId::for_conversation(conversation)?;
+        let asked = self
+            .parts
+            .store
+            .load(&sandbox)?
+            .ok_or(ControllerError::NotServing)?;
+        let key = asked.record.instance_key();
+        if !matches!(asked.record.state, SandboxState::Awake { .. })
+            || asked.record.store != self.parts.term.store
+            || !link.connected(&key)
+        {
+            return Err(ControllerError::NotServing);
+        }
+        let upload = self.parts.uploads.presign(&key).await?;
+        let taken = link.snapshot(&key, upload.clone()).await?;
+        let snapshot = self
+            .parts
+            .provider
+            .snapshot(&key, SnapshotRequest { upload })
+            .await?;
+        if snapshot.bytes != taken.bytes || snapshot.sha256 != taken.sha256 {
+            tracing::warn!(
+                sandbox = %key,
+                runner_bytes = taken.bytes,
+                provider_bytes = snapshot.bytes,
+                "the runner and the provider describe the snapshot differently; the provider's is kept"
+            );
+        }
+        let Some(stopping) =
+            lifecycle::commit_snapshot(&asked.record, snapshot.clone(), self.decide())
+        else {
+            self.drop_snapshot(&snapshot).await;
+            return Err(ControllerError::Raced);
+        };
+        match self.write(&sandbox, Some(asked.revision), &stopping.next) {
+            Ok(Write::Committed(_)) => {}
+            Ok(Write::Raced) => {
+                self.drop_snapshot(&snapshot).await;
+                return Err(ControllerError::Raced);
+            }
+            Err(error) => {
+                self.drop_snapshot(&snapshot).await;
+                return Err(error);
+            }
+        }
+        link.close(&key, Closing::Sleeping);
+        if let Err(error) = self.parts.provider.stop(&key).await {
+            tracing::info!(%error, sandbox = %key, "stop not asked; the sweep asks again");
+        }
+        if let Some(replaced) = stopping.replaced {
+            self.drop_snapshot(&replaced).await;
+        }
+        Ok(snapshot)
+    }
+
+    async fn drop_snapshot(&self, snapshot: &SnapshotRef) {
+        if let Err(error) = self.parts.provider.delete_snapshot(snapshot).await {
+            tracing::warn!(%error, snapshot = %snapshot.id, "snapshot not deleted");
+        }
+    }
+
+    pub async fn reset(
+        &self,
+        conversation: &str,
+        link: &dyn RunnerLink,
+    ) -> Result<(), ControllerError> {
+        let sandbox = SandboxId::for_conversation(conversation)?;
+        let Some(stored) = self.parts.store.load(&sandbox)? else {
+            return Ok(());
+        };
+        let reset = lifecycle::reset(&stored.record, self.decide())
+            .map_err(|refusal| ControllerError::Refused(Refusal::Reset(refusal)))?;
+        self.committed(&sandbox, Some(stored.revision), &reset.next)?;
+        link.close(&reset.retire, Closing::Reset);
+        self.destroy_instance(&reset.retire, link).await;
+        if let Some(discarded) = reset.discarded {
+            self.drop_snapshot(&discarded).await;
+        }
+        Ok(())
+    }
+
+    pub async fn destroy(
+        &self,
+        conversation: &str,
+        link: &dyn RunnerLink,
+    ) -> Result<(), ControllerError> {
+        let sandbox = SandboxId::for_conversation(conversation)?;
+        let Some(stored) = self.parts.store.load(&sandbox)? else {
+            return Ok(());
+        };
+        let destroy = lifecycle::destroy(&stored.record);
+        if let Some(next) = &destroy.next {
+            self.committed(&sandbox, Some(stored.revision), next)?;
+        }
+        for listed in self.parts.provider.list(&sandbox).await? {
+            link.close(&listed.key, Closing::Destroyed);
+            self.destroy_instance(&listed.key, link).await;
+        }
+        if let Some(discarded) = destroy.discarded {
+            self.drop_snapshot(&discarded).await;
+        }
+        Ok(())
+    }
+
+    async fn destroy_instance(&self, key: &InstanceKey, link: &dyn RunnerLink) {
+        link.close(key, Closing::Superseded);
+        self.forget_bootstrap(key);
+        if let Err(error) = self.parts.provider.destroy(key).await {
+            tracing::info!(%error, sandbox = %key, "destroy not confirmed; the sweep asks again");
+        }
+    }
+
+    pub async fn sweep(&self, link: &dyn RunnerLink) -> Result<Swept, ControllerError> {
+        let mut swept = Swept::default();
+        let mut records: BTreeMap<SandboxId, Stored> = BTreeMap::new();
+        for stored in self.parts.store.list()? {
+            let settled = self.sweep_record(stored, link, &mut swept).await?;
+            if let Some(stored) = settled {
+                records.insert(stored.record.sandbox.clone(), stored);
+            }
+        }
+        let listed = self
+            .parts
+            .provider
+            .list_deployment(&self.parts.term.deployment)
+            .await?;
+        let mut by_sandbox: BTreeMap<SandboxId, Vec<Listed>> = BTreeMap::new();
+        for instance in listed {
+            by_sandbox
+                .entry(instance.key.sandbox.clone())
+                .or_default()
+                .push(instance);
+        }
+        for (sandbox, instances) in by_sandbox {
+            let record = records.get(&sandbox).map(|stored| &stored.record);
+            for orphan in lifecycle::orphans(record, &instances) {
+                self.destroy_instance(&orphan.key, link).await;
+                swept.destroyed.push(orphan.key.clone());
+            }
+        }
+        Ok(swept)
+    }
+
+    async fn sweep_record(
+        &self,
+        stored: Stored,
+        link: &dyn RunnerLink,
+        swept: &mut Swept,
+    ) -> Result<Option<Stored>, ControllerError> {
+        let sandbox = stored.record.sandbox.clone();
+        let decide = self.decide();
+        let rewrite = |next: SandboxRecord| -> Result<Option<Stored>, ControllerError> {
+            Ok(match self.write(&sandbox, Some(stored.revision), &next)? {
+                Write::Committed(revision) => Some(Stored {
+                    revision,
+                    record: next,
+                }),
+                Write::Raced => None,
+            })
+        };
+        if let Some(next) = lifecycle::roll_forward(&stored.record, decide) {
+            swept.rolled_forward.push(sandbox.clone());
+            return rewrite(next);
+        }
+        if let Some(next) = lifecycle::wake_timeout(&stored.record, self.parts.budgets.wake, decide)
+        {
+            swept.timed_out.push(sandbox.clone());
+            self.forget_bootstrap(&stored.record.instance_key());
+            return rewrite(next);
+        }
+        let key = stored.record.instance_key();
+        match stored.record.state {
+            SandboxState::Stopping { .. } => {
+                let state = self.parts.provider.state(&key).await?;
+                if let Some(next) = lifecycle::settle(&stored.record, state) {
+                    swept.settled.push(sandbox.clone());
+                    return rewrite(next);
+                }
+                if state != InstanceState::Stopping {
+                    let _ = self.parts.provider.stop(&key).await;
+                }
+            }
+            SandboxState::Awake { .. } if matches!(link.presence(&key), Presence::AbsentFor(absent) if absent >= self.parts.budgets.lost_runner) =>
+            {
+                let state = self.parts.provider.state(&key).await?;
+                if let Some(next) = lifecycle::settle(&stored.record, state) {
+                    swept.settled.push(sandbox.clone());
+                    return rewrite(next);
+                }
+            }
+            _ => {}
+        }
+        Ok(Some(stored))
+    }
+}
+
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}

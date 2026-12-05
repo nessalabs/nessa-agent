@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    sync::{Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard},
 };
 
 use async_trait::async_trait;
@@ -11,7 +11,7 @@ use crate::{
     application::{
         Asked, Created, Destroyed, EgressEnforcement, Idempotency, InstanceState, Listed,
         ProviderCapabilities, ProviderKind, SandboxError, SandboxProvider, SandboxRefusal,
-        SnapshotMode, SnapshotRequest,
+        SandboxSecrets, SnapshotMode, SnapshotRequest,
     },
     domain::{
         EnvValue, InstanceKey, ProviderInstanceId, SandboxId, SandboxSpec, SecretRef, SnapshotRef,
@@ -22,7 +22,7 @@ type Tree = BTreeMap<String, Vec<u8>>;
 
 pub struct MemoryProvider {
     max_snapshot_bytes: u64,
-    secrets: BTreeMap<SecretRef, String>,
+    secrets: Arc<dyn SandboxSecrets>,
     state: Mutex<State>,
 }
 
@@ -47,6 +47,14 @@ struct Instance {
 
 impl MemoryProvider {
     pub fn new(max_snapshot_bytes: u64, secrets: BTreeMap<SecretRef, String>) -> Self {
+        let store = super::MemorySandboxSecrets::new();
+        for (at, value) in secrets {
+            let _ = store.write(&at, value.as_bytes());
+        }
+        Self::with_secrets(max_snapshot_bytes, Arc::new(store))
+    }
+
+    pub fn with_secrets(max_snapshot_bytes: u64, secrets: Arc<dyn SandboxSecrets>) -> Self {
         Self {
             max_snapshot_bytes,
             secrets,
@@ -135,9 +143,18 @@ impl MemoryProvider {
         for (name, value) in &spec.environment {
             let value = match value {
                 EnvValue::Literal(text) => text.clone(),
-                EnvValue::Secret(secret) => self.secrets.get(secret).cloned().ok_or_else(|| {
-                    SandboxError::InvalidSpec(format!("no secret {}/{}", secret.scope, secret.name))
-                })?,
+                EnvValue::Secret(secret) => self
+                    .secrets
+                    .read(secret)
+                    .ok()
+                    .flatten()
+                    .and_then(|value| String::from_utf8(value.to_vec()).ok())
+                    .ok_or_else(|| {
+                        SandboxError::InvalidSpec(format!(
+                            "no secret {}/{}",
+                            secret.scope, secret.name
+                        ))
+                    })?,
             };
             runner_environment.insert(name.as_str().to_owned(), value);
         }

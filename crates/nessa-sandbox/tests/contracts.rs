@@ -122,3 +122,29 @@ fn the_postgres_store_keeps_the_store_contract() {
     };
     sandbox_store_contract(&open(), &open());
 }
+
+#[tokio::test]
+async fn the_secret_store_issuer_keeps_the_workload_contract() {
+    let secrets = std::sync::Arc::new(nessa_sandbox::infrastructure::MemorySandboxSecrets::new());
+    let root = nessa_sandbox::infrastructure::write_test_root(secrets.as_ref()).unwrap();
+    let issuer = nessa_sandbox::infrastructure::SecretWorkloadIssuer::new(secrets);
+    workload_contract(&issuer, &root).await;
+}
+
+#[tokio::test]
+async fn the_secret_store_issuer_refuses_without_an_imported_root() {
+    use nessa_sandbox::application::{IssueError, WorkloadIssuer, WORKLOAD_TTL};
+    let secrets = std::sync::Arc::new(nessa_sandbox::infrastructure::MemorySandboxSecrets::new());
+    let issuer = nessa_sandbox::infrastructure::SecretWorkloadIssuer::new(secrets);
+    let key = InstanceKey {
+        sandbox: nessa_sandbox::SandboxId::for_conversation("0b7c2f4e-1a2b-4c3d-8e9f-a0b1c2d3e4f5")
+            .unwrap(),
+        store: nessa_deployment::StoreIncarnation::from_bytes([1; 16]),
+        generation: nessa_sandbox::Generation::FIRST,
+    };
+    let deployment = nessa_deployment::DeploymentId::new("acme").unwrap();
+    assert!(matches!(
+        issuer.issue(&key, &deployment, WORKLOAD_TTL).await,
+        Err(IssueError::RootUnavailable(_))
+    ));
+}
