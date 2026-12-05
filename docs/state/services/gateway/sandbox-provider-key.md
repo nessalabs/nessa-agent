@@ -124,6 +124,10 @@ stateDiagram-v2
   its root and skips a restore whose sha256 is already there, so a restart
   never restores over later work. Fly keeps the root disk across a stop
   (`rootfs.persist = always`), as the local folder does.
+- **Paths handed to another process are absolute.** `LocalProcessProvider`
+  and `FileSnapshotBlobs` resolve their folders when they are built, and the
+  runner is started without a working directory of its own, so `--root`, the
+  archive and the `file://` addresses name the same place in every process.
 - **An archive has its own time budget.** The exec that runs `archive` waits
   `archive_timeout` plus one call timeout, not the call timeout alone.
 - **A repeated create or restore answers its instance first.** A restore

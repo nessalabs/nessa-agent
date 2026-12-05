@@ -224,15 +224,28 @@ fn main() -> ExitCode {
         return ExitCode::from(1);
     };
     runtime.block_on(async move {
-        let provider = LocalProcessProvider::new(
+        let blobs = match FileSnapshotBlobs::new(root.join("snapshots")) {
+            Ok(blobs) => blobs,
+            Err(error) => {
+                eprintln!("nessa-local-sandbox-host: {error:?}");
+                return ExitCode::from(2);
+            }
+        };
+        let provider = match LocalProcessProvider::new(
             LocalProcessConfig {
                 root: root.join("sandboxes"),
                 snapshot_max_bytes,
             },
             Arc::new(ChildRunners::new(runner)),
             Arc::new(EnvironmentSecrets),
-            Arc::new(FileSnapshotBlobs::new(root.join("snapshots"))),
-        );
+            Arc::new(blobs),
+        ) {
+            Ok(provider) => provider,
+            Err(error) => {
+                eprintln!("nessa-local-sandbox-host: {error:?}");
+                return ExitCode::from(2);
+            }
+        };
         let mut lines = BufReader::new(tokio::io::stdin()).lines();
         let mut stdout = tokio::io::stdout();
         while let Ok(Some(line)) = lines.next_line().await {

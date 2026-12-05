@@ -36,7 +36,6 @@ impl ChildRunners {
         command
             .arg("--root")
             .arg(folder.join("fs"))
-            .current_dir(folder)
             .stdin(Stdio::null());
         command
     }

@@ -139,15 +139,18 @@ fn placeholder() -> InstanceKey {
 }
 
 fn local(root: &tempfile::TempDir) -> Arc<LocalProcessProvider> {
-    Arc::new(LocalProcessProvider::new(
-        LocalProcessConfig {
-            root: root.path().join("sandboxes"),
-            snapshot_max_bytes: MAX_SNAPSHOT_BYTES,
-        },
-        Arc::new(ChildRunners::new(RUNNER)),
-        Arc::new(Secrets),
-        Arc::new(FileSnapshotBlobs::new(root.path().join("snapshots"))),
-    ))
+    Arc::new(
+        LocalProcessProvider::new(
+            LocalProcessConfig {
+                root: root.path().join("sandboxes"),
+                snapshot_max_bytes: MAX_SNAPSHOT_BYTES,
+            },
+            Arc::new(ChildRunners::new(RUNNER)),
+            Arc::new(Secrets),
+            Arc::new(FileSnapshotBlobs::new(root.path().join("snapshots")).unwrap()),
+        )
+        .unwrap(),
+    )
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -274,18 +277,21 @@ async fn a_restore_whose_first_boot_failed_still_restores_and_only_once() {
         .unwrap();
     let snapshotted = source_harness.workspace_digest(&g1).await;
 
-    let provider = Arc::new(LocalProcessProvider::new(
-        LocalProcessConfig {
-            root: root.path().join("sandboxes"),
-            snapshot_max_bytes: MAX_SNAPSHOT_BYTES,
-        },
-        Arc::new(FailFirstSpawn {
-            inner: ChildRunners::new(RUNNER),
-            failed: std::sync::atomic::AtomicBool::new(false),
-        }),
-        Arc::new(Secrets),
-        Arc::new(FileSnapshotBlobs::new(root.path().join("snapshots"))),
-    ));
+    let provider = Arc::new(
+        LocalProcessProvider::new(
+            LocalProcessConfig {
+                root: root.path().join("sandboxes"),
+                snapshot_max_bytes: MAX_SNAPSHOT_BYTES,
+            },
+            Arc::new(FailFirstSpawn {
+                inner: ChildRunners::new(RUNNER),
+                failed: std::sync::atomic::AtomicBool::new(false),
+            }),
+            Arc::new(Secrets),
+            Arc::new(FileSnapshotBlobs::new(root.path().join("snapshots")).unwrap()),
+        )
+        .unwrap(),
+    );
     let harness = Harness {
         provider: provider.clone(),
     };
@@ -320,17 +326,73 @@ async fn a_restore_whose_first_boot_failed_still_restores_and_only_once() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_relative_root_puts_the_runner_where_the_provider_reads() {
+    use nessa_sandbox::application::{SandboxProvider, SnapshotRequest};
+
+    let relative = PathBuf::from(format!("target/relative-root-{}", std::process::id()));
+    let provider = Arc::new(
+        LocalProcessProvider::new(
+            LocalProcessConfig {
+                root: relative.join("sandboxes"),
+                snapshot_max_bytes: MAX_SNAPSHOT_BYTES,
+            },
+            Arc::new(ChildRunners::new(RUNNER)),
+            Arc::new(Secrets),
+            Arc::new(FileSnapshotBlobs::new(relative.join("snapshots")).unwrap()),
+        )
+        .unwrap(),
+    );
+    let harness = Harness {
+        provider: provider.clone(),
+    };
+    let fixture = nessa_sandbox::application::contract_tests::Fixture::new();
+    let key = placeholder();
+    let image = ImageRef {
+        repository: "ghcr.io/nessalabs/sandbox".to_owned(),
+        digest: [0xab; 32],
+    };
+    let spec = fixture.spec(&key, &fixture.deployment, &image, &secret().0);
+    provider.create(&key, &spec).await.unwrap();
+    assert!(provider.instance_folder(&key).is_absolute());
+    harness.runner_root(&key).await;
+    assert!(provider.runner_root(&key).join("ready").exists());
+    harness.write_workspace(&key, "work.txt", b"kept").await;
+    let snapshot = provider
+        .snapshot(&key, SnapshotRequest::default())
+        .await
+        .unwrap();
+    let next = key.next_generation().unwrap();
+    let next_spec = fixture.spec(&next, &fixture.deployment, &image, &secret().0);
+    provider
+        .restore(&next, &next_spec, &snapshot)
+        .await
+        .unwrap();
+    harness.runner_root(&next).await;
+    assert_eq!(
+        harness.workspace_digest(&next).await,
+        harness.workspace_digest(&key).await
+    );
+    for key in [key, next] {
+        provider.destroy(&key).await.unwrap();
+    }
+    std::fs::remove_dir_all(&relative).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_local_process_provider_keeps_the_provider_contract() {
     let root = tempfile::tempdir().unwrap();
-    let provider = Arc::new(LocalProcessProvider::new(
-        LocalProcessConfig {
-            root: root.path().join("sandboxes"),
-            snapshot_max_bytes: MAX_SNAPSHOT_BYTES,
-        },
-        Arc::new(ChildRunners::new(RUNNER)),
-        Arc::new(Secrets),
-        Arc::new(FileSnapshotBlobs::new(root.path().join("snapshots"))),
-    ));
+    let provider = Arc::new(
+        LocalProcessProvider::new(
+            LocalProcessConfig {
+                root: root.path().join("sandboxes"),
+                snapshot_max_bytes: MAX_SNAPSHOT_BYTES,
+            },
+            Arc::new(ChildRunners::new(RUNNER)),
+            Arc::new(Secrets),
+            Arc::new(FileSnapshotBlobs::new(root.path().join("snapshots")).unwrap()),
+        )
+        .unwrap(),
+    );
     let image = ImageRef {
         repository: "ghcr.io/nessalabs/sandbox".to_owned(),
         digest: [0xab; 32],

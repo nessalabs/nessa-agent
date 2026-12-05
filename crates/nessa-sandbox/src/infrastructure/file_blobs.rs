@@ -12,10 +12,11 @@ pub struct FileSnapshotBlobs {
 }
 
 impl FileSnapshotBlobs {
-    pub fn new(folder: impl Into<PathBuf>) -> Self {
-        Self {
-            folder: folder.into(),
-        }
+    pub fn new(folder: impl Into<PathBuf>) -> Result<Self, SandboxError> {
+        let folder = folder.into();
+        let folder = std::path::absolute(&folder)
+            .map_err(|error| SandboxError::Unavailable(format!("{}: {error}", folder.display())))?;
+        Ok(Self { folder })
     }
 
     pub fn path(&self, id: &str) -> Result<PathBuf, SandboxError> {

@@ -155,9 +155,11 @@ async fn setup(conflict_retries: u32) -> Setup {
     config.conflict_retries = conflict_retries;
     config.conflict_backoff = Duration::from_millis(20);
     config.egress = EgressEnforcement::None;
-    let provider =
-        FlyMachinesProvider::new(config, Arc::new(FileSnapshotBlobs::new(snapshots.path())))
-            .unwrap();
+    let provider = FlyMachinesProvider::new(
+        config,
+        Arc::new(FileSnapshotBlobs::new(snapshots.path()).unwrap()),
+    )
+    .unwrap();
     Setup {
         provider: Arc::new(provider),
         fly,

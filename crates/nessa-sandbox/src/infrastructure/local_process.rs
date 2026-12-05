@@ -89,16 +89,19 @@ impl LocalProcessProvider {
         processes: Arc<dyn RunnerProcesses>,
         secrets: Arc<dyn SecretSource>,
         blobs: Arc<dyn SnapshotBlobs>,
-    ) -> Self {
-        Self {
-            root: config.root,
+    ) -> Result<Self, SandboxError> {
+        let root = std::path::absolute(&config.root).map_err(|error| {
+            SandboxError::Unavailable(format!("{}: {error}", config.root.display()))
+        })?;
+        Ok(Self {
+            root,
             snapshot_max_bytes: config.snapshot_max_bytes,
             processes,
             secrets,
             blobs,
             lock: Mutex::new(BTreeSet::new()),
             lose_next_answer: AtomicBool::new(false),
-        }
+        })
     }
 
     pub fn lose_next_answer(&self) {
