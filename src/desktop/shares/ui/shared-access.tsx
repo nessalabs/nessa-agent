@@ -2,8 +2,16 @@ import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { QuietNote } from "../../ui/quiet-note"
 import type { Viewer } from "../../workspace/model/viewer"
-import { dayLabel, reachingShare, type Share, type SharedWork } from "../model/shares"
-import { useSharedPlace } from "./shares-context"
+import {
+  dayLabel,
+  reachingShare,
+  subjectName,
+  type Candidates,
+  type Share,
+  type ShareSubject,
+  type SharedWork,
+} from "../model/shares"
+import { useSharedPlace, type SharedPlace } from "./shares-context"
 import "./shares.css"
 
 /**
@@ -15,6 +23,7 @@ import "./shares.css"
  * Only the gateway the work was opened from (`gatewayId`, the window's own
  * when absent) is read, and work from a gateway the window no longer holds
  * has ended (`docs/state/services/desktop/workspace/shared-reach.md`).
+ * Once ended, the view stays ended until it is closed.
  */
 export function useEnded(work: SharedWork, gatewayId?: string) {
   const place = useSharedPlace(gatewayId)
@@ -26,7 +35,30 @@ export function useEnded(work: SharedWork, gatewayId?: string) {
     askedAt(value) > opened &&
     !value.more &&
     reachingShare(value, work) === undefined
-  return { ended: place.gone || unlisted, refuse: reread, away: place.away, place }
+  const [endedOnce, setEndedOnce] = useState(false)
+  const ended = endedOnce || place.gone || unlisted
+  if (ended && !endedOnce) setEndedOnce(true)
+  return { ended, refuse: reread, away: place.away, place }
+}
+
+/**
+ * Names for shared work's owner and the people on it. A gateway other than
+ * the window's own names people in its own directory, which the window does
+ * not read: its owner is the person who offered it, and a guest is named by
+ * its organization id.
+ */
+export function placeNames(
+  place: SharedPlace,
+  owner: ShareSubject,
+  known: Candidates | undefined,
+): { owner: string; of: (personId: string) => string } {
+  const person = (id: string) => subjectName({ kind: "person", id }, known)
+  const from = place.from
+  if (from === undefined) return { owner: subjectName(owner, known), of: person }
+  return {
+    owner: person(from),
+    of: (id) => person(id === owner.id ? from : id.replace(/^org:[^/]+\//, "")),
+  }
 }
 
 /**

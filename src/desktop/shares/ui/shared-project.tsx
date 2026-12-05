@@ -17,12 +17,11 @@ import { OwnerMark, ReadFailure } from "../../teams"
 import {
   accessLabels,
   listedChats,
-  subjectName,
   type Share,
   type ShareAccess,
   type ShareSubject,
 } from "../model/shares"
-import { AccessEnded, SharedAway, useSharedViewer } from "./shared-access"
+import { AccessEnded, placeNames, SharedAway, useSharedViewer } from "./shared-access"
 import { useShareCandidates, type SharedPlace } from "./shares-context"
 
 type SharedTab = "chats" | "tasks"
@@ -123,7 +122,8 @@ function SharedProjectPage({
   }
   const board = sharedBoard(owner, gatewayId, channelId)
   const name = share.title ?? "Untitled project"
-  const ownerName = subjectName(owner, known)
+  const names = placeNames(place, owner, known)
+  const ownerName = names.owner
   const tabId = (tab: SharedTab) => `project-tab-${channelId}-${tab}`
   return (
     <div
@@ -206,7 +206,7 @@ function SharedProjectPage({
             project={board}
             page={page}
             viewer={viewer}
-            nameOf={(personId) => subjectName({ kind: "person", id: personId }, known)}
+            nameOf={names.of}
             onOpenPage={setPage}
             onClosePage={() => setPage(null)}
             onOpenThread={onOpenChat}

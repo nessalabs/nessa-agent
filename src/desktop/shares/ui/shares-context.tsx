@@ -233,6 +233,8 @@ export interface SharedPlace {
   readonly gatewayId: string
   /** The gateway's name, for a gateway other than the window's own. */
   readonly title?: string
+  /** The person in the window's organization who offered the gateway, for one other than the window's own. */
+  readonly from?: string
   /** Whether the gateway is away now while the window holds what it shared. */
   readonly away: boolean
   /**
@@ -274,6 +276,7 @@ export function useSharedPlace(gatewayId: string | undefined): SharedPlace {
     return {
       gatewayId,
       ...(gateway ? { title: gateway.title } : {}),
+      ...(gateway?.from === undefined ? {} : { from: gateway.from }),
       away: gateway ? reachedAway(gateway) : false,
       gone: !gateway || gateway.shown === "ended",
       read: held ? { kind: "read", value: held.value } : { kind: "reading" },

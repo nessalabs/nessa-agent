@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaCredentialUnavailableError } from "../application/credential-source.js"
+import { guestReachOutcome } from "../application/guest-reach.js"
 import { StageConfigError } from "../application/stage.js"
 import type { NessaClient } from "./nessa-client.js"
 import {
@@ -84,7 +84,7 @@ describe("loading the credential for a bridged session", () => {
       } as never)
       const caught = loading.catch((error: unknown) => error)
       await vi.advanceTimersByTimeAsync(50)
-      expect(await caught).toBeInstanceOf(NessaCredentialUnavailableError)
+      expect(guestReachOutcome(await caught)).toBe("retry")
     } finally {
       vi.useRealTimers()
     }

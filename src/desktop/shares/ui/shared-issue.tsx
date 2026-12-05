@@ -3,8 +3,8 @@ import { IssueDetail } from "../../issues/ui/issue-detail"
 import { useFollowProject, useIssues } from "../../issues/ui/issues-context"
 import { sharedBoard } from "../../issues/model/board-key"
 import { lostAccess } from "../adapters/shares-gateway"
-import { subjectName, type Share } from "../model/shares"
-import { AccessEnded, SharedAway, useSharedViewer } from "./shared-access"
+import type { Share } from "../model/shares"
+import { AccessEnded, placeNames, SharedAway, useSharedViewer } from "./shared-access"
 import { useShareCandidates } from "./shares-context"
 
 /**
@@ -58,7 +58,7 @@ export function SharedIssue({
       <AccessEnded title={share?.title} endsAtMs={share?.endsAtMs} onClose={onClose} />
     )
   if (!board || !owner || !viewer) return null
-  const ownerName = subjectName(owner, known)
+  const names = placeNames(place, owner, known)
   return (
     <div className="shared-chat-scroll" data-shared-issue={issueId} data-access={viewer}>
       {place.away ? <SharedAway name={place.title} what="issue" /> : null}
@@ -67,8 +67,8 @@ export function SharedIssue({
         issueId={issueId}
         variant="page"
         viewer={viewer}
-        whose={`${ownerName}’s issue`}
-        nameOf={(personId) => subjectName({ kind: "person", id: personId }, known)}
+        whose={`${names.owner}’s issue`}
+        nameOf={names.of}
         onRefused={(error) => {
           if (lostAccess(error)) refuse()
         }}

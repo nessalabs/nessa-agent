@@ -6,10 +6,8 @@ import {
 import { NessaClientConfig } from "../application/client-config.js"
 import { StageConfigError } from "../application/stage.js"
 import type { ProductConnectOptions } from "../application/options.js"
-import {
-  NessaCredentialUnavailableError,
-  type CredentialSource,
-} from "../application/credential-source.js"
+import type { CredentialSource } from "../application/credential-source.js"
+import { RetryableConnectError } from "../application/connect-retry.js"
 import { NessaClient } from "./nessa-client.js"
 
 /** How long a bridged session waits for the window's credential before the reach tries again. */
@@ -129,7 +127,7 @@ export function untilAborted<S>(
   })
 }
 
-/** A credential source that gives up after `ms`, as unavailable. */
+/** A credential source that gives up after `ms`, so the reach tries again. */
 export function boundedCredential(
   source: CredentialSource,
   ms: number,
@@ -140,7 +138,7 @@ export function boundedCredential(
         const timer = setTimeout(
           () =>
             reject(
-              new NessaCredentialUnavailableError(
+              new RetryableConnectError(
                 "The window's credential did not load in time for a bridged session.",
               ),
             ),

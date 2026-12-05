@@ -265,6 +265,7 @@ async function teammateReach(run, step, hosted, relayAddress, started, failures)
  */
 async function sharedWork(run, step, personal, subject, requestId, failures) {
   const client = personal.client
+  const before = failures.length
   const model = (await readWithReviews(run.client, run.main.id)).runtime?.model
   const made = await client.channels.create({
     requestId: requestId("project"),
@@ -315,7 +316,7 @@ async function sharedWork(run, step, personal, subject, requestId, failures) {
     subject,
     access: "comment",
   })
-  if (failures.length) return undefined
+  if (failures.length > before) return undefined
   return { personal, channelId, chats, said, outside: outside.conversationId, issue }
 }
 

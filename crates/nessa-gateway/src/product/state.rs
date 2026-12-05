@@ -609,7 +609,8 @@ impl ProductRouteState {
     /// an unlink waits until the change is written. A guest holds the guest
     /// roster too (the bound fence), and is asked again under it whether its
     /// session is still current; a registry caller's hold reads its
-    /// credential again.
+    /// credential again. A caller that also waits for owner moves takes
+    /// that first: owner moves, then the registry, then the share rows.
     ///
     /// # Errors
     /// `InvalidCredential` when the caller is no longer current,

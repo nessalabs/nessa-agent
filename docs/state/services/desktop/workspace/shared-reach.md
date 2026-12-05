@@ -94,7 +94,12 @@ stateDiagram-v2
   id: `useSharedPlace(gatewayId)` gives the view its own gateway's read,
   project chats and away state, and nothing of any other gateway.
 - A read ends the view only in the generation it was opened in; a read taken
-  after signing in as another account, or over a later reach, never does.
+  after signing in as another account never does. A bridged gateway's
+  generation here is its route: a client restart keeps the route and the
+  open view, and a complete read of the restarted reach that no longer lists
+  the work ends it.
+- Once a view shows Ended it stays ended until it is closed, even if the
+  gateway's reach starts again.
 - While the gateway is away the view keeps what it showed and says "*name*
   is away", the same note a bridged chat shows.
 - The client for a gateway id is one lookup (`clientOf`): the Mac's own

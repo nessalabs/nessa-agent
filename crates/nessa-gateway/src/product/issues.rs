@@ -64,6 +64,10 @@ pub(super) async fn dispatch(
         frame.method.as_str(),
         "issue.list" | "issue.read" | "issue.readText" | "issue.readGithub"
     );
+    let _steady = match frame.method.as_str() {
+        "issue.comment" => Some(state.owner_moves().steady().await),
+        _ => None,
+    };
     let held: Result<Option<Box<dyn Send>>, _> = if reads {
         Ok(None)
     } else if shared_action(frame.method.as_str()).is_some() {
@@ -74,8 +78,12 @@ pub(super) async fn dispatch(
             .await
             .map(|hold| hold.map(|hold| Box::new(hold) as Box<dyn Send>))
     };
-    let Ok(_held) = held else {
-        return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
+    let _held = match held {
+        Ok(held) => held,
+        Err(nessa_auth::application::ports::AccessError::InvalidCredential) => {
+            return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str());
+        }
+        Err(_) => return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str()),
     };
     let access = match board_access(&service, session, &owner, frame.method.as_str()) {
         Ok(Some(access)) => access,
@@ -83,10 +91,6 @@ pub(super) async fn dispatch(
             return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str());
         }
         Err(_) => return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str()),
-    };
-    let _steady = match frame.method.as_str() {
-        "issue.comment" => Some(state.owner_moves().steady().await),
-        _ => None,
     };
     let call = Call {
         state,

@@ -298,12 +298,6 @@ function GuestFoot({
         {away} is away. This chat opens again when it’s back.
       </QuietNote>
     )
-  if (away !== undefined)
-    return (
-      <p className="workspace-guest-note" data-shared-away role="status">
-        {away} is away. This chat opens again when it’s back.
-      </p>
-    )
   if (!given.comment && !given.send)
     return (
       <QuietNote status={false} data-shared-read-only>
