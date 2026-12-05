@@ -148,3 +148,23 @@ fn the_digest_tells_apart_names_that_are_not_utf8() {
     unpack_archive(&second, &archive, &written.sha256).unwrap();
     assert_eq!(live_tree_digest(&second).unwrap(), before);
 }
+
+#[test]
+fn every_archive_takes_a_home_a_failed_copy_out_left() {
+    use nessa_agent_launch::spec::{launch_spec, LaunchAgent};
+    use nessa_sandbox_runner::infrastructure::native_store::native_home;
+    let root = tempfile::tempdir().unwrap();
+    let paths = RunnerPaths::under(root.path());
+    fs::create_dir_all(paths.workspace()).unwrap();
+    let home = native_home(&paths, &launch_spec(LaunchAgent::Claude)).join("projects/p");
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join("s.jsonl"), "newest\n").unwrap();
+    let file = root.path().join("snap.tar.zst");
+    let written = write_archive(&paths, &file, 10 << 20).unwrap();
+    wipe(&paths);
+    unpack_archive(&paths, &file, &written.sha256).unwrap();
+    assert_eq!(
+        fs::read_to_string(paths.native_store_of("claude").join("projects/p/s.jsonl")).unwrap(),
+        "newest\n"
+    );
+}

@@ -10,7 +10,6 @@ use crate::{
     },
     infrastructure::{
         archive::{live_tree_digest, write_archive, ArchiveError, ArchiveFile},
-        native_store,
         sockets::{ArchiveReply, Tickets},
         transfer,
     },
@@ -72,7 +71,6 @@ async fn archive(
     max_bytes: u64,
 ) -> Result<ArchiveFile, ArchiveError> {
     tokio::task::spawn_blocking(move || {
-        native_store::recover_all(&paths)?;
         let destination = staging_file(&paths, &name)?;
         let written = write_archive(&paths, &destination, max_bytes);
         if written.is_err() {

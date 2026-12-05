@@ -176,6 +176,7 @@ pub fn write_archive(
     destination: &Path,
     max_bytes: u64,
 ) -> Result<ArchiveFile, ArchiveError> {
+    super::native_store::recover_all(paths)?;
     let tree = live_tree_digest(paths)?;
     let limited = Limited {
         file: File::create(destination)?,
