@@ -2780,6 +2780,7 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationReorder
         | ProductMethod::ConversationSetApprovalMode
         | ProductMethod::ConversationSetUsageLimitAutoContinue
+        | ProductMethod::ConversationResetSandbox
         | ProductMethod::ConversationCatalogueHead
         | ProductMethod::ConversationCatalogueManifest
         | ProductMethod::ConversationCatalogueResolve

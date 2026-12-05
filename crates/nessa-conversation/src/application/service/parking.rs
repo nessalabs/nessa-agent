@@ -33,6 +33,7 @@ use uuid::Uuid;
 
 use super::super::{
     environment::AgentEnd, mcp_apps::McpAppInitiator, metadata_target::load_conversation,
+    LeaseScope,
 };
 
 /// The longest wait between two looks at the live conversations. A short
@@ -224,7 +225,7 @@ impl ConversationService {
             .background_tasks
             .get()
             .is_some_and(|tasks| tasks.running_for(id));
-        if slot.closing.load(Ordering::SeqCst) {
+        if slot.closing.load(Ordering::SeqCst) || live.lease.scope() == LeaseScope::Turn {
             // Its agent closed its thread: parked now that it is idle.
             return if running {
                 Idle::InUse
@@ -273,6 +274,31 @@ impl ConversationService {
             .await
     }
 
+    pub(super) async fn park_after_turn(
+        &self,
+        id: &ConversationId,
+        live: Arc<LiveConversation>,
+    ) -> Option<Arc<LiveConversation>> {
+        if live.lease.scope() != LeaseScope::Turn {
+            return Some(live);
+        }
+        let waiting = Arc::downgrade(&live);
+        drop(live);
+        let Ok(_admission) = self.admit().await else {
+            return None;
+        };
+        let submissions = self.inner.records.mode_changes().lock(id).await;
+        let live = waiting.upgrade()?;
+        if !live.agent.owed_turns().await.is_empty() {
+            return Some(live);
+        }
+        drop(live);
+        let slot = self.inner.conversations.lock().await.get(id).cloned()?;
+        self.park_held(id, slot, ParkWhen::TurnEnded, submissions)
+            .await;
+        None
+    }
+
     /// Park `slot` with its conversation's submission lock held, if it is
     /// still the live owner, parkable, and unused as `when` asks. Returns
     /// whether it was parked.
@@ -300,6 +326,20 @@ impl ConversationService {
                     Idle::After(limit) if slot.untouched_for(now) >= limit => Some(limit),
                     _ => return false,
                 }
+            }
+            ParkWhen::TurnEnded => {
+                let running = self
+                    .inner
+                    .background_tasks
+                    .get()
+                    .is_some_and(|tasks| tasks.running_for(id));
+                if live.lease.scope() != LeaseScope::Turn
+                    || running
+                    || !self.could_park(&live).await
+                {
+                    return false;
+                }
+                None
             }
             ParkWhen::UnusedSince(touched) => {
                 if !(slot.touched.load(Ordering::SeqCst) <= touched
@@ -372,6 +412,7 @@ pub(super) enum ParkWhen {
     /// ([`ConversationService::make_room`]). A read or message that lands
     /// between the pick and the lock makes it used, and the next is tried.
     UnusedSince(u64),
+    TurnEnded,
 }
 
 /// The live conversation `slot` holds, when it opened and nothing is

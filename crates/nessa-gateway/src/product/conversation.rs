@@ -39,10 +39,10 @@ use nessa_protocol::product::generated::{
     ConversationPlanProgress, ConversationQuestionReviewParams, ConversationQuestionReviewResult,
     ConversationReadEarlierParams, ConversationReadParams, ConversationReceiptParams,
     ConversationReceiptResult, ConversationRemoveParams, ConversationRenameParams,
-    ConversationReorderParams, ConversationRevokePermissionRuleParams,
-    ConversationRevokePermissionRuleResult, ConversationSendParams,
-    ConversationSetApprovalModeParams, ConversationSetApprovalModeResult,
-    ConversationSetModelParams, ConversationSetModelResult,
+    ConversationReorderParams, ConversationResetSandboxParams, ConversationResetSandboxResult,
+    ConversationRevokePermissionRuleParams, ConversationRevokePermissionRuleResult,
+    ConversationSandbox, ConversationSendParams, ConversationSetApprovalModeParams,
+    ConversationSetApprovalModeResult, ConversationSetModelParams, ConversationSetModelResult,
     ConversationSetUsageLimitAutoContinueParams, ConversationSetUsageLimitAutoContinueResult,
     ConversationStopParams, ConversationSummary, ConversationSwitchAgentParams,
     ConversationView as WireConversationView, DecisionSettings, ModelChangeEffect, OwnerAsk,
@@ -365,6 +365,50 @@ async fn answer(
                                 ModelChangeEffect::SubsequentResponses
                             }
                             ConversationModelChangeEffect::NextTurn => ModelChangeEffect::NextTurn,
+                        },
+                    },
+                ))
+            }
+            "conversation.resetSandbox" => {
+                let params = target_params!(ConversationResetSandboxParams);
+                let id = conversation_id(&params.conversation_id)?;
+                if let Some(expected) = &params.expected_revision {
+                    let (view, _) = read_view(
+                        state,
+                        service,
+                        session,
+                        &id,
+                        &frame.id,
+                        ReadOpening::LiveOnly,
+                    )
+                    .await?;
+                    if &view.revision != expected {
+                        return Err(ConversationError::RevisionChanged);
+                    }
+                }
+                let sandbox = service
+                    .reset_sandbox(id, caller(params.request_id.clone()))
+                    .await?;
+                let now = state.clock.unix_milliseconds().max(1);
+                Ok(success(
+                    &frame.id,
+                    &ConversationResetSandboxResult {
+                        request_id: params.request_id,
+                        sandbox: match sandbox {
+                            Some(sandbox) => ConversationSandbox {
+                                state: sandbox.state.to_owned(),
+                                generation: sandbox.generation,
+                                since_ms: sandbox.since_ms,
+                                wake_budget_ms: sandbox.wake_budget_ms,
+                                snapshot_at_ms: None,
+                            },
+                            None => ConversationSandbox {
+                                state: "asleep".to_owned(),
+                                generation: 0,
+                                since_ms: now,
+                                wake_budget_ms: None,
+                                snapshot_at_ms: None,
+                            },
                         },
                     },
                 ))

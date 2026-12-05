@@ -1491,6 +1491,8 @@ pub struct ConversationView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_change_effect: Option<ModelChangeEffect>,
     pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<ConversationSandbox>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -8247,6 +8249,7 @@ pub mod product_method {
     pub const CLOUD_BOXES_DELETE: &str = "cloud.boxes.delete";
     pub const CONVERSATION_WEBHOOK_CURSOR: &str = "conversation.webhook.cursor";
     pub const CONVERSATION_WEBHOOK_RESET: &str = "conversation.webhook.reset";
+    pub const CONVERSATION_RESET_SANDBOX: &str = "conversation.resetSandbox";
     pub const VOICE_STATUS: &str = "voice.status";
     pub const VOICE_SAVE_KEY: &str = "voice.saveKey";
     pub const VOICE_FORGET_KEY: &str = "voice.forgetKey";
@@ -8510,7 +8513,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 235
+                items.len() <= 236
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -8713,6 +8716,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "cloud.boxes.delete",
     "conversation.webhook.cursor",
     "conversation.webhook.reset",
+    "conversation.resetSandbox",
     "voice.status",
     "voice.saveKey",
     "voice.forgetKey",
@@ -9194,6 +9198,8 @@ pub enum ProductMethod {
     ConversationWebhookCursor,
     /// `conversation.webhook.reset`
     ConversationWebhookReset,
+    /// `conversation.resetSandbox`
+    ConversationResetSandbox,
     /// `voice.status`
     VoiceStatus,
     /// `voice.saveKey`
@@ -9493,6 +9499,7 @@ impl ProductMethod {
         ProductMethod::CloudBoxesDelete,
         ProductMethod::ConversationWebhookCursor,
         ProductMethod::ConversationWebhookReset,
+        ProductMethod::ConversationResetSandbox,
         ProductMethod::VoiceStatus,
         ProductMethod::VoiceSaveKey,
         ProductMethod::VoiceForgetKey,
@@ -9741,6 +9748,7 @@ impl ProductMethod {
             "cloud.boxes.delete" => Some(ProductMethod::CloudBoxesDelete),
             "conversation.webhook.cursor" => Some(ProductMethod::ConversationWebhookCursor),
             "conversation.webhook.reset" => Some(ProductMethod::ConversationWebhookReset),
+            "conversation.resetSandbox" => Some(ProductMethod::ConversationResetSandbox),
             "voice.status" => Some(ProductMethod::VoiceStatus),
             "voice.saveKey" => Some(ProductMethod::VoiceSaveKey),
             "voice.forgetKey" => Some(ProductMethod::VoiceForgetKey),
@@ -9986,6 +9994,7 @@ impl ProductMethod {
             ProductMethod::CloudBoxesDelete => "cloud.boxes.delete",
             ProductMethod::ConversationWebhookCursor => "conversation.webhook.cursor",
             ProductMethod::ConversationWebhookReset => "conversation.webhook.reset",
+            ProductMethod::ConversationResetSandbox => "conversation.resetSandbox",
             ProductMethod::VoiceStatus => "voice.status",
             ProductMethod::VoiceSaveKey => "voice.saveKey",
             ProductMethod::VoiceForgetKey => "voice.forgetKey",
@@ -10229,6 +10238,7 @@ impl ProductMethod {
             ProductMethod::CloudBoxesDelete => Some("credential.manage"),
             ProductMethod::ConversationWebhookCursor => Some("credential.manage"),
             ProductMethod::ConversationWebhookReset => Some("credential.manage"),
+            ProductMethod::ConversationResetSandbox => Some("conversation.write"),
             ProductMethod::VoiceStatus => Some("credential.manage"),
             ProductMethod::VoiceSaveKey => Some("credential.manage"),
             ProductMethod::VoiceForgetKey => Some("credential.manage"),
@@ -10471,6 +10481,7 @@ impl ProductMethod {
             ProductMethod::CloudBoxesDelete => ProductLane::Requests,
             ProductMethod::ConversationWebhookCursor => ProductLane::Requests,
             ProductMethod::ConversationWebhookReset => ProductLane::Requests,
+            ProductMethod::ConversationResetSandbox => ProductLane::Requests,
             ProductMethod::VoiceStatus => ProductLane::Requests,
             ProductMethod::VoiceSaveKey => ProductLane::Requests,
             ProductMethod::VoiceForgetKey => ProductLane::Requests,
@@ -10732,6 +10743,7 @@ impl ProductMethod {
             ProductMethod::CloudBoxesDelete => Some(&["CloudBoxDeleteResult"]),
             ProductMethod::ConversationWebhookCursor => Some(&["ConversationWebhookCursorResult"]),
             ProductMethod::ConversationWebhookReset => Some(&["ConversationWebhookResetResult"]),
+            ProductMethod::ConversationResetSandbox => Some(&["ConversationResetSandboxResult"]),
             ProductMethod::VoiceStatus => Some(&["VoiceStatus"]),
             ProductMethod::VoiceSaveKey => Some(&["VoiceStatus"]),
             ProductMethod::VoiceForgetKey => Some(&["VoiceStatus"]),
@@ -11388,6 +11400,9 @@ impl ProductMethod {
             ProductMethod::ConversationWebhookReset => ProductParams::ConversationWebhookReset(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ConversationResetSandbox => ProductParams::ConversationResetSandbox(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::VoiceStatus => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::VoiceStatus,
                 _ => return Err(ParamsRefused),
@@ -11758,6 +11773,7 @@ pub enum ProductParams {
     CloudBoxesDelete(CloudBoxIdParams),
     ConversationWebhookCursor(ConversationWebhookCursorParams),
     ConversationWebhookReset(ConversationWebhookResetParams),
+    ConversationResetSandbox(ConversationResetSandboxParams),
     VoiceStatus,
     VoiceSaveKey(VoiceSaveKeyParams),
     VoiceForgetKey,
@@ -12024,6 +12040,7 @@ impl ProductParams {
             ProductParams::CloudBoxesDelete(_) => ProductMethod::CloudBoxesDelete,
             ProductParams::ConversationWebhookCursor(_) => ProductMethod::ConversationWebhookCursor,
             ProductParams::ConversationWebhookReset(_) => ProductMethod::ConversationWebhookReset,
+            ProductParams::ConversationResetSandbox(_) => ProductMethod::ConversationResetSandbox,
             ProductParams::VoiceStatus => ProductMethod::VoiceStatus,
             ProductParams::VoiceSaveKey(_) => ProductMethod::VoiceSaveKey,
             ProductParams::VoiceForgetKey => ProductMethod::VoiceForgetKey,

@@ -229,6 +229,7 @@ pub struct LeaseOpening {
     pub hold: Option<Arc<dyn LeaseHold>>,
     /// See [`EnvironmentLease::workspace`]; `None` when refused.
     pub workspace: Option<String>,
+    pub scope: LeaseScope,
 }
 
 /// Decide `request` against `environment` and, when admitted, open it there.
@@ -313,6 +314,7 @@ pub async fn open_lease(
             refusal: None,
             hold: Some(opened.hold),
             workspace: opened.workspace,
+            scope: declaration.lease_scope,
         },
         Err(refusal) => LeaseOpening {
             fence: LeaseFence::new(lease.clone(), binding, FencePhase::Closed),
@@ -321,6 +323,7 @@ pub async fn open_lease(
             refusal: Some(refusal),
             hold: None,
             workspace: None,
+            scope: declaration.lease_scope,
         },
     }
 }
@@ -811,6 +814,7 @@ pub struct LiveLease {
     hold: Option<Arc<dyn LeaseHold>>,
     release: tokio::sync::Mutex<Option<LeaseRelease>>,
     cleanup: Mutex<Option<LeaseCleanup>>,
+    scope: LeaseScope,
 }
 impl LiveLease {
     pub fn new(opening: &LeaseOpening) -> Self {
@@ -820,7 +824,12 @@ impl LiveLease {
             hold: opening.hold.clone(),
             release: tokio::sync::Mutex::new(None),
             cleanup: Mutex::new(None),
+            scope: opening.scope,
         }
+    }
+
+    pub fn scope(&self) -> LeaseScope {
+        self.scope
     }
 
     /// Join this hold's release owner. Unanswered attempts retain that owner;

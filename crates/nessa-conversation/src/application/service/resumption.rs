@@ -686,6 +686,9 @@ impl ConversationService {
             super::scheduled_messages::ScheduleActor::system(),
         )
         .await;
+        let Some(live) = self.park_after_turn(id, live).await else {
+            return;
+        };
         if self.inner.unfinished_turns.get().is_none()
             || self.inner.retirement.get().is_some()
             || self.marked(id).is_none()

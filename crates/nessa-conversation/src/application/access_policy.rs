@@ -191,11 +191,12 @@ pub enum AccessAction {
     ShareGrant,
     /// Change, revoke or list the shares of a conversation or channel.
     ShareManage,
+    SandboxReset,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 37] = [
+    pub const ALL: [Self; 38] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -233,6 +234,7 @@ impl AccessAction {
         Self::AskAnswer,
         Self::ShareGrant,
         Self::ShareManage,
+        Self::SandboxReset,
     ];
 
     /// The action's name, as the policy spells it.
@@ -275,6 +277,7 @@ impl AccessAction {
             Self::AskAnswer => "ask.answer",
             Self::ShareGrant => "share.grant",
             Self::ShareManage => "share.manage",
+            Self::SandboxReset => "sandbox.reset",
         }
     }
 }

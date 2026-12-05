@@ -2668,6 +2668,7 @@ impl ConversationService {
                             service.note_workplace(&id, &opening.terms.environment, workspace.as_ref());
                             let background_target = match &opening.terms.environment {
                                 EnvironmentRef::Here => workspace.clone().map(BackgroundTarget::Local),
+                                EnvironmentRef::OrgSandbox => Some(BackgroundTarget::Sandbox(id.to_string())),
                                 _ => None,
                             };
                             if let (Some(attachments), Some(_), Some(delivery)) = (&service.inner.attachments, &opening.hold, &service.inner.input_files) {
@@ -3828,6 +3829,7 @@ impl ConversationService {
         let cursor = projection.committed_cursor();
         drop(projection);
         view.title = self.title(&id).await;
+        view.sandbox = self.sandbox_view(&id);
         // Every review waiting is listed from its live owner, never from
         // history: an answer by a person or a remembered choice leaves no
         // event there, so only the owner knows it is settled.
@@ -4094,6 +4096,7 @@ impl ConversationService {
         view.permissions.clear();
         view.questions.clear();
         view.title = self.title(id).await;
+        view.sandbox = self.sandbox_view(id);
         self.check_view_access(id, caller).await?;
         let view = self.with_background_tasks(id, bound_view(view)).await?;
         self.check_view_access(id, caller).await?;
@@ -9069,6 +9072,7 @@ mod parking;
 mod raised_access;
 use parking::ParkWhen;
 mod resumption;
+mod sandboxes;
 mod unpublish;
 mod usage_ledger;
 pub use activity::{Drain, GatewayActivity};

@@ -762,6 +762,15 @@
           }
         }
       },
+      "sandbox.reset": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "sandbox.egress": {
         "appliesTo": {
           "principalTypes": ["Conversation"],

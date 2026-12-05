@@ -121,6 +121,8 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::ApprovalModeUnavailable => "approval-mode-unavailable",
         E::RequestConflict => "request-conflict",
         E::TurnRunning => "turn-running",
+        E::SandboxResetDenied => "sandbox-reset-denied",
+        E::RevisionChanged => "revision-changed",
         E::ApprovalModeNotApplied => "approval-mode-not-applied",
         E::ApprovalModeUncertain => "approval-mode-uncertain",
         E::ModelChangeNotApplied => "model-change-not-applied",

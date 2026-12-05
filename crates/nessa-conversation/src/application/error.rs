@@ -134,6 +134,8 @@ pub enum ConversationError {
     /// Retains the original cause without claiming another slot as cleanup.
     ChildCreationRefused(Box<ConversationError>),
     TurnRunning,
+    SandboxResetDenied,
+    RevisionChanged,
     ModelChangeNotApplied,
     ModelChangeUncertain,
     ApprovalModeNotApplied,

@@ -14,8 +14,8 @@ use std::{
 use nessa_agent_launch::spec::{launch_spec, LaunchAgent};
 use nessa_conversation::{
     application::{
-        background_tasks::BackgroundRun, EnvironmentFuture, LeaseRelease, OrgSandboxes,
-        SandboxOpen, SandboxPhase, SandboxResetError, SandboxRun, SandboxView,
+        background_tasks::BackgroundRun, LeaseRelease, OrgSandboxes, SandboxFuture, SandboxOpen,
+        SandboxPhase, SandboxResetError, SandboxRun, SandboxView,
     },
     domain::{BackgroundCommand, TaskCause, TaskOutcome, TaskStop},
 };
@@ -637,7 +637,7 @@ impl SandboxRun for SandboxLease {
         })
     }
 
-    fn ends(&self) -> EnvironmentFuture<'static, LeaseEndCause> {
+    fn ends(&self) -> SandboxFuture<'static, LeaseEndCause> {
         let lease = self.0.clone();
         Box::pin(async move {
             let _ = lease.runs.ended(&lease.opened.side, &lease.run, None).await;
@@ -645,7 +645,7 @@ impl SandboxRun for SandboxLease {
         })
     }
 
-    fn end(&self, _cause: LeaseEndCause) -> EnvironmentFuture<'_, LeaseRelease> {
+    fn end(&self, _cause: LeaseEndCause) -> SandboxFuture<'_, LeaseRelease> {
         Box::pin(async move {
             let lease = &self.0;
             let ask = StopAsk {
@@ -887,7 +887,7 @@ impl OrgSandboxes for OrgSandboxService {
     fn open<'a>(
         &'a self,
         open: SandboxOpen<'a>,
-    ) -> EnvironmentFuture<'a, Result<Arc<dyn SandboxRun>, LeaseRefusal>> {
+    ) -> SandboxFuture<'a, Result<Arc<dyn SandboxRun>, LeaseRefusal>> {
         Box::pin(async move {
             let agent = launch_agent(open.agent).ok_or(LeaseRefusal::AgentUnavailable)?;
             let run = open.lease.as_str().to_owned();
@@ -914,7 +914,7 @@ impl OrgSandboxes for OrgSandboxService {
         &'a self,
         conversation: &'a str,
         lease: &'a LeaseId,
-    ) -> EnvironmentFuture<'a, Option<LeaseCleanup>> {
+    ) -> SandboxFuture<'a, Option<LeaseCleanup>> {
         Box::pin(async move {
             let record = self.controller.record(conversation).ok()?;
             let Some(record) = record else {
@@ -950,7 +950,7 @@ impl OrgSandboxes for OrgSandboxService {
         &'a self,
         conversation: &'a str,
         person: &'a str,
-    ) -> EnvironmentFuture<'a, Result<Option<SandboxView>, SandboxResetError>> {
+    ) -> SandboxFuture<'a, Result<Option<SandboxView>, SandboxResetError>> {
         Box::pin(async move {
             let sandbox = SandboxId::for_conversation(conversation)
                 .map_err(|_| SandboxResetError::Unavailable)?;

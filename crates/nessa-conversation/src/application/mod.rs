@@ -187,7 +187,8 @@ pub use passive_read::AdmittedCatalogueRead;
 mod org_sandbox;
 mod placement;
 pub use org_sandbox::{
-    OrgSandboxes, SandboxOpen, SandboxPhase, SandboxResetError, SandboxRun, SandboxView,
+    OrgSandboxes, SandboxFuture, SandboxOpen, SandboxPhase, SandboxResetError, SandboxRun,
+    SandboxView,
 };
 mod ports;
 mod publish_file;
