@@ -311,6 +311,39 @@
       },
       "required": ["shares", "serverNowMs"]
     },
+    "ShareChatsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The chats of one project, as a share of it, or of a chat in it, lets the caller read them.",
+      "properties": {
+        "channelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "The shared project's channel id, as share.received names it."
+        }
+      },
+      "required": ["channelId"]
+    },
+    "ShareChatsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The unarchived chats in that project the caller may read now, newest first, each admitted by the same conversation.read decision every read takes. A project that reaches the caller no chat, or is not there, answers none.",
+      "properties": {
+        "chats": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/ConversationSummary" },
+          "description": "At most 200."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when more chats than these were left out."
+        }
+      },
+      "required": ["chats", "complete"]
+    },
     "ShareCandidatesParams": {
       "type": "object",
       "additionalProperties": false,
@@ -574,7 +607,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 230,
+          "maxItems": 231,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
