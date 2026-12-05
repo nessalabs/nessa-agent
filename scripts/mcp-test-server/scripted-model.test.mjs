@@ -251,7 +251,19 @@ test("parseToml reads the launcher's config.toml shapes", () => {
       },
     },
   )
-  assert.throws(() => parseToml("nonsense"), /key = value/)
+  assert.deepEqual(
+    parseToml(
+      'base_url = "http://127.0.0.1:9/v1" # local egress\nname = \'a # b\' # c\nenv = { "K" = "v#1", n = 2 } # t\n[t] # h\nx = [1, "y"] # z\n',
+    ),
+    {
+      base_url: "http://127.0.0.1:9/v1",
+      name: "a # b",
+      env: { K: "v#1", n: 2 },
+      t: { x: [1, "y"] },
+    },
+  )
+  for (const bad of ["nonsense", 'a = "open', "a = 1 2", "a = what", "[t"])
+    assert.throws(() => parseToml(bad), /config\.toml/)
   assert.deepEqual(codexConfigFile({}), {})
 })
 

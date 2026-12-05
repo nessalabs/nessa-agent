@@ -17,64 +17,137 @@ export function print(secret) {
   return secret ? createHash("sha256").update(secret).digest("hex").slice(0, 16) : "none"
 }
 
-function json(text) {
-  try {
-    return { value: JSON.parse(text) }
-  } catch {
-    return null
-  }
-}
+const BARE_KEY = /[A-Za-z0-9_-]/
 
-function tomlValue(text) {
-  const trimmed = text.trim()
-  const direct = json(trimmed)
-  if (direct) return direct.value
-  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-    const inline = json(
-      trimmed
-        .replace(/'([^']*)'/g, (_, inner) => JSON.stringify(inner))
-        .replace(
-          /([{,]\s*)([A-Za-z0-9_.-]+)\s*=/g,
-          (_, before, key) => `${before}${JSON.stringify(key)}:`,
-        ),
-    )
-    if (inline) return inline.value
+function scanner(line) {
+  let at = 0
+  const fail = (what) => {
+    throw new Error(`config.toml: ${what} at column ${at + 1}: ${line}`)
   }
-  if (/^'.*'$/.test(trimmed)) return trimmed.slice(1, -1)
-  return trimmed
-}
-
-function tomlKey(text) {
-  return text
-    .trim()
-    .split(".")
-    .map((part) => part.trim().replace(/^"(.*)"$/, "$1"))
+  const space = () => {
+    while (line[at] === " " || line[at] === "\t") at += 1
+  }
+  const basic = () => {
+    let end = at + 1
+    while (end < line.length && line[end] !== '"') end += line[end] === "\\" ? 2 : 1
+    if (end >= line.length) fail("unterminated string")
+    let value
+    try {
+      value = JSON.parse(line.slice(at, end + 1))
+    } catch {
+      fail("bad string")
+    }
+    at = end + 1
+    return value
+  }
+  const literal = () => {
+    const end = line.indexOf("'", at + 1)
+    if (end < 0) fail("unterminated string")
+    const value = line.slice(at + 1, end)
+    at = end + 1
+    return value
+  }
+  const key = () => {
+    const parts = []
+    for (;;) {
+      space()
+      if (line[at] === '"') parts.push(basic())
+      else if (line[at] === "'") parts.push(literal())
+      else {
+        const begin = at
+        while (at < line.length && BARE_KEY.test(line[at])) at += 1
+        if (at === begin) fail("expected a key")
+        parts.push(line.slice(begin, at))
+      }
+      space()
+      if (line[at] !== ".") return parts
+      at += 1
+    }
+  }
+  const value = () => {
+    space()
+    const c = line[at]
+    if (c === '"') return basic()
+    if (c === "'") return literal()
+    if (c === "[") {
+      at += 1
+      const items = []
+      for (;;) {
+        space()
+        if (line[at] === "]") break
+        items.push(value())
+        space()
+        if (line[at] === ",") at += 1
+        else if (line[at] !== "]") fail("expected , or ]")
+      }
+      at += 1
+      return items
+    }
+    if (c === "{") {
+      at += 1
+      const table = {}
+      space()
+      if (line[at] === "}") {
+        at += 1
+        return table
+      }
+      for (;;) {
+        assign(table, key())
+        space()
+        if (line[at] === "}") break
+        if (line[at] !== ",") fail("expected , or }")
+        at += 1
+      }
+      at += 1
+      return table
+    }
+    const word = /^[A-Za-z0-9_.+:-]+/.exec(line.slice(at))?.[0]
+    if (!word) fail("expected a value")
+    at += word.length
+    if (word === "true") return true
+    if (word === "false") return false
+    const number = Number(word.replaceAll("_", ""))
+    if (Number.isNaN(number)) fail(`unsupported value ${word}`)
+    return number
+  }
+  const assign = (table, keys) => {
+    if (line[at] !== "=") fail("expected =")
+    at += 1
+    let into = table
+    for (const part of keys.slice(0, -1)) {
+      if (typeof into[part] !== "object" || into[part] === null) into[part] = {}
+      into = into[part]
+    }
+    into[keys.at(-1)] = value()
+  }
+  const end = () => {
+    space()
+    if (at < line.length && line[at] !== "#") fail("unexpected text")
+  }
+  return { space, key, assign, end, peek: () => line[at], skip: () => (at += 1) }
 }
 
 export function parseToml(text) {
   const root = {}
   let table = root
   for (const raw of text.split("\n")) {
-    const line = raw.trim()
-    if (line === "" || line.startsWith("#")) continue
-    const header = /^\[([^\]]+)\]$/.exec(line)
-    if (header) {
+    const scan = scanner(raw)
+    scan.space()
+    if (scan.peek() === undefined || scan.peek() === "#" || scan.peek() === "\r") continue
+    if (scan.peek() === "[") {
+      scan.skip()
       table = root
-      for (const key of tomlKey(header[1])) {
-        if (typeof table[key] !== "object" || table[key] === null) table[key] = {}
-        table = table[key]
+      for (const part of scan.key()) {
+        if (typeof table[part] !== "object" || table[part] === null) table[part] = {}
+        table = table[part]
       }
+      if (scan.peek() !== "]") throw new Error(`config.toml: expected ] in ${raw}`)
+      scan.skip()
+      scan.end()
       continue
     }
-    const equals = line.indexOf("=")
-    if (equals <= 0) throw new Error(`config.toml line is not key = value: ${line}`)
-    const keys = tomlKey(line.slice(0, equals))
-    let at = table
-    for (const key of keys.slice(0, -1)) {
-      if (typeof at[key] !== "object" || at[key] === null) at[key] = {}
-      at = at[key]
-    }
-    at[keys.at(-1)] = tomlValue(line.slice(equals + 1))
+    scan.assign(table, scan.key())
+    scan.end()
   }
   return root
 }
