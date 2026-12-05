@@ -1615,19 +1615,20 @@ impl Supervisor {
                 }
             }
             HelperMessage::Resume { id, change, token } => {
-                let events = self
+                let waiter = if matches!(change, super::ResumeChange::Forget) {
+                    take_session(&mut self.lock().forgetting, &id, token)
+                } else {
+                    None
+                };
+                if let Some(waiter) = waiter {
+                    waiter.wait.finish(Ok(()));
+                } else if let Some(events) = self
                     .lock()
                     .sessions
                     .get(&id)
-                    .map(|session| Arc::clone(&session.events));
-                if let Some(events) = events {
-                    events.resume(&id, change.clone());
-                }
-                if matches!(change, super::ResumeChange::Forget) {
-                    let waiter = take_session(&mut self.lock().forgetting, &id, token);
-                    if let Some(waiter) = waiter {
-                        waiter.wait.finish(Ok(()));
-                    }
+                    .map(|session| Arc::clone(&session.events))
+                {
+                    events.resume(&id, change);
                 }
             }
             HelperMessage::Closed { id, token } => {
@@ -1954,6 +1955,17 @@ mod delivery {
     use tokio::sync::mpsc;
 
     struct Idle;
+
+    struct CountingEvents(Arc<AtomicU32>);
+
+    impl EngineEvents for CountingEvents {
+        fn exited(&self, _: &str, _: Option<i32>, _: Option<ProgramStatus>) {}
+        fn thread_ended(&self, _: &str) {}
+        fn program_status(&self, _: &str, _: Option<ProgramStatus>) {}
+        fn resume(&self, _: &str, _: crate::terminal::ResumeChange) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
 
     impl EngineEvents for Idle {
         fn exited(&self, _: &str, _: Option<i32>, _: Option<ProgramStatus>) {}
@@ -2574,5 +2586,43 @@ mod delivery {
         );
         assert!(second_call.join().unwrap().is_ok());
         assert!(engine.supervisor.lock().forgetting.is_empty());
+    }
+
+    #[test]
+    fn a_forget_acknowledgement_is_not_a_program_report() {
+        let (engine, mailbox) = ready_session();
+        let reports = Arc::new(AtomicU32::new(0));
+        let counting = Arc::clone(&reports);
+        engine
+            .supervisor
+            .lock()
+            .sessions
+            .get_mut("t")
+            .unwrap()
+            .events = Arc::new(CountingEvents(counting));
+        let calling = Arc::clone(&engine);
+        let call = std::thread::spawn(move || calling.forget_resume("t"));
+        let HelperMessage::ForgetResume { token, .. } = mailbox.recv().expect("forget") else {
+            panic!("forget was not queued");
+        };
+        engine.supervisor.on_message(
+            0,
+            HelperMessage::Resume {
+                id: "t".into(),
+                change: crate::terminal::ResumeChange::Forget,
+                token,
+            },
+        );
+        assert!(call.join().unwrap().is_ok());
+        assert_eq!(reports.load(std::sync::atomic::Ordering::SeqCst), 0);
+        engine.supervisor.on_message(
+            0,
+            HelperMessage::Resume {
+                id: "t".into(),
+                change: crate::terminal::ResumeChange::Forget,
+                token: 0,
+            },
+        );
+        assert_eq!(reports.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }

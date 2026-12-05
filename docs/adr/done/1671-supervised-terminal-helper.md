@@ -223,7 +223,7 @@ this one commits or rolls back.
 | Inventory rows | Gateway adoption | One adoption at a time. It does not wait on the helper, so the reader can register rows before ready. A second adoption does not bind an id the first one inserted. |
 | Title | Terminal | `Rename` runs inside the transaction. The row and the saved file change only to the title `Renamed` carries. |
 | Size, attach, detach | Terminal | The view and the cached size change only after the frame is queued. A refused enqueue leaves them. |
-| Close, forget | Terminal | The row drops only after the helper drops the session. The file is removed only after the helper records `Forgotten`. Refusal, timeout, and an unknown outcome leave both. The next inventory is the reconcile. |
+| Close, forget | Terminal | The row drops only after the helper drops the session. The file is removed only after the helper records `Forgotten`, and that acknowledgement is the person's transaction: it is not a program report. The file and its audit commit there. A commit that fails leaves the file and writes no audit. Refusal, timeout, and an unknown outcome leave both. The next inventory is the reconcile. |
 
 On every completed inventory, a reconcile transaction sends `Retain` with the stored enabled bit, including when that bit is on. It forgets save files only after the helper accepts off.
 
@@ -398,7 +398,7 @@ does not adopt it. A server exit is not that loss.
 | H22 | Starting, last inventory page | Rows registered | Ready | A described id is a row before the next frame is read. An omitted id is held and is not started. `resume_saved` has not run yet |
 | H23 | Ready, socket dropped, same server | Inventory complete | Ready | Views this server still has are attached again. A row that already existed is reconciled from the snapshot before ready is signaled, including a program status the record cleared. A started row the snapshot neither describes nor omits is gone |
 | H24 | Ready, or the socket is being replaced | Person closes a session | Row stays, or the row is gone | The row is gone only after the helper record no longer has the session. A close the record did not take fails and leaves the row |
-| H25 | Ready, program has a saved command | Person forgets it | File stays, or the file is gone | The file is removed only after the helper record says `Forgotten`. A forget the record did not take leaves the file |
+| H25 | Ready, program has a saved command | Person forgets it | File stays, or the file is gone | The file is removed only after the helper record says `Forgotten`, in the person's transaction. That acknowledgement is not a program report. A failed file commit leaves the file and writes no audit. A forget the record did not take leaves the file |
 | H26 | Session starting | The program exits before the pump is stored | Exited on the record | The snapshot says exited. Storing the pump does not put `Running` back |
 | H27 | Running | The size owner's fit changes | Running | The helper writes `spec.size` and resizes the PTY in that step. A fit the pump cannot take leaves the recorded size. The next snapshot carries the recorded size |
 | H28 | Running, or the session is still on the record | The person renames it | The title is the new one, or it is unchanged | The helper writes `identity.title` before the server changes the row or the saved file. A rename the record did not take leaves both. The next snapshot carries the title the record holds |
@@ -420,7 +420,7 @@ A control request is queued, acknowledged, failed, or timed out.
 | State | What happened | Caller | Row |
 | --- | --- | --- | --- |
 | Queued | The token is taken while the message is pushed. A message pushed later carries a higher token. Its waiter is added. It does not replace the waiter already there | Still waiting | Unchanged |
-| Acknowledged | The helper applied that request and echoed its token. A rename echoes the title it wrote. The helper applies one frame at a time, in the order the messages were pushed | That call returns | A rename sets the title from that acknowledgement when no higher token has already been applied. A close drops the row. A forget removes the file |
+| Acknowledged | The helper applied that request and echoed its token. A rename echoes the title it wrote. The helper applies one frame at a time, in the order the messages were pushed | That call returns | A rename sets the title from that acknowledgement when no higher token has already been applied. A close drops the row. A forget acknowledgement finishes that waiter and does not report a program forget. The person's transaction removes the file |
 | Failed | The helper did not apply it. A rename of a session with no identity sends no `Renamed` | That call times out and drops its waiter | Unchanged by this call |
 | Timed out | The caller stopped waiting while the acknowledgement was still out | The call fails. A later acknowledgement with that token finds no waiter | A newer request is not finished by this acknowledgement |
 

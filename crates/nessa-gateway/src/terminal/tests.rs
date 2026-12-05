@@ -1019,6 +1019,58 @@ fn a_thread_ending_forgets_a_kept_program_and_drops_the_row() {
 }
 
 #[test]
+fn a_forget_whose_commit_fails_leaves_the_file_without_an_audit() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    store
+        .fail_audit
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        hub.forget_saved(&owner("ana"), "t_kept"),
+        Err(TerminalError::Storage(_))
+    ));
+    assert_eq!(store.saved().len(), 1);
+    assert!(store
+        .audits()
+        .iter()
+        .all(|audit| audit.fact != ResumeFact::Forget));
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(
+        vec![described(
+            "t_kept",
+            ipc::SessionLife::Running,
+            ipc::InventoryResume::Forgotten,
+        )],
+        Vec::new(),
+    );
+    assert_eq!(store.saved().len(), 1);
+    assert!(store
+        .audits()
+        .iter()
+        .all(|audit| audit.fact != ResumeFact::Forget));
+    store
+        .fail_audit
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    hook(
+        vec![described(
+            "t_kept",
+            ipc::SessionLife::Running,
+            ipc::InventoryResume::Unset,
+        )],
+        Vec::new(),
+    );
+    assert!(store.saved().is_empty());
+    let forget = store
+        .audits()
+        .into_iter()
+        .find(|audit| audit.fact == ResumeFact::Forget)
+        .expect("forget");
+    assert_eq!(forget.cause, ResumeCause::Person);
+    assert_eq!(forget.initiator, "org:ana");
+}
+
+#[test]
 fn a_close_records_the_person_who_closed_it() {
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, _engine) = resuming(store.clone());

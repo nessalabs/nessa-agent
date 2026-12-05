@@ -166,6 +166,19 @@ impl TerminalHub {
                 }
             }
             None => {
+                let owned = resume
+                    .pending_forget
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .contains_key(terminal);
+                let still_saved = resume
+                    .store
+                    .saved()
+                    .iter()
+                    .any(|saved| saved.id == terminal);
+                if owned || !still_saved {
+                    return;
+                }
                 let _ = resume.forget(
                     terminal,
                     evidence(
@@ -690,12 +703,9 @@ impl TerminalHub {
         // the program would still come back.
         let _writing = resume.writing();
         resume
-            .store
-            .commit(&ResumeWrite {
-                settings: None,
-                save: Vec::new(),
-                remove: vec![id.to_owned()],
-                audit: evidence(
+            .forget(
+                id,
+                evidence(
                     self.clock.now_ms(),
                     ResumeFact::Forget,
                     id,
@@ -704,7 +714,7 @@ impl TerminalHub {
                     ResumeCause::Person,
                     &actor(owner),
                 ),
-            })
+            )
             .map_err(TerminalError::Storage)?;
         let mut hub = self.lock();
         if let Some(live) = hub.terminals.iter_mut().find(|live| live.entry.id == id) {
