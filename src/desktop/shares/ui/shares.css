@@ -278,3 +278,15 @@
   flex: none;
   color: var(--desktop-muted);
 }
+
+.shared-away-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--desktop-muted);
+}
+
+.shared-away-mark svg {
+  width: 15px;
+  height: 15px;
+}
