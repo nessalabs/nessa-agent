@@ -11,3 +11,8 @@ export function useViewer(sessionId: string): Viewer | "ended" {
     (state) => selectSession(state, sessionId)?.access ?? "owner",
   )
 }
+
+/** The name of the personal gateway a shared chat is on, while that gateway is away. */
+export function useAway(sessionId: string): string | undefined {
+  return useWorkspaceSelector((state) => selectSession(state, sessionId)?.away)
+}

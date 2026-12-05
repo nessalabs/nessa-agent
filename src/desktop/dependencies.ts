@@ -17,8 +17,18 @@ import {
   type TeamsClient,
   type TeamsGateway,
 } from "./settings/adapters/teams-gateway"
-import { sharesGateway, type SharesClient, type SharesGateway } from "./shares"
 import {
+  reachedGateways,
+  reachedPorts,
+  sharesGateway,
+  withReachedGateways,
+  type BridgedConnect,
+  type ReachedGateways,
+  type SharesClient,
+  type SharesGateway,
+} from "./shares"
+import {
+  linkedGateway,
   linkedOrganization,
   offerKeeper,
   type OrganizationClient,
@@ -215,6 +225,12 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly shares: SharesGateway | undefined
   /** The Mac's link to an organization the window is signed in to, and its offers there; absent without a gateway. */
   readonly orgLink: OrgLink | undefined
+  /**
+   * Other people's own gateways that offer the person something, reached
+   * through the Mac; absent without a gateway and a credential the window
+   * connects with, which each bridged session presents again.
+   */
+  readonly reached: ReachedGateways<unknown> | undefined
   /** Keys for programs outside Nessa, for Settings › Apps; absent without a gateway. */
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly agent37: Agent37Gateway | undefined
@@ -273,6 +289,8 @@ export function createDesktopDependencies(
     /** Issues for a seeded window, which has no gateway to read them from. */
     issues?: IssuesSource
     gateway?: () => Promise<WindowGatewayClient>
+    /** How `gateway` connects, where it is with a credential of the window's own (`main.tsx`). */
+    bridged?: BridgedConnect
     /** Stage for explicit Human pairing sign-in; production unless composition says otherwise. */
     stage?: Stage
     now?: () => number
@@ -423,9 +441,34 @@ export function createDesktopDependencies(
     source && gatewayRegistry
       ? windowOrgLink(source, gatewayRegistry, now, newId)
       : undefined
+  const reached =
+    source && gatewayRegistry && orgLink && options.bridged
+      ? windowReached(source, orgLink.ports, options.bridged, {
+          now,
+          after,
+          newId,
+        })
+      : undefined
+  /** A reached gateway's client, by the id the window's chats route to it under. */
+  const reachedClient = (gatewayId: string) =>
+    reached
+      ?.entries()
+      .find((entry) => entry.gatewayId === gatewayId)
+      ?.source.connected()
+  /** The client of a gateway other than the window's own: a reached one, else the registry's. */
+  const remoteClient = gatewayRegistry
+    ? async (gatewayId: string) =>
+        ((await reachedClient(gatewayId)) as
+          Awaited<ReturnType<DesktopGatewayRegistry["remoteClient"]>> | undefined) ??
+        gatewayRegistry.remoteClient(gatewayId)
+    : undefined
   const workspace =
     options.workspace ??
-    (gatewayRegistry ? multiGatewaySource(gatewayRegistry) : undefined) ??
+    (gatewayRegistry
+      ? multiGatewaySource(
+          reached ? withReachedGateways(gatewayRegistry, reached) : gatewayRegistry,
+        )
+      : undefined) ??
     source ??
     samples?.source ??
     unreachable("a window with no workspace, gateway or sample")
@@ -511,6 +554,7 @@ export function createDesktopDependencies(
         })
       : undefined,
     orgLink,
+    reached,
     outsideKeys: source ? outsideKeysGateway(() => source.connected()) : undefined,
     agent37: source ? agent37Gateway(() => source.connected()) : undefined,
     github: source ? githubGateway({ connected: () => source.connected() }) : undefined,
@@ -562,10 +606,9 @@ export function createDesktopDependencies(
                     gatewayId,
                     owner,
                   )
-                : gatewayRegistry
+                : remoteClient
                   ? issueGateway(
-                      async () =>
-                        asIssueClient(await gatewayRegistry.remoteClient(gatewayId)),
+                      async () => asIssueClient(await remoteClient(gatewayId)),
                       gatewayId,
                       owner,
                     )
@@ -580,17 +623,15 @@ export function createDesktopDependencies(
       (source
         ? outputsGateway({
             local: () => source.connected(),
-            remote: gatewayRegistry
-              ? (gatewayId) => gatewayRegistry.remoteClient(gatewayId)
-              : undefined,
+            remote: remoteClient,
           })
         : undefined),
     changes: source
       ? changesGateway(async (gatewayId) => {
           if (gatewayId === LOCAL_GATEWAY_ID)
             return asChangesClient(await source.connected())
-          if (!gatewayRegistry) throw new Error("This chat's gateway is not connected.")
-          return asChangesClient(await gatewayRegistry.remoteClient(gatewayId))
+          if (!remoteClient) throw new Error("This chat's gateway is not connected.")
+          return asChangesClient(await remoteClient(gatewayId))
         })
       : samples?.changes,
     heldFiles: source
@@ -599,6 +640,8 @@ export function createDesktopDependencies(
           const read = heldFileReader(async () => {
             if (gatewayId === LOCAL_GATEWAY_ID)
               return (await source.connected()).attachments
+            const guest = reachedClient(gatewayId)
+            if (guest) return (await guest).attachments
             if (!gatewayRegistry) throw new HeldFileReadError("unavailable")
             return gatewayRegistry.remoteAttachmentApi(gatewayId)
           })
@@ -628,6 +671,14 @@ function windowOrgLink(
         .organizations()
         .filter((each) => each.status === "connected")
         .map(({ gatewayId, label }) => ({ gatewayId, label })),
+    organizationWaiting: (gatewayId) =>
+      registry
+        .organizations()
+        .some(
+          (each) =>
+            each.gatewayId === gatewayId &&
+            !["connected", "auth-refused", "refused"].includes(each.status),
+        ),
     organization: async (gatewayId) =>
       (await registry.remoteClient(gatewayId)) as OrganizationClient,
     onOrganizations: (listener) => registry.subscribe(() => listener()),
@@ -637,6 +688,42 @@ function windowOrgLink(
     newId,
   }
   return { ports, keeper: offerKeeper(ports) }
+}
+
+/**
+ * Other people's own gateways that offer the person something: reached
+ * through the Mac over the organization the Mac is linked to, each one's
+ * shared chats opened in a guest-only source of its own.
+ */
+function windowReached(
+  source: GatewaySource<WindowGatewayClient>,
+  ports: OrgLinkPorts,
+  bridged: BridgedConnect,
+  clock: { now: () => number; after: Timers["after"]; newId: () => string },
+): ReachedGateways<GatewaySource<NessaClient>> {
+  return reachedGateways(
+    reachedPorts({
+      organization: async (last) => {
+        const found = await linkedGateway(ports, last)
+        if (typeof found === "string") return found
+        return {
+          gatewayId: found.gatewayId,
+          client: found.organization as unknown as NessaClient,
+        }
+      },
+      mac: async () => (await source.connected()) as unknown as NessaClient,
+      bridged,
+      onGateways: ports.onOrganizations,
+      organizationIds: () => ports.organizations().map(({ gatewayId }) => gatewayId),
+      source: (_gatewayKey, connect) =>
+        gatewaySource<NessaClient>({
+          connect,
+          clock: { now: clock.now, after: clock.after },
+          listed: false,
+        }),
+      newId: clock.newId,
+    }),
+  )
 }
 
 /** A gateway client the window can show conversations, draw apps, read held files and decisions, manage MCP servers, pair devices, set native hooks, sign in to GitHub, share sessions and start voice calls through. */
