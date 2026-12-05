@@ -10573,6 +10573,7 @@ impl ProductMethod {
             ProductMethod::CloudBoxesDelete => false,
             ProductMethod::ConversationWebhookCursor => false,
             ProductMethod::ConversationWebhookReset => false,
+            ProductMethod::ConversationResetSandbox => false,
             ProductMethod::VoiceStatus => false,
             ProductMethod::VoiceSaveKey => false,
             ProductMethod::VoiceForgetKey => false,
