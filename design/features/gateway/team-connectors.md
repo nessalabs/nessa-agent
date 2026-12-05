@@ -167,6 +167,13 @@ another browser holds it. A release that finds its revocation claimed is a
 typed outcome, not a sentinel message. A revoke whose answer was lost reads
 the row back. A negative `expires_in` given as text means expired.
 
+Review round 8 (local reviews) found nothing above low. Fixed: a kept sign-in
+that has expired with no way to refresh no longer answers authorize with
+`ready`; a queue entry whose row cannot be read is left for its claim to run
+out instead of using up one of its tries; queue kicks coalesce so at most one
+sweep waits behind a running one. Accepted: the connector probe and discovery
+reach the URL an admin entered (https only, no redirects, coarse answers).
+
 Accepted, with reason: whoever can manage a connector can hand its start link
 to someone else, who then consents with their own account. The start and
 confirm pages say what the account will be used for and ask the reader to

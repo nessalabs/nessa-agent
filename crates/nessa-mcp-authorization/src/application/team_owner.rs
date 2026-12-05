@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -168,6 +169,7 @@ struct Wire {
     clock: Arc<dyn AuthClock>,
     audit: Arc<dyn TeamCredentialAudit>,
     sweeping: Arc<AsyncMutex<()>>,
+    kicked: Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub struct TeamConnectorOwner {
@@ -357,6 +359,7 @@ impl OwnerCore {
                 clock,
                 audit,
                 sweeping: Arc::new(AsyncMutex::new(())),
+                kicked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             },
             entropy,
             site,
@@ -820,7 +823,11 @@ impl OwnerCore {
             };
             if let Some(generation) = previous
                 .as_ref()
-                .filter(|row| row.state == CredentialState::Ready && row.holds_material())
+                .filter(|row| {
+                    row.state == CredentialState::Ready
+                        && row.holds_material()
+                        && !row.stuck(self.wire.clock.now_ms())
+                })
                 .and_then(ConnectorRow::generation)
             {
                 return Ok(Some(generation));
@@ -1295,16 +1302,26 @@ impl Wire {
     }
 
     fn kick(&self) {
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            let wire = self.clone();
-            runtime.spawn(async move {
-                wire.sweep_due().await;
-            });
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        if self.kicked.swap(true, Ordering::AcqRel) {
+            return;
         }
+        let wire = self.clone();
+        runtime.spawn(async move {
+            let _sweeping = wire.sweeping.lock().await;
+            wire.kicked.store(false, Ordering::Release);
+            wire.sweep_held().await;
+        });
     }
 
     async fn sweep_due(&self) -> usize {
         let _sweeping = self.sweeping.lock().await;
+        self.sweep_held().await
+    }
+
+    async fn sweep_held(&self) -> usize {
         let mut revoked = 0;
         loop {
             let Ok(taken) = self
@@ -1316,7 +1333,9 @@ impl Wire {
             };
             let full = taken.len() == REVOKE_BATCH;
             for queued in taken {
-                let next = self.revoke_queued(&queued).await;
+                let Some(next) = self.revoke_queued(&queued).await else {
+                    continue;
+                };
                 if self
                     .credentials
                     .settle(&queued.id, queued.version, next)
@@ -1333,32 +1352,36 @@ impl Wire {
         }
     }
 
-    async fn revoke_queued(&self, queued: &QueuedRevocation) -> Option<u64> {
+    async fn revoke_queued(&self, queued: &QueuedRevocation) -> Option<Option<u64>> {
         let key = AttemptKey {
             organization: queued.organization.clone(),
             connector: queued.connector.clone(),
         };
         let retry = || {
-            Some(
+            Some(Some(
                 self.clock
                     .now_ms()
                     .saturating_add(retry_after_ms(queued.tries)),
-            )
+            ))
         };
         let Some(revocation) = &queued.revocation else {
             self.audit_outcome(&key, SYSTEM, "provider_revoke", 0, "unreadable")
                 .await;
-            return None;
+            return Some(None);
         };
-        let (organization, connector) = ids(&key)?;
+        let Some((organization, connector)) = ids(&key) else {
+            self.audit_outcome(&key, SYSTEM, "provider_revoke", 0, "unreadable")
+                .await;
+            return Some(None);
+        };
         match self.credentials.load(&organization, &connector).await {
             Ok((_, Some(row))) if holds(&row, &revocation.token) => {
                 self.audit_outcome(&key, SYSTEM, "provider_revoke", row.issued(), "still_held")
                     .await;
-                return None;
+                return Some(None);
             }
             Ok(_) => {}
-            Err(_) => return retry(),
+            Err(_) => return None,
         }
         let outcome = match self.post_revocation(revocation).await {
             Revoked::Done => "revoked",
@@ -1368,7 +1391,7 @@ impl Wire {
         };
         self.audit_outcome(&key, SYSTEM, "provider_revoke", 0, outcome)
             .await;
-        None
+        Some(None)
     }
 
     async fn post_revocation(&self, revocation: &Revocation) -> Revoked {
