@@ -135,6 +135,8 @@ test("a view a screen never opens is unshown, not covered by its folder", async 
     [
       "src/desktop/workspace/ui/channel-settings/channel-settings.tsx",
       "src/desktop/workspace/ui/session-list/session-list.tsx",
+      "src/desktop/settings/ui/linked-devices-tab.tsx",
+      "src/desktop/ui/connecting-splash.tsx",
     ],
     screens,
   )
@@ -144,5 +146,7 @@ test("a view a screen never opens is unshown, not covered by its folder", async 
   )
   assert.deepEqual(found.unshown, [
     "src/desktop/workspace/ui/channel-settings/channel-settings.tsx",
+    "src/desktop/settings/ui/linked-devices-tab.tsx",
+    "src/desktop/ui/connecting-splash.tsx",
   ])
 })

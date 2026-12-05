@@ -1,11 +1,19 @@
 import { css, keys, teamsPreview } from "./selectors.mjs"
 
-const teams = (view, query = "") => ({
+const TEAMS = "src/desktop/teams/ui/"
+
+const teams = (view, files, query = "") => ({
   name: `teams-${view}`,
   page: `${teamsPreview.page}?view=${view}${query}`,
   ready: teamsPreview.ready,
   size: { width: 760, height: 900 },
-  sources: ["src/desktop/teams/", "teams-preview.html"],
+  sources: [
+    "teams-preview.html",
+    "src/desktop/teams/preview.tsx",
+    `${TEAMS}teams.css`,
+    `${TEAMS}team-marks.tsx`,
+    ...files.map((file) => `${TEAMS}${file}`),
+  ],
 })
 
 export const screens = [
@@ -17,7 +25,16 @@ export const screens = [
     sources: [
       "src/desktop/main.tsx",
       "src/desktop/styles.css",
-      "src/desktop/ui/",
+      "src/desktop/ui/ambient-light.tsx",
+      "src/desktop/ui/column-header.",
+      "src/desktop/ui/composer.tsx",
+      "src/desktop/ui/desktop-window.tsx",
+      "src/desktop/ui/icon-button.",
+      "src/desktop/ui/icons/",
+      "src/desktop/ui/identity.",
+      "src/desktop/ui/list-row.",
+      "src/desktop/ui/pill-ink.css",
+      "src/desktop/ui/resize-edge.",
       "src/desktop/workspace/ui/chrome/",
       "src/desktop/workspace/ui/layouts/",
       "src/desktop/workspace/ui/panes/",
@@ -42,10 +59,18 @@ export const screens = [
       await page.keyboard.press(keys.settings)
       await page.locator(css.settings).waitFor()
     },
-    sources: ["src/desktop/settings/", "src/desktop/devices/", "src/desktop/clouds/"],
+    sources: [
+      "src/desktop/settings/ui/settings-controls.tsx",
+      "src/desktop/settings/ui/settings-layout.tsx",
+      "src/desktop/settings/ui/settings-masthead.tsx",
+      "src/desktop/settings/ui/settings-surface.tsx",
+      "src/desktop/settings/ui/settings-tabs.tsx",
+      "src/desktop/settings/ui/settings-view.tsx",
+      "src/desktop/settings/ui/settings.css",
+    ],
   },
-  teams("list"),
-  teams("team", "&team=design"),
-  teams("access"),
-  teams("owner"),
+  teams("list", ["teams-list.tsx"]),
+  teams("team", ["team-page.tsx", "people-section.tsx"], "&team=design"),
+  teams("access", ["project-access.tsx"]),
+  teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
 ]
