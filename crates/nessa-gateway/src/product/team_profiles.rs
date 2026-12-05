@@ -4,9 +4,10 @@ use crate::conversation::application::agent_profiles::{
     profile_id_from_entropy, team_agent, AgentProfile, ProfileChange, ProfileName,
 };
 use crate::conversation::application::{
-    ConversationCaller, ListedConnector, ListedProfile, RegistryCaller, TeamRegistryError,
+    ConversationCaller, ListedConnector, ListedProfile, ProfileTarget, RegistryCaller,
+    TeamRegistryError,
 };
-use crate::conversation::domain::ProfileId;
+use crate::conversation::domain::{ChannelId, ProfileId};
 use nessa_auth::application::ports::AccessHold;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::GroupId;
@@ -18,7 +19,9 @@ use nessa_mcp_authorization::application::team_owner::{
     TeamAuthorize, TeamConnectorStatus, TeamRevoke,
 };
 use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_protocol::conversation::domain::{
+    ConversationApprovalMode, ConversationId, ConversationModelId,
+};
 use nessa_protocol::product::generated::{
     AgentProfile as WireProfile, ApprovalMode, ConnectorAuthorizeResult, ConnectorChangeResult,
     ConnectorCreateParams, ConnectorKind as WireKind, ConnectorListParams, ConnectorListResult,
@@ -244,17 +247,52 @@ fn stored_mode(mode: ApprovalMode) -> ConversationApprovalMode {
     }
 }
 
+enum Target {
+    Conversation(ConversationId),
+    Channel(ChannelId),
+}
+
 async fn list_profiles(
     service: &Service,
     who: RegistryCaller<'_>,
     params: serde_json::Value,
 ) -> Answered {
     let params: ProfileListParams = read(params)?;
+    let target = match (params.conversation_id, params.channel_id) {
+        (None, None) => None,
+        (Some(_), Some(_)) => return Err(Refusal::Invalid),
+        (Some(conversation), None) => Some(Target::Conversation(
+            ConversationId::new(&conversation).map_err(|_| Refusal::Invalid)?,
+        )),
+        (None, Some(channel)) => Some(Target::Channel(
+            ChannelId::new(&channel).map_err(|_| Refusal::Invalid)?,
+        )),
+    };
+    if let Some(target) = target {
+        if params.owner_id.is_some() {
+            return Err(Refusal::Invalid);
+        }
+        let listed = service
+            .profiles_for(
+                who,
+                match &target {
+                    Target::Conversation(id) => ProfileTarget::Conversation(id),
+                    Target::Channel(id) => ProfileTarget::Channel(id),
+                },
+            )
+            .await?;
+        return Ok(Answer::Profiles(ProfileListResult {
+            revision: listed.revision.get(),
+            profiles: listed.profiles.into_iter().map(wire_profile).collect(),
+            conversation_profile_id: listed.bound.map(|bound| bound.as_str().to_owned()),
+        }));
+    }
     let owner = owner_filter(params.owner_id)?;
     let (revision, listed) = service.list_profiles(who, owner.as_ref()).await?;
     Ok(Answer::Profiles(ProfileListResult {
         revision: revision.get(),
         profiles: listed.into_iter().map(wire_profile).collect(),
+        conversation_profile_id: None,
     }))
 }
 

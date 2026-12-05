@@ -12,14 +12,23 @@ import {
   type ChannelApi,
   type GroupApi,
   type PeopleApi,
+  type TeamApi,
 } from "@nessa/client"
-import { sendTeamChange, type Team, type TeamChange, type TeamPerson } from "../../teams"
+import {
+  sendTeamChange,
+  type ProfileDraft,
+  type Team,
+  type TeamChange,
+  type TeamPerson,
+  type TeamProfiles,
+} from "../../teams"
 
 /** What Settings asks of the window's gateway client. */
 export interface TeamsClient {
   readonly groups: GroupApi
   readonly people: PeopleApi
   readonly channels: Partial<Pick<ChannelApi, "ownerPeople">>
+  readonly team?: TeamApi
 }
 
 /** The teams at one registry revision, the root first. */
@@ -38,6 +47,15 @@ export interface TeamsGateway {
     name: string,
   ): Promise<{ readonly id: string; readonly revision: number }>
   change(revision: number, teamId: string, change: TeamChange): Promise<number>
+  profiles(teamId: string): Promise<TeamProfiles>
+  saveProfile(revision: number, teamId: string, draft: ProfileDraft): Promise<number>
+  removeProfile(revision: number, profileId: string): Promise<number>
+}
+
+async function teamApi(connected: () => Promise<TeamsClient>) {
+  const { team } = await connected()
+  if (!team) throw new Error("This gateway has no team profiles")
+  return team
 }
 
 export function teamsGateway({
@@ -103,6 +121,39 @@ export function teamsGateway({
         change,
         (error) => groupRefusal(error) ?? personRefusal(error),
       )
+    },
+    async profiles(teamId) {
+      const team = await teamApi(connected)
+      const { revision, profiles } = await team.profiles(teamId)
+      return {
+        revision,
+        profiles: profiles
+          .filter((profile) => profile.ownerId === teamId)
+          .map((profile) => ({
+            id: profile.profileId,
+            name: profile.name,
+            agent: profile.agent,
+            model: profile.model,
+            access: profile.approvalMode,
+            bound: profile.boundConversations,
+          })),
+      }
+    },
+    async saveProfile(revision, teamId, draft) {
+      const team = await teamApi(connected)
+      const saved = await team.saveProfile(revision, {
+        ...(draft.id ? { profileId: draft.id } : {}),
+        ownerId: teamId,
+        name: draft.name,
+        agent: draft.agent,
+        model: draft.model,
+        approvalMode: draft.access,
+      })
+      return saved.revision
+    },
+    async removeProfile(revision, profileId) {
+      const team = await teamApi(connected)
+      return (await team.removeProfile(revision, profileId)).revision
     },
   }
 }

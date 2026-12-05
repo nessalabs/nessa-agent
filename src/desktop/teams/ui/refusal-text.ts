@@ -1,5 +1,6 @@
 import { NessaRpcError, type GroupErrorCode, type PersonErrorCode } from "@nessa/client"
 import type { TeamRefusal } from "../model/team-page"
+import type { ProfileRefusal } from "../model/team-profiles"
 
 const retry = "That didn't go through. Try again."
 
@@ -40,5 +41,23 @@ export function refusalText({ code, change }: TeamRefusal): string {
 export function listRefusalText(error: unknown): string {
   return error instanceof NessaRpcError && error.code === "forbidden"
     ? "Only an admin of this organization manages teams."
+    : retry
+}
+
+const profileTexts: Readonly<Record<string, string>> = {
+  revision_conflict: "Profiles changed just now. Try again.",
+  profile_not_found: "That profile isn’t there any more.",
+  profile_owner_not_found: "That team isn’t there any more.",
+  profile_agent_unsupported: "Team chats can’t run that agent.",
+  profile_model_unknown: "That model isn’t offered here.",
+  profile_in_use: "Chats still use it.",
+  profile_capacity: "This organization has as many profiles as it can hold.",
+  profile_forbidden: "Only an admin manages this team’s profiles.",
+}
+
+export function profileRefusalText({ code, change }: ProfileRefusal): string {
+  if (code === "invalid_request" && change === "save") return "That name can’t be used."
+  return code !== undefined && Object.hasOwn(profileTexts, code)
+    ? (profileTexts[code] ?? retry)
     : retry
 }

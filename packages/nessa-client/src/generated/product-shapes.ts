@@ -2167,9 +2167,9 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ProfileErrorCode:
     '{"type":["string"],"enum":["invalid_request","revision_conflict","profile_not_found","profile_owner_not_found","profile_agent_unsupported","profile_model_unknown","connector_not_found","connector_not_attachable","profile_in_use","profile_capacity","profile_store_unavailable","profile_forbidden"]}',
   ProfileListParams:
-    '{"type":["object"],"additionalProperties":false,"properties":{"ownerId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":[]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"ownerId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"channelId":{"type":["string"],"minLength":13,"maxLength":13,"pattern":"^ch_[a-z2-7]{10}$"}},"required":[]}',
   ProfileListResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"profiles":{"type":["array"],"maxItems":256,"items":{"$ref":"AgentProfile"}}},"required":["revision","profiles"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"profiles":{"type":["array"],"maxItems":256,"items":{"$ref":"AgentProfile"}},"conversationProfileId":{"type":["string"],"pattern":"^pf_[a-z2-7]{10}$","minLength":13,"maxLength":13}},"required":["revision","profiles"]}',
   ProfileRemoveParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"profileId":{"type":["string"],"pattern":"^pf_[a-z2-7]{10}$","minLength":13,"maxLength":13}},"required":["requestId","revision","profileId"]}',
   ProfileRevisionConflictDetails:
