@@ -252,7 +252,7 @@
   height: 30px;
   padding: 0 10px;
   color: var(--foreground);
-  font-size: 13px;
+  font-size: var(--desktop-text-body);
 }
 
 .shared-project-name .teams-person,

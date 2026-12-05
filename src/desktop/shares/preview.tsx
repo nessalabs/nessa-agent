@@ -1,0 +1,167 @@
+import { combineReducers, configureStore } from "@reduxjs/toolkit"
+import { createRoot } from "react-dom/client"
+import { Provider } from "react-redux"
+
+import "@fontsource-variable/geist"
+import "@fontsource-variable/geist-mono"
+import "../styles.css"
+
+import { ClockProvider } from "../../clock"
+import { changeFeatures } from "../app-mode"
+import { sharedBoard } from "../issues/model/board-key"
+import { IssuesProvider, issuesReducer, withProjectTabs } from "../issues"
+import { inMemoryIssues } from "../issues/adapters/in-memory/in-memory-issues"
+import { initialWorkspace } from "../workspace/application/workspace-state"
+import { workspaceReducer } from "../workspace"
+import type { SessionSummary } from "../workspace/model/workspace-index"
+import { DecisionAnswersProvider } from "../workspace/ui/decisions/decision-answers"
+import type { SharesGateway } from "./adapters/shares-gateway"
+import type { Share } from "./model/shares"
+import { SharedProject } from "./ui/shared-project"
+import { SharedWithYouPage } from "./ui/shared-with-you"
+import { SharesProvider } from "./ui/shares-context"
+import "./ui/shares.css"
+
+const now = 1_700_000_000_000
+const project = "chan-atlas"
+const owner = { kind: "person", id: "person-mira" } as const
+
+const shares: Share[] = [
+  {
+    work: { kind: "channel", id: project },
+    subject: { kind: "person", id: "person-you" },
+    access: "read",
+    ended: false,
+    revision: 1,
+    title: "Atlas site",
+    owner,
+    lead: "chat-lead",
+  },
+  {
+    work: { kind: "issue", id: "issue-1" },
+    subject: { kind: "person", id: "person-you" },
+    access: "comment",
+    ended: false,
+    revision: 1,
+    title: "Fix the hero image on small screens",
+    owner,
+  },
+]
+
+const chat = (
+  id: string,
+  title: string,
+  preview: string,
+  ago: number,
+): SessionSummary => ({
+  id,
+  access: "read",
+  channelId: project,
+  title,
+  model: { provider: "anthropic", modelId: "claude-sonnet-5" },
+  status: "idle",
+  startedAt: now - ago - 60_000,
+  updatedAt: now - ago,
+  preview,
+  pinned: false,
+  unread: false,
+  revision: 1,
+})
+
+const guests = [
+  chat("chat-lead", "Atlas lead", "Planned the launch checklist.", 120_000),
+  chat(
+    "chat-hero",
+    "Hero image sizes",
+    "Made the srcset widths match the grid.",
+    3_600_000,
+  ),
+  chat("chat-copy", "Pricing page copy", "Tightened the second paragraph.", 86_400_000),
+]
+
+const gateway: SharesGateway = {
+  list: async () => ({ shares: [], nowMs: now }),
+  received: async () => ({ shares, nowMs: now }),
+  candidates: async () => ({
+    people: [{ id: owner.id, name: "Mira", you: false }],
+    teams: [],
+    complete: true,
+  }),
+  change: async () => undefined,
+  chats: async () => ({ rows: [], complete: true }),
+  guests: () => undefined,
+  onGuestRefused: () => () => undefined,
+}
+
+changeFeatures({ kind: "mode", mode: "advanced" })
+
+const board = sharedBoard(owner, "local", project)
+const issues = inMemoryIssues()
+issues.seed({ projectId: board, title: "Fix the hero image on small screens" })
+issues.seed({ projectId: board, title: "Write the launch post" })
+issues.seed({
+  projectId: board,
+  title: "Move the docs to the new domain",
+  status: "done",
+})
+
+const store = configureStore({
+  reducer: withProjectTabs(
+    combineReducers({ workspace: workspaceReducer, issues: issuesReducer }),
+  ),
+  preloadedState: {
+    workspace: {
+      ...initialWorkspace,
+      guests: Object.fromEntries(guests.map((each) => [each.id, each])),
+    },
+  },
+})
+
+const timers = {
+  now: () => Date.now(),
+  after: (ms: number, run: () => void) => {
+    const timer = setTimeout(run, ms)
+    return () => clearTimeout(timer)
+  },
+}
+
+function Preview() {
+  const view = new URLSearchParams(location.search).get("view") ?? "project"
+  return (
+    <div
+      className="workspace"
+      style={{ height: "100svh", background: "var(--background)", display: "flex" }}
+    >
+      <section className="place-view" data-place="shared" style={{ left: 0 }}>
+        {view === "list" ? (
+          <SharedWithYouPage />
+        ) : (
+          <SharedProject
+            channelId={project}
+            share={shares[0]}
+            onOpenChat={() => undefined}
+            onClose={() => undefined}
+          />
+        )}
+      </section>
+    </div>
+  )
+}
+
+createRoot(document.getElementById("root") as HTMLElement).render(
+  <Provider store={store}>
+    <ClockProvider now={() => now} elapsed={() => performance.now()}>
+      <DecisionAnswersProvider>
+        <IssuesProvider
+          source={{ gateway: (id) => (id === "local" ? issues : undefined) }}
+          timers={timers}
+          newId={() => crypto.randomUUID()}
+        >
+          <SharesProvider gateway={gateway}>
+            <Preview />
+          </SharesProvider>
+        </IssuesProvider>
+      </DecisionAnswersProvider>
+    </ClockProvider>
+  </Provider>,
+)
