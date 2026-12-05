@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { ChatProfiles } from "../../model/team-chat-profile"
 import { fakeSource, ready, settle, summary, testIndex } from "../../testing"
 import { openSession, pickProfile, readChatProfiles, sendMessage } from "./commands"
+import { workspaceActions } from "./slice"
 
 const reviewer = {
   id: "pf_one",
@@ -98,6 +99,54 @@ describe("team chat profiles in the store", () => {
     )
     await settle()
     expect(sentWith(source)).toEqual(["pf_two", undefined])
+  })
+
+  it("takes a bind the gateway took even when the turn after it fails", async () => {
+    const source = teamSource([async () => ({ profiles: [reviewer, builder] })])
+    const send = source.send
+    source.send = (message) => {
+      message.onProfileBound?.()
+      return Promise.reject(new Error("lost"))
+    }
+    const { store } = await ready(source)
+    store.dispatch(openSession({ sessionId: "t" }))
+    await store.dispatch(readChatProfiles("t"))
+    store.dispatch(pickProfile({ sessionId: "t", profileId: "pf_two" }))
+    await store.dispatch(
+      sendMessage({ initiator: "person", sessionId: "t", text: "One" }),
+    )
+    await settle()
+    source.send = send
+    const workspace = store.getState().workspace
+    expect(workspace.profilePicks.t).toBeUndefined()
+    expect(workspace.chatProfiles.t).toMatchObject({ value: { bound: "pf_two" } })
+  })
+
+  it("keeps a binding the window made when a later read goes by channel", async () => {
+    const source = teamSource([
+      async () => ({ profiles: [reviewer, builder] }),
+      async () => ({ profiles: [reviewer, builder] }),
+    ])
+    const { store } = await ready(source)
+    store.dispatch(openSession({ sessionId: "t" }))
+    await store.dispatch(readChatProfiles("t"))
+    store.dispatch(pickProfile({ sessionId: "t", profileId: "pf_two" }))
+    await store.dispatch(
+      sendMessage({ initiator: "person", sessionId: "t", text: "One" }),
+    )
+    await settle()
+    store.dispatch(workspaceActions.chatProfilesAsked({ sessionId: "t", token: "late" }))
+    store.dispatch(
+      workspaceActions.chatProfilesAnswered({
+        sessionId: "t",
+        token: "late",
+        read: { kind: "read", value: { profiles: [reviewer, builder] } },
+        byChannel: true,
+      }),
+    )
+    expect(store.getState().workspace.chatProfiles.t).toMatchObject({
+      value: { bound: "pf_two" },
+    })
   })
 
   it("keeps the newer read when an older one answers last", async () => {

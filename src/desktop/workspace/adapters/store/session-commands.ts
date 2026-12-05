@@ -125,7 +125,12 @@ function deliver(
         ...(message.localImages?.length ? { images: message.localImages } : {}),
         ...(message.spoken ? { spoken: true as const } : {}),
         model,
-        ...(profileId ? { profileId } : {}),
+        ...(profileId
+          ? {
+              profileId,
+              onProfileBound: () => dispatch(profileBound({ sessionId, profileId })),
+            }
+          : {}),
         start: knownToSource(session)
           ? undefined
           : {
@@ -149,7 +154,6 @@ function deliver(
         if (!stillHeld()) return "not-asked"
         await ask(undefined)
       }
-      if (profileId) dispatch(profileBound({ sessionId, profileId }))
       if (stillHeld()) dispatch(messageDelivered({ sessionId, messageId: message.id }))
       return "sent"
     } catch (error) {

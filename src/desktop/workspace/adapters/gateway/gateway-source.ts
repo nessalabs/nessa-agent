@@ -1910,11 +1910,13 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       const profileId = message.profileId
       const open = async (live: () => boolean) => {
         await create(live)
-        if (profileId)
+        if (profileId) {
           await dispatch(live, (connected) => {
             if (!connected.team) throw new WorkspaceSourceError("not-supported")
             return connected.team.setProfile(sessionId, profileId)
           })
+          message.onProfileBound?.()
+        }
       }
       const create = async (live: () => boolean) => {
         if (!start) return

@@ -6,7 +6,8 @@ status: implemented
 parent: desktop-workspace
 summary: A team chat runs only on a profile its team may use. The composer shows
   the profile the next message goes with (the person's pick, else the one the
-  chat is bound to, else the team's only usable profile). Send binds it with
+  chat is bound to, else the team's only usable profile when the chat is bound
+  to none). Send binds it with
   conversation.setProfile first only when the person picked it or the chat is
   bound to none, so a send never silently puts back a profile a teammate chose.
   A bind the gateway took is the chat's binding from then on. With nothing to
@@ -86,9 +87,17 @@ chat bound to none. A chat the read shows bound is sent as it is: binding it
 again on every send would silently put back the read's profile over one a
 teammate chose since (found in review; the model now checks it as
 `NoSilentRevert`). A bind the gateway took becomes the chat's binding in the
-window at once, and a read already in flight is dropped. Without that, a
-person who picks p2, sends, then picks back the p1 an older read still shows
-would send with no bind and run on p2 (`RunsOnShown`).
+window at once, even when the turn after it fails, and a read already in flight
+is dropped. Without that, a person who picks p2, sends, then picks back the p1
+an older read still shows would send with no bind and run on p2
+(`RunsOnShown`). A read of a chat the gateway has not yet spoken of goes by its
+channel and names no binding, so it keeps the binding the window holds.
+
+The team's only profile is preselected only for a chat bound to none. A chat
+bound to a profile that has stopped being usable shows none and asks, as the
+model's `Shown` keeps the binding until a refusal: preselecting the only
+profile there would silently rebind it (found in review round 2; the random-run
+test now draws `chose` as the model does and fails against that version).
 
 ## Model
 

@@ -5,6 +5,7 @@ import {
   pickAfterRead,
   pickOf,
   profileToBind,
+  readByChannel,
   shownProfile,
   type ChatProfile,
   type ChatProfiles,
@@ -83,10 +84,7 @@ function step(world: World, next: () => number): void {
       else {
         world.sentWith = shown()
         const binds = profileToBind(world.read, world.picked)
-        const read = world.read
-        world.chose =
-          world.picked !== undefined ||
-          !read?.profiles.some((each) => each.id === read.bound)
+        world.chose = world.picked !== undefined || world.read?.bound === undefined
         world.phase = binds === undefined ? "submitting" : "binding"
       }
       return
@@ -172,7 +170,7 @@ describe("team chat profile (TeamChatProfile.tla)", () => {
     }
   })
 
-  it("shows the pick, else the bound profile, else the only usable one", () => {
+  it("shows the pick, else the bound profile, else the only usable one of an unbound chat", () => {
     const read = { profiles: [profile("p1"), profile("p2")], bound: "p2" }
     expect(shownProfile(read, "p1")?.id).toBe("p1")
     expect(shownProfile(read, undefined)?.id).toBe("p2")
@@ -180,9 +178,9 @@ describe("team chat profile (TeamChatProfile.tla)", () => {
       undefined,
     )
     expect(shownProfile({ profiles: [profile("p1")] }, undefined)?.id).toBe("p1")
-    expect(
-      shownProfile({ profiles: [profile("p1")], bound: "gone" }, undefined)?.id,
-    ).toBe("p1")
+    expect(shownProfile({ profiles: [profile("p1")], bound: "gone" }, undefined)).toBe(
+      undefined,
+    )
   })
 
   it("drops a pick once a read shows it bound, or no longer usable", () => {
@@ -200,11 +198,21 @@ describe("team chat profile (TeamChatProfile.tla)", () => {
     expect(profileToBind(read, "p2")).toBe("p2")
     expect(profileToBind({ profiles: [profile("p1")] }, undefined)).toBe("p1")
     expect(profileToBind({ profiles: [profile("p1")], bound: "gone" }, undefined)).toBe(
-      "p1",
+      undefined,
     )
+    expect(profileToBind({ profiles: [profile("p1")], bound: "gone" }, "p1")).toBe("p1")
     expect(profileToBind({ profiles: [profile("p1"), profile("p2")] }, undefined)).toBe(
       undefined,
     )
+  })
+
+  it("keeps the window's binding when a read by channel answers none", () => {
+    const answer = { profiles: [profile("p1"), profile("p2")] }
+    expect(readByChannel({ profiles: [], bound: "p2" }, answer).bound).toBe("p2")
+    expect(readByChannel(undefined, answer)).toBe(answer)
+    expect(
+      readByChannel({ profiles: [], bound: "p2" }, { ...answer, bound: "p1" }).bound,
+    ).toBe("p1")
   })
 
   it("names the refusals that ask for a profile", () => {

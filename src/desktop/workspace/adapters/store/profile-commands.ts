@@ -76,7 +76,14 @@ export function readChatProfiles(sessionId: string): WorkspaceCommand<Promise<vo
     dispatch(chatProfilesAsked({ sessionId, token }))
     try {
       const value = await workspace.profiles(sessionId, channelId)
-      dispatch(chatProfilesAnswered({ sessionId, token, read: { kind: "read", value } }))
+      dispatch(
+        chatProfilesAnswered({
+          sessionId,
+          token,
+          read: { kind: "read", value },
+          ...(channelId === undefined ? {} : { byChannel: true }),
+        }),
+      )
     } catch {
       dispatch(chatProfilesAnswered({ sessionId, token, read: { kind: "failed" } }))
     }

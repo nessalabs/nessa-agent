@@ -49,10 +49,23 @@ const first = {
 describe("team chat profiles", () => {
   it("binds the chosen profile between opening the chat and sending its first turn", async () => {
     const { gateway, source } = ready()
+    const bound: string[] = []
+    gateway.once("send", () => {
+      bound.push("sent")
+      return Promise.reject(new NessaRpcError("internal", "no"))
+    })
+    await expect(
+      source.send({
+        ...first,
+        profileId: "pf_two",
+        onProfileBound: () => bound.push("bound"),
+      }),
+    ).rejects.toBeDefined()
+    expect(bound).toEqual(["bound", "sent"])
     await source.send({ ...first, profileId: "pf_two" })
     expect(
       gateway.calls.map((call) => call.method).filter((method) => method !== "subscribe"),
-    ).toEqual(["create", "setProfile", "send"])
+    ).toEqual(["create", "setProfile", "send", "create", "setProfile", "send"])
     expect(gateway.calls.find((call) => call.method === "setProfile")?.args).toEqual([
       chat,
       "pf_two",
@@ -72,7 +85,15 @@ describe("team chat profiles", () => {
     gateway.once("setProfile", () =>
       Promise.reject(new NessaRpcError("profile_not_usable", "no")),
     )
-    await expect(source.send({ ...first, profileId: "pf_two" })).rejects.toBeDefined()
+    const bound: string[] = []
+    await expect(
+      source.send({
+        ...first,
+        profileId: "pf_two",
+        onProfileBound: () => bound.push("bound"),
+      }),
+    ).rejects.toBeDefined()
+    expect(bound).toEqual([])
     expect(gateway.count("send")).toBe(0)
     source.dispose()
   })

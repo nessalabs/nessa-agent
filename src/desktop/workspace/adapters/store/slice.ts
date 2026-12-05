@@ -4,6 +4,7 @@ import type { ModelChoice } from "../../model/model-choice"
 import type { FailureDiagnostic } from "../../model/failure"
 import {
   boundBySend,
+  readByChannel,
   pickAfterRead,
   pickOf,
   type ChatProfilesRead,
@@ -407,11 +408,27 @@ const workspaceSlice = createSlice({
       state,
       {
         payload,
-      }: PayloadAction<{ sessionId: string; token: string; read: ChatProfilesRead }>,
+      }: PayloadAction<{
+        sessionId: string
+        token: string
+        read: ChatProfilesRead
+        byChannel?: boolean
+      }>,
     ) => {
-      const { sessionId, token, read } = payload
+      const { sessionId, token, byChannel } = payload
       if (state.chatProfileReads[sessionId] !== token) return
       delete state.chatProfileReads[sessionId]
+      const prior = state.chatProfiles[sessionId]
+      const read: ChatProfilesRead =
+        byChannel && payload.read.kind === "read"
+          ? {
+              kind: "read",
+              value: readByChannel(
+                prior?.kind === "read" ? prior.value : undefined,
+                payload.read.value,
+              ),
+            }
+          : payload.read
       state.chatProfiles[sessionId] = read
       if (read.kind !== "read") return
       const kept = pickAfterRead(state.profilePicks[sessionId], read.value)

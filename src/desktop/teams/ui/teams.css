@@ -535,7 +535,7 @@ button.teams-item,
 .teams-profile-model {
   height: 30px;
   padding: 0 12px;
-  border-radius: var(--desktop-radius-sm);
+  border-radius: var(--radius-md);
   background: color-mix(
     in oklab,
     var(--foreground) var(--nessa-state-hover-strong),

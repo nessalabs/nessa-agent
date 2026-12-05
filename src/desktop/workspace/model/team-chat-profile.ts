@@ -31,7 +31,9 @@ export function shownProfile(
   return (
     find(picked) ??
     find(read.bound) ??
-    (read.profiles.length === 1 ? read.profiles[0] : undefined)
+    (read.bound === undefined && read.profiles.length === 1
+      ? read.profiles[0]
+      : undefined)
   )
 }
 
@@ -53,6 +55,15 @@ export function profileToBind(
 ): string | undefined {
   const shown = shownProfile(read, picked)
   return shown && shown.id !== read?.bound ? shown.id : undefined
+}
+
+export function readByChannel(
+  prior: ChatProfiles | undefined,
+  answer: ChatProfiles,
+): ChatProfiles {
+  return prior?.bound === undefined || answer.bound !== undefined
+    ? answer
+    : { ...answer, bound: prior.bound }
 }
 
 export function boundBySend(read: ChatProfiles, profileId: string): ChatProfiles {

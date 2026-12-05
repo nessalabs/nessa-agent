@@ -609,8 +609,11 @@ export function inMemorySource(
     },
     send: (message) =>
       live(() => {
+        if (message.profileId) {
+          profileBindings.set(message.sessionId, message.profileId)
+          message.onProfileBound?.()
+        }
         accept(message)
-        if (message.profileId) profileBindings.set(message.sessionId, message.profileId)
       }),
     profiles: (sessionId) =>
       live(() => {
