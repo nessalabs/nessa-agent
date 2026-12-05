@@ -228,19 +228,19 @@ impl LocalProcessProvider {
                 (name.as_str().to_owned(), entry)
             })
             .collect();
+        let url = match from {
+            Some(from) => Some((self.blobs.download(from).await?.url, from.sha256)),
+            None => None,
+        };
         environment.extend(
-            provider_environment(spec, None)?
-                .into_iter()
-                .map(|(name, value)| (name, Entry::Literal(value))),
-        );
-        let mut revealed = self.reveal(&environment).await?;
-        if let Some(from) = from {
-            let url = self.blobs.download(from).await?.url;
-            revealed.extend(provider_environment(
+            provider_environment(
                 spec,
-                Some((url.as_str(), &from.sha256)),
-            )?);
-        }
+                url.as_ref().map(|(url, sha256)| (url.as_str(), sha256)),
+            )?
+            .into_iter()
+            .map(|(name, value)| (name, Entry::Literal(value))),
+        );
+        let revealed = self.reveal(&environment).await?;
         let file = InstanceFile {
             labels: InstanceLabels::of(key, spec).to_pairs(),
             environment,

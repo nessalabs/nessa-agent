@@ -11,6 +11,7 @@ pub struct MachinesApi {
     base: String,
     app: String,
     token: SecretValue,
+    call_timeout: Duration,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -105,6 +106,7 @@ impl MachinesApi {
             base: base.trim_end_matches('/').to_owned(),
             app: app.to_owned(),
             token,
+            call_timeout,
         })
     }
 
@@ -118,6 +120,7 @@ impl MachinesApi {
         url: String,
         query: &[(&str, &str)],
         body: Option<Value>,
+        timeout: Option<Duration>,
     ) -> Result<String, CallError> {
         let shown = format!("{method} {}", url.trim_start_matches(&self.base));
         let mut request = self
@@ -127,6 +130,9 @@ impl MachinesApi {
             .query(query);
         if let Some(body) = body {
             request = request.json(&body);
+        }
+        if let Some(timeout) = timeout {
+            request = request.timeout(timeout);
         }
         let response = request.send().await.map_err(|error| {
             tracing::debug!(call = %shown, "fly call failed: {}", error_kind(&error));
@@ -168,6 +174,7 @@ impl MachinesApi {
                 self.url(""),
                 &[(filter.as_str(), value), ("include_deleted", deleted)],
                 None,
+                None,
             )
             .await?;
         let machines: Vec<Machine> = Self::decode(&text)?;
@@ -179,24 +186,28 @@ impl MachinesApi {
 
     pub async fn create(&self, body: Value) -> Result<Machine, CallError> {
         let text = self
-            .call(Method::POST, self.url(""), &[], Some(body))
+            .call(Method::POST, self.url(""), &[], Some(body), None)
             .await?;
         Self::decode(&text)
     }
 
     pub async fn start(&self, id: &str) -> Result<(), CallError> {
         let url = self.url(&format!("/{}/start", path_part(id)?));
-        self.call(Method::POST, url, &[], None).await.map(drop)
+        self.call(Method::POST, url, &[], None, None)
+            .await
+            .map(drop)
     }
 
     pub async fn stop(&self, id: &str) -> Result<(), CallError> {
         let url = self.url(&format!("/{}/stop", path_part(id)?));
-        self.call(Method::POST, url, &[], None).await.map(drop)
+        self.call(Method::POST, url, &[], None, None)
+            .await
+            .map(drop)
     }
 
     pub async fn destroy(&self, id: &str) -> Result<(), CallError> {
         let url = self.url(&format!("/{}", path_part(id)?));
-        self.call(Method::DELETE, url, &[("force", "true")], None)
+        self.call(Method::DELETE, url, &[("force", "true")], None, None)
             .await
             .map(drop)
     }
@@ -213,7 +224,15 @@ impl MachinesApi {
             timeout: timeout.as_secs().max(1),
         })
         .map_err(|error| CallError::NotSent(error.to_string()))?;
-        let text = self.call(Method::POST, url, &[], Some(body)).await?;
+        let text = self
+            .call(
+                Method::POST,
+                url,
+                &[],
+                Some(body),
+                Some(timeout + self.call_timeout),
+            )
+            .await?;
         Self::decode(&text)
     }
 }

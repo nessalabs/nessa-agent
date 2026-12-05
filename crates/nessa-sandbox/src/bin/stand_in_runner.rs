@@ -11,7 +11,7 @@ use nessa_sandbox::infrastructure::{
     labels::hex,
     runner_cli::{
         digest_line, ArchiveLine, Archived, ARCHIVE, DIGEST, EXIT_RESTORE_FAILED, EXIT_TOO_LARGE,
-        RESTORE_SHA256, RESTORE_URL,
+        RESTORED, RESTORE_SHA256, RESTORE_URL,
     },
 };
 use sha2::{Digest, Sha256};
@@ -144,8 +144,10 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         _ => {
-            if let Ok(url) = std::env::var(RESTORE_URL) {
-                let expected = std::env::var(RESTORE_SHA256).unwrap_or_default();
+            let restored = arguments.root.join(RESTORED.trim_start_matches('/'));
+            let expected = std::env::var(RESTORE_SHA256).unwrap_or_default();
+            let pending = std::fs::read_to_string(&restored).ok().as_deref() != Some(&expected);
+            if let (Ok(url), true) = (std::env::var(RESTORE_URL), pending) {
                 let archive = url
                     .strip_prefix("file://")
                     .and_then(|path| std::fs::read(path).ok());
@@ -156,6 +158,13 @@ fn main() -> ExitCode {
                         }
                     }
                     _ => return ExitCode::from(EXIT_RESTORE_FAILED),
+                }
+                let marked = restored
+                    .parent()
+                    .map_or(Ok(()), std::fs::create_dir_all)
+                    .and_then(|()| std::fs::write(&restored, &expected));
+                if marked.is_err() {
+                    return ExitCode::from(EXIT_RESTORE_FAILED);
                 }
             }
             if std::fs::create_dir_all(&arguments.root)

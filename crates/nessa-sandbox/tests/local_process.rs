@@ -7,7 +7,9 @@ use nessa_sandbox::{
         SandboxError, SecretSource, SecretValue,
     },
     infrastructure::{
-        local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider, PID_FILE},
+        local_process::{
+            ChildRunners, LocalProcessConfig, LocalProcessProvider, RunnerProcesses, PID_FILE,
+        },
         FileSnapshotBlobs,
     },
     ImageRef, InstanceKey, SecretRef,
@@ -193,6 +195,128 @@ async fn the_runner_keeps_its_egress_rules_across_a_restart() {
         "a restarted runner keeps the rules it was created with"
     );
     provider.destroy(&key).await.unwrap();
+}
+
+struct FailFirstSpawn {
+    inner: ChildRunners,
+    failed: std::sync::atomic::AtomicBool,
+}
+
+#[async_trait]
+impl RunnerProcesses for FailFirstSpawn {
+    async fn spawn(
+        &self,
+        name: &str,
+        folder: &std::path::Path,
+        environment: &BTreeMap<String, String>,
+    ) -> Result<(), SandboxError> {
+        if !self.failed.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return Err(SandboxError::Unavailable("no process slots".to_owned()));
+        }
+        self.inner.spawn(name, folder, environment).await
+    }
+
+    async fn alive(&self, name: &str) -> bool {
+        self.inner.alive(name).await
+    }
+
+    async fn stop(&self, name: &str) {
+        self.inner.stop(name).await
+    }
+
+    async fn kill(&self, name: &str) {
+        self.inner.kill(name).await
+    }
+
+    async fn run(
+        &self,
+        folder: &std::path::Path,
+        arguments: &[String],
+    ) -> Result<(i32, String), SandboxError> {
+        self.inner.run(folder, arguments).await
+    }
+}
+
+async fn settle(provider: &LocalProcessProvider, key: &InstanceKey) {
+    use nessa_sandbox::application::SandboxProvider;
+    for _ in 0..200 {
+        if provider.state(key).await.unwrap().at_rest() {
+            return;
+        }
+        nessa_timer::clock::sleep(Duration::from_millis(25)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restore_whose_first_boot_failed_still_restores_and_only_once() {
+    use nessa_sandbox::application::{SandboxProvider, SnapshotRequest};
+
+    let root = tempfile::tempdir().unwrap();
+    let source = local(&root);
+    let source_harness = Harness {
+        provider: source.clone(),
+    };
+    let fixture = nessa_sandbox::application::contract_tests::Fixture::new();
+    let image = ImageRef {
+        repository: "ghcr.io/nessalabs/sandbox".to_owned(),
+        digest: [0xab; 32],
+    };
+    let g1 = placeholder();
+    let spec = |key: &InstanceKey| fixture.spec(key, &fixture.deployment, &image, &secret().0);
+    source.create(&g1, &spec(&g1)).await.unwrap();
+    source_harness.runner_root(&g1).await;
+    source_harness
+        .write_workspace(&g1, "kept.txt", b"from the snapshot")
+        .await;
+    let snapshot = source
+        .snapshot(&g1, SnapshotRequest::default())
+        .await
+        .unwrap();
+    let snapshotted = source_harness.workspace_digest(&g1).await;
+
+    let provider = Arc::new(LocalProcessProvider::new(
+        LocalProcessConfig {
+            root: root.path().join("sandboxes"),
+            snapshot_max_bytes: MAX_SNAPSHOT_BYTES,
+        },
+        Arc::new(FailFirstSpawn {
+            inner: ChildRunners::new(RUNNER),
+            failed: std::sync::atomic::AtomicBool::new(false),
+        }),
+        Arc::new(Secrets),
+        Arc::new(FileSnapshotBlobs::new(root.path().join("snapshots"))),
+    ));
+    let harness = Harness {
+        provider: provider.clone(),
+    };
+    let g2 = g1.next_generation().unwrap();
+    assert!(provider.restore(&g2, &spec(&g2), &snapshot).await.is_err());
+    provider.restore(&g2, &spec(&g2), &snapshot).await.unwrap();
+    provider.start(&g2).await.unwrap();
+    harness.runner_root(&g2).await;
+    assert_eq!(
+        harness.workspace_digest(&g2).await,
+        snapshotted,
+        "the restore survives a failed first boot"
+    );
+
+    harness
+        .write_workspace(&g2, "kept.txt", b"changed after the restore")
+        .await;
+    let moved_on = harness.workspace_digest(&g2).await;
+    provider.stop(&g2).await.unwrap();
+    settle(&provider, &g2).await;
+    std::fs::remove_file(provider.runner_root(&g2).join("ready")).ok();
+    provider.start(&g2).await.unwrap();
+    harness.runner_root(&g2).await;
+    assert_eq!(
+        harness.workspace_digest(&g2).await,
+        moved_on,
+        "a restart does not restore over later work"
+    );
+    for key in [g1, g2] {
+        provider.destroy(&key).await.unwrap();
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

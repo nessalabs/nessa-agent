@@ -542,3 +542,23 @@ async fn every_spec_field_reaches_the_machine_or_is_refused() {
         );
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_snapshot_may_take_longer_than_one_call() {
+    use nessa_sandbox::application::SnapshotRequest;
+
+    let setup = setup(0).await;
+    let key = Fixture::new().key(A, 1);
+    setup.provider.create(&key, &spec_for(&key)).await.unwrap();
+    setup.lose_next.store(true, Ordering::SeqCst);
+    let started = std::time::Instant::now();
+    let snapshot = setup
+        .provider
+        .snapshot(&key, SnapshotRequest::default())
+        .await;
+    assert!(started.elapsed() > CALL_TIMEOUT);
+    assert!(
+        snapshot.is_ok(),
+        "an archive within its own budget outlives the call timeout, not {snapshot:?}"
+    );
+}

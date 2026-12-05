@@ -116,6 +116,16 @@ stateDiagram-v2
   hosts (contract case 8). The provider sets that variable and the two restore
   variables (`runner_cli::provider_environment`), so a spec that names any of
   them is `InvalidSpec`.
+- **The boot environment is stored whole, and the runner restores once.**
+  Everything the runner boots with, the restore variables included, is kept
+  where a later `start` reads it (the machine config on Fly, `instance.json`
+  locally), so a first boot that failed still restores on the next start. The
+  runner writes the restored archive's sha256 to `runner_cli::RESTORED` under
+  its root and skips a restore whose sha256 is already there, so a restart
+  never restores over later work. Fly keeps the root disk across a stop
+  (`rootfs.persist = always`), as the local folder does.
+- **An archive has its own time budget.** The exec that runs `archive` waits
+  `archive_timeout` plus one call timeout, not the call timeout alone.
 - **A repeated create or restore answers its instance first.** A restore
   reads the key before it asks for the snapshot's download address, so a
   retry after the snapshot was deleted still answers the key's machine (or

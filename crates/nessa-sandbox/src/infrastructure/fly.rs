@@ -224,7 +224,7 @@ impl FlyMachinesProvider {
                     "cpus": cpus,
                     "memory_mb": spec.size.memory_mib,
                 },
-                "rootfs": { "size_gb": spec.size.disk_gib },
+                "rootfs": { "size_gb": spec.size.disk_gib, "persist": "always" },
                 "env": environment,
                 "metadata": metadata,
                 "restart": { "policy": "no" },

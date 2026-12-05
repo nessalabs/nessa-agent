@@ -9,6 +9,7 @@ use crate::{
 pub const RESTORE_URL: &str = "NESSA_RESTORE_URL";
 pub const RESTORE_SHA256: &str = "NESSA_RESTORE_SHA256";
 pub const EGRESS: &str = "NESSA_RUNNER_EGRESS";
+pub const RESTORED: &str = "/var/lib/nessa-runner/restored";
 pub const RESERVED: [&str; 3] = [RESTORE_URL, RESTORE_SHA256, EGRESS];
 
 pub const ARCHIVE: &str = "archive";
