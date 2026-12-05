@@ -365,7 +365,11 @@ const ChatRow = memo(function ChatRow({
         description={session.preview || undefined}
         trailing={
           <span className="project-chats-time">
-            {session.status === "running" ? "now" : sessionTime(session.updatedAt, now)}
+            {session.status === "running"
+              ? "now"
+              : session.updatedAt > 0
+                ? sessionTime(session.updatedAt, now)
+                : null}
           </span>
         }
         onClick={(event) => onPick(sessionId, inNewTab(event))}

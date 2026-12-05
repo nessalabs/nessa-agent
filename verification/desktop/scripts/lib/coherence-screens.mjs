@@ -102,6 +102,13 @@ export const screens = [
     sources: sharedProjectSources,
   },
   {
+    name: "shared-project-chats-unlisted-lead",
+    page: `${sharesPreview.page}?view=project&lead=unlisted`,
+    ready: sharesPreview.ready,
+    size: { width: 1200, height: 800 },
+    sources: sharedProjectSources,
+  },
+  {
     name: "shared-project-tasks",
     page: `${sharesPreview.page}?view=project`,
     ready: sharesPreview.ready,

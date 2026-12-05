@@ -68,8 +68,14 @@ const chat = (
   revision: 1,
 })
 
+const unlistedLead = new URLSearchParams(location.search).get("lead") === "unlisted"
+
+const lead: SessionSummary = unlistedLead
+  ? { ...chat("chat-lead", "Atlas site", "", 0), startedAt: 0, updatedAt: 0 }
+  : chat("chat-lead", "Atlas lead", "Planned the launch checklist.", 120_000)
+
 const guests = [
-  chat("chat-lead", "Atlas lead", "Planned the launch checklist.", 120_000),
+  lead,
   chat(
     "chat-hero",
     "Hero image sizes",
@@ -89,16 +95,18 @@ const gateway: SharesGateway = {
   }),
   change: async () => undefined,
   chats: async () => ({
-    rows: guests.map((each) => ({
-      conversationId: each.id,
-      channelId: project,
-      title: each.title,
-      preview: each.preview ?? null,
-      createdAtMs: each.startedAt,
-      updatedAtMs: each.updatedAt,
-      running: false,
-      archived: false,
-    })),
+    rows: guests
+      .filter((each) => !(unlistedLead && each.id === lead.id))
+      .map((each) => ({
+        conversationId: each.id,
+        channelId: project,
+        title: each.title,
+        preview: each.preview ?? null,
+        createdAtMs: each.startedAt,
+        updatedAtMs: each.updatedAt,
+        running: false,
+        archived: false,
+      })),
     complete: true,
   }),
   guests: () => undefined,
