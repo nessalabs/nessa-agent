@@ -599,15 +599,14 @@ mod tests {
                 .sandbox_provider(),
             None
         );
+        let runner = std::env::temp_dir().join("runner");
         let local = MockEnv::new()
             .set(STAGE, "ci")
             .set(SANDBOX_PROVIDER, "local-process")
-            .set(SANDBOX_RUNNER, "/opt/runner");
+            .set(SANDBOX_RUNNER, runner.to_str().unwrap());
         assert_eq!(
             Environment::load(&local).unwrap().sandbox_provider(),
-            Some(&SandboxProviderConfig::LocalProcess {
-                runner: PathBuf::from("/opt/runner")
-            })
+            Some(&SandboxProviderConfig::LocalProcess { runner })
         );
         for refused in [
             MockEnv::new()
