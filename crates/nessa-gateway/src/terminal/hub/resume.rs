@@ -851,130 +851,26 @@ impl TerminalHub {
         let Some(resume) = &self.resume else {
             return 0;
         };
-        let settings = resume.settings();
-        let own_uid = resume.processes.own_uid();
+        let ids: Vec<String> = resume
+            .store
+            .saved()
+            .into_iter()
+            .map(|saved| saved.id)
+            .collect();
+        #[cfg(test)]
+        if let Some(window) = resume
+            .resume_window
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
+        {
+            window();
+        }
         let mut resumed = 0;
-        for saved in resume.store.saved() {
-            if self.lock().omitted.contains(&saved.id) {
+        for id in ids {
+            let Some((request, shell, marked)) = self.restore_current(host, &id) else {
                 continue;
-            }
-            let existing = {
-                let hub = self.lock();
-                hub.terminals
-                    .iter()
-                    .find(|live| live.entry.id == saved.id)
-                    .map(|live| live.entry.ended.is_some())
             };
-            if let Some(ended) = existing {
-                if ended {
-                    let _writing = resume.writing();
-                    let _ = resume.forget(
-                        &saved.id,
-                        evidence(
-                            self.clock.now_ms(),
-                            ResumeFact::Forget,
-                            &saved.id,
-                            "saved",
-                            "gone",
-                            ResumeCause::Reconnect,
-                            "gateway",
-                        ),
-                    );
-                }
-                continue;
-            }
-            let shell = host.login_shell();
-            let planned =
-                decide(&settings, own_uid, &saved).and_then(|()| plan(&saved, host, &shell));
-            let (folder, start) = match planned {
-                Ok(planned) => planned,
-                Err(skip) => {
-                    tracing::info!(
-                        target: "nessa::terminal",
-                        terminal = %saved.id,
-                        reason = ?skip,
-                        "kept terminal program not resumed"
-                    );
-                    let _writing = resume.writing();
-                    let _ = resume.forget(
-                        &saved.id,
-                        evidence(
-                            self.clock.now_ms(),
-                            ResumeFact::Forget,
-                            &saved.id,
-                            "saved",
-                            "gone",
-                            ResumeCause::Reconnect,
-                            "gateway",
-                        ),
-                    );
-                    continue;
-                }
-            };
-            // Marked started before it starts: a gateway that dies while it
-            // runs does not start it again on the next start.
-            let mut marked = saved.clone();
-            marked.record.resumed = true;
-            let request = OpenRequest {
-                owner: TerminalOwner {
-                    organization: saved.organization.clone(),
-                    principal: saved.principal.clone(),
-                },
-                request_id: saved.request_id.clone(),
-                channel_id: saved.channel_id.clone(),
-                conversation_id: saved.conversation_id.clone(),
-                folder,
-                runs_on: "here".into(),
-                // The same kind it was; what runs is `start`, not a Run's
-                // command, so nothing is run twice.
-                kind: match &saved.kind {
-                    SavedKind::Shell => TerminalKind::Shell,
-                    SavedKind::Run { command } => TerminalKind::Run {
-                        command: command.clone(),
-                    },
-                },
-                size: GridSize::new(u64::from(saved.cols), u64::from(saved.rows))
-                    .unwrap_or(GridSize { cols: 80, rows: 24 }),
-                reopen: Some(Reopened {
-                    id: saved.id.clone(),
-                    title: saved.title.clone(),
-                    start,
-                    saved: marked.record.clone(),
-                }),
-            };
-            {
-                let _writing = resume.writing();
-                if let Err(error) = resume.store.commit(&ResumeWrite {
-                    settings: None,
-                    save: vec![marked.clone()],
-                    remove: Vec::new(),
-                    audits: vec![evidence(
-                        self.clock.now_ms(),
-                        ResumeFact::Saved,
-                        &saved.id,
-                        "kept",
-                        "resumed",
-                        ResumeCause::Reconnect,
-                        "gateway",
-                    )],
-                }) {
-                    tracing::warn!(target: "nessa::terminal", terminal = %saved.id, %error, "kept terminal not marked; not resumed");
-                    let _ = resume.forget(
-                        &saved.id,
-                        evidence(
-                            self.clock.now_ms(),
-                            ResumeFact::Forget,
-                            &saved.id,
-                            "saved",
-                            "gone",
-                            ResumeCause::Reconnect,
-                            "gateway",
-                        ),
-                    );
-                    continue;
-                }
-                resume.keep(&saved.id);
-            }
             match self.open(request, shell) {
                 Err(TerminalError::Unavailable) => continue,
                 Ok(entry) => {
@@ -988,14 +884,14 @@ impl TerminalHub {
                     );
                 }
                 Err(error) => {
-                    tracing::warn!(target: "nessa::terminal", terminal = %saved.id, ?error, "kept terminal program did not start");
+                    tracing::warn!(target: "nessa::terminal", terminal = %id, ?error, "kept terminal program did not start");
                     let _writing = resume.writing();
                     let _ = resume.forget(
-                        &saved.id,
+                        &id,
                         evidence(
                             self.clock.now_ms(),
                             ResumeFact::Forget,
-                            &saved.id,
+                            &id,
                             "saved",
                             "gone",
                             ResumeCause::Reconnect,
@@ -1006,6 +902,144 @@ impl TerminalHub {
             }
         }
         resumed
+    }
+
+    /// For a test: run `window` after the saved ids are listed and before
+    /// each record is read again under the writing lock.
+    #[cfg(test)]
+    pub(crate) fn arm_resume_window(&self, window: impl FnOnce() + Send + 'static) {
+        let resume = self.resume.as_ref().expect("resume is set");
+        *resume
+            .resume_window
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Box::new(window));
+    }
+
+    fn restore_current(
+        &self,
+        host: &dyn TerminalHost,
+        id: &str,
+    ) -> Option<(OpenRequest, std::path::PathBuf, SavedTerminal)> {
+        let resume = self.resume.as_ref()?;
+        let _writing = resume.writing();
+        let saved = resume
+            .store
+            .saved()
+            .into_iter()
+            .find(|saved| saved.id == id)?;
+        if self.lock().omitted.contains(&saved.id) {
+            return None;
+        }
+        let ended = {
+            let hub = self.lock();
+            hub.terminals
+                .iter()
+                .find(|live| live.entry.id == saved.id)
+                .map(|live| live.entry.ended.is_some())
+        };
+        if let Some(ended) = ended {
+            if ended {
+                let _ = resume.forget(
+                    &saved.id,
+                    evidence(
+                        self.clock.now_ms(),
+                        ResumeFact::Forget,
+                        &saved.id,
+                        "saved",
+                        "gone",
+                        ResumeCause::Reconnect,
+                        "gateway",
+                    ),
+                );
+            }
+            return None;
+        }
+        let settings = resume.settings();
+        let own_uid = resume.processes.own_uid();
+        let shell = host.login_shell();
+        let planned = decide(&settings, own_uid, &saved).and_then(|()| plan(&saved, host, &shell));
+        let (folder, start) = match planned {
+            Ok(planned) => planned,
+            Err(skip) => {
+                tracing::info!(
+                    target: "nessa::terminal",
+                    terminal = %saved.id,
+                    reason = ?skip,
+                    "kept terminal program not resumed"
+                );
+                let _ = resume.forget(
+                    &saved.id,
+                    evidence(
+                        self.clock.now_ms(),
+                        ResumeFact::Forget,
+                        &saved.id,
+                        "saved",
+                        "gone",
+                        ResumeCause::Reconnect,
+                        "gateway",
+                    ),
+                );
+                return None;
+            }
+        };
+        let mut marked = saved.clone();
+        marked.record.resumed = true;
+        if let Err(error) = resume.store.commit(&ResumeWrite {
+            settings: None,
+            save: vec![marked.clone()],
+            remove: Vec::new(),
+            audits: vec![evidence(
+                self.clock.now_ms(),
+                ResumeFact::Saved,
+                &saved.id,
+                "kept",
+                "resumed",
+                ResumeCause::Reconnect,
+                "gateway",
+            )],
+        }) {
+            tracing::warn!(target: "nessa::terminal", terminal = %saved.id, %error, "kept terminal not marked; not resumed");
+            let _ = resume.forget(
+                &saved.id,
+                evidence(
+                    self.clock.now_ms(),
+                    ResumeFact::Forget,
+                    &saved.id,
+                    "saved",
+                    "gone",
+                    ResumeCause::Reconnect,
+                    "gateway",
+                ),
+            );
+            return None;
+        }
+        resume.keep(&saved.id);
+        let request = OpenRequest {
+            owner: TerminalOwner {
+                organization: saved.organization.clone(),
+                principal: saved.principal.clone(),
+            },
+            request_id: saved.request_id.clone(),
+            channel_id: saved.channel_id.clone(),
+            conversation_id: saved.conversation_id.clone(),
+            folder,
+            runs_on: "here".into(),
+            kind: match &saved.kind {
+                SavedKind::Shell => TerminalKind::Shell,
+                SavedKind::Run { command } => TerminalKind::Run {
+                    command: command.clone(),
+                },
+            },
+            size: GridSize::new(u64::from(saved.cols), u64::from(saved.rows))
+                .unwrap_or(GridSize { cols: 80, rows: 24 }),
+            reopen: Some(Reopened {
+                id: saved.id.clone(),
+                title: saved.title.clone(),
+                start,
+                saved: marked.record.clone(),
+            }),
+        };
+        Some((request, shell, marked))
     }
 }
 

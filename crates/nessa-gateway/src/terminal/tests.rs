@@ -891,6 +891,44 @@ fn resuming(store: Arc<dyn ResumeStore>) -> (Arc<TerminalHub>, Arc<FakeEngine>) 
 }
 
 #[test]
+fn a_deferred_restore_does_not_bring_back_a_forget_or_a_disable() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, _engine) = resuming(store.clone());
+    let during = Arc::clone(&hub);
+    hub.arm_resume_window(move || {
+        during.forget_saved(&owner("ana"), "t_kept").unwrap();
+    });
+    assert_eq!(hub.resume_saved(&Here), 0);
+    assert!(store.saved().is_empty());
+    assert!(hub.list(&owner("ana")).is_empty());
+    assert!(hub.resume_settings().unwrap().enabled);
+
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, _engine) = resuming(store.clone());
+    let during = Arc::clone(&hub);
+    hub.arm_resume_window(move || {
+        during
+            .set_resume_settings(
+                &owner("ana"),
+                ResumeSettings {
+                    enabled: false,
+                    rules: vec![ResumeRule {
+                        program: "nvim".into(),
+                        folder: None,
+                        args: Vec::new(),
+                        action: RuleAction::Allow,
+                    }],
+                },
+            )
+            .unwrap();
+    });
+    assert_eq!(hub.resume_saved(&Here), 0);
+    assert!(store.saved().is_empty());
+    assert!(!hub.resume_settings().unwrap().enabled);
+    assert!(hub.list(&owner("ana")).is_empty());
+}
+
+#[test]
 fn a_report_made_as_a_resumed_program_starts_is_kept_over_the_old_record() {
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, engine) = resuming(store.clone());
