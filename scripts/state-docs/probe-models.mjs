@@ -63,6 +63,7 @@ import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as cellRouting } from "./probes/cell-routing.mjs"
 import { probes as listFeed } from "./probes/list-feed.mjs"
 import { probes as listFirstRows } from "./probes/list-first-rows.mjs"
+import { probes as saveTakeover } from "./probes/save-takeover.mjs"
 
 const probes = [
   ...desktop,
@@ -124,6 +125,7 @@ const probes = [
   ...cellRouting,
   ...listFeed,
   ...listFirstRows,
+  ...saveTakeover,
   ...personNames,
 ]
 async function main() {

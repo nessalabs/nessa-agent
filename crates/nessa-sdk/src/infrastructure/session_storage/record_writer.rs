@@ -35,6 +35,7 @@ pub(super) struct RecordWriter {
     completed: usize,
     progress: GroupProgress,
     binding: Option<SessionSaveGeneration>,
+    start: u64,
     next: SessionSaveGeneration,
     pending: Option<FramedFact>,
     unfinished: bool,
@@ -47,6 +48,7 @@ impl RecordWriter {
         reader: &R,
         id: SessionId,
         stream: StreamKey,
+        changes: Option<RecordChanges>,
     ) -> Result<Self, StorageError> {
         let bounds = reader.bounds(&stream).await.map_err(store_error)?;
         if bounds.floor.offset != 0 || bounds.floor.stream != stream {
@@ -65,6 +67,7 @@ impl RecordWriter {
             completed: 0,
             progress: GroupProgress::after(0),
             binding: None,
+            start: 0,
             next,
             pending: None,
             unfinished: false,
@@ -93,22 +96,27 @@ impl RecordWriter {
                     scanner = FactScanner::up_to(&writer.stream, &bounds.tail, READ_PAGE)
                         .map_err(fact_error)?;
                 }
-                FactRead::Aborted { cursor, key, .. } => {
-                    if writer.binding.is_none() || (!writer.unfinished && key.ordinal() == 0) {
-                        writer.binding = Some(writer.next.clone());
-                        writer.rebase();
-                    }
-                    writer.unfinished = true;
-                    writer.cursor = cursor;
-                }
+                FactRead::Aborted { cursor, .. } => writer.cursor = cursor,
                 FactRead::Complete { fact, cursor } => writer.accept(fact, cursor)?,
             }
         }
+        writer.changes = changes;
+        writer.take_over(reader).await?;
         Ok(writer)
     }
-    pub(super) fn with_changes(mut self, changes: RecordChanges) -> Self {
-        self.changes = Some(changes);
-        self
+    async fn take_over<R: EventRuntime>(&mut self, runtime: &R) -> Result<(), StorageError> {
+        let Some((count, body)) = self.progress.open_completion() else {
+            return Ok(());
+        };
+        let fact = FramedFact {
+            key: FactKey::new(FactKind::SaveComplete, None, count)
+                .ok_or_else(|| corrupt("invalid save completion identity"))?,
+            body,
+        };
+        let cursor = stream_fact::commit_fact(runtime, &self.stream, &self.cursor, &fact)
+            .await
+            .map_err(fact_error)?;
+        self.accept(fact, cursor)
     }
     fn publish_committed(&self) {
         if let Some(changes) = &self.changes {
@@ -172,6 +180,7 @@ impl RecordWriter {
         if self.binding.as_ref() != Some(&original) {
             self.rebase();
             self.binding = Some(original.clone());
+            self.start = self.cursor.offset;
         }
         self.progress.piece(&fact.body)?;
         self.progress.complete(&fact.key, cursor.offset)?;
@@ -285,7 +294,11 @@ impl RecordWriter {
         let terminal = completion_for_prefix(&identity, &headers, chain, units.len())?;
         // Compare original committed bytes in one sequential bounded read, not
         // a retained copy of every earlier unit or digest-only equivalence.
-        let mut through = Cursor::new(self.stream.clone(), original.base());
+        let mut through = if same {
+            Cursor::new(self.stream.clone(), self.start)
+        } else {
+            self.cursor.clone()
+        };
         let mut confirmed = 0usize;
         while through.offset < self.cursor.offset {
             match stream_fact::read_next_fact(runtime, &self.stream, &through)
@@ -371,6 +384,7 @@ impl RecordWriter {
         if !same {
             self.rebase();
             self.binding = Some(original.clone());
+            self.start = self.cursor.offset;
         }
         if self.pending.is_some() {
             let pending = self.pending.as_ref().expect("retained original fact");
@@ -614,7 +628,7 @@ mod tests {
             .await
             .unwrap();
         let stream = runtime.create_stream(&stream_id).await.unwrap();
-        let mut writer = RecordWriter::replay(&runtime, id.clone(), stream.clone())
+        let mut writer = RecordWriter::replay(&runtime, id.clone(), stream.clone(), None)
             .await
             .unwrap();
         assert!(writer.snapshot().is_none());
@@ -662,7 +676,7 @@ mod tests {
         let reopened = Runtime::<SqliteStore>::open(options, config).await.unwrap();
         let same_stream = reopened.create_stream(&stream_id).await.unwrap();
         assert_eq!(same_stream, stream);
-        let mut restored = RecordWriter::replay(&reopened, id, same_stream)
+        let mut restored = RecordWriter::replay(&reopened, id, same_stream, None)
             .await
             .unwrap();
         assert_eq!(restored.snapshot(), Some(second.clone()));
@@ -752,7 +766,7 @@ mod tests {
             .create_stream(&StreamId::new("conversation").unwrap())
             .await
             .unwrap();
-        let mut writer = RecordWriter::replay(&runtime, id.clone(), stream.clone())
+        let mut writer = RecordWriter::replay(&runtime, id.clone(), stream.clone(), None)
             .await
             .unwrap();
         let mut changes = vec![SessionChange::Opened {
@@ -793,7 +807,9 @@ mod tests {
             runtime: &runtime,
             calls: Default::default(),
         };
-        let mut restored = RecordWriter::replay(&counted, id, stream).await.unwrap();
+        let mut restored = RecordWriter::replay(&counted, id, stream, None)
+            .await
+            .unwrap();
         assert_eq!(restored.snapshot(), saved);
         let calls = counted.calls.load(Ordering::SeqCst);
         let pages = records.div_ceil(READ_PAGE.max_records);
