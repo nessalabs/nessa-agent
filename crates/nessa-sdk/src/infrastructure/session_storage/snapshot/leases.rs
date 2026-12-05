@@ -269,6 +269,7 @@ enum Environment {
     Here,
     Ssh(String),
     Peer(String),
+    OrgSandbox,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -459,6 +460,7 @@ impl From<&EnvironmentRef> for Environment {
             EnvironmentRef::Boat => Self::Boat,
             EnvironmentRef::Ssh(host) => Self::Ssh(host.as_str().into()),
             EnvironmentRef::Peer(peer) => Self::Peer(peer.name()),
+            EnvironmentRef::OrgSandbox => Self::OrgSandbox,
         }
     }
 }
@@ -471,6 +473,7 @@ impl Environment {
             Self::Peer(peer) => {
                 EnvironmentRef::Peer(PeerEnvironment::parse(&peer).map_err(corrupt)?)
             }
+            Self::OrgSandbox => EnvironmentRef::OrgSandbox,
         })
     }
 }
@@ -1296,6 +1299,22 @@ mod tests {
     #[test]
     fn every_lease_record_round_trips_through_the_semantic_stream() {
         let changes: Vec<_> = every_kind().into_iter().map(SessionChange::Lease).collect();
+        let bytes = encode_batch(&changes).unwrap();
+        let decoded = decode_batch(&bytes, &ProviderContext::Absent).unwrap();
+        assert_eq!(decoded, changes);
+    }
+
+    #[test]
+    fn a_lease_in_an_org_sandbox_round_trips_through_the_semantic_stream() {
+        let changes = vec![SessionChange::Lease(LeaseRecord::Issued {
+            lease: id("lease-org"),
+            revision: LeaseRevision::FIRST,
+            terms: LeaseTerms {
+                environment: EnvironmentRef::OrgSandbox,
+                ..terms(LeaseDeadline::UntilEnded)
+            },
+            actor: actor(),
+        })];
         let bytes = encode_batch(&changes).unwrap();
         let decoded = decode_batch(&bytes, &ProviderContext::Absent).unwrap();
         assert_eq!(decoded, changes);

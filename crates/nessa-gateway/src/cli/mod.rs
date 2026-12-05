@@ -20,5 +20,8 @@ mod argument_tests;
 #[path = "../../tests/cli/gateway.rs"]
 mod gateway_tests;
 #[cfg(test)]
+#[path = "../../tests/cli/hosted.rs"]
+mod hosted_tests;
+#[cfg(test)]
 #[path = "../../tests/cli/surface.rs"]
 mod surface_tests;

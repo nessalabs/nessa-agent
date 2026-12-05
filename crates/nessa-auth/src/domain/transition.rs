@@ -37,6 +37,8 @@ pub enum IssuanceCause {
     /// Offline replacement of the owner credential.
     OwnerRecovery,
     WindowIssue,
+    /// First sign-in of an identity-provider member on a hosted gateway.
+    ExternalSignIn,
 }
 
 /// Which automatic command replaced a credential.

@@ -76,6 +76,7 @@ impl ActorAttributes<'_> {
                         IssuanceCause::SurfaceProvision => "surface_provision",
                         IssuanceCause::OwnerRecovery => "owner_recovery",
                         IssuanceCause::WindowIssue => "window_issue",
+                        IssuanceCause::ExternalSignIn => "external_sign_in",
                     }
                     .to_owned(),
                 ),
@@ -213,6 +214,7 @@ pub(super) fn path(path: IssuePath) -> &'static str {
         IssuePath::SurfaceProvision => "provision",
         IssuePath::OwnerRecovery => "recovery",
         IssuePath::Window => "window",
+        IssuePath::ExternalSignIn => "external",
         IssuePath::StoredOnLoad => "stored",
     }
 }

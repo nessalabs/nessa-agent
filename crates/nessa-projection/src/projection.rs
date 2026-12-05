@@ -205,6 +205,7 @@ pub fn lease_view(current: &CurrentLease) -> ConversationLeaseView {
                 view.host = Some(peer.name());
                 ConversationLeaseEnvironment::Peer
             }
+            EnvironmentRef::OrgSandbox => ConversationLeaseEnvironment::OrgSandbox,
         });
         view.sandbox = Some(match terms.sandbox {
             SandboxProfile::HarnessDefault => ConversationLeaseSandbox::HarnessDefault,

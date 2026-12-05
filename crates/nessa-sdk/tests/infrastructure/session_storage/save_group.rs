@@ -327,8 +327,16 @@ async fn completed_prefix_stays_published_during_same_generation_extension_and_c
     drop(lease);
     let lease = storage.open_existing(id.clone()).await.unwrap().unwrap();
     let loaded = lease.load().await.unwrap();
-    assert_eq!(loaded.binding(), &original);
-    assert_eq!(loaded.snapshot(), Some(&snapshot));
+    assert_eq!(loaded.state(), SessionLoadState::Published);
+    assert_eq!(loaded.snapshot(), Some(&candidate));
+    assert_eq!(loaded.binding().generation(), original.generation() + 1);
+    assert_eq!(rows(&root), 4);
+    let mut wait = Box::pin(watch.changed());
+    assert_eq!(
+        wait.as_mut().poll(&mut Context::from_waker(Waker::noop())),
+        Poll::Ready(ChangeWatchState::Dirty)
+    );
+    drop(wait);
     let final_context =
         ProviderContext::recorded_after(ExecutionSessionId::new("extended-context").unwrap(), 0);
     let second = SessionChange::ProviderContext {
@@ -345,7 +353,7 @@ async fn completed_prefix_stays_published_during_same_generation_extension_and_c
         .save_changes(original.clone(), units.clone())
         .await
         .unwrap();
-    assert_eq!(rows(&root), 5);
+    assert_eq!(rows(&root), 6);
     let mut wait = Box::pin(watch.changed());
     assert_eq!(
         wait.as_mut().poll(&mut Context::from_waker(Waker::noop())),
@@ -353,7 +361,7 @@ async fn completed_prefix_stays_published_during_same_generation_extension_and_c
     );
     drop(wait);
     assert_eq!(lease.save_changes(original, units).await.unwrap(), receipt);
-    assert_eq!(rows(&root), 5);
+    assert_eq!(rows(&root), 6);
     let (scope, records) = emitted_records(&storage, &id).await;
     let mut fold = TranscriptFold::new(scope.clone()).unwrap();
     fold.apply(&records).unwrap();

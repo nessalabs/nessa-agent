@@ -4368,6 +4368,8 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "hmac 0.12.1",
+ "jsonschema",
+ "nessa-agent-launch",
  "nessa-auth",
  "nessa-local-storage",
  "nessa-sync",
@@ -4378,6 +4380,22 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "nessa-sandbox"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-deployment",
+ "nessa-sandbox",
+ "nessa-timer",
+ "rcgen",
+ "sha2 0.10.9",
+ "time",
+ "tokio",
+ "x509-parser",
  "zeroize",
 ]
 
@@ -5306,6 +5324,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pem"
+version = "4.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d354a98a3d1251555de99e8fdd8afda05573c31b82f59063a7b0a29b5527f120"
+dependencies = [
+ "base64 0.23.1",
+ "serde_core",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5912,6 +5940,7 @@ version = "0.14.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8774e05a7d0de114588e6a28fe7e71694b82614ed569d86d8b389dfbc98b8ad8"
 dependencies = [
+ "pem",
  "ring",
  "rustls-pki-types",
  "time",

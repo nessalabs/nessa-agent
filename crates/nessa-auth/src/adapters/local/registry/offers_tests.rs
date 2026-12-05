@@ -33,6 +33,7 @@ fn store(directory: &tempfile::TempDir) -> LocalCredentialStore {
         let mut request = member_issue(name, &format!("{name}-credential"));
         request.principal.id = name.into();
         request.principal.kind = crate::application::dto::PrincipalKindDto::Human;
+        request.principal.display_name = Some(name.into());
         request.membership.id = format!("{name}-membership");
         request.membership.principal_id = name.into();
         store.issue_sync(request).unwrap();

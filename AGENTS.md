@@ -83,6 +83,10 @@ examples.
   — any change to what a person sees or does in a UI, and
   [gate 17](CODING_STANDARDS.md#gates). The `desktop-verification` skill is
   how to run it.
+- [Visual coherence review](CODING_STANDARDS.md#visual-coherence-review) —
+  before every push that changes what a person sees: a fresh reviewer shoots
+  the changed screens and holds them to the app's existing screens and the
+  mock. Claude Code runs it as the `visual-coherence-review` agent.
 - [Conversation stress](CODING_STANDARDS.md#conversation-stress) — every new
   or changed feature a person or an agent reaches through a conversation, and
   [gate 19](CODING_STANDARDS.md#gates): how to add its step to

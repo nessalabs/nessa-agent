@@ -273,6 +273,7 @@ fn command_terms(terms: &CommandTerms) -> usize {
         EnvironmentRef::Ssh(host) => host.as_str().len(),
         EnvironmentRef::Boat => "boat:thread".len(),
         EnvironmentRef::Peer(_) => PeerEnvironment::PREFIX.len() + 2 * PeerEnvironment::KEY_BYTES,
+        EnvironmentRef::OrgSandbox => EnvironmentRef::ORG_SANDBOX.len(),
     };
     terms
         .command

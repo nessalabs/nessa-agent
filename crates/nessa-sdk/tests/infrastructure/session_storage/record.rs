@@ -668,7 +668,7 @@ async fn late_invalid_unit_never_appends_valid_prefix() {
 }
 
 #[tokio::test]
-async fn killed_child_retains_original_unpublished_unit_retry() {
+async fn killed_childs_cut_unit_is_dropped_and_the_next_save_follows() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("sessions");
     let storage = RecordStorage::new(&root).unwrap();
@@ -769,25 +769,9 @@ async fn killed_child_retains_original_unpublished_unit_retry() {
     let reopened = RecordStorage::new(&root).unwrap();
     let lease = reopened.open_existing(id.clone()).await.unwrap().unwrap();
     let loaded = lease.load().await.unwrap();
-    assert_eq!(loaded.state(), SessionLoadState::Unfinished);
+    assert_eq!(loaded.state(), SessionLoadState::Published);
     assert_eq!(loaded.binding(), &original);
     assert_eq!(loaded.snapshot(), Some(&prior));
-    assert!(matches!(
-        loaded.into_published(&id),
-        Err(StorageError::Unresolved)
-    ));
-    let changed = partial_input(4 * 1024 * 1024 - 1);
-    let retained = rows(&root);
-    assert!(matches!(
-        lease
-            .save_changes(
-                original.clone(),
-                vec![SessionSaveUnit::new(vec![changed]).unwrap()]
-            )
-            .await,
-        Err(StorageError::Corrupt(_))
-    ));
-    assert_eq!(rows(&root), retained);
     let change = partial_input(4 * 1024 * 1024);
     let complete = with_input(&prior, &change);
     let receipt = lease
