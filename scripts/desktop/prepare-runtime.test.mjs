@@ -398,8 +398,6 @@ test("a terminals build signs and validates the helper it staged", (t) => {
   assemble({})
   assert.deepEqual(seen, [["node", "nessa", "nessa-mcp"]])
 
-  // The validator checks the POSIX execute bit, and Windows filesystems do
-  // not expose it. The helper is still staged and signed there.
   if (process.platform === "win32") {
     assemble({ PTY_RUNTIME_GHOSTTY_SOURCE: "/ghostty" })
     assert.deepEqual(seen[1], ["node", "nessa", "nessa-mcp", "nessa-terminal-helper"])

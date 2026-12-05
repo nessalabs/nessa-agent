@@ -830,7 +830,6 @@ mod record_order {
         assert!(begin_record(&records, "t", spec(Some("shell"))));
         assert!(begin_record(&records, "bare", spec(None)));
         assert!(!record_title(&records, "missing", "logs".into()));
-        // No identity: the helper records nothing and sends no Renamed.
         assert!(!record_title(&records, "bare", "logs".into()));
         assert!(record_title(&records, "t", "logs".into()));
         let pages = inventory(1, &records);

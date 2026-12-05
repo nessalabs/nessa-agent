@@ -862,8 +862,6 @@ pub(super) async fn product_state(
                 .map(|path| path.with_file_name("nessa-terminal-helper"))
         });
     if let Some(engine) = crate::terminal::prepared_engine(namespace, helper) {
-        // The helper's live terminals come back first. A program kept by
-        // OSC 7577 is started again only once that session has ended.
         let hub = crate::terminal::TerminalHub::with_resume(
             Some(engine),
             Arc::new(crate::terminal::SystemTerminalClock),

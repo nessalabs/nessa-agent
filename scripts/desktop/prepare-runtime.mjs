@@ -128,8 +128,6 @@ export function assembleDesktopRuntime({
   // earlier manifest must not make its old tree look like the result.
   rmSync(join(out, "manifest.json"), { force: true })
 
-  // Terminals need the pinned libghostty-vt (scripts/terminal/ghostty.sh).
-  // The helper is its own cargo invocation so the archive is not linked into nessa.
   const terminals = Boolean(environment.PTY_RUNTIME_GHOSTTY_SOURCE)
   if (terminals) {
     run(

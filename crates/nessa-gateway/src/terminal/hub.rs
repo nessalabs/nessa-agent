@@ -929,7 +929,6 @@ impl TerminalHub {
                 return;
             };
             live.entry.ended = Some(TerminalEnd { status, at_ms });
-            // Drop live (working/blocked) states atomically with exit; keep settled states.
             let post_exit = program_status.filter(|s| !s.state.is_live());
             if live.entry.program_status.as_ref().map(|s| &s.status) != post_exit.as_ref() {
                 live.entry.program_status = post_exit.map(|status| StampedProgramStatus {
@@ -947,10 +946,6 @@ impl TerminalHub {
             self.announce(&mut hub, &owner);
         }
         drop(hub);
-        // The program ended on its own (or the person ended it): nothing
-        // brings it back, unless the gateway is stopping, which ends every
-        // terminal and keeps their records. The file goes only after this
-        // lock, the one `freeze` takes.
         let frozen = self
             .resume
             .as_ref()
