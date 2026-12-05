@@ -120,7 +120,8 @@ cut short keeps the chats it left out, as the window's own does.
 
 Shared with you lists the window's own shares, then each reached gateway's
 chats, named by the gateway's offer title with the access and, while away,
-"Away". A reached gateway's projects and issues are not listed: a guest
+"Away". An offer without a title names its gateway "A teammate’s
+gateway". A reached gateway's projects and issues are not listed: a guest
 session reads chats only.
 
 ## Model
