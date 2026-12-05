@@ -42,6 +42,7 @@ pub const BOOTSTRAP_TOKEN: &str = "NESSA_BOOTSTRAP_TOKEN";
 pub const RUNNER_EGRESS: &str = "NESSA_RUNNER_EGRESS";
 pub const RESTORE_URL: &str = "NESSA_RESTORE_URL";
 pub const RESTORE_SHA256: &str = "NESSA_RESTORE_SHA256";
+pub const RESTORED: &str = "/var/lib/nessa-runner/restored";
 pub const TURN_UIDS: (u32, u32) = (20000, 20999);
 pub const RESOLVE_AGAIN: Duration = Duration::from_secs(300);
 pub const DECIDED: Dialer = Dialer {
@@ -190,22 +191,34 @@ pub fn read_boot_environment(
 }
 
 async fn restore(paths: &RunnerPaths, url: &str, sha256: &[u8; 32]) -> Result<(), String> {
+    let marker = paths.at(RESTORED);
+    let expected = hex::encode(sha256);
+    if std::fs::read_to_string(&marker).is_ok_and(|held| held.trim() == expected) {
+        return Ok(());
+    }
     let staging = paths.at(STAGING);
     std::fs::create_dir_all(&staging).map_err(|error| error.to_string())?;
     let file = staging.join("restore.tar.zst");
     transfer::fetch(url, &file)
         .await
         .map_err(|error| error.to_string())?;
-    let paths = paths.clone();
+    let unpack_paths = paths.clone();
     let sha256 = *sha256;
     let unpacked = tokio::task::spawn_blocking(move || {
-        let unpacked = unpack_archive(&paths, &file, &sha256);
+        let unpacked = unpack_archive(&unpack_paths, &file, &sha256);
         let _ = std::fs::remove_file(&file);
         unpacked
     })
     .await
     .map_err(|error| error.to_string())?;
-    unpacked.map_err(|error| error.to_string())
+    unpacked.map_err(|error| error.to_string())?;
+    let written = marker.with_extension("new");
+    if let Some(parent) = marker.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| format!("restore marker: {error}"))?;
+    }
+    std::fs::write(&written, &expected)
+        .and_then(|()| std::fs::rename(&written, &marker))
+        .map_err(|error| format!("restore marker: {error}"))
 }
 
 fn instance_nonce() -> Result<String, String> {

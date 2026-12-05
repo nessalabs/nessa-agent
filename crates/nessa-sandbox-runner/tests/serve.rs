@@ -6,9 +6,9 @@ use nessa_protocol::sandbox_runner::{
     Secret, StartTask, WorkloadCertificatePem,
 };
 use nessa_sandbox_runner::{
-    composition::{serve, BOOTSTRAP_TOKEN, RUNNER_URL},
+    composition::{serve, BOOTSTRAP_TOKEN, RESTORED, RESTORE_SHA256, RESTORE_URL, RUNNER_URL},
     domain::paths::RunnerPaths,
-    infrastructure::processes::Isolation,
+    infrastructure::{archive::write_archive, processes::Isolation},
 };
 use tokio::net::TcpListener;
 use tokio_tungstenite::{accept_async, tungstenite::Message, WebSocketStream};
@@ -89,12 +89,16 @@ async fn send(socket: &mut Socket, frame: LeaderFrame) {
         .unwrap();
 }
 
-async fn start(
+type Running = tokio::task::JoinHandle<Result<i32, (i32, String)>>;
+
+async fn start(root: &std::path::Path) -> (TcpListener, Running) {
+    start_with(root, Vec::new()).await
+}
+
+async fn start_with(
     root: &std::path::Path,
-) -> (
-    TcpListener,
-    tokio::task::JoinHandle<Result<i32, (i32, String)>>,
-) {
+    extra: Vec<(&'static str, String)>,
+) -> (TcpListener, Running) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}/v1/sandbox-runner", listener.local_addr().unwrap());
     let token = bootstrap();
@@ -103,7 +107,10 @@ async fn start(
         serve(paths, Isolation::Shared, move |name| match name {
             RUNNER_URL => Some(url.clone()),
             BOOTSTRAP_TOKEN => Some(token.clone()),
-            _ => None,
+            other => extra
+                .iter()
+                .find(|(key, _)| *key == other)
+                .map(|(_, value)| value.clone()),
         })
         .await
     });
@@ -189,4 +196,58 @@ async fn hello_adopt_task_then_foreign_incarnation_exits() {
         .unwrap()
         .unwrap();
     assert_eq!(code, Ok(0));
+}
+
+async fn boot_to_hello(root: &std::path::Path, extra: Vec<(&'static str, String)>) -> Running {
+    let (listener, runner) = start_with(root, extra).await;
+    let (stream, _) = tokio::time::timeout(Duration::from_secs(20), listener.accept())
+        .await
+        .expect("the runner dials")
+        .unwrap();
+    let mut socket = accept_async(stream).await.unwrap();
+    assert!(matches!(next(&mut socket).await, RunnerFrame::Hello(_)));
+    runner
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restore_happens_once_per_root() {
+    let source = tempfile::tempdir().unwrap();
+    let source_paths = RunnerPaths::under(source.path());
+    std::fs::create_dir_all(source_paths.workspace()).unwrap();
+    std::fs::create_dir_all(source_paths.native_store()).unwrap();
+    std::fs::write(source_paths.workspace().join("a.txt"), "one").unwrap();
+    let archive = source.path().join("snapshot.tar.zst");
+    let file = write_archive(&source_paths, &archive, 1 << 30).unwrap();
+    let extra = vec![
+        (RESTORE_URL, format!("file://{}", archive.display())),
+        (RESTORE_SHA256, hex::encode(file.sha256)),
+    ];
+
+    let root = tempfile::tempdir().unwrap();
+    let paths = RunnerPaths::under(root.path());
+    boot_to_hello(root.path(), extra.clone()).await.abort();
+    assert_eq!(
+        std::fs::read_to_string(paths.workspace().join("a.txt")).unwrap(),
+        "one"
+    );
+    assert_eq!(
+        std::fs::read_to_string(paths.at(RESTORED)).unwrap(),
+        hex::encode(file.sha256)
+    );
+
+    std::fs::write(paths.workspace().join("a.txt"), "newer work").unwrap();
+    boot_to_hello(root.path(), extra.clone()).await.abort();
+    assert_eq!(
+        std::fs::read_to_string(paths.workspace().join("a.txt")).unwrap(),
+        "newer work"
+    );
+
+    let mut wrong = extra;
+    wrong[1].1 = "0".repeat(64);
+    let (_, runner) = start_with(root.path(), wrong).await;
+    let code = tokio::time::timeout(Duration::from_secs(20), runner)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(code.map_err(|(code, _)| code), Err(5));
 }
