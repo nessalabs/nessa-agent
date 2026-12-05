@@ -4154,6 +4154,7 @@ dependencies = [
  "nessa-device-client",
  "nessa-device-pairing",
  "nessa-gateway-endpoint",
+ "nessa-host-core",
  "nessa-images",
  "nessa-issues",
  "nessa-local-database",
@@ -4219,6 +4220,10 @@ dependencies = [
  "url",
  "uuid",
 ]
+
+[[package]]
+name = "nessa-host-core"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-images"
@@ -4391,13 +4396,24 @@ name = "nessa-sandbox"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "getrandom 0.3.4",
  "nessa-deployment",
+ "nessa-protocol",
  "nessa-sandbox",
  "nessa-timer",
  "rcgen",
+ "reqwest 0.13.4",
+ "rustls",
+ "serde",
+ "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "time",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
  "x509-parser",
  "zeroize",
 ]
@@ -4458,6 +4474,7 @@ dependencies = [
  "nessa-device-pairing",
  "nessa-gateway",
  "nessa-gateway-endpoint",
+ "nessa-host-core",
  "nessa-images",
  "nessa-issues",
  "nessa-local-database",
@@ -6103,6 +6120,7 @@ dependencies = [
  "rustls-platform-verifier",
  "serde",
  "serde_json",
+ "serde_urlencoded",
  "sync_wrapper",
  "tokio",
  "tokio-rustls",

@@ -1,4 +1,4 @@
-use crate::host_install::domain::Refusal;
+use crate::install::Refusal;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cause {

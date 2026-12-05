@@ -6,6 +6,7 @@ use crate::agents::application::AgentProbeEvidence;
 use crate::agents::application::{AgentProbe, ProbeFailure};
 use crate::agents_test_support::{StubAgentProbe, WaitingAgentProbe};
 use axum::body::to_bytes;
+use axum::http::HeaderValue;
 use serde_json::Value;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -59,7 +60,7 @@ impl AgentProbe for PanickingProbe {
 }
 
 async fn readiness_of(probe: StubAgentProbe) -> String {
-    let response = handle_http_agents(host(probe), from(None)).await;
+    let response = handle_http_agents(host(probe), State(ServedOrigin::Loopback), from(None)).await;
     assert_eq!(response.status(), 200);
     let body = to_bytes(response.into_body(), 4096).await.unwrap();
     let text = String::from_utf8(body.to_vec()).unwrap();
@@ -102,6 +103,7 @@ async fn lets_the_app_read_the_answer() {
     // is cross-origin and needs the header to be released to the page.
     let response = handle_http_agents(
         host(StubAgentProbe::answering(true, true)),
+        State(ServedOrigin::Loopback),
         from(Some("tauri://localhost")),
     )
     .await;
@@ -120,6 +122,7 @@ async fn refuses_a_page_on_any_other_origin() {
     // Unauthenticated is not the same as open to every site you visit.
     let response = handle_http_agents(
         host(StubAgentProbe::answering(true, true)),
+        State(ServedOrigin::Loopback),
         from(Some("https://evil.example")),
     )
     .await;
@@ -132,11 +135,16 @@ async fn a_refused_page_never_gets_this_machine_searched_on_its_behalf() {
     // server will not answer must not be able to make it do that work at all.
     let counted = Arc::new(CountingProbe::default());
     let machine = reading(counted.clone(), TEST_DEADLINE);
-    let response = handle_http_agents(machine.clone(), from(Some("https://evil.example"))).await;
+    let response = handle_http_agents(
+        machine.clone(),
+        State(ServedOrigin::Loopback),
+        from(Some("https://evil.example")),
+    )
+    .await;
     assert_eq!(response.status(), 403);
     assert_eq!(counted.asked.load(Ordering::SeqCst), 0);
 
-    let allowed = handle_http_agents(machine, from(None)).await;
+    let allowed = handle_http_agents(machine, State(ServedOrigin::Loopback), from(None)).await;
     assert_eq!(allowed.status(), 200);
     assert!(counted.asked.load(Ordering::SeqCst) > 0);
 }
@@ -145,8 +153,12 @@ async fn a_refused_page_never_gets_this_machine_searched_on_its_behalf() {
 async fn a_host_that_falls_over_while_being_asked_does_not_take_the_handler_with_it() {
     // The asking happens on a blocking thread, so its failure arrives as a
     // failed join rather than as an unwind through the request.
-    let response =
-        handle_http_agents(reading(Arc::new(PanickingProbe), TEST_DEADLINE), from(None)).await;
+    let response = handle_http_agents(
+        reading(Arc::new(PanickingProbe), TEST_DEADLINE),
+        State(ServedOrigin::Loopback),
+        from(None),
+    )
+    .await;
     assert_eq!(response.status(), 500);
 }
 
@@ -160,6 +172,7 @@ async fn a_machine_that_will_not_answer_is_reported_as_no_answer_rather_than_as_
     let probe = Arc::new(WaitingAgentProbe::default());
     let response = handle_http_agents(
         reading(probe.clone(), Duration::from_millis(50)),
+        State(ServedOrigin::Loopback),
         from(Some("tauri://localhost")),
     )
     .await;
@@ -189,7 +202,9 @@ async fn many_callers_at_once_still_only_ask_this_machine_once() {
     let callers: Vec<_> = (0..CALLERS)
         .map(|_| {
             let machine = machine.clone();
-            tokio::spawn(async move { handle_http_agents(machine, from(None)).await })
+            tokio::spawn(async move {
+                handle_http_agents(machine, State(ServedOrigin::Loopback), from(None)).await
+            })
         })
         .collect();
     probe.started().await;
@@ -211,8 +226,12 @@ async fn many_callers_at_once_still_only_ask_this_machine_once() {
 
 #[tokio::test]
 async fn answers_a_caller_that_is_not_a_page_at_all() {
-    let response =
-        handle_http_agents(host(StubAgentProbe::answering(true, true)), from(None)).await;
+    let response = handle_http_agents(
+        host(StubAgentProbe::answering(true, true)),
+        State(ServedOrigin::Loopback),
+        from(None),
+    )
+    .await;
     assert_eq!(response.status(), 200);
     assert!(!response
         .headers()

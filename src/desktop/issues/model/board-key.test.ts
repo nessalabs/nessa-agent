@@ -10,6 +10,12 @@ describe("board keys", () => {
       for (const gatewayId of ["local", "gw-2"]) {
         const key = sharedBoard(owner, gatewayId)
         expect(sharedBoardOf(key)).toEqual({ owner, gatewayId })
+        for (const project of ["chan_1", "a#b@c:d"])
+          expect(sharedBoardOf(sharedBoard(owner, gatewayId, project))).toEqual({
+            owner,
+            gatewayId,
+            project,
+          })
       }
   })
 

@@ -955,7 +955,7 @@
       }
     ],
     "text": "Port `DeploymentLease`, P2-2",
-    "note": "The adapter crate every later Postgres adapter uses: one async pool per deployment for the lease and records, and one `BlockingDatabase` (its own runtime and pool) shared by the synchronous adapters, because a pool runs its connections on the runtime that opened them; a version row per schema component (a mismatch refuses to start, contract 9), and the lease row whose deadline is the database's own clock."
+    "note": "The adapter crate every later Postgres adapter uses: one async pool per deployment for the records, a separate two-connection pool the lease opens for itself so its keep-alive never waits behind record traffic, and one `BlockingDatabase` (its own runtime and pool) shared by the synchronous adapters, because a pool runs its connections on the runtime that opened them; a version row per schema component (a mismatch refuses to start, contract 9), and the lease row whose deadline is the database's own clock."
   },
   {
     "id": "B22",

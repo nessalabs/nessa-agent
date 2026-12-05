@@ -23,6 +23,27 @@ impl Default for PoolOptions {
     }
 }
 
+const LEASE_CONNECTIONS: usize = 2;
+
+pub struct LeaseConnections(Pool);
+
+impl LeaseConnections {
+    pub fn open(url: &str) -> Result<Self, PostgresError> {
+        Pool::new(
+            url,
+            PoolOptions {
+                size: LEASE_CONNECTIONS,
+                ..PoolOptions::default()
+            },
+        )
+        .map(Self)
+    }
+
+    pub(crate) fn into_pool(self) -> Pool {
+        self.0
+    }
+}
+
 #[derive(Clone)]
 pub struct Pool {
     inner: Arc<Inner>,

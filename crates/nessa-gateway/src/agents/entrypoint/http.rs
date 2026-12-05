@@ -1,14 +1,14 @@
 use std::sync::Arc;
 
 use axum::extract::State;
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
 
 use crate::agents::application::{ReadingFailure, SharedAgentReadiness};
 use crate::agents::domain::Readiness;
-use crate::server::entrypoint::origin;
+use crate::core::served_origin::{BearerOrigin, ServedOrigin};
 use nessa_protocol::agents::AgentId;
 
 /// One agent, and what stands between it and running.
@@ -66,13 +66,14 @@ fn readiness_name(readiness: Readiness) -> &'static str {
 /// rather than as an agent that is missing or signed out.
 pub async fn handle_http_agents(
     State(host): State<Arc<SharedAgentReadiness>>,
+    State(served): State<ServedOrigin>,
     headers: HeaderMap,
 ) -> Response {
     // Who asked is settled before the machine is touched. A page this server
     // does not trust gets its refusal without a single file, process, or
     // keychain being consulted on its behalf.
-    let allowed = match allowed_origin(&headers) {
-        Allowed::No => return StatusCode::FORBIDDEN.into_response(),
+    let allowed = match served.bearer(&headers) {
+        BearerOrigin::Refused => return StatusCode::FORBIDDEN.into_response(),
         allowed => allowed,
     };
     let mut response = match host.read().await {
@@ -88,7 +89,7 @@ pub async fn handle_http_agents(
     // Attached to whatever came out, including a refusal to answer: a browser
     // that is not allowed to read the status cannot tell "no answer" from "no
     // gateway", and the page is entitled to know which it met.
-    if let Allowed::Cross(origin) = allowed {
+    if let BearerOrigin::Cross(origin) = allowed {
         response
             .headers_mut()
             .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
@@ -119,36 +120,6 @@ fn view(agents: Vec<(AgentId, Readiness)>) -> Vec<AgentReadinessView> {
             readiness: readiness_name(state),
         })
         .collect()
-}
-
-/// Who asked, and whether they may read the answer.
-enum Allowed {
-    /// No `Origin`: a native client or a command-line probe, not a page.
-    Same,
-    /// A page on an origin this server trusts, echoed back so the browser
-    /// releases the response to it.
-    Cross(HeaderValue),
-    /// A page on any other origin.
-    No,
-}
-
-/// Unauthenticated is not the same as open to every page on the internet.
-///
-/// Without an allow-origin header a browser refuses to hand this response to
-/// the page that asked, which is what the app's own webview ran into: it lives
-/// on `tauri://localhost` and every request from it is cross-origin. Echoing
-/// the origin back where it is one this server already trusts for sessions
-/// fixes that without turning "is Claude installed here" into something any
-/// site you happen to visit can ask your machine.
-fn allowed_origin(headers: &HeaderMap) -> Allowed {
-    let Some(origin) = headers.get(header::ORIGIN) else {
-        return Allowed::Same;
-    };
-    if origin::is_trusted_ws_origin(origin) {
-        Allowed::Cross(origin.clone())
-    } else {
-        Allowed::No
-    }
 }
 
 #[cfg(test)]

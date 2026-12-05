@@ -1429,6 +1429,13 @@
       "destructive": false
     },
     {
+      "name": "share.chats",
+      "params": "ShareChatsParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "share.candidates",
       "params": "ShareCandidatesParams",
       "grant": "conversation.write",
@@ -1485,6 +1492,13 @@
       "destructive": false
     },
     {
+      "name": "org.gatewayProof",
+      "params": "OrgGatewayProofParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "org.unlink",
       "params": null,
       "grant": "credential.manage",
@@ -1502,6 +1516,27 @@
       "name": "guest.refresh",
       "params": "GuestRefreshParams",
       "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "guest.key",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "guest.dial",
+      "params": "GuestDialParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "guest.hangUp",
+      "params": "GuestHangUpParams",
+      "grant": "credential.manage",
       "readOnly": false,
       "destructive": false
     }

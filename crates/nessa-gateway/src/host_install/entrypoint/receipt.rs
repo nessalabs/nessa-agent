@@ -1,5 +1,6 @@
 use super::arguments::ReceiptNonce;
-use crate::host_install::domain::Refusal;
+use crate::host_install::application::wire::Wire;
+use nessa_host_core::install::Refusal;
 use serde_json::{json, Value};
 use std::io::Write;
 
@@ -16,7 +17,7 @@ impl Receipt {
     }
 
     pub fn refused(refusal: Refusal, detail: impl Into<String>) -> Self {
-        Self(json!({"ok": false, "refusal": refusal, "detail": detail.into()}))
+        Self(json!({"ok": false, "refusal": refusal.wire(), "detail": detail.into()}))
     }
 
     pub fn is_ok(&self) -> bool {
@@ -63,10 +64,7 @@ mod tests {
             refused.line(&nonce),
             "NESSA-RECEIPT abcdefgh {\"ok\":false,\"refusal\":\"namespace_in_use\",\"detail\":\"held\"}\n"
         );
-        assert_eq!(
-            serde_json::to_value(Refusal::WrongGateway).unwrap(),
-            json!("wrongGateway")
-        );
+        assert_eq!(Refusal::WrongGateway.wire(), json!("wrongGateway"));
     }
 
     #[test]

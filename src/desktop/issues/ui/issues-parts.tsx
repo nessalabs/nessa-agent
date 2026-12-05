@@ -1,3 +1,4 @@
+import type { Viewer } from "../../workspace/model/viewer"
 import type { KeyboardEvent } from "react"
 import type { OpenIssue } from "./open-issue"
 import { Button } from "@nessa-ui/react/button"
@@ -43,10 +44,14 @@ export function IssuePeek({
   onOpenPage,
   onOpenThread,
   onOpenIssue,
+  viewer,
+  nameOf,
 }: {
   project: string
   issueId: string
   shown?: { status: IssueStatusId; number: number }
+  viewer?: Viewer
+  nameOf?: (personId: string) => string
   onClose: () => void
   onOpenPage: () => void
   onOpenThread: (threadId: string) => void
@@ -104,6 +109,8 @@ export function IssuePeek({
           project={project}
           issueId={issueId}
           variant="peek"
+          viewer={viewer}
+          nameOf={nameOf}
           onOpenThread={onOpenThread}
           onOpenIssue={onOpenIssue}
         />

@@ -17,66 +17,228 @@ export function print(secret) {
   return secret ? createHash("sha256").update(secret).digest("hex").slice(0, 16) : "none"
 }
 
-function json(text) {
-  try {
-    return { value: JSON.parse(text) }
-  } catch {
-    return null
-  }
+const BARE_KEY = /[A-Za-z0-9_-]/
+
+function ownTable(table, key) {
+  if (!Object.hasOwn(table, key)) put(table, key, Object.create(null))
+  const value = table[key]
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    throw new Error(`config.toml: ${key} is not a table`)
+  return value
 }
 
-function tomlValue(text) {
-  const trimmed = text.trim()
-  const direct = json(trimmed)
-  if (direct) return direct.value
-  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-    const inline = json(
-      trimmed
-        .replace(/'([^']*)'/g, (_, inner) => JSON.stringify(inner))
-        .replace(
-          /([{,]\s*)([A-Za-z0-9_.-]+)\s*=/g,
-          (_, before, key) => `${before}${JSON.stringify(key)}:`,
-        ),
-    )
-    if (inline) return inline.value
-  }
-  if (/^'.*'$/.test(trimmed)) return trimmed.slice(1, -1)
-  return trimmed
+function put(table, key, value) {
+  Object.defineProperty(table, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  })
 }
 
-function tomlKey(text) {
-  return text
-    .trim()
-    .split(".")
-    .map((part) => part.trim().replace(/^"(.*)"$/, "$1"))
+const ESCAPES = {
+  b: "\b",
+  t: "\t",
+  n: "\n",
+  f: "\f",
+  r: "\r",
+  e: "\x1b",
+  '"': '"',
+  "\\": "\\",
 }
+const HEX = { x: 2, u: 4, U: 8 }
 
 export function parseToml(text) {
-  const root = {}
-  let table = root
-  for (const raw of text.split("\n")) {
-    const line = raw.trim()
-    if (line === "" || line.startsWith("#")) continue
-    const header = /^\[([^\]]+)\]$/.exec(line)
-    if (header) {
-      table = root
-      for (const key of tomlKey(header[1])) {
-        if (typeof table[key] !== "object" || table[key] === null) table[key] = {}
-        table = table[key]
+  let at = 0
+  const fail = (what) => {
+    const line = text.slice(0, at).split("\n").length
+    throw new Error(`config.toml: ${what} on line ${line}`)
+  }
+  const newlineAt = () =>
+    text[at] === "\n" ? 1 : text[at] === "\r" && text[at + 1] === "\n" ? 2 : 0
+  const space = () => {
+    while (text[at] === " " || text[at] === "\t") at += 1
+  }
+  const comment = () => {
+    if (text[at] !== "#") return
+    while (at < text.length && !newlineAt()) at += 1
+  }
+  const gap = () => {
+    for (;;) {
+      space()
+      comment()
+      const width = newlineAt()
+      if (!width) return
+      at += width
+    }
+  }
+  const endOfStatement = () => {
+    space()
+    comment()
+    if (at >= text.length) return
+    const width = newlineAt()
+    if (!width) fail("unexpected text")
+    at += width
+  }
+  const escaped = () => {
+    const kind = text[at + 1]
+    if (Object.hasOwn(ESCAPES, kind)) {
+      at += 2
+      return ESCAPES[kind]
+    }
+    if (Object.hasOwn(HEX, kind)) {
+      const digits = text.slice(at + 2, at + 2 + HEX[kind])
+      if (digits.length !== HEX[kind] || !/^[0-9A-Fa-f]+$/.test(digits))
+        fail("bad escape")
+      at += 2 + HEX[kind]
+      return String.fromCodePoint(parseInt(digits, 16))
+    }
+    fail("bad escape")
+  }
+  const lineEndingBackslash = () => {
+    let ahead = at + 1
+    while (text[ahead] === " " || text[ahead] === "\t") ahead += 1
+    if (text[ahead] !== "\n" && !(text[ahead] === "\r" && text[ahead + 1] === "\n"))
+      return false
+    at = ahead
+    while (" \t\r\n".includes(text[at]) && at < text.length) at += 1
+    return true
+  }
+  const basic = () => {
+    const multi = text.startsWith('"""', at)
+    at += multi ? 3 : 1
+    if (multi) at += newlineAt()
+    let out = ""
+    for (;;) {
+      if (at >= text.length) fail("unterminated string")
+      if (multi ? text.startsWith('"""', at) && text[at + 3] !== '"' : text[at] === '"') {
+        at += multi ? 3 : 1
+        return out
       }
+      if (text[at] === "\\") {
+        if (!(multi && lineEndingBackslash())) out += escaped()
+        continue
+      }
+      if (!multi && newlineAt()) fail("unterminated string")
+      out += text[at]
+      at += 1
+    }
+  }
+  const literal = () => {
+    const quote = "'"
+    const multi = text.startsWith(quote.repeat(3), at)
+    const close = multi ? quote.repeat(3) : quote
+    at += close.length
+    if (multi) at += newlineAt()
+    let end = text.indexOf(close, at)
+    while (multi && end >= 0 && text[end + 3] === quote) end += 1
+    if (end < 0) fail("unterminated string")
+    const value = text.slice(at, end)
+    if (!multi && /[\r\n]/.test(value)) fail("unterminated string")
+    at = end + close.length
+    return value
+  }
+  const key = () => {
+    const parts = []
+    for (;;) {
+      space()
+      if (text[at] === '"') parts.push(basic())
+      else if (text[at] === "'") parts.push(literal())
+      else {
+        const begin = at
+        while (at < text.length && BARE_KEY.test(text[at])) at += 1
+        if (at === begin) fail("expected a key")
+        parts.push(text.slice(begin, at))
+      }
+      space()
+      if (text[at] !== ".") return parts
+      at += 1
+    }
+  }
+  const assign = (table, keys) => {
+    space()
+    if (text[at] !== "=") fail("expected =")
+    at += 1
+    let into = table
+    for (const part of keys.slice(0, -1)) into = ownTable(into, part)
+    if (Object.hasOwn(into, keys.at(-1))) fail(`${keys.join(".")} is defined twice`)
+    put(into, keys.at(-1), value())
+  }
+  const value = () => {
+    space()
+    const c = text[at]
+    if (c === '"') return basic()
+    if (c === "'") return literal()
+    if (c === "[") {
+      at += 1
+      const items = []
+      for (;;) {
+        gap()
+        if (text[at] === "]") break
+        items.push(value())
+        gap()
+        if (text[at] === ",") at += 1
+        else if (text[at] !== "]") fail("expected , or ]")
+      }
+      at += 1
+      return items
+    }
+    if (c === "{") {
+      at += 1
+      const table = Object.create(null)
+      space()
+      if (text[at] === "}") {
+        at += 1
+        return table
+      }
+      for (;;) {
+        assign(table, key())
+        space()
+        if (text[at] === "}") break
+        if (text[at] !== ",") fail("expected , or }")
+        at += 1
+      }
+      at += 1
+      return table
+    }
+    const word = /^[A-Za-z0-9_.+:-]+/.exec(text.slice(at))?.[0]
+    if (!word) fail("expected a value")
+    at += word.length
+    if (word === "true") return true
+    if (word === "false") return false
+    const number = Number(word.replaceAll("_", ""))
+    if (Number.isNaN(number)) fail(`unsupported value ${word}`)
+    return number
+  }
+
+  const root = Object.create(null)
+  let table = root
+  for (;;) {
+    gap()
+    if (at >= text.length) return root
+    if (text[at] === "[") {
+      const array = text[at + 1] === "["
+      at += array ? 2 : 1
+      const parts = key()
+      if (!text.startsWith(array ? "]]" : "]", at)) fail("expected ]")
+      at += array ? 2 : 1
+      table = root
+      for (const part of parts.slice(0, -1)) table = ownTable(table, part)
+      const last = parts.at(-1)
+      if (array) {
+        if (!Object.hasOwn(table, last)) put(table, last, [])
+        if (!Array.isArray(table[last]))
+          fail(`${parts.join(".")} is not an array of tables`)
+        const entry = Object.create(null)
+        table[last].push(entry)
+        table = entry
+      } else table = ownTable(table, last)
+      endOfStatement()
       continue
     }
-    const equals = line.indexOf("=")
-    if (equals <= 0) throw new Error(`config.toml line is not key = value: ${line}`)
-    const keys = tomlKey(line.slice(0, equals))
-    let at = table
-    for (const key of keys.slice(0, -1)) {
-      if (typeof at[key] !== "object" || at[key] === null) at[key] = {}
-      at = at[key]
-    }
-    at[keys.at(-1)] = tomlValue(line.slice(equals + 1))
+    assign(table, key())
+    endOfStatement()
   }
-  return root
 }
 
 export function codexConfigFile(env = process.env) {
@@ -263,11 +425,28 @@ function textOf(api, events) {
 }
 
 function parseEvents(text) {
-  return text
-    .split(/\n\n+/)
-    .map((block) => /^data: (.+)$/m.exec(block)?.[1])
-    .filter((data) => data && data !== "[DONE]")
-    .map((data) => JSON.parse(data))
+  const events = []
+  let data = []
+  const dispatch = () => {
+    if (data.length === 0) return
+    const payload = data.join("\n")
+    data = []
+    if (payload !== "[DONE]") events.push(JSON.parse(payload))
+  }
+  for (const line of text.split(/\r\n|\r|\n/)) {
+    if (line === "") {
+      dispatch()
+      continue
+    }
+    if (line.startsWith(":")) continue
+    const colon = line.indexOf(":")
+    const field = colon < 0 ? line : line.slice(0, colon)
+    let value = colon < 0 ? "" : line.slice(colon + 1)
+    if (value.startsWith(" ")) value = value.slice(1)
+    if (field === "data") data.push(value)
+  }
+  dispatch()
+  return events
 }
 
 function completed(api, events) {

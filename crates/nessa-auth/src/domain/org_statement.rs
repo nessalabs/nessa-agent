@@ -245,6 +245,13 @@ impl VerifiedStatement {
     pub fn sealed(&self) -> &str {
         &self.sealed
     }
+
+    pub const fn registered_owner(&self) -> Option<&PrincipalId> {
+        match self.statement.body() {
+            StatementBody::GatewayRegistration { owner, .. } => Some(owner),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -346,6 +353,21 @@ pub fn accept_guest_session(
         if !facts.newer_than(held) {
             return Err(StatementRefusal::Older);
         }
+    }
+    Ok(facts)
+}
+
+pub fn accept_guest_dial(
+    verified: &VerifiedStatement,
+    trust: &OrgTrust<'_>,
+    gateway: &DeviceKey,
+    guest_key: &DeviceKey,
+    person: &PrincipalId,
+    now_ms: u64,
+) -> Result<GuestSessionFacts, StatementRefusal> {
+    let facts = accept_guest_session(verified, trust, gateway, guest_key, None, now_ms)?;
+    if &facts.person != person {
+        return Err(StatementRefusal::OtherKey);
     }
     Ok(facts)
 }

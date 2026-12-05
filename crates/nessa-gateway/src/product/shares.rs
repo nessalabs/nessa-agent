@@ -8,6 +8,8 @@
 //!   ──▶ a grant's subject is an active person or a live team ──▶ one write
 //! share.list ──▶ Cedar share.manage ──▶ the resource's shares
 //! share.received ──▶ the shares naming the caller or a team they are in
+//! share.chats ──▶ the chats in one project, each admitted by Cedar's
+//!   conversation.read (a share of the project or of the chat)
 //! share.candidates ──▶ the caller's organization only: its people (who
 //!   reach its root, the caller first) and its live teams
 //! ```
@@ -30,9 +32,10 @@ use nessa_auth::domain::org_statement::{
 use nessa_auth::domain::{GroupId, GroupStatus, OrganizationId, OwnerRef, PrincipalId};
 use nessa_protocol::product::generated::{
     OwnerPerson, ShareAccessLevel, ShareCandidateTeam, ShareCandidatesParams,
-    ShareCandidatesResult, ShareChangeResult, ShareErrorCode, ShareGrantParams, ShareListParams,
-    ShareListResult, ShareReceivedCursor, ShareReceivedParams, ShareReceivedResult,
-    ShareRevokeParams, ShareSubjectRef, ShareView, SharedResourceRef, WorkOwner,
+    ShareCandidatesResult, ShareChangeResult, ShareChatsParams, ShareChatsResult, ShareErrorCode,
+    ShareGrantParams, ShareListParams, ShareListResult, ShareReceivedCursor, ShareReceivedParams,
+    ShareReceivedResult, ShareRevokeParams, ShareSubjectRef, ShareView, SharedResourceRef,
+    WorkOwner,
 };
 use std::collections::{BTreeSet, HashMap};
 
@@ -58,6 +61,7 @@ pub(super) async fn dispatch(
         "share.list" => list(state, session, &frame).await,
         "share.received" => received(state, session, &frame).await,
         "share.candidates" => candidates(state, session, &frame).await,
+        "share.chats" => chats(state, session, &frame).await,
         _ => Err(ShareErrorCode::InvalidRequest),
     };
     match answer {
@@ -243,6 +247,36 @@ async fn received(
             shares: views(service, &shares, Some(now)).await?,
             next,
             server_now_ms: now,
+        },
+    ))
+}
+
+async fn chats(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: &RequestFrame,
+) -> Answer {
+    let service = state
+        .conversation
+        .service
+        .as_ref()
+        .ok_or(ShareErrorCode::ShareStoreUnavailable)?;
+    let params: ShareChatsParams =
+        serde_json::from_value(frame.params.clone()).map_err(|_| ShareErrorCode::InvalidRequest)?;
+    let caller = super::conversation::caller(session, frame.id.clone());
+    let read = service
+        .shared_chats(&caller, &params.channel_id)
+        .await
+        .map_err(code)?;
+    Ok(success(
+        &frame.id,
+        &ShareChatsResult {
+            chats: read
+                .chats
+                .into_iter()
+                .map(super::conversation::wire_summary)
+                .collect(),
+            complete: read.complete,
         },
     ))
 }

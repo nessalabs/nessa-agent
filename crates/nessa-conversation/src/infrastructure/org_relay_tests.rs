@@ -10,11 +10,14 @@ struct Links {
 }
 
 impl OrgLinkStore for Links {
-    fn org_link(&self) -> ConversationFuture<'_, Option<OrgLink>> {
+    fn held_org_link(&self) -> ConversationFuture<'_, Option<HeldOrgLink>> {
         let read = if *self.broken.lock().unwrap() {
             Err(ConversationError::Metadata)
         } else {
-            Ok(self.link.lock().unwrap().clone())
+            Ok(self.link.lock().unwrap().clone().map(|link| HeldOrgLink {
+                link,
+                linked_by: PrincipalId::new("owner").unwrap(),
+            }))
         };
         Box::pin(async move { read })
     }

@@ -10,7 +10,8 @@ import {
 } from "../../ui/menu"
 import { DesktopIcon } from "../../ui/icons"
 import { IconButton } from "../../ui/icon-button"
-import { countOf, personName, type OwnedWork, type TeamPerson } from "../model/owner"
+import { personName } from "../../../conversation"
+import { countOf, type OwnedWork, type TeamPerson } from "../model/owner"
 import {
   initialTeamPage,
   teamPageReducer,
