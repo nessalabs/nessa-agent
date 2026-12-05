@@ -273,7 +273,10 @@ impl Resume {
         else {
             return;
         };
-        let title_commit = write.audit.fact == ResumeFact::Title && write.audit.target == id;
+        let title_commit = write
+            .audits
+            .iter()
+            .any(|audit| audit.fact == ResumeFact::Title && audit.target == id);
         self.clear_gaps(id, |gap| match gap {
             RecordGap::Forget { .. } => true,
             RecordGap::Title { .. } => title_commit,
@@ -320,7 +323,7 @@ impl Resume {
                 settings: None,
                 save: Vec::new(),
                 remove: vec![id.to_owned()],
-                audit,
+                audits: vec![audit],
             },
             RecordGap::Forget {
                 generation,
@@ -1636,7 +1639,7 @@ impl TerminalHub {
                             settings: None,
                             save: vec![saved],
                             remove: Vec::new(),
-                            audit: ResumeAudit {
+                            audits: vec![ResumeAudit {
                                 at_ms: self.clock.now_ms(),
                                 fact: ResumeFact::Title,
                                 target: id.to_owned(),
@@ -1644,7 +1647,7 @@ impl TerminalHub {
                                 after: title.clone(),
                                 cause: ResumeCause::Person,
                                 initiator: resume::actor(owner),
-                            },
+                            }],
                         },
                         RecordGap::Title { generation },
                     ) {

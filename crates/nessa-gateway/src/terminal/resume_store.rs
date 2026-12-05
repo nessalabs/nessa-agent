@@ -114,12 +114,12 @@ pub struct ResumeAudit {
     pub initiator: String,
 }
 
-/// Files and the audit row that land together, or not at all.
+/// Files and the audit rows that land together, or not at all.
 pub struct ResumeWrite {
     pub settings: Option<ResumeSettings>,
     pub save: Vec<SavedTerminal>,
     pub remove: Vec<String>,
-    pub audit: ResumeAudit,
+    pub audits: Vec<ResumeAudit>,
 }
 
 /// What keeps settings and records.
@@ -132,7 +132,7 @@ pub trait ResumeStore: Send + Sync {
     fn save(&self, terminal: &SavedTerminal) -> Result<(), String>;
     /// Forget `id`'s record; forgetting one not kept is not an error.
     fn remove(&self, id: &str) -> Result<(), String>;
-    /// Write `write`'s files and its audit row as one commit.
+    /// Write `write`'s files and its audit rows as one commit.
     /// A failed audit restores the files this commit replaced.
     fn commit(&self, write: &ResumeWrite) -> Result<(), String>;
 }
@@ -297,8 +297,12 @@ impl ResumeStore for FileResumeStore {
                 return Err(error);
             }
         }
-        let mut line = serde_json::to_vec(&write.audit).map_err(|e| e.to_string())?;
-        line.push(b'\n');
+        let mut lines = Vec::new();
+        for audit in &write.audits {
+            let mut line = serde_json::to_vec(audit).map_err(|e| e.to_string())?;
+            line.push(b'\n');
+            lines.extend(line);
+        }
         let audit_path = self.dir.join("audit.jsonl");
         if let Err(error) = std::fs::OpenOptions::new()
             .create(true)
@@ -306,7 +310,7 @@ impl ResumeStore for FileResumeStore {
             .open(&audit_path)
             .and_then(|mut file| {
                 use std::io::Write;
-                file.write_all(&line)?;
+                file.write_all(&lines)?;
                 file.sync_all()
             })
         {
@@ -388,7 +392,7 @@ impl ResumeStore for MemoryResumeStore {
         self.audits
             .lock()
             .map_err(|e| e.to_string())?
-            .push(write.audit.clone());
+            .extend(write.audits.iter().cloned());
         Ok(())
     }
 }

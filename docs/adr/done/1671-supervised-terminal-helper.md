@@ -256,9 +256,9 @@ One terminal's resume record has three copies. The helper holds the revision (`r
 | Close, person | Helper times out or the outcome is unknown | Unknown | Stays | Row stays | None |
 | Close, person | Store commit fails | Session already gone | Stays. Forget gap, cause Person, that initiator | Row already gone | None until reconcile writes the person's audit |
 | Close, person | Socket drops before the acknowledgement | Same as unknown | Stays | Row stays | None |
-| Retention off | Commits | Retention off, then each save `Forgotten`, including a live save and a Save gap the cached inventory does not list | Settings off, save files gone | Settings off. Those rows lose their saved command, and their gaps are cleared | `Settings`, Person, the initiator. File deletes use that same person when they are part of this turn |
+| Retention off | Commits | Retention off, then each save `Forgotten`, including a live save and a Save gap the cached inventory does not list | Settings off, save files gone | Settings off. Those rows lose their saved command, and their gaps are cleared | `Settings`, Person, the initiator, then one `Forget` per removed file: that terminal, saved → gone, the same person, in the same commit. A save that never reached a file has no file row |
 | Retention off | Helper refuses | Retention unchanged | Settings and files unchanged | Settings unchanged | None |
-| Retention off | Helper times out | Retention may be unknown. Retention is marked dirty | Settings and files unchanged | Settings unchanged | None |
+| Retention off | Helper times out | The acknowledgement did not arrive. That is unknown, not a refusal. Retention may already be off. Retention is marked dirty, so the next inventory or a later tell of the same bit reconciles it | Settings and files unchanged | Settings unchanged | None |
 | Retention off | Store commit fails | Told the new bit. The previous bit is sent back; if that fails, retention stays dirty | Settings and files unchanged | Settings unchanged | None |
 | Retention off | Socket drops | The tell is unknown. Retention stays dirty when the outcome is unknown | Unchanged | Unchanged | None |
 | Retention on | Commits | Retention on | Settings on. Files stay | Settings on | `Settings`, Person, the initiator |

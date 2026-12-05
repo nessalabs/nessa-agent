@@ -145,7 +145,7 @@ impl TerminalHub {
                             settings: None,
                             save: vec![saved.clone()],
                             remove: Vec::new(),
-                            audit: evidence(
+                            audits: vec![evidence(
                                 now,
                                 ResumeFact::Saved,
                                 terminal,
@@ -153,7 +153,7 @@ impl TerminalHub {
                                 "saved",
                                 ResumeCause::Helper,
                                 "program",
-                            ),
+                            )],
                         },
                         RecordGap::Save { generation },
                     ) {
@@ -354,16 +354,34 @@ impl TerminalHub {
             match resume.store.commit(&ResumeWrite {
                 settings: Some(settings.clone()),
                 save: Vec::new(),
-                remove: files,
-                audit: evidence(
-                    self.clock.now_ms(),
-                    ResumeFact::Settings,
-                    "gateway",
-                    if was.enabled { "on" } else { "off" },
-                    if settings.enabled { "on" } else { "off" },
-                    ResumeCause::Person,
-                    &actor(initiator),
-                ),
+                remove: files.clone(),
+                audits: {
+                    let who = actor(initiator);
+                    let at_ms = self.clock.now_ms();
+                    let mut audits = vec![evidence(
+                        at_ms,
+                        ResumeFact::Settings,
+                        "gateway",
+                        if was.enabled { "on" } else { "off" },
+                        if settings.enabled { "on" } else { "off" },
+                        ResumeCause::Person,
+                        &who,
+                    )];
+                    if was.enabled && !settings.enabled {
+                        for id in &files {
+                            audits.push(evidence(
+                                at_ms,
+                                ResumeFact::Forget,
+                                id,
+                                "saved",
+                                "gone",
+                                ResumeCause::Person,
+                                &who,
+                            ));
+                        }
+                    }
+                    audits
+                },
             }) {
                 Ok(()) => {
                     if let Ok(mut held) = resume.settings.lock() {
@@ -623,7 +641,7 @@ impl TerminalHub {
                 settings: None,
                 save: vec![saved],
                 remove: Vec::new(),
-                audit: evidence(
+                audits: vec![evidence(
                     self.clock.now_ms(),
                     ResumeFact::Saved,
                     id,
@@ -631,7 +649,7 @@ impl TerminalHub {
                     "saved",
                     ResumeCause::Helper,
                     "program",
-                ),
+                )],
             },
             RecordGap::Save { generation },
         );
@@ -928,7 +946,7 @@ impl TerminalHub {
                     settings: None,
                     save: vec![marked.clone()],
                     remove: Vec::new(),
-                    audit: evidence(
+                    audits: vec![evidence(
                         self.clock.now_ms(),
                         ResumeFact::Saved,
                         &saved.id,
@@ -936,7 +954,7 @@ impl TerminalHub {
                         "resumed",
                         ResumeCause::Reconnect,
                         "gateway",
-                    ),
+                    )],
                 }) {
                     tracing::warn!(target: "nessa::terminal", terminal = %saved.id, %error, "kept terminal not marked; not resumed");
                     let _ = resume.forget(

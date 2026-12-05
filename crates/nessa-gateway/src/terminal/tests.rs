@@ -2806,6 +2806,27 @@ fn a_disable_forgets_a_save_the_file_never_kept() {
     )
     .unwrap();
     assert!(store.saved().is_empty());
+    let audits = store.audits();
+    let settings = audits
+        .iter()
+        .find(|audit| audit.fact == ResumeFact::Settings)
+        .expect("settings");
+    assert_eq!(settings.target, "gateway");
+    assert_eq!(settings.before, "on");
+    assert_eq!(settings.after, "off");
+    assert_eq!(settings.cause, ResumeCause::Person);
+    assert_eq!(settings.initiator, "org:ana");
+    let forgotten_files: Vec<_> = audits
+        .iter()
+        .filter(|audit| audit.fact == ResumeFact::Forget)
+        .collect();
+    assert_eq!(forgotten_files.len(), 1);
+    assert_eq!(forgotten_files[0].target, "t_kept");
+    assert_eq!(forgotten_files[0].before, "saved");
+    assert_eq!(forgotten_files[0].after, "gone");
+    assert_eq!(forgotten_files[0].cause, ResumeCause::Person);
+    assert_eq!(forgotten_files[0].initiator, "org:ana");
+    assert!(audits.iter().all(|audit| audit.target != id));
     assert!(engine
         .forgotten
         .lock()

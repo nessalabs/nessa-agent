@@ -48,10 +48,8 @@ enum ControlFailure {
 
 fn control_error(failure: ControlFailure) -> TerminalError {
     match failure {
-        ControlFailure::Stopped => TerminalError::Unknown,
-        ControlFailure::TimedOut | ControlFailure::Rejected | ControlFailure::Failed(_) => {
-            TerminalError::Refused
-        }
+        ControlFailure::Stopped | ControlFailure::TimedOut => TerminalError::Unknown,
+        ControlFailure::Rejected | ControlFailure::Failed(_) => TerminalError::Refused,
     }
 }
 
@@ -2860,5 +2858,19 @@ mod delivery {
             std::thread::yield_now();
         }
         call.join().unwrap();
+    }
+
+    #[test]
+    fn a_control_acknowledgement_that_does_not_arrive_is_unknown() {
+        let pending = super::OpenWait::new();
+        let failure = pending
+            .wait(Duration::from_millis(20))
+            .expect_err("the acknowledgement does not arrive");
+        assert!(matches!(failure, super::ControlFailure::TimedOut));
+        assert_eq!(super::control_error(failure), TerminalError::Unknown);
+        assert_eq!(
+            super::control_error(super::ControlFailure::Rejected),
+            TerminalError::Refused
+        );
     }
 }
