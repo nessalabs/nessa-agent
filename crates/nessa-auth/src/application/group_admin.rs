@@ -124,6 +124,7 @@ pub struct OwnerWorkStores {
     pub conversations: WorkStore,
     pub channels: WorkStore,
     pub issues: WorkStore,
+    pub profiles: WorkStore,
 }
 
 impl OwnerWorkStores {
@@ -132,8 +133,9 @@ impl OwnerWorkStores {
             conversations,
             channels,
             issues,
+            profiles,
         } = self;
-        for store in [conversations, channels, issues] {
+        for store in [conversations, channels, issues, profiles] {
             if let Some(refusal) = store.keeps(owner)? {
                 return Ok(Some(refusal));
             }

@@ -1,0 +1,267 @@
+use super::*;
+use crate::application::agent_profiles::{
+    profile_id_from_entropy, AgentProfile, OrganizationGroups, OrganizationRoot, ProfileChange,
+    ProfileName, TeamProfiles,
+};
+use crate::application::{RegistryApplied, RegistryCaller, TeamRegistryError};
+use crate::domain::ProfileId;
+use crate::infrastructure::agent_profiles::{TeamProfileStore, SCHEMA};
+use nessa_auth::domain::{GroupId, MembershipRole};
+use nessa_deployment::application::Revision;
+use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
+use nessa_protocol::agents::AgentId;
+use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+
+struct Groups;
+
+#[async_trait::async_trait]
+impl OrganizationRoot for Groups {
+    async fn groups(&self, _: &OrganizationId) -> Result<OrganizationGroups, TeamStoreError> {
+        Ok(OrganizationGroups {
+            root: GroupId::new("root").unwrap(),
+            live: ["root", "team", "other"]
+                .into_iter()
+                .map(|id| GroupId::new(id).unwrap())
+                .collect(),
+        })
+    }
+}
+
+struct Team {
+    stored: Stored,
+    _directory: tempfile::TempDir,
+}
+
+fn team(policy: crate::infrastructure::CedarConversationAccessPolicy) -> Team {
+    let closure = Arc::new(InRootAndTeam);
+    let policy: Arc<dyn ConversationAccessPolicyEvaluator> =
+        Arc::new(policy.with_groups(closure.clone()));
+    let stored = stored_under(ConversationLimits::default(), policy);
+    stored.service.bind_group_closure(closure);
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("team");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let store = Arc::new(TeamProfileStore::new(
+        nessa_sql::SqlStore::sqlite(
+            &private.join("team-profiles.sqlite3"),
+            SCHEMA,
+            nessa_sql::Epoch::new(1).unwrap(),
+        )
+        .unwrap(),
+    ));
+    stored.service.bind_team_profiles(TeamProfiles {
+        profiles: store.clone(),
+        bindings: store.clone(),
+        connectors: store,
+        roots: Arc::new(Groups),
+    });
+    Team {
+        stored,
+        _directory: directory,
+    }
+}
+
+fn profile(seed: u8, owner: &str) -> AgentProfile {
+    AgentProfile {
+        id: profile_id_from_entropy([seed; 10]),
+        owner: GroupId::new(owner).unwrap(),
+        name: ProfileName::new(format!("{owner} profile")).unwrap(),
+        agent: AgentId::Claude,
+        model: ConversationModelId::new("claude-model").unwrap(),
+        approval_mode: ConversationApprovalMode::Ask,
+        connectors: Default::default(),
+    }
+}
+
+async fn save(
+    team: &Team,
+    role: MembershipRole,
+    saved: &AgentProfile,
+) -> Result<RegistryApplied, TeamRegistryError> {
+    let caller = owner();
+    let who = RegistryCaller {
+        caller: &caller,
+        role,
+    };
+    let (revision, _) = team.stored.service.list_profiles(who, None).await.unwrap();
+    team.stored
+        .service
+        .change_profile(
+            who,
+            revision,
+            &format!("save-{}-{}", saved.id.as_str(), saved.name.as_str()),
+            ProfileChange::Save(saved.clone()),
+        )
+        .await
+}
+
+async fn listed(team: &Team, role: MembershipRole) -> Vec<ProfileId> {
+    let caller = owner();
+    let who = RegistryCaller {
+        caller: &caller,
+        role,
+    };
+    let (_, listed) = team.stored.service.list_profiles(who, None).await.unwrap();
+    listed.into_iter().map(|each| each.profile.id).collect()
+}
+
+#[tokio::test]
+async fn spec_tprof_004_registry_access() {
+    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
+    let ours = profile(1, "team");
+    let org = profile(2, "root");
+    let theirs = profile(3, "other");
+    assert!(
+        save(&team, MembershipRole::Member, &ours)
+            .await
+            .unwrap()
+            .applied
+    );
+    assert_eq!(
+        save(&team, MembershipRole::Member, &org).await,
+        Err(TeamRegistryError::Forbidden)
+    );
+    assert!(
+        save(&team, MembershipRole::Admin, &org)
+            .await
+            .unwrap()
+            .applied
+    );
+    assert!(
+        save(&team, MembershipRole::Admin, &theirs)
+            .await
+            .unwrap()
+            .applied
+    );
+    assert_eq!(listed(&team, MembershipRole::Member).await, {
+        let mut seen = vec![ours.id.clone(), org.id.clone()];
+        seen.sort();
+        seen
+    });
+    let renamed = AgentProfile {
+        name: ProfileName::new("renamed").unwrap(),
+        ..theirs.clone()
+    };
+    assert_eq!(
+        save(&team, MembershipRole::Member, &renamed).await,
+        Err(TeamRegistryError::Refused("profile_not_found"))
+    );
+    assert_eq!(
+        save(&team, MembershipRole::Admin, &profile(4, "ghost")).await,
+        Err(TeamRegistryError::OwnerNotFound)
+    );
+    team.stored.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_tprof_003_bind_usable() {
+    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
+    let ours = profile(1, "team");
+    let org = profile(2, "root");
+    let theirs = profile(3, "other");
+    for each in [&ours, &org, &theirs] {
+        save(&team, MembershipRole::Admin, each).await.unwrap();
+    }
+    let chat = stored_owned(&team.stored, "org", ("group", "team"), 1, false, |n| n + 1)
+        .pop()
+        .unwrap();
+    let own = stored_many(&team.stored, "org", "person", 1, false, |n| n + 2)
+        .pop()
+        .unwrap();
+    let bind = |id: &ConversationId, profile: &AgentProfile| {
+        let id = id.clone();
+        let profile = profile.id.clone();
+        let service = &team.stored.service;
+        async move {
+            match service.set_profile(id, owner(), profile).await {
+                Ok(applied) => Ok(applied),
+                Err(ConversationError::ProfileNotUsable) => Err("profile_not_usable"),
+                Err(other) => panic!("{other:?}"),
+            }
+        }
+    };
+    assert_eq!(bind(&chat, &theirs).await, Err("profile_not_usable"));
+    assert_eq!(bind(&chat, &org).await, Ok(true));
+    assert_eq!(bind(&chat, &org).await, Ok(false));
+    assert_eq!(bind(&chat, &ours).await, Ok(true));
+    assert_eq!(bind(&own, &ours).await, Err("profile_not_usable"));
+    let caller = owner();
+    let who = RegistryCaller {
+        caller: &caller,
+        role: MembershipRole::Member,
+    };
+    let (revision, listed) = team.stored.service.list_profiles(who, None).await.unwrap();
+    assert_eq!(
+        listed
+            .iter()
+            .find(|each| each.profile.id == ours.id)
+            .map(|each| each.bound),
+        Some(1)
+    );
+    assert_eq!(
+        team.stored
+            .service
+            .change_profile(
+                who,
+                revision,
+                "remove",
+                ProfileChange::Remove(ours.id.clone())
+            )
+            .await,
+        Err(TeamRegistryError::Refused("profile_in_use"))
+    );
+    team.stored.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_tprof_006_conversation_create() {
+    let team = team(
+        crate::infrastructure::CedarConversationAccessPolicy::new()
+            .unwrap()
+            .hosted(),
+    );
+    let refused = team
+        .stored
+        .service
+        .create(
+            id(),
+            owner(),
+            crate::application::RequestedConversation::default(),
+        )
+        .await;
+    assert!(
+        matches!(refused, Err(ConversationError::OwnerRequired)),
+        "{refused:?}"
+    );
+    team.stored.service.shutdown().await.unwrap();
+}
+
+#[test]
+fn spec_tprof_002_turn_profile() {
+    use crate::application::agent_profiles::{profile_for_turn, ProfileSet, TurnProfileRefusal};
+    let root = GroupId::new("root").unwrap();
+    let owning = GroupId::new("team").unwrap();
+    let set = ProfileSet {
+        revision: Revision::new(3),
+        profiles: [profile(1, "team"), profile(2, "root"), profile(3, "other")]
+            .into_iter()
+            .map(|each| (each.id.clone(), each))
+            .collect(),
+    };
+    let turn = |bound: Option<u8>| {
+        profile_for_turn(
+            &owning,
+            bound
+                .map(|seed| profile_id_from_entropy([seed; 10]))
+                .as_ref(),
+            &set,
+            &root,
+        )
+        .map(|profile| profile.owner.as_str().to_owned())
+    };
+    assert_eq!(turn(None), Err(TurnProfileRefusal::Required));
+    assert_eq!(turn(Some(9)), Err(TurnProfileRefusal::Required));
+    assert_eq!(turn(Some(1)), Ok("team".to_owned()));
+    assert_eq!(turn(Some(2)), Ok("root".to_owned()));
+    assert_eq!(turn(Some(3)), Err(TurnProfileRefusal::NotUsable));
+}

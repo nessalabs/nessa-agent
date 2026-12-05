@@ -161,6 +161,7 @@ impl ConversationService {
         caller: &ConversationCaller,
         work: &TransferredWork,
         to: Owner,
+        profile: Option<&crate::domain::ProfileId>,
     ) -> Result<OwnerTransferred, ChannelError> {
         let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
         let moving = self.inner.owner_moves.moving().await;
@@ -206,10 +207,14 @@ impl ConversationService {
                     },
                 )?;
                 let from = record.owner().clone();
+                let profiles = self
+                    .plan_profile_moves(caller, std::slice::from_ref(id), &to, profile)
+                    .await?;
                 let moved = usize::from(
                     self.move_conversation(caller, &record, &to, &moving)
                         .await?,
                 );
+                self.apply_profile_moves(caller, profiles).await?;
                 Ok(OwnerTransferred {
                     from,
                     to,
@@ -235,6 +240,10 @@ impl ConversationService {
                         owner: &from,
                     },
                 )?;
+                let inside = store.conversations_in(id).await?;
+                let profiles = self
+                    .plan_profile_moves(caller, &inside, &to, profile)
+                    .await?;
                 if from != to {
                     self.admit_channel(
                         caller,
@@ -282,6 +291,7 @@ impl ConversationService {
                         moved += 1;
                     }
                 }
+                self.apply_profile_moves(caller, profiles).await?;
                 Ok(OwnerTransferred {
                     from,
                     to,

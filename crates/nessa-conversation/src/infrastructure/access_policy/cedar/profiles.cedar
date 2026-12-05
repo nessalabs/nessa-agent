@@ -13,7 +13,9 @@ permit (
 when
 {
   principal.organization == resource.organization &&
-  (principal in resource.owner || resource.ownerIsRoot)
+  (principal in resource.owner ||
+   resource.ownerIsRoot ||
+   (context has actorRole && context.actorRole == "admin"))
 };
 
 @id("profile.manage")
@@ -62,7 +64,9 @@ permit (
 when
 {
   principal.organization == resource.organization &&
-  (principal in resource.owner || resource.ownerIsRoot)
+  (principal in resource.owner ||
+   resource.ownerIsRoot ||
+   (context has actorRole && context.actorRole == "admin"))
 };
 
 @id("connector.manage")

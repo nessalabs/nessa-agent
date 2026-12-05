@@ -552,6 +552,14 @@ pub trait ConversationAccessPolicyEvaluator: Send + Sync {
     fn evaluate(&self, ask: &AccessAsk<'_>) -> AccessDecision;
 }
 
+pub const HOSTED_REFUSALS: [&str; 2] = ["hosted.no_person_owner", "hosted.no_person_conversation"];
+
+pub fn hosted_refusal(policies: &[String]) -> bool {
+    policies
+        .iter()
+        .any(|policy| HOSTED_REFUSALS.contains(&policy.as_str()))
+}
+
 /// Allowed, refused, or undecided, with a refusal's policies logged.
 enum Answer {
     Allowed,

@@ -748,5 +748,14 @@
   "issue.readGithub": {
     "readOnly": true,
     "destructive": false
-  }
+  },
+  "profile.list": { "readOnly": true, "destructive": false },
+  "profile.save": { "readOnly": false, "destructive": false },
+  "profile.remove": { "readOnly": false, "destructive": true },
+  "profile.attachConnector": { "readOnly": false, "destructive": false },
+  "profile.detachConnector": { "readOnly": false, "destructive": false },
+  "connector.list": { "readOnly": true, "destructive": false },
+  "connector.create": { "readOnly": false, "destructive": false },
+  "connector.remove": { "readOnly": false, "destructive": true },
+  "conversation.setProfile": { "readOnly": false, "destructive": false }
 }

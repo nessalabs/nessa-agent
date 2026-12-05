@@ -2583,3 +2583,6 @@ async fn a_pending_change_outlives_a_transfer_to_a_group_its_initiator_is_in() {
     );
     listing.service.shutdown().await.unwrap();
 }
+
+#[path = "team_profiles.rs"]
+mod team_profiles;

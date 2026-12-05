@@ -304,6 +304,9 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   audit_unavailable: "unavailable",
   conversation_capacity: "unavailable",
   app_limit_reached: "unavailable",
+  profile_required: "unavailable",
+  profile_not_usable: "unavailable",
+  owner_required: "unavailable",
   conversation_closed: "unavailable",
   conversation_not_found: "unavailable",
   // A creation's refusal; no read is ever answered with it.

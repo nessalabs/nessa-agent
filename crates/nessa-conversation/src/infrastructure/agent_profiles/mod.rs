@@ -617,3 +617,32 @@ impl TeamConnectors for TeamProfileStore {
 #[cfg(test)]
 #[path = "../../../tests/conversation/agent_profiles_store.rs"]
 mod tests;
+
+impl nessa_auth::application::group_admin::GroupResources for TeamProfileStore {
+    fn keeps(
+        &self,
+        owner: &nessa_auth::domain::Owner,
+    ) -> Result<Option<nessa_auth::domain::GroupRefusal>, nessa_auth::application::ports::AccessError>
+    {
+        let nessa_auth::domain::OwnerRef::Group(group) = owner.subject() else {
+            return Ok(None);
+        };
+        let organization = owner.organization().as_str();
+        let owned = self
+            .store
+            .read(|tx| {
+                let profiles = profiles_in(tx, organization)?;
+                let connectors = connectors_in(tx, organization)?;
+                Ok(profiles
+                    .profiles
+                    .values()
+                    .any(|profile| &profile.owner == group)
+                    || connectors
+                        .connectors
+                        .values()
+                        .any(|connector| &connector.owner == group))
+            })
+            .map_err(|_: SqlError| nessa_auth::application::ports::AccessError::Unavailable)?;
+        Ok(owned.then_some(nessa_auth::domain::GroupRefusal::OwnsResources))
+    }
+}

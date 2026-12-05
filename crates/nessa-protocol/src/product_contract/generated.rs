@@ -229,6 +229,12 @@ pub enum ConversationErrorCode {
     ChannelNotFound,
     #[serde(rename = "app_limit_reached")]
     AppLimitReached,
+    #[serde(rename = "profile_required")]
+    ProfileRequired,
+    #[serde(rename = "profile_not_usable")]
+    ProfileNotUsable,
+    #[serde(rename = "owner_required")]
+    OwnerRequired,
 }
 impl ConversationErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -302,6 +308,9 @@ impl ConversationErrorCode {
             Self::UnavailableAfterSave => "unavailable_after_save",
             Self::ChannelNotFound => "channel_not_found",
             Self::AppLimitReached => "app_limit_reached",
+            Self::ProfileRequired => "profile_required",
+            Self::ProfileNotUsable => "profile_not_usable",
+            Self::OwnerRequired => "owner_required",
         }
     }
 }

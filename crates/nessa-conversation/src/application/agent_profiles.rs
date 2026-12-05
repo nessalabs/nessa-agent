@@ -253,3 +253,54 @@ pub trait ProfileBindings: Send + Sync {
         conversation: &ConversationId,
     ) -> Result<Option<ProfileId>, TeamStoreError>;
 }
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OrganizationGroups {
+    pub root: GroupId,
+    pub live: BTreeSet<GroupId>,
+}
+
+#[async_trait]
+pub trait OrganizationRoot: Send + Sync {
+    async fn groups(
+        &self,
+        organization: &OrganizationId,
+    ) -> Result<OrganizationGroups, TeamStoreError>;
+}
+
+#[derive(Clone)]
+pub struct TeamProfiles {
+    pub profiles: std::sync::Arc<dyn AgentProfiles>,
+    pub bindings: std::sync::Arc<dyn ProfileBindings>,
+    pub connectors:
+        std::sync::Arc<dyn nessa_mcp_authorization::application::team_connectors::TeamConnectors>,
+    pub roots: std::sync::Arc<dyn OrganizationRoot>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TurnProfileRefusal {
+    Required,
+    NotUsable,
+}
+
+pub fn usable_by(profile: &AgentProfile, owner: &GroupId, root: &GroupId) -> bool {
+    &profile.owner == owner || &profile.owner == root
+}
+
+pub fn profile_for_turn<'a>(
+    owner: &GroupId,
+    bound: Option<&ProfileId>,
+    set: &'a ProfileSet,
+    root: &GroupId,
+) -> Result<&'a AgentProfile, TurnProfileRefusal> {
+    let bound = bound.ok_or(TurnProfileRefusal::Required)?;
+    let profile = set
+        .profiles
+        .get(bound)
+        .ok_or(TurnProfileRefusal::Required)?;
+    if usable_by(profile, owner, root) {
+        Ok(profile)
+    } else {
+        Err(TurnProfileRefusal::NotUsable)
+    }
+}

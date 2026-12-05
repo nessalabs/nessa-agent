@@ -607,6 +607,12 @@ export type { DevicesApi } from "./presentation/devices-api.js"
 export type { RemoteApi } from "./presentation/remote-api.js"
 export type { ReplyStyleApi } from "./presentation/reply-style-api.js"
 export { type GroupApi, groupRefusal } from "./presentation/group-api.js"
+export {
+  type ConnectorDraft,
+  type ProfileDraft,
+  type TeamApi,
+  teamRefusal,
+} from "./presentation/team-api.js"
 export { type PeopleApi, personRefusal } from "./presentation/people-api.js"
 export { type ShareApi, shareRefusal } from "./presentation/share-api.js"
 export { type OrgApi, orgRefusal, orgLinkRefusal } from "./presentation/org-api.js"

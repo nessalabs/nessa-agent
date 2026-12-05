@@ -42,7 +42,21 @@ pub(crate) const BROWSER_SESSIONS: SqlStoreSpec = SqlStoreSpec {
     opening: |path, error| RunError::opening_browser_sessions(path, error.into()),
 };
 
-const SQL_STORES: [SqlStoreSpec; 1] = [BROWSER_SESSIONS];
+pub(crate) const TEAM_PROFILES: SqlStoreSpec = SqlStoreSpec {
+    name: "teamprofiles",
+    file: "team-profiles.sqlite3",
+    schema: nessa_gateway::conversation::infrastructure::agent_profiles::SCHEMA,
+    opening: |path, error| match error {
+        nessa_sql::SqlError::Open(error) => RunError::opening(
+            nessa_gateway::core::error::Dataset::TeamProfiles,
+            path,
+            error,
+        ),
+        other => RunError::Authentication(format!("team profiles at {}: {other}", path.display())),
+    },
+};
+
+const SQL_STORES: [SqlStoreSpec; 2] = [BROWSER_SESSIONS, TEAM_PROFILES];
 
 struct Relay {
     product: std::sync::Mutex<Option<tokio::net::TcpListener>>,

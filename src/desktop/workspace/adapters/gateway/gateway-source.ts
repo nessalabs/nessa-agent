@@ -2858,6 +2858,9 @@ function reasonFor(
     case ConversationErrorCode.IdempotencyConflict:
     case ConversationErrorCode.DrivePolicyUnenforceable:
     case ConversationErrorCode.Revoked:
+    case ConversationErrorCode.ProfileRequired:
+    case ConversationErrorCode.ProfileNotUsable:
+    case ConversationErrorCode.OwnerRequired:
       return uncertain ? "unavailable" : "not-supported"
     case ConversationErrorCode.DeferredSourceUnavailable:
       return "source-gone"

@@ -68,7 +68,7 @@ fn decision_policies(decision: &AccessDecision) -> Vec<String> {
 }
 
 #[test]
-fn a_team_profile_is_read_by_its_team_and_an_org_profile_by_everyone() {
+fn spec_tprof_004_read_policy() {
     let policy = grouped();
     let org = organization("org");
     let (team, other, root) = (group("team"), group("other"), group("root"));
@@ -88,6 +88,27 @@ fn a_team_profile_is_read_by_its_team_and_an_org_profile_by_everyone() {
         ));
         assert_eq!(allowed(&decision), expected, "{who:?} {owner:?}");
     }
+    let kai = principal("kai");
+    for action in [AccessAction::ProfileRead, AccessAction::ConnectorRead] {
+        let resource = match action {
+            AccessAction::ProfileRead => profile_resource(&org, &other, false),
+            _ => AccessResource::Connector {
+                organization: &org,
+                id: "cn_aaaaaaaaaa",
+                owner: &other,
+                owner_is_root: false,
+                kind: "remote_mcp",
+            },
+        };
+        let admin = RequestShape {
+            actor_role: Some(nessa_auth::domain::MembershipRole::Admin),
+            ..RequestShape::default()
+        };
+        assert!(
+            allowed(&policy.evaluate(&as_person(&org, &kai, action, resource, admin))),
+            "an admin reads every team's {action:?}"
+        );
+    }
     let foreign = organization("elsewhere");
     let who = principal("owner");
     assert!(!allowed(&policy.evaluate(&as_person(
@@ -100,7 +121,7 @@ fn a_team_profile_is_read_by_its_team_and_an_org_profile_by_everyone() {
 }
 
 #[test]
-fn a_team_member_manages_their_team_profile_and_only_an_admin_the_orgs() {
+fn spec_tprof_004_manage_policy() {
     let policy = grouped();
     let org = organization("org");
     let (team, root) = (group("team"), group("root"));
@@ -139,7 +160,7 @@ fn a_team_member_manages_their_team_profile_and_only_an_admin_the_orgs() {
 }
 
 #[test]
-fn only_a_connector_of_the_profiles_team_or_the_org_is_attached() {
+fn spec_tprof_007_attach_policy() {
     let org = organization("org");
     let (team, other, root, own) = (
         group("team"),
@@ -211,7 +232,7 @@ fn chat_resource(owner: &Owner, deleted: bool) -> AccessResource<'_> {
 }
 
 #[test]
-fn a_team_chat_is_bound_only_to_a_profile_its_team_may_use() {
+fn spec_tprof_003_bind_policy() {
     let policy = grouped();
     let org = organization("org");
     let who = principal("owner");
@@ -277,7 +298,7 @@ fn a_team_chat_is_bound_only_to_a_profile_its_team_may_use() {
 }
 
 #[test]
-fn a_turn_uses_a_connector_only_while_its_profile_attaches_it_and_never_a_persons() {
+fn spec_tprof_007_use_policy() {
     let org = organization("org");
     let who = principal("owner");
     let (team, other, own) = (group("team"), group("other"), person_ref("owner"));
@@ -326,7 +347,7 @@ fn a_turn_uses_a_connector_only_while_its_profile_attaches_it_and_never_a_person
 }
 
 #[test]
-fn a_hosted_gateway_refuses_every_way_work_would_come_to_a_person() {
+fn spec_tprof_006_every_creation_path() {
     let org = organization("org");
     let who = principal("owner");
     let person = Owner::person(org.clone(), who.clone());

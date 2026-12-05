@@ -249,7 +249,7 @@ async fn suite(open: impl Fn(u64) -> TeamProfileStore) {
 }
 
 #[tokio::test]
-async fn the_team_profile_store_holds_its_rules_on_sqlite() {
+async fn spec_tprof_005_store_rules() {
     let directory = tempfile::tempdir().unwrap();
     nessa_local_storage::create_directory(&directory.path().join("private")).unwrap();
     let path = directory.path().join("private/team-profiles.sqlite3");
@@ -275,7 +275,7 @@ async fn the_team_profile_store_holds_its_rules_on_postgres() {
 }
 
 #[test]
-fn a_profile_change_is_decided_by_the_profile_set_alone() {
+fn spec_tprof_005_profile_set_rules() {
     let set = ProfileSet::empty();
     let never = |_: &ProfileId| false;
     let none = |_: &ConnectorId| false;
