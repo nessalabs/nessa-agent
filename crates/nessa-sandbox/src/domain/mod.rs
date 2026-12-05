@@ -3,6 +3,7 @@ mod ids;
 mod instance;
 pub mod lifecycle;
 mod record;
+pub mod runs;
 mod spec;
 
 pub use error::SandboxIdError;
