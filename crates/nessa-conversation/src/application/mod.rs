@@ -144,6 +144,7 @@
 //!
 //! No surface, product method or view names the port; only composition picks
 //! the adapter.
+pub mod agent_profiles;
 mod app_reviews;
 mod team_turn;
 pub use team_turn::{FactsError, TeamTurnFacts};
@@ -224,9 +225,9 @@ mod workspace_windows;
 pub use crate::domain::ReceiverBinding;
 pub use access_policy::{
     setting_change, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
-    AccessSubject, AskedOf, ConversationAccessPolicyEvaluator, EgressAsk, OwnerAccess,
-    PairedAccess, PairedParty, PairedRefusal, RequestShape, SandboxEgressPolicyEvaluator,
-    ShareTarget,
+    AccessSubject, AskedOf, ConnectorFact, ConversationAccessPolicyEvaluator, EgressAsk,
+    OwnerAccess, PairedAccess, PairedParty, PairedRefusal, ProfileFact, RequestShape,
+    SandboxEgressPolicyEvaluator, ShareTarget,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
@@ -347,6 +348,10 @@ pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
 pub use service::{ChangesFailure, ConversationChanges};
 pub use service::{CommandStanding, LinkOrgError, SharedRefusal, SharedUse, SharedWork};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
+pub use service::{
+    ConversationProfiles, ListedConnector, ListedProfile, ProfileTarget, RegistryApplied,
+    RegistryCaller, TeamRegistryError, TurnProfile,
+};
 pub use service::{
     DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
     MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,

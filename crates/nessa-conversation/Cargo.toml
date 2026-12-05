@@ -22,6 +22,7 @@ nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-changes = { path = "../nessa-changes" }
 nessa-deployment = { path = "../nessa-deployment" }
+nessa-sql = { path = "../nessa-sql" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-types = { path = "../nessa-types" }

@@ -1446,6 +1446,60 @@
       "grant": "credential.manage",
       "lane": "requests",
       "result": "EmptyResult"
+    },
+    "profile.list": {
+      "params": "ProfileListParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ProfileListResult"
+    },
+    "profile.save": {
+      "params": "ProfileSaveParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ProfileChangeResult"
+    },
+    "profile.remove": {
+      "params": "ProfileRemoveParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ProfileChangeResult"
+    },
+    "profile.attachConnector": {
+      "params": "ProfileConnectorParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ProfileChangeResult"
+    },
+    "profile.detachConnector": {
+      "params": "ProfileConnectorParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ProfileChangeResult"
+    },
+    "connector.list": {
+      "params": "ConnectorListParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ConnectorListResult"
+    },
+    "connector.create": {
+      "params": "ConnectorCreateParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ConnectorChangeResult"
+    },
+    "connector.remove": {
+      "params": "ConnectorRefParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ConnectorChangeResult"
+    },
+    "conversation.setProfile": {
+      "params": "ConversationSetProfileParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ConversationMutationResult"
     }
   },
   "events": {

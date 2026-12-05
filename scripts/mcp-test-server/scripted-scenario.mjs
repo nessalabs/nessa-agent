@@ -27,6 +27,7 @@
  * | waiting | an answer that is not a selection or a cancellation | the turn fails |
  * | running | question | ACP's form elicitation is sent, one field per thing asked, waiting |
  * | waiting, question | accepted, declined or cancelled | the result is kept under `save` when given, then the steps after |
+ * | waiting, permission or question | `session/cancel` | stop `cancelled`; a later reply is ignored |
  * | running | model | `calls` upstream requests through the launch's provider endpoint (at once when `parallel`); with `say` each answer's text is a message chunk; with `save` the results are kept; a request still not 2xx after its retries, or one whose answer was cut off, fails the turn unless `keepErrors` |
  * | running | fail | the turn fails; chunks and calls already sent stay sent |
  * | running | usage-limit | the selected harness's terminal usage-limit RPC error; no successful completion |

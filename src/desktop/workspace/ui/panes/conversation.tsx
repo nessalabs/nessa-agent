@@ -29,6 +29,7 @@ import { Transcript } from "../transcript/transcript"
 import { useComposerVoice, VoiceDock } from "../../../voice"
 import { useComposerAccess } from "./composer-access"
 import { useComposerImages } from "./composer-images"
+import { useComposerProfile } from "./composer-profile"
 import { ChatTray } from "../tray/chat-tray"
 import "./conversation.css"
 
@@ -125,13 +126,15 @@ export const PaneHome = memo(function PaneHome({
   const access = useComposerAccess(sessionId)
   const images = useComposerImages(sessionId)
   const voice = useComposerVoice(sessionId)
+  const sendHome = () =>
+    onSend(sessionId, { draft, imageIds: images.images.map((image) => image.id) })
+  const profile = useComposerProfile(sessionId)
 
   return (
     <Home
       model={model}
-      onSend={() =>
-        onSend(sessionId, { draft, imageIds: images.images.map((image) => image.id) })
-      }
+      profile={profile}
+      onSend={sendHome}
       onModelChange={changeModel}
       access={access}
       images={images}
@@ -243,6 +246,9 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   )
   const modelBusy = useRememberedValue(sessionId, modelBusyLive)
   const modelNote = modelPickerNote(modelChoice, modelControl, modelBusy)
+  const sendDraft = () =>
+    send({ draft, imageIds: images.images.map((image) => image.id) })
+  const profile = useComposerProfile(sessionId)
   return (
     <>
       <WorkspaceSendRecovery sessionId={sessionId} />
@@ -255,11 +261,8 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         onModelChange={changeModel}
         modelDisabled={modelRequest}
         modelNote={modelNote}
-        onSend={
-          modelBusy
-            ? undefined
-            : () => send({ draft, imageIds: images.images.map((image) => image.id) })
-        }
+        onSend={modelBusy ? undefined : sendDraft}
+        profile={profile}
         onStop={stop}
         voice={voice}
         access={access}

@@ -12,7 +12,7 @@ const teams = (view, files, query = "") => ({
     "src/desktop/teams/preview.tsx",
     `${TEAMS}teams.css`,
     `${TEAMS}team-marks.tsx`,
-    ...files.map((file) => `${TEAMS}${file}`),
+    ...files.map((file) => (file.startsWith("src/") ? file : `${TEAMS}${file}`)),
   ],
 })
 
@@ -60,6 +60,27 @@ export const screens = [
       "src/main.tsx",
       "desktop.html",
       "nessa-ui-revision",
+    ],
+  },
+  {
+    name: "team-chat-profile",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .locator(`${css.sidebar} nav`)
+        .getByText("brand-site", { exact: true })
+        .first()
+        .click()
+      await page.keyboard.press(keys.newSession)
+      await page.locator("[data-profile-picker]").first().click()
+      await page.locator("[data-profile]").first().waitFor()
+    },
+    sources: [
+      "src/desktop/ui/composer-profile-picker.tsx",
+      "src/desktop/ui/home.tsx",
+      "src/desktop/workspace/adapters/in-memory/",
     ],
   },
   {
@@ -259,7 +280,28 @@ export const screens = [
     ],
   },
   teams("list", ["teams-list.tsx"]),
-  teams("team", ["team-page.tsx", "people-section.tsx"], "&team=design"),
+  teams(
+    "team",
+    [
+      "team-page.tsx",
+      "people-section.tsx",
+      "profiles-section.tsx",
+      "src/desktop/settings/ui/teams-tab.tsx",
+    ],
+    "&team=design",
+  ),
+  {
+    ...teams(
+      "profile-sheet",
+      ["profiles-section.tsx", "src/desktop/ui/catalogue-model-picker.tsx"],
+      "&team=design",
+    ),
+    page: `${teamsPreview.page}?view=team&team=design`,
+    open: async (page) => {
+      await page.getByRole("button", { name: "Add profile" }).click()
+      await page.getByRole("dialog", { name: "New profile" }).waitFor()
+    },
+  },
   teams("access", ["project-access.tsx"]),
   teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
 ]

@@ -2697,6 +2697,16 @@ async fn dispatch_authorized(
         ProductMethod::OwnerChoices | ProductMethod::OwnerPeople => {
             super::owners::dispatch(state, session, method, frame).await
         }
+        ProductMethod::ProfileList
+        | ProductMethod::ProfileSave
+        | ProductMethod::ProfileRemove
+        | ProductMethod::ProfileAttachConnector
+        | ProductMethod::ProfileDetachConnector
+        | ProductMethod::ConnectorList
+        | ProductMethod::ConnectorCreate
+        | ProductMethod::ConnectorRemove => {
+            super::team_profiles::dispatch(state, session, method, frame).await
+        }
         ProductMethod::GroupList
         | ProductMethod::GroupMembers
         | ProductMethod::GroupCreate
@@ -2760,6 +2770,7 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationSend
         | ProductMethod::ConversationSteer
         | ProductMethod::ConversationRemove
+        | ProductMethod::ConversationSetProfile
         | ProductMethod::ConversationStop
         | ProductMethod::ConversationReceipt
         | ProductMethod::ConversationMessage
