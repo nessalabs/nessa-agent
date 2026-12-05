@@ -195,10 +195,12 @@ impl LeaderSandboxes {
         })))
     }
 
+    #[cfg_attr(not(unix), allow(dead_code))]
     fn service(&self) -> Arc<dyn OrgSandboxes> {
         Arc::new(OrgSandboxService(self.runs.clone()))
     }
 
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn environments(&self, environments: Environments) -> Environments {
         let service = self.service();
         environments.with_sandboxes(
@@ -207,10 +209,12 @@ impl LeaderSandboxes {
         )
     }
 
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn background(&self, local: Arc<dyn BackgroundRunner>) -> Arc<dyn BackgroundRunner> {
         Arc::new(RoutedBackgroundTasks::new(local, self.service()))
     }
 
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn attach(&self, service: &ConversationService) {
         let _ = self.conversations.0.set(service.clone());
     }
