@@ -6931,7 +6931,7 @@ export interface ModelAccountView {
   revision: number
   /** Providers this account holds a key for. */
   keys: ModelProviderName[]
-  /** True when this is a team account with no key for some provider. */
+  /** True when this is a team account with no key for a provider the organization holds a key for, so that provider's turns are billed to the organization. */
   fallsBackToOrganization: boolean
 }
 /** The provider wire the key is for: Anthropic Messages (Claude) or OpenAI Responses (Codex). */

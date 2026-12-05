@@ -17668,7 +17668,7 @@
         },
         "fallsBackToOrganization": {
           "type": "boolean",
-          "description": "True when this is a team account with no key for some provider."
+          "description": "True when this is a team account with no key for a provider the organization holds a key for, so that provider's turns are billed to the organization."
         }
       },
       "required": ["groupId", "revision", "keys", "fallsBackToOrganization"]

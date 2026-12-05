@@ -7,7 +7,7 @@ export const plan = {
   knob: "modelAccountKeys",
   default: 1,
   needs: ["modelProvider"],
-  what: "an organization admin gives a team a model provider key over the wire: a key the provider refuses on the probe is refused model_key_rejected and nothing is saved, an accepted key is saved at the revision read and the team's account lists the provider and still falls back to the organization for the other one, a retry answers its first result, the same request id with another key is refused, a change from an older revision is refused revision_conflict, a group that does not exist is refused group_not_found, and clearing the key leaves the account empty",
+  what: "an organization admin gives a team a model provider key over the wire: a key the provider refuses on the probe is refused model_key_rejected and nothing is saved, an accepted key is saved at the revision read and the team's account lists the provider and falls back to the organization only for a provider the organization holds a key for, the team cannot be deleted while it holds a key, a retry answers its first result, the same request id with another key is refused, a change from an older revision is refused revision_conflict, a group that does not exist is refused group_not_found, and clearing the key leaves the account empty",
   after: 354,
 }
 
@@ -20,9 +20,15 @@ export default async function modelAccountKeysStep(run, step, failures) {
     const listed = await admin.groups.list()
     const root = listed.groups.find((group) => !group.parentId)
     team = (await admin.groups.create(listed.revision, root.id, `${tag} team`)).groupId
+    const organization = await admin.modelAccounts.get(root.id)
     const before = await admin.modelAccounts.get(team)
-    if (before.keys.length || !before.fallsBackToOrganization)
-      failures.push(`a new team's model account reads ${JSON.stringify(before)}`)
+    if (
+      before.keys.length ||
+      before.fallsBackToOrganization !== organization.keys.length > 0
+    )
+      failures.push(
+        `a new team's model account reads ${JSON.stringify(before)} beside the organization's ${JSON.stringify(organization)}`,
+      )
     const refused = provider.key(`${tag}-refused`)
     provider.revoke(refused)
     const rejected = await refusal(
@@ -78,8 +84,16 @@ export default async function modelAccountKeysStep(run, step, failures) {
     if (nobody !== "group_not_found")
       failures.push(`modelAccount.get for an unknown group answered ${nobody}`)
     const held = await admin.modelAccounts.get(team)
-    if (held.keys.join() !== "anthropic" || !held.fallsBackToOrganization)
+    if (
+      held.keys.join() !== "anthropic" ||
+      held.fallsBackToOrganization !== organization.keys.includes("openai")
+    )
       failures.push(`the team's model account reads ${JSON.stringify(held)}`)
+    const kept = await refusal(
+      admin.groups.list().then(({ revision }) => admin.groups.delete(revision, team)),
+    )
+    if (kept !== "group_owns_resources")
+      failures.push(`deleting a team that holds a model key answered ${kept}`)
     const cleared = await admin.modelAccounts.clearKey(
       `${tag}-clear`,
       held.revision,

@@ -18,6 +18,7 @@ pub(crate) trait UsageWire: Send + Sync + 'static {
     fn auth(&self, key: &ProviderKey) -> (&'static str, String);
     fn probe_path(&self) -> &'static str;
     fn probe_headers(&self) -> &'static [(&'static str, &'static str)];
+    fn probe_verdict(&self, status: u16) -> KeyProbe;
     fn request_id_header(&self) -> &'static str;
     fn keeps(&self, event: &SseEvent) -> bool;
     fn usage_in_events(&self, events: &[SseEvent]) -> UpstreamUsage;
@@ -196,8 +197,7 @@ pub(crate) async fn probe(
         builder = builder.header(*name, *value);
     }
     match builder.send().await {
-        Ok(response) if response.status().is_success() => KeyProbe::Accepted,
-        Ok(response) if matches!(response.status().as_u16(), 401 | 403) => KeyProbe::Rejected,
-        _ => KeyProbe::Unanswered,
+        Ok(response) => wire.probe_verdict(response.status().as_u16()),
+        Err(_) => KeyProbe::Unanswered,
     }
 }

@@ -124,7 +124,7 @@ impl ModelAccounts {
         group != root
             && PROVIDERS
                 .iter()
-                .any(|provider| !self.has_key(group, *provider))
+                .any(|provider| !self.has_key(group, *provider) && self.has_key(root, *provider))
     }
 }
 

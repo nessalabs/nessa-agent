@@ -30,13 +30,13 @@ pub trait ModelKeyWriter: Send + Sync + 'static {
         group: &str,
         provider: EgressProvider,
         key: &ProviderKey,
-    ) -> Result<(), EgressStoreError>;
+    ) -> Result<Option<ProviderKey>, EgressStoreError>;
     async fn clear(
         &self,
         org: &str,
         group: &str,
         provider: EgressProvider,
-    ) -> Result<(), EgressStoreError>;
+    ) -> Result<Option<ProviderKey>, EgressStoreError>;
 }
 
 #[async_trait]

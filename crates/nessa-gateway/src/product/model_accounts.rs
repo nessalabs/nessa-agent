@@ -59,27 +59,29 @@ pub(super) async fn dispatch(
     let caller = Caller {
         organization: session.context().organization_id(),
         principal: session.context().principal_id().as_str(),
+        credential: session.context().credential_id(),
     };
+    let RequestFrame { id, params, .. } = frame;
     let answer = match method {
-        ProductMethod::ModelAccountGet => match params::<ModelAccountParams>(&frame) {
+        ProductMethod::ModelAccountGet => match read::<ModelAccountParams>(params) {
             Some(params) => get(state, routes, &caller, params).await,
             None => Err(Refusal::Code("invalid_request")),
         },
-        ProductMethod::ModelAccountSetKey => match params::<ModelAccountSetKeyParams>(&frame) {
+        ProductMethod::ModelAccountSetKey => match read::<ModelAccountSetKeyParams>(params) {
             Some(params) => set_key(state, routes, &caller, params).await,
             None => Err(Refusal::Code("invalid_request")),
         },
-        ProductMethod::ModelAccountClearKey => match params::<ModelAccountClearKeyParams>(&frame) {
+        ProductMethod::ModelAccountClearKey => match read::<ModelAccountClearKeyParams>(params) {
             Some(params) => clear_key(state, routes, &caller, params).await,
             None => Err(Refusal::Code("invalid_request")),
         },
         _ => Err(Refusal::Code("invalid_request")),
     };
     match answer {
-        Ok(Answer::View(view)) => success(&frame.id, &view),
-        Ok(Answer::Changed(result)) => success(&frame.id, &result),
+        Ok(Answer::View(view)) => success(&id, &view),
+        Ok(Answer::Changed(result)) => success(&id, &result),
         Err(Refusal::Stale(revision)) => failure_with_details(
-            &frame.id,
+            &id,
             "revision_conflict",
             json!({ "revision": revision.get() }),
         ),
@@ -87,7 +89,7 @@ pub(super) async fn dispatch(
             if code != "invalid_request" {
                 tracing::info!(code, "model account command refused");
             }
-            failure(&frame.id, code)
+            failure(&id, code)
         }
     }
 }
@@ -95,6 +97,7 @@ pub(super) async fn dispatch(
 struct Caller<'a> {
     organization: &'a OrganizationId,
     principal: &'a str,
+    credential: &'a nessa_auth::domain::CredentialId,
 }
 
 enum Answer {
@@ -107,8 +110,8 @@ enum Refusal {
     Code(&'static str),
 }
 
-fn params<T: DeserializeOwned>(frame: &RequestFrame) -> Option<T> {
-    serde_json::from_value(frame.params.clone()).ok()
+fn read<T: DeserializeOwned>(params: serde_json::Value) -> Option<T> {
+    serde_json::from_value(params).ok()
 }
 
 fn store(error: TeamStoreError) -> Refusal {
@@ -145,9 +148,19 @@ fn kept_request(caller: &Caller<'_>, request: &str) -> String {
     format!("{}\u{1f}{request}", caller.principal)
 }
 
-fn key_fingerprint(key: &str) -> String {
+fn key_fingerprint(
+    caller: &Caller<'_>,
+    group: &GroupId,
+    provider: EgressProvider,
+    key: &str,
+) -> String {
     let digest = Sha256::new()
         .chain_update(b"nessa-model-key\0")
+        .chain_update(caller.organization.as_str().as_bytes())
+        .chain_update([0])
+        .chain_update(group.as_str().as_bytes())
+        .chain_update([0])
+        .chain_update([provider as u8])
         .chain_update(key.as_bytes())
         .finalize();
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -259,6 +272,7 @@ impl Command<'_> {
 
     async fn run(
         self,
+        state: &ProductRouteState,
         routes: &ModelAccountRoutes,
         key: Option<&ProviderKey>,
     ) -> Result<Answer, Refusal> {
@@ -266,6 +280,16 @@ impl Command<'_> {
         if let Some(answer) = self.replayed(routes).await? {
             return Ok(answer);
         }
+        let _admitted = if key.is_some() {
+            let held = state
+                .admission_hold(self.caller.credential)
+                .await
+                .map_err(|_| Refusal::Code(UNAVAILABLE))?;
+            live_group(state, self.caller, self.change.group()).await?;
+            held
+        } else {
+            None
+        };
         let current = routes
             .accounts
             .read(self.caller.organization)
@@ -281,22 +305,38 @@ impl Command<'_> {
             Some(key) => routes.keys.set(organization, group, provider, key).await,
             None => routes.keys.clear(organization, group, provider).await,
         };
-        if let Err(error) = written {
-            tracing::warn!(%error, "a model key could not be written");
-            return Err(Refusal::Code(UNAVAILABLE));
-        }
+        let previous = match written {
+            Ok(previous) => previous,
+            Err(error) => {
+                tracing::warn!(%error, "a model key could not be written");
+                return Err(Refusal::Code(UNAVAILABLE));
+            }
+        };
         let applied = routes
             .accounts
             .apply(
                 self.caller.organization,
                 self.expected,
                 &self.kept,
-                self.change,
+                self.change.clone(),
                 &self.fingerprint,
             )
-            .await
-            .map_err(store)?;
-        changed(self.request, applied)
+            .await;
+        if !matches!(applied, Ok(ModelAccountApplied::Committed(_))) {
+            let restored = match &previous {
+                Some(previous) => {
+                    routes
+                        .keys
+                        .set(organization, group, provider, previous)
+                        .await
+                }
+                None => routes.keys.clear(organization, group, provider).await,
+            };
+            if let Err(error) = restored {
+                tracing::error!(%error, "a model key change failed and its key could not be put back");
+            }
+        }
+        changed(self.request, applied.map_err(store)?)
     }
 }
 
@@ -316,7 +356,7 @@ async fn set_key(
         return Err(Refusal::Code("invalid_request"));
     }
     let provider = provider_of(params.provider);
-    let fingerprint = key_fingerprint(&params.api_key);
+    let fingerprint = key_fingerprint(caller, &group, provider, &params.api_key);
     let key = ProviderKey::new(params.api_key);
     let command = Command {
         caller,
@@ -340,7 +380,7 @@ async fn set_key(
         KeyProbe::Rejected => return Err(Refusal::Code("model_key_rejected")),
         KeyProbe::Unanswered => return Err(Refusal::Code("model_provider_unanswered")),
     }
-    command.run(routes, Some(&key)).await
+    command.run(state, routes, Some(&key)).await
 }
 
 async fn clear_key(
@@ -364,7 +404,7 @@ async fn clear_key(
         return Ok(answer);
     }
     live_group(state, caller, command.change.group()).await?;
-    command.run(routes, None).await
+    command.run(state, routes, None).await
 }
 
 #[cfg(test)]

@@ -11,7 +11,7 @@ summary: "modelAccount.setKey and clearKey change two stores, the key file the
   retry never answers for a key that was not written."
 sources:
   - crates/nessa-conversation/src/application/model_accounts.rs
-  - crates/nessa-conversation/src/infrastructure/model_accounts.rs
+  - crates/nessa-conversation/src/infrastructure/agent_profiles/mod.rs
   - crates/nessa-gateway/src/product/model_accounts.rs
   - crates/nessa-model-egress/src/infrastructure/keys_file.rs
   - docs/design/logical-gateway/enterprise-contracts.md
@@ -24,18 +24,21 @@ model:
       probes the provider with the key."
     Replay: "A retry of a request already recorded answers its first result."
     Stale: "The revision moved since the change read it: revision_conflict."
-    Go: "The change takes the organization's key lock at the revision it read."
+    Go: "The change takes the leader's key lock (one for every key change) at the
+      revision it read."
     Write: "The change writes the key (set) or deletes it (clear)."
-    Commit: "The change records its request and the account flag at the next
-      revision, checking the revision in the same transaction."
+    Commit: "The change records its request and flag at the next revision, or puts
+      back the key it found if the revision moved."
+    Fail: "The commit fails, so the change puts back the key it found and answers
+      model_account_store_unavailable."
     Reply: "The answer reaches the admin and the lock is released."
     Crash: "The leader dies; every change in flight is lost and its lock with it."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T21:00:05.596Z
+  date: 2026-12-05T22:38:20.303Z
   config: tla/services/gateway/ModelAccountKeys.cfg
-  modelDigest: 38677f389c690b78c157c548815d25b82579ca28615f8aa6fbe0359cb97ff843
-  states: 1114
+  modelDigest: ff3147d2e60dd90637be9c6759f9b75489526be1d293b33862824f25b27b034e
+  states: 1840
   held:
     - TypeOK
     - KeyIsLastAnswer
@@ -48,7 +51,7 @@ modelCheck:
 
 A team or the organization pays for its chats' model requests with its own
 provider key. The leader keeps which providers each group has a key for in
-the `model_accounts` table (read at turn admission to fix the payer), and the
+the `model_accounts` document of the leader's `team_profiles` store (read at turn admission to fix the payer), and the
 key itself in the key store the egress reads (until P2-3's `SecretStore`, the
 private file `<namespace>/egress/model-keys.json`). A change writes both, and
 the two writes are not one transaction.
@@ -57,10 +60,11 @@ the two writes are not one transaction.
 stateDiagram-v2
     [*] --> Begun: Begin (read revision, probe the key)
     Begun --> Done: Replay (request recorded) / Stale (revision moved)
-    Begun --> Locked: Go (organization key lock)
+    Begun --> Locked: Go (key lock)
     Locked --> Wrote: Write (key written or deleted)
     Wrote --> Committed: Commit (request + flag at revision + 1)
-    Wrote --> Done: Commit finds the revision moved
+    Wrote --> Done: Commit finds the revision moved (key put back)
+    Wrote --> Done: Fail (key put back)
     Committed --> Done: Reply
     Begun --> [*]: Crash
     Locked --> [*]: Crash
@@ -79,7 +83,8 @@ Both rules hold except after a crash between `Write` and `Commit` (the
 `leftover` state): the key store then holds a change nobody was answered for
 (a set key is used from the next request, a cleared key is gone), until the
 admin's retry or the next change completes. Nothing was answered for it, so
-no admin was told something false.
+no admin was told something false. Putting the key back after a failed commit
+is itself a write: if it fails too, the leader is in the same `leftover` state.
 
 ## Scenario
 
@@ -93,6 +98,7 @@ revisions.
 | --- | --- | --- | --- |
 | `Go`: two changes of one organization enter together | `Locking` | Run two key changes of one organization at once | `FlagMeansKey` |
 | `Crash`: the leader dies between the request record and the key write | `SecretFirst` | Record the request and the flag before writing the key | `FlagMeansKey` |
+| `Fail`: the store refuses the commit after the key was written | `Restore` | Leave the written key when the commit fails | `FlagMeansKey` |
 
 ## Negative controls and witnesses
 
@@ -103,5 +109,7 @@ spec in memory.
 | --- | --- |
 | Run two key changes of one organization at once | `FlagMeansKey` |
 | Record the request and the flag before writing the key | `FlagMeansKey` |
+| Leave the written key when the commit fails | `FlagMeansKey` |
 | Witness: a set, then a clear, both answered | `Witness` |
 | Witness: a crash leaves a written key unanswered, and a later change is answered | `Witness` |
+| Witness: a failed commit restores the key, and a later change is answered | `Witness` |

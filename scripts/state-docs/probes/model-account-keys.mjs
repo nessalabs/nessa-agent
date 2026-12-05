@@ -20,7 +20,14 @@ export const probes = [
     document: "gateway-model-account-keys",
     name: "Record the request and the flag before writing the key",
     expectedRules: ["FlagMeansKey"],
-    mutate: (spec) => replaceOnce(spec, "\nSecretFirst == TRUE", "\nSecretFirst == FALSE"),
+    mutate: (spec) =>
+      replaceOnce(spec, "\nSecretFirst == TRUE", "\nSecretFirst == FALSE"),
+  },
+  {
+    document: "gateway-model-account-keys",
+    name: "Leave the written key when the commit fails",
+    expectedRules: ["FlagMeansKey"],
+    mutate: (spec) => replaceOnce(spec, "\nRestore == TRUE", "\nRestore == FALSE"),
   },
   {
     document: "gateway-model-account-keys",
@@ -36,6 +43,17 @@ export const probes = [
     document: "gateway-model-account-keys",
     name: "Witness: a crash leaves a written key unanswered, and a later change is answered",
     expectedRules: ["Witness"],
-    mutate: (spec) => witness(spec, '~(leftover /\\ \\E r \\in Reqs : answered[r] = "applied")'),
+    mutate: (spec) =>
+      witness(spec, '~(leftover /\\ \\E r \\in Reqs : answered[r] = "applied")'),
+  },
+  {
+    document: "gateway-model-account-keys",
+    name: "Witness: a failed commit restores the key, and a later change is answered",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      witness(
+        spec,
+        '~(\\E f \\in Reqs : answered[f] = "failed" /\\ \\E a \\in Reqs : answered[a] = "applied")',
+      ),
   },
 ]

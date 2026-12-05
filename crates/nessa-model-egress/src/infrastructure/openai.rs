@@ -74,6 +74,14 @@ impl UsageWire for OpenaiWire {
         &[]
     }
 
+    fn probe_verdict(&self, status: u16) -> KeyProbe {
+        match status {
+            200..=299 | 403 => KeyProbe::Accepted,
+            401 => KeyProbe::Rejected,
+            _ => KeyProbe::Unanswered,
+        }
+    }
+
     fn request_id_header(&self) -> &'static str {
         "x-request-id"
     }

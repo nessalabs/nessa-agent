@@ -84,6 +84,14 @@ impl UsageWire for AnthropicWire {
         &[("anthropic-version", "2023-06-01")]
     }
 
+    fn probe_verdict(&self, status: u16) -> KeyProbe {
+        match status {
+            200..=299 => KeyProbe::Accepted,
+            401 | 403 => KeyProbe::Rejected,
+            _ => KeyProbe::Unanswered,
+        }
+    }
+
     fn request_id_header(&self) -> &'static str {
         "request-id"
     }

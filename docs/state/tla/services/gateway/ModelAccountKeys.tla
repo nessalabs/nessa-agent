@@ -5,11 +5,12 @@ CONSTANTS Sets, Clears, None
 
 Locking == TRUE      \* FALSE: two key changes of one organization run at once
 SecretFirst == TRUE  \* FALSE: a change records its request and the flag before it writes or deletes the key
+Restore == TRUE      \* FALSE: a change whose commit fails leaves the key it wrote
 Reqs == Sets \cup Clears
 
-VARIABLES secret, flag, rev, lock, pc, expected, recorded, answered, last, leftover, crashes
+VARIABLES secret, flag, rev, lock, pc, expected, recorded, answered, last, leftover, crashes, prior
 
-vars == <<secret, flag, rev, lock, pc, expected, recorded, answered, last, leftover, crashes>>
+vars == <<secret, flag, rev, lock, pc, expected, recorded, answered, last, leftover, crashes, prior>>
 
 ControlScope == rev <= 2 /\ crashes <= 1
 
@@ -24,10 +25,11 @@ TypeOK ==
   /\ pc \in [Reqs -> Steps]
   /\ expected \in [Reqs -> Nat]
   /\ recorded \in [Reqs -> BOOLEAN]
-  /\ answered \in [Reqs -> {"none", "applied", "conflict"}]
+  /\ answered \in [Reqs -> {"none", "applied", "conflict", "failed"}]
   /\ last \in Reqs \cup {None}
   /\ leftover \in BOOLEAN
   /\ crashes \in Nat
+  /\ prior \in [Reqs -> Sets \cup {None}]
 
 Init ==
   /\ secret = None
@@ -41,6 +43,7 @@ Init ==
   /\ last = None
   /\ leftover = FALSE
   /\ crashes = 0
+  /\ prior = [r \in Reqs |-> None]
 
 CanLock == ~Locking \/ lock = None
 Take(r) == lock' = IF Locking THEN r ELSE lock
@@ -51,27 +54,28 @@ Begin(r) ==
   /\ pc[r] = "idle" /\ answered[r] = "none"
   /\ Move(r, "begun")
   /\ expected' = IF recorded[r] THEN expected ELSE [expected EXCEPT ![r] = rev]
-  /\ UNCHANGED <<secret, flag, rev, lock, recorded, answered, last, leftover, crashes>>
+  /\ UNCHANGED <<secret, flag, rev, lock, recorded, answered, last, leftover, crashes, prior>>
 
 Replay(r) ==
   /\ pc[r] = "begun" /\ recorded[r] /\ CanLock
   /\ Move(r, "committed") /\ Take(r)
-  /\ UNCHANGED <<secret, flag, rev, expected, recorded, answered, last, leftover, crashes>>
+  /\ UNCHANGED <<secret, flag, rev, expected, recorded, answered, last, leftover, crashes, prior>>
 
 Stale(r) ==
   /\ pc[r] = "begun" /\ ~recorded[r] /\ CanLock /\ rev # expected[r]
   /\ Move(r, "done")
   /\ answered' = [answered EXCEPT ![r] = "conflict"]
-  /\ UNCHANGED <<secret, flag, rev, lock, expected, recorded, last, leftover, crashes>>
+  /\ UNCHANGED <<secret, flag, rev, lock, expected, recorded, last, leftover, crashes, prior>>
 
 Go(r) ==
   /\ pc[r] = "begun" /\ ~recorded[r] /\ CanLock /\ rev = expected[r]
   /\ Move(r, "locked") /\ Take(r)
-  /\ UNCHANGED <<secret, flag, rev, expected, recorded, answered, last, leftover, crashes>>
+  /\ UNCHANGED <<secret, flag, rev, expected, recorded, answered, last, leftover, crashes, prior>>
 
 Write(r) ==
   /\ pc[r] = IF SecretFirst THEN "locked" ELSE "recorded"
   /\ secret' = Effect(r)
+  /\ prior' = [prior EXCEPT ![r] = secret]
   /\ Move(r, IF SecretFirst THEN "wrote" ELSE "committed")
   /\ UNCHANGED <<flag, rev, lock, expected, recorded, answered, last, leftover, crashes>>
 
@@ -84,19 +88,29 @@ Commit(r) ==
             /\ last' = r
             /\ leftover' = FALSE
             /\ Move(r, IF SecretFirst THEN "committed" ELSE "recorded")
-            /\ UNCHANGED <<answered, lock>>
+            /\ UNCHANGED <<answered, lock, secret>>
        ELSE /\ Move(r, "done")
             /\ answered' = [answered EXCEPT ![r] = "conflict"]
             /\ Free
+            /\ secret' = IF SecretFirst /\ Restore THEN prior[r] ELSE secret
             /\ UNCHANGED <<rev, flag, recorded, last, leftover>>
-  /\ UNCHANGED <<secret, expected, crashes>>
+  /\ UNCHANGED <<expected, crashes, prior>>
 
 Reply(r) ==
   /\ pc[r] = "committed"
   /\ Move(r, "done")
   /\ answered' = [answered EXCEPT ![r] = "applied"]
   /\ Free
-  /\ UNCHANGED <<secret, flag, rev, expected, recorded, last, leftover, crashes>>
+  /\ UNCHANGED <<secret, flag, rev, expected, recorded, last, leftover, crashes, prior>>
+
+Fail(r) ==
+  /\ SecretFirst /\ pc[r] = "wrote"
+  /\ secret' = IF Restore THEN prior[r] ELSE secret
+  /\ Move(r, "done")
+  /\ answered' = [answered EXCEPT ![r] = "failed"]
+  /\ Free
+  /\ crashes' = crashes + 1
+  /\ UNCHANGED <<flag, rev, expected, recorded, last, leftover, prior>>
 
 Crash ==
   /\ \E r \in Reqs : pc[r] \in {"begun", "locked", "wrote", "recorded", "committed"}
@@ -104,11 +118,11 @@ Crash ==
   /\ pc' = [r \in Reqs |-> IF pc[r] = "done" THEN "done" ELSE "idle"]
   /\ lock' = None
   /\ crashes' = crashes + 1
-  /\ UNCHANGED <<secret, flag, rev, expected, recorded, answered, last>>
+  /\ UNCHANGED <<secret, flag, rev, expected, recorded, answered, last, prior>>
 
 Next ==
   \/ Crash
-  \/ \E r \in Reqs : Begin(r) \/ Replay(r) \/ Stale(r) \/ Go(r) \/ Write(r) \/ Commit(r) \/ Reply(r)
+  \/ \E r \in Reqs : Begin(r) \/ Replay(r) \/ Stale(r) \/ Go(r) \/ Write(r) \/ Commit(r) \/ Fail(r) \/ Reply(r)
 
 Spec == Init /\ [][Next]_vars
 

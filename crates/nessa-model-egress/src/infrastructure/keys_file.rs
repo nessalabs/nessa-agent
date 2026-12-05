@@ -26,7 +26,7 @@ impl FileModelKeys {
         &self,
         name: String,
         key: Option<Zeroizing<String>>,
-    ) -> Result<(), EgressStoreError> {
+    ) -> Result<Option<ProviderKey>, EgressStoreError> {
         let path = self.path.clone();
         let writing = Arc::clone(&self.writing);
         tokio::task::spawn_blocking(move || {
@@ -36,16 +36,13 @@ impl FileModelKeys {
             let unavailable =
                 |error: std::io::Error| EgressStoreError::Unavailable(error.to_string());
             let mut keys = read_all(&path)?;
-            match key {
-                Some(key) => {
-                    keys.insert(name, key.to_string());
-                }
-                None => {
-                    if keys.remove(&name).is_none() {
-                        return Ok(());
-                    }
-                }
-            }
+            let previous = match key {
+                Some(key) => keys.insert(name, key.to_string()),
+                None => match keys.remove(&name) {
+                    Some(previous) => Some(previous),
+                    None => return Ok(None),
+                },
+            };
             let parent = path.parent().ok_or_else(|| {
                 EgressStoreError::Unavailable("the model key file has no folder".into())
             })?;
@@ -58,7 +55,8 @@ impl FileModelKeys {
                 nessa_local_storage::PrivateTempFile::new_in(parent).map_err(unavailable)?;
             file.as_file_mut().write_all(&text).map_err(unavailable)?;
             file.as_file_mut().sync_all().map_err(unavailable)?;
-            file.persist(&path).map_err(unavailable)
+            file.persist(&path).map_err(unavailable)?;
+            Ok(previous.map(ProviderKey::new))
         })
         .await
         .map_err(|error| EgressStoreError::Unavailable(error.to_string()))?
@@ -99,7 +97,7 @@ impl ModelKeyWriter for FileModelKeys {
         group: &str,
         provider: EgressProvider,
         key: &ProviderKey,
-    ) -> Result<(), EgressStoreError> {
+    ) -> Result<Option<ProviderKey>, EgressStoreError> {
         let name = format!("{org}/{}", Self::subject(group, provider));
         self.change(name, Some(Zeroizing::new(key.expose().to_owned())))
             .await
@@ -110,7 +108,7 @@ impl ModelKeyWriter for FileModelKeys {
         org: &str,
         group: &str,
         provider: EgressProvider,
-    ) -> Result<(), EgressStoreError> {
+    ) -> Result<Option<ProviderKey>, EgressStoreError> {
         let name = format!("{org}/{}", Self::subject(group, provider));
         self.change(name, None).await
     }

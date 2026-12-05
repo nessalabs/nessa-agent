@@ -812,10 +812,12 @@ impl nessa_auth::application::group_admin::GroupResources for TeamProfileStore {
             .read(|tx| {
                 let profiles = profiles_in(tx, organization)?;
                 let connectors = connectors_in(tx, organization)?;
-                Ok(profiles
-                    .profiles
-                    .values()
-                    .any(|profile| &profile.owner == group)
+                let accounts = accounts_in(tx, organization)?;
+                Ok(accounts.accounts.contains_key(group)
+                    || profiles
+                        .profiles
+                        .values()
+                        .any(|profile| &profile.owner == group)
                     || connectors
                         .connectors
                         .values()

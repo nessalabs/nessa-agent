@@ -3,11 +3,17 @@ use std::sync::Arc;
 use super::super::groups::tests::{code, registry, session};
 use super::super::state::ProductRouteState;
 use super::ModelAccountRoutes;
+use crate::conversation::application::model_accounts::{
+    ModelAccountApplied, ModelAccountChange, ModelAccountStore, ModelAccounts,
+};
 use crate::conversation::infrastructure::agent_profiles::{TeamProfileStore, SCHEMA};
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::MembershipRole;
+use nessa_auth::domain::OrganizationId;
+use nessa_deployment::application::Revision;
 use nessa_deployment::Epoch;
+use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
 use nessa_model_egress::application::KeyProbe;
 use nessa_model_egress::infrastructure::fake::FakeGateway;
 use nessa_model_egress::infrastructure::keys_file::FileModelKeys;
@@ -194,7 +200,7 @@ async fn spec_macc_001_set_read_and_clear_a_team_key() {
             .call("modelAccount.get", json!({"groupId": red}))
             .await
             .unwrap(),
-        json!({"groupId": red, "revision": 1, "keys": ["anthropic"], "fallsBackToOrganization": true})
+        json!({"groupId": red, "revision": 1, "keys": ["anthropic"], "fallsBackToOrganization": false})
     );
     assert_eq!(
         fixture
@@ -335,4 +341,87 @@ async fn without_model_accounts_every_method_answers_unavailable() {
         ),
         "model_account_store_unavailable"
     );
+}
+
+struct CommitFails(Arc<TeamProfileStore>);
+
+#[async_trait::async_trait]
+impl ModelAccountStore for CommitFails {
+    async fn read(&self, organization: &OrganizationId) -> Result<ModelAccounts, TeamStoreError> {
+        ModelAccountStore::read(self.0.as_ref(), organization).await
+    }
+
+    async fn replayed(
+        &self,
+        organization: &OrganizationId,
+        request: &str,
+        change: &ModelAccountChange,
+        fingerprint: &str,
+    ) -> Result<Option<ModelAccountApplied>, TeamStoreError> {
+        self.0
+            .replayed(organization, request, change, fingerprint)
+            .await
+    }
+
+    async fn apply(
+        &self,
+        _: &OrganizationId,
+        _: Revision,
+        _: &str,
+        _: ModelAccountChange,
+        _: &str,
+    ) -> Result<ModelAccountApplied, TeamStoreError> {
+        Err(TeamStoreError::Unavailable("refused".into()))
+    }
+}
+
+#[tokio::test]
+async fn spec_macc_001_a_failed_commit_puts_the_key_back() {
+    let directory = tempfile::tempdir().unwrap();
+    let fixture = fixture(&directory, MembershipRole::Admin).await;
+    let root = fixture.root().await;
+    fixture
+        .call("modelAccount.setKey", set("first", 0, &root, KEY))
+        .await
+        .unwrap();
+    let private = directory.path().join("private");
+    let store = Arc::new(TeamProfileStore::new(
+        nessa_sql::SqlStore::sqlite(&private.join("team-profiles.sqlite3"), SCHEMA, Epoch::FIRST)
+            .unwrap(),
+    ));
+    let failing = fixture
+        .state
+        .clone()
+        .with_model_accounts(Arc::new(ModelAccountRoutes::new(
+            Arc::new(CommitFails(store)),
+            Arc::new(FileModelKeys::new(fixture.keys.clone())),
+            vec![Arc::new(FakeGateway::new(EgressProvider::Anthropic))],
+        )));
+    let name = format!("organization/model-key:{root}:anthropic");
+    assert_eq!(
+        code(
+            call(
+                &failing,
+                &fixture.session,
+                "modelAccount.setKey",
+                set("second", 1, &root, "sk-ant-new")
+            )
+            .await
+        ),
+        "model_account_store_unavailable"
+    );
+    assert_eq!(fixture.stored()[&name], KEY, "the replaced key is put back");
+    assert_eq!(
+        code(
+            call(
+                &failing,
+                &fixture.session,
+                "modelAccount.clearKey",
+                json!({"requestId": "third", "revision": 1, "groupId": root, "provider": "anthropic"}),
+            )
+            .await
+        ),
+        "model_account_store_unavailable"
+    );
+    assert_eq!(fixture.stored()[&name], KEY, "the cleared key is put back");
 }

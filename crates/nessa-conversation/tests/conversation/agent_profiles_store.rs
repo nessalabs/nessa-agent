@@ -486,6 +486,21 @@ async fn model_account_suite(open: impl Fn(u64) -> TeamProfileStore) {
     );
     let profiles = AgentProfiles::read(&store, &org).await.unwrap();
     assert_eq!(profiles.revision, Revision::new(0));
+    use nessa_auth::application::group_admin::GroupResources;
+    let owner = |group: GroupId| {
+        nessa_auth::domain::Owner::new(org.clone(), nessa_auth::domain::OwnerRef::Group(group))
+    };
+    assert_eq!(
+        store.keeps(&owner(team())).unwrap(),
+        Some(nessa_auth::domain::GroupRefusal::OwnsResources),
+        "a team holding a model key is not deleted"
+    );
+    assert_eq!(
+        store
+            .keeps(&owner(GroupId::new("group-blue").unwrap()))
+            .unwrap(),
+        None
+    );
     drop(store);
     let successor = open(2);
     let read = ModelAccountStore::read(&successor, &org).await.unwrap();
@@ -505,6 +520,14 @@ async fn model_account_suite(open: impl Fn(u64) -> TeamProfileStore) {
         .unwrap()
         .accounts
         .is_empty());
+    {
+        use nessa_auth::application::group_admin::GroupResources;
+        let owner = nessa_auth::domain::Owner::new(
+            org.clone(),
+            nessa_auth::domain::OwnerRef::Group(team()),
+        );
+        assert_eq!(successor.keeps(&owner).unwrap(), None);
+    }
     assert_eq!(
         ModelAccountStore::read(&successor, &OrganizationId::new("org-2").unwrap())
             .await

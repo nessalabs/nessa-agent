@@ -118,11 +118,18 @@ fn every_change_moves_the_revision_and_empty_accounts_are_dropped() {
 }
 
 #[test]
-fn only_a_team_account_missing_a_provider_falls_back() {
+fn spec_macc_005_a_team_falls_back_only_for_a_key_the_organization_holds() {
     let root = group("group-root");
     let team = group("group-team");
     let full = accounts(&[(team.clone(), PROVIDERS.into_iter().collect())]);
     assert!(!full.falls_back(&team, &root));
-    assert!(ModelAccounts::empty().falls_back(&team, &root));
-    assert!(!ModelAccounts::empty().falls_back(&root, &root));
+    assert!(!ModelAccounts::empty().falls_back(&team, &root));
+    let rooted = accounts(&[(root.clone(), [EgressProvider::Openai].into_iter().collect())]);
+    assert!(rooted.falls_back(&team, &root));
+    assert!(!rooted.falls_back(&root, &root));
+    let covered = accounts(&[
+        (root.clone(), [EgressProvider::Openai].into_iter().collect()),
+        (team.clone(), [EgressProvider::Openai].into_iter().collect()),
+    ]);
+    assert!(!covered.falls_back(&team, &root));
 }

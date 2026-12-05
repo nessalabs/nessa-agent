@@ -269,10 +269,14 @@ async fn spec_macc_003_a_key_probe_reads_only_the_answer_status() {
     let anthropic = AnthropicGateway::new(base.clone());
     let openai = OpenaiGateway::new(format!("{base}/v1"));
     for gateway in [&anthropic as &dyn ModelGateway, &openai] {
+        let forbidden = match gateway.provider() {
+            EgressProvider::Anthropic => KeyProbe::Rejected,
+            EgressProvider::Openai => KeyProbe::Accepted,
+        };
         for (key, expected) in [
             ("good", KeyProbe::Accepted),
             ("revoked", KeyProbe::Rejected),
-            ("banned", KeyProbe::Rejected),
+            ("banned", forbidden),
             ("overloaded", KeyProbe::Unanswered),
         ] {
             assert_eq!(
@@ -333,14 +337,19 @@ async fn the_key_file_keeps_each_key_until_it_is_cleared() {
     )
     .await
     .unwrap();
-    keys.set(
-        "org",
-        "red",
-        EgressProvider::Anthropic,
-        &ProviderKey::new("k3".into()),
-    )
-    .await
-    .unwrap();
+    let replaced = keys
+        .set(
+            "org",
+            "red",
+            EgressProvider::Anthropic,
+            &ProviderKey::new("k3".into()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        replaced.map(|key| key.expose().to_owned()).as_deref(),
+        Some("k1")
+    );
     assert_eq!(read("org", "red").await.as_deref(), Some("k3"));
     assert_eq!(read("org", "blue").await.as_deref(), Some("k2"));
     assert_eq!(read("other", "red").await, None);
