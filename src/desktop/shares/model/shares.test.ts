@@ -160,13 +160,7 @@ describe("shares as the window reads them", () => {
 
   const row = (id: string): SharedChatRow => ({
     conversationId: id,
-    channelId: "p",
     title: `chat ${id}`,
-    preview: null,
-    createdAtMs: 1,
-    updatedAtMs: 1,
-    running: false,
-    archived: false,
   })
 
   it("holds a project's chats as the newest answer said, whatever order answers come in", () => {
@@ -252,7 +246,7 @@ describe("shares as the window reads them", () => {
     const listed = new Map([
       ["p", { read: { seq: 1, rows: [row("a")], complete: true } }],
     ])
-    expect(guestChats([], read(project), listed)[0]?.row?.channelId).toBe("p")
+    expect(guestChats([], read(project), listed)[0]?.row).toEqual(row("a"))
   })
 
   it("holds a project's chats and its newest failure by every order of answers and failures", () => {
