@@ -1,0 +1,36 @@
+const replaceOnce = (spec, from, to) =>
+  spec.split(from).length === 2 ? spec.replace(from, to) : spec
+
+const witness = (spec, claim) =>
+  replaceOnce(spec, "\nWitness == TRUE", `\nWitness == ${claim}`)
+
+export const probes = [
+  {
+    document: "gateway-model-account-keys",
+    name: "Run two key changes of one organization at once",
+    expectedRules: ["FlagMeansKey"],
+    mutate: (spec) => replaceOnce(spec, "\nLocking == TRUE", "\nLocking == FALSE"),
+  },
+  {
+    document: "gateway-model-account-keys",
+    name: "Record the request and the flag before writing the key",
+    expectedRules: ["FlagMeansKey"],
+    mutate: (spec) => replaceOnce(spec, "\nSecretFirst == TRUE", "\nSecretFirst == FALSE"),
+  },
+  {
+    document: "gateway-model-account-keys",
+    name: "Witness: a set, then a clear, both answered",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      witness(
+        spec,
+        '~(\\E s \\in Sets : answered[s] = "applied" /\\ \\E c \\in Clears : answered[c] = "applied" /\\ last = c)',
+      ),
+  },
+  {
+    document: "gateway-model-account-keys",
+    name: "Witness: a crash leaves a written key unanswered, and a later change is answered",
+    expectedRules: ["Witness"],
+    mutate: (spec) => witness(spec, '~(leftover /\\ \\E r \\in Reqs : answered[r] = "applied")'),
+  },
+]
