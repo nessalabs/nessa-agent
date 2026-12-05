@@ -3,7 +3,7 @@ id: desktop-workspace-shared-reach
 title: Open work shared from any gateway the window reaches
 kind: statechart
 status: implemented
-sourceRevision: "f5dc09ce0edbff761ce6753a6361066d4baa77a4"
+sourceRevision: "625e75e282d0e7937d16cf99ba5a0adfa861eb1b"
 parent: desktop-workspace
 summary: Chats, projects and issues shared with the person are listed and opened
   by the gateway that shared them, whichever way the window reaches it (the Mac
@@ -29,11 +29,11 @@ model:
   spec: tla/services/desktop/workspace/SharedReach.tla
   config: tla/services/desktop/workspace/SharedReach.cfg
 modelCheck:
-  sourceRevision: "f5dc09ce0edbff761ce6753a6361066d4baa77a4"
+  sourceRevision: "625e75e282d0e7937d16cf99ba5a0adfa861eb1b"
   checker: tlc-1.7.4
-  date: 2026-12-05T10:59:43.458Z
+  date: 2026-12-05T11:27:14.934Z
   config: tla/services/desktop/workspace/SharedReach.cfg
-  modelDigest: f3483d14c9a8b06a1c84b542b2c5721bd3996108086b4bbc09333866e50a7273
+  modelDigest: 28f0ebb7fb97e15d1590383cce5df7b69bb97d3cc53880a939ad7b10804e891c
   states: 1634
   held:
     - TypeOK
