@@ -8,6 +8,8 @@ pub const PATH: &str =
     "/opt/nessa/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 pub const EMPTY_HOOKS: &str = "/var/empty";
 pub const ROOT_VARIABLE: &str = "NESSA_RUNNER_ROOT";
+pub const GIT_SYSTEM_CONFIG: &str = "/etc/nessa-runner/gitconfig";
+pub const GIT_SYSTEM_CONFIG_TEXT: &str = "[safe]\n\tdirectory = *\n";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Places {
@@ -17,6 +19,7 @@ pub struct Places {
     pub git_credential_helper: String,
     pub workspace: String,
     pub runner_root: Option<String>,
+    pub git_system_config: Option<String>,
 }
 
 impl Places {
@@ -41,6 +44,9 @@ fn base(home: &str, places: &Places) -> Vec<(String, String)> {
     ];
     if let Some(root) = &places.runner_root {
         base.push((ROOT_VARIABLE.to_owned(), root.clone()));
+    }
+    if let Some(config) = &places.git_system_config {
+        base.push(("GIT_CONFIG_SYSTEM".to_owned(), config.clone()));
     }
     base
 }

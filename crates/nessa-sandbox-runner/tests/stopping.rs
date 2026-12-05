@@ -18,6 +18,7 @@ fn processes(root: &std::path::Path) -> LocalProcesses {
         git_credential_helper: "/bin/false".to_owned(),
         workspace: paths.workspace().display().to_string(),
         runner_root: Some(root.display().to_string()),
+        git_system_config: None,
     };
     LocalProcesses::new(paths, places, Isolation::Shared, Default::default())
 }

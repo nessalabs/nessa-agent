@@ -224,6 +224,32 @@ async fn case_8() {
     let uid: u32 = text(&who.stdout).parse().unwrap();
     assert!((20000..=20999).contains(&uid), "task uid {uid}");
 
+    let made = leader
+        .task("made", "git init -q repo && git -C repo status --short")
+        .await;
+    assert_eq!(
+        made.end,
+        CommandEnd::Exited { code: 0 },
+        "stderr: {}",
+        text(&made.stderr)
+    );
+    let other = leader.task("other", "git -C repo status --short").await;
+    assert_eq!(
+        other.end,
+        CommandEnd::Exited { code: 0 },
+        "a repository made by an earlier run's uid: {}",
+        text(&other.stderr)
+    );
+    let root_repo = leader
+        .task("root-repo", "git init -q . && git status --short")
+        .await;
+    assert_eq!(
+        root_repo.end,
+        CommandEnd::Exited { code: 0 },
+        "the root-owned workspace: {}",
+        text(&root_repo.stderr)
+    );
+
     let through = leader
         .task("through", "curl -sS http://10.99.0.1:8080/")
         .await;

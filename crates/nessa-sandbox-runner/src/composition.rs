@@ -20,7 +20,7 @@ use crate::{
     },
     cli::{ArchiveTarget, EXIT_BUSY, EXIT_RESTORE_FAILED, EXIT_TOO_LARGE},
     domain::{
-        environment::{Places, EMPTY_HOOKS},
+        environment::{Places, EMPTY_HOOKS, GIT_SYSTEM_CONFIG, GIT_SYSTEM_CONFIG_TEXT},
         firewall::{Ruleset, MODEL_PORT, PROXY_PORT},
         paths::{RunnerPaths, GIT_CREDENTIAL_HELPER, TOKEN_HELPER},
         runner::{Adoption, BootFacts, Event, Runner, UidPool},
@@ -322,6 +322,12 @@ fn prepare_system(paths: &RunnerPaths) -> std::io::Result<()> {
         std::fs::Permissions::from_mode(0o700),
     )?;
     std::fs::create_dir_all(paths.at(EMPTY_HOOKS))?;
+    let git_config = paths.at(GIT_SYSTEM_CONFIG);
+    if let Some(parent) = git_config.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&git_config, GIT_SYSTEM_CONFIG_TEXT)?;
+    std::fs::set_permissions(&git_config, std::fs::Permissions::from_mode(0o644))?;
     Ok(())
 }
 
@@ -393,6 +399,7 @@ pub async fn serve(
         git_credential_helper: helper_path(&paths, GIT_CREDENTIAL_HELPER),
         workspace: paths.workspace().display().to_string(),
         runner_root: (!paths.is_system()).then(|| paths.at("/").display().to_string()),
+        git_system_config: system.then(|| paths.at(GIT_SYSTEM_CONFIG).display().to_string()),
     };
     let dialer = if system { DECIDED } else { Dialer::default() };
     let tickets = Arc::new(Tickets::default());

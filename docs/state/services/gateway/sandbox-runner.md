@@ -129,6 +129,14 @@ native home `/var/lib/nessa/agents/<agent>` has one owner: a turn is refused
 same rows with `startTask` and `taskEnded`; it holds the sandbox awake, is not
 counted as the turn run for `busy`, and is killed on adopt like a run.
 
+The uids split runs for cleanup and egress attribution, not for trust: every
+run in one sandbox acts for the same conversation. So git trusts every
+repository in the sandbox (`safe.directory = *`, in a system config the runner
+writes and names through `GIT_CONFIG_SYSTEM`). The workspace is root-owned,
+and a repository one run made is owned by that run's uid; without this git
+refuses both to every later run. The config reaches only turns and tasks, not
+the runner's own git.
+
 `snapshot` is accepted only with no live run, task or process. Until it
 answers, every `launch` is refused `busy`.
 
