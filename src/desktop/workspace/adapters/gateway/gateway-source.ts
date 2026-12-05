@@ -330,6 +330,8 @@ export interface GuestChat {
   readonly conversationId: string
   readonly title?: string
   readonly access: Viewer | "ended"
+  /** The project it leads, when a project's share names it as the lead. */
+  readonly channelId?: string
   /** Its summary, when a shared project's chat list named it. */
   readonly row?: ConversationSummary
 }
@@ -2411,6 +2413,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           held &&
           held.access === chat.access &&
           held.title === chat.title &&
+          held.channelId === chat.channelId &&
           (chat.row === undefined || sameRow(held.row, chat.row))
         )
           continue
@@ -2418,6 +2421,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           ...chat,
           row: chat.row ?? {
             conversationId: sessionId,
+            ...(chat.channelId === undefined ? {} : { channelId: chat.channelId }),
             title: chat.title ?? null,
             preview: null,
             createdAtMs: 0,

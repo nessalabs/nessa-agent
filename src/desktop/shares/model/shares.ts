@@ -240,6 +240,8 @@ export interface GuestChatEntry {
   readonly conversationId: string
   readonly title?: string
   readonly access: ShareAccess | "ended"
+  /** The project it leads, when a project's share names it as the lead. */
+  readonly channelId?: string
   /** The chat's summary, when a shared project's `share.chats` listed it. */
   readonly row?: SharedChatRow
 }
@@ -322,6 +324,11 @@ export function guestChats(
       access: share.access,
       ...(share.title === undefined ? {} : { title: share.title }),
     })
+  }
+  for (const share of sharedProjects(read)) {
+    const lead = share.lead === undefined ? undefined : next.get(share.lead)
+    if (lead !== undefined && lead.row === undefined)
+      next.set(lead.conversationId, { ...lead, channelId: share.work.id })
   }
   for (const chat of held)
     if (!next.has(chat.conversationId))

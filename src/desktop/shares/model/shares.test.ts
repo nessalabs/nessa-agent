@@ -143,7 +143,7 @@ describe("shares as the window reads them", () => {
     expect(first).toEqual([
       { conversationId: "c1", access: "comment", title: "c1" },
       { conversationId: "c2", access: "use", title: "c2" },
-      { conversationId: "c3", access: "use", title: "Project" },
+      { conversationId: "c3", access: "use", title: "Project", channelId: "p" },
     ])
     const cut = guestChats(first, { shares: [chat("c1", "read")], nowMs: 2, more: true })
     expect(cut.find((each) => each.conversationId === "c2")?.access).toBe("use")
@@ -229,5 +229,20 @@ describe("shares as the window reads them", () => {
     expect(listedChats(guests, listed, "constructor").map((each) => each.id)).toEqual([
       "b",
     ])
+  })
+
+  it("keeps a shared project's lead in its project when share.chats did not list it, whatever share reaches it", () => {
+    const project = { ...base, work: { kind: "channel" as const, id: "p" }, lead: "a" }
+    const direct = {
+      ...base,
+      work: { kind: "conversation" as const, id: "a" },
+      access: "use" as const,
+    }
+    for (const shares of [read(project), read(project, direct), read(direct, project)]) {
+      const [lead] = guestChats([], shares, new Map())
+      expect(lead).toMatchObject({ conversationId: "a", channelId: "p" })
+    }
+    const listed = new Map([["p", { seq: 1, rows: [row("a")], complete: true }]])
+    expect(guestChats([], read(project), listed)[0]?.row?.channelId).toBe("p")
   })
 })

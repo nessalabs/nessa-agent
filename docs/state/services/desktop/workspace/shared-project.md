@@ -123,7 +123,8 @@ its rule.
 - `share_chats` tests in the gateway: rows only for chats a share reaches,
   none for another project's chats, none after a revoke or a passed end.
 - `shares.test.ts`: the newest answer per project wins, a cut-short one
-  adds, an older one is dropped.
+  adds, an older one is dropped. A project's lead that the answer did not list
+  stays in its project, whatever share reaches it.
 - `board-key.test.ts`: a shared project's board key reads back its owner,
   gateway and project.
 - `sidebar-view.test.ts`: Shared with you opens a shared issue or a shared
