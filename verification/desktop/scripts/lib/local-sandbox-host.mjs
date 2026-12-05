@@ -56,7 +56,9 @@ export async function startLocalSandboxHost(options = {}) {
       const folder = join(instances, name)
       const file = join(folder, "instance.json")
       const pidFile = join(folder, "runner.pid")
-      const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : null
+      const pid = existsSync(pidFile)
+        ? Number(readFileSync(pidFile, "utf8").split(" ")[0])
+        : null
       return {
         name,
         folder,

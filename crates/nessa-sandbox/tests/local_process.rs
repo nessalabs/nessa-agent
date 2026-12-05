@@ -8,7 +8,8 @@ use nessa_sandbox::{
     },
     infrastructure::{
         local_process::{
-            ChildRunners, LocalProcessConfig, LocalProcessProvider, RunnerProcesses, PID_FILE,
+            pid_of, ChildRunners, LocalProcessConfig, LocalProcessProvider, RunnerProcesses,
+            PID_FILE,
         },
         FileSnapshotBlobs,
     },
@@ -92,8 +93,8 @@ impl ProviderHarness for Harness {
 
     async fn runner_environment(&self, key: &InstanceKey) -> BTreeMap<String, String> {
         let folder = self.provider.instance_folder(key);
-        let pid = std::fs::read_to_string(folder.join(PID_FILE)).unwrap();
-        let environ = std::fs::read(format!("/proc/{}/environ", pid.trim())).unwrap();
+        let pid = pid_of(&std::fs::read_to_string(folder.join(PID_FILE)).unwrap()).unwrap();
+        let environ = std::fs::read(format!("/proc/{pid}/environ")).unwrap();
         environ
             .split(|byte| *byte == 0)
             .filter_map(|pair| {
@@ -219,16 +220,16 @@ impl RunnerProcesses for FailFirstSpawn {
         self.inner.spawn(name, folder, environment).await
     }
 
-    async fn alive(&self, name: &str) -> bool {
-        self.inner.alive(name).await
+    async fn alive(&self, name: &str, folder: &std::path::Path) -> bool {
+        self.inner.alive(name, folder).await
     }
 
-    async fn stop(&self, name: &str) {
-        self.inner.stop(name).await
+    async fn stop(&self, name: &str, folder: &std::path::Path) {
+        self.inner.stop(name, folder).await
     }
 
-    async fn kill(&self, name: &str) {
-        self.inner.kill(name).await
+    async fn kill(&self, name: &str, folder: &std::path::Path) -> Result<(), SandboxError> {
+        self.inner.kill(name, folder).await
     }
 
     async fn run(
@@ -424,6 +425,43 @@ async fn a_snapshot_into_a_supplied_upload_is_named_by_that_upload() {
     for key in [key, next] {
         provider.destroy(&key).await.unwrap();
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_host_finds_and_ends_the_runners_its_dead_predecessor_left() {
+    use nessa_sandbox::application::{Destroyed, InstanceState, SandboxProvider};
+
+    let root = tempfile::tempdir().unwrap();
+    let fixture = nessa_sandbox::application::contract_tests::Fixture::new();
+    let image = ImageRef {
+        repository: "ghcr.io/nessalabs/sandbox".to_owned(),
+        digest: [0xab; 32],
+    };
+    let key = placeholder();
+    let spec = fixture.spec(&key, &fixture.deployment, &image, &secret().0);
+    let first = local(&root);
+    first.create(&key, &spec).await.unwrap();
+    Harness {
+        provider: first.clone(),
+    }
+    .runner_root(&key)
+    .await;
+    let pid_file = first.instance_folder(&key).join(PID_FILE);
+    let pid = pid_of(&std::fs::read_to_string(&pid_file).unwrap()).unwrap();
+    std::mem::forget(first);
+
+    let second = local(&root);
+    assert_eq!(
+        second.state(&key).await.unwrap(),
+        InstanceState::Running,
+        "the runner its predecessor started is still running"
+    );
+    assert_eq!(second.destroy(&key).await.unwrap(), Destroyed::Confirmed);
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
+    assert!(
+        status.is_empty() || status.contains("State:\tZ"),
+        "the runner outlived a confirmed destroy: {status}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

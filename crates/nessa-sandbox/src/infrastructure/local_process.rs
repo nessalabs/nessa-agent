@@ -14,7 +14,7 @@ use nessa_deployment::DeploymentId;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
-pub use process::ChildRunners;
+pub use process::{pid_of, ChildRunners};
 
 use crate::{
     application::{
@@ -43,9 +43,9 @@ pub trait RunnerProcesses: Send + Sync + 'static {
         folder: &Path,
         environment: &BTreeMap<String, String>,
     ) -> Result<(), SandboxError>;
-    async fn alive(&self, name: &str) -> bool;
-    async fn stop(&self, name: &str);
-    async fn kill(&self, name: &str);
+    async fn alive(&self, name: &str, folder: &Path) -> bool;
+    async fn stop(&self, name: &str, folder: &Path);
+    async fn kill(&self, name: &str, folder: &Path) -> Result<(), SandboxError>;
     async fn run(&self, folder: &Path, arguments: &[String])
         -> Result<(i32, String), SandboxError>;
 }
@@ -179,7 +179,11 @@ impl LocalProcessProvider {
         {
             return Ok(InstanceState::Absent);
         }
-        if self.processes.alive(&name).await {
+        if self
+            .processes
+            .alive(&name, &self.instance_folder(key))
+            .await
+        {
             return Ok(if stopping.contains(&name) {
                 InstanceState::Stopping
             } else {
@@ -352,7 +356,9 @@ impl SandboxProvider for LocalProcessProvider {
         let mut stopping = self.lock.lock().await;
         if self.state_of(&mut stopping, key).await? == InstanceState::Running {
             stopping.insert(key.name());
-            self.processes.stop(&key.name()).await;
+            self.processes
+                .stop(&key.name(), &self.instance_folder(key))
+                .await;
         }
         self.answer(Asked::Asked)
     }
@@ -417,7 +423,9 @@ impl SandboxProvider for LocalProcessProvider {
     async fn destroy(&self, key: &InstanceKey) -> Result<Destroyed, SandboxError> {
         let mut stopping = self.lock.lock().await;
         let name = key.name();
-        self.processes.kill(&name).await;
+        self.processes
+            .kill(&name, &self.instance_folder(key))
+            .await?;
         stopping.remove(&name);
         let tombstone = self.tombstone(key);
         tokio::fs::create_dir_all(tombstone.parent().unwrap_or(&self.root))

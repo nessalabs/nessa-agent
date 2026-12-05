@@ -127,6 +127,12 @@ stateDiagram-v2
   its root and skips a restore whose sha256 is already there, so a restart
   never restores over later work. Fly keeps the root disk across a stop
   (`rootfs.persist = always`), as the local folder does.
+- **A local runner is known by its pid and start time.** `runner.pid` holds
+  the pid and the start time `ps` reports for it, so a host that restarts
+  after its predecessor died (and could not take its children with it) still
+  finds, stops and kills the runners that predecessor left. A pid reused by
+  another process has another start time and is not mistaken for the runner;
+  a destroy whose kill does not take is `Uncertain`, never `Confirmed`.
 - **Paths handed to another process are absolute.** `LocalProcessProvider`
   and `FileSnapshotBlobs` resolve their folders when they are built, and the
   runner is started without a working directory of its own, so `--root`, the
