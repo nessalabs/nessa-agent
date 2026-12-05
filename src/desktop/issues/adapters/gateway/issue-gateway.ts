@@ -37,7 +37,7 @@ export function issueGateway(
       (await connected()).subscriptions.issues(
         isEveryProject(project) ? null : gatewayProjectId(project),
         events,
-        options,
+        { ...options, ...whose },
       ),
     page: async (subscriptionId, options) =>
       (await issues()).page(subscriptionId, options),
