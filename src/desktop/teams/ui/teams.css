@@ -551,7 +551,7 @@ button.teams-item,
 }
 
 .teams-profile-model select:focus-visible {
-  outline: 2px solid var(--desktop-light-edge);
+  outline: var(--desktop-focus-outline);
   outline-offset: 1px;
 }
 

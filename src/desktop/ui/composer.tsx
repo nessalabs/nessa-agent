@@ -349,7 +349,6 @@ export function Composer({
                         { side: "above" },
                       )}
                     >
-                      {/* Fast is remembered while switching models, but only on for one that has it. */}
                       <ModelFastMode
                         pressed={fast && model?.fastMode === true}
                         onPressedChange={setFast}

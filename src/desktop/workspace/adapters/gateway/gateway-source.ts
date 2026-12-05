@@ -1916,7 +1916,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             return connected.team.setProfile(sessionId, profileId)
           })
       }
-      // Only a first message opens its conversation, on the model chosen for it.
       const create = async (live: () => boolean) => {
         if (!start) return
         const agent = agentForProvider(model.provider)

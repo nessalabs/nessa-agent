@@ -157,7 +157,12 @@ export const screens = [
   teams("list", ["teams-list.tsx"]),
   teams(
     "team",
-    ["team-page.tsx", "people-section.tsx", "profiles-section.tsx"],
+    [
+      "team-page.tsx",
+      "people-section.tsx",
+      "profiles-section.tsx",
+      "src/desktop/settings/ui/teams-tab.tsx",
+    ],
     "&team=design",
   ),
   teams("access", ["project-access.tsx"]),
