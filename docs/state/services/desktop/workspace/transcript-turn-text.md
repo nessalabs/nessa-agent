@@ -2,11 +2,12 @@
 id: desktop-transcript-turn-text
 title: Keep every turn's text in one place as the view moves
 kind: statechart
-status: proposed
+status: implemented
 summary: What the transcript has shown of a turn and the live view no longer
   lists is kept, cut by bytes against the view; a page is joined only where it
   meets what is known of its turn, and a new history lets the old one go.
 parent: desktop-workspace
+sourceRevision: "1c73b1bbb6128edaa22d63b3a766679a99126c2b"
 sources:
   - src/desktop/workspace/adapters/gateway/earlier-turns.ts
   - src/desktop/workspace/adapters/gateway/gateway-source.ts
@@ -15,6 +16,7 @@ model:
   spec: tla/services/desktop/workspace/transcript-turn-text.tla
   config: tla/services/desktop/workspace/transcript-turn-text.cfg
 modelCheck:
+  sourceRevision: "1c73b1bbb6128edaa22d63b3a766679a99126c2b"
   checker: tlc-1.7.4
   date: 2026-12-05T13:58:27.087Z
   config: tla/services/desktop/workspace/transcript-turn-text.cfg
