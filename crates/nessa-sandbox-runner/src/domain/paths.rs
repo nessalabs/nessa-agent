@@ -104,7 +104,7 @@ impl RunnerPaths {
         self.socket(CONTROL_SOCKET)
     }
 
-    fn socket(&self, fixed: &str) -> PathBuf {
+    pub fn socket(&self, fixed: &str) -> PathBuf {
         if self.is_system() {
             return PathBuf::from(fixed);
         }
@@ -126,6 +126,25 @@ impl RunnerPaths {
 #[cfg(test)]
 mod cwd_tests {
     use super::*;
+
+    #[test]
+    fn a_helper_and_the_runner_name_the_same_socket_under_any_root() {
+        for paths in [
+            RunnerPaths::system(),
+            RunnerPaths::under("/a/long/rebased/root"),
+        ] {
+            assert_eq!(paths.socket(TOKEN_SOCKET), paths.token_socket());
+            assert_eq!(
+                paths.socket(GIT_CREDENTIAL_SOCKET),
+                paths.git_credential_socket()
+            );
+            assert_eq!(paths.socket(MCP_SOCKET), paths.mcp_socket());
+            assert_eq!(paths.socket(CONTROL_SOCKET), paths.control_socket());
+        }
+        let rebased = RunnerPaths::under("/a/long/rebased/root").mcp_socket();
+        assert!(rebased.starts_with(REBASED_SOCKETS));
+        assert!(rebased.as_os_str().len() < 100);
+    }
 
     #[test]
     fn a_task_cwd_resolves_parents_and_stays_in_the_workspace() {

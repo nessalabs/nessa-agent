@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     fs, io,
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -160,6 +160,14 @@ pub enum ControlReply {
 pub fn bind(path: &Path, mode: u32) -> io::Result<UnixListener> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
+        let found = fs::symlink_metadata(parent)?;
+        let own = unsafe { libc::geteuid() };
+        if !found.file_type().is_dir() || found.uid() != own {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!("{} is not a folder this runner owns", parent.display()),
+            ));
+        }
         fs::set_permissions(parent, fs::Permissions::from_mode(0o755))?;
     }
     match fs::remove_file(path) {
