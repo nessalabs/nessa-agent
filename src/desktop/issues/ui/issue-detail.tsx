@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { boardGateway } from "../model/board-key"
 import { Button } from "@nessa-ui/react/button"
 import { DescriptionCut, WholeComment } from "./issue-texts"
 import { Meter } from "@nessa-ui/react/meter"
@@ -19,7 +20,7 @@ import {
 import { sharedHere, useSharePeople } from "../../workspace/ui/share-people"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { openSession } from "../../workspace/adapters/store/commands"
-import { parseQualifiedId, qualifyEntityId } from "../../workspace/model/gateway-id"
+import { qualifyEntityId } from "../../workspace/model/gateway-id"
 import {
   agentName,
   agentOf,
@@ -95,7 +96,7 @@ function authorOf(
     }
   if (entry.author.kind === "tracker")
     return { name: "GitHub", thread: undefined, seed: "tracker:github" }
-  const id = qualifyEntityId(parseQualifiedId(project).gatewayId, entry.author.id)
+  const id = qualifyEntityId(boardGateway(project), entry.author.id)
   const session = Object.hasOwn(sessions, id) ? sessions[id] : undefined
   return {
     name: session ? agentName(agentOf(session.model)) : "A thread",
@@ -372,7 +373,7 @@ function Owner({
 }) {
   const lead = useLead(project, card)
   const issues = useIssues()
-  const gatewayId = parseQualifiedId(project).gatewayId
+  const gatewayId = boardGateway(project)
   const sessions = useWorkspaceSelector((state) => state.workspace.sessions) as Sessions &
     Record<
       string,

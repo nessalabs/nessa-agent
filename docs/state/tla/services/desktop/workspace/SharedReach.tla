@@ -152,8 +152,10 @@ ViewGone == view.open /\ (~held[view.gw].present \/ held[view.gw].gen # view.g)
 ShowsEnded == ended \/ ViewEnded \/ ViewGone
 
 \* The view keeps that its access ended until it is closed, whatever its
-\* gateway does next. Only a view on B can be shown its work again (its
-\* route outlives its reach); on S a later sign-in is another generation.
+\* gateway does next. The window latches every view; the latch is checked on
+\* B, whose route outlives its reach. On S a later sign-in is another
+\* generation, and a grant given back takes a third read, past what the
+\* state cap lets this model hold.
 Latched == view.gw = "B" /\ (ended \/ ViewEnded \/ ViewGone)
 
 Next ==

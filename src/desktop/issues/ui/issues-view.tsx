@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { boardGateway } from "../model/board-key"
 import { useDispatch } from "react-redux"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
@@ -511,7 +512,7 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
   const [problem, setProblem] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
-  const gatewayId = parseQualifiedId(project).gatewayId
+  const gatewayId = boardGateway(project)
   const projects = channels.filter(
     (channel) => parseQualifiedId(channel.id).gatewayId === gatewayId,
   )

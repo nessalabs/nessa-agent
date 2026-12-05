@@ -1,7 +1,8 @@
 import type { IssueCard as Card } from "@nessa/client"
+import { boardGateway } from "../model/board-key"
 import { useNow } from "../../../clock"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
-import { qualifyEntityId, parseQualifiedId } from "../../workspace/model/gateway-id"
+import { qualifyEntityId } from "../../workspace/model/gateway-id"
 import { sessionTime } from "../../workspace/model/time-labels"
 import { ThreadAvatar } from "./thread-avatar"
 
@@ -9,7 +10,7 @@ export type LeadState = "working" | "waiting" | "idle" | "unknown"
 
 export function useLead(project: string, card: Card) {
   const threadId = card.lead?.threadId
-  const gatewayId = parseQualifiedId(project).gatewayId
+  const gatewayId = boardGateway(project)
   const qualified = threadId ? qualifyEntityId(gatewayId, threadId) : undefined
   const session = useWorkspaceSelector((state) =>
     qualified && Object.hasOwn(state.workspace.sessions, qualified)
@@ -40,7 +41,7 @@ export function leadWaits(
 }
 
 export function useWaiting(project: string): (card: Card) => boolean {
-  const gatewayId = parseQualifiedId(project).gatewayId
+  const gatewayId = boardGateway(project)
   const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
   return (card) => leadWaits(sessions, gatewayId, card)
 }

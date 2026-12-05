@@ -118,7 +118,7 @@ function SharedList({ onOpen }: { onOpen: (target: OpenTarget) => void }) {
           <li key={`${each.gatewayKey}:${each.share.work.kind}:${each.share.work.id}`}>
             <SharedRow
               share={
-                each.share.owner || each.from === undefined
+                each.from === undefined
                   ? each.share
                   : { ...each.share, owner: { kind: "person", id: each.from } }
               }
@@ -211,7 +211,11 @@ function SharedRow({
       <span
         className="shared-row-icon"
         role="img"
-        aria-label={kindLabel[share.work.kind]}
+        aria-label={
+          Object.hasOwn(kindLabel, share.work.kind)
+            ? kindLabel[share.work.kind]
+            : undefined
+        }
       >
         {share.work.kind === "conversation" ? (
           share.owner ? (
@@ -222,7 +226,12 @@ function SharedRow({
         )}
       </span>
       <span className="teams-row-text">
-        <span className="teams-row-name">{share.title ?? untitled[share.work.kind]}</span>
+        <span className="teams-row-name">
+          {share.title ??
+            (Object.hasOwn(untitled, share.work.kind)
+              ? untitled[share.work.kind]
+              : "Untitled")}
+        </span>
         <span className="teams-row-detail">
           {place ? place.title : owner} · {accessLabels[share.access]}
           {place?.away ? " · Away" : null}

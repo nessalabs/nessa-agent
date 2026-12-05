@@ -76,7 +76,7 @@ a guest names its owner, and a board is never the guest's own
 | What a gateway shares with the person | that gateway (`share.received`) | read when the window opens, is focused, every half minute, and after any refusal |
 | A shared project's chats | that gateway (`share.chats`, each row admitted by its own share) | asked after each newer read, for each project it shares |
 | Which methods a guest may call at all | the gateway's manifest (`guest: true`), decided by Cedar `guest_call` | refused `forbidden` otherwise |
-| Whether a guest's share-admitted issue write still holds | the gateway, under its share fence (`shared_steady`) | refused `issue_not_permitted` |
+| Whether a guest's share-admitted issue write still holds | the gateway, under `shared_hold`: guest roster, registry, owner moves, share rows, the order every path takes | refused `issue_not_permitted` |
 | Which gateway an open view reads | the view (`gatewayId` on its open target) | fixed when it opens |
 
 ## One open view
@@ -129,7 +129,9 @@ reach on its route, and one open view:
   was opened in.
 - **EndedStays**: a view that showed its access ended shows it until it is
   closed, even when its bridged gateway's reach starts again on the same
-  route.
+  route. The window latches every view; the model checks the latch on the
+  bridged gateway (a grant given back on the signed-in one takes a third
+  read, past the state cap).
 
 Each has a probe that breaks the step it rests on
 (`scripts/state-docs/probes/shared-reach.mjs`). The bridged reach's own

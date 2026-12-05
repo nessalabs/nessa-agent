@@ -273,7 +273,7 @@ export function reachedGateways<S, W extends GuestSource>(
         const now = held.get(gatewayKey)
         if (now?.read !== undefined && now.read !== was)
           for (const channelId of reachedProjects(now))
-            askChats(gatewayKey, generation, session, channelId)
+            askChats(gatewayKey, generation, channelId)
       },
       (error: unknown) => {
         if (newestAsked.get(gatewayKey) === seq)
@@ -284,12 +284,14 @@ export function reachedGateways<S, W extends GuestSource>(
   }
 
   /** Asks a gateway the chats of one project it shares; taken as `reachedProjectChats` says. */
-  const askChats = (
-    gatewayKey: string,
-    generation: number,
-    session: S,
-    channelId: string,
-  ) => {
+  const askChats = (gatewayKey: string, generation: number, channelId: string) => {
+    const session = liveSession(gatewayKey)
+    if (
+      ending ||
+      session === undefined ||
+      held.get(gatewayKey)?.generation !== generation
+    )
+      return
     chatsAsked += 1
     const seq = chatsAsked
     const settle = (answer?: { rows: readonly ConversationRow[]; complete: boolean }) =>

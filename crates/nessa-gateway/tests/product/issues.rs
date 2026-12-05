@@ -468,3 +468,47 @@ fn a_guest_calls_exactly_the_issue_methods_a_share_reaches() {
         assert_eq!(method.guest(), reached, "{}", method.as_str());
     }
 }
+
+#[test]
+fn a_guest_calls_only_the_methods_listed_here() {
+    use nessa_protocol::product::generated::ProductMethod;
+    let listed = [
+        "artifact.read",
+        "conversation.answer",
+        "conversation.answerQuestion",
+        "conversation.decisions",
+        "conversation.message",
+        "conversation.messageStatus",
+        "conversation.observe",
+        "conversation.peek",
+        "conversation.permissionReview",
+        "conversation.questionReview",
+        "conversation.read",
+        "conversation.readEarlier",
+        "conversation.receipt",
+        "conversation.send",
+        "conversation.steer",
+        "conversation.stop",
+        "conversation.subscribe",
+        "conversation.subscribeEvents",
+        "conversation.unsubscribe",
+        "guest.refresh",
+        "issue.comment",
+        "issue.list",
+        "issue.page",
+        "issue.read",
+        "issue.readText",
+        "issue.subscribe",
+        "issue.unsubscribe",
+        "share.chats",
+        "share.received",
+    ];
+    let guest: Vec<&str> = ProductMethod::ALL
+        .iter()
+        .filter(|method| method.guest())
+        .map(|method| method.as_str())
+        .collect();
+    let mut sorted = guest.clone();
+    sorted.sort_unstable();
+    assert_eq!(sorted, listed);
+}
