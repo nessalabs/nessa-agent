@@ -641,7 +641,7 @@ async fn prepare_record_session(
 }
 
 #[tokio::test]
-async fn initialization_unit_left_unfinished_is_completed_by_the_next_prepare() {
+async fn initialization_unit_left_unfinished_is_completed_by_the_next_opening() {
     let directory = tempdir().unwrap();
     let root = directory.path().join("sessions");
     let storage = Arc::new(RecordStorage::new(&root).unwrap());
@@ -660,20 +660,10 @@ async fn initialization_unit_left_unfinished_is_completed_by_the_next_prepare() 
         1,
         "the Unit is durable, its completion is not"
     );
-    let lease = storage.open(id.clone()).await.unwrap();
-    assert_eq!(
-        lease.load().await.unwrap().state(),
-        SessionLoadState::Unfinished
-    );
-    drop(lease);
-
-    // While the fault lasts, a retry fails the same way and appends nothing.
-    let still_failing = prepare_record_session(&storage, &id, provider.clone()).await;
     assert!(matches!(
-        still_failing.as_ref().map_err(|failure| failure.cause()),
-        Err(AgentError::Storage(StorageError::Io(_)))
+        storage.open(id.clone()).await,
+        Err(StorageError::Io(_))
     ));
-    drop(still_failing);
     assert_eq!(record_rows(&root), 1);
 
     allow_record_appends(&root);
@@ -683,7 +673,7 @@ async fn initialization_unit_left_unfinished_is_completed_by_the_next_prepare() 
     assert_eq!(
         record_rows(&root),
         2,
-        "only the missing completion is appended"
+        "the next opening completes the sealed unit"
     );
     let expected = SessionSnapshot {
         model_change: None,
@@ -772,7 +762,7 @@ async fn restoration_unit_left_unfinished_is_completed_by_the_next_prepare() {
 }
 
 #[tokio::test]
-async fn prepare_leaves_an_unfinished_save_it_did_not_plan_unresolved() {
+async fn prepare_reads_a_save_left_open_as_its_sealed_units() {
     let directory = tempdir().unwrap();
     let root = directory.path().join("sessions");
     let storage = Arc::new(RecordStorage::new(&root).unwrap());
@@ -805,10 +795,14 @@ async fn prepare_leaves_an_unfinished_save_it_did_not_plan_unresolved() {
     let refused = prepare_record_session(&storage, &foreign, provider.clone()).await;
     assert!(matches!(
         refused.as_ref().map_err(|failure| failure.cause()),
-        Err(AgentError::Storage(StorageError::Unresolved))
+        Err(AgentError::Storage(StorageError::IdentityMismatch))
     ));
     drop(refused);
-    assert_eq!(record_rows(&root), rows, "a different plan appends nothing");
+    assert_eq!(
+        record_rows(&root),
+        rows + 1,
+        "the opening completes the other provider's unit, and prepare refuses it"
+    );
 
     // A later save on a published conversation: initialization plans nothing.
     let later = SessionId::new("unfinished-later-save").unwrap();
@@ -837,13 +831,19 @@ async fn prepare_leaves_an_unfinished_save_it_did_not_plan_unresolved() {
     allow_record_appends(&root);
     drop(lease);
     let rows = record_rows(&root);
-    let refused = prepare_record_session(&storage, &later, provider.clone()).await;
-    assert!(matches!(
-        refused.as_ref().map_err(|failure| failure.cause()),
-        Err(AgentError::Storage(StorageError::Unresolved))
-    ));
-    drop(refused);
-    assert_eq!(record_rows(&root), rows);
+    let prepared = prepare_record_session(&storage, &later, provider.clone()).await;
+    let agent = prepared.unwrap();
+    assert_eq!(record_rows(&root), rows + 1);
+    assert_eq!(
+        agent
+            .session_manager()
+            .snapshot()
+            .await
+            .unwrap()
+            .provider_context,
+        ProviderContext::recorded_after(ExecutionSessionId::new("remote").unwrap(), 0)
+    );
+    drop(agent);
     assert!(provider.calls.opens.lock().unwrap().is_empty());
     storage.shutdown().await.unwrap();
 }

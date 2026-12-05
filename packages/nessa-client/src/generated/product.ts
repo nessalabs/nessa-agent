@@ -6322,16 +6322,27 @@ export interface SessionRefreshParams {
   /** A fresh OpenID Connect ID token from the identity provider named by IdentityProviderDiscovery, issued for this gateway's audience. Send it only to the host it was issued for; do not log it. */
   identityToken: string
 }
-/** What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the resulting ID token to session.authenticate or session.refresh on this host only. */
+/** One extra authorization-request parameter an identity provider needs. */
+export interface AuthorizeParameter {
+  /** The query parameter's name on the authorization URL, such as organization_id. */
+  name: string
+  /** The query parameter's value, added to the authorization URL as it is. */
+  value: string
+}
+/** What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the token named by presentedToken to session.authenticate or session.refresh on this host only. */
 export interface IdentityProviderDiscovery {
   /** The OpenID Connect issuer URL. The client reads the provider's own /.well-known/openid-configuration from it; nothing here names a vendor. */
   issuer: string
   /** The OAuth client id this gateway registered with the issuer for its sign-in clients. */
   clientId: string
-  /** The organization deployment's id. An identity token is accepted only when it names this audience. */
+  /** The organization deployment's id. A client keys the tokens it holds for this gateway by it together with the gateway's origin. */
   audience: string
   /** Scopes the client asks for; always includes openid. */
   scopes: string[]
+  /** Extra parameters the provider needs on the authorization request, such as the organization to sign in to. Clients add them to the authorization URL as they are and read nothing else from them. */
+  authorizeParameters?: AuthorizeParameter[]
+  /** Which token from the provider's token answer the client sends to this gateway: the ID token for plain OpenID Connect, the access token for a provider that names the organization only there (WorkOS). The client keeps and refreshes that token. */
+  presentedToken: "id_token" | "access_token"
 }
 /** The caller's organization and the keys its gateway signs statements with. */
 export interface OrgKeysResult {
@@ -7127,7 +7138,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 229,
+  maxReadyMethods: 230,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7350,6 +7361,7 @@ export const conversationEventMetadataRules = [
 export const ProductMethod = {
   SessionAuthenticate: "session.authenticate",
   AuthSession: "auth.session",
+  SessionRefresh: "session.refresh",
   ServerHealth: "server.health",
   ServerReach: "server.reach",
   ServerActivity: "server.activity",
@@ -7602,6 +7614,7 @@ export const ProductEvent = {
 export const ProductHandshakeMethod = "session.authenticate" as const
 export const productReadyMethods = [
   "auth.session",
+  "session.refresh",
   "server.health",
   "server.reach",
   "server.activity",
@@ -7835,6 +7848,7 @@ export const productReadyMethods = [
 export const productMethodGrants = {
   "session.authenticate": null,
   "auth.session": null,
+  "session.refresh": null,
   "server.health": "server.read",
   "server.reach": "server.read",
   "server.activity": "credential.manage",

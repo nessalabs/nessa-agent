@@ -47,6 +47,20 @@ enum Reason {
     InvalidCredential,
     Replaced,
 }
+impl From<RemovalReason> for Reason {
+    fn from(reason: RemovalReason) -> Self {
+        match reason {
+            RemovalReason::AbandonedLogin => Self::AbandonedLogin,
+            RemovalReason::SignOut => Self::SignOut,
+            RemovalReason::IdleExpired => Self::IdleExpired,
+            RemovalReason::CredentialRevoked => Self::CredentialRevoked,
+            RemovalReason::CredentialExpired => Self::CredentialExpired,
+            RemovalReason::InactiveMembership => Self::InactiveMembership,
+            RemovalReason::IdentityMismatch => Self::IdentityMismatch,
+            RemovalReason::InvalidCredential => Self::InvalidCredential,
+        }
+    }
+}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StoredSession {
@@ -55,6 +69,8 @@ struct StoredSession {
     renewed_at: u64,
     origin: String,
     idle_expires_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ends_at: Option<u64>,
 }
 impl TryFrom<StoredSession> for BrowserSessionState {
     type Error = AccessError;
@@ -66,6 +82,7 @@ impl TryFrom<StoredSession> for BrowserSessionState {
             value.renewed_at,
             value.idle_expires_at,
         )
+        .map(|session| session.ending_at(value.ends_at))
         .ok_or(AccessError::Unavailable)
     }
 }
@@ -77,6 +94,7 @@ impl From<&BrowserSessionState> for StoredSession {
             renewed_at: value.renewed_at(),
             origin: value.origin().to_owned(),
             idle_expires_at: value.idle_expires_at(),
+            ends_at: value.ends_at(),
         }
     }
 }
@@ -539,7 +557,8 @@ impl State {
                         })
                 }
                 (Reason::IdleExpired, Some(before), None) => {
-                    !before.is_active_at(record.at) && change.initiator.is_none()
+                    before.expiration_reason(record.at) == Some(RemovalReason::IdleExpired)
+                        && change.initiator.is_none()
                 }
                 // The one transition whose `before` may postdate the record: it
                 // exists precisely to retire state no clock could vouch for.
@@ -678,10 +697,7 @@ impl SessionStore for PersistentSessions {
                         id: key.clone(),
                         before: Some(value.clone()),
                         after: None,
-                        reason: match expiration {
-                            Some(_) => Reason::IdleExpired,
-                            None => Reason::Replaced,
-                        },
+                        reason: expiration.map_or(Reason::Replaced, Reason::from),
                         initiator: if expiration.is_some() {
                             None
                         } else {
@@ -723,16 +739,7 @@ impl SessionStore for PersistentSessions {
             if initiator != expected_initiator {
                 return Err(AccessError::IdentityMismatch);
             }
-            let reason = match reason {
-                RemovalReason::AbandonedLogin => Reason::AbandonedLogin,
-                RemovalReason::SignOut => Reason::SignOut,
-                RemovalReason::IdleExpired => Reason::IdleExpired,
-                RemovalReason::CredentialRevoked => Reason::CredentialRevoked,
-                RemovalReason::CredentialExpired => Reason::CredentialExpired,
-                RemovalReason::InactiveMembership => Reason::InactiveMembership,
-                RemovalReason::IdentityMismatch => Reason::IdentityMismatch,
-                RemovalReason::InvalidCredential => Reason::InvalidCredential,
-            };
+            let reason = Reason::from(reason);
             Ok(state.commit(
                 now,
                 vec![Change {
