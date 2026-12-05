@@ -1,7 +1,6 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use nessa_deployment::{DeploymentId, Epoch};
 use nessa_gateway::env::Environment;
@@ -21,7 +20,6 @@ use tokio::net::TcpListener;
 use crate::core::RunError;
 
 const SHIPPED_PRICES: &str = include_str!("../../../../protocol/defaults/model-prices.json");
-const HOSTED_TERM_TTL: Duration = Duration::from_secs(1);
 
 fn variable(name: &str) -> Option<String> {
     std::env::var(name)
@@ -56,7 +54,7 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
             "the egress forfeited permits an earlier run left open"
         );
     }
-    let term = place.term().await?;
+    let term = place.term();
     let signer = place.signer_directory();
     let check = tokio::task::spawn_blocking(move || {
         let files = SignerFiles::in_directory(&signer);
@@ -110,89 +108,52 @@ fn prices() -> Result<PriceTable, RunError> {
         .map_err(|error| failed("price book")(&error))
 }
 
-enum Place {
-    Local {
-        namespace: PathBuf,
-    },
-    Hosted {
-        database_url: String,
-        deployment: DeploymentId,
-        lease_ttl: Duration,
-        namespace: Option<PathBuf>,
-    },
+struct Place {
+    namespace: PathBuf,
 }
 
 impl Place {
     fn of(config: &Environment) -> Result<Self, RunError> {
-        if let Some(shared) = config.shared_deployment() {
-            return Ok(Self::Hosted {
-                database_url: shared.database_url.clone(),
-                deployment: shared.deployment.clone(),
-                lease_ttl: shared.lease_ttl,
-                namespace: config.namespace().map(Path::to_path_buf),
-            });
+        if config.shared_deployment().is_some() {
+            return Err(RunError::Agent(
+                "nessa egress serve: a shared deployment's egress needs the sandbox mTLS listener, which is not built yet"
+                    .into(),
+            ));
         }
         let namespace = config.namespace().ok_or_else(|| {
-            RunError::Agent(
-                "nessa egress serve: no local namespace and no shared deployment is configured"
-                    .into(),
-            )
+            RunError::Agent("nessa egress serve: no local namespace is configured".into())
         })?;
-        Ok(Self::Local {
+        Ok(Self {
             namespace: namespace.to_path_buf(),
         })
     }
 
     fn deployment_name(&self) -> String {
-        match self {
-            Self::Local { .. } => LOCAL_DEPLOYMENT.to_owned(),
-            Self::Hosted { deployment, .. } => deployment.as_str().to_owned(),
-        }
+        LOCAL_DEPLOYMENT.to_owned()
     }
 
     fn peer(&self) -> String {
-        format!("local:{}", self.deployment_name())
-    }
-
-    fn folder(&self) -> Option<&Path> {
-        match self {
-            Self::Local { namespace } => Some(namespace),
-            Self::Hosted { namespace, .. } => namespace.as_deref(),
-        }
+        format!("local:{LOCAL_DEPLOYMENT}")
     }
 
     fn signer_directory(&self) -> PathBuf {
         variable("NESSA_TURN_SIGNER_DIR").map_or_else(
-            || nessa_gateway::env::turn_signer(self.folder().unwrap_or_else(|| Path::new("."))),
+            || nessa_gateway::env::turn_signer(&self.namespace),
             PathBuf::from,
         )
     }
 
     fn model_keys(&self) -> PathBuf {
-        nessa_gateway::env::egress_model_keys(self.folder().unwrap_or_else(|| Path::new(".")))
+        nessa_gateway::env::egress_model_keys(&self.namespace)
     }
 
     async fn ledger(&self) -> Result<Ledger, RunError> {
-        let explicit = variable("NESSA_LEDGER_DATABASE_URL");
-        let (url, deployment, local) = match self {
-            Self::Local { namespace } => (
-                explicit,
-                local_deployment()?,
-                Some(nessa_gateway::env::egress_ledger(namespace)),
-            ),
-            Self::Hosted {
-                database_url,
-                deployment,
-                ..
-            } => (
-                Some(explicit.unwrap_or_else(|| database_url.clone())),
-                deployment.clone(),
-                None,
-            ),
-        };
+        let url = variable("NESSA_LEDGER_DATABASE_URL");
+        let deployment = local_deployment()?;
+        let path = nessa_gateway::env::egress_ledger(&self.namespace);
         tokio::task::spawn_blocking(move || -> Result<Ledger, RunError> {
-            let store = match (url, local) {
-                (Some(url), _) => {
+            let store = match url {
+                Some(url) => {
                     let database = nessa_postgres::BlockingDatabase::open(
                         &url,
                         nessa_postgres::PoolOptions::default(),
@@ -204,13 +165,12 @@ impl Place {
                     };
                     nessa_sql::SqlStore::postgres(&target, SCHEMA, Epoch::FIRST)
                 }
-                (None, Some(path)) => {
+                None => {
                     let directory = path.parent().unwrap_or_else(|| Path::new("."));
                     nessa_local_storage::create_directory(directory)
                         .map_err(|error| failed("ledger")(&error))?;
                     nessa_sql::SqlStore::sqlite(&path, SCHEMA, Epoch::FIRST)
                 }
-                (None, None) => unreachable!("a hosted place always names a database"),
             };
             store
                 .map(Ledger::over)
@@ -220,37 +180,11 @@ impl Place {
         .map_err(|error| failed("ledger")(&error))?
     }
 
-    async fn term(&self) -> Result<Arc<dyn EpochView>, RunError> {
-        match self {
-            Self::Local { namespace } => {
-                let namespace = namespace.clone();
-                Ok(Arc::new(CachedTerm::local(move || {
-                    nessa_gateway::env::read_local_term(&namespace)
-                })))
-            }
-            Self::Hosted {
-                database_url,
-                deployment,
-                lease_ttl,
-                ..
-            } => {
-                let schemas = nessa_postgres::DeploymentSchemas::for_deployment(deployment);
-                let connections = nessa_postgres::LeaseConnections::open(database_url)
-                    .map_err(|error| failed("deployment lease")(&error))?;
-                let lease = nessa_postgres::PostgresLease::open(
-                    connections,
-                    &schemas.deployment,
-                    *lease_ttl,
-                )
-                .await
-                .map_err(|error| failed("deployment lease")(&error))?;
-                Ok(Arc::new(CachedTerm::hosted(
-                    Arc::new(lease),
-                    HOSTED_TERM_TTL,
-                    None,
-                )))
-            }
-        }
+    fn term(&self) -> Arc<dyn EpochView> {
+        let namespace = self.namespace.clone();
+        Arc::new(CachedTerm::local(move || {
+            nessa_gateway::env::read_local_term(&namespace)
+        }))
     }
 }
 

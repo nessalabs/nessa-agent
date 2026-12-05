@@ -176,6 +176,43 @@ pub async fn ledger_suite(fresh: impl Fn() -> LedgerUnderTest) {
     limit_writes_are_compare_and_set_and_idempotent(fresh()).await;
     the_limit_after_the_last_is_full(fresh()).await;
     a_restart_forfeits_the_permits_it_did_not_admit(fresh()).await;
+    concurrent_limit_writes_apply_once_per_revision(fresh()).await;
+}
+
+async fn concurrent_limit_writes_apply_once_per_revision(ledger: LedgerUnderTest) {
+    (ledger.set_clock)(Some(NOW));
+    let mut writes = Vec::new();
+    for n in 0..12u32 {
+        let limits = Arc::clone(&ledger.limits);
+        writes.push(tokio::spawn(async move {
+            let cost = limit(BudgetScope::Team("grp_red".into()), LimitPeriod::Day, 100 + i64::from(n));
+            limits.put(&format!("race-{n}"), 0, &cost).await.unwrap()
+        }));
+    }
+    let mut applied = 0;
+    for write in writes {
+        match write.await.unwrap() {
+            LimitApplied::Applied { revision } => {
+                assert_eq!(revision, 1);
+                applied += 1;
+            }
+            LimitApplied::Stale { revision } => assert_eq!(revision, 1),
+            LimitApplied::Full => panic!("one limit cannot fill the table"),
+        }
+    }
+    assert_eq!(applied, 1);
+    let mut same = Vec::new();
+    for _ in 0..6 {
+        let limits = Arc::clone(&ledger.limits);
+        same.push(tokio::spawn(async move {
+            let cost = limit(BudgetScope::Organization, LimitPeriod::Month, 900);
+            limits.put("same-request", 1, &cost).await.unwrap()
+        }));
+    }
+    for write in same {
+        assert_eq!(write.await.unwrap(), LimitApplied::Applied { revision: 2 });
+    }
+    assert_eq!(ledger.limits.list().await.unwrap().revision, 2);
 }
 
 async fn a_restart_forfeits_the_permits_it_did_not_admit(ledger: LedgerUnderTest) {

@@ -521,7 +521,7 @@ Where the crate differs from the sketch above, the crate is the authority:
 - `EpochView::refresh()` reads the lease row now. The proxy calls it once when a token's epoch is above the cached one, so a new leader's first token is not refused for up to a TTL.
 - `model_usage` has a `seq` column (the page cursor) and keeps ids as text. Organization limits are stored with scope id `''`.
 - The SQLite and Postgres stores are opened only in `crates/nessa-server/src/composition/egress.rs` (`Ledger::over(SqlStore)`; `scripts/architecture/store-owners.mjs` names it). There is no `infrastructure/sqlite.rs` or `postgres.rs`.
-- The local deployment name is `local` (`nessa_model_egress::LOCAL_DEPLOYMENT`), and the local egress serves plain HTTP on `NESSA_EGRESS_LISTEN`, taking every peer as `local:local`. The mTLS listener that names the sandbox peer arrives with P2-6e / H-B.
+- The local deployment name is `local` (`nessa_model_egress::LOCAL_DEPLOYMENT`), and the local egress serves plain HTTP on `NESSA_EGRESS_LISTEN`, taking every peer as `local:local`. Until the mTLS listener that names the sandbox peer arrives (P2-6e / H-B), `nessa egress serve` refuses to start for a shared deployment rather than bind every hosted token to a peer it cannot name. Limit writes lock the revision row before reading it, so two writes at one expected revision give one `Applied` and one `Stale`.
 - Until P2-3 ships `SecretStore` and `DeploymentSigner`, `ModelKeys` is `infrastructure/keys_file.rs` (a private JSON file, `<namespace>/egress/model-keys.json`) and the signer is `infrastructure/signer.rs` (`<namespace>/turn-signer/`, Ed25519, private key 0600).
 
 ### 2.2 Model accounts (P2-5 thread 5a; `nessa-conversation::application::model_accounts`)

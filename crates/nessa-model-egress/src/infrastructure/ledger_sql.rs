@@ -667,6 +667,15 @@ impl SqlLedger {
         u64::try_from(revision).map_err(|_| corrupt("a limits revision"))
     }
 
+    fn locked_revision(tx: &mut dyn Tx) -> Result<u64, EgressStoreError> {
+        let sql = match tx.dialect() {
+            Dialect::Sqlite => "SELECT revision FROM limits_revision WHERE singleton",
+            Dialect::Postgres => "SELECT revision FROM limits_revision WHERE singleton FOR UPDATE",
+        };
+        let revision: i64 = tx.query_one(sql, params![])?.get(0)?;
+        u64::try_from(revision).map_err(|_| corrupt("a limits revision"))
+    }
+
     fn change_limit(
         &self,
         request: &str,
@@ -677,6 +686,7 @@ impl SqlLedger {
         ) -> Result<Option<(BudgetScope, LimitPeriod)>, EgressStoreError>,
     ) -> Result<LimitApplied, EgressStoreError> {
         self.store.write(|tx| {
+            let revision = Self::locked_revision(tx)?;
             if let Some(done) =
                 tx.query_opt("SELECT revision FROM limit_requests WHERE request_id = ?1", params![request])?
             {
@@ -685,7 +695,6 @@ impl SqlLedger {
                     revision: u64::try_from(revision).map_err(|_| corrupt("a limits revision"))?,
                 });
             }
-            let revision = Self::revision(tx)?;
             if revision != expected {
                 return Ok(LimitApplied::Stale { revision });
             }
