@@ -231,6 +231,9 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   // A native steer saved, then unchecked because the grant record could not
   // be read. The panel, as the owner, never sends one.
   unavailable_after_save: "invalid-request",
+  profile_required: "invalid-request",
+  profile_not_usable: "invalid-request",
+  owner_required: "invalid-request",
 }
 
 /**
