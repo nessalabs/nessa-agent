@@ -1274,7 +1274,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 12
         env:
-          SPEC_TEST_REF: f881a9a12828db3360b887724fe787d14be28cb9
+          SPEC_TEST_REF: 83f742e073ab89790447842e18c6a984d7097c0d
           REVISION: ${{ github.sha }}
           PROBES: probes.json
         run: scripts/spec-evidence.sh
