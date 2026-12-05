@@ -258,6 +258,20 @@ impl NativeHostedGateway {
             value: SessionProduct { value: session },
         }))
     }
+    /// How long until the kept sign-in is due a refresh, in milliseconds:
+    /// zero once it is due. The app waits this long, then sends
+    /// [`Self::session_refresh_params`] on its session.
+    ///
+    /// # Errors
+    /// No sign-in is kept, or the Keychain could not be read.
+    pub fn refresh_due_in_ms(&self) -> Result<u64, NativeHostedError> {
+        let held = self.store.hold(&self.origin)?;
+        let tokens = held.tokens().ok_or(NativeHostedError::SignedOut)?;
+        Ok(tokens
+            .refresh_due()
+            .saturating_sub(now_seconds())
+            .saturating_mul(1_000))
+    }
     /// The parameters of a `session.refresh` that moves a session's end to
     /// a current token's, renewed first when it is near its end. The app
     /// sends them on its own product session, so every request still goes
@@ -274,9 +288,12 @@ impl NativeHostedGateway {
 }
 impl NativeHostedGateway {
     fn token(&self) -> Result<String, NativeHostedError> {
-        let now = nessa_timer::clock::wall_now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| since.as_secs());
-        current_token(&self.http, &self.store, &self.origin, now).map_err(Into::into)
+        current_token(&self.http, &self.store, &self.origin, now_seconds()).map_err(Into::into)
     }
+}
+
+fn now_seconds() -> u64 {
+    nessa_timer::clock::wall_now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }

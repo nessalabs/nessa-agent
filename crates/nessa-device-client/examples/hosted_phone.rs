@@ -81,6 +81,7 @@ fn main() {
         "signedInBefore": format!("{before:?}"),
         "signIn": format!("{signed:?}"),
         "signedInAfter": format!("{kept:?}"),
+        "refreshDueInMs": gateway.refresh_due_in_ms().ok(),
         "keychainHoldsToken": keychain.0.lock().unwrap().values().any(|bytes| {
             String::from_utf8_lossy(bytes).contains("\"token\"")
         }),

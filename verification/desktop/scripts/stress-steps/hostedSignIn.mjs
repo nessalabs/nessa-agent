@@ -522,6 +522,8 @@ async function phoneSignIn(hosted, failures) {
   expect("sign-in", phone.signIn, "Ok(())")
   expect("sign-in after signing in", phone.signedInAfter, "Ok(true)")
   expect("Keychain holding the token", phone.keychainHoldsToken, true)
+  if (!(phone.refreshDueInMs > 0))
+    failures.push(`a fresh phone sign-in is due a refresh in ${phone.refreshDueInMs} ms`)
   if (!phone.principalId?.startsWith("ext_principal_"))
     failures.push(
       `the phone's hosted session opened as ${JSON.stringify(phone)}`.slice(0, 600),

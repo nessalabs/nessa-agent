@@ -41,6 +41,11 @@ pub struct HostedTokens {
 }
 
 impl HostedTokens {
+    /// When these tokens are due a refresh, in seconds: their lead before
+    /// `expires_at`. [`current_token`] refreshes from this moment on.
+    pub fn refresh_due(&self) -> u64 {
+        self.expires_at.saturating_sub(self.lead())
+    }
     fn lead(&self) -> u64 {
         match self.issued_at {
             Some(issued) => REFRESH_LEAD_SECONDS.min(self.expires_at.saturating_sub(issued) / 4),
@@ -457,7 +462,7 @@ pub fn current_token(
 ) -> Result<String, HostedError> {
     let mut held = store.hold(origin)?;
     let tokens = held.tokens().cloned().ok_or(HostedError::SignedOut)?;
-    if tokens.expires_at.saturating_sub(now) > tokens.lead() {
+    if now < tokens.refresh_due() {
         return Ok(tokens.token);
     }
     let Some(refresh_token) = tokens.refresh_token.clone() else {
