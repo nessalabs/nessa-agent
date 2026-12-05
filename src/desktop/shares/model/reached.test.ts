@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  UNTITLED_GATEWAY,
   offeredGateways,
   reachedAnswered,
   reachedAway,
@@ -39,6 +40,19 @@ function liveWith(shares: SharesRead): Reached {
 }
 
 describe("the gateways the window reaches", () => {
+  it("names an untitled gateway by any offer's title, else as a teammate's gateway", () => {
+    expect(
+      offeredGateways([
+        { gatewayKey: "k" },
+        { gatewayKey: "k", title: "Saurav's Mac" },
+        { gatewayKey: "j", title: "  " },
+      ]),
+    ).toEqual([
+      { gatewayKey: "k", title: "Saurav's Mac" },
+      { gatewayKey: "j", title: UNTITLED_GATEWAY },
+    ])
+  })
+
   it("names each offered gateway once, under its first title", () => {
     expect(
       offeredGateways([
@@ -48,7 +62,7 @@ describe("the gateways the window reaches", () => {
       ]),
     ).toEqual([
       { gatewayKey: "k", title: "Saurav's Mac" },
-      { gatewayKey: "m", title: "" },
+      { gatewayKey: "m", title: UNTITLED_GATEWAY },
     ])
   })
 

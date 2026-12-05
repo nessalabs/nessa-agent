@@ -42,18 +42,22 @@ export interface ReachedGateway {
 
 export type Reached = ReadonlyMap<string, ReachedGateway>
 
-/** The gateways an offers read names, each once, under the first title it gives. */
+export const UNTITLED_GATEWAY = "A teammate’s gateway"
+
+/** The gateways an offers read names, each once, under the first title any of its offers gives. */
 export function offeredGateways(
   offers: readonly { readonly gatewayKey: string; readonly title?: string }[],
 ): readonly OfferedGateway[] {
-  const seen = new Map<string, OfferedGateway>()
-  for (const offer of offers)
-    if (!seen.has(offer.gatewayKey))
-      seen.set(offer.gatewayKey, {
-        gatewayKey: offer.gatewayKey,
-        title: offer.title ?? "",
-      })
-  return [...seen.values()]
+  const titles = new Map<string, string | undefined>()
+  for (const offer of offers) {
+    const title = offer.title?.trim() || undefined
+    if (!titles.has(offer.gatewayKey) || titles.get(offer.gatewayKey) === undefined)
+      titles.set(offer.gatewayKey, title)
+  }
+  return [...titles].map(([gatewayKey, title]) => ({
+    gatewayKey,
+    title: title ?? UNTITLED_GATEWAY,
+  }))
 }
 
 /**
