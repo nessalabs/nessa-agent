@@ -207,6 +207,7 @@ function SharedProjectPage({
             page={page}
             viewer={viewer}
             nameOf={names.of}
+            whose={name}
             away={place.away}
             onOpenPage={setPage}
             onClosePage={() => setPage(null)}

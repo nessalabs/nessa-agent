@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react"
 import { IssueDetail } from "../../issues/ui/issue-detail"
+import { IssuePage, useIssueNumber } from "../../issues/ui/issue-page"
 import { useFollowProject, useIssues } from "../../issues/ui/issues-context"
 import { sharedBoard } from "../../issues/model/board-key"
 import { lostAccess } from "../adapters/shares-gateway"
@@ -35,6 +36,7 @@ export function SharedIssue({
   const issues = useIssues()
   const owner = share?.owner
   const board = owner && !ended ? sharedBoard(owner, place.gatewayId) : null
+  const number = useIssueNumber(board, issueId)
   const refused = useCallback(
     (_issueId: string, error: unknown) => {
       if (lostAccess(error)) refuse()
@@ -60,28 +62,30 @@ export function SharedIssue({
   if (!board || !owner || !viewer) return null
   const names = placeNames(place, owner, known)
   return (
-    <div
-      className="issues-view"
-      data-showing="page"
-      data-shared-issue={issueId}
-      data-access={viewer}
-    >
+    <div className="shared-issue" data-shared-issue={issueId} data-access={viewer}>
       {place.away ? <SharedAway name={place.title} what="issue" /> : null}
-      <div className="issues-page">
-        <IssueDetail
-          project={board}
-          issueId={issueId}
-          variant="page"
-          viewer={viewer}
-          whose={`${names.owner}’s issue`}
-          nameOf={names.of}
-          onRefused={(error) => {
-            if (lostAccess(error)) refuse()
-          }}
-          away={place.away}
-          onOpenThread={() => undefined}
-          onOpenIssue={() => undefined}
-        />
+      <div className="issues-inset nessa-inset-panel">
+        <IssuePage
+          crumb="Shared with you"
+          backLabel="Back to Shared with you"
+          number={number}
+          onBack={onClose}
+        >
+          <IssueDetail
+            project={board}
+            issueId={issueId}
+            variant="page"
+            viewer={viewer}
+            whose={`${names.owner}’s issue`}
+            nameOf={names.of}
+            away={place.away}
+            onRefused={(error) => {
+              if (lostAccess(error)) refuse()
+            }}
+            onOpenThread={() => undefined}
+            onOpenIssue={() => undefined}
+          />
+        </IssuePage>
       </div>
     </div>
   )

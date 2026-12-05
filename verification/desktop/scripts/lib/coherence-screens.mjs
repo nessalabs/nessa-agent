@@ -217,6 +217,23 @@ export const screens = [
       "src/desktop/issues/ui/tab-keys.ts",
     ],
   },
+  {
+    name: "issues-all-tasks",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.keyboard.press(keys.settings)
+      await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
+      await page.locator(css.settingsTab, { hasText: "Layout" }).click()
+      await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
+      await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
+      await page.locator(css.settings).waitFor({ state: "detached" })
+      await page.locator(".issues-side-nav button", { hasText: "Tasks" }).first().click()
+      await page.locator(".issues-title", { hasText: "Tasks" }).waitFor()
+    },
+    sources: ["src/desktop/issues/ui/issues-all.tsx"],
+  },
   teams("list", ["teams-list.tsx"]),
   teams("team", ["team-page.tsx", "people-section.tsx"], "&team=design"),
   teams("access", ["project-access.tsx"]),
