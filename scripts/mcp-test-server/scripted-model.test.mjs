@@ -262,6 +262,10 @@ test("parseToml reads the launcher's config.toml shapes", () => {
       t: { x: [1, "y"] },
     },
   )
+  assert.deepEqual(parseToml('a = "x" # c\r\n\r\n[t]\r\nb = 1\r\n'), {
+    a: "x",
+    t: { b: 1 },
+  })
   for (const bad of ["nonsense", 'a = "open', "a = 1 2", "a = what", "[t"])
     assert.throws(() => parseToml(bad), /config\.toml/)
   assert.deepEqual(codexConfigFile({}), {})

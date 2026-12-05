@@ -130,10 +130,10 @@ function scanner(line) {
 export function parseToml(text) {
   const root = {}
   let table = root
-  for (const raw of text.split("\n")) {
+  for (const raw of text.split(/\r?\n/)) {
     const scan = scanner(raw)
     scan.space()
-    if (scan.peek() === undefined || scan.peek() === "#" || scan.peek() === "\r") continue
+    if (scan.peek() === undefined || scan.peek() === "#") continue
     if (scan.peek() === "[") {
       scan.skip()
       table = root
