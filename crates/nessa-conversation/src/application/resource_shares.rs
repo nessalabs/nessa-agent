@@ -159,8 +159,17 @@ pub trait AgentBillings: Send + Sync {
     ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError>;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HeldOrgLink {
+    pub link: OrgLink,
+    pub linked_by: PrincipalId,
+}
+
 pub trait OrgLinkStore: Send + Sync {
-    fn org_link(&self) -> ConversationFuture<'_, Option<OrgLink>>;
+    fn held_org_link(&self) -> ConversationFuture<'_, Option<HeldOrgLink>>;
+    fn org_link(&self) -> ConversationFuture<'_, Option<OrgLink>> {
+        Box::pin(async move { Ok(self.held_org_link().await?.map(|held| held.link)) })
+    }
     fn link_org<'a>(
         &'a self,
         link: OrgLink,

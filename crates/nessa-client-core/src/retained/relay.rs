@@ -12,9 +12,7 @@
 //! Both legs share the connect's one budget. What a joined stream carries is
 //! the same pinned TLS as a direct one, so the relay leg decides nothing
 //! about the gateway: it only finds a path to it.
-use nessa_protocol::relay::{
-    read_frame, write_frame, GatewayKey, RelayAddress, RelayFrame, RelayRefusal,
-};
+use nessa_protocol::relay::{join_blocking, GatewayKey, RelayAddress};
 use std::io::{Error, ErrorKind, Result as IoResult};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -146,17 +144,13 @@ pub(super) fn relay_leg(route: &RelayRoute, timeout: Duration) -> IoResult<TcpSt
     let mut stream = connect_any(route.address.as_str(), deadline)?;
     // Small preamble frames go out at once.
     stream.set_nodelay(true)?;
-    stream.set_write_timeout(Some(left()?))?;
-    write_frame(&mut stream, &RelayFrame::Connect { key: route.key })?;
-    stream.set_read_timeout(Some(left()?))?;
-    let answer = read_frame(&mut stream)?;
+    let left = left()?;
+    stream.set_write_timeout(Some(left))?;
+    stream.set_read_timeout(Some(left))?;
+    join_blocking(&mut stream, route.key)?;
     stream.set_read_timeout(None)?;
     stream.set_write_timeout(None)?;
-    match answer {
-        RelayFrame::Joined => Ok(stream),
-        other => Err(RelayRefusal::of(other)
-            .map_or_else(|| Error::from(ErrorKind::InvalidData), Error::from)),
-    }
+    Ok(stream)
 }
 
 /// Look up `address` (`host:port`) and connect to the first address it

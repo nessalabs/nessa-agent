@@ -1,4 +1,5 @@
 use super::Page;
+use crate::core::served_origin::ServedOrigin;
 use nessa_auth::application::ports::PortFuture;
 use std::collections::{HashMap, HashSet};
 
@@ -52,9 +53,19 @@ pub struct WebApp {
     assets: HashMap<String, Vec<Encoding>>,
     files: Box<dyn AssetFiles>,
     providers: Vec<String>,
+    served: ServedOrigin,
 }
 
 impl WebApp {
+    pub fn with_served(mut self, served: ServedOrigin) -> Self {
+        self.served = served;
+        self
+    }
+
+    pub fn served(&self) -> &ServedOrigin {
+        &self.served
+    }
+
     /// Let the page call a hosted gateway's identity provider at `origin`.
     pub fn with_identity_provider(mut self, origin: String) -> Self {
         self.providers.push(origin);
@@ -93,6 +104,7 @@ impl WebApp {
             assets,
             files,
             providers: Vec::new(),
+            served: ServedOrigin::Loopback,
         })
     }
 

@@ -48,7 +48,8 @@ fn fixture() -> Fixture {
 #[tokio::test]
 async fn preflight_lets_the_shell_and_the_dev_server_send_a_ticket_and_nobody_else() {
     for origin in ["tauri://localhost", "http://127.0.0.1:5173"] {
-        let response = handle_preflight(headers(Some(origin), &[])).await;
+        let response =
+            handle_preflight(State(ServedOrigin::Loopback), headers(Some(origin), &[])).await;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
         let answered = response.headers();
         // The origin itself, never a wildcard.
@@ -62,7 +63,8 @@ async fn preflight_lets_the_shell_and_the_dev_server_send_a_ticket_and_nobody_el
         assert_eq!(answered[header::VARY], "origin");
     }
     for origin in ["https://evil.example", "null", "http://127.0.0.1:5173/x"] {
-        let response = handle_preflight(headers(Some(origin), &[])).await;
+        let response =
+            handle_preflight(State(ServedOrigin::Loopback), headers(Some(origin), &[])).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert!(!response
             .headers()
@@ -71,7 +73,7 @@ async fn preflight_lets_the_shell_and_the_dev_server_send_a_ticket_and_nobody_el
         assert_eq!(response.headers()[header::VARY], "origin");
     }
     // Not a page: nothing to allow, nothing to refuse.
-    let response = handle_preflight(headers(None, &[])).await;
+    let response = handle_preflight(State(ServedOrigin::Loopback), headers(None, &[])).await;
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
     assert!(!response
         .headers()
@@ -85,7 +87,13 @@ async fn an_upload_answers_with_the_reference_a_message_must_use() {
     let ticket = fixture.ticket(CONVERSATION, BYTES, PDF).await;
     let mut request = headers(Some("tauri://localhost"), &[&ticket]);
     request.insert(header::CONTENT_LENGTH, HeaderValue::from(BYTES.len()));
-    let response = handle_upload(route(&fixture), request, Body::from(BYTES)).await;
+    let response = handle_upload(
+        route(&fixture),
+        State(ServedOrigin::Loopback),
+        request,
+        Body::from(BYTES),
+    )
+    .await;
     assert_eq!(
         response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
         "tauri://localhost"
@@ -111,6 +119,7 @@ async fn an_upload_answers_with_the_reference_a_message_must_use() {
     let ticket = fixture.ticket(CONVERSATION, BYTES, "image/png").await;
     let response = handle_upload(
         route(&fixture),
+        State(ServedOrigin::Loopback),
         headers(None, &[&ticket]),
         Body::from(BYTES),
     )
@@ -137,6 +146,7 @@ async fn a_page_this_server_does_not_trust_cannot_spend_a_ticket() {
     let ticket = fixture.ticket(CONVERSATION, BYTES, PDF).await;
     let response = handle_upload(
         route(&fixture),
+        State(ServedOrigin::Loopback),
         headers(Some("https://evil.example"), &[&ticket]),
         Body::from(BYTES),
     )
@@ -149,6 +159,7 @@ async fn a_page_this_server_does_not_trust_cannot_spend_a_ticket() {
     // Refused before the ticket was looked at, so it still works.
     let response = handle_upload(
         route(&fixture),
+        State(ServedOrigin::Loopback),
         headers(None, &[&ticket]),
         Body::from(BYTES),
     )
@@ -171,6 +182,7 @@ async fn a_missing_malformed_repeated_or_spent_ticket_is_one_answer() {
     ] {
         let response = handle_upload(
             route(&fixture),
+            State(ServedOrigin::Loopback),
             headers(Some("tauri://localhost"), &tickets),
             Body::from(BYTES),
         )
@@ -191,13 +203,20 @@ async fn a_missing_malformed_repeated_or_spent_ticket_is_one_answer() {
     }
     let mut non_text = headers(None, &[]);
     non_text.insert(TICKET_HEADER, HeaderValue::from_bytes(&[0xff; 64]).unwrap());
-    let response = handle_upload(route(&fixture), non_text, Body::from(BYTES)).await;
+    let response = handle_upload(
+        route(&fixture),
+        State(ServedOrigin::Loopback),
+        non_text,
+        Body::from(BYTES),
+    )
+    .await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 
     // None of that spent the real ticket. Using it does.
     for expected in [StatusCode::OK, StatusCode::UNAUTHORIZED] {
         let response = handle_upload(
             route(&fixture),
+            State(ServedOrigin::Loopback),
             headers(None, &[&ticket]),
             Body::from(BYTES),
         )
@@ -219,6 +238,7 @@ async fn a_body_longer_than_its_ticket_is_cut_off_not_collected() {
     });
     let response = handle_upload(
         route(&fixture),
+        State(ServedOrigin::Loopback),
         headers(None, &[&ticket]),
         Body::from_stream(chunks),
     )
@@ -324,7 +344,13 @@ async fn every_refusal_has_its_status_and_code() {
         if let Some(declared) = declared {
             request.insert(header::CONTENT_LENGTH, HeaderValue::from(declared));
         }
-        let response = handle_upload(route(&fixture), request, Body::from(sent)).await;
+        let response = handle_upload(
+            route(&fixture),
+            State(ServedOrigin::Loopback),
+            request,
+            Body::from(sent),
+        )
+        .await;
         assert_eq!(response.headers()[header::VARY], "origin");
         assert_eq!(answer(response).await, (status, body));
         assert!(fixture.store.held().is_empty());
@@ -355,6 +381,7 @@ async fn every_refusal_has_its_status_and_code() {
             .await;
         let response = handle_upload(
             route(&fixture),
+            State(ServedOrigin::Loopback),
             headers(None, &[&ticket]),
             Body::from(BYTES),
         )
@@ -376,6 +403,7 @@ async fn a_body_that_breaks_off_and_a_gateway_with_no_agent_each_say_so() {
     ]);
     let response = handle_upload(
         route(&fixture),
+        State(ServedOrigin::Loopback),
         headers(None, &[&ticket]),
         Body::from_stream(broken),
     )
@@ -390,6 +418,7 @@ async fn a_body_that_breaks_off_and_a_gateway_with_no_agent_each_say_so() {
 
     let response = handle_upload(
         State(UploadRoute::new(None)),
+        State(ServedOrigin::Loopback),
         headers(Some("tauri://localhost"), &[&"0".repeat(64)]),
         Body::from(BYTES),
     )
@@ -416,7 +445,13 @@ async fn an_upload_whose_conversation_let_go_meanwhile_is_told_it_was_not_kept()
     let entered = fixture.audit.entered.notified();
     let state = route(&fixture);
     let upload = tokio::spawn(async move {
-        handle_upload(state, headers(None, &[&ticket]), Body::from(BYTES)).await
+        handle_upload(
+            state,
+            State(ServedOrigin::Loopback),
+            headers(None, &[&ticket]),
+            Body::from(BYTES),
+        )
+        .await
     });
     entered.await;
     fixture
