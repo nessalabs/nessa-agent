@@ -9,7 +9,8 @@ export function sandboxBinaries(environment = process.env) {
   const debug = join(repoRoot, "target/debug")
   return {
     host: join(debug, "nessa-local-sandbox-host"),
-    runner: environment.NESSA_SANDBOX_RUNNER ?? join(debug, "nessa-sandbox-stand-in-runner"),
+    runner:
+      environment.NESSA_SANDBOX_RUNNER ?? join(debug, "nessa-sandbox-stand-in-runner"),
   }
 }
 
@@ -84,7 +85,9 @@ export async function startLocalSandboxHost(options = {}) {
       return instance?.pid ?? null
     },
     async close() {
-      const pids = table().map((entry) => entry.pid).filter(Boolean)
+      const pids = table()
+        .map((entry) => entry.pid)
+        .filter(Boolean)
       child.stdin.end()
       await Promise.race([ended, new Promise((resolve) => setTimeout(resolve, 5_000))])
       if (child.exitCode === null) child.kill("SIGKILL")

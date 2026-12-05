@@ -38,28 +38,38 @@ export default async function sandboxLifecycleStep(run, step, failures) {
   const fixture = run?.fixtures?.sandboxHost
   const own = fixture ? null : await startLocalSandboxHost()
   const host = fixture ?? own
-  const g1 = { conversation: conversation(step.slot), deployment: DEPLOYMENT, generation: 1 }
+  const g1 = {
+    conversation: conversation(step.slot),
+    deployment: DEPLOYMENT,
+    generation: 1,
+  }
   const g2 = { ...g1, generation: 2 }
   try {
     const first = await host.call("create", g1)
     const again = await host.call("create", g1)
     const g1Name = first.ok?.name
     if (!first.ok || again.ok?.instance !== first.ok.instance)
-      say(`a second create did not answer the same instance: ${JSON.stringify([first, again])}`)
+      say(
+        `a second create did not answer the same instance: ${JSON.stringify([first, again])}`,
+      )
     if ((await settles(host, g1, ["running"])) !== "running") say("g1 never ran")
     const table = host.instances().find((entry) => entry.name === g1Name)
-    if (!table?.alive) say(`g1's runner is not in the process table: ${JSON.stringify(table)}`)
+    if (!table?.alive)
+      say(`g1's runner is not in the process table: ${JSON.stringify(table)}`)
     if (JSON.stringify(table?.labels ?? {}).includes("nsb1."))
       say("the bootstrap token was written into instance.json")
 
-    if (!(await appears(join(table.folder, "fs", "ready")))) say("g1's runner never got ready")
+    if (!(await appears(join(table.folder, "fs", "ready"))))
+      say("g1's runner never got ready")
     mkdirSync(table.workspace, { recursive: true })
     writeFileSync(join(table.workspace, "work.txt"), "turn one")
 
     await host.call("stop", g1)
-    if (!["stopped"].includes(await settles(host, g1, ["stopped"]))) say("g1's stop never settled")
+    if (!["stopped"].includes(await settles(host, g1, ["stopped"])))
+      say("g1's stop never settled")
     await host.call("start", g1)
-    if ((await settles(host, g1, ["running"])) !== "running") say("g1 did not start again")
+    if ((await settles(host, g1, ["running"])) !== "running")
+      say("g1 did not start again")
     if (!existsSync(join(table.workspace, "work.txt"))) say("a start lost g1's disk")
 
     const shot = await host.call("snapshot", g1)
@@ -72,20 +82,26 @@ export default async function sandboxLifecycleStep(run, step, failures) {
     if ((await host.call("state", g2)).ok !== "running") say("stopping g1 touched g2")
     const g2Table = host.instances().find((entry) => entry.name === g2Name)
     const restoredFile = join(g2Table?.workspace ?? "", "work.txt")
-    if (!(await appears(restoredFile)) || readFileSync(restoredFile, "utf8") !== "turn one")
+    if (
+      !(await appears(restoredFile)) ||
+      readFileSync(restoredFile, "utf8") !== "turn one"
+    )
       say("g2 does not hold the snapshotted work")
 
     host.crash(g2Name)
-    if ((await settles(host, g2, ["stopped"])) !== "stopped") say("a crashed runner did not read as stopped")
+    if ((await settles(host, g2, ["stopped"])) !== "stopped")
+      say("a crashed runner did not read as stopped")
     const listed = await host.call("list", { conversation: g1.conversation })
     if (!listed.ok?.some((entry) => entry.name === g2Name))
       say("the crashed instance is not listed for the sweep")
     await host.call("start", g2)
-    if ((await settles(host, g2, ["running"])) !== "running") say("g2 did not start after its crash")
+    if ((await settles(host, g2, ["running"])) !== "running")
+      say("g2 did not start after its crash")
 
     for (const fields of [g1, g2]) {
       const destroyed = await host.call("destroy", fields)
-      if (destroyed.ok !== "Confirmed") say(`destroy answered ${JSON.stringify(destroyed)}`)
+      if (destroyed.ok !== "Confirmed")
+        say(`destroy answered ${JSON.stringify(destroyed)}`)
     }
     const retired = await host.call("create", g1)
     if (retired.error !== "refused:KeyRetired")

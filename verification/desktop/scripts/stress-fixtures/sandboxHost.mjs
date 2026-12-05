@@ -9,7 +9,8 @@ export default {
     })
     context.defer(async () => {
       const left = await close()
-      if (left.length) throw new Error(`sandbox runners still running: ${left.join(", ")}`)
+      if (left.length)
+        throw new Error(`sandbox runners still running: ${left.join(", ")}`)
     })
     return host
   },
