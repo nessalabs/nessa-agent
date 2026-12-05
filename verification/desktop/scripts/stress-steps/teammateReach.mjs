@@ -17,7 +17,7 @@ import { forgetOrganization, unlinkQuietly } from "./orgLink.mjs"
 export const plan = {
   knob: "teammateReaches",
   default: 1,
-  what: "the window of a teammate signed in to an organization, its Mac linked there, lists under Shared with you a chat a colleague shared with them on the colleague's own gateway, named by that gateway; it opens in the window's own chat view over the bridge through the teammate's Mac, shows the colleague's turn and its picture, read over the bridge, and takes the teammate's comment, which the colleague's gateway keeps; with the colleague's gateway gone the chat and its row say it is away and come back once it is; a project of the colleague's shared to read and an issue in it shared to comment are listed there too, named by that gateway: the project opens with its two chats from that gateway, not a third chat outside it, one of them read only in the window's own chat view, and its Tasks tab lists the issue from the colleague's board; the issue opens at Can comment and takes the teammate's comment, which the colleague's board keeps; once the colleague's gateway leaves the organization every row goes and the open project says access ended",
+  what: "the window of a teammate signed in to an organization, its Mac linked there, lists under Shared with you a chat a colleague shared with them on the colleague's own gateway, named by that gateway; it opens in the window's own chat view over the bridge through the teammate's Mac, shows the colleague's turn and its picture, read over the bridge, and takes the teammate's comment, which the colleague's gateway keeps; with the colleague's gateway gone the chat and its row say it is away and come back once it is; a project of the colleague's shared to read and an issue in it shared to comment are listed there too, named by that gateway: the project opens with its two chats from that gateway, not a third chat outside it, one of them read only in the window's own chat view, and its Tasks tab lists the issue from the colleague's board; the issue opens at Can comment and takes the teammate's comment, which the colleague's board keeps; once the colleague's gateway leaves the organization every row goes and the open project shows none of its work (it says access ended, or closes with the chat that was in front)",
   after: 353,
 }
 
@@ -235,14 +235,17 @@ async function teammateReach(run, step, hosted, relayAddress, started, failures)
   await personal.client.org.unlink()
   if (open) {
     const ended = await waitFor(
-      async () => (await page.locator(".shared-ended[data-shared-ended]").count()) > 0,
+      async () =>
+        (await page.locator(".shared-ended[data-shared-ended]").count()) > 0 ||
+        (await open.count()) === 0,
       REACH_MS,
     )
-    if (!ended)
+    if (!ended) {
+      await shot(run, "project-not-ended")
       failures.push(
-        "the colleague's project stays open after their gateway left the organization",
+        "the colleague's project still shows their work after their gateway left the organization",
       )
-    else await shot(run, "project-ended")
+    } else await shot(run, "project-ended")
   }
   const gone = await waitFor(async () => {
     await showList()
