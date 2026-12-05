@@ -356,7 +356,7 @@ export async function startFakeModelProvider({
       )
       return
     }
-    let body = null
+    let body
     try {
       body = raw ? JSON.parse(raw) : {}
     } catch {
