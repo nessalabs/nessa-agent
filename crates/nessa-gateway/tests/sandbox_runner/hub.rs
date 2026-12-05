@@ -50,8 +50,9 @@ type Client =
 
 struct OpenPolicy;
 
+#[async_trait]
 impl EgressHostPolicy for OpenPolicy {
-    fn decide(
+    async fn decide(
         &self,
         _conversation: &str,
         _candidate: &EgressCandidate,
@@ -616,8 +617,12 @@ async fn a_silent_runner_is_closed() {
 
 struct Chats(Vec<(&'static str, Owner, bool)>);
 
+#[async_trait]
 impl SandboxConversations for Chats {
-    fn conversation(&self, conversation: &str) -> Result<Option<SandboxConversation>, EgressError> {
+    async fn conversation(
+        &self,
+        conversation: &str,
+    ) -> Result<Option<SandboxConversation>, EgressError> {
         Ok(self
             .0
             .iter()
@@ -630,8 +635,8 @@ impl SandboxConversations for Chats {
     }
 }
 
-#[test]
-fn cedar_egress_admits_hosts_of_the_leaders_organization_only() {
+#[tokio::test]
+async fn cedar_egress_admits_hosts_of_the_leaders_organization_only() {
     let organization = OrganizationId::new("acme").unwrap();
     let team = Owner::new(
         organization.clone(),
@@ -655,13 +660,17 @@ fn cedar_egress_admits_hosts_of_the_leaders_organization_only() {
             port: 443,
             origin,
         };
-        assert!(hosts.decide("team-chat", &candidate).unwrap().allowed());
+        assert!(hosts
+            .decide("team-chat", &candidate)
+            .await
+            .unwrap()
+            .allowed());
         assert_eq!(
-            hosts.decide("foreign-chat", &candidate).unwrap(),
+            hosts.decide("foreign-chat", &candidate).await.unwrap(),
             EgressVerdict::NotPermitted
         );
         assert_eq!(
-            hosts.decide("unknown-chat", &candidate).unwrap(),
+            hosts.decide("unknown-chat", &candidate).await.unwrap(),
             EgressVerdict::NoConversation
         );
     }

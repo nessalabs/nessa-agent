@@ -36,7 +36,7 @@ fn launch() -> LeaderFrame {
 #[derive(Clone, Copy, Debug)]
 enum Step {
     Launch,
-    Write(usize),
+    Write,
     CloseInput,
     Stop,
     Reconnect,
@@ -57,7 +57,7 @@ enum Step {
 
 const STEPS: [Step; 18] = [
     Step::Launch,
-    Step::Write(0),
+    Step::Write,
     Step::CloseInput,
     Step::Stop,
     Step::Reconnect,
@@ -215,7 +215,7 @@ impl World {
                         "SendsOnlyOnAdoptedLink: {frame:?}"
                     );
                     assert!(self.connected.is_some());
-                    self.to_runner(frame);
+                    self.send_to_runner(frame);
                 }
                 Effect::Deliver { seq, data, .. } => {
                     assert!(
@@ -238,7 +238,7 @@ impl World {
         }
     }
 
-    fn to_runner(&mut self, frame: LeaderFrame) {
+    fn send_to_runner(&mut self, frame: LeaderFrame) {
         if self.generation != 1 {
             return;
         }
@@ -277,7 +277,7 @@ impl World {
                 let _ = self.table.launch(RUN, launch(), &mut effects);
                 self.apply(effects);
             }
-            Step::Write(_) => {
+            Step::Write => {
                 if self.writes < INPUT.len() {
                     let data = INPUT[self.writes];
                     if self.table.write(RUN, data, &mut effects).is_ok() {
@@ -511,9 +511,9 @@ fn an_honest_turn_delivers_every_byte_once_and_applies_every_input_once() {
     let mut world = World::new();
     for step in [
         Step::Launch,
-        Step::Write(0),
+        Step::Write,
         Step::Started,
-        Step::Write(1),
+        Step::Write,
         Step::Out,
         Step::Reconnect,
         Step::Adopted,

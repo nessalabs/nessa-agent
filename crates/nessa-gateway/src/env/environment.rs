@@ -32,6 +32,12 @@ pub struct Environment {
     shared_deployment: Option<SharedDeployment>,
     hosted_identity: Option<HostedIdentity>,
     public_origin: Option<PublicOrigin>,
+    sandbox_provider: Option<SandboxProviderConfig>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SandboxProviderConfig {
+    LocalProcess { runner: PathBuf },
 }
 
 /// A hosted organization gateway's identity provider (ADR 1705, contract
@@ -158,6 +164,7 @@ impl Environment {
 
         let shared_deployment = load_shared_deployment(source)?;
         let hosted_identity = load_hosted_identity(source)?;
+        let sandbox_provider = load_sandbox_provider(source, stage)?;
 
         Ok(Self {
             stage,
@@ -173,6 +180,7 @@ impl Environment {
             shared_deployment,
             hosted_identity,
             public_origin,
+            sandbox_provider,
         })
     }
 
@@ -252,6 +260,10 @@ impl Environment {
         ServedOrigin::from(self.public_origin.clone())
     }
 
+    pub fn sandbox_provider(&self) -> Option<&SandboxProviderConfig> {
+        self.sandbox_provider.as_ref()
+    }
+
     pub fn hosted_identity(&self) -> Option<&HostedIdentity> {
         self.hosted_identity.as_ref()
     }
@@ -325,6 +337,34 @@ fn load_hosted_identity(
         organization,
         admin_role,
     }))
+}
+
+fn load_sandbox_provider(
+    source: &impl EnvSource,
+    stage: Stage,
+) -> Result<Option<SandboxProviderConfig>, EnvironmentError> {
+    match read_optional(source, key::SANDBOX_PROVIDER)?.as_deref() {
+        None => Ok(None),
+        Some("local-process") if stage != Stage::Ci => Err(EnvironmentError::Backend(
+            "NESSA_SANDBOX_PROVIDER=local-process needs NESSA_STAGE=ci",
+        )),
+        Some("local-process") => match read_optional(source, key::SANDBOX_RUNNER)? {
+            Some(runner) if std::path::Path::new(&runner).is_absolute() => {
+                Ok(Some(SandboxProviderConfig::LocalProcess {
+                    runner: PathBuf::from(runner),
+                }))
+            }
+            _ => Err(EnvironmentError::Backend(
+                "NESSA_SANDBOX_PROVIDER=local-process needs an absolute NESSA_SANDBOX_RUNNER",
+            )),
+        },
+        Some("fly") => Err(EnvironmentError::Backend(
+            "NESSA_SANDBOX_PROVIDER=fly is served by the hosted composition, which this build does not have",
+        )),
+        Some(_) => Err(EnvironmentError::Backend(
+            "NESSA_SANDBOX_PROVIDER must be fly or local-process",
+        )),
+    }
 }
 
 fn load_shared_deployment(
@@ -548,6 +588,46 @@ mod tests {
         .expect("explicit env");
         assert_eq!(config.stage, Stage::Alpha);
         assert_eq!(config.port, 8080);
+    }
+
+    #[test]
+    fn a_sandbox_provider_is_read_only_where_this_build_can_serve_it() {
+        use key::{SANDBOX_PROVIDER, SANDBOX_RUNNER};
+        assert_eq!(
+            Environment::load(&MockEnv::new())
+                .unwrap()
+                .sandbox_provider(),
+            None
+        );
+        let local = MockEnv::new()
+            .set(STAGE, "ci")
+            .set(SANDBOX_PROVIDER, "local-process")
+            .set(SANDBOX_RUNNER, "/opt/runner");
+        assert_eq!(
+            Environment::load(&local).unwrap().sandbox_provider(),
+            Some(&SandboxProviderConfig::LocalProcess {
+                runner: PathBuf::from("/opt/runner")
+            })
+        );
+        for refused in [
+            MockEnv::new()
+                .set(STAGE, "alpha")
+                .set(SANDBOX_PROVIDER, "local-process")
+                .set(SANDBOX_RUNNER, "/opt/runner"),
+            MockEnv::new()
+                .set(STAGE, "ci")
+                .set(SANDBOX_PROVIDER, "local-process"),
+            MockEnv::new()
+                .set(STAGE, "ci")
+                .set(SANDBOX_PROVIDER, "local-process")
+                .set(SANDBOX_RUNNER, "runner"),
+            MockEnv::new().set(STAGE, "ci").set(SANDBOX_PROVIDER, "fly"),
+            MockEnv::new()
+                .set(STAGE, "ci")
+                .set(SANDBOX_PROVIDER, "docker"),
+        ] {
+            assert!(Environment::load(&refused).is_err());
+        }
     }
 
     #[test]

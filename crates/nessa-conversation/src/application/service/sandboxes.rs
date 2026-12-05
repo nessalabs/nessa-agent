@@ -3,7 +3,7 @@ use super::{
     ConversationService,
 };
 use crate::application::{access_policy::AccessAction, SandboxResetError, SandboxView};
-use crate::domain::ConversationRefusal;
+use crate::domain::{Conversation, ConversationRefusal};
 use nessa_protocol::conversation::view::ConversationSandboxView;
 use tokio::sync::broadcast::error::RecvError;
 
@@ -11,6 +11,16 @@ impl ConversationService {
     pub(super) fn sandbox_view(&self, id: &ConversationId) -> Option<ConversationSandboxView> {
         let sandboxes = self.inner.environment.sandboxes()?;
         sandboxes.view(&id.to_string()).map(|view| wire(&view))
+    }
+
+    pub async fn sandbox_record(
+        &self,
+        conversation: &str,
+    ) -> Result<Option<Conversation>, ConversationError> {
+        let Ok(id) = ConversationId::new(conversation) else {
+            return Ok(None);
+        };
+        load_conversation(self.inner.metadata.as_ref(), &id).await
     }
 
     pub async fn reset_sandbox(

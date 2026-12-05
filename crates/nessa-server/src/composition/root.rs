@@ -305,6 +305,7 @@ impl CompositionRoot {
             native,
             #[cfg(unix)]
             restart,
+            sandboxes,
         } = composed;
         let conversations = product.conversation.service.clone();
         // Shared with the retirement below, which asks whether any of them may
@@ -479,6 +480,9 @@ impl CompositionRoot {
             });
         let shutdown_product = product.clone();
         let mut router = http::router(product);
+        if let Some(sandboxes) = &sandboxes {
+            router = router.merge(sandboxes.router(served.clone()));
+        }
         let mut serves_window = false;
         if let Some(web) = options.web.clone().or_else(|| {
             bundle
@@ -558,6 +562,9 @@ impl CompositionRoot {
         // when their turn finished, reported interrupted when it did not.
         // Only the leader runs these, and each ends with its term.
         let scheduler = leader.scheduler();
+        if let Some(sandboxes) = &sandboxes {
+            sandboxes.run(&scheduler);
+        }
         if let Some(service) = conversations.clone() {
             scheduler.spawn("resume", Box::pin(async move {
                 if let Err(error) = service.resume_background_tasks().await {

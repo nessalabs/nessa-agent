@@ -3668,6 +3668,10 @@ impl ConversationService {
         caller: ConversationCaller,
         opening: ReadOpening,
     ) -> Result<(ConversationView, Option<CommittedCursor>), ConversationError> {
+        let opening = match self.inner.environment.sandboxes() {
+            Some(_) => ReadOpening::LiveOnly,
+            None => opening,
+        };
         let setup = self.inner.setup.get().cloned();
         let read = self
             .read_at_without_setup(id.clone(), caller.clone(), opening)

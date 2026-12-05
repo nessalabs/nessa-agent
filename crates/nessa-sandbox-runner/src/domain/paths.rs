@@ -1,5 +1,7 @@
 use std::path::{Component, Path, PathBuf};
 
+use sha2::{Digest, Sha256};
+
 use nessa_agent_launch::protocol::{GIT_CREDENTIAL_SOCKET, TOKEN_SOCKET};
 
 pub use nessa_protocol::sandbox_runner::WORKSPACE;
@@ -13,6 +15,7 @@ pub const GIT_CREDENTIAL_HELPER: &str = "/opt/nessa/bin/nessa-git-credential";
 pub const MCP_STAND_IN: &str = "/opt/nessa/bin/nessa-mcp-stand-in";
 pub const ARCHIVE_WORKSPACE: &str = "workspace";
 pub const ARCHIVE_NATIVE: &str = "native";
+pub const REBASED_SOCKETS: &str = "/tmp";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RunnerPaths {
@@ -86,19 +89,30 @@ impl RunnerPaths {
     }
 
     pub fn token_socket(&self) -> PathBuf {
-        self.at(TOKEN_SOCKET)
+        self.socket(TOKEN_SOCKET)
     }
 
     pub fn git_credential_socket(&self) -> PathBuf {
-        self.at(GIT_CREDENTIAL_SOCKET)
+        self.socket(GIT_CREDENTIAL_SOCKET)
     }
 
     pub fn mcp_socket(&self) -> PathBuf {
-        self.at(MCP_SOCKET)
+        self.socket(MCP_SOCKET)
     }
 
     pub fn control_socket(&self) -> PathBuf {
-        self.at(CONTROL_SOCKET)
+        self.socket(CONTROL_SOCKET)
+    }
+
+    fn socket(&self, fixed: &str) -> PathBuf {
+        if self.is_system() {
+            return PathBuf::from(fixed);
+        }
+        let digest = Sha256::digest(self.root.as_os_str().as_encoded_bytes());
+        let name = Path::new(fixed).file_name().unwrap_or_default();
+        Path::new(REBASED_SOCKETS)
+            .join(format!("nessa-runner-{}", hex::encode(&digest[..8])))
+            .join(name)
     }
 
     pub fn archive_roots(&self) -> [(&'static str, PathBuf); 2] {

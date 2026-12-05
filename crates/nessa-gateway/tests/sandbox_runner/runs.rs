@@ -207,7 +207,7 @@ async fn a_turn_runs_through_the_sandbox_and_ends_with_the_runners_cleanup() {
         }),
     )
     .await;
-    assert_eq!(cleanup.await.unwrap().unwrap().forced, false);
+    assert!(!cleanup.await.unwrap().unwrap().forced);
     assert_eq!(
         run.end(LeaseEndCause::Idle).await,
         LeaseRelease::Released(

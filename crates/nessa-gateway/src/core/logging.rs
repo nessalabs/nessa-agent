@@ -27,7 +27,7 @@ pub const DEFAULT_FILTER: &str = concat!(
     "nessa_agent_install=info,nessa_deployment=info,nessa_postgres=info,nessa_sql=info,",
     "nessa_attachments=info,nessa_backup=info,nessa_changes=info,nessa_device_pairing=info,",
     "nessa_env_serve=info,nessa_issues=info,nessa_mcp_authorization=info,nessa_peer_gateways=info,",
-    "nessa_webhooks=info,",
+    "nessa_agent_launch=info,nessa_sandbox=info,nessa_webhooks=info,",
     "nessa_sdk=warn,nessa_sdk::timing=info,nessa_gateway_endpoint=error,",
     // Libraries it uses, quiet unless RUST_LOG asks for them.
     "nessa_agent_credentials=off,nessa_app_package=off,nessa_auth=off,nessa_client_core=off,",
