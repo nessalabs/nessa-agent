@@ -99,6 +99,17 @@ test("a file a runner crate includes from outside the crates is an input", () =>
   )
 })
 
+test("include! and #[path] are followed like include_str!", () => {
+  assert.deepEqual(
+    includedPaths(
+      "crates/b/src/lib.rs",
+      'include!("../../shared/gen.rs");\n#[path = "../../other/mod.rs"]\nmod other;',
+      "crates/b",
+    ),
+    ["crates/shared/gen.rs", "crates/other/mod.rs"],
+  )
+})
+
 test("the real workspace's runner inputs exist and include the runner's own crates", () => {
   const inputs = runnerInputs(readWorkspace("."), "nessa-sandbox-runner", (dir) =>
     rustSources(".", dir),

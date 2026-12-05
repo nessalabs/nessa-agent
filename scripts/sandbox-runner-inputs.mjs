@@ -33,7 +33,7 @@ function normalise(path) {
 }
 
 const INCLUDED =
-  /include_(?:str|bytes)!\(\s*(?:concat!\(\s*env!\(\s*"CARGO_MANIFEST_DIR"\s*\)\s*,\s*)?"([^"]+)"/g
+  /(?:include(?:_str|_bytes)?!\(\s*(?:concat!\(\s*env!\(\s*"CARGO_MANIFEST_DIR"\s*\)\s*,\s*)?|#\[path\s*=\s*)"([^"]+)"/g
 
 export function includedPaths(file, source, crateDir) {
   const directory = file.split("/").slice(0, -1).join("/")
