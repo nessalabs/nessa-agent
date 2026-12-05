@@ -16,7 +16,7 @@ use nessa_protocol::{
         Killed, Launch, LaunchRefusal, LaunchRefused, LeaderFrame, McpOpened, Output, OutputClosed,
         Refused, RefusedReason, RunBound, RunKind, RunnerFrame, Secret, Snapshot, SnapshotFailed,
         SnapshotFailure, SnapshotUpload, Snapshotted, StartTask, Started, Stop, TaskEnded,
-        MAX_FRAME_BYTES, SCHEMA, SCHEMA_ID,
+        MAX_DATA_BYTES, MAX_FRAME_BYTES, SCHEMA, SCHEMA_ID,
     },
 };
 use serde_json::{json, Value};
@@ -693,4 +693,83 @@ fn the_fingerprint_reads_the_canonical_schema() {
     assert_eq!(first, fingerprint());
     assert!(RefusedReason::Superseded.is_final());
     assert!(!RefusedReason::NotLeading.is_final());
+}
+
+fn schema_data_fields() -> BTreeSet<(String, String)> {
+    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
+    let mut found = BTreeSet::new();
+    for (def, body) in schema["$defs"].as_object().unwrap() {
+        let Some(properties) = body["properties"].as_object() else {
+            continue;
+        };
+        for (key, property) in properties {
+            if property["$ref"] == json!("#/$defs/Data") {
+                found.insert((def.clone(), key.clone()));
+            }
+        }
+    }
+    found
+}
+
+type SizedFrame = ((String, String), Result<Vec<u8>, FrameError>);
+
+fn sized_data_frames(length: usize) -> Vec<SizedFrame> {
+    let bytes = || Data(vec![0xa5; length]);
+    let small = || Data(Vec::new());
+    let mut sized = Vec::new();
+    for frame in runner_frames() {
+        match frame {
+            RunnerFrame::Output(mut output) => {
+                output.data = bytes();
+                sized.push((("Output", "data"), RunnerFrame::Output(output).encode()));
+            }
+            RunnerFrame::TaskEnded(ended) => {
+                let mut out = ended.clone();
+                out.stdout = bytes();
+                out.stderr = small();
+                sized.push((
+                    ("TaskEnded", "stdout"),
+                    RunnerFrame::TaskEnded(out).encode(),
+                ));
+                let mut err = ended;
+                err.stdout = small();
+                err.stderr = bytes();
+                sized.push((
+                    ("TaskEnded", "stderr"),
+                    RunnerFrame::TaskEnded(err).encode(),
+                ));
+            }
+            _ => {}
+        }
+    }
+    for frame in leader_frames() {
+        if let LeaderFrame::Input(mut input) = frame {
+            input.data = bytes();
+            sized.push((("Input", "data"), LeaderFrame::Input(input).encode()));
+        }
+    }
+    sized
+        .into_iter()
+        .map(|((def, key), encoded)| ((def.to_owned(), key.to_owned()), encoded))
+        .collect()
+}
+
+#[test]
+fn every_data_field_encodes_only_what_its_decoder_accepts() {
+    let at_limit = sized_data_frames(MAX_DATA_BYTES);
+    let fields: BTreeSet<_> = at_limit.iter().map(|(field, _)| field.clone()).collect();
+    assert_eq!(fields, schema_data_fields());
+    for (field, encoded) in at_limit {
+        let bytes = encoded.unwrap_or_else(|error| panic!("{field:?} at the limit: {error}"));
+        let decoded = RunnerFrame::decode(&bytes)
+            .map(|_| ())
+            .or_else(|_| LeaderFrame::decode(&bytes).map(|_| ()));
+        assert!(decoded.is_ok(), "{field:?} at the limit did not decode");
+    }
+    for (field, encoded) in sized_data_frames(MAX_DATA_BYTES + 1) {
+        assert!(
+            matches!(encoded, Err(FrameError::Malformed(_))),
+            "{field:?} over the limit encoded"
+        );
+    }
 }
