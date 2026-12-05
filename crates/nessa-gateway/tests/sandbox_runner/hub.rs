@@ -19,6 +19,7 @@ use nessa_protocol::sandbox_runner::{
     self, GitCredentialAnswer, GitCredentialMint, GitCredentialRefusal, Hello, LeaderFrame,
     RefusedReason, RunnerFrame, Secret, Snapshotted,
 };
+use nessa_sandbox::application::RunHold;
 use nessa_sandbox::{
     application::{
         AdoptionConfig, Budgets, ControllerParts, ControllerTerm, EgressAllowSet, EgressCandidate,
@@ -676,11 +677,11 @@ impl RunnerLink for Unheard {
 
     fn close(&self, _key: &InstanceKey, _why: nessa_sandbox::application::Closing) {}
 
-    fn hold_runs(&self, _key: &InstanceKey) -> bool {
-        false
+    fn hold_runs(&self, _key: &InstanceKey) -> Option<RunHold> {
+        None
     }
 
-    fn release_runs(&self, _key: &InstanceKey) {}
+    fn release_runs(&self, _key: &InstanceKey, _hold: RunHold) {}
 
     async fn snapshot(
         &self,
@@ -747,13 +748,13 @@ async fn one_sleep_at_a_time_holds_a_connections_runs() {
             execution_id: "execution-1".to_owned(),
         })
     };
-    assert!(world.hub.hold_runs(&key));
+    let hold = world.hub.hold_runs(&key).unwrap();
     assert!(
-        !world.hub.hold_runs(&key),
+        world.hub.hold_runs(&key).is_none(),
         "one sleep holds a connection's runs at a time"
     );
     assert_eq!(world.hub.send(&key, bound()), Err(NotSent::Snapshotting));
-    world.hub.release_runs(&key);
+    world.hub.release_runs(&key, hold);
     assert_eq!(world.hub.send(&key, bound()), Ok(()));
     assert!(matches!(
         next(&mut client).await,
@@ -803,4 +804,45 @@ async fn a_cancelled_sleep_leaves_the_connections_runs_admitted() {
         execution_id: "execution-1".to_owned(),
     });
     assert_eq!(world.hub.send(&key, bound), Ok(()));
+}
+
+#[tokio::test]
+async fn a_stalled_renewal_does_not_stop_the_connection_answering() {
+    let world = World::new(HubTiming {
+        renewal: Duration::from_millis(200),
+        ..HubTiming::default()
+    })
+    .await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    world.gate.closed.store(true, Ordering::SeqCst);
+    world.gate.entered.notified().await;
+    send(&mut client, mint(3, key.store.to_string(), CHAT)).await;
+    assert!(matches!(
+        next(&mut client).await,
+        Some(LeaderFrame::TurnToken(MintAnswer::Refused { .. }))
+    ));
+    world.gate.closed.store(false, Ordering::SeqCst);
+    world.gate.open.notify_one();
+}
+
+#[tokio::test]
+async fn a_replaced_connections_sleep_cannot_release_its_successors_hold() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let _first = world.adopted(&key).await;
+    let old = world.hub.hold_runs(&key).unwrap();
+    let _second = world.adopted(&key).await;
+    let new = world.hub.hold_runs(&key).unwrap();
+    world.hub.release_runs(&key, old);
+    let bound = || {
+        LeaderFrame::RunBound(sandbox_runner::RunBound {
+            run: "run-1".to_owned(),
+            cmd_epoch: 3,
+            execution_id: "execution-1".to_owned(),
+        })
+    };
+    assert_eq!(world.hub.send(&key, bound()), Err(NotSent::Snapshotting));
+    world.hub.release_runs(&key, new);
+    assert_eq!(world.hub.send(&key, bound()), Ok(()));
 }

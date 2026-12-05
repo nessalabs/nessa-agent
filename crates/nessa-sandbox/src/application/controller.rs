@@ -101,6 +101,9 @@ pub enum Presence {
     AbsentFor(Duration),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RunHold(pub u64);
+
 #[async_trait]
 pub trait RunnerLink: Send + Sync {
     fn presence(&self, key: &InstanceKey) -> Presence;
@@ -110,8 +113,8 @@ pub trait RunnerLink: Send + Sync {
     }
 
     fn close(&self, key: &InstanceKey, why: Closing);
-    fn hold_runs(&self, key: &InstanceKey) -> bool;
-    fn release_runs(&self, key: &InstanceKey);
+    fn hold_runs(&self, key: &InstanceKey) -> Option<RunHold>;
+    fn release_runs(&self, key: &InstanceKey, hold: RunHold);
     async fn snapshot(
         &self,
         key: &InstanceKey,
@@ -589,10 +592,14 @@ impl SandboxController {
         {
             return Err(ControllerError::NotServing);
         }
-        if !link.hold_runs(&key) {
+        let Some(hold) = link.hold_runs(&key) else {
             return Err(ControllerError::NotServing);
-        }
-        let held = HeldRuns { link, key: &key };
+        };
+        let held = HeldRuns {
+            link,
+            key: &key,
+            hold,
+        };
         let upload = self.parts.uploads.presign(&key).await?;
         let taken = link.snapshot(&key, upload.clone()).await?;
         let snapshot = self
@@ -887,11 +894,12 @@ impl SandboxController {
 struct HeldRuns<'a> {
     link: &'a dyn RunnerLink,
     key: &'a InstanceKey,
+    hold: RunHold,
 }
 
 impl Drop for HeldRuns<'_> {
     fn drop(&mut self) {
-        self.link.release_runs(self.key);
+        self.link.release_runs(self.key, self.hold);
     }
 }
 

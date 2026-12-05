@@ -17,12 +17,16 @@ use nessa_protocol::{
 };
 use nessa_sandbox::{
     application::{
-        egress_policy, Admitted, AllowSet, Closing, ControllerError, Presence, PresignedUpload,
-        RunnerAdmission, RunnerLink, RunnerSnapshot, SESSION_RENEWAL,
+        egress_policy, AdmissionRefused, Admitted, Adoption, AllowSet, Closing, ControllerError,
+        Presence, PresignedUpload, RunHold, RunnerAdmission, RunnerLink, RunnerSnapshot,
+        SESSION_RENEWAL,
     },
     InstanceKey, SandboxId,
 };
-use tokio::sync::{mpsc, oneshot};
+use tokio::{
+    sync::{mpsc, oneshot},
+    task::JoinSet,
+};
 
 use super::{GitCredentialSource, TurnTokenMinter};
 
@@ -307,7 +311,7 @@ impl RunnerHub {
     }
 
     async fn run(
-        &self,
+        self: &Arc<Self>,
         mut socket: WebSocket,
         mut admitted: Admitted,
         connection: u64,
@@ -318,6 +322,8 @@ impl RunnerHub {
         let mut renewal = tokio::time::interval(self.timing.renewal);
         renewal.tick().await;
         let mut heard = nessa_timer::clock::now();
+        let mut work: JoinSet<Done> = JoinSet::new();
+        let mut renewing = false;
         loop {
             let silence = nessa_timer::clock::sleep_until(heard + self.timing.silence);
             tokio::select! {
@@ -337,48 +343,68 @@ impl RunnerHub {
                         return;
                     }
                 },
-                incoming = next_frame(&mut socket) => {
-                    let Some(frame) = incoming else { return };
-                    heard = nessa_timer::clock::now();
-                    if let Some(answer) = self.answer(&admitted, connection, frame).await {
+                Some(done) = work.join_next(), if !work.is_empty() => match done {
+                    Ok(Done::Answer(Some(answer))) => {
                         if send(&mut socket, &answer).await.is_err() {
                             return;
                         }
                     }
+                    Ok(Done::Answer(None)) => {}
+                    Ok(Done::Renewed(revision, renewed)) => {
+                        renewing = false;
+                        match renewed {
+                            Ok(mut adoption) if self.still_serving(&adoption.admitted) => {
+                                admitted = adoption.admitted;
+                                let Some(policy) =
+                                    self.renewed(&admitted, connection, revision, &adoption.allow)
+                                else {
+                                    refuse(&mut socket, RefusedReason::Superseded).await;
+                                    return;
+                                };
+                                adoption.adopt.egress_policy = policy;
+                                if send(&mut socket, &LeaderFrame::Adopt(adoption.adopt)).await.is_err() {
+                                    return;
+                                }
+                            }
+                            Ok(_) => {
+                                refuse(&mut socket, RefusedReason::Superseded).await;
+                                return;
+                            }
+                            Err(refused) => {
+                                refuse(&mut socket, refused.0).await;
+                                return;
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, sandbox = %admitted.key, "a runner request task failed");
+                    }
+                },
+                incoming = next_frame(&mut socket) => {
+                    let Some(frame) = incoming else { return };
+                    heard = nessa_timer::clock::now();
+                    let hub = Arc::clone(self);
+                    let asked = admitted.clone();
+                    work.spawn(async move {
+                        Done::Answer(hub.answer(&asked, connection, frame).await)
+                    });
                 }
                 _ = keepalive.tick() => {
                     if send(&mut socket, &LeaderFrame::Keepalive(Keepalive {})).await.is_err() {
                         return;
                     }
                 }
-                _ = renewal.tick() => {
+                _ = renewal.tick(), if !renewing => {
                     let Some(revision) = self.next_egress_revision(&admitted.key, connection) else {
                         refuse(&mut socket, RefusedReason::Superseded).await;
                         return;
                     };
-                    match self.admission.renew(&admitted, revision).await {
-                        Ok(mut adoption) if self.still_serving(&adoption.admitted) => {
-                            admitted = adoption.admitted;
-                            let Some(policy) =
-                                self.renewed(&admitted, connection, revision, &adoption.allow)
-                            else {
-                                refuse(&mut socket, RefusedReason::Superseded).await;
-                                return;
-                            };
-                            adoption.adopt.egress_policy = policy;
-                            if send(&mut socket, &LeaderFrame::Adopt(adoption.adopt)).await.is_err() {
-                                return;
-                            }
-                        }
-                        Ok(_) => {
-                            refuse(&mut socket, RefusedReason::Superseded).await;
-                            return;
-                        }
-                        Err(refused) => {
-                            refuse(&mut socket, refused.0).await;
-                            return;
-                        }
-                    }
+                    renewing = true;
+                    let hub = Arc::clone(self);
+                    let asked = admitted.clone();
+                    work.spawn(async move {
+                        Done::Renewed(revision, hub.admission.renew(&asked, revision).await)
+                    });
                 }
                 _ = silence => {
                     tracing::info!(sandbox = %admitted.key, "the runner went silent; closing");
@@ -540,6 +566,11 @@ impl Drop for PendingSnapshot<'_> {
     }
 }
 
+enum Done {
+    Answer(Option<LeaderFrame>),
+    Renewed(u64, Result<Adoption, AdmissionRefused>),
+}
+
 fn refused_git(request: &GitCredentialMint, reason: GitCredentialRefusal) -> GitCredentialAnswer {
     GitCredentialAnswer::Refused {
         request: request.request.clone(),
@@ -629,27 +660,22 @@ impl RunnerLink for RunnerHub {
         }
     }
 
-    fn hold_runs(&self, key: &InstanceKey) -> bool {
+    fn hold_runs(&self, key: &InstanceKey) -> Option<RunHold> {
         let mut links = self.links();
-        match links
+        let live = links
             .live
             .get_mut(&key.sandbox)
-            .filter(|live| &live.key == key)
-        {
-            Some(live) if !live.held => {
-                live.held = true;
-                true
-            }
-            Some(_) | None => false,
-        }
+            .filter(|live| &live.key == key && !live.held)?;
+        live.held = true;
+        Some(RunHold(live.connection))
     }
 
-    fn release_runs(&self, key: &InstanceKey) {
+    fn release_runs(&self, key: &InstanceKey, hold: RunHold) {
         if let Some(live) = self
             .links()
             .live
             .get_mut(&key.sandbox)
-            .filter(|live| &live.key == key)
+            .filter(|live| &live.key == key && live.connection == hold.0)
         {
             live.held = false;
         }

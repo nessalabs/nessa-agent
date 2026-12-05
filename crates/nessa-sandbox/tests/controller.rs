@@ -10,6 +10,7 @@ use std::{
 use async_trait::async_trait;
 use nessa_deployment::{CellId, DeploymentId, Epoch, StoreIncarnation};
 use nessa_protocol::sandbox_runner::{self, Hello, RefusedReason, Secret};
+use nessa_sandbox::application::RunHold;
 use nessa_sandbox::{
     application::{
         AdoptionConfig, Budgets, Closing, ControllerError, ControllerParts, ControllerTerm,
@@ -81,11 +82,15 @@ impl RunnerLink for Link {
         self.closed.lock().unwrap().push((key.name(), why));
     }
 
-    fn hold_runs(&self, key: &InstanceKey) -> bool {
-        self.connected.lock().unwrap().contains_key(&key.name())
+    fn hold_runs(&self, key: &InstanceKey) -> Option<RunHold> {
+        self.connected
+            .lock()
+            .unwrap()
+            .contains_key(&key.name())
+            .then_some(RunHold(1))
     }
 
-    fn release_runs(&self, _key: &InstanceKey) {}
+    fn release_runs(&self, _key: &InstanceKey, _hold: RunHold) {}
 
     async fn snapshot(
         &self,
@@ -399,11 +404,11 @@ async fn a_snapshot_answer_after_a_reset_is_dropped() {
         fn close(&self, key: &InstanceKey, why: Closing) {
             self.inner.close(key, why);
         }
-        fn hold_runs(&self, key: &InstanceKey) -> bool {
+        fn hold_runs(&self, key: &InstanceKey) -> Option<RunHold> {
             self.inner.hold_runs(key)
         }
-        fn release_runs(&self, key: &InstanceKey) {
-            self.inner.release_runs(key);
+        fn release_runs(&self, key: &InstanceKey, hold: RunHold) {
+            self.inner.release_runs(key, hold);
         }
         async fn snapshot(
             &self,
@@ -708,11 +713,11 @@ async fn a_snapshot_asked_at_an_older_revision_is_dropped_and_deleted() {
         fn close(&self, key: &InstanceKey, why: Closing) {
             self.inner.close(key, why);
         }
-        fn hold_runs(&self, key: &InstanceKey) -> bool {
+        fn hold_runs(&self, key: &InstanceKey) -> Option<RunHold> {
             self.inner.hold_runs(key)
         }
-        fn release_runs(&self, key: &InstanceKey) {
-            self.inner.release_runs(key);
+        fn release_runs(&self, key: &InstanceKey, hold: RunHold) {
+            self.inner.release_runs(key, hold);
         }
         async fn snapshot(
             &self,

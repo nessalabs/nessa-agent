@@ -18,7 +18,7 @@ pub use admission::{
 pub use audit::{Initiator, SandboxAction, SandboxAudit, SandboxAuditError, SandboxAuditEvent};
 pub use controller::{
     wall_clock, Admitted, Budgets, Clock, Closing, ControllerError, ControllerParts,
-    ControllerTerm, NativeSnapshots, Presence, Refusal, RunnerLink, RunnerSnapshot,
+    ControllerTerm, NativeSnapshots, Presence, Refusal, RunHold, RunnerLink, RunnerSnapshot,
     SandboxController, SnapshotUploads, SpecTemplate, Swept, Woken, BOOTSTRAP_TOKEN, RUNNER_URL,
 };
 pub use egress_policy::{
