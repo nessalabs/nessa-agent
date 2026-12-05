@@ -7,6 +7,7 @@ import { probes as connectorRefresh } from "./probes/connector-refresh.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
+import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
 import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as teamProfile } from "./probes/team-profile.mjs"
@@ -17,6 +18,7 @@ const probes = [
   ...costLimits,
   ...hostedRestore,
   ...modelEgress,
+  ...sandboxController,
   ...sandboxLifecycle,
   ...sandboxTurn,
   ...teamProfile,
@@ -29,6 +31,8 @@ const pages = [
   "services/gateway/hosted-restore.md",
   "services/gateway/model-egress.md",
   "services/gateway/model-egress-budget.md",
+  "services/gateway/sandbox-controller.md",
+  "services/gateway/sandbox-controller-restore.md",
   "services/gateway/sandbox-lifecycle.md",
   "services/gateway/sandbox-lost-wake.md",
   "services/gateway/sandbox-turn.md",

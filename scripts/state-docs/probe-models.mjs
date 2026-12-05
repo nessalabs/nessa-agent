@@ -55,6 +55,7 @@ import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
 import { probes as connectorRefresh } from "./probes/connector-refresh.mjs"
 import { probes as teamProfile } from "./probes/team-profile.mjs"
+import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
 import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
@@ -114,6 +115,7 @@ const probes = [
   ...modelEgress,
   ...connectorRefresh,
   ...teamProfile,
+  ...sandboxController,
   ...sandboxLifecycle,
   ...hostedRestore,
   ...costLimits,
