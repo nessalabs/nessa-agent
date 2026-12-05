@@ -379,7 +379,6 @@
       "owns": [
         "crates/nessa-auth/src/application/session.rs",
         "crates/nessa-gateway/src/server/entrypoint/http.rs",
-        "crates/nessa-gateway/src/core/trusted_origin.rs",
         "crates/nessa-gateway/src/browser_session/",
         "crates/nessa-gateway/src/web_app/entrypoint/http.rs",
         "crates/nessa-gateway/src/cli/infrastructure/gateway.rs",

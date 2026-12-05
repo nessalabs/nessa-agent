@@ -489,6 +489,7 @@ impl CompositionRoot {
                     {
                         app = app.with_identity_provider(origin);
                     }
+                    app = app.with_served(config.served_origin());
                     tracing::info!(bundle = %web.display(), "serving the desktop window to browsers");
                     router =
                         router.merge(crate::web_app::entrypoint::router(std::sync::Arc::new(app)));
@@ -499,7 +500,12 @@ impl CompositionRoot {
                 }
             }
         }
-        let mut router = router.layer(Extension(endpoint_identity));
+        let mut router = router
+            .layer(axum::middleware::from_fn_with_state(
+                config.served_origin(),
+                crate::server::entrypoint::origin::pin_host,
+            ))
+            .layer(Extension(endpoint_identity));
         if let Some(identity) = &desktop_identity {
             router = router.layer(Extension(identity.clone()));
         }

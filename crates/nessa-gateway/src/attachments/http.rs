@@ -1,4 +1,5 @@
-use crate::server::entrypoint::origin::{self, allowed_origin, with_cors, Allowed};
+use crate::core::served_origin::{BearerOrigin, ServedOrigin};
+use crate::server::entrypoint::origin::{self, with_cors};
 use axum::{
     body::{Body, BodyDataStream},
     extract::State,
@@ -45,11 +46,12 @@ impl UploadRoute {
 /// image, so its digest, type, and size can all differ from what was sent.
 pub async fn handle_upload(
     State(route): State<UploadRoute>,
+    State(served): State<ServedOrigin>,
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    let allowed = allowed_origin(&headers);
-    if matches!(allowed, Allowed::No) {
+    let allowed = served.bearer(&headers);
+    if matches!(allowed, BearerOrigin::Refused) {
         return with_cors(StatusCode::FORBIDDEN.into_response(), allowed);
     }
     let response = match &route.attachments {
@@ -159,8 +161,13 @@ fn refusal(status: StatusCode, code: &'static str, evidence: Option<AuditDeliver
 /// `OPTIONS /attachments`: a browser asks before it sends a `PUT` carrying a
 /// header of its own from another origin, which is every upload from the
 /// desktop shell and from the development server.
-pub async fn handle_preflight(headers: HeaderMap) -> Response {
-    origin::preflight(&headers, "PUT", "content-type, x-nessa-upload-ticket")
+pub async fn handle_preflight(State(served): State<ServedOrigin>, headers: HeaderMap) -> Response {
+    origin::preflight(
+        &served,
+        &headers,
+        "PUT",
+        "content-type, x-nessa-upload-ticket",
+    )
 }
 
 /// An HTTP request body as the application's chunk source.

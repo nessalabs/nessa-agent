@@ -1,9 +1,9 @@
 use crate::agents::entrypoint::http as agents_handler;
 use crate::attachments::http as attachments_handler;
 use crate::browser_session::entrypoint as browser;
+use crate::core::served_origin::BearerOrigin;
 use crate::health::entrypoint::handler as health_handler;
 use crate::mcp_servers::entrypoint::http as mcp_resources_handler;
-use crate::server::entrypoint::origin;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode};
@@ -94,10 +94,7 @@ async fn product_upgrade(
     headers: HeaderMap,
     State(state): State<crate::product::ProductRouteState>,
 ) -> Response {
-    if headers
-        .get(header::ORIGIN)
-        .is_some_and(|value| !origin::is_trusted_ws_origin(value))
-    {
+    if state.browser.served.bearer(&headers) == BearerOrigin::Refused {
         return StatusCode::FORBIDDEN.into_response();
     }
     ws.max_message_size(MAX_PAYLOAD_BYTES as usize)
@@ -111,7 +108,7 @@ async fn browser_upgrade(
     headers: HeaderMap,
     State(mut state): State<crate::product::ProductRouteState>,
 ) -> Response {
-    let Some(page) = browser::PageOrigin::of(&headers) else {
+    let Some(page) = state.browser.served.page_origin(&headers) else {
         return StatusCode::FORBIDDEN.into_response();
     };
     let session = match (&state.browser.sessions, page.cookie(&headers)) {

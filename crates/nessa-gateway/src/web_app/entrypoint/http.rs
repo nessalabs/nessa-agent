@@ -1,4 +1,4 @@
-use crate::browser_session::entrypoint::loopback_host;
+use crate::core::served_origin::ServedOrigin;
 use crate::web_app::application::{Encoding, Page, WebApp};
 use axum::{
     extract::{Path, RawQuery, State},
@@ -26,9 +26,11 @@ async fn window(
     RawQuery(query): RawQuery,
     headers: HeaderMap,
 ) -> Response {
-    let Some(host) = loopback(&headers) else {
-        return match named_loopback(&headers) {
+    let served = app.served();
+    let Some(host) = served.page_host(&headers) else {
+        return match served.named_loopback_port(&headers) {
             Some(port) => with_common(
+                served,
                 Redirect::to(&format!("http://127.0.0.1{port}{WINDOW}")).into_response(),
                 "no-store",
             ),
@@ -42,9 +44,9 @@ async fn window(
             .is_some_and(|first| first == "gateway" || first == "gateway=")
     });
     if !window_query {
-        return with_common(Redirect::to(WINDOW).into_response(), "no-store");
+        return with_common(served, Redirect::to(WINDOW).into_response(), "no-store");
     }
-    serve_page(app.window(), host, app.providers())
+    serve_page(&app, app.window(), host)
 }
 
 /// Another page the build made, such as a published file's own window
@@ -54,17 +56,18 @@ async fn named_page(
     Path(name): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    let Some(host) = loopback(&headers) else {
+    let Some(host) = app.served().page_host(&headers) else {
         return StatusCode::FORBIDDEN.into_response();
     };
     match app.page(&name) {
-        Some(page) => serve_page(page, host, app.providers()),
+        Some(page) => serve_page(&app, page, host),
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
-fn serve_page(page: &Page, host: &str, providers: &[String]) -> Response {
-    let Ok(policy) = HeaderValue::from_str(&page.content_policy(host, providers)) else {
+fn serve_page(app: &WebApp, page: &Page, host: &str) -> Response {
+    let socket = app.served().socket_source(host);
+    let Ok(policy) = HeaderValue::from_str(&page.content_policy(&socket, app.providers())) else {
         return StatusCode::FORBIDDEN.into_response();
     };
     let mut response = page.html().to_vec().into_response();
@@ -74,7 +77,7 @@ fn serve_page(page: &Page, host: &str, providers: &[String]) -> Response {
         HeaderValue::from_static("text/html; charset=utf-8"),
     );
     answer.insert(header::CONTENT_SECURITY_POLICY, policy);
-    with_common(response, "no-store")
+    with_common(app.served(), response, "no-store")
 }
 
 async fn asset(
@@ -82,7 +85,7 @@ async fn asset(
     Path(name): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    if loopback(&headers).is_none() {
+    if app.served().page_host(&headers).is_none() {
         return StatusCode::FORBIDDEN.into_response();
     }
     let Some(asset) = app.asset(&name, &accepted_encodings(&headers)).await else {
@@ -101,7 +104,11 @@ async fn asset(
             HeaderValue::from_static(encoding.token()),
         );
     }
-    with_common(response, "public, max-age=31536000, immutable")
+    with_common(
+        app.served(),
+        response,
+        "public, max-age=31536000, immutable",
+    )
 }
 
 /// The codings `Accept-Encoding` allows (RFC 9110 §12.5.3): a coding named
@@ -146,23 +153,11 @@ fn accepted_encodings(headers: &HeaderMap) -> Vec<Encoding> {
         .collect()
 }
 
-fn loopback(headers: &HeaderMap) -> Option<&str> {
-    loopback_host(headers)
-        .then(|| headers.get(header::HOST)?.to_str().ok())
-        .flatten()
-}
-
-/// The port part (`:PORT` or nothing) of a `localhost` Host: that page is
-/// sent to the same port on 127.0.0.1, keeping the address's fragment.
-fn named_loopback(headers: &HeaderMap) -> Option<String> {
-    let host = headers.get(header::HOST)?.to_str().ok()?;
-    let port = crate::core::trusted_origin::loopback_authority(host)?;
-    host.starts_with("localhost")
-        .then(|| port.map(|port| format!(":{port}")).unwrap_or_default())
-}
-
-fn with_common(mut response: Response, cache: &'static str) -> Response {
+fn with_common(served: &ServedOrigin, mut response: Response, cache: &'static str) -> Response {
     let headers = response.headers_mut();
+    if let Some(hsts) = served.hsts() {
+        headers.insert(header::STRICT_TRANSPORT_SECURITY, hsts);
+    }
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,

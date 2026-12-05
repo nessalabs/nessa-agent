@@ -1110,7 +1110,7 @@ Hosted refuses person-owned conversations (M18, m9). It does this with one Cedar
 
 ### 12.1 Origin rules
 
-A Host other than A answers 421, except `/health`. Page routes require Origin = A and the cookie `__Host-nessa-session`. Bearer routes (`/session`, `/v1/sandbox-runner`) need Host = A and either no Origin or Origin = A. Spoofed `X-Forwarded-*` headers are ignored. HSTS is sent on pages. P3-2 moves `PublicOrigin` into `nessa-deployment::domain` when one cell serves many hosts.
+A Host other than A answers 421, except `/health`. Page routes require Origin = A and the cookie `__Host-nessa-session`. Bearer routes (`/session`, `/v1/sandbox-runner`, and the ticket routes `/attachments`, `/mcp-resources`) need Host = A and either no Origin, Origin = A, or one of the local origins the desktop shell and a development window use (`tauri://localhost`, a loopback `http(s)` origin): the credential on these routes is in-band, so the Origin is defence in depth and the desktop app's window can still reach a hosted gateway. Cookie routes admit Origin = A only. Spoofed `X-Forwarded-*` headers are ignored. HSTS is sent on pages. P3-2 moves `PublicOrigin` into `nessa-deployment::domain` when one cell serves many hosts.
 
 ### 12.2 Config and env (the one table)
 
