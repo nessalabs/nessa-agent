@@ -20,7 +20,10 @@ describe("guestReaches", () => {
     const reaches = guestReaches({
       org: client,
       laptop: client,
-      connect: { url: "ws://127.0.0.1:1/session", auth: { credential: "c" } },
+      connect: {
+        url: "ws://127.0.0.1:1/session",
+        auth: { credential: "c" },
+      } as unknown as GuestReachOptions["connect"],
       changed: () => {},
     })
     expect(reaches.view("k")).toBeUndefined()
