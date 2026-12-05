@@ -159,8 +159,10 @@ the order they were asked, so a turn-off is never undone by a save asked
 before it and never undoes one asked after it. Asking for a write updates
 what is kept at once (a save: kept; a turn-off: not; a replacement: as it
 was), and once the last write asked has run, the writer sets it from the
-item itself, so a save that failed reads as not kept. A status read answers
-from that and never touches the item, except to learn it the first time.
+item itself, so a save that failed reads as not kept. While writes are
+queued, a status read answers from that and never touches the item; with
+none queued it reads the item, so a copy removed outside the app reads as
+gone.
 
 The login keychain can stop on a dialog of its own (it is locked, an item
 another build of the app saved asks for access, or no keychain can be found)
@@ -174,7 +176,7 @@ it read no longer matches the fingerprints, or the gateway refuses it, it is
 dropped, but only if no write was waiting when it read and none was asked
 since: a save asked since replaces that copy anyway. A save still queued when
 the app quits is lost, and the next read of the item says so. If the writer
-cannot start, the app offers no Touch ID at all. An app at the `ci` stage (automation, the demo's window under a home of
+cannot start, the app drops any copy and offers no Touch ID at all. An app at the `ci` stage (automation, the demo's window under a home of
 its own) never offers Touch ID and never reads or writes the keychain.
 
 A dismissed prompt leaves the passphrase form and a Use Touch ID button; it is

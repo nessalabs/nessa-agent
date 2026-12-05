@@ -697,3 +697,25 @@ fn status_reads_not_kept_as_soon_as_an_unlock_finds_the_copy_stale() {
     kept.flush();
     assert_eq!(inner.saved_copy(), None);
 }
+
+#[test]
+fn with_nothing_queued_status_reads_the_item_itself() {
+    let inner = Store::new(true, Ok(()), Some(WORDS));
+    let kept = kept(&inner);
+    let status = || {
+        run(execute_biometric(
+            Vault::new(WORDS),
+            kept.clone(),
+            command("status"),
+            DEADLINE,
+        ))
+        .unwrap()
+    };
+    assert_eq!(status(), json!({"available": true, "saved": true}));
+    inner.forget();
+    assert_eq!(
+        status(),
+        json!({"available": true, "saved": false}),
+        "a copy removed outside the app still read as kept"
+    );
+}

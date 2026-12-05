@@ -33,8 +33,8 @@ pub enum BiometricFailure {
     /// The person dismissed the prompt or chose to type the passphrase.
     #[serde(rename = "biometric_cancelled")]
     Cancelled,
-    /// Fingerprints were added or removed since the passphrase was saved; the
-    /// saved copy has been dropped. Only a fingerprint reader can tell.
+    /// Fingerprints were added or removed since the passphrase was saved. Only
+    /// a fingerprint reader can tell.
     #[serde(rename = "biometric_changed")]
     Changed,
     /// Nothing is saved.
@@ -77,12 +77,7 @@ impl BiometricStore for NoBiometrics {
     fn forget(&self) {}
 }
 
-/// Whether an app at `stage` may keep the passphrase in the OS credential
-/// store. The `ci` stage is automation's: its gateways and vaults are thrown
-/// away with the run, and its window can run under a home of its own (the
-/// demo's does), where the person's login keychain cannot be found and macOS
-/// stops on a dialog. So a `ci` app never offers Touch ID and never touches
-/// the keychain; every other stage can.
+/// A `ci` app never touches the keychain: see `local-vault.md`, Touch ID.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn stage_keeps_passphrases(stage: &str) -> bool {
     stage != "ci"
@@ -172,6 +167,7 @@ impl KeptPassphrase {
             Ok(_) => store,
             Err(error) => {
                 tracing::warn!(%error, "the kept passphrase writer did not start; Touch ID is off");
+                store.forget();
                 Arc::new(NoBiometrics)
             }
         };
@@ -227,21 +223,21 @@ impl KeptPassphrase {
     }
     fn status(&self) -> serde_json::Value {
         let available = self.store.available();
-        let known = {
+        let (pending, asked) = {
             let now = lock(&self.state);
-            now.kept.ok_or(now.asked)
+            (
+                (now.written != now.asked).then_some(now.kept).flatten(),
+                now.asked,
+            )
         };
-        let saved = match known {
-            Ok(kept) => kept,
-            Err(asked) => {
-                let held = self.store.saved();
-                let mut now = lock(&self.state);
-                if now.asked == asked && now.kept.is_none() {
-                    now.kept = Some(held);
-                }
-                now.kept.unwrap_or(held)
+        let saved = pending.unwrap_or_else(|| {
+            let held = self.store.saved();
+            let mut now = lock(&self.state);
+            if now.asked == asked && now.written == asked {
+                now.kept = Some(held);
             }
-        };
+            held
+        });
         serde_json::json!({ "available": available, "saved": available && saved })
     }
     #[cfg(test)]

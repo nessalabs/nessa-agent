@@ -43,7 +43,7 @@ const taken = new WeakSet<Event>()
  * (`key-bindings.test.ts`); command availability does not release native defaults.
  *
  * With `over`, these keys hear each event first and the window's keys skip
- * any event `run` takes; `run` answering `false` passes it on.
+ * any event `run` takes; `run` answering `false` passes it on untouched.
  */
 export function useKeyBindings<Command extends string>(
   bindings: readonly Binding<Command>[],
@@ -60,12 +60,15 @@ export function useKeyBindings<Command extends string>(
         matchesChord(event, candidate.chord, isMac),
       )
       if (!binding) return
-      event.preventDefault()
+      if (!over) event.preventDefault()
       let answer: boolean | void = undefined
       try {
         answer = run(binding.command, event)
       } finally {
-        if (over && answer !== false) taken.add(event)
+        if (over && answer !== false) {
+          taken.add(event)
+          event.preventDefault()
+        }
       }
     }
     window.addEventListener("keydown", onKeyDown, over)
