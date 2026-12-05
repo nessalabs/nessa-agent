@@ -145,6 +145,7 @@ function deliver(
     // Captured by this message: a pick after it is the newer word, not this one.
     if (starting?.by === "person")
       dispatch(accessCaptured({ sessionId, mode: starting.mode }))
+    if (starting?.by === "profile") dispatch(accessChoiceDropped({ sessionId }))
     if (!stillHeld()) return "not-asked"
     const ask = (access: AccessMode | undefined) =>
       workspace.send({
@@ -184,7 +185,6 @@ function deliver(
         if (!stillHeld()) return "not-asked"
         await ask(undefined)
       }
-      if (starting?.by === "profile") dispatch(accessChoiceDropped({ sessionId }))
       if (stillHeld()) dispatch(messageDelivered({ sessionId, messageId: message.id }))
       return "sent"
     } catch (error) {

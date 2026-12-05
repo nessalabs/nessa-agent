@@ -111,7 +111,8 @@ whichever way it is sent: a send waits for the newest profile read (one read
 per chat is in flight at a time, and a send shares it), and a new chat with no
 profile to start on is not sent but refused here as `profile_required`, which
 opens the picker. A person's access choice held for the chat gives way to the
-profile's once the start is taken, and a profile access the model does not offer
+profile's before the start is asked, so a transcript arriving mid-send cannot
+raise it again, and a profile access the model does not offer
 fails the send rather than starting lower. The composer of a team chat offers
 no model or access of its own. A started chat whose read failed or has not
 answered sends as it is: the gateway holds its binding, and its refusal opens
