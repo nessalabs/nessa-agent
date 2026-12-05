@@ -138,6 +138,7 @@ export class NessaClient {
   readonly credentials: CredentialApi
   /** The organization's groups, for an organization admin. */
   readonly groups: GroupApi
+  /** A team's agent profiles and connectors, for its members to pick and its admins to manage. */
   readonly team: TeamApi
   /** The names of the organization's people, for an organization admin. */
   readonly people: PeopleApi
