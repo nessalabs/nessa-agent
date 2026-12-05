@@ -3,8 +3,8 @@
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use super::super::domain::{Deletion, Publication, RemoteObservation, ServerAuth};
 pub use super::super::domain::TokenMaterial;
+use super::super::domain::{Deletion, Publication, RemoteObservation, ServerAuth};
 
 /// Milliseconds since the Unix epoch, injected so a deadline does not read
 /// the machine clock.
