@@ -13,8 +13,8 @@ use crate::application::team_connectors::{
 };
 use crate::application::team_credentials::{ConnectorCredentials, SecretApplied, SecretRevision};
 use crate::application::team_owner::{
-    ConfirmAnswer, ConsentSite, TeamAuthorize, TeamAuthorizeRefusal, TeamConnectorOwner,
-    TeamConnectorStatus, TeamRevoke,
+    ConfirmAnswer, ConsentSite, StartFailure, TeamAuthorize, TeamAuthorizeRefusal,
+    TeamConnectorOwner, TeamConnectorStatus, TeamRevoke,
 };
 use crate::application::{
     AdmissionRefusal, AuthClock, Entropy, OAuthCallFailure, OAuthHttp, OAuthResponse, TokenMaterial,
@@ -195,7 +195,9 @@ async fn push_discovery(memory: &MemoryAuthorization) {
 }
 
 fn id_token(account: &str) -> String {
-    let claims = URL_SAFE_NO_PAD.encode(format!(r#"{{"email":"{account}"}}"#));
+    let claims = URL_SAFE_NO_PAD.encode(format!(
+        r#"{{"email":"{account}","email_verified":true,"sub":"subject-1"}}"#
+    ));
     format!("e30.{claims}.sig")
 }
 
@@ -217,13 +219,13 @@ struct Started {
 
 async fn start(owner: &TeamConnectorOwner, memory: &MemoryAuthorization) -> Started {
     push_discovery(memory).await;
-    let ticket = owner.ticket(&organization(), &connector().id);
+    let ticket = owner.ticket();
     let TeamAuthorize::PendingConsent {
         attempt_id,
         start_url,
         ..
     } = owner
-        .authorize(&organization(), &connector(), ticket)
+        .authorize(&organization(), &connector(), ticket, "principal:admin")
         .await
         .unwrap()
     else {
@@ -238,7 +240,7 @@ async fn start(owner: &TeamConnectorOwner, memory: &MemoryAuthorization) -> Star
     assert!(owner.starting(token).is_some());
     let (opened, consent_url, binder) = owner.open_start(token).expect("start link opens once");
     assert_eq!(opened.text(), attempt_id);
-    assert!(owner.open_start(token).is_none());
+    assert_eq!(owner.open_start(token).err(), Some(StartFailure::Used));
     Started {
         nonce: AttemptNonce::parse(&attempt_id).unwrap(),
         consent_url,
@@ -798,11 +800,15 @@ async fn spec_conn_007_revoke() {
     let owner = owner(&memory, &credentials);
     ready_row(&owner, &memory).await;
     assert_eq!(
-        owner.revoke(&organization(), &connector().id).await,
+        owner
+            .revoke(&organization(), &connector().id, "principal:admin")
+            .await,
         Ok(TeamRevoke::Removed)
     );
     assert_eq!(
-        owner.revoke(&organization(), &connector().id).await,
+        owner
+            .revoke(&organization(), &connector().id, "principal:admin")
+            .await,
         Ok(TeamRevoke::Absent)
     );
     assert!(memory.posts().await.iter().any(
@@ -959,7 +965,9 @@ async fn spec_conn_007_confirm_after_remove() {
     let owner = owner(&memory, &credentials);
     let (started, confirm) = shown(&owner, &memory).await;
     assert_eq!(
-        owner.revoke(&organization(), &connector().id).await,
+        owner
+            .revoke(&organization(), &connector().id, "principal:admin")
+            .await,
         Ok(TeamRevoke::Absent)
     );
     assert_eq!(
@@ -983,14 +991,16 @@ async fn spec_conn_007_authorize_after_remove() {
     let memory = Arc::new(MemoryAuthorization::new());
     let credentials = MemoryConnectorCredentials::new();
     let owner = owner(&memory, &credentials);
-    let ticket = owner.ticket(&organization(), &connector().id);
+    let ticket = owner.ticket();
     owner
-        .revoke(&organization(), &connector().id)
+        .revoke(&organization(), &connector().id, "principal:admin")
         .await
         .unwrap();
     push_discovery(&memory).await;
     assert_eq!(
-        owner.authorize(&organization(), &connector(), ticket).await,
+        owner
+            .authorize(&organization(), &connector(), ticket, "principal:admin")
+            .await,
         Err(TeamAuthorizeRefusal::Removed)
     );
     assert_eq!(
@@ -1007,16 +1017,20 @@ async fn spec_conn_001_probe_keeps_sign_in() {
     ready_row(&owner, &memory).await;
     for status in [503, 429, 403, 404] {
         memory.push_route(RESOURCE, answer(status, "")).await;
-        let ticket = owner.ticket(&organization(), &connector().id);
+        let ticket = owner.ticket();
         assert_eq!(
-            owner.authorize(&organization(), &connector(), ticket).await,
+            owner
+                .authorize(&organization(), &connector(), ticket, "principal:admin")
+                .await,
             Err(TeamAuthorizeRefusal::DiscoveryFailed)
         );
     }
     memory.push_route(RESOURCE, answer(200, "")).await;
-    let ticket = owner.ticket(&organization(), &connector().id);
+    let ticket = owner.ticket();
     assert_eq!(
-        owner.authorize(&organization(), &connector(), ticket).await,
+        owner
+            .authorize(&organization(), &connector(), ticket, "principal:admin")
+            .await,
         Ok(TeamAuthorize::NotRequired)
     );
     assert_eq!(
@@ -1033,7 +1047,7 @@ async fn spec_conn_006_generation_after_reconsent() {
     let owner = owner(&memory, &credentials);
     ready_row(&owner, &memory).await;
     owner
-        .revoke(&organization(), &connector().id)
+        .revoke(&organization(), &connector().id, "principal:admin")
         .await
         .unwrap();
     ready_row_at(&owner, &memory, 2).await;
@@ -1098,7 +1112,7 @@ async fn spec_conn_006_dropped_caller() {
 }
 
 #[tokio::test]
-async fn spec_conn_006_server_error_keeps_consent() {
+async fn spec_conn_006_server_error_ends_claim() {
     let memory = Arc::new(MemoryAuthorization::new());
     let credentials = MemoryConnectorCredentials::new();
     credentials
@@ -1114,7 +1128,7 @@ async fn spec_conn_006_server_error_keeps_consent() {
     let owner = owner(&memory, &credentials);
     assert_eq!(
         owner.bearer(&organization(), &connector().id, None).await,
-        Err(AdmissionRefusal::Unreachable)
+        Err(AdmissionRefusal::Unauthorized)
     );
     let row = credentials
         .load(&organization(), &connector().id)
@@ -1122,8 +1136,13 @@ async fn spec_conn_006_server_error_keeps_consent() {
         .unwrap()
         .1
         .unwrap();
-    assert_eq!(row.state, CredentialState::Ready);
+    assert_eq!(row.state, CredentialState::NeedsConsent);
     assert!(row.claim.is_none());
+    assert_eq!(
+        owner.bearer(&organization(), &connector().id, None).await,
+        Err(AdmissionRefusal::Unauthorized)
+    );
+    assert_eq!(refresh_posts(&memory.posts().await).len(), 1);
 }
 
 #[tokio::test]
@@ -1170,9 +1189,9 @@ async fn spec_conn_003_unbound_delivery() {
     let credentials = MemoryConnectorCredentials::new();
     let owner = owner(&memory, &credentials);
     push_discovery(&memory).await;
-    let ticket = owner.ticket(&organization(), &connector().id);
+    let ticket = owner.ticket();
     let TeamAuthorize::PendingConsent { attempt_id, .. } = owner
-        .authorize(&organization(), &connector(), ticket)
+        .authorize(&organization(), &connector(), ticket, "principal:admin")
         .await
         .unwrap()
     else {
@@ -1205,7 +1224,7 @@ async fn spec_conn_002_audited() {
     );
     ready_row(&owner, &memory).await;
     owner
-        .revoke(&organization(), &connector().id)
+        .revoke(&organization(), &connector().id, "principal:admin")
         .await
         .unwrap();
     let seen: Vec<(&str, bool, &str)> = audit
@@ -1244,6 +1263,7 @@ fn spec_conn_004_attempts_per_organization() {
     };
     let plan = || AttemptPlan {
         connector_name: "Docs".into(),
+        started_by: "principal:admin".into(),
         consent_url: "https://as.example/authorize".into(),
         verifier: "v".into(),
         redirect_uri: "http://127.0.0.1:7777/oauth/callback".into(),
@@ -1257,7 +1277,7 @@ fn spec_conn_004_attempts_per_organization() {
     let mut seed = 0u8;
     let mut begin = |attempts: &mut ConsentAttempts, key: AttemptKey| {
         seed = seed.wrapping_add(1);
-        let ticket = attempts.ticket(&key);
+        let ticket = attempts.ticket();
         attempts.start(
             key,
             plan(),
@@ -1276,8 +1296,8 @@ fn spec_conn_004_attempts_per_organization() {
     );
     assert!(begin(&mut attempts, key("org-b", 0)).is_ok());
     let removed = key("org-b", 1);
-    let ticket = attempts.ticket(&removed);
-    attempts.forget(&removed);
+    let ticket = attempts.ticket();
+    attempts.forget(&removed, 1_000);
     assert_eq!(
         attempts.start(
             removed,
@@ -1289,4 +1309,160 @@ fn spec_conn_004_attempts_per_organization() {
         ),
         Err(StartRefused::Retired)
     );
+}
+
+#[tokio::test]
+async fn spec_conn_002_confirm_needs_both_secrets() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    let (started, confirm) = shown(&owner, &memory).await;
+    let stranger = crate::domain::Secret32::new([9; 32]).text();
+    assert_eq!(
+        owner.confirm(&started.nonce, &stranger, &confirm).await,
+        ConfirmAnswer::NoSuchAttempt
+    );
+    assert_eq!(
+        owner
+            .confirm(&started.nonce, &started.binder, &stranger)
+            .await,
+        ConfirmAnswer::NoSuchAttempt
+    );
+    assert!(credentials
+        .load(&organization(), &connector().id)
+        .await
+        .unwrap()
+        .1
+        .is_none());
+    assert_eq!(
+        owner
+            .confirm(&started.nonce, &started.binder, &confirm)
+            .await,
+        ConfirmAnswer::Stored { generation: 1 }
+    );
+}
+
+#[tokio::test]
+async fn spec_conn_005_verifier_matches_challenge() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    let (started, _) = shown(&owner, &memory).await;
+    let posts = memory.posts().await;
+    let exchange = &posts.iter().find(|(url, _, _)| url == TOKEN).unwrap().2;
+    let verifier = url::form_urlencoded::parse(exchange.as_bytes())
+        .find(|(key, _)| key == "code_verifier")
+        .map(|(_, value)| value.into_owned())
+        .unwrap();
+    assert_eq!(
+        query_param(&started.consent_url, "code_challenge").unwrap(),
+        crate::application::s256(&verifier)
+    );
+}
+
+#[tokio::test]
+async fn spec_conn_002_unverified_email_not_shown() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    let started = start(&owner, &memory).await;
+    let claims = URL_SAFE_NO_PAD.encode(r#"{"email":"admin@a","sub":"mallory-7"}"#);
+    memory
+        .push_route(
+            TOKEN,
+            answer(
+                200,
+                &format!(
+                    r#"{{"access_token":"a","refresh_token":"r","id_token":"e30.{claims}.sig"}}"#
+                ),
+            ),
+        )
+        .await;
+    owner
+        .deliver(started.nonce, Some("code".into()), None)
+        .await
+        .unwrap();
+    let Arrival::Show {
+        account, issuer, ..
+    } = owner.arrive(&started.nonce, Some(&started.binder))
+    else {
+        panic!("expected the confirm page");
+    };
+    assert_eq!(account.as_deref(), Some("mallory-7"));
+    assert_eq!(issuer, "https://as.example");
+}
+
+#[tokio::test]
+async fn spec_conn_006_ready_wins_over_pending() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    ready_row(&owner, &memory).await;
+    let _ = start(&owner, &memory).await;
+    assert_eq!(
+        owner.status(&organization(), &connector()).await,
+        TeamConnectorStatus::Ready { generation: 1 }
+    );
+}
+
+#[tokio::test]
+async fn spec_conn_006_unrefreshable_needs_consent() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let mut row = seeded(1, 500);
+    row.expires_at_ms = None;
+    if let Some(material) = row.material.as_mut() {
+        material.refresh_token = None;
+    }
+    credentials
+        .apply(
+            &organization(),
+            &connector().id,
+            SecretRevision::ABSENT,
+            Some(row),
+        )
+        .await
+        .unwrap();
+    let owner = owner(&memory, &credentials);
+    assert_eq!(
+        owner
+            .bearer(&organization(), &connector().id, Some(1))
+            .await,
+        Err(AdmissionRefusal::Unauthorized)
+    );
+    assert_eq!(
+        owner.status(&organization(), &connector()).await,
+        TeamConnectorStatus::NeedsConsent
+    );
+}
+
+#[tokio::test]
+async fn spec_conn_001_not_required_clears_dead_sign_in() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let mut row = seeded(1, 500);
+    row.state = CredentialState::NeedsConsent;
+    credentials
+        .apply(
+            &organization(),
+            &connector().id,
+            SecretRevision::ABSENT,
+            Some(row),
+        )
+        .await
+        .unwrap();
+    let owner = owner(&memory, &credentials);
+    memory.push_route(RESOURCE, answer(200, "")).await;
+    let ticket = owner.ticket();
+    assert_eq!(
+        owner
+            .authorize(&organization(), &connector(), ticket, "principal:admin")
+            .await,
+        Ok(TeamAuthorize::NotRequired)
+    );
+    assert_eq!(
+        owner.status(&organization(), &connector()).await,
+        TeamConnectorStatus::NotRequired
+    );
+    assert!(revoked(&memory.posts().await, "refresh-1"));
 }

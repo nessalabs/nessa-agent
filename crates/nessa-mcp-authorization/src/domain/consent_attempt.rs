@@ -67,6 +67,7 @@ pub struct AttemptKey {
 #[derive(Clone, Eq, PartialEq)]
 pub struct AttemptPlan {
     pub connector_name: String,
+    pub started_by: String,
     pub consent_url: String,
     pub verifier: String,
     pub redirect_uri: String,
@@ -78,6 +79,7 @@ impl std::fmt::Debug for AttemptPlan {
         formatter
             .debug_struct("AttemptPlan")
             .field("connector_name", &self.connector_name)
+            .field("started_by", &self.started_by)
             .field("grant", &self.grant)
             .finish_non_exhaustive()
     }
@@ -176,6 +178,7 @@ pub struct Starting {
 pub enum Arrival {
     Show {
         account: Option<String>,
+        issuer: String,
         connector: String,
         resource: String,
         confirm: Secret32,
@@ -184,11 +187,13 @@ pub enum Arrival {
     Failed,
     Refused,
     NoSuchAttempt,
+    Unavailable,
 }
 
 #[derive(Clone, Eq, PartialEq)]
 pub struct Confirmed {
     pub key: AttemptKey,
+    pub started_by: String,
     pub grant: ConnectorGrant,
     pub access_token: String,
     pub refresh_token: Option<String>,
@@ -200,6 +205,7 @@ impl std::fmt::Debug for Confirmed {
         formatter
             .debug_struct("Confirmed")
             .field("key", &self.key)
+            .field("started_by", &self.started_by)
             .field("grant", &self.grant)
             .finish_non_exhaustive()
     }
@@ -233,8 +239,15 @@ pub struct RetireTicket(u64);
 #[derive(Default)]
 pub struct ConsentAttempts {
     attempts: BTreeMap<AttemptNonce, Attempt>,
-    retirements: BTreeMap<AttemptKey, u64>,
+    retired: u64,
+    retirements: BTreeMap<AttemptKey, Retirement>,
     dropped: Vec<Dropped>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Retirement {
+    serial: u64,
+    at_ms: u64,
 }
 
 impl ConsentAttempts {
@@ -242,8 +255,14 @@ impl ConsentAttempts {
         Self::default()
     }
 
-    pub fn ticket(&self, key: &AttemptKey) -> RetireTicket {
-        RetireTicket(self.retirements.get(key).copied().unwrap_or(0))
+    pub fn ticket(&self) -> RetireTicket {
+        RetireTicket(self.retired)
+    }
+
+    pub fn retired(&self, key: &AttemptKey, ticket: RetireTicket) -> bool {
+        self.retirements
+            .get(key)
+            .is_some_and(|retirement| retirement.serial > ticket.0)
     }
 
     pub fn start(
@@ -255,10 +274,10 @@ impl ConsentAttempts {
         ticket: RetireTicket,
         now_ms: u64,
     ) -> Result<u64, StartRefused> {
-        if self.ticket(&key) != ticket {
+        self.expire(now_ms);
+        if self.retired(&key, ticket) {
             return Err(StartRefused::Retired);
         }
-        self.expire(now_ms);
         self.remove_where(|attempt| attempt.key == key);
         let in_organization = self
             .attempts
@@ -397,6 +416,7 @@ impl ConsentAttempts {
         };
         let connector = attempt.plan.connector_name.clone();
         let resource = attempt.plan.grant.resource.clone();
+        let issuer = attempt.plan.grant.issuer.clone();
         let same = |held: &Secret32| binder.is_some_and(|binder| held.matches(binder));
         match &attempt.stage {
             Stage::Open { .. } | Stage::Bound { .. } => Arrival::NoSuchAttempt,
@@ -407,6 +427,7 @@ impl ConsentAttempts {
             } => match (same(held), result) {
                 (true, Exchanged::Tokens { account, .. }) => Arrival::Show {
                     account: account.clone(),
+                    issuer,
                     connector,
                     resource,
                     confirm: *confirm,
@@ -435,6 +456,7 @@ impl ConsentAttempts {
                     };
                     Arrival::Show {
                         account,
+                        issuer,
                         connector,
                         resource,
                         confirm,
@@ -475,6 +497,7 @@ impl ConsentAttempts {
         }
         let confirmed = Confirmed {
             key: attempt.key.clone(),
+            started_by: attempt.plan.started_by.clone(),
             grant: ConnectorGrant {
                 account: account.clone(),
                 ..attempt.plan.grant.clone()
@@ -503,10 +526,16 @@ impl ConsentAttempts {
         self.attempts.values().any(|attempt| &attempt.key == key)
     }
 
-    pub fn forget(&mut self, key: &AttemptKey) {
+    pub fn forget(&mut self, key: &AttemptKey, now_ms: u64) {
         self.remove_where(|attempt| &attempt.key == key);
-        let retired = self.retirements.entry(key.clone()).or_insert(0);
-        *retired = retired.saturating_add(1);
+        self.retired = self.retired.saturating_add(1);
+        self.retirements.insert(
+            key.clone(),
+            Retirement {
+                serial: self.retired,
+                at_ms: now_ms,
+            },
+        );
     }
 
     fn live(&mut self, nonce: &AttemptNonce, now_ms: u64) -> Result<&mut Attempt, CallbackRefusal> {
@@ -527,6 +556,8 @@ impl ConsentAttempts {
 
     fn expire(&mut self, now_ms: u64) {
         self.remove_where(|attempt| attempt.deadline_ms <= now_ms);
+        self.retirements
+            .retain(|_, retirement| retirement.at_ms.saturating_add(ATTEMPT_TTL_MS) > now_ms);
     }
 
     fn remove_where(&mut self, ended: impl Fn(&Attempt) -> bool) {

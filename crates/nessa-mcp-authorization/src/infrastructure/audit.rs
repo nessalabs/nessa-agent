@@ -64,6 +64,7 @@ impl TeamCredentialAudit for FileAuthorizationAudit {
         let line = serde_json::to_vec(&serde_json::json!({
             "organization": record.organization,
             "connector": record.connector,
+            "initiator": record.initiator,
             "action": record.action,
             "intent": record.intent,
             "generation": record.generation,

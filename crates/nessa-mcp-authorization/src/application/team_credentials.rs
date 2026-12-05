@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 
-use super::ports::RecordFailure;
+use super::ports::{AuditFailure, RecordFailure};
 use super::team_connectors::ConnectorId;
 use crate::domain::ConnectorRow;
 use nessa_auth::domain::OrganizationId;
@@ -50,6 +50,7 @@ pub trait ConnectorCredentials: Send + Sync {
 pub struct TeamAuditRecord {
     pub organization: String,
     pub connector: String,
+    pub initiator: String,
     pub action: &'static str,
     pub intent: bool,
     pub generation: u64,
@@ -58,6 +59,5 @@ pub struct TeamAuditRecord {
 
 #[async_trait]
 pub trait TeamCredentialAudit: Send + Sync {
-    async fn record_team(&self, record: &TeamAuditRecord)
-        -> Result<(), super::ports::AuditFailure>;
+    async fn record_team(&self, record: &TeamAuditRecord) -> Result<(), AuditFailure>;
 }

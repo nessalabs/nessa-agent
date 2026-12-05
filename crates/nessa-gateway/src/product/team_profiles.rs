@@ -29,8 +29,14 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use std::time::Duration;
 
-const REVOKE_ATTEMPTS: u32 = 3;
+const REVOKE_ATTEMPTS: u32 = 4;
+const REVOKE_BACKOFF: Duration = Duration::from_millis(250);
+
+fn initiator(who: RegistryCaller<'_>) -> String {
+    format!("principal:{}", who.caller.principal_id.as_str())
+}
 
 #[derive(Clone, Copy)]
 enum Registry {
@@ -478,13 +484,18 @@ async fn change_connector(
         .change_connector(who, Revision::new(revision), &request, change)
         .await?;
     if let (Some(id), Some(team)) = (removed, state.mcp.team.as_ref()) {
+        let initiator = initiator(who);
         let mut attempts = 0;
-        while let Err(error) = team.revoke(&who.caller.organization_id, &id).await {
+        while let Err(error) = team
+            .revoke(&who.caller.organization_id, &id, &initiator)
+            .await
+        {
             attempts += 1;
             if attempts == REVOKE_ATTEMPTS {
                 tracing::warn!(?error, "a removed connector's credential was not deleted");
                 break;
             }
+            crate::timer::clock::sleep(REVOKE_BACKOFF * attempts).await;
         }
     }
     Ok(Answer::Connector(ConnectorChangeResult {
@@ -511,11 +522,12 @@ async fn connector_credential(
         .as_ref()
         .ok_or(Refusal::Registry(TeamRegistryError::Unavailable))?;
     let organization = &who.caller.organization_id;
-    let ticket = team.ticket(organization, &id);
+    let initiator = initiator(who);
+    let ticket = team.ticket();
     let connector = service.connector_to_manage(who, revision, &id).await?;
     if method == ProductMethod::ConnectorRevoke {
         let revoked = team
-            .revoke(organization, &id)
+            .revoke(organization, &id, &initiator)
             .await
             .map_err(|_| Refusal::Registry(TeamRegistryError::Unavailable))?;
         return Ok(Answer::Connector(ConnectorChangeResult {
@@ -526,7 +538,7 @@ async fn connector_credential(
         }));
     }
     let answer = team
-        .authorize(organization, &connector, ticket)
+        .authorize(organization, &connector, ticket, &initiator)
         .await
         .map_err(|refusal| Refusal::Code(refusal.code()))?;
     Ok(Answer::Authorized(match answer {

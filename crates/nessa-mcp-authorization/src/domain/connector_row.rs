@@ -82,6 +82,14 @@ impl ConnectorRow {
         }
     }
 
+    pub fn needs_consent(&self) -> Self {
+        Self {
+            claim: None,
+            state: CredentialState::NeedsConsent,
+            ..self.clone()
+        }
+    }
+
     pub fn issued(&self) -> u64 {
         self.generation().unwrap_or(0).max(self.floor)
     }

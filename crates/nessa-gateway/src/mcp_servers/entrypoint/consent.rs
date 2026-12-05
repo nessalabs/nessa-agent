@@ -1,7 +1,9 @@
 use axum::extract::{Path, RawQuery, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use nessa_mcp_authorization::application::team_owner::ConfirmAnswer;
+use nessa_mcp_authorization::application::team_owner::{
+    ConfirmAnswer, StartFailure, TeamConnectorOwner,
+};
 use nessa_mcp_authorization::domain::{Arrival, AttemptNonce, CallbackRefusal, ATTEMPT_TTL_MS};
 use nessa_mcp_authorization::infrastructure::central_callback::ConsentCallbackQuery;
 
@@ -25,7 +27,7 @@ pub async fn start_page(
     let Some(starting) = team.starting(&token) else {
         return used();
     };
-    let Some(provider) = origin_of(&starting.consent_url) else {
+    if origin_of(&starting.consent_url).is_none() {
         return page(
             StatusCode::BAD_GATEWAY,
             "Consent could not start",
@@ -41,17 +43,18 @@ pub async fn start_page(
         escape(&token)
     );
     let mut response = page(StatusCode::OK, "Connect a team connector", "", Some(&body));
-    if let Ok(policy) = HeaderValue::from_str(&format!(
-        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' {provider}; frame-ancestors 'none'"
-    )) {
-        response
-            .headers_mut()
-            .insert(header::CONTENT_SECURITY_POLICY, policy);
-    }
+    response.headers_mut().insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https:; frame-ancestors 'none'"),
+    );
     response
 }
 
-pub async fn start(State(state): State<ProductRouteState>, Path(token): Path<String>) -> Response {
+pub async fn start(
+    State(state): State<ProductRouteState>,
+    headers: HeaderMap,
+    Path(token): Path<String>,
+) -> Response {
     let Some(team) = state.mcp.team.as_ref() else {
         return page(
             StatusCode::NOT_FOUND,
@@ -60,8 +63,13 @@ pub async fn start(State(state): State<ProductRouteState>, Path(token): Path<Str
             None,
         );
     };
-    let Some((nonce, consent, binder)) = team.open_start(&token) else {
-        return used();
+    if !same_origin(team, &headers) {
+        return cross_site();
+    }
+    let (nonce, consent, binder) = match team.open_start(&token) {
+        Ok(opened) => opened,
+        Err(StartFailure::Used) => return used(),
+        Err(StartFailure::Unavailable) => return unavailable(),
     };
     let Ok(location) = HeaderValue::from_str(&consent) else {
         return page(
@@ -146,15 +154,20 @@ pub async fn confirm_page(
     };
     let binder = cookie(&headers, &nonce);
     match team.arrive(&nonce, binder.as_deref()) {
-        Arrival::Show {
+                Arrival::Show {
             account,
+            issuer,
             connector,
             resource,
             confirm,
         } => {
             let account = account.map_or_else(
                 || "The provider did not name the account. Confirm only if you just signed in to it yourself.".to_owned(),
-                |account| format!("Signed in as <strong>{}</strong>.", escape(&account)),
+                |account| format!(
+                    "Signed in at <strong>{}</strong> as <strong>{}</strong>.",
+                    escape(&host_of(&issuer)),
+                    escape(&account)
+                ),
             );
             let body = format!(
                 "<p>{account}</p><p>Connector <strong>{}</strong> at <strong>{}</strong> will use this account for every team chat that attaches it. Confirm only if you started this from Nessa yourself.</p><form method=post action=\"/oauth/confirm\"><input type=hidden name=attempt value=\"{}\"><input type=hidden name=confirm value=\"{}\"><button name=action value=confirm>Use this account</button><button name=action value=cancel>Cancel</button></form>",
@@ -174,7 +187,8 @@ pub async fn confirm_page(
         }
         Arrival::Failed => ended(&nonce, page(StatusCode::OK, "Consent did not finish", "The provider refused or the code could not be exchanged. Nothing was kept.", None)),
         Arrival::Refused => ended(&nonce, page(StatusCode::FORBIDDEN, "This consent belongs to another browser", "Only the browser that opened the consent link can finish it. Nothing was kept, and the attempt has ended.", None)),
-        Arrival::NoSuchAttempt => refused(CallbackRefusal::NoSuchAttempt),
+                Arrival::NoSuchAttempt => refused(CallbackRefusal::NoSuchAttempt),
+        Arrival::Unavailable => unavailable(),
     }
 }
 
@@ -191,6 +205,9 @@ pub async fn confirm_submit(
             None,
         );
     };
+    if !same_origin(team, &headers) {
+        return cross_site();
+    }
     let (mut attempt, mut confirm, mut action) = (None, None, None);
     for (name, value) in url::form_urlencoded::parse(body.as_bytes()) {
         let slot = match name.as_ref() {
@@ -249,6 +266,33 @@ pub async fn confirm_submit(
             ),
         ),
     }
+}
+
+fn same_origin(team: &TeamConnectorOwner, headers: &HeaderMap) -> bool {
+    let expected = team.site().origin.origin().ascii_serialization();
+    let mut origins = headers.get_all(header::ORIGIN).iter();
+    matches!(
+        (origins.next(), origins.next()),
+        (Some(origin), None) if origin.as_bytes() == expected.as_bytes()
+    )
+}
+
+fn cross_site() -> Response {
+    page(
+        StatusCode::FORBIDDEN,
+        "Open this from Nessa",
+        "This step only works from a page this gateway showed you. Nothing was changed.",
+        None,
+    )
+}
+
+fn unavailable() -> Response {
+    page(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "Try again",
+        "The gateway could not finish this step right now. Nothing was kept.",
+        None,
+    )
 }
 
 fn used() -> Response {

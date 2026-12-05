@@ -109,7 +109,7 @@ impl ConnectorCredentials for SqlConnectorCredentials {
         organization: &OrganizationId,
         connector: &ConnectorId,
     ) -> Result<(SecretRevision, Option<ConnectorRow>), RecordFailure> {
-        let (organization, connector) = (
+        let (owner, id) = (
             organization.as_str().to_owned(),
             connector.as_str().to_owned(),
         );
@@ -118,7 +118,7 @@ impl ConnectorCredentials for SqlConnectorCredentials {
                 store.read(|tx| {
                     tx.query_opt(
                         "SELECT revision, sealed FROM credentials WHERE organization = ? AND connector = ?",
-                        params![organization, connector],
+                        params![owner, id],
                     )?
                     .map(|row| Ok::<_, SqlError>((row.get::<u64>(0)?, row.get::<Vec<u8>>(1)?)))
                     .transpose()
@@ -133,7 +133,10 @@ impl ConnectorCredentials for SqlConnectorCredentials {
             }
             Some((revision, sealed)) => {
                 let plain = self.seal.unseal(&sealed)?;
-                Ok((SecretRevision::new(revision), Some(decode(&plain)?)))
+                Ok((
+                    SecretRevision::new(revision),
+                    Some(decode(organization, connector, &plain)?),
+                ))
             }
         }
     }
@@ -147,7 +150,7 @@ impl ConnectorCredentials for SqlConnectorCredentials {
     ) -> Result<SecretApplied, RecordFailure> {
         let sealed = row
             .as_ref()
-            .map(|row| self.seal.seal(&encode(row)?))
+            .map(|row| self.seal.seal(&encode(organization, connector, row)?))
             .transpose()?;
         let (organization, connector) = (
             organization.as_str().to_owned(),
@@ -310,6 +313,8 @@ struct StoredClaim {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StoredRow {
+    organization: String,
+    connector: String,
     grant: Option<StoredGrant>,
     material: Option<StoredMaterial>,
     expires_at_ms: Option<u64>,
@@ -318,8 +323,14 @@ struct StoredRow {
     floor: u64,
 }
 
-fn encode(row: &ConnectorRow) -> Result<Vec<u8>, RecordFailure> {
+fn encode(
+    organization: &OrganizationId,
+    connector: &ConnectorId,
+    row: &ConnectorRow,
+) -> Result<Vec<u8>, RecordFailure> {
     let stored = StoredRow {
+        organization: organization.as_str().to_owned(),
+        connector: connector.as_str().to_owned(),
         grant: row.grant.as_ref().map(|grant| StoredGrant {
             resource: grant.resource.clone(),
             issuer: grant.issuer.clone(),
@@ -349,9 +360,16 @@ fn encode(row: &ConnectorRow) -> Result<Vec<u8>, RecordFailure> {
     serde_json::to_vec(&stored).map_err(|_| RecordFailure::Unavailable)
 }
 
-fn decode(plain: &[u8]) -> Result<ConnectorRow, RecordFailure> {
+fn decode(
+    organization: &OrganizationId,
+    connector: &ConnectorId,
+    plain: &[u8],
+) -> Result<ConnectorRow, RecordFailure> {
     let stored: StoredRow =
         serde_json::from_slice(plain).map_err(|_| RecordFailure::Unavailable)?;
+    if stored.organization != organization.as_str() || stored.connector != connector.as_str() {
+        return Err(RecordFailure::Unavailable);
+    }
     Ok(ConnectorRow {
         grant: stored.grant.map(|grant| ConnectorGrant {
             resource: grant.resource,
@@ -416,5 +434,26 @@ impl TeamCredentialAudit for MemoryTeamAudit {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(record.clone());
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod binding_tests {
+    use super::{decode, encode};
+    use crate::application::team_connectors::ConnectorId;
+    use crate::domain::ConnectorRow;
+    use nessa_auth::domain::OrganizationId;
+
+    #[test]
+    fn a_row_opens_only_for_its_own_connector() {
+        let organization = OrganizationId::new("org-1").unwrap();
+        let other = OrganizationId::new("org-2").unwrap();
+        let connector = ConnectorId::new("cn_aaaaaaaaaa").unwrap();
+        let elsewhere = ConnectorId::new("cn_bbbbbbbbbb").unwrap();
+        let row = ConnectorRow::not_required(None);
+        let plain = encode(&organization, &connector, &row).unwrap();
+        assert_eq!(decode(&organization, &connector, &plain).unwrap(), row);
+        assert!(decode(&organization, &elsewhere, &plain).is_err());
+        assert!(decode(&other, &connector, &plain).is_err());
     }
 }

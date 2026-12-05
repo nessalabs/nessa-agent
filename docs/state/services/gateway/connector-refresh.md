@@ -219,10 +219,14 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   (`ConnectorCredentials::apply`, fenced by the store's epoch), sends the
   refresh token, and publishes over the revision its claim wrote. The flight
   runs as its own task, so a caller that goes away cannot leave a claim
-  behind. A refresh that was never sent, or that the provider answered with
-  anything but a token or a 400/401, clears the claim and keeps the row
-  ready; a lost or refused one ends in consent. A caller that reported a
-  generation as rejected is never handed that generation back.
+  behind. Only a refresh that never left the machine clears the claim and
+  keeps the row ready. Once it was sent, the outcomes are the model's: a
+  token rotates, a 400/401 is refused, and any other answer counts as lost,
+  because the provider may have spent the refresh token; refused and lost
+  both end in consent, so no waiter sends the same token again. A rotation
+  that could not be stored is revoked at the provider. A row that cannot be
+  refreshed at all is moved to consent. A caller that reported a generation
+  as rejected is never handed that generation back.
 - **Takeover.** A claim found while the flight lock is held was not made by a
   live flight of this process, whatever its epoch, so it ends in consent.
   That is stricter than the model, which takes over only a lower epoch's
@@ -230,8 +234,10 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
 - **Start and SessionBound.** `connector.authorize` answers a one-time start
   link on the gateway's own origin, not the provider's URL. Opening it shows
   which connector, at which host, and which provider it signs in to; a link
-  preview that only fetches it binds nothing. The browser that presses
-  Continue first gets an attempt cookie (`HttpOnly`, `SameSite=Lax`, path
+  preview that only fetches it binds nothing. Continue and Confirm are POSTs
+  that must carry this gateway's own `Origin`, so another site cannot press
+  them in the admin's browser. The browser that presses Continue first gets
+  an attempt cookie (`HttpOnly`, `SameSite=Lax`, path
   `/oauth`) and is sent on to the provider; a second open finds nothing. The
   start link travels only on the caller's authenticated connection and the
   redirect sends no referrer, so the browser holding the cookie is the
@@ -241,8 +247,9 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   callback ends the attempt for every later callback (`OneDelivery`),
   exchanges the code with the attempt's verifier, and redirects to the
   confirm page. The first arrival there settles it: from the bound browser
-  the page shows the account the provider named (from the `id_token`, or a
-  warning that none was named); from any other browser the attempt ends and
+  the page shows the issuer and the account the provider named (a verified
+  email from the `id_token`, else its subject, or a warning that none was
+  named); from any other browser the attempt ends and
   nothing is kept. The bound browser may reload the page it was shown.
 - **Confirm.** Only a POST from the bound browser with the page's one-time
   confirm value writes the row. Cancel drops the result.
@@ -261,10 +268,22 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   replaces are revoked at the provider. A probe that is neither 401 nor a
   2xx/405 fails discovery and never overwrites a sign-in, and a "no
   authorization" probe keeps any token already held.
-- **Audit.** Consent and revoke record their intent before they write and
-  refuse when the audit cannot be written; every write's outcome, takeovers
-  and refreshes included, is recorded after it.
+- **Audit.** Consent and revoke record their intent, with the principal who
+  started them, before they write and refuse when the audit cannot be
+  written; every write's outcome, takeovers and refreshes included, is
+  recorded after it.
+- **Work that must finish.** The code exchange and the refresh flight run as
+  their own tasks, so a browser or caller that goes away cannot leave a
+  redeemed code or a claim behind. Revocation calls to the provider run after
+  the connector's lock is released.
+- **Sealed rows name their connector.** The sealed body carries its
+  organization and connector, so a row copied to another key does not open.
 - **Bounds.** At most 32 open attempts per organization and 1024 in all.
+  A removal is remembered for one attempt lifetime, longer than any
+  authorize takes.
+- **Not yet.** A removal whose revoke keeps failing (it retries with backoff)
+  leaves a sealed row that nothing reads; a sweep of rows whose connector is
+  gone comes with the relay (P2-5b part 2b).
 - **Store.** Until P2-3's `SecretStore` lands, the row lives in its own
   fenced SQL store, `connector_credentials`, sealed with a key file beside
   it. A deleted row keeps its revision. A shared (Postgres) deployment does

@@ -77,7 +77,9 @@ function authority(directory) {
 const idToken = (account) =>
   [
     Buffer.from('{"alg":"none"}').toString("base64url"),
-    Buffer.from(JSON.stringify({ email: account })).toString("base64url"),
+    Buffer.from(
+      JSON.stringify({ email: account, email_verified: true, sub: account }),
+    ).toString("base64url"),
     "",
   ].join(".")
 

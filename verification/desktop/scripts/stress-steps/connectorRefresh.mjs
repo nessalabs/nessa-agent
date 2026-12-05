@@ -4,7 +4,7 @@ export const plan = {
   knob: "connectorRefresh",
   default: 1,
   needs: ["teamOAuth"],
-  what: "a team connector's consent is kept only after the admin who opened its one-time link confirms the account in that browser: a callback finished in another browser ends the attempt and stores nothing, a foreign account shown on the confirm page is cancelled and stores nothing, a link preview of the start page binds nothing and the start link opens once on Continue, every consent URL asks for a prompt and carries PKCE, the confirmed connector lists ready at generation 1, and revoke deletes it and tells the provider",
+  what: "a team connector's consent is kept only after the admin who opened its one-time link confirms the account in that browser: a callback finished in another browser ends the attempt and stores nothing, a foreign account shown on the confirm page is cancelled and stores nothing, a link preview of the start page binds nothing, a Continue posted from another site is refused, the start link opens once on Continue, every consent URL asks for a prompt and carries PKCE, the confirmed connector lists ready at generation 1, and revoke deletes it and tells the provider",
   after: 310,
 }
 
@@ -15,8 +15,9 @@ const expect = (failures, got, want, what) => {
 class Browser {
   cookies = new Map()
 
-  async get(url, { method = "GET", body } = {}) {
+  async get(url, { method = "GET", body, origin } = {}) {
     const headers = {}
+    if (method === "POST") headers.origin = origin ?? new URL(url).origin
     if (this.cookies.size)
       headers.cookie = [...this.cookies]
         .map(([name, value]) => `${name}=${value}`)
@@ -59,6 +60,12 @@ export default async function connectorRefreshStep(run, step, failures) {
     }
     const preview = await new Browser().get(authorized.consentUrl)
     expect(failures, preview.status, 200, "the start page before Continue")
+    const forged = await new Browser().get(authorized.consentUrl, {
+      method: "POST",
+      body: "action=confirm",
+      origin: "https://elsewhere.test",
+    })
+    expect(failures, forged.status, 403, "a Continue posted from another site")
     const started = await browser.get(authorized.consentUrl, {
       method: "POST",
       body: "action=confirm",
