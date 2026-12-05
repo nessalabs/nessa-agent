@@ -1571,14 +1571,6 @@ html:not(.dark) [data-surface] {
   height: 11px;
 }
 
-.desktop-chip-profile[data-unchosen] {
-  color: color-mix(in oklab, var(--desktop-light-edge), var(--foreground) 35%);
-}
-
-html:not(.dark) .desktop-chip-profile[data-unchosen] {
-  color: color-mix(in oklab, var(--desktop-light-edge), var(--foreground) 70%);
-}
-
 .desktop-chip-profile .desktop-provider-mark,
 .desktop-profile-menu .desktop-provider-mark {
   flex: none;

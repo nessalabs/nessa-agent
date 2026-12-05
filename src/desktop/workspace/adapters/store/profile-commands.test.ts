@@ -195,6 +195,35 @@ describe("team chat profiles in the store", () => {
     })
   })
 
+  it("starts a new team chat on its profile when a newer read takes over the first", async () => {
+    let answerFirst: (value: ChatProfiles) => void = () => {}
+    let answerSecond: (value: ChatProfiles) => void = () => {}
+    const source = teamSource([
+      () => new Promise<ChatProfiles>((resolve) => (answerFirst = resolve)),
+      () => new Promise<ChatProfiles>((resolve) => (answerSecond = resolve)),
+    ])
+    const { store } = await ready(source)
+    const draftId = store.dispatch(newSession({ channelId: "team" }))
+    if (!draftId) throw new Error("no draft")
+    const sending = store.dispatch(
+      sendMessage({ initiator: "person", sessionId: draftId, text: "Go" }),
+    )
+    await settle()
+    const newer = store.dispatch(readChatProfiles(draftId))
+    answerFirst({ profiles: [reviewer] })
+    await settle()
+    expect(source.calls.some((call) => call[0] === "send")).toBe(false)
+    answerSecond({ profiles: [builder] })
+    await newer
+    await sending
+    await settle()
+    const sent = source.calls.find((call) => call[0] === "send")?.[1]
+    expect(sent).toMatchObject({
+      profileId: "pf_two",
+      model: { provider: "openai", modelId: "gpt-5" },
+    })
+  })
+
   it("keeps a binding the window made when a later read goes by channel", async () => {
     const source = teamSource([
       async () => ({ profiles: [reviewer, builder] }),

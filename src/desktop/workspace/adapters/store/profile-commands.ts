@@ -87,16 +87,57 @@ export function profileStartNow(
     : { model: { provider, modelId: profile.model }, access: profile.access }
 }
 
+const readsInFlight = new WeakMap<object, Map<string, Promise<void>>>()
+
+function inFlight(workspace: object): Map<string, Promise<void>> {
+  const known = readsInFlight.get(workspace)
+  if (known) return known
+  const made = new Map<string, Promise<void>>()
+  readsInFlight.set(workspace, made)
+  return made
+}
+
+export function chatProfilesSettled(sessionId: string): WorkspaceCommand<Promise<void>> {
+  return async (dispatch, getState, { workspace }) => {
+    for (let wait = 0; wait < 4; wait++) {
+      const state = getState().workspace
+      if (!teamChat(state, sessionId)) return
+      const token = entry(state.chatProfileReads, sessionId)
+      if (token === undefined && entry(state.chatProfiles, sessionId) !== undefined)
+        return
+      await (inFlight(workspace).get(`${sessionId}\u{1f}${token ?? ""}`) ??
+        dispatch(readChatProfiles(sessionId)))
+    }
+  }
+}
+
 export function readChatProfiles(sessionId: string): WorkspaceCommand<Promise<void>> {
-  return async (dispatch, getState, { workspace, newId }) => {
+  return (dispatch, getState, { workspace, newId }) => {
     const state = getState().workspace
-    if (!workspace.profiles || !teamChat(state, sessionId)) return
+    if (!workspace.profiles || !teamChat(state, sessionId)) return Promise.resolve()
+    const token = newId()
+    const reads = inFlight(workspace)
+    const key = `${sessionId}\u{1f}${token}`
+    const read = dispatch(askChatProfiles(sessionId, token)).finally(() =>
+      reads.delete(key),
+    )
+    reads.set(key, read)
+    return read
+  }
+}
+
+function askChatProfiles(
+  sessionId: string,
+  token: string,
+): WorkspaceCommand<Promise<void>> {
+  return async (dispatch, getState, { workspace }) => {
+    const state = getState().workspace
+    if (!workspace.profiles) return
     const session = sessionOf(state, sessionId)
     const channelId =
       session && knownToSource(session)
         ? undefined
         : startsIn(state, channelIdOf(state, sessionId) ?? "", sessionId)
-    const token = newId()
     dispatch(chatProfilesAsked({ sessionId, token }))
     try {
       const value = await workspace.profiles(sessionId, channelId)

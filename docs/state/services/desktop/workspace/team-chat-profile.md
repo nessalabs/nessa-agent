@@ -10,9 +10,11 @@ summary: A team chat runs only on a profile its team may use. The composer shows
   to none). Send binds it with conversation.setProfile first only when the
   person picked it or the chat is bound to none, so a send never silently puts
   back a profile a teammate chose. A bind the gateway took is the chat's binding
-  from then on. With nothing to show, Send opens the profile picker and keeps
-  the draft; a pick finishes the send. A refused bind or turn reopens the picker
-  with the draft kept.
+  from then on. With profiles read and nothing to show, Send opens the profile
+  picker and keeps the draft; a pick finishes the send. With no profiles to read
+  (the read failed, or a started chat's read has not answered) Send goes as it
+  is and the gateway decides. A refused bind or turn reopens the picker with the
+  draft kept. The profile owns a new team chat's agent, model and access.
 sources:
   - docs/state/tla/services/desktop/workspace/TeamChatProfile.tla
   - crates/nessa-conversation/src/application/service/team_registry.rs
@@ -126,7 +128,9 @@ stay inside the checker's 2000-state bound), lets a profile stop being usable,
 answers a read with the binding at the moment it was asked, and can take a bind
 while losing its answer:
 
-- `SendsWithProfile`: nothing is bound or sent without a profile chosen.
+- `SendsWithProfile`: nothing is bound or sent without a profile chosen. The
+  model covers reads that answer; a send with no read at hand goes to the
+  gateway, whose `profile_required` refusal is `Refused` here.
 - `DraftKept`: the draft stays until a turn is taken.
 - `RefusalAsks`: a refused bind or turn leaves the picker open.
 - `DefaultOnlyWhenOne`: a profile is preselected only when it is the chat's

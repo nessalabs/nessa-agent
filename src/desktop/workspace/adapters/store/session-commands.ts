@@ -61,14 +61,14 @@ import {
   profileBound,
   profileToBindNow,
   profileStartNow,
-  readChatProfiles,
-  teamChat,
+  chatProfilesSettled,
   startsIn,
 } from "./profile-commands"
 import { workspaceActions } from "./slice"
 
 const {
   accessCaptured,
+  accessChoiceDropped,
   approvalAnswering,
   approvalFailed,
   composerImagesAdded,
@@ -99,19 +99,15 @@ function deliver(
   initiator: Initiator,
 ): WorkspaceCommand<Promise<SendOutcome>> {
   return async (dispatch, getState, { workspace }) => {
+    const asked = sessionOf(getState().workspace, sessionId)
+    if (asked && !knownToSource(asked)) await dispatch(chatProfilesSettled(sessionId))
     const state = getState().workspace
     const session = sessionOf(state, sessionId)
     const stillHeld = () => holdsOutboxEntry(getState().workspace, sessionId, message)
     if (!session || !holdsOutboxEntry(state, sessionId, message)) return "not-asked"
-    if (
-      !knownToSource(session) &&
-      teamChat(state, sessionId) &&
-      entry(state.chatProfiles, sessionId) === undefined
-    )
-      await dispatch(readChatProfiles(sessionId))
     const profileStart = knownToSource(session)
       ? undefined
-      : profileStartNow(getState().workspace, sessionId)
+      : profileStartNow(state, sessionId)
     const runsOn = profileStart?.model ?? model
     // The index may have removed a local session's channel while the model
     // step yielded. Check at the effect boundary, not only at command entry.
@@ -127,7 +123,7 @@ function deliver(
       )
       return "not-asked"
     }
-    const profileId = profileToBindNow(getState().workspace, sessionId)
+    const profileId = profileToBindNow(state, sessionId)
     const starting = knownToSource(session)
       ? undefined
       : profileStart
@@ -136,6 +132,7 @@ function deliver(
     // Captured by this message: a pick after it is the newer word, not this one.
     if (starting?.by === "person")
       dispatch(accessCaptured({ sessionId, mode: starting.mode }))
+    if (starting?.by === "profile") dispatch(accessChoiceDropped({ sessionId }))
     if (!stillHeld()) return "not-asked"
     const ask = (access: AccessMode | undefined) =>
       workspace.send({
@@ -167,7 +164,8 @@ function deliver(
         // The window's starting access is a floor nobody picked: a model that
         // does not offer it starts at the source's own default instead.
         if (
-          starting?.by !== "window" ||
+          starting === undefined ||
+          starting.by === "person" ||
           !(error instanceof WorkspaceSourceError) ||
           error.diagnostic?.code !== "approval_mode_unavailable"
         )

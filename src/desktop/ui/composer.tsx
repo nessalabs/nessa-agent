@@ -220,9 +220,8 @@ export function Composer({
   // holds only + and what sends: the model and access are under + (`app-mode`).
   const simplified = useFeature("simplified-composer")
   const [pickerOpen, setPickerOpen] = useState(false)
-  const warning = [modelNote, access?.note, attached?.note].find(
-    (note) => note?.tone === "warning",
-  )
+  const notes = profile ? [attached?.note] : [modelNote, access?.note, attached?.note]
+  const warning = notes.find((note) => note?.tone === "warning")
 
   const picker = (
     <ComposerModelPicker
@@ -242,7 +241,7 @@ export function Composer({
   return (
     <>
       {/* Before the form, so nothing stands under the composer card. */}
-      <ComposerSpoken notes={[modelNote, access?.note, attached?.note]} />
+      <ComposerSpoken notes={notes} />
       <form
         ref={formRef}
         className="desktop-composer"
@@ -413,7 +412,7 @@ export function Composer({
               />
             )}
             {/* Settings to its left, what acts to its right; simplified, none are here. */}
-            {simplified || !settings ? null : (
+            {simplified || !settings || profile ? null : (
               <span className="desktop-composer-divider" aria-hidden="true" />
             )}
             {voice ? <VoiceControls voice={voice} /> : null}
