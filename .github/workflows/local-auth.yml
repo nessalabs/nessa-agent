@@ -423,7 +423,7 @@ jobs:
         # terminals), then each planned step in about 12 seconds; 131 steps
         # took 30. stress-plan.test.mjs keeps this at least 10 minutes plus
         # 15 seconds a step of the plan this job runs.
-        timeout-minutes: 45
+        timeout-minutes: 50
       - name: Run the Codex and OpenCode conversation stress scenarios
         shell: bash
         run: |
@@ -1272,7 +1272,7 @@ jobs:
           PROBE_ARGS: ${{ steps.scope.outputs.probes }}
         run: |
           read -ra probe_args <<< "$PROBE_ARGS"
-          node scripts/state-docs/probe-models.mjs "${probe_args[@]}" > probes.json || { cat probes.json; exit 1; }
+          node scripts/state-docs/probe-models.mjs --install "${probe_args[@]}" > probes.json || { cat probes.json; exit 1; }
       - uses: taiki-e/install-action@v2
         if: ${{ steps.scope.outputs.evidence == 'true' }}
         continue-on-error: true

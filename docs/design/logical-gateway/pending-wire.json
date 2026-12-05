@@ -3,24 +3,6 @@
   "phases": {
     "P2-5": {
       "methods": {
-        "budget.list": {
-          "params": null,
-          "grant": "budget.manage",
-          "lane": "requests",
-          "result": "BudgetListResult"
-        },
-        "budget.remove": {
-          "params": "BudgetRemoveParams",
-          "grant": "budget.manage",
-          "lane": "requests",
-          "result": "BudgetChangeResult"
-        },
-        "budget.set": {
-          "params": "BudgetSetParams",
-          "grant": "budget.manage",
-          "lane": "requests",
-          "result": "BudgetChangeResult"
-        },
         "connector.authorize": {
           "params": "ConnectorRefParams",
           "grant": "conversation.write",
@@ -50,27 +32,9 @@
           "grant": "credential.manage",
           "lane": "requests",
           "result": "ModelAccountChangeResult"
-        },
-        "modelUsage.list": {
-          "params": "ModelUsageListParams",
-          "grant": "usage.read",
-          "lane": "requests",
-          "result": "ModelUsageListResult"
         }
       },
       "surfaceHints": {
-        "budget.list": {
-          "readOnly": true,
-          "destructive": false
-        },
-        "budget.remove": {
-          "readOnly": false,
-          "destructive": true
-        },
-        "budget.set": {
-          "readOnly": false,
-          "destructive": false
-        },
         "connector.authorize": {
           "readOnly": false,
           "destructive": false
@@ -89,10 +53,6 @@
         },
         "modelAccount.setKey": {
           "readOnly": false,
-          "destructive": false
-        },
-        "modelUsage.list": {
-          "readOnly": true,
           "destructive": false
         }
       },
@@ -114,12 +74,6 @@
             "$ref": "#/$defs/ConversationTurnFacts",
             "description": "The turn record's facts. Present on the messages of a turn in a group-owned conversation."
           }
-        },
-        {
-          "def": "BudgetListResult",
-          "op": "setListWhole",
-          "list": "limits",
-          "whole": "crates/nessa-model-egress/src/domain/budget.rs#MAX_COST_LIMITS"
         },
         {
           "def": "ConversationErrorCode",

@@ -10,8 +10,8 @@ use nessa_agent_launch::spec::EgressProvider;
 use nessa_model_egress::application::contract_tests::run;
 use nessa_model_egress::application::contract_tests::token::{cached, claims, DEPLOYMENT, PEER};
 use nessa_model_egress::application::{
-    Answer, CostLimitStore, Egress, EgressParts, EgressStore, EgressStoreError, Incoming,
-    ModelKeys, ProviderKey, RowQuery, TokenMint, TokenVerifier, TurnRevocations, TurnTokenMint,
+    Answer, CostLimitStore, Egress, EgressParts, EgressStoreError, Incoming, ModelKeys,
+    ProviderKey, RowQuery, TokenMint, TokenVerifier, TurnRevocations, TurnTokenMint, UsageRead,
 };
 use nessa_model_egress::domain::price::ModelPrice;
 use nessa_model_egress::domain::{
@@ -149,6 +149,8 @@ async fn rows(ledger: &Ledger, count: usize) -> Vec<LedgerRow> {
     for _ in 0..200 {
         let page = ledger
             .rows(&RowQuery {
+                owning_group: None,
+                organization: None,
                 from_ms: 0,
                 to_ms: u64::MAX >> 2,
                 conversation: None,
@@ -289,6 +291,22 @@ async fn refusals_answer_in_the_provider_shape_and_reach_no_provider() {
     assert_eq!(status, 401);
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refused_row_records_the_model_named_within_its_bound() {
+    let harness = harness(None);
+    let token = token(&harness, &live_claims());
+    let long = "é".repeat(200);
+    let (status, _) = drain(harness.egress.handle(messages(&token, &long)).await).await;
+    assert_eq!(status, 400);
+    let mut unreadable = messages(&token, "m");
+    unreadable.body = Bytes::from_static(b"not json");
+    let (status, _) = drain(harness.egress.handle(unreadable).await).await;
+    assert_eq!(status, 400);
+    let rows = rows(&harness.ledger, 2).await;
+    assert_eq!(rows[0].model, "é".repeat(128));
+    assert_eq!(rows[1].model, "");
+}
+
 fn token_for(harness: &Harness, provider: EgressProvider) -> String {
     token(
         harness,
@@ -309,6 +327,7 @@ async fn an_exhausted_budget_and_a_revoked_run_stop_the_next_request() {
         limit: CostMicros::new(1).unwrap(),
         set_by: "user_admin".into(),
         set_at_ms: 0,
+        revision: 0,
     };
     harness.ledger.put("limit-1", 0, &limit).await.unwrap();
     let (status, body) = drain(harness.egress.handle(messages(&token, "m")).await).await;
@@ -326,7 +345,7 @@ async fn an_exhausted_budget_and_a_revoked_run_stop_the_next_request() {
 
     harness
         .ledger
-        .remove("limit-2", 1, &limit.scope, limit.period)
+        .remove("limit-2", 1, &limit.scope, limit.period, "user_ada")
         .await
         .unwrap();
     harness.ledger.revoke(&run(1, "turn_1", 2)).await.unwrap();
@@ -366,6 +385,8 @@ async fn counting_tokens_passes_through_without_a_row() {
     let page = harness
         .ledger
         .rows(&RowQuery {
+            owning_group: None,
+            organization: None,
             from_ms: 0,
             to_ms: u64::MAX >> 2,
             conversation: None,

@@ -749,6 +749,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "budget.list": { "readOnly": true, "destructive": false },
+  "budget.set": { "readOnly": false, "destructive": false },
+  "budget.remove": { "readOnly": false, "destructive": true },
+  "modelUsage.list": { "readOnly": true, "destructive": false },
   "profile.list": { "readOnly": true, "destructive": false },
   "profile.save": { "readOnly": false, "destructive": false },
   "profile.remove": { "readOnly": false, "destructive": true },

@@ -147,7 +147,8 @@ const probes = [
   ...personNames,
 ]
 async function main() {
-  const args = process.argv.slice(2)
+  const install = process.argv.includes("--install")
+  const args = process.argv.slice(2).filter((arg) => arg !== "--install")
   const selectPage = /^--page=([a-z0-9]+(?:-[a-z0-9]+)*)$/
   const registered = args.length === 1 && args[0] === "--registered"
   const requested = registered
@@ -158,7 +159,8 @@ async function main() {
     return {
       ok: false,
       error: "invalid-arguments",
-      usage: "node scripts/state-docs/probe-models.mjs [--registered | --page=<id>...]",
+      usage:
+        "node scripts/state-docs/probe-models.mjs [--install] [--registered | --page=<id>...]",
     }
   }
   if (!process.env.NESSA_DOCS_ROOT) {
@@ -209,15 +211,15 @@ async function main() {
     return { ok: false, error: "probe-coverage", missing, unknown }
   }
   const checker = createCheckerCache()
-  const status = await checker.status()
-  if (status.state !== "ready") {
-    process.exitCode = 2
-    return { ok: false, checker: status }
-  }
   const abort = new AbortController()
   const cancel = () => abort.abort()
   process.once("SIGINT", cancel)
   process.once("SIGTERM", cancel)
+  const status = install ? await checker.install(abort.signal) : await checker.status()
+  if (status.state !== "ready") {
+    process.exitCode = 2
+    return { ok: false, checker: status }
+  }
   const results = []
   try {
     const service = createModelCheckService({
