@@ -43,7 +43,9 @@ pub(super) async fn dispatch(
         return failure(&frame.id, "budget_store_unavailable");
     };
     match method {
-        ProductMethod::BudgetList => list(routes, &frame.id).await,
+        ProductMethod::BudgetList if frame.params.is_null() || frame.params == json!({}) => {
+            list(routes, &frame.id).await
+        }
         ProductMethod::BudgetSet => match params::<BudgetSetParams>(&frame) {
             Some(params) => set(state, routes, session, &frame.id, params).await,
             None => failure(&frame.id, "invalid_request"),

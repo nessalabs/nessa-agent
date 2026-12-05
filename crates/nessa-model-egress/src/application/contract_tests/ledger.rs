@@ -193,6 +193,7 @@ pub async fn ledger_suite(fresh: impl Fn() -> LedgerUnderTest) {
     rows_filter_by_owning_group(held(fresh()).await).await;
     a_request_id_names_one_command(held(fresh()).await).await;
     removing_no_limit_changes_nothing(held(fresh()).await).await;
+    rows_page_in_admission_order(held(fresh()).await).await;
 }
 
 async fn a_second_process_waits_for_the_hold(ledger: LedgerUnderTest) {
@@ -951,4 +952,83 @@ async fn removing_no_limit_changes_nothing(ledger: LedgerUnderTest) {
         LimitApplied::Reused
     );
     assert_eq!(ledger.limits.list().await.unwrap().limits.len(), 1);
+}
+
+async fn rows_page_in_admission_order(ledger: LedgerUnderTest) {
+    (ledger.set_clock)(Some(NOW));
+    let first = run(1, "turn_1", 1);
+    let second = run(1, "turn_2", 1);
+    ledger
+        .store
+        .admit(&admit_request(1, &first, 10))
+        .await
+        .unwrap();
+    ledger
+        .store
+        .admit(&admit_request(2, &second, 10))
+        .await
+        .unwrap();
+    ledger
+        .store
+        .settle(&settled_row(2, &second, 5, 10))
+        .await
+        .unwrap();
+    let page = |cursor: Option<String>| RowQuery {
+        from_ms: 0,
+        to_ms: u64::MAX >> 2,
+        conversation: None,
+        owning_group: None,
+        organization: None,
+        cursor,
+        limit: 1,
+    };
+    let early = ledger.store.rows(&page(None)).await.unwrap();
+    assert!(early.rows.is_empty() && early.next.is_none());
+    ledger
+        .store
+        .settle(&settled_row(1, &first, 5, 10))
+        .await
+        .unwrap();
+    let one = ledger.store.rows(&page(None)).await.unwrap();
+    assert_eq!(one.rows[0].request_id, request_id(1));
+    let two = ledger.store.rows(&page(one.next)).await.unwrap();
+    assert_eq!(two.rows[0].request_id, request_id(2));
+    assert!(two.next.is_none());
+    let third = run(1, "turn_3", 1);
+    let fourth = run(1, "turn_4", 1);
+    ledger
+        .store
+        .admit(&admit_request(3, &third, 10))
+        .await
+        .unwrap();
+    ledger
+        .store
+        .admit(&admit_request(4, &fourth, 10))
+        .await
+        .unwrap();
+    ledger
+        .store
+        .settle(&settled_row(3, &third, 5, 10))
+        .await
+        .unwrap();
+    let mut wide = page(two.next.or(Some("2".into())));
+    wide.limit = 10;
+    let fifth = run(1, "turn_5", 1);
+    ledger
+        .store
+        .admit(&admit_request(5, &fifth, 10))
+        .await
+        .unwrap();
+    ledger
+        .store
+        .settle(&settled_row(5, &fifth, 5, 10))
+        .await
+        .unwrap();
+    let cut = ledger.store.rows(&wide).await.unwrap();
+    assert_eq!(cut.rows.len(), 1);
+    assert_eq!(cut.rows[0].request_id, request_id(3));
+    assert!(
+        cut.next.is_some(),
+        "a page cut short by an open request keeps its place"
+    );
 }
