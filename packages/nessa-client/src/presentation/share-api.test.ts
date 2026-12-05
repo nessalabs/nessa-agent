@@ -39,6 +39,7 @@ describe("shares", () => {
     await api.offer({ requestId: "o1", gatewayKey: "aa", subject })
     await api.offerRevoke("offer-1")
     await api.offers()
+    await api.sentOffers()
     expect(asked).toEqual([
       ["share.grant", { requestId: "r1", resource, subject, access: "read" }],
       ["share.revoke", { requestId: "r2", resource, subject, expectedRevision: 3 }],
@@ -49,6 +50,7 @@ describe("shares", () => {
       ["share.offer", { requestId: "o1", gatewayKey: "aa", subject }],
       ["share.offerRevoke", { offerId: "offer-1" }],
       ["share.offers", {}],
+      ["share.offers", { sent: true }],
     ])
   })
 

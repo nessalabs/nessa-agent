@@ -31,6 +31,15 @@ fn link(
     name: &str,
     held: Option<&OrgLink>,
 ) -> Result<OrgLink, LinkRefusal> {
+    renew(statement, name, held, None)
+}
+
+fn renew(
+    statement: &VerifiedStatement,
+    name: &str,
+    held: Option<&OrgLink>,
+    renews: Option<u64>,
+) -> Result<OrgLink, LinkRefusal> {
     let saurav = PrincipalId::new("saurav").unwrap();
     let held = held.map(|link| HeldLink {
         link,
@@ -39,6 +48,7 @@ fn link(
     LinkOrg {
         this_gateway: &key(9),
         now_ms: 1_000,
+        renews,
     }
     .execute(
         org("acme"),
@@ -56,6 +66,7 @@ fn a_registration_for_this_gateway_and_owner_links() {
     assert_eq!(linked.organization().as_str(), "acme");
     assert_eq!(linked.registration(), "sealed-1000");
     assert_eq!(linked.registered_until_ms(), 61_000);
+    assert_eq!(linked.renew_from_ms(), 31_000);
     assert_eq!(linked.relay(), Some("wss://relay.acme.test"));
     assert_eq!(OrgLink::restore(linked.parts()), Some(linked));
 }
@@ -109,4 +120,31 @@ fn a_linked_gateway_relinks_only_to_the_same_person_of_the_same_organization() {
         Err(LinkRefusal::OtherOrganization)
     );
     assert_eq!(may_hold(None, &org("other"), &kai), Ok(()));
+}
+
+#[test]
+fn a_renewal_links_only_while_the_link_it_renews_is_held() {
+    let held = link(&registration(1, 9, "saurav", 1_000), "Acme", None).unwrap();
+    let newer = registration(1, 9, "saurav", 1_001);
+    assert!(renew(
+        &newer,
+        "Acme",
+        Some(&held),
+        Some(held.registered_until_ms())
+    )
+    .is_ok());
+    assert_eq!(
+        renew(&newer, "Acme", None, Some(held.registered_until_ms())),
+        Err(LinkRefusal::Changed)
+    );
+    let other = link(&registration(1, 9, "saurav", 1_002), "Acme", Some(&held)).unwrap();
+    assert_eq!(
+        renew(
+            &newer,
+            "Acme",
+            Some(&other),
+            Some(held.registered_until_ms())
+        ),
+        Err(LinkRefusal::Changed)
+    );
 }

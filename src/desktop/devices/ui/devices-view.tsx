@@ -33,6 +33,7 @@ import {
 } from "../model/devices"
 import { AddGateway, listeningPort } from "./add-gateway"
 import { AddOrganization } from "./add-organization"
+import { MacOrganization } from "../../org-link"
 import { useGatewayRegistry } from "../../settings/ui/settings-wiring"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
 import { hasNativeHost } from "../../../host"
@@ -243,6 +244,7 @@ function DevicesList({
       ) : (
         <>
           <HubSection hub={read.hub ?? null} />
+          <MacOrganization />
           <section className="devices-section" aria-label="Your devices">
             <div className="devices-grid" data-devices-list>
               <CloudTiles boat={read.cloud} seen={read} onOpen={onCloud} />

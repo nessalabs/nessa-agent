@@ -214,6 +214,15 @@ pub trait OrgOffers: Send + Sync {
         policy: &'a dyn OfferPolicyEvaluator,
     ) -> PortFuture<'a, Reaching, OfferRefusal>;
 
+    /// Every offer the caller posted and has not withdrawn: the ones the
+    /// policy lets the caller withdraw.
+    fn sent<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        caller: &'a PrincipalId,
+        policy: &'a dyn OfferPolicyEvaluator,
+    ) -> PortFuture<'a, Vec<ShareOffer>, OfferRefusal>;
+
     /// Decide whether an offer from `admission.gateway_key` reaches the
     /// caller and, in the same save, keep the decision as evidence, a
     /// refusal included. An issued decision is kept only with the statement

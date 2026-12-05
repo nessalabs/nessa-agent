@@ -54,6 +54,7 @@ invocations: [
             initiator: Owner,
             tools: NotChecked,
         },
+        host_facts: None,
         notes: [],
         handoff: None,
         acknowledgement: Acknowledged,

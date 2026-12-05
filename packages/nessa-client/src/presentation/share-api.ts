@@ -41,6 +41,8 @@ export type ShareApi = {
   offerRevoke(offerId: string): Promise<void>
   /** Every live offer reaching the caller or a team they are in. */
   offers(): Promise<ShareOffersResult>
+  /** Every offer the caller posted and has not withdrawn. */
+  sentOffers(): Promise<ShareOffersResult>
 }
 
 export function createShareApi(port: RpcRequester): ShareApi {
@@ -73,6 +75,10 @@ export function createShareApi(port: RpcRequester): ShareApi {
     },
     offers: async () =>
       (await session.request(ProductMethod.ShareOffers, {})) as ShareOffersResult,
+    sentOffers: async () =>
+      (await session.request(ProductMethod.ShareOffers, {
+        sent: true,
+      })) as ShareOffersResult,
   }
 }
 

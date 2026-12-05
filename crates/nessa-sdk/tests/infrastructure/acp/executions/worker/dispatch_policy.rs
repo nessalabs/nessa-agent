@@ -66,6 +66,7 @@ async fn worker_projection_after_reload(
             request: request(),
             actor: ActionContext::new("user", "test", "invoke").unwrap(),
             initiation: Initiation::owner(),
+            host_facts: None,
             notes: Vec::new(),
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Acknowledged,

@@ -1169,6 +1169,7 @@ fn turn_record(turn: usize) -> (InvocationRecord, String, String) {
         },
         actor: ActionContext::new("bench", "bench", format!("turn-{turn}")).unwrap(),
         initiation: Initiation::owner(),
+        host_facts: None,
         notes: Vec::new(),
         handoff: None,
         acknowledgement: SubmissionAcknowledgement::Pending,

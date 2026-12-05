@@ -27,3 +27,7 @@ export const steps = Object.fromEntries(
 export const stepPlans = Object.fromEntries(
   files.map((file, at) => [file.slice(0, -".mjs".length), modules[at].plan]),
 )
+
+export const stepPairs = Object.fromEntries(
+  files.map((file, at) => [file.slice(0, -".mjs".length), modules[at].pair]),
+)

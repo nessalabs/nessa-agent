@@ -3776,7 +3776,12 @@ dependencies = [
 name = "nessa-agent-launch"
 version = "0.1.0"
 dependencies = [
+ "jsonschema",
+ "nessa-deployment",
  "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "toml 0.8.2",
 ]
 
 [[package]]
@@ -4002,9 +4007,11 @@ dependencies = [
  "libc",
  "minisign-verify",
  "nessa-agent-install",
+ "nessa-agent-launch",
  "nessa-attachments",
  "nessa-auth",
  "nessa-changes",
+ "nessa-deployment",
  "nessa-device-pairing",
  "nessa-local-database",
  "nessa-local-storage",
@@ -4040,6 +4047,7 @@ name = "nessa-deployment"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "getrandom 0.3.4",
  "nessa-deployment",
  "nessa-timer",
  "tokio",
@@ -4421,6 +4429,7 @@ dependencies = [
  "event-stream",
  "libc",
  "markdown",
+ "nessa-agent-launch",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-sync",
@@ -4453,6 +4462,7 @@ dependencies = [
  "libc",
  "nessa-agent-credentials",
  "nessa-agent-install",
+ "nessa-agent-launch",
  "nessa-attachments",
  "nessa-auth",
  "nessa-backup",

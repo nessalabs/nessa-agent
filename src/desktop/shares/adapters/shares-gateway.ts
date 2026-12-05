@@ -13,6 +13,7 @@ import type { GuestChat } from "../../workspace"
 import { personName } from "../../../conversation"
 import {
   hasEnded,
+  type CandidateOrganization,
   type Candidates,
   type Share,
   type ShareAccess,
@@ -85,7 +86,13 @@ export interface SharesGateway {
 function shareFrom(view: ShareView, nowMs: number): Share {
   return {
     work: { kind: view.resource.kind, id: view.resource.id },
-    subject: { kind: view.subject.kind, id: view.subject.id },
+    subject: {
+      kind: view.subject.kind,
+      id: view.subject.id,
+      ...(view.subject.organizationId === undefined
+        ? {}
+        : { organizationId: view.subject.organizationId }),
+    },
     access: view.access,
     ...(view.endsAtMs === undefined ? {} : { endsAtMs: view.endsAtMs }),
     ended: hasEnded(view.endsAtMs, nowMs),
@@ -103,13 +110,50 @@ function shareFrom(view: ShareView, nowMs: number): Share {
   }
 }
 
+/** The organization the Mac is linked to, as the window reaches it: who is in it. */
+export interface LinkedOrganization {
+  readonly organizationId: string
+  readonly name: string
+  readonly candidates: ShareApi["candidates"]
+}
+
+type CandidatesResult = Awaited<ReturnType<ShareApi["candidates"]>>
+
+function candidatesFrom(
+  read: CandidatesResult,
+  organization?: CandidateOrganization,
+): Candidates {
+  const where = organization ? { organization } : {}
+  return {
+    people: read.people.map((person) => ({
+      id: person.principalId,
+      name: personName(person),
+      you: person.you,
+      ...where,
+    })),
+    teams: read.teams.map((team) => ({
+      id: team.id,
+      name: team.name,
+      people: team.people,
+      ...where,
+    })),
+    complete: read.complete,
+  }
+}
+
 export function sharesGateway({
   connected,
   chats,
+  linked = async () => undefined,
+  changed = () => {},
   newId = () => crypto.randomUUID(),
 }: {
   connected: () => Promise<SharesClient>
   chats: GuestChats
+  /** The organization the Mac is linked to and the window is signed in to, if any. */
+  linked?: () => Promise<LinkedOrganization | undefined>
+  /** Told after each change the gateway answered, applied or not. */
+  changed?: () => void
   newId?: () => string
 }): SharesGateway {
   return {
@@ -137,35 +181,44 @@ export function sharesGateway({
     },
     async candidates(query) {
       const { shares } = await connected()
-      const read = await shares.candidates(query)
+      const [read, organization] = await Promise.all([
+        shares.candidates(query),
+        (async () => {
+          const found = await linked()
+          return found && { found, read: await found.candidates(query) }
+        })().catch((error: unknown) => {
+          console.warn("The linked organization's people were not read", error)
+          return undefined
+        }),
+      ])
+      const own = candidatesFrom(read)
+      if (!organization) return own
+      const { found } = organization
+      const theirs = candidatesFrom(organization.read, {
+        organizationId: found.organizationId,
+        name: found.name,
+      })
       return {
-        people: read.people.map((person) => ({
-          id: person.principalId,
-          name: personName(person),
-          you: person.you,
-        })),
-        teams: read.teams.map((team) => ({
-          id: team.id,
-          name: team.name,
-          people: team.people,
-        })),
-        complete: read.complete,
+        people: [...own.people, ...theirs.people],
+        teams: [...own.teams, ...theirs.teams],
+        complete: own.complete && theirs.complete,
       }
     },
     async change({ work, subject, access, endsAtMs, expectedRevision }) {
       const { shares } = await connected()
       const revision = expectedRevision === undefined ? {} : { expectedRevision }
-      if (access === null)
-        await shares.revoke({ requestId: newId(), resource: work, subject, ...revision })
-      else
-        await shares.grant({
-          requestId: newId(),
-          resource: work,
-          subject,
-          access,
-          ...(endsAtMs === undefined ? {} : { endsAtMs }),
-          ...revision,
-        })
+      const asked =
+        access === null
+          ? shares.revoke({ requestId: newId(), resource: work, subject, ...revision })
+          : shares.grant({
+              requestId: newId(),
+              resource: work,
+              subject,
+              access,
+              ...(endsAtMs === undefined ? {} : { endsAtMs }),
+              ...revision,
+            })
+      await asked.finally(changed)
     },
     async chats(channelId) {
       const { shares } = await connected()

@@ -357,7 +357,7 @@ fn load_shared_deployment(
     let slot = nessa_deployment::SlotId::new(required(key::REPLICA_SLOT)?)
         .map_err(|_| EnvironmentError::Backend("NESSA_REPLICA_SLOT is not a valid id"))?;
     let lease_ttl = match read_optional(source, key::LEASE_TTL_MS)? {
-        None => std::time::Duration::from_secs(10),
+        None => nessa_deployment::application::DEFAULT_LEASE_TTL,
         Some(value) => match value.parse::<u64>() {
             Ok(millis) if (100..=600_000).contains(&millis) => {
                 std::time::Duration::from_millis(millis)

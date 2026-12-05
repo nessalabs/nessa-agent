@@ -11,6 +11,25 @@ use std::{
 };
 
 #[test]
+fn a_team_launch_spec_never_sets_a_variable_the_binding_launches_with() {
+    use nessa_agent_launch::spec::{launch_spec, LaunchAgent};
+    for (agent, binding) in [
+        (LaunchAgent::Claude, ClaudeAcpProvider::LAUNCH_VARIABLES),
+        (LaunchAgent::Codex, CodexAcpProvider::LAUNCH_VARIABLES),
+    ] {
+        let spec = launch_spec(agent);
+        for name in spec
+            .identity_environment
+            .keys()
+            .chain(spec.runtime_environment.keys())
+            .chain(spec.removed_credentials.iter())
+        {
+            assert!(!binding.contains(&name.as_str()), "{agent:?} {name}");
+        }
+    }
+}
+
+#[test]
 fn a_workspace_on_a_host_is_not_resolved_on_this_machine() {
     let (root, config, _) = test_acp_configuration("success", 16);
     let local = root.path().to_path_buf();
