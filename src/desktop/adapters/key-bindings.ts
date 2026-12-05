@@ -36,9 +36,11 @@ export function shortcutOf<Command extends string>(
 
 const taken = new WeakSet<Event>()
 
-const typing = (target: EventTarget | null) =>
+const typing = ({ target, key, code }: KeyboardEvent) =>
   target instanceof HTMLElement &&
-  (target.isContentEditable || target.matches("input, textarea, select"))
+  (target.isContentEditable || target.matches("input, textarea, select")) &&
+  key.length === 1 &&
+  key.toLowerCase() !== code.replace(/^Key/, "").toLowerCase()
 
 /**
  * Runs the command a window-wide key event is bound to. The listener is bound
@@ -64,8 +66,7 @@ export function useKeyBindings<Command extends string>(
         matchesChord(event, candidate.chord, isMac),
       )
       if (!binding) return
-      if (over && !isMac && event.getModifierState("AltGraph") && typing(event.target))
-        return
+      if (over && !isMac && event.getModifierState("AltGraph") && typing(event)) return
       event.preventDefault()
       let answer: boolean | void = undefined
       try {

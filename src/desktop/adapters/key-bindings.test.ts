@@ -148,44 +148,47 @@ it("a page's keys hear a chord first and the window's never see one it took", as
   }
 })
 
-it("off a Mac, a page's chord typed with AltGr in a field is left to the field", async () => {
+it("off a Mac, a chord that types a character with AltGr in a field is left to it", async () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  platform.mac = false
   const chord = [
     { chord: { code: "KeyW", command: true, alt: true }, command: "close" },
   ] as const
-  const heard: string[] = []
-  function Page() {
-    useKeyBindings(chord, () => void heard.push("page"), { over: true })
-    return null
-  }
-  const host = document.createElement("div")
-  const field = document.createElement("input")
-  document.body.append(host, field)
-  const root = createRoot(host)
-  await React.act(async () => root.render(React.createElement(Page)))
-  try {
-    const press = (target: EventTarget) => {
-      const event = new KeyboardEvent("keydown", {
-        code: "KeyW",
-        ctrlKey: true,
-        altKey: true,
-        modifierAltGraph: true,
-        bubbles: true,
-        cancelable: true,
-      } as KeyboardEventInit)
-      target.dispatchEvent(event)
-      return event
+  for (const mac of [false, true]) {
+    const heard: string[] = []
+    function Page() {
+      useKeyBindings(chord, () => void heard.push("page"), { over: true })
+      return null
     }
-    expect(press(field).defaultPrevented).toBe(false)
-    expect(heard).toEqual([])
-    expect(press(window).defaultPrevented).toBe(true)
-    expect(heard).toEqual(["page"])
-  } finally {
-    platform.mac = true
-    await React.act(async () => root.unmount())
-    host.remove()
-    field.remove()
+    const host = document.createElement("div")
+    const field = document.createElement("input")
+    document.body.append(host, field)
+    try {
+      platform.mac = mac
+      const root = createRoot(host)
+      await React.act(async () => root.render(React.createElement(Page)))
+      const press = (target: EventTarget, key: string) => {
+        const event = new KeyboardEvent("keydown", {
+          code: "KeyW",
+          key,
+          [mac ? "metaKey" : "ctrlKey"]: true,
+          altKey: true,
+          modifierAltGraph: true,
+          bubbles: true,
+          cancelable: true,
+        } as KeyboardEventInit)
+        target.dispatchEvent(event)
+        return event.defaultPrevented
+      }
+      expect(press(field, "|")).toBe(mac)
+      expect(press(field, "w")).toBe(true)
+      expect(press(window, "|")).toBe(true)
+      expect(heard).toEqual(mac ? ["page", "page", "page"] : ["page", "page"])
+      await React.act(async () => root.unmount())
+    } finally {
+      platform.mac = true
+      host.remove()
+      field.remove()
+    }
   }
 })
 

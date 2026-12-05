@@ -177,7 +177,7 @@ it read no longer matches the fingerprints, or the gateway refuses it, it is
 dropped, but only if no write was waiting when it read and none was asked
 since: a save asked since replaces that copy anyway. A save still queued when
 the app quits is lost, and the next read of the item says so. If the writer
-cannot start, the app drops any copy and offers no Touch ID at all. An app at the `ci` stage (automation, the demo's window under a home of
+cannot start, the app tries to drop any copy and offers no Touch ID at all. An app at the `ci` stage (automation, the demo's window under a home of
 its own) never offers Touch ID and never reads or writes the keychain.
 
 A dismissed prompt leaves the passphrase form and a Use Touch ID button; it is

@@ -179,7 +179,7 @@ Closing with a key closes the tab in front, so its neighbour comes forward
 moves to the tab that came forward. The tab in front is read
 from the store as the key arrives, never from the last render. The lead has
 no close, so a fresh Command-W on it goes on to the window's own (close the
-focused pane). A chord typed with AltGr held in a text field (AltGr is Ctrl+Alt off a Mac) is left to the field, so it still types its character. A held key's repeats close nothing: holding Command-W closes
+focused pane). Off a Mac, a chord that types a character with AltGr held (AltGr is Ctrl+Alt there) in a text field is left to the field, so it still types; a Ctrl+Alt+W that types nothing still closes the tab. A held key's repeats close nothing: holding Command-W closes
 one tab, and can never run on into the lead and close its pane. In a browser
 tab (the web window) Chrome and Safari keep Command-W and Shift-Command-W for
 their own tab and window and never hand them to the page, except in an

@@ -166,14 +166,9 @@ impl KeptPassphrase {
             Ok(_) => store,
             Err(error) => {
                 tracing::warn!(%error, "the kept passphrase writer did not start; Touch ID is off");
-                let off = store.clone();
-                if std::thread::Builder::new()
+                let _ = std::thread::Builder::new()
                     .name("kept-passphrase-off".into())
-                    .spawn(move || off.forget())
-                    .is_err()
-                {
-                    store.forget();
-                }
+                    .spawn(move || store.forget());
                 Arc::new(NoBiometrics)
             }
         };
