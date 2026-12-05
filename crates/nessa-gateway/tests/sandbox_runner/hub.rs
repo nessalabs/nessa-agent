@@ -16,8 +16,8 @@ use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef,
 use nessa_conversation::infrastructure::CedarConversationAccessPolicy;
 use nessa_deployment::{CellId, DeploymentId, Epoch, StoreIncarnation};
 use nessa_protocol::sandbox_runner::{
-    self, GitCredentialAnswer, GitCredentialMint, GitCredentialRefusal, Hello, LeaderFrame,
-    RefusedReason, RunnerFrame, Secret, Snapshotted,
+    self, GitCredentialAnswer, GitCredentialMint, GitCredentialRefusal, Hello, Keepalive,
+    LeaderFrame, RefusedReason, RunnerFrame, Secret, Snapshotted,
 };
 use nessa_sandbox::application::RunHold;
 use nessa_sandbox::{
@@ -1053,4 +1053,64 @@ async fn a_refresh_that_cannot_derive_the_set_leaves_nothing_allowed() {
             ..
         }
     ));
+}
+
+#[tokio::test]
+async fn a_refresh_with_no_connection_still_outdates_an_adoption_being_derived() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    world.hosts.closed.store(true, Ordering::SeqCst);
+    let mut client = world.dial(None).await.unwrap();
+    send(&mut client, RunnerFrame::Hello(world.hello(&key))).await;
+    world.hosts.entered.notified().await;
+    assert_eq!(
+        world.hub.refresh_egress(&key).await,
+        Err(NotSent::NotConnected)
+    );
+    world.hosts.open.notify_one();
+    let Some(LeaderFrame::Adopt(adopt)) = next(&mut client).await else {
+        panic!("expected adopt");
+    };
+    assert!(
+        adopt.egress_policy.git_hosts.is_empty(),
+        "the set derived before the refresh is not adopted"
+    );
+    let Some(LeaderFrame::EgressPolicy(policy)) = next(&mut client).await else {
+        panic!("expected a fresh egress policy");
+    };
+    assert_eq!(policy.git_hosts, vec!["github.com"]);
+}
+
+#[tokio::test]
+async fn a_runner_that_only_reads_is_closed_at_the_silence_limit_despite_a_backlog() {
+    let world = World::new(HubTiming {
+        silence: Duration::from_millis(200),
+        keepalive: Duration::from_secs(60),
+        ..HubTiming::default()
+    })
+    .await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    let backlog = 200_000;
+    for _ in 0..backlog {
+        world
+            .hub
+            .send(&key, LeaderFrame::Keepalive(Keepalive {}))
+            .unwrap();
+    }
+    let mut read = 0;
+    loop {
+        let message = tokio::time::timeout(Duration::from_secs(30), client.next())
+            .await
+            .expect("the hub let the runner go in time");
+        match message {
+            Some(Ok(Message::Text(_))) => read += 1,
+            Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+            Some(Ok(_)) => {}
+        }
+    }
+    assert!(
+        read < backlog,
+        "the silence limit closed the connection before the backlog drained ({read} read)"
+    );
 }

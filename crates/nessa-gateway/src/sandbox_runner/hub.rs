@@ -170,6 +170,7 @@ impl RunnerHub {
     pub async fn refresh_egress(&self, key: &InstanceKey) -> Result<(), NotSent> {
         let (admitted, connection, revision) = {
             let mut links = self.links();
+            links.derive(&key.sandbox);
             if !links
                 .live
                 .get(&key.sandbox)
@@ -177,7 +178,6 @@ impl RunnerHub {
             {
                 return Err(NotSent::NotConnected);
             }
-            links.derive(&key.sandbox);
             let live = links
                 .live
                 .get_mut(&key.sandbox)
@@ -377,9 +377,13 @@ impl RunnerHub {
         let mut work: JoinSet<Done> = JoinSet::new();
         let mut renewing = false;
         loop {
+            if nessa_timer::clock::now() >= heard + self.timing.silence {
+                tracing::info!(sandbox = %admitted.key, "the runner went silent; closing");
+                close(&mut socket, self.timing.write).await;
+                return;
+            }
             let silence = nessa_timer::clock::sleep_until(heard + self.timing.silence);
             tokio::select! {
-                biased;
                 outgoing = inbox.recv() => match outgoing {
                     Some(Outgoing::Frame(frame)) => {
                         if send(&mut socket, &frame, self.timing.write).await.is_err() {
