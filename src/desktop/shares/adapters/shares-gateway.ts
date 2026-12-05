@@ -7,7 +7,7 @@
  * shows the gateway's reason and reads again. Nothing here decides who may
  * share or what a share allows.
  */
-import type { ShareApi, ShareView } from "@nessa/client"
+import type { ConversationSummary, ShareApi, ShareView } from "@nessa/client"
 import { NessaRpcError } from "@nessa/client"
 import type { GuestChat } from "../../workspace"
 import { personName } from "../../../conversation"
@@ -16,11 +16,13 @@ import {
   type Candidates,
   type Share,
   type ShareAccess,
-  type SharedChatRow,
   type SharedWork,
   type SharesRead,
   type ShareSubject,
 } from "../model/shares"
+
+/** One chat of a shared project, as `share.chats` answers it on the wire. */
+export type SharedChatSummary = ConversationSummary
 
 const lostCodes = new Set([
   "forbidden",
@@ -71,7 +73,9 @@ export interface SharesGateway {
   candidates(query?: string): Promise<Candidates>
   change(change: ShareChange): Promise<void>
   /** The chats of a project shared with the person that a share reaches now (`share.chats`). */
-  chats(channelId: string): Promise<{ rows: readonly SharedChatRow[]; complete: boolean }>
+  chats(
+    channelId: string,
+  ): Promise<{ rows: readonly SharedChatSummary[]; complete: boolean }>
   /** The chats shared with the person, as guest chats of the window's own conversations. */
   guests(chats: readonly GuestChat[]): void
   /** Hears each refusal of a guest chat: a read of its subscription, a note or a message. */
