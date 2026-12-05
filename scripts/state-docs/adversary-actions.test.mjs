@@ -11,6 +11,7 @@ import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
 import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
 import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
+import { probes as sandboxRuns } from "./probes/sandbox-runs.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as teamProfile } from "./probes/team-profile.mjs"
 
@@ -24,6 +25,7 @@ const probes = [
   ...sandboxLifecycle,
   ...sandboxProviderKey,
   ...sandboxRunner,
+  ...sandboxRuns,
   ...sandboxTurn,
   ...teamProfile,
 ]
@@ -42,6 +44,7 @@ const pages = [
   "services/gateway/sandbox-lost-wake.md",
   "services/gateway/sandbox-provider-key.md",
   "services/gateway/sandbox-runner.md",
+  "services/gateway/sandbox-runs.md",
   "services/gateway/sandbox-turn.md",
   "services/gateway/sandbox-turn-defences.md",
   "services/gateway/team-profile.md",
