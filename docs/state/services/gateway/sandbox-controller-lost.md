@@ -72,13 +72,16 @@ read. Two defences keep that snapshot from losing work:
   already `Awake` for that instance, so a runner that dials again before the
   answer lands moves the revision and the stale answer is dropped
   (`lifecycle::hello` sets `last_active_ms`).
-- `RunsWaitForSnapshot`: no run starts on a connection from the leader's
+- `RunsWaitForSnapshot`: no run starts in the sandbox from the leader's
   snapshot ask until its stop commits, so a sleep's snapshot holds every
   finished turn. In the model the answer commits and closes in one step; the
-  code spans awaits, so the controller holds the connection's runs
-  (`RunnerLink::hold_runs`) from the ask until it closes the connection, and
-  releases the hold on every path that gives up. The hub refuses `launch` and
-  `runBound` while the hold is on.
+  code spans awaits (the runner's snapshot, then the provider's), so the
+  controller holds the sandbox's runs (`RunnerLink::hold_runs`) from before
+  the ask until it closes the connection, and releases the hold on every path
+  that gives up. The hold belongs to the sandbox, not to a connection: a
+  runner that dials again during the provider's snapshot gets a connection
+  whose runs are still refused. The hub refuses `launch` and `runBound` while
+  the hold is on.
 - `SnapshotHaltedDisk`: an instance the provider stopped (host maintenance, a
   reclaimed machine) still has its disk, so the sweep snapshots it like a
   running one; it puts a record to sleep without a snapshot only when the

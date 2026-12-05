@@ -852,14 +852,13 @@ async fn a_stalled_renewal_does_not_stop_the_connection_answering() {
 }
 
 #[tokio::test]
-async fn a_replaced_connections_sleep_cannot_release_its_successors_hold() {
+async fn a_hold_keeps_runs_waiting_while_the_runner_reconnects() {
     let world = World::new(HubTiming::default()).await;
     let key = world.woken().await;
     let _first = world.adopted(&key).await;
-    let old = world.hub.hold_runs(&key).unwrap();
+    let hold = world.hub.hold_runs(&key).unwrap();
     let _second = world.adopted(&key).await;
-    let new = world.hub.hold_runs(&key).unwrap();
-    world.hub.release_runs(&key, old);
+    assert_eq!(world.hub.hold_runs(&key), None, "one hold per sandbox");
     let bound = || {
         LeaderFrame::RunBound(sandbox_runner::RunBound {
             run: "run-1".to_owned(),
@@ -868,7 +867,9 @@ async fn a_replaced_connections_sleep_cannot_release_its_successors_hold() {
         })
     };
     assert_eq!(world.hub.send(&key, bound()), Err(NotSent::Snapshotting));
-    world.hub.release_runs(&key, new);
+    world.hub.release_runs(&key, RunHold(hold.0 + 1));
+    assert_eq!(world.hub.send(&key, bound()), Err(NotSent::Snapshotting));
+    world.hub.release_runs(&key, hold);
     assert_eq!(world.hub.send(&key, bound()), Ok(()));
 }
 
@@ -976,12 +977,14 @@ async fn run_events_are_handed_on_in_wire_order_even_when_the_runner_leaves() {
 }
 
 #[tokio::test]
-async fn a_snapshot_asked_under_a_replaced_connections_hold_is_refused() {
+async fn a_snapshot_asked_under_a_released_hold_is_refused() {
     let world = World::new(HubTiming::default()).await;
     let key = world.woken().await;
     let _first = world.adopted(&key).await;
     let old = world.hub.hold_runs(&key).unwrap();
     let mut second = world.adopted(&key).await;
+    world.hub.release_runs(&key, old);
+    let _new = world.hub.hold_runs(&key).unwrap();
     assert_eq!(
         world.hub.snapshot(&key, old, None).await.unwrap_err(),
         nessa_sandbox::application::ControllerError::NotServing
@@ -991,7 +994,7 @@ async fn a_snapshot_asked_under_a_replaced_connections_hold_is_refused() {
             .await
             .ok(),
         None,
-        "the successor was not asked for a snapshot"
+        "the runner was not asked for a snapshot"
     );
 }
 

@@ -81,7 +81,6 @@ struct Live {
     allow: AllowSet,
     allow_revision: u64,
     retired: bool,
-    held: bool,
     connection: u64,
     outbox: mpsc::UnboundedSender<Outgoing>,
     snapshots: BTreeMap<String, oneshot::Sender<SnapshotAnswer>>,
@@ -95,6 +94,7 @@ struct Links {
     next: u64,
     derivations: u64,
     derived: BTreeMap<SandboxId, u64>,
+    holds: BTreeMap<SandboxId, u64>,
 }
 
 impl Links {
@@ -157,7 +157,7 @@ impl RunnerHub {
             .filter(|live| &live.key == key)
             .ok_or(NotSent::NotConnected)?;
         if matches!(frame, LeaderFrame::Launch(_) | LeaderFrame::RunBound(_))
-            && (live.held || !live.snapshots.is_empty())
+            && (links.holds.contains_key(&key.sandbox) || !live.snapshots.is_empty())
         {
             return Err(NotSent::Snapshotting);
         }
@@ -328,7 +328,6 @@ impl RunnerHub {
                 allow,
                 allow_revision: 0,
                 retired: false,
-                held: false,
                 connection,
                 outbox,
                 snapshots: BTreeMap::new(),
@@ -729,22 +728,24 @@ impl RunnerLink for RunnerHub {
 
     fn hold_runs(&self, key: &InstanceKey) -> Option<RunHold> {
         let mut links = self.links();
-        let live = links
+        if !links
             .live
-            .get_mut(&key.sandbox)
-            .filter(|live| &live.key == key && !live.held)?;
-        live.held = true;
-        Some(RunHold(live.connection))
+            .get(&key.sandbox)
+            .is_some_and(|live| &live.key == key)
+            || links.holds.contains_key(&key.sandbox)
+        {
+            return None;
+        }
+        links.next += 1;
+        let hold = links.next;
+        links.holds.insert(key.sandbox.clone(), hold);
+        Some(RunHold(hold))
     }
 
     fn release_runs(&self, key: &InstanceKey, hold: RunHold) {
-        if let Some(live) = self
-            .links()
-            .live
-            .get_mut(&key.sandbox)
-            .filter(|live| &live.key == key && live.connection == hold.0)
-        {
-            live.held = false;
+        let mut links = self.links();
+        if links.holds.get(&key.sandbox) == Some(&hold.0) {
+            links.holds.remove(&key.sandbox);
         }
     }
 
@@ -760,10 +761,13 @@ impl RunnerLink for RunnerHub {
             let mut links = self.links();
             links.next += 1;
             let request = format!("snapshot-{}", links.next);
+            if links.holds.get(&key.sandbox) != Some(&hold.0) {
+                return Err(ControllerError::NotServing);
+            }
             let live = links
                 .live
                 .get_mut(&key.sandbox)
-                .filter(|live| &live.key == key && live.held && live.connection == hold.0)
+                .filter(|live| &live.key == key)
                 .ok_or(ControllerError::NotServing)?;
             live.snapshots.insert(request.clone(), sender);
             live.outbox
