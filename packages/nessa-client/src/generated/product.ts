@@ -102,6 +102,18 @@ export interface ShareReceivedResult {
   /** Present when there may be more. */
   next?: ShareReceivedCursor
 }
+/** The chats of one project, as a share of it, or of a chat in it, lets the caller read them. */
+export interface ShareChatsParams {
+  /** The shared project's channel id, as share.received names it. */
+  channelId: string
+}
+/** The unarchived chats in that project the caller may read now, newest first, each admitted by the same conversation.read decision every read takes. A project that reaches the caller no chat, or is not there, answers none. */
+export interface ShareChatsResult {
+  /** At most 200. */
+  chats: ConversationSummary[]
+  /** False when more chats than these were left out. */
+  complete: boolean
+}
 /** Who in the caller's organization work can be shared with. */
 export interface ShareCandidatesParams {
   /** Only the people whose principal id, and the teams whose name or id, contain this text, ignoring case: how a picker reaches someone a full answer left out. */
@@ -7142,7 +7154,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 230,
+  maxReadyMethods: 231,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7583,6 +7595,7 @@ export const ProductMethod = {
   ShareRevoke: "share.revoke",
   ShareList: "share.list",
   ShareReceived: "share.received",
+  ShareChats: "share.chats",
   ShareCandidates: "share.candidates",
   OrgKeys: "org.keys",
   OrgAttestGateway: "org.attestGateway",
@@ -7836,6 +7849,7 @@ export const productReadyMethods = [
   "share.revoke",
   "share.list",
   "share.received",
+  "share.chats",
   "share.candidates",
   "org.keys",
   "org.attestGateway",
@@ -8070,6 +8084,7 @@ export const productMethodGrants = {
   "share.revoke": "conversation.write",
   "share.list": "conversation.write",
   "share.received": "conversation.write",
+  "share.chats": "conversation.write",
   "share.candidates": "conversation.write",
   "org.keys": "conversation.write",
   "org.attestGateway": "conversation.write",
