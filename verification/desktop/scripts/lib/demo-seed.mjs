@@ -275,7 +275,7 @@ const shows = {
 
 async function untilShown(client, conversationId, text, now, shown) {
   const end = now() + TURN_DEADLINE_MS
-  let status = "absent"
+  let status
   do {
     const view = await client.conversation.read(conversationId)
     const last = view.messages.findLast((message) => message.userText === text)
