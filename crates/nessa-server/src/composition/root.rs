@@ -473,6 +473,7 @@ impl CompositionRoot {
                 super::github_relay::start(&config, live, sources, linked)
             });
         let served = product.browser.served.clone();
+        let loopback_window = served == crate::core::served_origin::ServedOrigin::Loopback;
         let shutdown_product = product.clone();
         let mut router = http::router(product);
         let mut serves_window = false;
@@ -517,7 +518,7 @@ impl CompositionRoot {
             stage = config.stage.as_str(),
             "nessa server listening",
         );
-        if serves_window {
+        if serves_window && loopback_window {
             tokio::task::spawn_blocking(|| {
                 super::cli::announce_sign_in(&super::cli::Stderr, || super::cli::sign_in_link(None))
             });
