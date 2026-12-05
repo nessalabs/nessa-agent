@@ -6,8 +6,12 @@ use super::stage_port::stage_port;
 use crate::core::served_origin::{PublicOrigin, ServedOrigin};
 use std::path::PathBuf;
 
+/// The longest unix socket path this platform binds: `sun_path` less its
+/// closing NUL (108 bytes on Linux, 104 on macOS and the BSDs).
+const MAX_SOCKET_PATH: usize = if cfg!(target_os = "linux") { 107 } else { 103 };
+const MAX_SOCKET_DIRECTORY: usize = MAX_SOCKET_PATH - "/0123456789abcdef/gateway.sock".len();
+
 /// Fully parsed runtime configuration for this process.
-const MAX_SOCKET_DIRECTORY: usize = 107 - "/0123456789abcdef/gateway.sock".len();
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Environment {
@@ -607,7 +611,7 @@ mod tests {
                 .set("NESSA_SOCKET_DIR", &fits),
         )
         .unwrap();
-        assert!(config.gateway_socket().unwrap().as_os_str().len() <= 107);
+        assert!(config.gateway_socket().unwrap().as_os_str().len() <= MAX_SOCKET_PATH);
     }
 
     #[test]

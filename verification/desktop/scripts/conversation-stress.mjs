@@ -355,6 +355,10 @@ async function startStack(options) {
   const nativeAddress = `127.0.0.1:${nativePort}`
   const nativeListen = `0.0.0.0:${nativePort}`
   const directory = mkdtempSync(join(tmpdir(), "nessa-stress-"))
+  const sockets =
+    process.platform === "win32"
+      ? join(directory, "sockets")
+      : mkdtempSync("/tmp/nessa-sock-")
   const nativeContext =
     knobs.drifts > 0
       ? (() => {
@@ -404,6 +408,7 @@ async function startStack(options) {
       })
   } catch (error) {
     rmSync(directory, { recursive: true, force: true })
+    rmSync(sockets, { recursive: true, force: true })
     throw error
   }
   const github =
@@ -437,6 +442,7 @@ async function startStack(options) {
     ])
     if (cloudBoxHost) endBoxes(cloudBoxHost)
     rmSync(directory, { recursive: true, force: true })
+    rmSync(sockets, { recursive: true, force: true })
     const failures = outcomes
       .filter((entry) => entry.status === "rejected")
       .map((entry) => entry.reason)
@@ -464,7 +470,7 @@ async function startStack(options) {
     // The `tunnel` step's cloudflared (debug builds only).
     NESSA_TUNNEL_PROGRAM: fakeCloudflared(directory),
     // The `namespaceLock` step's unix socket, beside the TCP port.
-    NESSA_SOCKET_DIR: join(directory, "sockets"),
+    NESSA_SOCKET_DIR: sockets,
     // The `cloudbox` step's cloud, on this machine (debug builds only).
     ...(cloudBoxHost ? { NESSA_CLOUD_BOX_HOST: cloudBoxHost } : {}),
   }
