@@ -144,6 +144,12 @@ function SharedList({ onOpen }: { onOpen: (target: OpenTarget) => void }) {
   )
 }
 
+const kindLabel = {
+  issue: "Issue",
+  conversation: "Chat",
+  channel: "Project",
+} as const
+
 const untitled = {
   issue: "Untitled issue",
   conversation: "Untitled chat",
@@ -198,7 +204,11 @@ function SharedRow({
         onOpen(place ? { ...share.work, gatewayId: place.gatewayId } : share.work)
       }
     >
-      <span className="shared-row-icon" aria-hidden="true">
+      <span
+        className="shared-row-icon"
+        role="img"
+        aria-label={kindLabel[share.work.kind]}
+      >
         {share.work.kind === "conversation" ? (
           share.owner ? (
             <OwnerMark owner={share.owner} name={owner} />

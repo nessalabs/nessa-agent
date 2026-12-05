@@ -16,7 +16,10 @@ import { workspaceReducer } from "../../workspace"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
 import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-answers"
 import type { SharesGateway } from "../adapters/shares-gateway"
-import type { Share } from "../model/shares"
+import { reachedGatewayId, type ReachedGateways } from "../application/reached-gateways"
+import type { Reached } from "../model/reached"
+import { guestChats, type ProjectChats, type Share } from "../model/shares"
+import { qualifyEntityId } from "../../workspace/model/gateway-id"
 import { SharedProject } from "../ui/shared-project"
 import { SharedWithYouPage } from "../ui/shared-with-you"
 import { SharesProvider } from "../ui/shares-context"
@@ -117,10 +120,111 @@ const gateway: SharesGateway = {
   onGuestRefused: () => () => undefined,
 }
 
+const params = new URLSearchParams(location.search)
+const reachedOn = params.get("reached") === "1"
+const away = params.get("away") === "1"
+const gatewayKey = "key-mira-mac"
+const reachedId = reachedGatewayId(gatewayKey, 1)
+const theirProject = "chan-garden"
+const theirShares: Share[] = [
+  {
+    work: { kind: "channel", id: theirProject },
+    subject: { kind: "person", id: "person-you" },
+    access: "read",
+    ended: false,
+    revision: 1,
+    title: "Garden planner",
+    owner,
+  },
+  {
+    work: { kind: "issue", id: "issue-garden" },
+    subject: { kind: "person", id: "person-you" },
+    access: "comment",
+    ended: false,
+    revision: 1,
+    title: "Frost dates come out a week early",
+    owner,
+  },
+  {
+    work: { kind: "conversation", id: "chat-soil" },
+    subject: { kind: "person", id: "person-you" },
+    access: "comment",
+    ended: false,
+    revision: 1,
+    title: "Soil sensor readings",
+    owner,
+  },
+]
+const theirChats = [
+  chat(
+    "chat-beds",
+    "Raised bed layout",
+    "Moved the tomatoes to the south bed.",
+    7_200_000,
+  ),
+  chat(
+    "chat-water",
+    "Watering schedule",
+    "Cut the evening run to ten minutes.",
+    172_800_000,
+  ),
+].map((each) => ({ ...each, channelId: theirProject }))
+const theirProjects: ProjectChats = new Map([
+  [
+    theirProject,
+    {
+      read: {
+        seq: 1,
+        complete: true,
+        rows: theirChats.map((each) => ({
+          conversationId: each.id,
+          channelId: theirProject,
+          title: each.title,
+          preview: each.preview ?? null,
+          createdAtMs: each.startedAt,
+          updatedAtMs: each.updatedAt,
+          running: false,
+          archived: false,
+        })),
+      },
+    },
+  ],
+])
+const theirRead = { shares: theirShares, nowMs: now }
+const reachedNow: Reached = new Map([
+  [
+    gatewayKey,
+    {
+      gatewayKey,
+      title: "Mira’s Mac",
+      from: owner.id,
+      generation: 1,
+      shown: away ? "away" : "live",
+      read: { seq: 1, value: theirRead },
+      projects: theirProjects,
+      chats: guestChats([], theirRead, theirProjects),
+    },
+  ],
+])
+const reached: ReachedGateways<unknown> | undefined = reachedOn
+  ? {
+      read: () => undefined,
+      reached: () => reachedNow,
+      asked: () => 1,
+      entries: () => [],
+      subscribe: () => () => undefined,
+      stop: async () => undefined,
+    }
+  : undefined
+
 changeFeatures({ kind: "mode", mode: "advanced" })
 
 const board = sharedBoard(owner, "local", project)
 const issues = inMemoryIssues()
+const theirBoard = sharedBoard(owner, reachedId, theirProject)
+const theirIssues = inMemoryIssues()
+theirIssues.seed({ projectId: theirBoard, title: "Frost dates come out a week early" })
+theirIssues.seed({ projectId: theirBoard, title: "Add a second soil sensor" })
 issues.seed({ projectId: board, title: "Fix the hero image on small screens" })
 issues.seed({ projectId: board, title: "Write the launch post" })
 issues.seed({
@@ -136,7 +240,15 @@ const store = configureStore({
   preloadedState: {
     workspace: {
       ...initialWorkspace,
-      guests: Object.fromEntries(guests.map((each) => [each.id, each])),
+      guests: Object.fromEntries([
+        ...guests.map((each) => [each.id, each] as const),
+        ...(reachedOn
+          ? theirChats.map((each) => {
+              const id = qualifyEntityId(reachedId, each.id)
+              return [id, { ...each, id }] as const
+            })
+          : []),
+      ]),
     },
   },
 })
@@ -160,6 +272,14 @@ function Preview() {
       <section className="place-view" data-place="shared" style={{ left: 0 }}>
         {view === "list" ? (
           <SharedWithYouPage />
+        ) : view === "reached" ? (
+          <SharedProject
+            channelId={theirProject}
+            gatewayId={reachedId}
+            share={theirShares[0]}
+            onOpenChat={() => undefined}
+            onClose={() => undefined}
+          />
         ) : (
           <SharedProject
             channelId={project}
@@ -178,11 +298,14 @@ createRoot(document.getElementById("root") as HTMLElement).render(
     <ClockProvider now={() => now} elapsed={() => 0}>
       <DecisionAnswersProvider>
         <IssuesProvider
-          source={{ gateway: (id) => (id === "local" ? issues : undefined) }}
+          source={{
+            gateway: (id) =>
+              id === "local" ? issues : id === reachedId ? theirIssues : undefined,
+          }}
           timers={timers}
           newId={() => crypto.randomUUID()}
         >
-          <SharesProvider gateway={gateway}>
+          <SharesProvider gateway={gateway} reached={reached}>
             <Preview />
           </SharesProvider>
         </IssuesProvider>

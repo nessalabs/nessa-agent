@@ -133,6 +133,46 @@ export const screens = [
       "src/desktop/issues/ui/issues.css",
     ],
   },
+  {
+    name: "shared-with-you-reached",
+    page: `${sharesPreview.page}?view=list&reached=1&away=1`,
+    ready: sharesPreview.ready,
+    size: { width: 1200, height: 800 },
+    sources: [
+      `${SHARES}ui/shared-with-you.tsx`,
+      `${SHARES}model/reached.ts`,
+      `${SHARES}ui/shares-context.tsx`,
+    ],
+  },
+  {
+    name: "shared-project-reached",
+    page: `${sharesPreview.page}?view=reached&reached=1`,
+    ready: sharesPreview.ready,
+    size: { width: 1200, height: 800 },
+    sources: [`${SHARES}ui/shared-project.tsx`, `${SHARES}ui/shared-access.tsx`],
+  },
+  {
+    name: "shared-project-reached-away",
+    page: `${sharesPreview.page}?view=reached&reached=1&away=1`,
+    ready: sharesPreview.ready,
+    size: { width: 1200, height: 800 },
+    sources: [
+      `${SHARES}ui/shared-project.tsx`,
+      `${SHARES}ui/shared-access.tsx`,
+      `${SHARES}ui/shares.css`,
+    ],
+  },
+  {
+    name: "shared-project-reached-tasks",
+    page: `${sharesPreview.page}?view=reached&reached=1`,
+    ready: sharesPreview.ready,
+    size: { width: 1200, height: 800 },
+    open: async (page) => {
+      await page.locator(sharesPreview.tasks).click()
+      await page.locator(sharesPreview.taskRow).first().waitFor()
+    },
+    sources: [`${SHARES}ui/shared-issue.tsx`, `${SHARES}ui/shared-project.tsx`],
+  },
   teams("list", ["teams-list.tsx"]),
   teams("team", ["team-page.tsx", "people-section.tsx"], "&team=design"),
   teams("access", ["project-access.tsx"]),
