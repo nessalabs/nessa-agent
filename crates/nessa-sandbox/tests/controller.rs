@@ -536,7 +536,10 @@ async fn a_runner_lost_on_a_running_instance_sleeps_with_its_disk() {
 
     *link.absent.lock().unwrap() = Duration::from_secs(120);
     let swept = controller.sweep(&link).await.unwrap();
-    assert!(swept.abandoned.is_empty(), "a runner seen within the budget is not lost");
+    assert!(
+        swept.abandoned.is_empty(),
+        "a runner seen within the budget is not lost"
+    );
     world.advance(Duration::from_secs(120));
     let swept = controller.sweep(&link).await.unwrap();
     assert_eq!(swept.abandoned.len(), 1);
@@ -565,7 +568,12 @@ async fn a_runner_that_dials_again_keeps_its_sandbox_awake() {
     world.advance(Duration::from_secs(120));
     *link.absent.lock().unwrap() = Duration::from_secs(120);
     let mut session = world.hello(&first, 1);
-    session.credential = admission.admit(&world.hello(&first, 1)).await.unwrap().adopt.session;
+    session.credential = admission
+        .admit(&world.hello(&first, 1))
+        .await
+        .unwrap()
+        .adopt
+        .session;
     admission.admit(&session).await.unwrap();
     assert!(
         world.store.load(&first.sandbox).unwrap().unwrap().revision > before,
@@ -742,17 +750,35 @@ async fn a_credential_differing_from_the_hello_in_any_claim_is_refused() {
     let bootstrap: Vec<(&str, String)> = vec![
         ("sandbox", ours.bootstrap(&other_sandbox, exp).unwrap()),
         ("store", ours.bootstrap(&other_store, exp).unwrap()),
-        ("generation", ours.bootstrap(&other_generation, exp).unwrap()),
-        ("deployment", tokens("other", "cell-1").bootstrap(&key, exp).unwrap()),
-        ("cell", tokens("acme", "cell-2").bootstrap(&key, exp).unwrap()),
+        (
+            "generation",
+            ours.bootstrap(&other_generation, exp).unwrap(),
+        ),
+        (
+            "deployment",
+            tokens("other", "cell-1").bootstrap(&key, exp).unwrap(),
+        ),
+        (
+            "cell",
+            tokens("acme", "cell-2").bootstrap(&key, exp).unwrap(),
+        ),
         ("expiry", ours.bootstrap(&key, now).unwrap()),
     ];
     let session: Vec<(&str, String)> = vec![
         ("sandbox", ours.session(&other_sandbox, nonce, exp).unwrap()),
         ("store", ours.session(&other_store, nonce, exp).unwrap()),
-        ("generation", ours.session(&other_generation, nonce, exp).unwrap()),
-        ("instance", ours.session(&key, InstanceNonce([2; 16]), exp).unwrap()),
-        ("deployment", tokens("other", "cell-1").session(&key, nonce, exp).unwrap()),
+        (
+            "generation",
+            ours.session(&other_generation, nonce, exp).unwrap(),
+        ),
+        (
+            "instance",
+            ours.session(&key, InstanceNonce([2; 16]), exp).unwrap(),
+        ),
+        (
+            "deployment",
+            tokens("other", "cell-1").session(&key, nonce, exp).unwrap(),
+        ),
         ("expiry", ours.session(&key, nonce, now).unwrap()),
     ];
     let swapped = {
