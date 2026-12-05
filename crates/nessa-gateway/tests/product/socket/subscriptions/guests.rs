@@ -162,6 +162,7 @@ struct Linked {
     state: ProductRouteState,
     org: Org,
     journal: TempDir,
+    policy: Arc<CedarConversationAccessPolicy>,
 }
 
 fn journaled(journal: &TempDir) -> Vec<Value> {
@@ -186,6 +187,8 @@ async fn linked() -> Linked {
         clock.clone(),
     ));
     let closures = roster.clone();
+    let made = Arc::new(std::sync::OnceLock::new());
+    let kept = made.clone();
     let fixture = SubscriptionFixture::open_with(
         |metadata| metadata.clone(),
         |storage| {
@@ -195,7 +198,7 @@ async fn linked() -> Linked {
         move |private| {
             let channels = private.join("channels.sqlite3");
             LocalChannelStore::open(&channels).unwrap();
-            Arc::new(
+            let policy = Arc::new(
                 CedarConversationAccessPolicy::new()
                     .unwrap()
                     .with_groups(closures)
@@ -203,7 +206,9 @@ async fn linked() -> Linked {
                         &private.join("metadata.grants.sqlite3"),
                         &channels,
                     ))),
-            )
+            );
+            let _ = kept.set(policy.clone());
+            policy
         },
     )
     .await;
@@ -267,6 +272,7 @@ async fn linked() -> Linked {
         state,
         org,
         journal,
+        policy: made.get().unwrap().clone(),
     }
 }
 
@@ -401,6 +407,7 @@ async fn a_guest_reads_what_was_shared_with_its_org_principal_and_nothing_else()
         state,
         org,
         journal: _journal,
+        ..
     } = linked().await;
     let unshared = fixture.create().await;
     share_with_kai(&fixture, &fixture.id).await;
@@ -480,12 +487,70 @@ async fn a_guest_reads_what_was_shared_with_its_org_principal_and_nothing_else()
 }
 
 #[tokio::test]
+async fn a_guest_reads_the_files_of_shared_chats_only() {
+    use nessa_attachments::application::{AttachmentLimits, HeldReads};
+    use nessa_attachments::test_support::{digest_of, Fixture};
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal: _journal,
+        policy,
+    } = linked().await;
+    let unshared = fixture.create().await;
+    share_with_kai(&fixture, &fixture.id).await;
+    let held = Fixture::new(AttachmentLimits::default());
+    for conversation in [&fixture.id, &unshared] {
+        held.held.hold(
+            "organization",
+            &conversation.to_string(),
+            b"a held file",
+            "text/plain",
+        );
+    }
+    let state = state.with_attachments(
+        held.service.clone(),
+        HeldReads::new(
+            held.held.clone(),
+            Arc::new(nessa_conversation::attachments::RepositoryOwnership::new(
+                fixture.metadata.clone(),
+                policy,
+                crate::conversation::application::AccessAction::ArtifactRead,
+            )),
+        ),
+    );
+    let key = identity(43).device_key();
+    let now = state.clock.unix_milliseconds();
+    let mut guest = Guest::open(state.clone(), key);
+    let ready = guest.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(ready["ok"], true, "{ready}");
+    let file = |conversation: &ConversationId| {
+        json!({
+            "conversationId": conversation.to_string(),
+            "digest": digest_of(b"a held file").to_string(),
+            "mimeType": "text/plain",
+            "size": 11,
+            "offset": 0,
+            "maxBytes": 5
+        })
+    };
+    let shared = guest.call("artifact.read", file(&fixture.id)).await.unwrap();
+    assert_eq!(shared["ok"], true, "{shared}");
+    assert_eq!(shared["payload"]["data"], "YSBoZWw=", "{shared}");
+    let other = guest.call("artifact.read", file(&unshared)).await.unwrap();
+    assert_eq!(other["error"]["code"], "conversation_not_found", "{other}");
+    drop(guest.input);
+    timeout(EXPECTED, guest.socket).await.unwrap().unwrap();
+}
+
+#[tokio::test]
 async fn a_statement_for_another_key_or_an_unlinked_gateway_opens_nothing() {
     let Linked {
         fixture,
         state,
         org,
         journal: _journal,
+        ..
     } = linked().await;
     let key = identity(43).device_key();
     let now = state.clock.unix_milliseconds();
@@ -509,6 +574,7 @@ async fn unlinking_ends_a_live_guest_session() {
         state,
         org,
         journal: _journal,
+        ..
     } = linked().await;
     *fixture.authority.snapshot.lock().unwrap() = super::super::route_fixture::snapshot_with(
         MembershipRole::Admin,
@@ -541,6 +607,7 @@ async fn a_refreshed_guest_session_outlives_its_first_statement() {
         state,
         org,
         journal: _journal,
+        ..
     } = linked().await;
     share_with_kai(&fixture, &fixture.id).await;
     let key = identity(43).device_key();
@@ -585,6 +652,7 @@ async fn a_guest_sessions_entry_refresh_and_end_are_journaled() {
         state,
         org,
         journal,
+        ..
     } = linked().await;
     share_with_kai(&fixture, &fixture.id).await;
     let key = identity(43).device_key();
@@ -644,6 +712,7 @@ async fn a_second_socket_with_the_same_key_ends_the_first() {
         state,
         org,
         journal,
+        ..
     } = linked().await;
     share_with_kai(&fixture, &fixture.id).await;
     let key = identity(43).device_key();
@@ -708,6 +777,7 @@ async fn a_guest_is_not_sent_the_owners_waiting_reviews() {
         state,
         org,
         journal: _journal,
+        ..
     } = linked().await;
     share_with_kai(&fixture, &fixture.id).await;
     let (_rules, board) = super::open_rules();
@@ -746,6 +816,7 @@ async fn reconnecting_with_an_older_statement_cannot_roll_back_the_newer_session
         state,
         org,
         journal: _journal,
+        ..
     } = linked().await;
     share_with_kai(&fixture, &fixture.id).await;
     let key = identity(43).device_key();
