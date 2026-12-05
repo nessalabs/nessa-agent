@@ -396,6 +396,13 @@ impl HostDependencies {
                 .credential_namespace()
                 .account("vault-touch-id")
             {
+                Ok(_)
+                    if !crate::vault::application::biometrics::stage_keeps_passphrases(
+                        service_configuration.stage(),
+                    ) =>
+                {
+                    Arc::new(crate::vault::application::biometrics::NoBiometrics)
+                }
                 Ok(account) => {
                     Arc::new(crate::vault::infrastructure::TouchIdKeychain::new(account))
                 }

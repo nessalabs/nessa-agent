@@ -64,7 +64,7 @@ async function withOrganization(run, step, failures) {
 }
 
 /** The organization's gateway leaves Settings › Gateways, as the step found it. */
-async function forgetOrganization(run, hosted) {
+export async function forgetOrganization(run, hosted) {
   const page = run.page
   await openGateways(page).catch(() => {})
   const row = page.locator(
@@ -76,7 +76,7 @@ async function forgetOrganization(run, hosted) {
   await showTasks(page).catch(() => {})
 }
 
-async function unlinkQuietly(run) {
+export async function unlinkQuietly(run) {
   const { link } = await run.client.org.linkStatus().catch(() => ({}))
   if (link) await run.client.org.unlink().catch(() => {})
 }

@@ -23,11 +23,17 @@ import { isMac } from "../../adapters/platform"
 import { shortcutOf, useKeyBindings } from "../../adapters/key-bindings"
 import { chordLabel } from "../../model/keyboard"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
+import { tooltip } from "../../ui/tooltip"
 import { useCloudBrowserSource } from "../../workspace/ui/chrome/cloud-browser-source"
 import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
+  useWorkspaceStore,
 } from "../../workspace/adapters/store/hooks"
+import {
+  selectWindowWidget,
+  selectWorkspaceKeysSuspended,
+} from "../../workspace/adapters/store/selectors"
 import { shownStatus } from "../model/issue-copy"
 import { leadTab, type ProjectTab } from "../model/project-tabs"
 import { leadOf } from "../adapters/store/project-tabs-root"
@@ -46,7 +52,19 @@ import { ThreadAvatar } from "./thread-avatar"
 import { ProjectChats } from "./project-chats"
 import { fitWidth, heldAfterClose, shownWidth, tabWidth } from "../model/tab-width"
 import { NewTab } from "./new-tab"
-import { keysFor, pageKeys, type TabCommand } from "./tab-keys"
+import {
+  closeKeys,
+  keysFor,
+  pageKeys,
+  type TabCommand,
+  type TabSurface,
+} from "./tab-keys"
+
+function surfaceOf(page: HTMLElement | null): TabSurface {
+  return page?.closest("[data-surface]")?.getAttribute("data-surface") === "browser"
+    ? "browser"
+    : "window"
+}
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"
 import { noCard, shownTab, stepCard, tabCard } from "../model/tab-card"
@@ -106,13 +124,41 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     [],
   )
   const page = useRef<HTMLDivElement>(null)
-  useKeyBindings(keysFor(front?.kind ?? "lead"), (command: TabCommand) => {
-    const root = page.current
-    if (!root || root.closest("[inert]") || document.querySelector('[aria-modal="true"]'))
-      return
-    if (command === "newTab") dispatch(issuesActions.newTabAdded({ project }))
-    else addresses.current.get(state.front)?.focusAddress()
-  })
+  const [tabSurface, setTabSurface] = useState<TabSurface>("window")
+  useLayoutEffect(() => setTabSurface(surfaceOf(page.current)), [])
+  const workspaceDispatch = useWorkspaceDispatch()
+  const store = useWorkspaceStore()
+  useKeyBindings(
+    keysFor(front?.kind ?? "lead", tabSurface),
+    (command: TabCommand, event: globalThis.KeyboardEvent) => {
+      const root = page.current
+      const now = store.getState()
+      if (
+        !root ||
+        root.closest("[inert]") ||
+        document.querySelector('[aria-modal="true"]') ||
+        selectWorkspaceKeysSuspended(now) ||
+        selectWindowWidget(now) !== null
+      )
+        return false
+      if (command === "newTab") dispatch(issuesActions.newTabAdded({ project }))
+      else if (command === "closeTab") {
+        if (event.repeat) return
+        const live = selectProjectTabs(now as unknown as WithIssues, project)
+        if (live.front === leadTab) return false
+        const before = document.activeElement
+        const held = before !== null && before !== document.body
+        workspaceDispatch(closeTab(project, live.front))
+        requestAnimationFrame(() => {
+          const focused = document.activeElement
+          if (!held || (focused && focused !== document.body && focused.isConnected))
+            return
+          root.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
+        })
+      } else addresses.current.get(state.front)?.focusAddress()
+    },
+    { over: true },
+  )
   return (
     <div
       ref={page}
@@ -127,6 +173,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         favicons={favicons}
         pages={pages}
         pictureFront={() => addresses.current.get(state.front)?.takePicture?.()}
+        closeChord={chordLabel(closeKeys[tabSurface][0].chord, isMac)}
       />
       <div
         className="project-tab-body nessa-inset-panel"
@@ -273,6 +320,7 @@ function TabStrip({
   favicons,
   pages,
   pictureFront,
+  closeChord,
 }: {
   project: string
   tabs: readonly ProjectTab[]
@@ -280,6 +328,7 @@ function TabStrip({
   favicons: ReadonlyMap<string, string | null>
   pages: TabPages
   pictureFront: () => void
+  closeChord: string
 }) {
   const dispatch = useWorkspaceDispatch()
   const name = useWorkspaceSelector(
@@ -359,7 +408,7 @@ function TabStrip({
             className="project-tabs-add"
             aria-label="New tab"
             aria-keyshortcuts={shortcutOf(pageKeys, "newTab")}
-            title={`New tab ${chordLabel(pageKeys[0].chord, isMac)}`}
+            {...tooltip("New tab", { shortcut: chordLabel(pageKeys[0].chord, isMac) })}
             onClick={() => dispatch(issuesActions.newTabAdded({ project }))}
           >
             <DesktopIcon name="add" />
@@ -405,6 +454,7 @@ function TabStrip({
           described={carded === tab.id}
           onSelect={choose}
           onClose={shut}
+          closeChord={closeChord}
           onHover={tab.kind === "browser" ? hover : undefined}
           onUnhover={tab.kind === "browser" ? () => step({ kind: "leave" }) : undefined}
         />
@@ -530,6 +580,7 @@ function ProjectTabButton({
   described,
   onSelect,
   onClose,
+  closeChord,
   onHover,
   onUnhover,
 }: {
@@ -542,6 +593,7 @@ function ProjectTabButton({
   described: boolean
   onSelect: (id: string) => void
   onClose: (id: string) => void
+  closeChord: string
   onHover?: (id: string) => void
   onUnhover?: () => void
 }) {
@@ -558,6 +610,7 @@ function ProjectTabButton({
       described={described}
       onSelect={onSelect}
       onClose={onClose}
+      closeChord={selected ? closeChord : undefined}
       onHover={onHover}
       onUnhover={onUnhover}
     />
@@ -721,6 +774,7 @@ export function TabButton({
   described = false,
   onSelect,
   onClose,
+  closeChord,
   onHover,
   onUnhover,
 }: {
@@ -734,6 +788,7 @@ export function TabButton({
   described?: boolean
   onSelect: (id: string) => void
   onClose?: (id: string) => void
+  closeChord?: string
   onHover?: (id: string) => void
   onUnhover?: () => void
 }) {
@@ -782,6 +837,7 @@ export function TabButton({
           type="button"
           className="project-tab-close"
           aria-label={`Close ${label}`}
+          {...(closeChord ? tooltip("Close tab", { shortcut: closeChord }) : {})}
           tabIndex={-1}
           onClick={(event) => {
             event.stopPropagation()
