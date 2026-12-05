@@ -74,6 +74,47 @@ stateDiagram-v2
     Unavailable --> [*]
 ```
 
+## The adapters
+
+`crates/nessa-sandbox/src/infrastructure/`:
+
+- **`FlyMachinesProvider`** (`fly.rs`, the REST client in `fly/machines.rs`).
+  One app per cell, one machine per key, named `key.name()`; the metadata
+  (`labels.rs`) carries the key and the spec's labels, and every call lists
+  on it with deleted machines included. A call that failed before it was sent
+  is `Unavailable`; a change whose answer was lost, or that Fly answered 5xx,
+  is `Uncertain`. Fly's states read as the port's: `started` is Running,
+  `stopping`/`suspending` Stopping, `stopped`/`suspended`/`failed` Stopped,
+  `destroying`/`destroyed` Gone, anything else Starting.
+- **Secrets never pass through a hosted adapter.** An `EnvValue::Secret`
+  becomes a Fly app secret named `secret_variable_name(ref)`
+  (`NESSA_<scope>__<name>`, every character other than a lower-case letter or
+  digit escaped, so two references never share a name), mapped into the
+  machine's process, which ignores every other app secret. Whoever holds the
+  value writes that app secret.
+- **Snapshots are runner archives.** `SandboxProvider::snapshot` runs the
+  runner's `archive` command (Fly: the Machines exec API; local: directly),
+  which reaches the runner's one snapshot handler, the same one the leader's
+  `snapshot` frame reaches; both quiesce the runner. The runner uploads to a
+  `SnapshotBlobs` address, and a restore boots the runner with
+  `NESSA_RESTORE_URL` and `NESSA_RESTORE_SHA256`. `runner_cli.rs` is the one
+  owner of the command line's words, answers and exit codes; the runner prints
+  through it. `SnapshotBlobs` and `SecretSource` stand in for P2-3's
+  `BlobStore` and read-only `SecretStore` handle until those land.
+- **`LocalProcessProvider`** (`local_process.rs`; the process adapter is
+  `local_process/process.rs`). An instance is `<root>/instances/<name>/`
+  with `instance.json` (labels and environment references, never a value),
+  `runner.pid` while its runner lives, and the runner's root `fs/`. A
+  destroyed key leaves `<root>/retired/<name>`. One lock is held across each
+  call. A list that meets labels it cannot read fails rather than leaving the
+  instance out, since a restore destroys what `list_deployment` shows. As an
+  ordinary user the runner cannot hold turns to its proxy, so egress is
+  `None`.
+- **Stress.** `nessa-local-sandbox-host` drives the local provider one JSON
+  line at a time; `verification/desktop/scripts/lib/local-sandbox-host.mjs`
+  starts it and reads the process table, the fixture `sandboxHost` holds it,
+  and the step `sandboxLifecycle` plays a sandbox's life through it.
+
 ## Rules
 
 | Rule | What it means |
