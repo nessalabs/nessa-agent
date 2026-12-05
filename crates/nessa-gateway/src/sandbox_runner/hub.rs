@@ -392,11 +392,20 @@ impl RunnerHub {
                 incoming = next_frame(&mut socket), if work.len() < self.timing.in_flight => {
                     let Some(frame) = incoming else { return };
                     heard = nessa_timer::clock::now();
-                    let hub = Arc::clone(self);
-                    let asked = admitted.clone();
-                    work.spawn(async move {
-                        Done::Answer(hub.answer(&asked, connection, frame).await)
-                    });
+                    if matches!(
+                        frame,
+                        RunnerFrame::TurnTokenMint(_) | RunnerFrame::GitCredentialMint(_)
+                    ) {
+                        let hub = Arc::clone(self);
+                        let asked = admitted.clone();
+                        work.spawn(async move {
+                            Done::Answer(hub.answer(&asked, connection, frame).await)
+                        });
+                    } else if let Some(answer) = self.answer(&admitted, connection, frame).await {
+                        if send(&mut socket, &answer, self.timing.write).await.is_err() {
+                            return;
+                        }
+                    }
                 }
                 _ = keepalive.tick() => {
                     if send(&mut socket, &LeaderFrame::Keepalive(Keepalive {}), self.timing.write).await.is_err() {

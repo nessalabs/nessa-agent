@@ -103,6 +103,15 @@ impl WorkloadIssuer for GatedIssuer {
     }
 }
 
+#[derive(Default)]
+struct Recorded(std::sync::Mutex<Vec<RunnerFrame>>);
+
+impl RunnerFrames for Recorded {
+    fn frame(&self, _key: &InstanceKey, frame: RunnerFrame) {
+        self.0.lock().unwrap().push(frame);
+    }
+}
+
 struct World {
     store: MemorySandboxStore,
     provider: Arc<MemoryProvider>,
@@ -110,6 +119,7 @@ struct World {
     hub: Arc<RunnerHub>,
     gate: Arc<Gate>,
     hosts: Arc<Gate>,
+    frames: Arc<Recorded>,
     address: std::net::SocketAddr,
 }
 
@@ -123,6 +133,7 @@ impl World {
         let cell = CellId::new("cell-1").unwrap();
         let clock = Arc::new(AtomicU64::new(1_000_000));
         let hosts = Arc::new(Gate::default());
+        let frames = Arc::new(Recorded::default());
         let controller = SandboxController::new(ControllerParts {
             term: ControllerTerm {
                 epoch: Epoch::new(3).unwrap(),
@@ -183,7 +194,7 @@ impl World {
             admission,
             Arc::new(NoModelAccounts),
             Arc::new(NoGithubInstallations),
-            Arc::new(DropRunFrames),
+            frames.clone(),
             timing,
         ));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -197,6 +208,7 @@ impl World {
             hub,
             gate,
             hosts,
+            frames,
             address,
         }
     }
@@ -908,4 +920,44 @@ async fn a_runner_that_stops_reading_is_let_go_within_the_write_limit() {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+}
+
+#[tokio::test]
+async fn run_events_are_handed_on_in_wire_order_even_when_the_runner_leaves() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    let exited = |run: &str| {
+        RunnerFrame::Exited(sandbox_runner::Exited {
+            run: run.to_owned(),
+            cmd_epoch: 3,
+            cleanup: sandbox_runner::Cleanup {
+                confirmed: true,
+                forced: false,
+            },
+            workspace_changed: false,
+        })
+    };
+    let runs = ["run-1", "run-2", "run-3", "run-4", "run-5"];
+    for run in runs {
+        send(&mut client, exited(run)).await;
+    }
+    client.close(None).await.unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while !matches!(world.hub.presence(&key), Presence::AbsentFor(_)) {
+        assert!(tokio::time::Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let handed: Vec<String> = world
+        .frames
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|frame| match frame {
+            RunnerFrame::Exited(exited) => Some(exited.run.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(handed, runs);
 }
