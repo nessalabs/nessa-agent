@@ -12,6 +12,9 @@ on:
     types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   lane:
     name: Check the piece-2 phase lane

@@ -163,6 +163,11 @@ export interface SessionSummary {
    * them (`model/viewer.ts`), or that it ended. Absent on the person's own.
    */
   readonly access?: Viewer | "ended"
+  /**
+   * Set only on a chat shared from another person's own gateway that is
+   * away now: that gateway's name. Its view is what was last read.
+   */
+  readonly away?: string
   readonly channelId: string
   /** Owning gateway ID when populated by a multi-gateway registry. */
   readonly gatewayId?: string

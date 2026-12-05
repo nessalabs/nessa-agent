@@ -78,15 +78,24 @@ jobs:
       - name: Install nftables
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables
       - name: Build the root test
-        run: cargo test -p nessa-sandbox-runner --test root_sandbox --test firewall --no-run
+        shell: bash
+        run: |
+          cargo test -p nessa-sandbox-runner --test root_sandbox --test firewall --no-run --message-format=json-render-diagnostics \
+            | jq -r 'select(.reason == "compiler-artifact" and .executable != null and .profile.test) | .executable' \
+            > "$RUNNER_TEMP/root-tests"
+          if [ "$(wc -l < "$RUNNER_TEMP/root-tests")" -ne 2 ]; then
+            echo "expected the root_sandbox and firewall test binaries, cargo listed:"
+            cat "$RUNNER_TEMP/root-tests"
+            exit 1
+          fi
       - name: Run it as root
+        shell: bash
         env:
           NESSA_REQUIRE_ROOT_TESTS: "1"
         run: |
-          for test in root_sandbox firewall; do
-            binary=$(ls -t target/debug/deps/${test}-* | grep -v '\.d$' | head -1)
-            sudo -E "$binary"
-          done
+          while read -r binary; do
+            sudo --preserve-env=RUST_BACKTRACE,RUST_LOG,NESSA_REQUIRE_ROOT_TESTS "$binary" < /dev/null
+          done < "$RUNNER_TEMP/root-tests"
 
   image:
     name: Sandbox image boots

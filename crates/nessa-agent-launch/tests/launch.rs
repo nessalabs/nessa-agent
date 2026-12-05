@@ -323,6 +323,7 @@ fn codex_gets_one_provider_entry_with_a_helper_command_in_its_config_file() {
     let config: toml::Value = codex_config_file(&spec, &runner).unwrap().parse().unwrap();
     let expected: toml::Value = toml::toml! {
         model_provider = "nessa"
+        web_search = "disabled"
         [model_providers.nessa]
         name = "nessa"
         base_url = "http://127.0.0.1:7480/openai/v1"

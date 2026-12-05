@@ -334,6 +334,8 @@ export interface GuestChat {
   readonly channelId?: string
   /** Its summary, when a shared project's chat list named it. */
   readonly row?: ConversationSummary
+  /** The name of the personal gateway it is on, while that gateway is away. */
+  readonly away?: string
 }
 
 /** Who is told each conversation view as it is applied, and each conversation deleted (#384). */
@@ -490,6 +492,11 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   readonly onAsksWaiting?: (asks: readonly WaitingReview[]) => void
   /** Reads a message's images back to upload them; without it, a message with images is refused. */
   readonly imageBytes?: ImageBytes
+  /**
+   * `false` for a source of guest chats only, on a gateway the person reaches
+   * as a guest: it opens no list, and its index is empty.
+   */
+  readonly listed?: false
 }): GatewaySource<C> {
   const { clock } = options
   const timing = options.timing ?? defaultGatewayTiming
@@ -927,6 +934,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         questionDetails: rowQuestionDetails(sessionId, row),
       }),
       ...(guest ? { access: guest.access } : {}),
+      ...(guest?.away === undefined ? {} : { away: guest.away }),
     }
     const held = summaries.get(sessionId)
     if (held && !takenOut(sessionId) && sameSummary(held, said)) return
@@ -1176,7 +1184,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
 
   /** Opens the list subscription, unless it is open or opening. */
   const openList = (who: Caller): Promise<void> => {
-    if (list.handle) return Promise.resolve()
+    if (options.listed === false || list.handle) return Promise.resolve()
     if (list.opening) return list.opening
     const token = {}
     list.token = token
@@ -1814,6 +1822,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const source: GatewaySource<C> = {
     index: () =>
       within(async (live) => {
+        if (options.listed === false) return { sections: [], channels: [], sessions: [] }
         const channelsRead = listChannels(live)
         channelsRead.catch(noop)
         await listReady("person").catch((error: unknown) => {
@@ -2414,6 +2423,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           held.access === chat.access &&
           held.title === chat.title &&
           held.channelId === chat.channelId &&
+          held.away === chat.away &&
           (chat.row === undefined || sameRow(held.row, chat.row))
         )
           continue

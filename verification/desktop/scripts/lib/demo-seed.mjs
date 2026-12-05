@@ -7,8 +7,8 @@ export const TURN_DEADLINE_MS = 120_000
 const POLL_MS = 200
 
 export class DemoSeedFailure extends Error {
-  constructor(title, turn, detail) {
-    super(`${title}, turn ${turn}: ${detail}`)
+  constructor(title, turn, detail, options) {
+    super(turn ? `${title}, turn ${turn}: ${detail}` : `${title}: ${detail}`, options)
     this.name = "DemoSeedFailure"
   }
 }
@@ -49,6 +49,46 @@ export async function seedChat(
   return { conversationId, title: chat.title, turns: chat.prompts.length }
 }
 
+const TASK_ACTIONS = { done: "close", canceled: "cancel", backlog: "park" }
+
+async function seedTask(client, projectId, task, parent) {
+  try {
+    return await seedTaskOnce(client, projectId, task, parent)
+  } catch (error) {
+    if (error instanceof DemoSeedFailure) throw error
+    throw new DemoSeedFailure(`task "${task.title}"`, 0, error.message, { cause: error })
+  }
+}
+
+async function seedTaskOnce(client, projectId, task, parent) {
+  const made = await client.issues.create({
+    projectId,
+    title: task.title,
+    ...(task.priority && task.priority !== "none" ? { priority: task.priority } : {}),
+    ...(parent ? { parent } : {}),
+  })
+  const issue = made.issue ?? made
+  const action = TASK_ACTIONS[task.state]
+  if (action)
+    await client.issues.setStatus({
+      issue: issue.issueId,
+      version: issue.version,
+      action,
+    })
+  let count = 1
+  for (const sub of task.subs ?? [])
+    count += await seedTask(client, projectId, sub, issue.issueId)
+  return count
+}
+
+export async function seedTasks(client, channels) {
+  let count = 0
+  for (const channel of channels)
+    for (const task of channel.tasks ?? [])
+      count += await seedTask(client, channel.channelId, task)
+  return count
+}
+
 async function pool(jobs, width) {
   const results = new Array(jobs.length)
   let next = 0
@@ -87,6 +127,8 @@ export async function seedDemo(
     })
     channels.push({ ...project, channelId: channel.channelId })
   }
+  const tasks = await seedTasks(client, channels)
+  if (tasks > 0) report(`seeded ${tasks} tasks`)
   let done = 0
   const total =
     channels.reduce((sum, each) => sum + each.chats.length, 0) + plan.loose.length
@@ -125,6 +167,7 @@ export async function seedDemo(
   return {
     channels: channels.map(({ name, channelId }) => ({ name, channelId })),
     chats,
+    tasks,
     long,
     ms: (now ?? Date.now)() - started,
   }
