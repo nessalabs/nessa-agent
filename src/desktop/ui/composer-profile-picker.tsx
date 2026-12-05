@@ -16,6 +16,7 @@ import { tooltip } from "./tooltip"
 export interface ComposerProfile {
   readonly profiles: readonly ChatProfile[] | "failed" | undefined
   readonly shown: ChatProfile | undefined
+  readonly sendsUnshown: boolean
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
   readonly onAsk: (resume: () => void) => void

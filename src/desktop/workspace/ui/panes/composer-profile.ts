@@ -10,7 +10,8 @@ import {
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { profileForNextTurn, teamChat } from "../../adapters/store/profile-commands"
 import { selectFailedMessage } from "../../adapters/store/selectors"
-import { entry } from "../../application/workspace-state"
+import { entry, sessionOf } from "../../application/workspace-state"
+import { knownToSource } from "../../model/revision"
 import { isProfileRefusal } from "../../model/team-chat-profile"
 
 type Asking =
@@ -27,6 +28,10 @@ export function useComposerProfile(sessionId: string): ComposerProfile | undefin
   const shown = useWorkspaceSelector((state) =>
     profileForNextTurn(state.workspace, sessionId),
   )
+  const started = useWorkspaceSelector((state) => {
+    const session = sessionOf(state.workspace, sessionId)
+    return session !== undefined && knownToSource(session)
+  })
   const refused = useWorkspaceSelector((state) => {
     const message = selectFailedMessage(state, sessionId)
     return message?.delivery?.state === "failed" &&
@@ -36,6 +41,11 @@ export function useComposerProfile(sessionId: string): ComposerProfile | undefin
   })
   const manage = useFeature("teams")
   const [asking, setAsking] = useState<Asking | undefined>()
+  const [askedFor, setAskedFor] = useState(sessionId)
+  if (askedFor !== sessionId) {
+    setAskedFor(sessionId)
+    setAsking(undefined)
+  }
 
   useEffect(() => {
     if (team) void dispatch(readChatProfiles(sessionId))
@@ -86,6 +96,7 @@ export function useComposerProfile(sessionId: string): ComposerProfile | undefin
   return {
     profiles: read?.kind === "read" ? read.value.profiles : read?.kind,
     shown,
+    sendsUnshown: started && read?.kind === "failed",
     open: asking !== undefined,
     onOpenChange,
     onAsk,

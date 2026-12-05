@@ -203,7 +203,7 @@ export function Composer({
   latest.current = { onSend, empty, draft }
   const send = () => {
     if (!onSend || empty) return
-    if (profile && !profile.shown && profile.profiles !== "failed") {
+    if (profile && !profile.shown && !profile.sendsUnshown) {
       profile.onAsk(() => {
         const now = latest.current
         if (now.onSend && !now.empty) now.onSend(now.draft.trim())

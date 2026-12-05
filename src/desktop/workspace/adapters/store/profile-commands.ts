@@ -8,8 +8,8 @@ import {
 import { knownToSource } from "../../model/revision"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { channelOnGateway } from "../../model/project-join"
+import { agentForProvider, composerModels } from "../../../model/composer-options"
 import {
-  profileModel,
   profileToBind,
   shownProfile,
   type ChatProfile,
@@ -68,14 +68,20 @@ export function profileToBindNow(
 export function startModelNow(
   state: WorkspaceState,
   sessionId: string,
-  profileId: string | undefined,
 ): ModelRef | undefined {
-  const read = entry(state.chatProfiles, sessionId)
-  const profile =
-    read?.kind === "read"
-      ? read.value.profiles.find((each) => each.id === profileId)
-      : undefined
-  return profile && profileModel(profile)
+  if (!teamChat(state, sessionId)) return undefined
+  const profile = profileForNextTurn(state, sessionId)
+  if (!profile) return undefined
+  const listed = composerModels.find(
+    (model) =>
+      model.modelId === profile.model &&
+      agentForProvider(model.provider) === profile.agent,
+  )
+  const provider =
+    listed?.provider ??
+    composerModels.find((model) => agentForProvider(model.provider) === profile.agent)
+      ?.provider
+  return provider === undefined ? undefined : { provider, modelId: profile.model }
 }
 
 export function readChatProfiles(sessionId: string): WorkspaceCommand<Promise<void>> {

@@ -116,10 +116,12 @@ function deliver(
       return "not-asked"
     }
     const profileId = profileToBindNow(state, sessionId)
-    const runsOn =
-      (knownToSource(session) ? undefined : startModelNow(state, sessionId, profileId)) ??
-      model
-    const starting = knownToSource(session) ? undefined : accessToStart(state, sessionId)
+    const profileStart = knownToSource(session)
+      ? undefined
+      : startModelNow(state, sessionId)
+    const runsOn = profileStart ?? model
+    const starting =
+      knownToSource(session) || profileStart ? undefined : accessToStart(state, sessionId)
     // Captured by this message: a pick after it is the newer word, not this one.
     if (starting?.by === "person")
       dispatch(accessCaptured({ sessionId, mode: starting.mode }))
@@ -172,7 +174,7 @@ function deliver(
             sessionId,
             messageId: message.id,
             reason,
-            model,
+            model: runsOn,
             diagnostic:
               error instanceof WorkspaceSourceError
                 ? error.diagnostic

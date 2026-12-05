@@ -414,18 +414,10 @@ impl ConversationService {
             .await
             .map_err(unavailable)?
             .root;
-        let profile_owner = OwnerRef::Group(profile.owner.clone());
-        let fact = ProfileFact {
-            owner: &profile_owner,
-            owner_is_root: profile.owner == root,
-            connectors: &[],
-        };
-        match self.profile_ask(caller, record.owner(), false, fact) {
-            AccessDecision::Allow { .. } => {}
-            AccessDecision::Deny(AccessDenial::Unavailable) => {
-                return Err(ConversationError::Unavailable)
-            }
-            AccessDecision::Deny(_) => return Ok(()),
+        match self.may_bind(caller, record.owner(), false, profile, &root) {
+            Some(true) => {}
+            Some(false) => return Ok(()),
+            None => return Err(ConversationError::Unavailable),
         }
         team.bindings
             .bind(organization, created, &bound, &profile.owner)
