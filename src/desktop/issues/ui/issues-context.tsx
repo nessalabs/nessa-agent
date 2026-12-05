@@ -116,6 +116,7 @@ export function createIssuesController(
             events,
             feed: shared === undefined || shared.project !== undefined,
             readsSource: shared === undefined,
+            reopensEnded: shared !== undefined,
             ...(refused ? { refused } : {}),
           }),
         })

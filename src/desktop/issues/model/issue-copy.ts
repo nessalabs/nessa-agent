@@ -311,6 +311,13 @@ export function feedRefused<C extends CardShape, D>(
   }
 }
 
+export function reopened<C extends CardShape, D>(
+  copy: ProjectCopy<C, D>,
+): ProjectCopy<C, D> {
+  if (copy.phase !== "ended") return copy
+  return { ...emptyCopy<C, D>(), feed: copy.feed, childEpoch: copy.childEpoch }
+}
+
 export function countsArrived<C extends CardShape, D>(
   copy: ProjectCopy<C, D>,
   list: { feed: number; projects: readonly { projectId: string; open: number }[] },

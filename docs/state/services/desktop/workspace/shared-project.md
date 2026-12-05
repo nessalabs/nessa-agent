@@ -64,8 +64,8 @@ access the newest `share.received` answer gives for the project
 | Whether the person may read a chat | Cedar (`share.read`) with the rows that reach the chat (its own and its project's) | `share.chats` per row, and again every open, read and subscription frame |
 | Which tabs the page offers | the owner's page (`ProjectPage`) for the owner; `SharedProject` offers only Chats and Tasks | the tab strip |
 | What the chat and task views offer | `offers(viewer)` in `workspace/model/viewer.ts` | the chat view, `IssuesView` and `IssueDetail` (New task and moves only with `own`) |
-| Which chats the Chats tab lists | the window's shares state (`SharesProvider`): the newest `share.chats` answer per project | `ChatsList`, as guest chats in `GatewaySource.guests` |
-| The tasks | the owner's board for the project, keyed `sharedBoard(owner, gateway, project)`, followed by `issue.subscribe` with the owner and the project ([8C](../../auth/auth-resource-shares.md#what-phase-8c-builds)); it reads no issue source | the Tasks tab |
+| Which chats the Chats tab lists | the window's shares state (`SharesProvider`): the newest `share.chats` answer per project, plus the lead | `ChatsList` through `listedChats`; guest chats in `GatewaySource.guests` only describe those rows, and one held after it left the list is not shown |
+| The tasks | the owner's board for the project, keyed `sharedBoard(owner, gateway, project)`, followed by `issue.subscribe` with the owner and the project ([8C](../../auth/auth-resource-shares.md#what-phase-8c-builds)); it reads no issue source, and a board refused when the share stopped opens again from nothing once the share is given back ([issues view](issues-view.md), rule 6) | the Tasks tab |
 
 ## share.chats
 
@@ -133,4 +133,9 @@ its rule.
   the project from Shared with you with only Chats and Tasks and no New chat,
   New tab or New task, its Chats tab lists both chats and opens one read
   only in the window's own chat view, its Tasks tab lists the task, and once
-  the shares stop the page says their access ended.
+  the shares stop the page says their access ended. A chat the owner
+  archives leaves both `share.chats` and the Chats tab, and once the project
+  is shared again, with Tasks open when the share stopped, the Tasks tab
+  lists the task again.
+- `follow-project.test.ts`: a shared board refused when access ended opens
+  again only on a new follower after access is back; the owner's does not.

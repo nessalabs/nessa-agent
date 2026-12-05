@@ -11,6 +11,7 @@ import {
   emptyCopy,
   feedDown,
   feedRefused,
+  reopened,
   frameArrived,
   moveSent,
   moveSettled,
@@ -152,6 +153,8 @@ const copiesSlice = createSlice({
       if (before.phase === "ended") return next
       return withNotice(next, { project: payload.project, code: payload.code })
     },
+    feedReopened: (state, { payload }: At<object>) =>
+      update(state, payload.project, reopened(copyOf(state, payload.project))),
     feedReleased: (state, { payload }: At<{ feed: number }>) =>
       update(
         state,
@@ -354,6 +357,7 @@ export function issuesEvents(
     feedFrame: (at) => void dispatch(a.feedFrame(at)),
     feedDown: (at) => void dispatch(a.feedDown(at)),
     feedRefused: (at) => void dispatch(a.feedRefused(at)),
+    feedReopened: (at) => void dispatch(a.feedReopened(at)),
     feedReleased: (at) => void dispatch(a.feedReleased(at)),
     sourceAsked: (at) => void dispatch(a.sourceAsked(at)),
     sourceAnswered: (at) => void dispatch(a.sourceAnswered(at)),

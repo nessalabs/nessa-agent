@@ -226,5 +226,8 @@ describe("shares as the window reads them", () => {
       [],
     )
     expect(listedChats(guests, listed, "missing").map((each) => each.id)).toEqual(["b"])
+    expect(listedChats(guests, listed, "constructor").map((each) => each.id)).toEqual([
+      "b",
+    ])
   })
 })

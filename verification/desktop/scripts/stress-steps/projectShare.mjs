@@ -11,7 +11,7 @@ import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.
 export const plan = {
   knob: "projectShares",
   default: 1,
-  what: "a person's project with two chats and a task in it: the person it is shared with lists none of its chats through share.chats until something is shared, only the one chat shared with them, both once the project is shared, none again once both shares stop, and none for a project that is not there; in their own window the shared project opens from Shared with you with only its Chats and Tasks tabs and no New chat, New tab or New task, its Chats tab lists both chats and opens one read only in the window's own chat view, its Tasks tab lists the task, a chat the owner archives leaves both share.chats and the Chats tab, and once the shares stop the page says their access ended",
+  what: "a person's project with two chats and a task in it: the person it is shared with lists none of its chats through share.chats until something is shared, only the one chat shared with them, both once the project is shared, none again once both shares stop, and none for a project that is not there; in their own window the shared project opens from Shared with you with only its Chats and Tasks tabs and no New chat, New tab or New task, its Chats tab lists both chats and opens one read only in the window's own chat view, its Tasks tab lists the task, a chat the owner archives leaves both share.chats and the Chats tab, once the shares stop the page says their access ended, and once the project is shared again its Tasks tab lists the task again",
   after: 310,
 }
 
@@ -123,7 +123,8 @@ const same = (left, right) =>
  * chats in it, opens a task on it, and archives one chat while it is shared.
  * The second person asks share.chats for that project at each step: with
  * nothing shared, with one chat shared, with the project shared, after the
- * archive, after both shares stop, and for a project id nobody has. While the project is shared, their own window opens it from Shared
+ * archive, after both shares stop, once the project is shared again, and for
+ * a project id nobody has. While the project is shared, their own window opens it from Shared
  * with you and walks its Chats and Tasks tabs.
  */
 export default async function projectShareStep(run, step, failures) {
@@ -238,6 +239,7 @@ export default async function projectShareStep(run, step, failures) {
       await shot(run, other.page, "archived")
     }
 
+    if (shown) await shown.locator('[data-tab="tasks"]').click()
     await owner.client.shares.revoke({
       requestId: `${tag}-stop-channel`,
       resource: projectShare,
@@ -250,6 +252,11 @@ export default async function projectShareStep(run, step, failures) {
     })
     await expect([], "both shares stopped")
     if (shown) {
+      await owner.client.issues.comment({ issue, body: "After the share stopped." })
+      if (!(await seen(shown.locator('.issues-view[data-phase="ended"]'), 30_000)))
+        failures.push(
+          "the shared project's open Tasks tab does not close its board on the first change after the shares stop",
+        )
       await lookAgain(other.page)
       if (!(await seen(other.page.locator(".shared-ended[data-shared-ended]"), 30_000))) {
         failures.push(
@@ -257,6 +264,30 @@ export default async function projectShareStep(run, step, failures) {
         )
         await shot(run, other.page, "not-ended")
       } else await shot(run, other.page, "ended")
+    }
+
+    await owner.client.shares.grant({
+      requestId: `${tag}-channel-again`,
+      resource: projectShare,
+      subject: person,
+      access: "read",
+    })
+    await expect([chats[0]], "the project is shared again")
+    if (shown) {
+      const back = other.page.locator(`[data-shared-project="${project.channelId}"]`)
+      const task = back.locator(`[id="issue-row-${issue}"]`)
+      const listed = await waitFor(async () => {
+        if (await task.isVisible()) return true
+        await lookAgain(other.page)
+        if (await back.isVisible()) await back.locator('[data-tab="tasks"]').click()
+        return false
+      }, 45_000)
+      if (!listed) {
+        failures.push(
+          "the shared project's Tasks tab does not list its task again once the project is shared again",
+        )
+        await shot(run, other.page, "not-back")
+      } else await shot(run, other.page, "back")
     }
 
     const nowhere = await reader.client.shares.chats("ch_aaaaaaaaaa")

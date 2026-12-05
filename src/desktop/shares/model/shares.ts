@@ -342,5 +342,8 @@ export function listedChats(
 ): readonly SessionSummary[] {
   const ids = new Set(listed?.rows.map((row) => row.conversationId) ?? [])
   if (lead !== undefined) ids.add(lead)
-  return [...ids].flatMap((id) => (guests[id] ? [guests[id]] : []))
+  return [...ids].flatMap((id) => {
+    const guest = Object.hasOwn(guests, id) ? guests[id] : undefined
+    return guest ? [guest] : []
+  })
 }

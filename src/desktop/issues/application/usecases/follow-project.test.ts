@@ -691,6 +691,49 @@ describe("an issue's sub-issue rows", () => {
   })
 })
 
+describe("another owner's project board, shared with the person", () => {
+  it("opens again from nothing once a new follower starts after access comes back, and only then", async () => {
+    const gateway = seeded(2)
+    const project = "default"
+    const store = configureStore({ reducer: { issues: issuesReducer } })
+    const copy = () => selectProjectCopy(store.getState(), project)
+    const start = (reopensEnded: boolean) => {
+      const follower = followProject({
+        project,
+        gateway,
+        timers,
+        copy,
+        events: issuesEvents(store.dispatch),
+        reopensEnded,
+      })
+      followers.push(follower)
+      return follower
+    }
+    const first = start(true)
+    await settle()
+    gateway.revoke(project)
+    await settle()
+    expect(copy().phase).toBe("ended")
+    const endedFeed = copy().feed
+    first.stop()
+    const still = start(true)
+    await settle()
+    expect(copy().phase).toBe("ended")
+    expect(gateway.calls.filter((c) => c === "subscribe")).toHaveLength(2)
+    still.stop()
+    gateway.grant(project)
+    const owner = start(false)
+    await settle()
+    expect(copy().phase).toBe("ended")
+    owner.stop()
+    start(true)
+    await settle()
+    expect(copy().phase).toBe("live")
+    expect(copy().feed).toBeGreaterThan(endedFeed)
+    expect(Object.keys(copy().held)).toHaveLength(2)
+  })
+})
+
 describe("another owner's board, reached through an issue shared with the person", () => {
   it("opens no feed, reads the open issue on start and again on refresh, and says when a read is refused", async () => {
     const gateway = seeded(1)
