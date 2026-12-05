@@ -78,18 +78,7 @@ async fn serve_holding(
         );
     }
     let term = place.term();
-    let signer = place.signer_directory();
-    let check = tokio::task::spawn_blocking(move || {
-        let files = SignerFiles::in_directory(&signer);
-        files.check().or_else(|_| {
-            files
-                .signer()
-                .map(|signer| Ed25519Check::new(signer.public_key()))
-        })
-    })
-    .await
-    .map_err(|error| failed("turn signer")(&error))?
-    .map_err(|error| failed("turn signer")(&error))?;
+    let check = signer_check(place.signer_directory()).await?;
     let keys =
         variable("NESSA_EGRESS_MODEL_KEYS").map_or_else(|| place.model_keys(), PathBuf::from);
     let gateways: Vec<Arc<dyn ModelGateway>> = vec![
@@ -156,6 +145,27 @@ async fn serve_holding(
     }
     renewing.abort();
     ended
+}
+
+async fn signer_check(directory: PathBuf) -> Result<Ed25519Check, RunError> {
+    let mut waited = false;
+    loop {
+        let read = directory.clone();
+        let found = tokio::task::spawn_blocking(move || SignerFiles::in_directory(&read).check())
+            .await
+            .map_err(|error| failed("turn signer")(&error))?;
+        match found {
+            Ok(check) => return Ok(check),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                if !waited {
+                    tracing::warn!(directory = %directory.display(), "waiting for the gateway to create the turn signer");
+                    waited = true;
+                }
+                nessa_timer::clock::sleep(BUSY_RETRY).await;
+            }
+            Err(error) => return Err(failed("turn signer")(&error)),
+        }
+    }
 }
 
 async fn take_hold(store: &dyn EgressStore) -> Result<(), RunError> {

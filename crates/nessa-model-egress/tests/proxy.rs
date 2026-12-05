@@ -410,3 +410,40 @@ async fn a_body_field_the_egress_cannot_price_is_refused_before_the_provider() {
     let rows = rows(&harness.ledger, 1).await;
     assert_eq!(rows[0].outcome, LedgerOutcome::ProviderRefused);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_token_from_an_epoch_the_term_does_not_know_is_refused() {
+    let harness = harness(Some("sk-team"));
+    let ahead = token(
+        &harness,
+        &TurnTokenClaims {
+            run_epoch: 7,
+            ..live_claims()
+        },
+    );
+    let (status, body) = drain(harness.egress.handle(messages(&ahead, "m")).await).await;
+    assert_eq!(status, 401);
+    assert!(body.contains("invalid_turn_token"), "{body}");
+    assert!(harness.anthropic.seen().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_bearer_scheme_is_read_without_regard_to_case() {
+    let harness = harness(Some("sk-team"));
+    harness
+        .anthropic
+        .then(FakeAnswer::Usage(plain_usage(1_000, 50)));
+    let mut request = messages(&token(&harness, &live_claims()), "m");
+    let token = request
+        .headers
+        .iter()
+        .find(|(name, _)| name == "x-api-key")
+        .map(|(_, value)| value.clone())
+        .unwrap();
+    request.headers.retain(|(name, _)| name != "x-api-key");
+    request
+        .headers
+        .push(("authorization".into(), format!("bearer {token}")));
+    let (status, _) = drain(harness.egress.handle(request).await).await;
+    assert_eq!(status, 200);
+}

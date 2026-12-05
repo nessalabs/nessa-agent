@@ -178,10 +178,10 @@ fn bearer(headers: &[(String, String)]) -> Option<String> {
     find("x-api-key").filter(|key| !key.is_empty()).or_else(|| {
         find("authorization")
             .and_then(|value| {
-                value
-                    .strip_prefix("Bearer ")
-                    .map(str::trim)
-                    .map(str::to_owned)
+                let (scheme, token) = value.split_once(' ')?;
+                scheme
+                    .eq_ignore_ascii_case("bearer")
+                    .then(|| token.trim().to_owned())
             })
             .filter(|token| !token.is_empty())
     })
@@ -295,7 +295,8 @@ impl Egress {
             Ok(None) | Err(_) => return unavailable(),
         };
         match self.verified(&token, &incoming.peer, &fresh) {
-            Ok(claims) => Checked::Claims(Box::new(claims)),
+            Ok(claims) if term.epoch <= fresh.epoch => Checked::Claims(Box::new(claims)),
+            Ok(_) => refuse(TokenRefusal::StaleEpoch),
             Err(reason) => refuse(reason),
         }
     }
@@ -540,7 +541,7 @@ impl Settle {
         let settle = self.clone();
         let working = self.work.begin();
         tokio::spawn(async move {
-            settle.write(outcome, None, cost, reserved, None).await;
+            let _ = settle.write(outcome, None, cost, reserved, None).await;
             drop::<Working>(working);
         });
     }
@@ -552,7 +553,7 @@ impl Settle {
         cost: CostMicros,
         reserved: CostMicros,
         provider_request_id: Option<String>,
-    ) {
+    ) -> bool {
         let row = self.attribution.row(
             self.request_id,
             &self.run,
@@ -567,7 +568,11 @@ impl Settle {
         let mut attempt = 0u32;
         loop {
             match self.store.settle(&row).await {
-                Ok(()) => return,
+                Ok(()) => return true,
+                Err(EgressStoreError::NotHolder) => {
+                    tracing::error!(request = %self.request_id, outcome = ?row.outcome, "this process no longer holds the ledger; the next holder forfeits the permit");
+                    return true;
+                }
                 Err(EgressStoreError::Unavailable(error)) => {
                     tracing::warn!(%error, attempt, request = %self.request_id, "the egress could not settle a ledger row yet");
                     let wait = std::time::Duration::from_millis(200u64 << attempt.min(7));
@@ -575,8 +580,8 @@ impl Settle {
                     attempt = attempt.saturating_add(1);
                 }
                 Err(error) => {
-                    tracing::error!(%error, request = %self.request_id, outcome = ?row.outcome, "the ledger refused a row; if it held a permit, the next start forfeits it");
-                    return;
+                    tracing::error!(%error, request = %self.request_id, outcome = ?row.outcome, "the ledger refused a row");
+                    return false;
                 }
             }
         }
@@ -605,19 +610,43 @@ impl Permit {
         }
     }
 
-    fn take(mut self) -> (Settle, CostMicros) {
-        let settle = self.settle.take().expect("a permit is ended once");
-        (settle, self.reserve)
+    fn settle(&self) -> &Settle {
+        self.settle
+            .as_ref()
+            .expect("a permit is armed until its row is stored")
+    }
+
+    async fn end(
+        mut self,
+        outcome: LedgerOutcome,
+        usage: Option<TokenUsage>,
+        cost: CostMicros,
+        provider_request_id: Option<String>,
+    ) {
+        if self
+            .settle()
+            .write(outcome, usage, cost, self.reserve, provider_request_id)
+            .await
+        {
+            self.settle = None;
+        }
+    }
+
+    fn later(self, outcome: LedgerOutcome, cost: CostMicros) {
+        let working = self.settle().work.begin();
+        tokio::spawn(async move {
+            self.end(outcome, None, cost, None).await;
+            drop::<Working>(working);
+        });
     }
 
     fn refused(self, outcome: LedgerOutcome) {
-        let (settle, reserve) = self.take();
-        settle.refused(outcome, reserve);
+        self.later(outcome, CostMicros::ZERO);
     }
 
     fn forfeit(self) {
-        let (settle, reserve) = self.take();
-        settle.later(LedgerOutcome::Forfeit, reserve, reserve);
+        let reserve = self.reserve;
+        self.later(LedgerOutcome::Forfeit, reserve);
     }
 
     fn stream(
@@ -627,7 +656,8 @@ impl Permit {
         prices: Arc<PriceTable>,
     ) -> Answer {
         let reserve = self.reserve;
-        let work = Arc::clone(&self.settle.as_ref().expect("a permit is ended once").work);
+        let work = Arc::clone(&self.settle().work);
+        let provider = self.settle().attribution.provider;
         let UpstreamExchange {
             status,
             headers,
@@ -636,6 +666,8 @@ impl Permit {
             usage,
         } = exchange;
         let (sender, receiver) = tokio::sync::mpsc::channel::<Result<Bytes, std::io::Error>>(32);
+        let (cut, cut_off) = tokio::sync::oneshot::channel::<()>();
+        let mut cut = Some(cut);
         let refused = status >= 400;
         let working = work.begin();
         let permit = self;
@@ -651,18 +683,19 @@ impl Permit {
                     };
                     if !sent {
                         client = None;
+                        if let Some(cut) = cut.take() {
+                            let _ = cut.send(());
+                        }
                     }
                 }
             }
             drop(client);
-            let (settle, _) = permit.take();
             if refused {
-                settle
-                    .write(
+                permit
+                    .end(
                         LedgerOutcome::ProviderRefused,
                         None,
                         CostMicros::ZERO,
-                        reserve,
                         provider_request_id,
                     )
                     .await;
@@ -670,37 +703,29 @@ impl Permit {
             }
             let report = usage.await.unwrap_or(UpstreamUsage::Missing);
             let known = match report {
-                UpstreamUsage::Reported(report) => {
-                    match normalize(settle.attribution.provider, &report, &shape.cache) {
-                        Usage::Known(usage) => prices
-                            .cost(settle.attribution.provider, &shape.model, &usage)
-                            .map(|cost| (usage, cost)),
-                        Usage::Missing => None,
-                    }
-                }
+                UpstreamUsage::Reported(report) => match normalize(provider, &report, &shape.cache)
+                {
+                    Usage::Known(usage) => prices
+                        .cost(provider, &shape.model, &usage)
+                        .map(|cost| (usage, cost)),
+                    Usage::Missing => None,
+                },
                 UpstreamUsage::Missing => None,
             };
             match known {
                 Some((usage, cost)) => {
-                    settle
-                        .write(
+                    permit
+                        .end(
                             LedgerOutcome::Settled,
                             Some(usage),
                             cost,
-                            reserve,
                             provider_request_id,
                         )
                         .await
                 }
                 None => {
-                    settle
-                        .write(
-                            LedgerOutcome::Forfeit,
-                            None,
-                            reserve,
-                            reserve,
-                            provider_request_id,
-                        )
+                    permit
+                        .end(LedgerOutcome::Forfeit, None, reserve, provider_request_id)
                         .await
                 }
             }
@@ -708,13 +733,31 @@ impl Permit {
         Answer {
             status,
             headers: answered(headers),
-            body: tokio_stream_of(receiver),
+            body: tokio_stream_of(receiver, cut_off),
         }
     }
 }
 
 fn tokio_stream_of(
     mut receiver: tokio::sync::mpsc::Receiver<Result<Bytes, std::io::Error>>,
+    cut_off: tokio::sync::oneshot::Receiver<()>,
 ) -> BoxStream<'static, Result<Bytes, std::io::Error>> {
-    stream::poll_fn(move |context| receiver.poll_recv(context)).boxed()
+    let mut cut_off = Some(cut_off);
+    stream::poll_fn(move |context| {
+        if let Some(waiting) = cut_off.as_mut() {
+            match std::future::Future::poll(std::pin::Pin::new(waiting), context) {
+                std::task::Poll::Ready(Ok(())) => {
+                    cut_off = None;
+                    receiver.close();
+                    return std::task::Poll::Ready(Some(Err(std::io::Error::other(
+                        "the client stopped reading",
+                    ))));
+                }
+                std::task::Poll::Ready(Err(_)) => cut_off = None,
+                std::task::Poll::Pending => {}
+            }
+        }
+        receiver.poll_recv(context)
+    })
+    .boxed()
 }

@@ -156,6 +156,9 @@ pub fn read_request(
     body: &[u8],
     prices: &PriceTable,
 ) -> Result<RequestShape, ShapeError> {
+    if !single_keyed(body) {
+        return Err(ShapeError::NotJson);
+    }
     let json: Value = serde_json::from_slice(body).map_err(|_| ShapeError::NotJson)?;
     let model = json
         .get("model")
@@ -236,6 +239,71 @@ pub fn read_request(
         cache: CacheRequest { ttls },
         model,
     })
+}
+
+struct SingleKeyed;
+
+impl<'de> serde::Deserialize<'de> for SingleKeyed {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(SingleKeyedVisitor)
+    }
+}
+
+struct SingleKeyedVisitor;
+
+impl<'de> serde::de::Visitor<'de> for SingleKeyedVisitor {
+    type Value = SingleKeyed;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("JSON whose objects name each key once")
+    }
+
+    fn visit_bool<E>(self, _: bool) -> Result<SingleKeyed, E> {
+        Ok(SingleKeyed)
+    }
+
+    fn visit_i64<E>(self, _: i64) -> Result<SingleKeyed, E> {
+        Ok(SingleKeyed)
+    }
+
+    fn visit_u64<E>(self, _: u64) -> Result<SingleKeyed, E> {
+        Ok(SingleKeyed)
+    }
+
+    fn visit_f64<E>(self, _: f64) -> Result<SingleKeyed, E> {
+        Ok(SingleKeyed)
+    }
+
+    fn visit_str<E>(self, _: &str) -> Result<SingleKeyed, E> {
+        Ok(SingleKeyed)
+    }
+
+    fn visit_unit<E>(self) -> Result<SingleKeyed, E> {
+        Ok(SingleKeyed)
+    }
+
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(
+        self,
+        mut items: A,
+    ) -> Result<SingleKeyed, A::Error> {
+        while items.next_element::<SingleKeyed>()?.is_some() {}
+        Ok(SingleKeyed)
+    }
+
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<SingleKeyed, A::Error> {
+        let mut seen = std::collections::HashSet::new();
+        while let Some(key) = map.next_key::<String>()? {
+            if !seen.insert(key) {
+                return Err(serde::de::Error::custom("a key named twice"));
+            }
+            map.next_value::<SingleKeyed>()?;
+        }
+        Ok(SingleKeyed)
+    }
+}
+
+fn single_keyed(body: &[u8]) -> bool {
+    serde_json::from_slice::<SingleKeyed>(body).is_ok()
 }
 
 fn lifetime(value: &Value, model: &str) -> Result<CacheTtl, ShapeError> {
@@ -704,5 +772,28 @@ mod tests {
             shape.forwarded(Bytes::from_static(kept.as_bytes())),
             Bytes::from_static(kept.as_bytes())
         );
+    }
+
+    #[test]
+    fn a_body_that_names_a_key_twice_is_unreadable() {
+        let twice =
+            r#"{"model":"m","messages":[{"role":"user","content":"a","role":"assistant"}]}"#;
+        assert_eq!(
+            body(EgressProvider::Anthropic, twice),
+            Err(ShapeError::NotJson)
+        );
+        let model = r#"{"model":"m","max_tokens":1,"model":"other"}"#;
+        assert_eq!(
+            body(EgressProvider::Anthropic, model),
+            Err(ShapeError::NotJson)
+        );
+        assert!(body(
+            EgressProvider::Anthropic,
+            r#"{"model":"m","a":[{"b":1},{"b":2}]}"#
+        )
+        .is_err());
+        assert!(single_keyed(
+            br#"{"model":"m","a":[{"b":1},{"b":2.5,"c":null,"d":true}]}"#
+        ));
     }
 }
