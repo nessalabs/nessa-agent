@@ -118,7 +118,7 @@ const store = configureStore({
 })
 
 const timers = {
-  now: () => Date.now(),
+  now: () => now,
   after: (ms: number, run: () => void) => {
     const timer = setTimeout(run, ms)
     return () => clearTimeout(timer)
@@ -150,7 +150,7 @@ function Preview() {
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <Provider store={store}>
-    <ClockProvider now={() => now} elapsed={() => performance.now()}>
+    <ClockProvider now={() => now} elapsed={() => 0}>
       <DecisionAnswersProvider>
         <IssuesProvider
           source={{ gateway: (id) => (id === "local" ? issues : undefined) }}
