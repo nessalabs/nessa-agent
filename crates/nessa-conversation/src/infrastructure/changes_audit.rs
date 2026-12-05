@@ -26,6 +26,7 @@ impl ChangesAudit for DurableChangesAudit {
             record.action,
             &record.organization,
             &record.principal,
+            &record.surface,
             &record.action_id,
         ))
         .expect("strings serialize");
