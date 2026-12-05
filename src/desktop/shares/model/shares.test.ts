@@ -6,6 +6,9 @@ import {
   guestChats,
   listedChats,
   projectChatsAnswered,
+  projectChatsKept,
+  projectChatsSettled,
+  type ProjectChats,
   type ProjectChatsRead,
   type SharedChatRow,
   offeredAccess,
@@ -199,7 +202,7 @@ describe("shares as the window reads them", () => {
   it("lists a shared project's chats as guests at the most any share gives, with their rows", () => {
     const project = { ...base, work: { kind: "channel" as const, id: "p" }, lead: "a" }
     const projects = new Map([
-      ["p", { seq: 1, rows: [row("a"), row("b")], complete: true }],
+      ["p", { read: { seq: 1, rows: [row("a"), row("b")], complete: true } }],
     ])
     const shares = read(project, {
       ...base,
@@ -246,7 +249,83 @@ describe("shares as the window reads them", () => {
         title: "Reconnect after sleep lead",
       })
     }
-    const listed = new Map([["p", { seq: 1, rows: [row("a")], complete: true }]])
+    const listed = new Map([
+      ["p", { read: { seq: 1, rows: [row("a")], complete: true } }],
+    ])
     expect(guestChats([], read(project), listed)[0]?.row?.channelId).toBe("p")
+  })
+
+  it("holds a project's chats and its newest failure by every order of answers and failures", () => {
+    const shared = read({ ...base, work: { kind: "channel", id: "p" } })
+    type Outcome =
+      | { seq: number; fails: true }
+      | { seq: number; fails: false; rows: string[]; complete: boolean }
+    const choices = (seq: number): Outcome[] => [
+      { seq, fails: true },
+      ...[[], ["a"], ["a", "b"]].flatMap((rows) =>
+        [true, false].map((complete) => ({ seq, fails: false as const, rows, complete })),
+      ),
+    ]
+    const orders = <T>(items: T[]): T[][] =>
+      items.length <= 1
+        ? [items]
+        : items.flatMap((item, at) =>
+            orders(items.filter((_, other) => other !== at)).map((rest) => [
+              item,
+              ...rest,
+            ]),
+          )
+    let checked = 0
+    for (const first of choices(1))
+      for (const second of choices(2))
+        for (const third of choices(3))
+          for (const order of orders([first, second, third])) {
+            let held: ProjectChats = new Map()
+            let answered: ProjectChatsRead | undefined
+            const settledSoFar: Outcome[] = []
+            for (const outcome of order) {
+              held = projectChatsSettled(
+                held,
+                shared,
+                "p",
+                outcome.fails
+                  ? { seq: outcome.seq }
+                  : {
+                      seq: outcome.seq,
+                      answer: { rows: outcome.rows.map(row), complete: outcome.complete },
+                    },
+              )
+              if (!outcome.fails)
+                answered = projectChatsAnswered(answered, {
+                  seq: outcome.seq,
+                  rows: outcome.rows.map(row),
+                  complete: outcome.complete,
+                })
+              settledSoFar.push(outcome)
+              const entry = held.get("p")
+              expect(entry?.read).toEqual(answered)
+              const newest = settledSoFar.reduce((a, b) => (b.seq > a.seq ? b : a))
+              expect(entry?.failedSeq).toBe(newest.fails ? newest.seq : undefined)
+              checked += 1
+            }
+          }
+    expect(checked).toBe(7 * 7 * 7 * 6 * 3)
+  })
+
+  it("lets go of a project's chats only on a whole read that no longer shares it", () => {
+    const project = { ...base, work: { kind: "channel" as const, id: "p" } }
+    const held: ProjectChats = new Map([
+      ["p", { read: { seq: 1, rows: [row("a")], complete: true } }],
+    ])
+    expect(projectChatsKept(held, read(project))).toBe(held)
+    expect(projectChatsKept(held, { shares: [], nowMs: 1, more: true })).toBe(held)
+    expect(projectChatsKept(held, read()).has("p")).toBe(false)
+    const late = { seq: 2, answer: { rows: [row("b")], complete: true } }
+    expect(projectChatsSettled(new Map(), read(), "p", late).has("p")).toBe(false)
+    expect(
+      projectChatsSettled(new Map(), { shares: [], nowMs: 1, more: true }, "p", late).get(
+        "p",
+      )?.read?.rows,
+    ).toEqual([row("b")])
   })
 })

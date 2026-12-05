@@ -106,6 +106,7 @@ export function ChatsList({
   onPeek,
   onNew,
   onSurface,
+  notice,
   children,
 }: {
   project: string
@@ -118,6 +119,7 @@ export function ChatsList({
   onPeek?: (sessionId: string) => void
   onNew?: () => void
   onSurface?: (surface: HTMLElement | null) => void
+  notice?: ReactNode
   children?: (order: readonly string[]) => ReactNode
 }) {
   const [query, setQuery] = useState("")
@@ -191,7 +193,8 @@ export function ChatsList({
             </Button>
           ) : null}
         </div>
-        {groups.length === 0 ? (
+        {notice}
+        {groups.length === 0 && notice ? null : groups.length === 0 ? (
           <EmptyState
             className="project-chats-empty"
             title={query.trim() ? `No chats match “${query.trim()}”` : "No chats yet"}

@@ -109,6 +109,13 @@ export const screens = [
     sources: sharedProjectSources,
   },
   {
+    name: "shared-project-chats-failed",
+    page: `${sharesPreview.page}?view=project&chats=failed`,
+    ready: sharesPreview.ready,
+    size: { width: 1200, height: 800 },
+    sources: sharedProjectSources,
+  },
+  {
     name: "shared-project-tasks",
     page: `${sharesPreview.page}?view=project`,
     ready: sharesPreview.ready,

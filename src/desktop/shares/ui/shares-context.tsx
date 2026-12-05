@@ -12,11 +12,13 @@ import { useTeamRead, type Shown } from "../../teams"
 import { RECEIVED_PAGES, type SharesGateway } from "../adapters/shares-gateway"
 import {
   guestChats,
-  projectChatsAnswered,
+  projectChatsKept,
+  projectChatsSettled,
   sharedProjects,
   type Candidates,
   type GuestChatEntry,
-  type ProjectChatsRead,
+  type ProjectChats,
+  type ProjectChatsEntry,
   type SharesRead,
 } from "../model/shares"
 
@@ -48,8 +50,6 @@ interface CandidatesRead {
   readonly read: Shown<Candidates>
   readonly reread: () => void
 }
-
-type ProjectChats = ReadonlyMap<string, ProjectChatsRead>
 
 const ProjectChatsContext = createContext<ProjectChats>(new Map())
 
@@ -102,26 +102,25 @@ export function SharesProvider({
   const value = read.kind === "read" ? read.value : undefined
   const [projects, setProjects] = useState<ProjectChats>(() => new Map())
   const chatsAsked = useRef(0)
+  const newest = useRef<SharesRead | undefined>(undefined)
   useEffect(() => {
     if (!gateway || !value) return
+    newest.current = value
     const shared = new Set(sharedProjects(value).map((share) => share.work.id))
-    setProjects((held) =>
-      [...held.keys()].every((id) => shared.has(id))
-        ? held
-        : new Map([...held].filter(([id]) => shared.has(id))),
-    )
+    setProjects((held) => projectChatsKept(held, value))
+    const settle = (
+      channelId: string,
+      settled: Parameters<typeof projectChatsSettled>[3],
+    ) =>
+      setProjects((held) =>
+        projectChatsSettled(held, newest.current ?? value, channelId, settled),
+      )
     for (const channelId of shared) {
       chatsAsked.current += 1
       const seq = chatsAsked.current
       gateway.chats(channelId).then(
-        ({ rows, complete }) =>
-          setProjects((held) => {
-            if (!shared.has(channelId)) return held
-            const was = held.get(channelId)
-            const next = projectChatsAnswered(was, { seq, rows, complete })
-            return next === was ? held : new Map(held).set(channelId, next)
-          }),
-        () => undefined,
+        ({ rows, complete }) => settle(channelId, { seq, answer: { rows, complete } }),
+        () => settle(channelId, { seq }),
       )
     }
   }, [gateway, value])
@@ -169,9 +168,9 @@ export function useReceivedShares(): Received {
   return useContext(ReceivedContext)
 }
 
-/** A shared project's chats as the newest `share.chats` answer the window took; none before one. */
-export function useSharedProjectChats(channelId: string): ProjectChatsRead | undefined {
-  return useContext(ProjectChatsContext).get(channelId)
+/** A shared project's chats as the window holds them: the newest list, and whether the newest read failed. */
+export function useSharedProjectChats(channelId: string): ProjectChatsEntry {
+  return useContext(ProjectChatsContext).get(channelId) ?? {}
 }
 
 /** The organization's people and teams, as last read. */

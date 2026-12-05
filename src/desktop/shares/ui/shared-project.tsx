@@ -13,7 +13,7 @@ import "../../issues/ui/project-page.css"
 import { useWorkspaceSelector } from "../../workspace"
 import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import { lostAccess } from "../adapters/shares-gateway"
-import { OwnerMark } from "../../teams"
+import { OwnerMark, ReadFailure } from "../../teams"
 import {
   accessLabels,
   listedChats,
@@ -23,7 +23,11 @@ import {
   type ShareSubject,
 } from "../model/shares"
 import { AccessEnded, useSharedViewer } from "./shared-access"
-import { useSharedProjectChats, useShareCandidates } from "./shares-context"
+import {
+  useReceivedShares,
+  useSharedProjectChats,
+  useShareCandidates,
+} from "./shares-context"
 
 type SharedTab = "chats" | "tasks"
 
@@ -84,10 +88,11 @@ function SharedProjectPage({
   onOpenChat: (conversationId: string) => void
 }) {
   const listed = useSharedProjectChats(channelId)
+  const { reread } = useReceivedShares()
   const guests = useWorkspaceSelector((root) => root.workspace.guests)
   const sessions = useMemo(
-    () => listedChats(guests, listed, share.lead),
-    [guests, listed, share.lead],
+    () => listedChats(guests, listed.read, share.lead),
+    [guests, listed.read, share.lead],
   )
   const candidates = useShareCandidates()
   const known = candidates.kind === "read" ? candidates.value : undefined
@@ -163,7 +168,9 @@ function SharedProjectPage({
         aria-labelledby={tabId(front)}
       >
         {front === "chats" ? (
-          listed === undefined ? null : (
+          listed.read === undefined &&
+          listed.failedSeq === undefined &&
+          share.lead === undefined ? null : (
             <ChatsList
               project={channelId}
               sessions={sessions}
@@ -172,6 +179,14 @@ function SharedProjectPage({
               onSort={setSort}
               onPick={onOpenChat}
               onOpen={onOpenChat}
+              notice={
+                listed.failedSeq === undefined ? undefined : (
+                  <ReadFailure
+                    text="This project’s chats couldn’t be read."
+                    retry={reread}
+                  />
+                )
+              }
             />
           )
         ) : (

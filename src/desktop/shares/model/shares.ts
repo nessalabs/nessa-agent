@@ -275,6 +275,66 @@ export function projectChatsAnswered(
   return { seq: answer.seq, rows: [...rows.values()], complete: false }
 }
 
+/**
+ * What the window holds of one shared project's chats: the newest list it
+ * took, and whether the newest `share.chats` read that settled failed.
+ */
+export interface ProjectChatsEntry {
+  readonly read?: ProjectChatsRead
+  /** The number of the newest read, when it failed after the list held. */
+  readonly failedSeq?: number
+}
+
+/** Every shared project's chats, by project. */
+export type ProjectChats = ReadonlyMap<string, ProjectChatsEntry>
+
+/**
+ * The projects' chats after a `share.received` read. Only a whole read says
+ * a project is no longer shared, so only a whole read lets go of its chats;
+ * one cut short keeps every project it left out.
+ */
+export function projectChatsKept(held: ProjectChats, received: SharesRead): ProjectChats {
+  if (received.more) return held
+  const shared = new Set(sharedProjects(received).map((share) => share.work.id))
+  return [...held.keys()].every((id) => shared.has(id))
+    ? held
+    : new Map([...held].filter(([id]) => shared.has(id)))
+}
+
+/**
+ * One project's chats after a numbered `share.chats` read settles, answered
+ * or failed, in any order, while the newest `share.received` read does not
+ * say the project stopped being shared. The list moves as `projectChatsAnswered` says;
+ * the project says it failed exactly while the newest read that settled
+ * failed, and the list it held stays.
+ */
+export function projectChatsSettled(
+  held: ProjectChats,
+  received: SharesRead,
+  channelId: string,
+  settled: { readonly seq: number; readonly answer?: Omit<ProjectChatsRead, "seq"> },
+): ProjectChats {
+  if (
+    !received.more &&
+    !sharedProjects(received).some((share) => share.work.id === channelId)
+  )
+    return held
+  const was = held.get(channelId) ?? {}
+  const read = settled.answer
+    ? projectChatsAnswered(was.read, { seq: settled.seq, ...settled.answer })
+    : was.read
+  const failed = settled.answer
+    ? was.failedSeq
+    : Math.max(settled.seq, was.failedSeq ?? 0)
+  const answeredSince = Math.max(read?.seq ?? 0, settled.answer ? settled.seq : 0)
+  const failedSeq = failed !== undefined && failed > answeredSince ? failed : undefined
+  if (read === was.read && failedSeq === was.failedSeq && held.has(channelId)) return held
+  return new Map(held).set(channelId, {
+    ...(read ? { read } : {}),
+    ...(failedSeq === undefined ? {} : { failedSeq }),
+  })
+}
+
 /** The projects shared with the person now, by the newest `share.received` read. */
 export function sharedProjects(read: SharesRead): readonly Share[] {
   return receivedWork(read).filter((share) => share.work.kind === "channel")
@@ -291,11 +351,11 @@ export function sharedProjects(read: SharesRead): readonly Share[] {
 export function guestChats(
   held: readonly GuestChatEntry[],
   read: SharesRead,
-  projects: ReadonlyMap<string, ProjectChatsRead> = new Map(),
+  projects: ProjectChats = new Map(),
 ): readonly GuestChatEntry[] {
   const next = new Map<string, GuestChatEntry>()
   for (const share of sharedProjects(read)) {
-    for (const row of projects.get(share.work.id)?.rows ?? []) {
+    for (const row of projects.get(share.work.id)?.read?.rows ?? []) {
       const work: SharedWork = { kind: "conversation", id: row.conversationId }
       const access = offeredAccess(read, work, share.work.id)
       if (access === undefined) continue
