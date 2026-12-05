@@ -300,6 +300,7 @@ const decisions: Record<string, OwnerDecision[]> = {
 }
 
 const turn = (executionId: string, userText: string, reply: string) => ({
+  turn: 0,
   executionId,
   userText,
   attachments: [],

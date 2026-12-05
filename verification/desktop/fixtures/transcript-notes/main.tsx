@@ -130,8 +130,9 @@ const wireView = conversationView(
   view(conversation, {
     revision: "1",
     messages: [
-      ...turns.map((turn) => ({
+      ...turns.map((turn, place) => ({
         executionId: turn.executionId,
+        turn: place,
         userText: turn.asked,
         attachments: [],
         files: [],
@@ -140,8 +141,9 @@ const wireView = conversationView(
           { offset: 0, kind: "text" as const, text: turn.said, toolId: "", noticeId: "" },
         ],
       })),
-      ...waiting.map((input) => ({
+      ...waiting.map((input, place) => ({
         executionId: input.executionId,
+        turn: turns.length + place,
         userText: input.text,
         attachments: [],
         files: [],

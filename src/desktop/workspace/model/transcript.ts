@@ -202,11 +202,17 @@ export type Message =
   | UnreadableOverflowMessage
   | HandoffMessage
 
+export interface TranscriptUnread {
+  readonly runs: readonly { readonly from: number; readonly to: number }[]
+  readonly heads: readonly number[]
+}
+
 /** A message the person or the agent said in a turn. */
 export interface TurnMessage {
   readonly id: string
   readonly role: "user" | "agent"
   readonly at: number
+  readonly turn?: number
   readonly parts: readonly Part[]
   /** Latest published execution observed when this local message began. */
   readonly observedInput?: string | null
@@ -544,6 +550,7 @@ export interface Transcript {
    * did not say, or said this is the whole confirmed history.
    */
   readonly history?: HistoryExtent
+  readonly unread?: TranscriptUnread
   /** A provider's typed authentication refusal on the latest turn. */
   readonly authenticationRefusal?: string
   /**

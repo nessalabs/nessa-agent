@@ -584,7 +584,8 @@
   flex-direction: column;
 }
 
-.desktop-icon-button.workspace-jump {
+.desktop-icon-button.workspace-jump,
+.desktop-icon-button.workspace-to-top {
   position: absolute;
   /* Centred on the scroller's foot, which is the composer's top edge: half
      of it over the composer, so it never sits on a line of the reply. */
@@ -603,21 +604,68 @@
 }
 
 /* It floats over words, so its hover and press tint the solid face rather than replace it. */
-.desktop-icon-button.workspace-jump:hover:not(:disabled) {
+.desktop-icon-button.workspace-jump:hover:not(:disabled),
+.desktop-icon-button.workspace-to-top:hover:not(:disabled) {
   background: color-mix(in oklab, var(--foreground) 8%, var(--popover));
 }
 
-.desktop-icon-button.workspace-jump:active {
+.desktop-icon-button.workspace-jump:active,
+.desktop-icon-button.workspace-to-top:active {
   background: color-mix(in oklab, var(--foreground) 11%, var(--popover));
 }
 
-.desktop-icon-button.workspace-jump[data-hidden] {
+.desktop-icon-button.workspace-jump[data-hidden],
+.desktop-icon-button.workspace-to-top[data-hidden] {
   opacity: 0;
   pointer-events: none;
   translate: -50% 4px;
 }
 
+.desktop-icon-button.workspace-to-top {
+  top: calc(var(--icon-button-size) / -2);
+  bottom: auto;
+}
+
+.desktop-icon-button.workspace-to-top[data-hidden] {
+  translate: -50% -4px;
+}
+
+.workspace-unread-turn {
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.workspace-unread-turn span {
+  flex: none;
+  width: 62%;
+  height: 10px;
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+}
+
+.workspace-unread-turn span[data-line="1"] {
+  width: 58%;
+}
+
+.workspace-unread-turn span[data-line="3"] {
+  width: 44%;
+  margin-bottom: 10px;
+}
+
+.workspace-unread-turn span[data-said] {
+  align-self: flex-end;
+  width: 32%;
+  height: 38px;
+  border-radius: var(--desktop-radius-lg) var(--desktop-radius-lg)
+    var(--desktop-radius-xs) var(--desktop-radius-lg);
+  margin-bottom: 12px;
+}
+
 /* A carried pane's copy shows one screen of words, not the controls over them. */
-.split-panes-ghost .workspace-jump {
+.split-panes-ghost .workspace-jump,
+.split-panes-ghost .workspace-to-top {
   display: none;
 }

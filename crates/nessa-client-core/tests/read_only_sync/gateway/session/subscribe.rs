@@ -33,6 +33,7 @@ fn blank(text: &str) -> ConversationView {
         messages: vec![ConversationMessage {
             uploads: None,
             execution_id: "exec".into(),
+            turn: 0,
             user_text: text.into(),
             retried: None,
             resumed_from: None,

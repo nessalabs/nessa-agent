@@ -94,7 +94,7 @@ export const css = {
   transcript: ".workspace-transcript", // class
   liveTime: ".workspace-live-time",
   message: ".workspace-message[data-role]", // class: one message in a transcript; data-role is user, agent or note
-  historyEarlier: "[data-history-earlier]", // the marker that loads earlier turns as it scrolls into view
+  unreadTurn: "[data-unread-turn]",
   dock: ".workspace-dock", // class: a conversation's composer, at its pane's foot — and a new session's home's, docked there in a small pane
   conversationDock: ".workspace-conversation .workspace-dock", // class: a conversation's composer, never a home's
   paneHome: ".workspace-pane-home", // class: a new session's home in a pane

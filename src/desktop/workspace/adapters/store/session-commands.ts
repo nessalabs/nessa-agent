@@ -487,18 +487,20 @@ export function retryReview({
 }
 
 /**
- * Reads the turns before the first one a session's transcript shows. A read
- * that fails is said to the console, and the transcript asks again.
- * Settles once the read is in the store: true when another may be asked
- * for, false when it failed or there is none.
+ * Reads turns of a session's transcript not read yet, nearest the places
+ * `wanted`. A read that fails is said to the console, and the transcript
+ * asks again. Settles once the read is in the store: true when it went
+ * through, false when it failed or none of `wanted` is unread.
  */
 export function loadEarlier({
   sessionId,
+  wanted,
 }: {
   sessionId: string
+  wanted: readonly number[]
 }): WorkspaceCommand<Promise<boolean>> {
   return async (_dispatch, _getState, { workspace }) =>
-    (await workspace.loadEarlier?.(sessionId).catch((error: unknown) => {
+    (await workspace.loadEarlier?.(sessionId, wanted).catch((error: unknown) => {
       console.warn("Earlier turns were not read", error)
       return false
     })) ?? false

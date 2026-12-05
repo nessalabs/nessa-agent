@@ -112,13 +112,13 @@ use nessa_protocol::conversation::fence_capture::FenceCapture;
 use nessa_protocol::conversation::view::{
     ConversationApprovalModeChangeStatus, ConversationApprovalModeChangeView,
     ConversationAttachmentEvidenceFailure, ConversationAttachmentEvidenceFailureCode,
-    ConversationCapabilities, ConversationDisposition, ConversationEarlier, ConversationLifecycle,
-    ConversationLifecyclePhase, ConversationList, ConversationListEntry, ConversationObservation,
-    ConversationObservationCursor, ConversationPermission, ConversationPoint, ConversationQuestion,
-    ConversationQuestionEntry, ConversationReorderOutcome, ConversationReviewEntry,
-    ConversationReviewKind, ConversationRuntime, ConversationSelectionView,
-    ConversationStartupFailure, ConversationStartupFailureCode, ConversationView, ListedPlan,
-    SubmissionReceipt, AUTO_PICK_SURFACE,
+    ConversationBound, ConversationCapabilities, ConversationDisposition, ConversationEarlier,
+    ConversationLifecycle, ConversationLifecyclePhase, ConversationList, ConversationListEntry,
+    ConversationObservation, ConversationObservationCursor, ConversationPermission,
+    ConversationQuestion, ConversationQuestionEntry, ConversationReorderOutcome,
+    ConversationReviewEntry, ConversationReviewKind, ConversationRuntime,
+    ConversationSelectionView, ConversationStartupFailure, ConversationStartupFailureCode,
+    ConversationView, ListedPlan, SubmissionReceipt, AUTO_PICK_SURFACE,
 };
 use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
 use nessa_sdk::application::agent_execution::{
@@ -3989,8 +3989,8 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,
-        before: &ConversationPoint,
-        after: Option<&ConversationPoint>,
+        before: &ConversationBound,
+        after: Option<&ConversationBound>,
     ) -> Result<ConversationEarlier, ConversationError> {
         let _admission = self.admit().await?;
         self.check_view_access(id, caller).await?;

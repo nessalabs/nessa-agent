@@ -243,6 +243,9 @@ pub struct ConversationMessage {
     #[serde(skip)]
     pub retained_text: usize,
     pub execution_id: String,
+    /// Where this turn sits in the conversation's history: how many turns
+    /// came before it. A client lays out turns it has not read yet by it.
+    pub turn: u32,
     pub user_text: String,
     /// Sent again after a restart or a failure cut its first try short.
     /// `user_text` is still the person's own words: the notice the agent was
@@ -308,6 +311,12 @@ pub struct ConversationPartPosition {
 pub struct ConversationPoint {
     pub execution_id: String,
     pub at: Option<ConversationPartPosition>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConversationBound {
+    Point(ConversationPoint),
+    Turn(usize),
 }
 
 /// What came before a point in a conversation, as `conversation.readEarlier`
