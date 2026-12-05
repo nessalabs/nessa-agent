@@ -63,7 +63,9 @@ export function createShareApi(port: RpcRequester): ShareApi {
         query ? { query } : {},
       )) as ShareCandidatesResult,
     chats: async (channelId) =>
-      (await session.request(ProductMethod.ShareChats, { channelId })) as ShareChatsResult,
+      (await session.request(ProductMethod.ShareChats, {
+        channelId,
+      })) as ShareChatsResult,
     offer: async (params) =>
       (await session.request(ProductMethod.ShareOffer, params)) as ShareOfferResult,
     offerRevoke: async (offerId) => {

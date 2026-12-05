@@ -564,9 +564,7 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
     issues: (projectId, handlers, options = {}) => {
       if (projectId !== null && projectId.length === 0)
         return Promise.reject(new TypeError("Invalid project ID"))
-      const whose = options.owner
-        ? `${options.owner.kind}:${options.owner.id}@`
-        : ""
+      const whose = options.owner ? `${options.owner.kind}:${options.owner.id}@` : ""
       return gated(`issues:${whose}${projectId ?? "*"}`, options.signal, () =>
         open(
           ProductMethod.IssueSubscribe,

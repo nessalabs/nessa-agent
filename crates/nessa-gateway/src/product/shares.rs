@@ -32,9 +32,10 @@ use nessa_auth::domain::org_statement::{
 use nessa_auth::domain::{GroupId, GroupStatus, OrganizationId, OwnerRef, PrincipalId};
 use nessa_protocol::product::generated::{
     OwnerPerson, ShareAccessLevel, ShareCandidateTeam, ShareCandidatesParams,
-    ShareCandidatesResult, ShareChangeResult, ShareChatsParams, ShareChatsResult, ShareErrorCode, ShareGrantParams, ShareListParams,
-    ShareListResult, ShareReceivedCursor, ShareReceivedParams, ShareReceivedResult,
-    ShareRevokeParams, ShareSubjectRef, ShareView, SharedResourceRef, WorkOwner,
+    ShareCandidatesResult, ShareChangeResult, ShareChatsParams, ShareChatsResult, ShareErrorCode,
+    ShareGrantParams, ShareListParams, ShareListResult, ShareReceivedCursor, ShareReceivedParams,
+    ShareReceivedResult, ShareRevokeParams, ShareSubjectRef, ShareView, SharedResourceRef,
+    WorkOwner,
 };
 use std::collections::{BTreeSet, HashMap};
 
