@@ -604,13 +604,13 @@ impl ProductRouteState {
         }
     }
 
-    /// What a change a share admits holds from its check to its write: the
-    /// registry, then the share rows, so a revoke, a membership change or
-    /// an unlink waits until the change is written. A guest holds the guest
-    /// roster too (the bound fence), and is asked again under it whether its
+    /// What a change a share admits holds from its check to its write, so a
+    /// revoke, a membership change or an unlink waits until the change is
+    /// written. Every path takes these in one order: the guest roster (a
+    /// guest's bound fence), the registry, owner moves (when `moves`), then
+    /// the share rows. A guest is asked again under them whether its
     /// session is still current; a registry caller's hold reads its
-    /// credential again. A caller that also waits for owner moves takes
-    /// that first: owner moves, then the registry, then the share rows.
+    /// credential again.
     ///
     /// # Errors
     /// `InvalidCredential` when the caller is no longer current,
@@ -618,16 +618,22 @@ impl ProductRouteState {
     pub(super) async fn shared_hold(
         &self,
         session: &nessa_auth::application::session::AuthenticatedSession,
+        moves: bool,
     ) -> Result<Box<dyn Send>, nessa_auth::application::ports::AccessError> {
         use nessa_auth::application::ports::AccessError;
         let credential = session.context().credential_id();
         let service = self.conversation.service.as_ref();
         if super::socket::is_guest(session) {
             let service = service.ok_or(AccessError::Unavailable)?;
-            let steady = service
-                .shared_steady()
+            let registry = service
+                .registry_steady()
                 .await
                 .map_err(|_| AccessError::Unavailable)?;
+            let moving = match moves {
+                true => Some(service.owner_moves().steady().await),
+                false => None,
+            };
+            let shares = service.shares_steady().await;
             let guests = self
                 .accounts
                 .guests
@@ -636,14 +642,18 @@ impl ProductRouteState {
             if guests.roster.current_by_credential(credential).is_none() {
                 return Err(AccessError::InvalidCredential);
             }
-            return Ok(Box::new(steady));
+            return Ok(Box::new((registry, moving, shares)));
         }
         let registry = self.admission_hold(credential).await?;
+        let moving = match moves {
+            true => Some(self.owner_moves().steady().await),
+            false => None,
+        };
         let shares = match service {
             Some(service) => Some(service.shares_steady().await),
             None => None,
         };
-        Ok(Box::new((registry, shares)))
+        Ok(Box::new((registry, moving, shares)))
     }
 
     /// Register the organization's groups, and every store that can own

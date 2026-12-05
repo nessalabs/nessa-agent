@@ -114,7 +114,8 @@ guest calls only methods the manifest marks `guest: true`.
 ## Verification
 
 `SharedReach.tla` checks two gateways (one signed in, one bridged), reads in
-flight across sign-out, sign-in and reconnect, and one open view:
+flight across sign-out, sign-in, reconnect and a restart of the bridged
+reach on its route, and one open view:
 
 - **WithdrawnHoldsNothing**: a gateway let go lists nothing.
 - **ListedFromThisGeneration**: what is held was read in the gateway's
@@ -123,6 +124,9 @@ flight across sign-out, sign-in and reconnect, and one open view:
 - **RoutedHome**: the view ends only by its own gateway's read.
 - **EndedInItsGeneration**: a read ends the view only in the generation it
   was opened in.
+- **EndedStays**: a view that showed its access ended shows it until it is
+  closed, even when its bridged gateway's reach starts again on the same
+  route.
 
 Each has a probe that breaks the step it rests on
 (`scripts/state-docs/probes/shared-reach.mjs`). The bridged reach's own

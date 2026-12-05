@@ -166,8 +166,8 @@ chats, marked by who offered the gateway and named by the gateway's offer
 title with the access and, while away, "Away". While a gateway held is live
 and has not answered (and its read has not failed), or is still opening for
 the first time, the page does not say nothing is shared. An offer without a title names its gateway "A teammate’s
-gateway". A reached gateway's projects and issues are not listed: a guest
-session reads chats only.
+gateway". A reached gateway's projects and issues are listed and opened
+as [shared work from any reached gateway](shared-reach.md) says.
 
 ## Model
 

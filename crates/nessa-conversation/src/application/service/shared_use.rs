@@ -129,6 +129,12 @@ pub struct SharesSteady {
     _shares: tokio::sync::OwnedRwLockReadGuard<()>,
 }
 
+/// The registry alone held still, for a caller that takes more locks
+/// before the share rows: the registry, then owner moves, then the rows.
+pub struct RegistrySteady {
+    _registry: Option<Box<dyn Send>>,
+}
+
 /// The registry and the share rows held still for one check and the effect
 /// it admits. Dropped, both may change again.
 pub struct SharedSteady {
@@ -191,6 +197,19 @@ impl ConversationService {
     /// share's write holds the registry before it takes the guard's write
     /// side, so the same order here never waits on it the other way round.
     pub async fn shared_steady(&self) -> Result<SharedSteady, ConversationError> {
+        let RegistrySteady {
+            _registry: registry,
+        } = self.registry_steady().await?;
+        let shares = Arc::clone(&self.inner.share_guard).read_owned().await;
+        Ok(SharedSteady {
+            _shares: shares,
+            _registry: registry,
+        })
+    }
+
+    /// The registry fence alone held still: the first of the registry,
+    /// owner moves and the share rows, in the order every path takes them.
+    pub async fn registry_steady(&self) -> Result<RegistrySteady, ConversationError> {
         let registry = match self.inner.registry_fence.get() {
             Some(fence) => Some(
                 fence
@@ -200,9 +219,7 @@ impl ConversationService {
             ),
             None => None,
         };
-        let shares = Arc::clone(&self.inner.share_guard).read_owned().await;
-        Ok(SharedSteady {
-            _shares: shares,
+        Ok(RegistrySteady {
             _registry: registry,
         })
     }

@@ -44,4 +44,14 @@ export const probes = [
     mutate: (spec) =>
       spec.replace(" /\\ held[g].gen = view.g /\\ held[g].seq", " /\\ held[g].seq"),
   },
+  {
+    document: reach,
+    name: "Show the open work again once its reach starts again",
+    expectedRules: ["EndedStays"],
+    mutate: (spec) =>
+      spec.replace(
+        'Latched == view.gw = "B" /\\ (ended \\/ ViewEnded \\/ ViewGone)',
+        "Latched == FALSE",
+      ),
+  },
 ]

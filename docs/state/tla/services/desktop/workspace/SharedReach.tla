@@ -8,11 +8,14 @@ EXTENDS Naturals
 \* per gateway, the newest read of that gateway's generation. A signed-in
 \* gateway's generation is its account, so a reconnect as the same account
 \* keeps what is held (saying away meanwhile); a bridged gateway's is its
-\* reach, whose own steps are TeammateReach's. One view is open on a piece of
-\* work as one gateway listed it: only that gateway's reads end it. The view
-\* opens on S, which has generations to tell apart; one on B is the same. Only S
-\* signs in again and drops its connection here; B's reach starts, drops and
-\* ends as TeammateReach checks, which keeps the state space small.
+\* reach's route, kept when the window's clients restart, so B is held again
+\* after a restart even when its reach had ended; its reach's own steps are
+\* TeammateReach's. One view is open on a piece of work as one gateway listed
+\* it: only that gateway's reads end it, and once it shows access ended it
+\* stays so until closed. A view on S, which has generations to tell apart,
+\* is explored with both gateways; a view on B, for its restart, with S not
+\* held. Only S signs in again and drops its connection here, which keeps the
+\* state space small.
 
 CONSTANTS MaxGen, MaxSeq
 
@@ -24,9 +27,11 @@ VARIABLES
   seq,       \* share.received reads asked so far
   inflight,  \* reads asked and not answered
   held,      \* per gateway: the window's entry
-  view       \* the open view: on which gateway, from which read on
+  view,      \* the open view: on which gateway, from which read on
+  ended,     \* the open view keeps that its access ended (the view's latch)
+  seen       \* observer: the open view has shown its access ended
 
-vars == <<live, gen, seq, inflight, held, view>>
+vars == <<live, gen, seq, inflight, held, view, ended, seen>>
 
 NoEntry == [present |-> FALSE, gen |-> 0, seq |-> 0, readGen |-> 0, lists |-> FALSE]
 NoView == [open |-> FALSE, gw |-> "S", g |-> 0, opened |-> 0]
@@ -39,6 +44,7 @@ TypeOK ==
   /\ seq \in 0..MaxSeq
   /\ inflight \subseteq Read
   /\ view.open \in BOOLEAN /\ view.gw \in G
+  /\ ended \in BOOLEAN /\ seen \in BOOLEAN
 
 Init ==
   /\ live = [g \in G |-> FALSE]
@@ -46,6 +52,7 @@ Init ==
   /\ seq = 0 /\ inflight = {}
   /\ held = [g \in G |-> NoEntry]
   /\ view = NoView
+  /\ ended = FALSE /\ seen = FALSE
 
 \* A gateway comes to be held: the person signs in to S (a new account each
 \* time), or the organization offers B (a new reach). It opens live.
@@ -63,6 +70,17 @@ Withdraw(g) ==
   /\ held' = [held EXCEPT ![g] = NoEntry]
   /\ live' = [live EXCEPT ![g] = FALSE]
   /\ UNCHANGED <<gen, seq, inflight, view>>
+
+\* The window's clients are replaced and B's reach starts again on the same
+\* route, even one that had ended: held again, with nothing read yet. Reads
+\* asked before it are dropped (the reach's own generation, TeammateReach).
+\* Explored only under a view open on it, the one case a restart changes.
+Restart(g) ==
+  /\ ~held[g].present /\ gen[g] > 0 /\ view.open /\ view.gw = g
+  /\ held' = [held EXCEPT ![g] = [NoEntry EXCEPT !.present = TRUE, !.gen = gen[g]]]
+  /\ live' = [live EXCEPT ![g] = TRUE]
+  /\ inflight' = {r \in inflight : r.gw # g}
+  /\ UNCHANGED <<gen, seq, view>>
 
 \* The gateway's connection drops and comes back: the same account, or the
 \* same reach. The window keeps what it held, away meanwhile.
@@ -110,12 +128,17 @@ Close ==
   /\ view.open /\ view' = NoView
   /\ UNCHANGED <<live, gen, seq, inflight, held>>
 
-Next ==
-  \/ Answer \/ Close
-  \/ Drop("S") \/ Back("S") \/ Open("S")
-  \/ \E g \in G : Begin(g) \/ Withdraw(g) \/ Ask(g)
+\* A view on B is explored with S never held: S's own view covers both.
+OnlyB == gen["S"] = 0
 
-Spec == Init /\ [][Next]_vars
+Step ==
+  \/ Answer
+  \/ Drop("S") \/ Back("S") \/ Open("S") \/ Restart("B")
+  \/ OnlyB /\ Open("B")
+  \/ ~(view.open /\ view.gw = "B") /\ Begin("S")
+  \/ Begin("B")
+  \/ \E g \in G : Withdraw(g) \/ Ask(g)
+
 
 \* The open view says access ended when a read of its own gateway, newer
 \* than the view, no longer lists the work.
@@ -126,7 +149,19 @@ ViewEnded == view.open /\ EndedBy(view.gw)
 \* signed out, its offer withdrawn or its reach ended. The view says access
 \* ended too, and reads nothing more from that gateway.
 ViewGone == view.open /\ (~held[view.gw].present \/ held[view.gw].gen # view.g)
-ShowsEnded == ViewEnded \/ ViewGone
+ShowsEnded == ended \/ ViewEnded \/ ViewGone
+
+\* The view keeps that its access ended until it is closed, whatever its
+\* gateway does next. Only a view on B can be shown its work again (its
+\* route outlives its reach); on S a later sign-in is another generation.
+Latched == view.gw = "B" /\ (ended \/ ViewEnded \/ ViewGone)
+
+Next ==
+  /\ Step
+  /\ ended' = (view.open /\ view'.open /\ Latched)
+  /\ seen' = (view.open /\ view'.open /\ view.gw = "B" /\ (seen \/ ShowsEnded))
+
+Spec == Init /\ [][Next]_vars
 
 \* A read ends the view only in the generation the view was opened in: a
 \* read taken after signing in as another account never ends it.
@@ -143,4 +178,6 @@ KeptAcrossReconnect == \A g \in G : held[g].readGen = held[g].gen /\ held[g].gen
 
 \* Access to the open work ends only by its own gateway's read.
 RoutedHome == ViewEnded => (held[view.gw].present /\ ~held[view.gw].lists)
+\* A view that showed its access ended shows it until it is closed.
+EndedStays == seen => ShowsEnded
 ====
