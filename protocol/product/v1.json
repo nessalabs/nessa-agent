@@ -2883,6 +2883,12 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes."
         },
+        "turn": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Where this turn sits in the conversation's history: how many turns came before it. A client lays out turns it has not read yet by it."
+        },
         "userText": {
           "type": "string",
           "minLength": 0,
@@ -2991,7 +2997,7 @@
           "description": "Where the first listed part starts in the whole turn, when the view begins partway through it. The person's message and the parts before it are read with conversation.readEarlier. Absent when the turn is listed from its start."
         }
       },
-      "required": ["executionId", "userText", "attachments", "files", "status", "parts"]
+      "required": ["executionId", "turn", "userText", "attachments", "files", "status", "parts"]
     },
     "ConversationPending": {
       "type": "object",
@@ -3929,7 +3935,7 @@
     "ConversationReadEarlierParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Read what came before a point in the conversation's history: the turns nearest it that fit one frame. With after, only what comes after that point, to fill a gap between two points.",
+      "description": "Read what came before a point in the conversation's history: the turns nearest it that fit one frame. Its end is a point (before) or the start of a turn named by its place (beforeTurn), exactly one of the two. With after or fromTurn, at most one of them, only what comes after that point or from that turn's start, to fill a gap.",
       "properties": {
         "conversationId": {
           "type": "string",
@@ -3942,12 +3948,24 @@
           "$ref": "#/$defs/ConversationPoint",
           "description": "Where what is read ends: the first point the reader already holds."
         },
+        "beforeTurn": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Where what is read ends: the start of the turn at this place in the history, its turn."
+        },
         "after": {
           "$ref": "#/$defs/ConversationPoint",
           "description": "Where what is read starts, when the reader holds what comes before it; absent to read back toward the first turn."
+        },
+        "fromTurn": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Where what is read starts: the start of the turn at this place in the history."
         }
       },
-      "required": ["conversationId", "before"]
+      "required": ["conversationId"]
     },
     "ConversationEarlier": {
       "type": "object",

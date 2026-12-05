@@ -10,16 +10,16 @@ use nessa_protocol::conversation::plan::{
 };
 use nessa_protocol::conversation::view::{
     ConversationAnswerOption, ConversationApprovalModeChangeView, ConversationArtifact,
-    ConversationAsked, ConversationCapabilities, ConversationEarlier, ConversationHandoffKind,
-    ConversationLeaseCause, ConversationLeaseCleanup, ConversationLeaseEnvironment,
-    ConversationLeaseRefusal, ConversationLeaseSandbox, ConversationLeaseState,
-    ConversationLeaseView, ConversationLifecycle, ConversationLifecyclePhase, ConversationMcpTool,
-    ConversationMessage, ConversationMessageStatus, ConversationModelChangeEffect,
-    ConversationModelChangeView, ConversationPart, ConversationPartPosition, ConversationPending,
-    ConversationPendingMode, ConversationPermission, ConversationPermissionAsk,
-    ConversationPermissionDeadline, ConversationPermissionOption,
-    ConversationPermissionOptionEffect, ConversationPermissionOrigin, ConversationPoint,
-    ConversationQuestion, ConversationQuestionEntry, ConversationReviewEntry,
+    ConversationAsked, ConversationBound, ConversationCapabilities, ConversationEarlier,
+    ConversationHandoffKind, ConversationLeaseCause, ConversationLeaseCleanup,
+    ConversationLeaseEnvironment, ConversationLeaseRefusal, ConversationLeaseSandbox,
+    ConversationLeaseState, ConversationLeaseView, ConversationLifecycle,
+    ConversationLifecyclePhase, ConversationMcpTool, ConversationMessage,
+    ConversationMessageStatus, ConversationModelChangeEffect, ConversationModelChangeView,
+    ConversationPart, ConversationPartPosition, ConversationPending, ConversationPendingMode,
+    ConversationPermission, ConversationPermissionAsk, ConversationPermissionDeadline,
+    ConversationPermissionOption, ConversationPermissionOptionEffect, ConversationPermissionOrigin,
+    ConversationPoint, ConversationQuestion, ConversationQuestionEntry, ConversationReviewEntry,
     ConversationReviewKind, ConversationRuntime, ConversationSelectionView, ConversationTool,
     ConversationToolChange, ConversationTranscriptState, ConversationUnreadable,
     ConversationUsageLimit, ConversationUsageLimitProvider, ConversationUsageLimitRecovery,
@@ -285,6 +285,9 @@ pub struct CommittedCursor {
 /// ```
 pub struct Projection {
     view: ConversationView,
+    /// Each turn's place in the history, by execution id: the snapshot's
+    /// order, then turns met since in the order they were met.
+    turns: HashMap<String, u32>,
     epoch: Uuid,
     revision: u64,
     committed_position: Option<(String, u64, u64, u64)>,
@@ -874,6 +877,19 @@ impl Projection {
                 .unwrap_or_default(),
         };
         let mut projection = Self {
+            turns: snapshot.map_or_else(HashMap::new, |snapshot| {
+                snapshot
+                    .invocations
+                    .iter()
+                    .enumerate()
+                    .map(|(turn, record)| {
+                        (
+                            record.request.execution_id.as_str().to_owned(),
+                            u32::try_from(turn).unwrap_or(u32::MAX),
+                        )
+                    })
+                    .collect()
+            }),
             epoch,
             revision: 0,
             committed_position: None,
@@ -1384,7 +1400,10 @@ impl Projection {
                 self.view.truncated = true;
             }
         }
+        let next = u32::try_from(self.turns.len()).unwrap_or(u32::MAX);
+        let turn = *self.turns.entry(id.to_owned()).or_insert(next);
         self.view.messages.push(ConversationMessage {
+            turn,
             authentication_required: None,
             required_work_failed: None,
             usage_limit: None,
@@ -2625,11 +2644,25 @@ pub fn earlier_turns(
     conversation_id: &str,
     snapshot: &SessionSnapshot,
     tool_uis: Arc<dyn McpToolUis>,
-    before: &ConversationPoint,
-    after: Option<&ConversationPoint>,
+    before: &ConversationBound,
+    after: Option<&ConversationBound>,
     live: &HashSet<String>,
 ) -> Option<ConversationEarlier> {
     let records = &snapshot.invocations;
+    // A turn named by its place is its start, as a point naming it alone is.
+    let point = |bound: &ConversationBound| match bound {
+        ConversationBound::Point(point) => Some(point.clone()),
+        ConversationBound::Turn(turn) => records.get(*turn).map(|record| ConversationPoint {
+            execution_id: record.request.execution_id.as_str().to_owned(),
+            at: None,
+        }),
+    };
+    let before = &point(before)?;
+    let after = match after {
+        Some(bound) => Some(point(bound)?),
+        None => None,
+    };
+    let after = after.as_ref();
     let find = |point: &ConversationPoint| {
         records
             .iter()
@@ -2692,6 +2725,7 @@ pub fn earlier_turns(
             .find(|message| message.execution_id == id)?;
         let mut made = view.tools;
         cut_turn(&mut message, &mut made, from, to)?;
+        message.turn = u32::try_from(index).unwrap_or(u32::MAX);
         size += encoded_len(&message) + 1;
         size += made.iter().map(|tool| encoded_len(tool) + 1).sum::<usize>();
         messages.push(message);

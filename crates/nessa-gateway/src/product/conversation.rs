@@ -19,7 +19,7 @@ use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession}
 use nessa_auth::domain::{GroupId, MembershipRole, OwnerRef, PrincipalId, Resource};
 use nessa_projection::CommittedCursor;
 use nessa_protocol::conversation::view::{
-    ConversationList, ConversationModelChangeEffect, ConversationObservation,
+    ConversationBound, ConversationList, ConversationModelChangeEffect, ConversationObservation,
     ConversationObservationCursor, ConversationPartPosition, ConversationPoint,
     ConversationView as ApplicationConversationView,
 };
@@ -314,8 +314,7 @@ async fn answer(
                 {
                     return Ok(failure(&frame.id, code));
                 }
-                let before = point(params.before)?;
-                let after = params.after.map(point).transpose()?;
+                let (before, after) = earlier_bounds(params)?;
                 if let Some(page) =
                     super::shared_chat::read_earlier(state, session, &id, &before, after.as_ref())
                         .await?
@@ -1900,6 +1899,30 @@ fn mutation_failure(failure: MutationFailure<ConversationError>) -> Conversation
 
 pub(super) fn conversation_id(value: &str) -> Result<ConversationId, ConversationError> {
     ConversationId::new(value).map_err(|_| ConversationError::InvalidInput)
+}
+
+/// The ends of a read of earlier turns: exactly one end, at most one start,
+/// each a point or the start of a turn named by its place in the history.
+fn earlier_bounds(
+    params: ConversationReadEarlierParams,
+) -> Result<(ConversationBound, Option<ConversationBound>), ConversationError> {
+    let turn = |value: u64| {
+        usize::try_from(value)
+            .map(ConversationBound::Turn)
+            .map_err(|_| ConversationError::InvalidInput)
+    };
+    let before = match (params.before, params.before_turn) {
+        (Some(before), None) => ConversationBound::Point(point(before)?),
+        (None, Some(before)) => turn(before)?,
+        _ => return Err(ConversationError::InvalidInput),
+    };
+    let after = match (params.after, params.from_turn) {
+        (Some(after), None) => Some(ConversationBound::Point(point(after)?)),
+        (None, Some(from)) => Some(turn(from)?),
+        (None, None) => None,
+        _ => return Err(ConversationError::InvalidInput),
+    };
+    Ok((before, after))
 }
 
 /// A point in a conversation's history, as a reader names it.

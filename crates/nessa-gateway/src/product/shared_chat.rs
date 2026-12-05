@@ -22,7 +22,7 @@ use nessa_projection::{CommittedCursor, Projection};
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::{
-    ConversationCapabilities, ConversationEarlier, ConversationPoint, ConversationSelectionView,
+    ConversationBound, ConversationCapabilities, ConversationEarlier, ConversationSelectionView,
     ConversationTranscriptState, ConversationView,
 };
 use nessa_protocol::product::generated::{
@@ -58,8 +58,8 @@ pub trait SharedChats: Send + Sync {
     async fn earlier(
         &self,
         id: &ConversationId,
-        before: &ConversationPoint,
-        after: Option<&ConversationPoint>,
+        before: &ConversationBound,
+        after: Option<&ConversationBound>,
     ) -> Result<Option<ConversationEarlier>, ConversationError>;
     /// One range of a file `id` holds on the peer that granted it.
     /// [`SharedFileRead::Elsewhere`] when this cache does not hold `id`.
@@ -156,8 +156,8 @@ impl SharedChats for PeerCacheChats {
     async fn earlier(
         &self,
         id: &ConversationId,
-        before: &ConversationPoint,
-        after: Option<&ConversationPoint>,
+        before: &ConversationBound,
+        after: Option<&ConversationBound>,
     ) -> Result<Option<ConversationEarlier>, ConversationError> {
         let active = active_peers(&self.peers).await?;
         let records = Arc::clone(self.peers.records());
@@ -261,8 +261,8 @@ pub(super) async fn read_earlier(
     state: &ProductRouteState,
     session: &nessa_auth::application::session::AuthenticatedSession,
     id: &ConversationId,
-    before: &ConversationPoint,
-    after: Option<&ConversationPoint>,
+    before: &ConversationBound,
+    after: Option<&ConversationBound>,
 ) -> Result<Option<ConversationEarlier>, ConversationError> {
     if local_conversation(state, id).await? || !catalogue_admitted(state, session, false).await? {
         return Ok(None);
@@ -604,8 +604,8 @@ fn find_earlier(
     wall: Arc<dyn WallClock>,
     monotonic: Arc<dyn MonotonicClock>,
     id: &ConversationId,
-    before: &ConversationPoint,
-    after: Option<&ConversationPoint>,
+    before: &ConversationBound,
+    after: Option<&ConversationBound>,
 ) -> Result<Option<ConversationEarlier>, ConversationError> {
     for peer in peers {
         match peer_earlier(records, peer, &wall, &monotonic, id, before, after) {
@@ -641,8 +641,8 @@ fn peer_earlier(
     wall: &Arc<dyn WallClock>,
     monotonic: &Arc<dyn MonotonicClock>,
     id: &ConversationId,
-    before: &ConversationPoint,
-    after: Option<&ConversationPoint>,
+    before: &ConversationBound,
+    after: Option<&ConversationBound>,
 ) -> Result<EarlierHit, ReadFailure> {
     let mut cache = open_cache(records, peer, wall, monotonic)?;
     let held = cache.conversation_ids(&peer.receiver)?;
@@ -1196,7 +1196,7 @@ mod tests {
     use nessa_protocol::agents::AgentId;
     use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
     use nessa_protocol::conversation::view::{
-        ConversationCapabilities, ConversationEarlier, ConversationPoint,
+        ConversationBound, ConversationCapabilities, ConversationEarlier,
         ConversationSelectionView, ConversationTranscriptState, ConversationView,
     };
     use nessa_protocol::product::generated::ConversationSummary;
@@ -1361,14 +1361,14 @@ mod tests {
         async fn earlier(
             &self,
             id: &ConversationId,
-            before: &ConversationPoint,
-            _: Option<&ConversationPoint>,
+            before: &ConversationBound,
+            _: Option<&ConversationBound>,
         ) -> Result<Option<ConversationEarlier>, crate::conversation::application::ConversationError>
         {
             if id.to_string() != self.id {
                 return Ok(None);
             }
-            if before.execution_id != "kept-turn" {
+            if !matches!(before, ConversationBound::Point(point) if point.execution_id == "kept-turn") {
                 return Err(crate::conversation::application::ConversationError::InvalidInput);
             }
             Ok(Some(ConversationEarlier {

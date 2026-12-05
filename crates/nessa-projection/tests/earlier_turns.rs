@@ -7,7 +7,8 @@ use crate::tool_uis::NoMcpToolUis;
 #[allow(unused_imports)]
 use crate::{IntoView, ViewOf};
 use nessa_protocol::conversation::view::{
-    ConversationEarlier, ConversationMessage, ConversationPartPosition, ConversationPoint,
+    ConversationBound, ConversationEarlier, ConversationMessage, ConversationPartPosition,
+    ConversationPoint,
     ConversationView,
 };
 use nessa_sdk::application::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
@@ -65,8 +66,8 @@ fn page(
         "conversation",
         snapshot,
         Arc::new(NoMcpToolUis),
-        before,
-        after,
+        &ConversationBound::Point(before.clone()),
+        after.cloned().map(ConversationBound::Point).as_ref(),
         &Default::default(),
     )
     .unwrap()
@@ -256,8 +257,8 @@ fn a_point_the_history_does_not_hold_reads_nothing() {
             "conversation",
             &snapshot,
             Arc::new(NoMcpToolUis),
-            &before,
-            after.as_ref(),
+            &ConversationBound::Point(before),
+            after.map(ConversationBound::Point).as_ref(),
             &Default::default(),
         )
     };
@@ -413,4 +414,55 @@ fn a_message_too_long_for_any_page_is_left_out() {
         assert!(read.more);
         point = before(first);
     }
+}
+
+/// Every turn says its place in the history, in a view and in a page alike,
+/// so a reader can lay out the turns it has not read yet.
+#[test]
+fn every_turn_names_its_place_in_the_history() {
+    let replies: Vec<String> = (0..60).map(|index| format!("reply {index}")).collect();
+    let snapshot = chat(&replies);
+    let view = view_of(&snapshot);
+    assert!(view.earlier);
+    for message in &view.messages {
+        assert_eq!(format!("turn-{}", message.turn), message.execution_id);
+    }
+    let first = view.messages[0].turn;
+    let page = page(&snapshot, &before(&view.messages[0]), None);
+    assert!(!page.messages.is_empty());
+    for message in &page.messages {
+        assert_eq!(format!("turn-{}", message.turn), message.execution_id);
+    }
+    assert_eq!(page.messages.last().unwrap().turn + 1, first);
+}
+
+/// A reader that has not read the turns around a place asks for them by
+/// place: the turns before turn `n`, from turn `m` on when it holds those
+/// before. A place past the history reads nothing.
+#[test]
+fn turns_are_read_by_their_place() {
+    let replies: Vec<String> = (0..60).map(|index| format!("reply {index}")).collect();
+    let snapshot = chat(&replies);
+    let read = |before: ConversationBound, after: Option<ConversationBound>| {
+        earlier_turns(
+            "conversation",
+            &snapshot,
+            Arc::new(NoMcpToolUis),
+            &before,
+            after.as_ref(),
+            &Default::default(),
+        )
+    };
+    let start = read(ConversationBound::Turn(4), None).unwrap();
+    let places: Vec<u32> = start.messages.iter().map(|message| message.turn).collect();
+    assert_eq!(places, vec![0, 1, 2, 3]);
+    assert!(!start.more);
+    let middle = read(ConversationBound::Turn(30), Some(ConversationBound::Turn(27))).unwrap();
+    let places: Vec<u32> = middle.messages.iter().map(|message| message.turn).collect();
+    assert_eq!(places, vec![27, 28, 29]);
+    let nearest = read(ConversationBound::Turn(30), None).unwrap();
+    assert_eq!(nearest.messages.last().unwrap().turn, 29);
+    assert_eq!(nearest.messages[0].turn, 0);
+    assert!(read(ConversationBound::Turn(60), None).is_none());
+    assert!(read(ConversationBound::Turn(3), Some(ConversationBound::Turn(5))).is_none());
 }

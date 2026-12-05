@@ -527,6 +527,46 @@ export const probes = [
   },
   ...[
     [
+      "Leave the screen where it was when the anchored stand-in becomes its turn",
+      "PlaceHeld",
+      "    ELSE Start(a.row[1]) - a.off",
+      "    ELSE top",
+    ],
+    [
+      "Hold the partial turn by its top while its head is read",
+      "PlaceHeld",
+      '              THEN [row |-> r, edge |-> "bottom", off |-> Pos(3, "body") + Hgt(3, "body") - top]',
+      '              THEN [row |-> r, edge |-> "top", off |-> Pos(3, "body") - top]',
+    ],
+    [
+      "Join a page asked of a history since let go",
+      "StaleDropped",
+      "  /\\ IF flight.gen = gen",
+      "  /\\ IF TRUE",
+    ],
+    [
+      "Hold the place even while following the end",
+      "EndFollowed",
+      "(IF pinned THEN Max ELSE Clamp(top))",
+      "(IF FALSE THEN Max ELSE Clamp(top))",
+    ],
+    [
+      "Keep the anchor from before a settle instead of taking it again",
+      "PlaceHeld",
+      "        /\\ anchor' = IF t2 # top THEN anchor ELSE Capture(t2)",
+      "        /\\ anchor' = anchor",
+    ],
+  ].map(([name, rule, from, to]) => ({
+    document: "desktop-transcript-paging",
+    name,
+    expectedRules: [rule],
+    mutate: (spec) => {
+      if (!spec.includes(from)) throw new Error(`control text not found: ${from}`)
+      return spec.replace(from, to)
+    },
+  })),
+  ...[
+    [
       "Hold the first item by its top while a read is under way",
       "PlaceHeld",
       'edge |-> IF TopItem(t) = first /\\ r THEN "bottom" ELSE "top"',
