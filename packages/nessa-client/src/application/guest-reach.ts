@@ -82,6 +82,7 @@ type Running = { done: Promise<void>; abort: AbortController }
  */
 export class GuestReaches<S> {
   private readonly reaches = new Map<string, GuestReach<S>>()
+  private readonly endings = new Map<string, Promise<void>>()
   private stopped = false
 
   constructor(
@@ -98,7 +99,11 @@ export class GuestReaches<S> {
     for (const [gatewayKey, reach] of this.reaches) {
       if (reached.has(gatewayKey)) continue
       this.reaches.delete(gatewayKey)
-      reach.end(true)
+      const ending = reach.end(true)
+      this.endings.set(gatewayKey, ending)
+      void ending.finally(() => {
+        if (this.endings.get(gatewayKey) === ending) this.endings.delete(gatewayKey)
+      })
       this.changed(gatewayKey, undefined)
     }
     for (const gatewayKey of reached) {
@@ -107,7 +112,7 @@ export class GuestReaches<S> {
         if (this.reaches.get(gatewayKey) === reach) this.changed(gatewayKey, view)
       })
       this.reaches.set(gatewayKey, reach)
-      reach.start()
+      reach.start(this.endings.get(gatewayKey))
     }
   }
 
@@ -119,7 +124,7 @@ export class GuestReaches<S> {
     this.stopped = true
     const ending = [...this.reaches.values()].map((reach) => reach.end(false))
     this.reaches.clear()
-    await Promise.all(ending)
+    await Promise.all([...ending, ...this.endings.values()])
   }
 }
 
@@ -133,9 +138,13 @@ class GuestReach<S> {
     private readonly changed: (view: GuestReachView<S>) => void,
   ) {}
 
-  start(): void {
+  start(after: Promise<void> | undefined): void {
     const abort = new AbortController()
-    this.running = { abort, done: this.run(abort.signal).catch(() => {}) }
+    const done = (async () => {
+      await after
+      await this.run(abort.signal)
+    })().catch(() => {})
+    this.running = { abort, done }
   }
 
   async end(hangUp: boolean): Promise<void> {

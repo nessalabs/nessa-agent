@@ -70,3 +70,46 @@ fn a_termination_from_the_personal_gateway_never_reaches_the_window_as_its_own_c
         _ => panic!("a malformed termination was not a close"),
     }
 }
+
+#[tokio::test]
+async fn a_bridge_replaced_while_it_dials_or_authenticates_stops_before_it_reaches_the_personal_gateway(
+) {
+    let (end, mut ended) = watch::channel(None);
+    let reached = std::sync::atomic::AtomicBool::new(false);
+    let work = async {
+        std::future::pending::<()>().await;
+        reached.store(true, std::sync::atomic::Ordering::SeqCst);
+        Ok::<(), SessionCloseReason>(())
+    };
+    end.send(Some(BridgeEnd::Replaced)).unwrap();
+    assert_eq!(
+        unless_ended(&mut ended, work).await,
+        Err(SessionCloseReason::GuestEnded)
+    );
+    assert!(!reached.load(std::sync::atomic::Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn a_lease_end_closes_the_bridge_by_its_cause() {
+    for (end, reason) in [
+        (BridgeEnd::RefreshRefused, SessionCloseReason::GuestRetry),
+        (BridgeEnd::Replaced, SessionCloseReason::GuestEnded),
+        (BridgeEnd::HungUp, SessionCloseReason::GuestEnded),
+    ] {
+        let (sender, mut ended) = watch::channel(None);
+        sender.send(Some(end)).unwrap();
+        assert_eq!(lease_end(&mut ended).await, reason);
+    }
+    let (sender, mut ended) = watch::channel(None::<BridgeEnd>);
+    drop(sender);
+    assert_eq!(lease_end(&mut ended).await, SessionCloseReason::GuestEnded);
+}
+
+#[tokio::test]
+async fn a_dial_that_is_already_done_is_kept_while_the_lease_holds() {
+    let (_end, mut ended) = watch::channel(None);
+    assert_eq!(
+        unless_ended(&mut ended, async { Ok::<u8, SessionCloseReason>(7) }).await,
+        Ok(7)
+    );
+}

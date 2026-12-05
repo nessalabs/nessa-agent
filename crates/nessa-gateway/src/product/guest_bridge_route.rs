@@ -20,6 +20,7 @@ use nessa_protocol::product_contract::generated::SessionCloseReason;
 use nessa_protocol::protocol::RequestFrame;
 use serde_json::Value;
 use std::sync::Arc;
+use tokio::sync::watch;
 use tokio::time::{interval, timeout, MissedTickBehavior};
 
 pub const BRIDGE_REQUEST_PREFIX: &str = "nessa-l:";
@@ -89,26 +90,31 @@ where
     let mut ended = lease.ended;
     let mut refreshes = lease.refreshes;
     let statement = lease.route.statement.clone();
-    let mut link = match bridges.dialer().dial(lease.route).await {
-        Ok(link) => link,
-        Err(DialFailure::Away) => return Some(SessionCloseReason::GuestAway),
-        Err(DialFailure::Unreachable) => return Some(SessionCloseReason::GuestRetry),
-    };
     let handshake_timeout = state.settings.handshake_timeout();
-    let ready = timeout(
-        handshake_timeout,
-        authenticate_on(
-            &mut link,
-            &request_id,
-            statement,
-            handshake.client,
-            handshake.surface,
-        ),
-    )
-    .await
-    .unwrap_or(Err(SessionCloseReason::GuestRetry));
-    let ready = match ready {
-        Ok(ready) => ready,
+    let dialer = bridges.dialer();
+    let setup = async {
+        let mut link = match dialer.dial(lease.route).await {
+            Ok(link) => link,
+            Err(DialFailure::Away) => return Err(SessionCloseReason::GuestAway),
+            Err(DialFailure::Unreachable) => return Err(SessionCloseReason::GuestRetry),
+        };
+        let ready = timeout(
+            handshake_timeout,
+            authenticate_on(
+                state,
+                &mut link,
+                &request_id,
+                statement,
+                handshake.client,
+                handshake.surface,
+            ),
+        )
+        .await
+        .unwrap_or(Err(SessionCloseReason::GuestRetry))?;
+        Ok((link, ready))
+    };
+    let (mut link, ready) = match unless_ended(&mut ended.clone(), setup).await {
+        Ok(set_up) => set_up,
         Err(reason) => return Some(reason),
     };
     if to_window(state, socket, ready).await.is_err() {
@@ -126,7 +132,7 @@ where
                 Some(Ok(Message::Text(text))) => {
                     match from_window(text.as_str()) {
                         Ok(()) => {
-                            if link.send(text.as_str().as_bytes().to_vec()).await.is_err() {
+                            if to_personal_gateway(state, &mut link, text.as_str().as_bytes().to_vec()).await.is_err() {
                                 return Some(SessionCloseReason::GuestRetry);
                             }
                         }
@@ -164,16 +170,9 @@ where
                 }
                 Some(Err(_)) | None => return Some(SessionCloseReason::GuestRetry),
             },
-            changed = ended.changed() => {
-                let end = if changed.is_ok() { *ended.borrow() } else { None };
-                match end {
-                    Some(BridgeEnd::RefreshRefused) => return Some(SessionCloseReason::GuestRetry),
-                    Some(BridgeEnd::Replaced | BridgeEnd::HungUp) => {
-                        return Some(SessionCloseReason::GuestEnded)
-                    }
-                    None if changed.is_err() => return Some(SessionCloseReason::GuestEnded),
-                    None => {}
-                }
+            reason = lease_end(&mut ended) => {
+                let _ = link.close().await;
+                return Some(reason);
             },
             refreshed = refreshes.recv() => {
                 let Some(statement) = refreshed else {
@@ -187,7 +186,7 @@ where
                 else {
                     return Some(SessionCloseReason::GuestRetry);
                 };
-                if link.send(bytes).await.is_err() {
+                if to_personal_gateway(state, &mut link, bytes).await.is_err() {
                     return Some(SessionCloseReason::GuestRetry);
                 }
             },
@@ -214,6 +213,7 @@ where
 }
 
 async fn authenticate_on(
+    state: &ProductRouteState,
     link: &mut GuestLink,
     request_id: &str,
     statement: String,
@@ -240,9 +240,9 @@ async fn authenticate_on(
         .ok()
         .and_then(|frame| serde_json::to_vec(&frame).ok())
         .ok_or(SessionCloseReason::GuestRetry)?;
-    link.send(bytes)
+    to_personal_gateway(state, link, bytes)
         .await
-        .map_err(|_| SessionCloseReason::GuestRetry)?;
+        .map_err(|()| SessionCloseReason::GuestRetry)?;
     loop {
         let answer = next_text(link).await?;
         let parsed: Value =
@@ -256,6 +256,37 @@ async fn authenticate_on(
         if let Passage::Close(reason) = from_personal_gateway(&answer) {
             return Err(reason);
         }
+    }
+}
+
+async fn unless_ended<T>(
+    ended: &mut watch::Receiver<Option<BridgeEnd>>,
+    work: impl std::future::Future<Output = Result<T, SessionCloseReason>>,
+) -> Result<T, SessionCloseReason> {
+    tokio::select! {
+        biased;
+        reason = lease_end(ended) => Err(reason),
+        done = work => done,
+    }
+}
+
+async fn lease_end(ended: &mut watch::Receiver<Option<BridgeEnd>>) -> SessionCloseReason {
+    match ended.wait_for(Option::is_some).await.map(|end| *end) {
+        Ok(Some(BridgeEnd::RefreshRefused)) => SessionCloseReason::GuestRetry,
+        Ok(Some(BridgeEnd::Replaced | BridgeEnd::HungUp) | None) | Err(_) => {
+            SessionCloseReason::GuestEnded
+        }
+    }
+}
+
+async fn to_personal_gateway(
+    state: &ProductRouteState,
+    link: &mut GuestLink,
+    bytes: Vec<u8>,
+) -> Result<(), ()> {
+    match timeout(state.settings.write_timeout(), link.send(bytes)).await {
+        Ok(Ok(())) => Ok(()),
+        _ => Err(()),
     }
 }
 

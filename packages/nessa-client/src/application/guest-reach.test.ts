@@ -166,6 +166,28 @@ describe("guest reach", () => {
     expect(fake.calls.filter((call) => call.startsWith("dial"))).toEqual(["dial k new"])
   })
 
+  it("a reach that comes back while the old one still waits on its statement starts only after the old one hung up", async () => {
+    const fake = new Fake()
+    const { reach } = reaches(fake)
+    reach.read(offers("k"))
+    await settle()
+    reach.read(offers())
+    reach.read(offers("k"))
+    await settle()
+    expect(fake.attests.length).toBe(1)
+    fake.attests[0]!.resolve("old")
+    await settle()
+    await settle()
+    expect(fake.calls).toContain("hangUp k")
+    expect(fake.attests.length).toBe(2)
+    fake.attests[1]!.resolve("new")
+    await settle()
+    fake.dials.at(-1)!.resolve("/guest/k/session")
+    await settle()
+    const order = fake.calls.filter((call) => /^(hangUp|dial|open)/.test(call))
+    expect(order).toEqual(["hangUp k", "dial k new", "open /guest/k/session"])
+  })
+
   it("guest_ended ends the generation and a read that still reaches the gateway does not restart it", async () => {
     const fake = new Fake()
     const { reach, views } = reaches(fake)
