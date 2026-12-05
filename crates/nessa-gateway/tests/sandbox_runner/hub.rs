@@ -459,6 +459,18 @@ async fn a_snapshot_answered_for_another_epoch_fails_the_sleep() {
     )
     .await;
     assert!(sleeping.await.unwrap().is_err());
+    assert_eq!(
+        world.hub.send(
+            &key,
+            LeaderFrame::RunBound(sandbox_runner::RunBound {
+                run: "run-1".to_owned(),
+                cmd_epoch: 3,
+                execution_id: "execution-1".to_owned(),
+            })
+        ),
+        Ok(()),
+        "a sleep that gives up releases the connection's runs"
+    );
     assert!(matches!(
         world
             .store
@@ -641,6 +653,12 @@ impl RunnerLink for Unheard {
     }
 
     fn close(&self, _key: &InstanceKey, _why: nessa_sandbox::application::Closing) {}
+
+    fn hold_runs(&self, _key: &InstanceKey) -> bool {
+        false
+    }
+
+    fn release_runs(&self, _key: &InstanceKey) {}
 
     async fn snapshot(
         &self,

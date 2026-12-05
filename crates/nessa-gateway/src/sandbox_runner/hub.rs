@@ -73,6 +73,7 @@ struct Live {
     allow: AllowSet,
     allow_revision: u64,
     retired: bool,
+    held: bool,
     connection: u64,
     outbox: mpsc::UnboundedSender<Outgoing>,
     snapshots: BTreeMap<String, oneshot::Sender<SnapshotAnswer>>,
@@ -139,7 +140,7 @@ impl RunnerHub {
             .filter(|live| &live.key == key)
             .ok_or(NotSent::NotConnected)?;
         if matches!(frame, LeaderFrame::Launch(_) | LeaderFrame::RunBound(_))
-            && !live.snapshots.is_empty()
+            && (live.held || !live.snapshots.is_empty())
         {
             return Err(NotSent::Snapshotting);
         }
@@ -271,6 +272,7 @@ impl RunnerHub {
                 allow: allow.clone(),
                 allow_revision: 0,
                 retired: false,
+                held: false,
                 connection,
                 outbox,
                 snapshots: BTreeMap::new(),
@@ -585,6 +587,32 @@ impl RunnerLink for RunnerHub {
                 Closing::Destroyed => Some(RefusedReason::Destroyed),
             };
             let _ = live.outbox.send(Outgoing::Close(reason));
+        }
+    }
+
+    fn hold_runs(&self, key: &InstanceKey) -> bool {
+        let mut links = self.links();
+        match links
+            .live
+            .get_mut(&key.sandbox)
+            .filter(|live| &live.key == key)
+        {
+            Some(live) => {
+                live.held = true;
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn release_runs(&self, key: &InstanceKey) {
+        if let Some(live) = self
+            .links()
+            .live
+            .get_mut(&key.sandbox)
+            .filter(|live| &live.key == key)
+        {
+            live.held = false;
         }
     }
 

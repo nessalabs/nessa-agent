@@ -28,6 +28,8 @@ model:
     Drop: "The serving runner's connection drops; its instance keeps running."
     LostRunner: "The runner is gone past the budget: the sweep asks the provider for
       a snapshot of the instance's disk."
+    LostAtRest: "Only without the defence: the sweep reads a stopped instance at
+      rest and puts the record to sleep with its older snapshot."
     Answer: "The snapshot answer commits 'stopping', or is dropped."
     Settle: "The provider reads the stopped generation at rest; the record sleeps."
     Sweep: "The leader stops a running instance that is not the record's serving key."
@@ -37,9 +39,9 @@ model:
       its own, keeping its snapshot."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T03:01:52.275Z
+  date: 2026-12-05T03:18:47.536Z
   config: tla/services/gateway/SandboxControllerRestore.cfg
-  modelDigest: e6d6975108611a35c4f89b3e76f4f717d14f71c1c4c968d21c473a1587cf3105
+  modelDigest: a3ac0affb7da704dd4fd7f4ec4132152eec82d8325faad9559205beabd444055
   states: 1593
   held:
     - TypeOK

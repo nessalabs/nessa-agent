@@ -77,6 +77,12 @@ impl RunnerLink for Link {
         self.closed.lock().unwrap().push((key.name(), why));
     }
 
+    fn hold_runs(&self, key: &InstanceKey) -> bool {
+        self.connected.lock().unwrap().contains_key(&key.name())
+    }
+
+    fn release_runs(&self, _key: &InstanceKey) {}
+
     async fn snapshot(
         &self,
         _key: &InstanceKey,
@@ -386,6 +392,12 @@ async fn a_snapshot_answer_after_a_reset_is_dropped() {
         fn close(&self, key: &InstanceKey, why: Closing) {
             self.inner.close(key, why);
         }
+        fn hold_runs(&self, key: &InstanceKey) -> bool {
+            self.inner.hold_runs(key)
+        }
+        fn release_runs(&self, key: &InstanceKey) {
+            self.inner.release_runs(key);
+        }
         async fn snapshot(
             &self,
             key: &InstanceKey,
@@ -685,6 +697,12 @@ async fn a_snapshot_asked_at_an_older_revision_is_dropped_and_deleted() {
         fn close(&self, key: &InstanceKey, why: Closing) {
             self.inner.close(key, why);
         }
+        fn hold_runs(&self, key: &InstanceKey) -> bool {
+            self.inner.hold_runs(key)
+        }
+        fn release_runs(&self, key: &InstanceKey) {
+            self.inner.release_runs(key);
+        }
         async fn snapshot(
             &self,
             key: &InstanceKey,
@@ -807,4 +825,43 @@ async fn a_credential_differing_from_the_hello_in_any_claim_is_refused() {
         presented.credential = Secret(credential);
         assert!(admission.admit(&presented).await.is_ok());
     }
+}
+
+#[tokio::test]
+async fn a_lost_runner_whose_instance_was_stopped_still_sleeps_with_its_disk() {
+    let world = World::new();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT).await.unwrap());
+    world.boot(&first).await;
+    admission.admit(&world.hello(&first, 1)).await.unwrap();
+    world
+        .provider
+        .write_workspace(&first, "src/lib.rs", b"work the provider stopped")
+        .unwrap();
+    let digest = world.provider.workspace_digest(&first).unwrap();
+    world.provider.stop(&first).await.unwrap();
+    for _ in 0..4 {
+        if world.provider.state(&first).await.unwrap() == InstanceState::Stopped {
+            break;
+        }
+    }
+
+    *link.absent.lock().unwrap() = Duration::from_secs(120);
+    world.advance(Duration::from_secs(120));
+    let swept = controller.sweep(&link).await.unwrap();
+    assert_eq!(
+        swept.abandoned.len(),
+        1,
+        "a stopped instance still has its disk"
+    );
+    assert!(world.record().snapshot.is_some());
+    for _ in 0..4 {
+        controller.sweep(&link).await.unwrap();
+    }
+    assert_eq!(world.record().state, SandboxState::Asleep);
+    let second = asked(controller.wake(CHAT).await.unwrap());
+    world.boot(&second).await;
+    assert_eq!(world.provider.workspace_digest(&second).unwrap(), digest);
 }

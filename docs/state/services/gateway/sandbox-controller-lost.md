@@ -30,7 +30,9 @@ model:
     AskSnapshot: "Idle: the leader asks the serving runner for a snapshot."
     Drop: "The serving runner's connection drops; its instance keeps running."
     LostRunner: "The runner is gone past the budget: the sweep asks the provider for
-      a snapshot of the instance's disk."
+      a snapshot of the instance's disk, running or stopped."
+    LostAtRest: "Only without the defence: the sweep reads a stopped instance at
+      rest and puts the record to sleep with its older snapshot."
     Answer: "The snapshot answer commits 'stopping', or is dropped."
     Settle: "The provider reads the stopped generation at rest; the record sleeps."
     Sweep: "The leader stops a running instance that is not the record's serving key."
@@ -40,10 +42,10 @@ model:
       its own, keeping its snapshot."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T03:01:51.183Z
+  date: 2026-12-05T03:18:46.490Z
   config: tla/services/gateway/SandboxControllerLost.cfg
-  modelDigest: e8f87fa35e5bf3cd54a48277ac53f00a2fb0fdafa72ef1245aec7bd2db34e7ee
-  states: 525
+  modelDigest: f7480604b70e6e8fd73eb5a6879216d1cc8ad00a989f07cab1160be3844ff502
+  states: 631
   held:
     - TypeOK
     - ResetForgets
@@ -70,15 +72,23 @@ read. Two defences keep that snapshot from losing work:
   already `Awake` for that instance, so a runner that dials again before the
   answer lands moves the revision and the stale answer is dropped
   (`lifecycle::hello` sets `last_active_ms`).
-- `RunsWaitForSnapshot`: no run starts on a connection whose snapshot the
-  leader awaits, so a sleep's snapshot holds every finished turn. The hub
-  refuses `launch` and `runBound` while a snapshot of that connection is
-  pending.
+- `RunsWaitForSnapshot`: no run starts on a connection from the leader's
+  snapshot ask until its stop commits, so a sleep's snapshot holds every
+  finished turn. In the model the answer commits and closes in one step; the
+  code spans awaits, so the controller holds the connection's runs
+  (`RunnerLink::hold_runs`) from the ask until it closes the connection, and
+  releases the hold on every path that gives up. The hub refuses `launch` and
+  `runBound` while the hold is on.
+- `SnapshotHaltedDisk`: an instance the provider stopped (host maintenance, a
+  reclaimed machine) still has its disk, so the sweep snapshots it like a
+  running one; it puts a record to sleep without a snapshot only when the
+  provider reports the instance absent or gone.
 
 | Probe | Expected to break |
 | --- | --- |
 | Accept a returning runner's hello without writing the record | `CommittedWorkKept` |
 | Start runs while the leader awaits the connection's snapshot | `CommittedWorkKept` |
+| Put a lost runner's stopped instance to sleep without snapshotting its disk | `CommittedWorkKept` |
 | Witness: a lost runner's sandbox goes to sleep with a snapshot | `Witness` |
 
 ## Adversary actions
@@ -93,6 +103,7 @@ defence is in the model and that the control removes the defence.
 | --- | --- | --- | --- |
 | `Hello`: the lost runner dials again and runs turns before the provider's snapshot answer lands | `HelloTouches` | Accept a returning runner's hello without writing the record | `CommittedWorkKept` |
 | `Run`: a turn starts on a connection while the leader awaits its snapshot | `RunsWaitForSnapshot` | Start runs while the leader awaits the connection's snapshot | `CommittedWorkKept` |
+| `Drop`: the provider stops the lost runner's instance with its disk | `SnapshotHaltedDisk` | Put a lost runner's stopped instance to sleep without snapshotting its disk | `CommittedWorkKept` |
 
 ## What the model leaves out
 

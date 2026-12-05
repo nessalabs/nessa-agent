@@ -31,13 +31,15 @@ AcceptOnlyRecordKey == TRUE \* the hub accepts a hello only for the record's key
 TombstoneOnDestroy == TRUE  \* a destroyed sandbox keeps its record, and nothing wakes it
 RollForwardStore == TRUE    \* a record of another incarnation is rewritten asleep under the leader's
 HelloTouches == TRUE        \* an accepted hello writes the record, even when it changes nothing else
-RunsWaitForSnapshot == TRUE \* no run starts on a connection whose snapshot the leader awaits
+RunsWaitForSnapshot == TRUE \* no run starts on a connection from the leader's snapshot ask until its stop commits
+SnapshotHaltedDisk == TRUE  \* a lost runner's instance that the provider stopped is snapshotted, not settled
 
 Work  == {1, 2}
 Gens  == 1..MaxGen
 Incs  == {1, 2}
 Keys  == Incs \X Gens
 States == {"absent", "asleep", "waking", "awake", "stopping", "destroying"}
+Disked == {"up", "stopped"}
 
 VARIABLES
   scenario, \* chosen at Init, never changes
@@ -45,7 +47,7 @@ VARIABLES
   rec,      \* the record [st, gen, snap, store] (authority: SandboxStore)
   rev,      \* the record's revision; every write raises it
   atT,      \* the record as the restore point T holds it
-  inst,     \* [Keys -> {"none","up","gone"}]
+  inst,     \* [Keys -> {"none","up","stopped","gone"}]
   asked,    \* keys whose create is in flight
   disk,     \* [Keys -> SUBSET Work]
   conn,     \* keys whose runner connection the leader holds
@@ -77,7 +79,7 @@ TypeOK ==
   /\ inc \in Incs
   /\ rec.st \in States /\ rec.gen \in 0..MaxGen /\ rec.snap \subseteq Work
   /\ rec.store \in Incs
-  /\ inst \in [Keys -> {"none", "up", "gone"}]
+  /\ inst \in [Keys -> {"none", "up", "stopped", "gone"}]
   /\ conn \subseteq Keys /\ retired \subseteq Keys
   /\ done \subseteq Work /\ wiped \subseteq Work
 
@@ -159,25 +161,37 @@ AskSnapshot ==
   /\ snapq' = snapq \cup {<<KeyOf(rec), rev, disk[KeyOf(rec)], "runner">>}
   /\ UNCHANGED <<scenario, inc, rec, rev, atT, inst, asked, disk, conn, done, wiped, reset, retired, deleted, dropped, log>>
 
-\* The serving runner's connection drops; its instance keeps running.
+\* The serving runner's connection drops. Its instance keeps running, or the
+\* provider stops it (host maintenance, a reclaimed machine) with its disk.
 Drop(k) ==
   /\ Losts /\ k \in conn /\ ~dropped
   /\ conn' = conn \ {k}
   /\ dropped' = TRUE
-  /\ UNCHANGED <<scenario, inc, rec, rev, atT, inst, asked, disk, snapq, done, wiped, reset, retired, deleted, log>>
+  /\ inst' \in {inst, [inst EXCEPT ![k] = "stopped"]}
+  /\ UNCHANGED <<scenario, inc, rec, rev, atT, asked, disk, snapq, done, wiped, reset, retired, deleted, log>>
 
 \* The runner has been gone past the budget: the sweep asks the provider for
 \* a snapshot of the instance's disk, remembering the revision it read.
 LostRunner ==
-  /\ rec.st = "awake" /\ KeyOf(rec) \notin conn /\ inst[KeyOf(rec)] = "up"
+  /\ rec.st = "awake" /\ KeyOf(rec) \notin conn
+  /\ inst[KeyOf(rec)] \in IF SnapshotHaltedDisk THEN Disked ELSE {"up"}
   /\ snapq = {}
   /\ snapq' = snapq \cup {<<KeyOf(rec), rev, disk[KeyOf(rec)], "provider">>}
   /\ UNCHANGED <<scenario, inc, rec, rev, atT, inst, asked, disk, conn, done, wiped, reset, retired, deleted, dropped, log>>
 
 \* The snapshot answer arrives, possibly after a reset or a later wake. It
 \* commits 'stopping' with the snapshot in one fenced write, or is dropped.
+\* Without the defence: the sweep reads a stopped instance at rest and puts the
+\* record to sleep with its older snapshot; the instance is then collected.
+LostAtRest ==
+  /\ ~SnapshotHaltedDisk
+  /\ rec.st = "awake" /\ KeyOf(rec) \notin conn /\ inst[KeyOf(rec)] = "stopped"
+  /\ Write([rec EXCEPT !.st = "asleep"])
+  /\ inst' = [inst EXCEPT ![KeyOf(rec)] = "gone"]
+  /\ UNCHANGED <<scenario, inc, atT, asked, disk, conn, snapq, done, wiped, reset, retired, deleted, dropped, log>>
+
 Answer(q) ==
-  /\ q \in snapq /\ inst[q[1]] = "up"
+  /\ q \in snapq /\ inst[q[1]] \in Disked
   /\ snapq' = snapq \ {q}
   /\ IF IF SnapshotAtRevision THEN q[2] = rev ELSE rec.st = "awake"
        THEN /\ Write([rec EXCEPT !.st = "stopping", !.snap = q[3]])
@@ -190,7 +204,7 @@ Answer(q) ==
 \* The provider reads the stopped generation at rest; the record sleeps.
 Settle ==
   /\ rec.st = "stopping"
-  /\ inst' = [inst EXCEPT ![KeyOf(rec)] = IF @ = "up" THEN "gone" ELSE @]
+  /\ inst' = [inst EXCEPT ![KeyOf(rec)] = IF @ \in Disked THEN "gone" ELSE @]
   /\ conn' = conn \ {KeyOf(rec)}
   /\ Write([rec EXCEPT !.st = "asleep"])
   /\ UNCHANGED <<scenario, inc, atT, asked, disk, snapq, done, wiped, reset, retired, deleted, dropped, log>>
@@ -198,7 +212,7 @@ Settle ==
 \* The current leader stops any running instance that is not the record's
 \* serving key.
 Sweep(k) ==
-  /\ inst[k] = "up" /\ ~(k = KeyOf(rec) /\ rec.st \in {"waking", "awake", "stopping"})
+  /\ inst[k] \in Disked /\ ~(k = KeyOf(rec) /\ rec.st \in {"waking", "awake", "stopping"})
   /\ inst' = [inst EXCEPT ![k] = "gone"]
   /\ conn' = conn \ {k}
   /\ UNCHANGED <<scenario, inc, rec, rev, atT, asked, disk, snapq, done, wiped, reset, retired, deleted, dropped, log>>
@@ -224,7 +238,7 @@ Destroy ==
              THEN [rec EXCEPT !.st = "destroying", !.snap = {}]
              ELSE [st |-> "absent", gen |-> 0, snap |-> {}, store |-> rec.store])
   /\ retired' = retired \cup {k \in Keys : k[2] <= rec.gen /\ k[1] = rec.store}
-  /\ inst' = [k \in Keys |-> IF inst[k] = "up" THEN "gone" ELSE inst[k]]
+  /\ inst' = [k \in Keys |-> IF inst[k] \in Disked THEN "gone" ELSE inst[k]]
   /\ conn' = {} /\ asked' = {} /\ snapq' = {}
   /\ deleted' = TRUE
   /\ UNCHANGED <<scenario, inc, atT, disk, done, wiped, reset, dropped, log>>
@@ -238,7 +252,7 @@ Restore ==
   /\ rec' = atT
   /\ rev' = rev + 1
   /\ retired' = retired \cup {k \in Keys : k[1] = inc /\ (inst[k] # "none" \/ k[2] <= rec.gen)}
-  /\ inst' = [k \in Keys |-> IF inst[k] = "up" THEN "gone" ELSE inst[k]]
+  /\ inst' = [k \in Keys |-> IF inst[k] \in Disked THEN "gone" ELSE inst[k]]
   /\ conn' = {} /\ asked' = {} /\ snapq' = {}
   /\ done' = {}
   /\ UNCHANGED <<scenario, atT, disk, wiped, reset, deleted, dropped, log>>
@@ -253,7 +267,7 @@ RollForward ==
   /\ UNCHANGED <<scenario, inc, atT, inst, asked, disk, conn, snapq, done, wiped, reset, retired, deleted, dropped, log>>
 
 Next ==
-  /\ \/ Wake \/ WakeTimeout \/ AskSnapshot \/ LostRunner \/ Settle \/ Reset \/ Destroy
+  /\ \/ Wake \/ WakeTimeout \/ AskSnapshot \/ LostRunner \/ LostAtRest \/ Settle \/ Reset \/ Destroy
      \/ Restore \/ RollForward
      \/ \E k \in Keys : Start(k) \/ Hello(k) \/ Drop(k) \/ Sweep(k)
      \/ \E t \in Work, k \in Keys : Run(t, k)

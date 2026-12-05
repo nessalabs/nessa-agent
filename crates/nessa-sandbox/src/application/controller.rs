@@ -109,6 +109,8 @@ pub trait RunnerLink: Send + Sync {
     }
 
     fn close(&self, key: &InstanceKey, why: Closing);
+    fn hold_runs(&self, key: &InstanceKey) -> bool;
+    fn release_runs(&self, key: &InstanceKey);
     async fn snapshot(
         &self,
         key: &InstanceKey,
@@ -357,8 +359,6 @@ impl SandboxController {
             spec_digest: spec.digest(),
             ..*next
         };
-        let expected = current.as_ref().map(|stored| stored.revision);
-        let revision = self.committed(&sandbox, expected, &next)?;
         let token = self
             .parts
             .tokens
@@ -372,6 +372,18 @@ impl SandboxController {
             .secrets
             .write(&bootstrap_token(&key.name()), token.as_bytes())
             .map_err(ControllerError::Secret)?;
+        let expected = current.as_ref().map(|stored| stored.revision);
+        let revision = match self.write(&sandbox, expected, &next) {
+            Ok(Write::Committed(revision)) => revision,
+            Ok(Write::Raced) => {
+                self.forget_bootstrap(&key);
+                return Err(ControllerError::Raced);
+            }
+            Err(error) => {
+                self.forget_bootstrap(&key);
+                return Err(error);
+            }
+        };
         let asked = match &restore_from {
             Some(snapshot) => self.parts.provider.restore(&key, &spec, snapshot).await,
             None => self.parts.provider.create(&key, &spec).await,
@@ -454,6 +466,10 @@ impl SandboxController {
         {
             return Err(ControllerError::NotServing);
         }
+        if !link.hold_runs(&key) {
+            return Err(ControllerError::NotServing);
+        }
+        let held = HeldRuns { link, key: &key };
         let upload = self.parts.uploads.presign(&key).await?;
         let taken = link.snapshot(&key, upload.clone()).await?;
         let snapshot = self
@@ -469,7 +485,9 @@ impl SandboxController {
                 "the runner and the provider describe the snapshot differently; the provider's is kept"
             );
         }
-        self.stop_with(&asked, snapshot, link).await
+        let stopped = self.stop_with(&asked, snapshot, link).await;
+        drop(held);
+        stopped
     }
 
     async fn stop_with(
@@ -693,6 +711,17 @@ impl SandboxController {
             _ => {}
         }
         Ok(())
+    }
+}
+
+struct HeldRuns<'a> {
+    link: &'a dyn RunnerLink,
+    key: &'a InstanceKey,
+}
+
+impl Drop for HeldRuns<'_> {
+    fn drop(&mut self) {
+        self.link.release_runs(self.key);
     }
 }
 

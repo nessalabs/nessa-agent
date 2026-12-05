@@ -75,6 +75,12 @@ export const probes = [
   },
   {
     document: "gateway-sandbox-controller-lost",
+    name: "Put a lost runner's stopped instance to sleep without snapshotting its disk",
+    expectedRules: ["CommittedWorkKept"],
+    mutate: off("SnapshotHaltedDisk"),
+  },
+  {
+    document: "gateway-sandbox-controller-lost",
     name: "Witness: a lost runner's sandbox goes to sleep with a snapshot",
     expectedRules: ["Witness"],
     mutate: witness("NoLostRunnerSleeps"),
