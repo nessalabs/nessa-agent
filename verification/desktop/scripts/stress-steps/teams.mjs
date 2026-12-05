@@ -12,7 +12,7 @@ import {
 export const plan = {
   knob: "teams",
   default: 1,
-  what: "teams in Advanced: a team made in Settings › Teams, which New project offers only once the person is in it, put there with Add people…; a project given to the team, its Access naming the team; deleting the team refused while it owns the project, the project moved back to the person from that dialog, the person taken out again with Remove, and the team then deleted",
+  what: "teams in Advanced: a team made in Settings › Teams, which New project offers only once the person is in it, put there with Add people…; the person renamed from their row and named back, each name the registry's; a project given to the team, its Access naming the team; deleting the team refused while it owns the project, the project moved back to the person from that dialog, the person taken out again with Remove, and the team then deleted",
   after: 320,
 }
 
@@ -116,14 +116,14 @@ export default async function teamsStep(run, step, failures) {
     const adding = page.getByRole("dialog", { name: `Add people to ${teamName}` })
     await adding.waitFor({ timeout: 10_000 })
     await shoot("add-people")
-    await adding.getByRole("checkbox", { name: "You" }).check({ timeout: 10_000 })
+    await adding.getByRole("checkbox", { name: /\(you\)$/ }).check({ timeout: 10_000 })
     await adding.getByRole("button", { name: "Add", exact: true }).click()
     await adding.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
     if (!(await waitFor(inTeam, 10_000))) {
       failures.push("Add people… did not put the person in the team")
       return
     }
-    const youRow = page.locator(".settings-teams .teams-item", { hasText: "You" })
+    const youRow = page.locator(".settings-teams .teams-item", { hasText: "(you)" })
     if (
       !(await youRow
         .first()
@@ -134,6 +134,7 @@ export default async function teamsStep(run, step, failures) {
         ))
     )
       failures.push("the team's page does not show the person it just added")
+    await renameSelf(page, admin, team.id, teamName, failures, shoot)
     await leaveTerminalSettings(page)
 
     const made = await makeChannel(run, failures, {
@@ -159,7 +160,7 @@ export default async function teamsStep(run, step, failures) {
     if (
       !(await waitFor(
         async () =>
-          (await reachers.allTextContents()).some((each) => each.startsWith("You")),
+          (await reachers.allTextContents()).some((each) => each.endsWith("(you)")),
         10_000,
       ))
     )
@@ -215,14 +216,14 @@ export default async function teamsStep(run, step, failures) {
     await dialog.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
 
     await page
-      .locator(".settings-teams .teams-item", { hasText: "You" })
+      .locator(".settings-teams .teams-item", { hasText: "(you)" })
       .getByRole("button", { name: "Remove" })
       .click({ timeout: 10_000 })
     if (!(await waitFor(async () => !(await inTeam()), 10_000)))
       failures.push("Remove did not take the person out of the team")
     if (
       !(await page
-        .locator(".settings-teams .teams-item", { hasText: "You" })
+        .locator(".settings-teams .teams-item", { hasText: "(you)" })
         .waitFor({ state: "detached", timeout: 10_000 })
         .then(
           () => true,
@@ -270,6 +271,41 @@ export default async function teamsStep(run, step, failures) {
     panel.close()
     admin.close()
     await backToMain(run)
+  }
+}
+
+async function renameSelf(page, admin, teamId, teamName, failures, shoot) {
+  const named = async () => {
+    const { revision, members } = await admin.groups.members(teamId)
+    return { revision, name: members[0]?.displayName }
+  }
+  const was = (await named()).name
+  if (!was) {
+    failures.push("the person the gateway was set up for has no name")
+    return
+  }
+  const row = page.locator(".settings-teams .teams-item", { hasText: "(you)" }).first()
+  if (!(await row.textContent())?.includes(was))
+    failures.push(`the team's page does not show the person's name ${was}`)
+  const to = `${was.slice(0, 40)} ${teamName.slice(-6)}`
+  for (const [from, name] of [
+    [was, to],
+    [to, was],
+  ]) {
+    await row.getByRole("button", { name: `Rename ${from}` }).click({ timeout: 10_000 })
+    const field = page.getByRole("textbox", { name: "Person's name" })
+    await field.waitFor({ timeout: 10_000 })
+    if ((await field.inputValue()) !== from)
+      failures.push(`Rename opens with ${await field.inputValue()}, not ${from}`)
+    await field.fill(name)
+    if (name === to) await shoot("rename-person")
+    await field.press(keys.enter)
+    if (!(await waitFor(async () => (await named()).name === name, 10_000))) {
+      failures.push(`renaming the person to ${name} did not reach the registry`)
+      return
+    }
+    if (!(await waitFor(async () => (await row.textContent())?.includes(name), 10_000)))
+      failures.push(`the team's page does not show the new name ${name}`)
   }
 }
 

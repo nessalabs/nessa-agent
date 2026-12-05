@@ -55,14 +55,19 @@ describe("shares as the window reads them", () => {
     expect(shareStatus({ ...base, endsAtMs: ends, ended: true })).toBe("Ended Thu 10 Dec")
   })
 
-  it("names a team by the organization's list and the person themselves as You", () => {
+  it("names a subject by the organization's list, and someone unlisted as Someone", () => {
     const candidates = {
-      people: [{ id: "me", you: true }],
+      people: [
+        { id: "me", name: "You", you: true },
+        { id: "p2", name: "Ada Lovelace", you: false },
+      ],
       teams: [{ id: "g1", name: "Design", people: 3 }],
       complete: true,
     }
     expect(subjectName({ kind: "group", id: "g1" }, candidates)).toBe("Design")
     expect(subjectName({ kind: "person", id: "me" }, candidates)).toBe("You")
+    expect(subjectName({ kind: "person", id: "p2" }, candidates)).toBe("Ada Lovelace")
+    expect(subjectName({ kind: "person", id: "gone" }, candidates)).toBe("Someone")
     expect(subjectName({ kind: "group", id: "gone" }, candidates)).toBe("A team")
   })
 

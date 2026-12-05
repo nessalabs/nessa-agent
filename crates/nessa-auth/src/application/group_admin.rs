@@ -10,7 +10,7 @@
 use super::ports::{AccessError, PortFuture};
 use crate::domain::{
     Group, GroupChange, GroupId, GroupName, GroupRefusal, MembershipId, OrganizationId, Owner,
-    PrincipalId,
+    PersonName, PrincipalId,
 };
 
 /// One admin change, made from the registry revision the admin last read.
@@ -38,6 +38,7 @@ pub struct GroupMember {
     pub group: GroupId,
     pub membership: MembershipId,
     pub principal: PrincipalId,
+    pub name: Option<PersonName>,
 }
 
 /// An organization's live groups and their members at one revision.
@@ -79,6 +80,7 @@ pub struct ReachedGroup {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ReachingPerson {
     pub principal: PrincipalId,
+    pub name: Option<PersonName>,
     pub you: bool,
 }
 

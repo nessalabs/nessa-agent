@@ -14,6 +14,16 @@ const states: readonly TeamPageState[] = [
   { kind: "idle", seq: 3, refusal: { code: "revision_conflict", change: "move" } },
   { kind: "renaming", seq: 3, draft: "Design studio" },
   { kind: "renaming", seq: 3, draft: "  " },
+  {
+    kind: "naming",
+    seq: 3,
+    principalId: "p1",
+    revision: 4,
+    was: "Ada",
+    draft: "Ada Lovelace",
+  },
+  { kind: "naming", seq: 3, principalId: "p1", revision: 4, was: "Ada", draft: " Ada " },
+  { kind: "naming", seq: 3, principalId: "p1", revision: 4, was: undefined, draft: "" },
   { kind: "moving", seq: 3 },
   { kind: "moving", seq: 3, pick: "platform" },
   { kind: "moving", seq: 3, pick: "labs" },
@@ -24,11 +34,18 @@ const states: readonly TeamPageState[] = [
   { kind: "adding", seq: 3, picks: ["m1", "m2"] },
   { kind: "sending", seq: 3, change: { kind: "add", membershipIds: ["m1"] } },
   { kind: "sending", seq: 3, change: { kind: "remove", membershipId: "m1" } },
+  {
+    kind: "sending",
+    seq: 3,
+    change: { kind: "name", principalId: "p1", name: "Grace", revision: 4 },
+  },
 ]
 
 const events: readonly TeamPageEvent[] = [
   { type: "rename", name: "Design" },
   { type: "edit", draft: "Brand" },
+  { type: "namePerson", principalId: "p2", revision: 5, name: "Grace" },
+  { type: "namePerson", principalId: "p3", revision: 5, name: undefined },
   { type: "move" },
   { type: "pick", parentId: "platform" },
   { type: "delete" },
@@ -126,6 +143,53 @@ describe("team page", () => {
     expect(late).toBe(state)
   })
 
+  it("renames a person to a new name the registry keeps, and ends the edit otherwise", () => {
+    const commit: TeamPageEvent = {
+      type: "commit",
+      currentName: "Design",
+      currentParent: null,
+    }
+    let state = teamPageReducer(initialTeamPage, {
+      type: "namePerson",
+      principalId: "p1",
+      revision: 7,
+      name: "Ada",
+    })
+    expect(state).toEqual({
+      kind: "naming",
+      seq: 0,
+      principalId: "p1",
+      revision: 7,
+      was: "Ada",
+      draft: "Ada",
+    })
+    expect(teamPageReducer(state, commit)).toEqual({ kind: "idle", seq: 0 })
+    state = teamPageReducer(state, { type: "edit", draft: " Ada Lovelace " })
+    expect(teamPageReducer(state, commit)).toEqual({
+      kind: "sending",
+      seq: 1,
+      change: { kind: "name", principalId: "p1", name: "Ada Lovelace", revision: 7 },
+    })
+    for (const draft of ["", "   "])
+      expect(teamPageReducer({ ...state, draft } as TeamPageState, commit)).toEqual({
+        kind: "idle",
+        seq: 0,
+      })
+    expect(
+      teamPageReducer({ ...state, draft: "a".repeat(65) } as TeamPageState, commit),
+    ).toMatchObject({ kind: "sending", change: { name: "a".repeat(65) } })
+    const unnamed = teamPageReducer(initialTeamPage, {
+      type: "namePerson",
+      principalId: "p9",
+      revision: 7,
+      name: undefined,
+    })
+    expect(unnamed).toMatchObject({ kind: "naming", draft: "" })
+    expect(
+      teamPageReducer({ ...unnamed, draft: "Grace" } as TeamPageState, commit),
+    ).toMatchObject({ kind: "sending", change: { kind: "name", name: "Grace" } })
+  })
+
   it("takes names the gateway keeps", () => {
     expect(teamName(" Brand ")).toBe("Brand")
     expect(teamName("")).toBeUndefined()
@@ -221,6 +285,7 @@ function registry(outcomes: readonly Outcome[]) {
     delete: () => Promise.reject(new Error("not asked")),
     addMember: (revision, _team, membershipId) => answer(revision, membershipId),
     removeMember: (revision, _team, membershipId) => answer(revision, membershipId),
+    renamePerson: () => Promise.reject(new Error("not asked")),
   }
   return { changes, named, sent, rev: () => rev }
 }
@@ -281,5 +346,27 @@ describe("sendTeamChange", () => {
         codeOf,
       ),
     ).rejects.toThrow("group_already_member")
+  })
+
+  it("renames a person at the revision the name was read at, not the list's", async () => {
+    const asked: unknown[] = []
+    const { changes } = registry([])
+    const naming: TeamChanges = {
+      ...changes,
+      renamePerson: (revision, principalId, name) => {
+        asked.push([revision, principalId, name])
+        return Promise.resolve(revision + 1)
+      },
+    }
+    await expect(
+      sendTeamChange(
+        naming,
+        12,
+        "design",
+        { kind: "name", principalId: "p1", name: "Ada", revision: 9 },
+        codeOf,
+      ),
+    ).resolves.toBe(10)
+    expect(asked).toEqual([[9, "p1", "Ada"]])
   })
 })

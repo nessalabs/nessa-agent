@@ -10,6 +10,7 @@
 import type { ShareApi, ShareView } from "@nessa/client"
 import { NessaRpcError } from "@nessa/client"
 import type { GuestChat } from "../../workspace"
+import { personName } from "../../teams"
 import {
   hasEnded,
   type Candidates,
@@ -133,6 +134,7 @@ export function sharesGateway({
       return {
         people: read.people.map((person) => ({
           id: person.principalId,
+          name: personName(person),
           you: person.you,
         })),
         teams: read.teams.map((team) => ({

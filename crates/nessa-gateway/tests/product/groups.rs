@@ -1,7 +1,10 @@
 //! `group.*` against a real registry: Cedar admits only an organization
 //! admin, the registry decides every rule, and each refusal reaches the wire
 //! as its own code.
-use super::super::socket::{dispatch as socket_dispatch, route_fixture::fixture};
+use super::super::socket::{
+    dispatch as socket_dispatch,
+    route_fixture::{fixture, snapshot_with},
+};
 use super::*;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
@@ -13,7 +16,7 @@ use nessa_auth::application::dto::{
 use nessa_auth::application::group_admin::{GroupResources, OwnerWorkStores, WorkStore};
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::AuthenticateSession;
-use nessa_auth::domain::{GroupRefusal, MembershipRole, Owner};
+use nessa_auth::domain::{GroupRefusal, MembershipRole, MembershipStatus, Owner};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -47,6 +50,7 @@ pub(crate) fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStor
             principal: PrincipalInputDto {
                 id: "principal".into(),
                 kind: PrincipalKindDto::Human,
+                display_name: Some("Ada".to_owned()),
             },
             membership: MembershipInputDto {
                 id: "membership".into(),
@@ -70,6 +74,7 @@ pub(crate) fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStor
             principal: PrincipalInputDto {
                 id: "reader".into(),
                 kind: PrincipalKindDto::Human,
+                display_name: Some("Grace".to_owned()),
             },
             membership: MembershipInputDto {
                 id: "reader-membership".into(),
@@ -126,12 +131,19 @@ pub(crate) fn owning_nothing() -> OwnerWorkStores {
     }
 }
 
-async fn session(
+pub(crate) async fn session(
     role: MembershipRole,
     store: Arc<LocalCredentialStore>,
 ) -> (ProductRouteState, AuthenticatedSession) {
-    let (state, _) = fixture(role);
-    let state = state.with_groups(store.clone(), owning_nothing(), store);
+    let (state, authority) = fixture(role);
+    *authority.snapshot.lock().unwrap() = snapshot_with(
+        role,
+        MembershipStatus::Active,
+        &["server.read", "credential.manage", "conversation.write"],
+    );
+    let state = state
+        .with_groups(store.clone(), owning_nothing(), store.clone())
+        .with_people(store);
     let session = AuthenticateSession {
         policy: state.policy.as_ref(),
         verifier: state.verifier.as_ref(),
@@ -278,8 +290,8 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
     assert_eq!(
         members["members"],
         json!([
-            {"membershipId": "membership", "principalId": "principal"},
-            {"membershipId": "reader-membership", "principalId": "reader"}
+            {"membershipId": "membership", "principalId": "principal", "displayName": "Ada"},
+            {"membershipId": "reader-membership", "principalId": "reader", "displayName": "Grace"}
         ])
     );
     assert_eq!(
@@ -359,6 +371,7 @@ fn the_largest_answers_fit_one_frame() {
             .map(|_| GroupMemberView {
                 membership_id: escaped.clone(),
                 principal_id: escaped.clone(),
+                display_name: Some("\u{1F600}".repeat(64)),
             })
             .collect(),
     };
