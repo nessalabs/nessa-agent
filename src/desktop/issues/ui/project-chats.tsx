@@ -193,7 +193,7 @@ export function ChatsList({
             </Button>
           ) : null}
         </div>
-        {notice}
+        {notice ? <div className="project-chats-notice">{notice}</div> : null}
         {groups.length === 0 && notice ? null : groups.length === 0 ? (
           <EmptyState
             className="project-chats-empty"
