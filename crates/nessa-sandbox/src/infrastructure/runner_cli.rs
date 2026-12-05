@@ -2,11 +2,14 @@ use serde::Deserialize;
 
 use crate::{
     application::SandboxError,
+    domain::{EgressRule, HostName, SandboxSpec},
     infrastructure::labels::{hex, unhex32},
 };
 
 pub const RESTORE_URL: &str = "NESSA_RESTORE_URL";
 pub const RESTORE_SHA256: &str = "NESSA_RESTORE_SHA256";
+pub const EGRESS: &str = "NESSA_RUNNER_EGRESS";
+pub const RESERVED: [&str; 3] = [RESTORE_URL, RESTORE_SHA256, EGRESS];
 
 pub const ARCHIVE: &str = "archive";
 pub const DIGEST: &str = "digest";
@@ -134,11 +137,67 @@ pub fn digest_answer(stdout: &str) -> Result<[u8; 32], SandboxError> {
         .ok_or_else(|| unreadable("digest", line))
 }
 
-pub fn restore_environment(url: &str, sha256: &[u8; 32]) -> [(String, String); 2] {
+fn restore_environment(url: &str, sha256: &[u8; 32]) -> [(String, String); 2] {
     [
         (RESTORE_URL.to_owned(), url.to_owned()),
         (RESTORE_SHA256.to_owned(), hex(sha256)),
     ]
+}
+
+pub fn provider_environment(
+    spec: &SandboxSpec,
+    restore: Option<(&str, &[u8; 32])>,
+) -> Result<Vec<(String, String)>, SandboxError> {
+    if let Some(name) = spec
+        .environment
+        .keys()
+        .find(|name| RESERVED.contains(&name.as_str()))
+    {
+        return Err(SandboxError::InvalidSpec(format!(
+            "{} is set by the provider",
+            name.as_str()
+        )));
+    }
+    let mut environment = vec![(EGRESS.to_owned(), egress_value(&spec.egress))];
+    if let Some((url, sha256)) = restore {
+        environment.extend(restore_environment(url, sha256));
+    }
+    Ok(environment)
+}
+
+#[derive(serde::Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AllowLine {
+    host: String,
+    port: u16,
+}
+
+pub fn egress_value(rules: &[EgressRule]) -> String {
+    let mut lines: Vec<AllowLine> = rules
+        .iter()
+        .map(|EgressRule::Allow { host, port }| AllowLine {
+            host: host.as_str().to_owned(),
+            port: *port,
+        })
+        .collect();
+    lines.sort_by(|a, b| (&a.host, a.port).cmp(&(&b.host, b.port)));
+    lines.dedup_by(|a, b| a.host == b.host && a.port == b.port);
+    serde_json::to_string(&lines).unwrap_or_else(|_| "[]".to_owned())
+}
+
+pub fn egress_rules(value: &str) -> Result<Vec<EgressRule>, String> {
+    let lines: Vec<AllowLine> = serde_json::from_str(value).map_err(|error| error.to_string())?;
+    lines
+        .into_iter()
+        .map(|line| {
+            HostName::new(line.host)
+                .map(|host| EgressRule::Allow {
+                    host,
+                    port: line.port,
+                })
+                .map_err(|error| format!("{error:?}"))
+        })
+        .collect()
 }
 
 fn last_line(stdout: &str) -> &str {
@@ -162,6 +221,32 @@ mod tests {
     use super::*;
 
     const SHA: &str = "abababababababababababababababababababababababababababababababab";
+
+    #[test]
+    fn the_egress_rules_read_back_sorted_and_once() {
+        let rule = |host: &str, port| EgressRule::Allow {
+            host: HostName::new(host).unwrap(),
+            port,
+        };
+        let rules = vec![
+            rule("b.example", 443),
+            rule("a.example", 8443),
+            rule("a.example", 443),
+            rule("b.example", 443),
+        ];
+        let value = egress_value(&rules);
+        assert_eq!(
+            egress_rules(&value).unwrap(),
+            vec![
+                rule("a.example", 443),
+                rule("a.example", 8443),
+                rule("b.example", 443)
+            ]
+        );
+        assert_eq!(egress_value(&[]), "[]");
+        assert!(egress_rules(r#"[{"host":"Not A Host","port":1}]"#).is_err());
+        assert!(egress_rules(r#"[{"host":"a.example","port":1,"extra":1}]"#).is_err());
+    }
 
     #[test]
     fn every_line_the_runner_prints_reads_back() {

@@ -29,6 +29,7 @@ pub struct FakeMachine {
     pub ignore_app_secrets: bool,
     pub workspace: Tree,
     pub hidden_for: u32,
+    pub config: Value,
 }
 
 #[derive(Default)]
@@ -177,6 +178,7 @@ async fn create(State(fly): State<Shared>, Json(body): Json<Value>) -> Response 
         ignore_app_secrets: process["ignore_app_secrets"].as_bool() == Some(true),
         workspace,
         hidden_for: fly.lag,
+        config: config.clone(),
     };
     let answer = view(&machine);
     fly.machines.push(machine);

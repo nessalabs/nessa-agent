@@ -136,6 +136,65 @@ fn placeholder() -> InstanceKey {
         .key("0b7c2f4e-1a2b-4c3d-8e9f-a0b1c2d3e4f5", 1)
 }
 
+fn local(root: &tempfile::TempDir) -> Arc<LocalProcessProvider> {
+    Arc::new(LocalProcessProvider::new(
+        LocalProcessConfig {
+            root: root.path().join("sandboxes"),
+            snapshot_max_bytes: MAX_SNAPSHOT_BYTES,
+        },
+        Arc::new(ChildRunners::new(RUNNER)),
+        Arc::new(Secrets),
+        Arc::new(FileSnapshotBlobs::new(root.path().join("snapshots"))),
+    ))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_runner_keeps_its_egress_rules_across_a_restart() {
+    use nessa_sandbox::{application::SandboxProvider, infrastructure::runner_cli};
+
+    let root = tempfile::tempdir().unwrap();
+    let provider = local(&root);
+    let harness = Harness {
+        provider: provider.clone(),
+    };
+    let fixture = nessa_sandbox::application::contract_tests::Fixture::new();
+    let key = placeholder();
+    let image = ImageRef {
+        repository: "ghcr.io/nessalabs/sandbox".to_owned(),
+        digest: [0xab; 32],
+    };
+    let spec = fixture.spec(&key, &fixture.deployment, &image, &secret().0);
+    let expected = runner_cli::egress_value(&spec.egress);
+    provider.create(&key, &spec).await.unwrap();
+    harness.runner_root(&key).await;
+    assert_eq!(
+        harness
+            .runner_environment(&key)
+            .await
+            .get(runner_cli::EGRESS),
+        Some(&expected)
+    );
+    provider.stop(&key).await.unwrap();
+    for _ in 0..200 {
+        if provider.state(&key).await.unwrap().at_rest() {
+            break;
+        }
+        nessa_timer::clock::sleep(Duration::from_millis(25)).await;
+    }
+    std::fs::remove_file(provider.runner_root(&key).join("ready")).ok();
+    provider.start(&key).await.unwrap();
+    harness.runner_root(&key).await;
+    assert_eq!(
+        harness
+            .runner_environment(&key)
+            .await
+            .get(runner_cli::EGRESS),
+        Some(&expected),
+        "a restarted runner keeps the rules it was created with"
+    );
+    provider.destroy(&key).await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_local_process_provider_keeps_the_provider_contract() {
     let root = tempfile::tempdir().unwrap();

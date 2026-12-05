@@ -25,8 +25,8 @@ use nessa_sandbox::{
         EgressEnforcement, SandboxError, SandboxProvider, SandboxRefusal, SecretValue,
     },
     infrastructure::{
-        runner_cli::digest_answer, secret_variable_name, FileSnapshotBlobs, FlyConfig,
-        FlyMachinesProvider,
+        runner_cli::{self, digest_answer},
+        secret_variable_name, FileSnapshotBlobs, FlyConfig, FlyMachinesProvider,
     },
     ImageRef, InstanceKey, SecretRef,
 };
@@ -395,4 +395,149 @@ async fn a_size_beyond_the_app_is_refused() {
         Err(SandboxError::Refused(SandboxRefusal::SizeNotOffered))
     );
     assert!(setup.fly.lock().unwrap().requests.is_empty());
+}
+
+fn delivered(config: &Value) -> Value {
+    let mut config = config.clone();
+    if let Some(metadata) = config["metadata"].as_object_mut() {
+        for derived in ["nessa_key", "nessa_generation", "nessa_spec"] {
+            metadata.remove(derived);
+        }
+    }
+    config
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_spec_field_reaches_the_machine_or_is_refused() {
+    use nessa_sandbox::{EgressRule, EnvName, EnvValue, HostName, SandboxLabels, SandboxSize};
+
+    let setup = setup(0).await;
+    let fixture = Fixture::new();
+    let base_key = fixture.key(A, 1);
+    let base = spec_for(&base_key);
+    let nessa_sandbox::SandboxSpec {
+        image: _,
+        size:
+            SandboxSize {
+                vcpu_milli: _,
+                memory_mib: _,
+                disk_gib: _,
+            },
+        egress: _,
+        environment: _,
+        labels:
+            SandboxLabels {
+                deployment: _,
+                cell: _,
+                conversation: _,
+                store: _,
+                generation: _,
+            },
+    } = &base;
+    type Change = fn(&mut nessa_sandbox::SandboxSpec);
+    let delivered_changes: Vec<(&str, Change)> = vec![
+        ("image digest", |spec| spec.image.digest[0] ^= 1),
+        ("image repository", |spec| {
+            spec.image.repository.push_str("-other")
+        }),
+        ("whole cpus", |spec| spec.size.vcpu_milli = 2000),
+        ("memory", |spec| spec.size.memory_mib = 4096),
+        ("another allowed host", |spec| {
+            spec.egress.push(EgressRule::Allow {
+                host: HostName::new("blobs.acme.example").unwrap(),
+                port: 443,
+            })
+        }),
+        ("an allowed port", |spec| {
+            spec.egress = vec![EgressRule::Allow {
+                host: HostName::new("egress.acme.example").unwrap(),
+                port: 8443,
+            }]
+        }),
+        ("a literal", |spec| {
+            spec.environment.insert(
+                EnvName::new("NESSA_PUBLIC_ORIGIN").unwrap(),
+                EnvValue::Literal("https://acme.example".to_owned()),
+            );
+        }),
+        ("a secret reference", |spec| {
+            spec.environment.insert(
+                EnvName::new("NESSA_BOOTSTRAP_TOKEN").unwrap(),
+                EnvValue::Secret(SecretRef {
+                    scope: "deployment".to_owned(),
+                    name: "other-token".to_owned(),
+                }),
+            );
+        }),
+        ("deployment label", |spec| {
+            spec.labels.deployment = Fixture::new().other_deployment
+        }),
+        ("cell label", |spec| {
+            spec.labels.cell = nessa_deployment::CellId::new("cell-other").unwrap()
+        }),
+    ];
+    let refused_changes: Vec<(&str, Change, SandboxError)> = vec![
+        (
+            "part of a cpu",
+            |spec| spec.size.vcpu_milli = 1500,
+            SandboxError::Refused(SandboxRefusal::SizeNotOffered),
+        ),
+        (
+            "memory off Fly's step",
+            |spec| spec.size.memory_mib = 2049,
+            SandboxError::Refused(SandboxRefusal::SizeNotOffered),
+        ),
+        (
+            "a disk Fly does not give",
+            |spec| spec.size.disk_gib = 16,
+            SandboxError::Refused(SandboxRefusal::SizeNotOffered),
+        ),
+        (
+            "a variable the provider sets",
+            |spec| {
+                spec.environment.insert(
+                    EnvName::new(runner_cli::EGRESS).unwrap(),
+                    EnvValue::Literal("[]".to_owned()),
+                );
+            },
+            SandboxError::InvalidSpec(format!("{} is set by the provider", runner_cli::EGRESS)),
+        ),
+    ];
+    setup.provider.create(&base_key, &base).await.unwrap();
+    let config_of = |key: &InstanceKey| {
+        let fly = setup.fly.lock().unwrap();
+        let machine = fly
+            .machines
+            .iter()
+            .find(|machine| machine.name == key.name())
+            .expect("a machine for the key");
+        delivered(&machine.config)
+    };
+    let base_config = config_of(&base_key);
+    assert_eq!(
+        base_config["env"][runner_cli::EGRESS],
+        Value::String(runner_cli::egress_value(&base.egress))
+    );
+    let mut key = base_key.clone();
+    for (what, change) in delivered_changes {
+        key = key.next_generation().unwrap();
+        let mut spec = spec_for(&key);
+        change(&mut spec);
+        setup.provider.create(&key, &spec).await.unwrap();
+        assert_ne!(
+            config_of(&key),
+            base_config,
+            "{what} changed the spec but not the machine"
+        );
+    }
+    for (what, change, refusal) in refused_changes {
+        key = key.next_generation().unwrap();
+        let mut spec = spec_for(&key);
+        change(&mut spec);
+        assert_eq!(
+            setup.provider.create(&key, &spec).await,
+            Err(refusal),
+            "{what}"
+        );
+    }
 }

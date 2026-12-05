@@ -28,7 +28,7 @@ use crate::{
     infrastructure::{
         file_blobs::url_path,
         labels::{snapshot_id, InstanceLabels},
-        runner_cli::{archive_answer, archive_arguments, restore_environment, ArchiveTarget},
+        runner_cli::{archive_answer, archive_arguments, provider_environment, ArchiveTarget},
     },
 };
 
@@ -191,7 +191,7 @@ impl LocalProcessProvider {
         &self,
         key: &InstanceKey,
         spec: &SandboxSpec,
-        restore: Option<(String, [u8; 32])>,
+        from: Option<&SnapshotRef>,
     ) -> Result<Created, SandboxError> {
         let mut stopping = self.lock.lock().await;
         let instance = ProviderInstanceId(key.name());
@@ -214,7 +214,7 @@ impl LocalProcessProvider {
                 "labels name another instance key".to_owned(),
             ));
         }
-        let environment: BTreeMap<String, Entry> = spec
+        let mut environment: BTreeMap<String, Entry> = spec
             .environment
             .iter()
             .map(|(name, value)| {
@@ -228,9 +228,18 @@ impl LocalProcessProvider {
                 (name.as_str().to_owned(), entry)
             })
             .collect();
+        environment.extend(
+            provider_environment(spec, None)?
+                .into_iter()
+                .map(|(name, value)| (name, Entry::Literal(value))),
+        );
         let mut revealed = self.reveal(&environment).await?;
-        if let Some((url, sha256)) = restore {
-            revealed.extend(restore_environment(&url, &sha256));
+        if let Some(from) = from {
+            let url = self.blobs.download(from).await?.url;
+            revealed.extend(provider_environment(
+                spec,
+                Some((url.as_str(), &from.sha256)),
+            )?);
         }
         let file = InstanceFile {
             labels: InstanceLabels::of(key, spec).to_pairs(),
@@ -317,9 +326,7 @@ impl SandboxProvider for LocalProcessProvider {
         spec: &SandboxSpec,
         from: &SnapshotRef,
     ) -> Result<Created, SandboxError> {
-        let download = self.blobs.download(from).await?;
-        self.admit(key, spec, Some((download.url, from.sha256)))
-            .await
+        self.admit(key, spec, Some(from)).await
     }
 
     async fn start(&self, key: &InstanceKey) -> Result<Asked, SandboxError> {

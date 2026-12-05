@@ -101,6 +101,26 @@ stateDiagram-v2
   owner of the command line's words, answers and exit codes; the runner prints
   through it. `SnapshotBlobs` and `SecretSource` stand in for P2-3's
   `BlobStore` and read-only `SecretStore` handle until those land.
+- **Every spec field reaches the instance, or the create is refused.** An
+  adapter never accepts a field it cannot carry out. Fly gives each machine
+  one fixed root disk (`FlyConfig.disk_gib`, Fly's 8 GiB), whole shared CPUs
+  and memory in 256 MiB steps, so any other `disk_gib`, a part of a CPU or
+  memory off that step is `SizeNotOffered`. The fake-API test
+  `every_spec_field_reaches_the_machine_or_is_refused` destructures
+  `SandboxSpec` without `..`, so a new field fails to compile until the test
+  says where it goes.
+- **The runner gets the spec's egress rules.** `spec.egress` reaches the
+  runner as `NESSA_RUNNER_EGRESS`, a sorted JSON list of `{host, port}`
+  (`runner_cli::egress_value`, read back by `runner_cli::egress_rules`); with
+  egress `InsideOnly` the runner's nftables admits its own uid only to those
+  hosts (contract case 8). The provider sets that variable and the two restore
+  variables (`runner_cli::provider_environment`), so a spec that names any of
+  them is `InvalidSpec`.
+- **A repeated create or restore answers its instance first.** A restore
+  reads the key before it asks for the snapshot's download address, so a
+  retry after the snapshot was deleted still answers the key's machine (or
+  `KeyRetired`) rather than `NotFound`; the contract's case 1 checks it on
+  every provider.
 - **`LocalProcessProvider`** (`local_process.rs`; the process adapter is
   `local_process/process.rs`). An instance is `<root>/instances/<name>/`
   with `instance.json` (labels and environment references, never a value),

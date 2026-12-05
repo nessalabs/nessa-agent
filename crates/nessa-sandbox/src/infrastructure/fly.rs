@@ -18,7 +18,7 @@ use crate::{
     domain::{EnvValue, InstanceKey, ProviderInstanceId, SandboxId, SandboxSpec, SnapshotRef},
     infrastructure::{
         labels::{secret_variable_name, snapshot_id, InstanceLabels, KEY},
-        runner_cli::{archive_answer, archive_arguments, restore_environment, ArchiveTarget},
+        runner_cli::{archive_answer, archive_arguments, provider_environment, ArchiveTarget},
     },
 };
 
@@ -31,7 +31,7 @@ pub struct FlyConfig {
     pub token: SecretValue,
     pub region: Option<String>,
     pub snapshot_max_bytes: u64,
-    pub max_disk_gib: u32,
+    pub disk_gib: u32,
     pub max_cpus: u32,
     pub runner_path: String,
     pub call_timeout: Duration,
@@ -49,7 +49,7 @@ impl FlyConfig {
             token,
             region: None,
             snapshot_max_bytes: 2 * 1024 * 1024 * 1024,
-            max_disk_gib: 8,
+            disk_gib: 8,
             max_cpus: 8,
             runner_path: RUNNER_PATH.to_owned(),
             call_timeout: Duration::from_secs(60),
@@ -66,7 +66,7 @@ pub struct FlyMachinesProvider {
     blobs: Arc<dyn SnapshotBlobs>,
     region: Option<String>,
     snapshot_max_bytes: u64,
-    max_disk_gib: u32,
+    disk_gib: u32,
     max_cpus: u32,
     runner_path: String,
     archive_timeout: Duration,
@@ -142,7 +142,7 @@ impl FlyMachinesProvider {
             blobs,
             region: config.region,
             snapshot_max_bytes: config.snapshot_max_bytes,
-            max_disk_gib: config.max_disk_gib,
+            disk_gib: config.disk_gib,
             max_cpus: config.max_cpus,
             runner_path: config.runner_path,
             archive_timeout: config.archive_timeout,
@@ -180,10 +180,13 @@ impl FlyMachinesProvider {
                 "labels name another instance key".to_owned(),
             ));
         }
-        let cpus = spec.size.vcpu_milli.div_ceil(1000).max(1);
-        if cpus > self.max_cpus
-            || spec.size.disk_gib > self.max_disk_gib
+        let cpus = spec.size.vcpu_milli / 1000;
+        if cpus == 0
+            || spec.size.vcpu_milli % 1000 != 0
+            || cpus > self.max_cpus
+            || spec.size.disk_gib != self.disk_gib
             || spec.size.memory_mib == 0
+            || spec.size.memory_mib % 256 != 0
         {
             return Err(SandboxError::Refused(SandboxRefusal::SizeNotOffered));
         }
@@ -200,10 +203,11 @@ impl FlyMachinesProvider {
                 })),
             }
         }
-        if let Some((url, sha256)) = restore {
-            for (name, value) in restore_environment(&url, &sha256) {
-                environment.insert(name, Value::String(value));
-            }
+        for (name, value) in provider_environment(
+            spec,
+            restore.as_ref().map(|(url, sha256)| (url.as_str(), sha256)),
+        )? {
+            environment.insert(name, Value::String(value));
         }
         let metadata: Map<String, Value> = InstanceLabels::of(key, spec)
             .to_pairs()
@@ -235,7 +239,14 @@ impl FlyMachinesProvider {
         Ok(body)
     }
 
-    async fn ensure(&self, key: &InstanceKey, body: Value) -> Result<Created, SandboxError> {
+    async fn ensure(
+        &self,
+        key: &InstanceKey,
+        spec: &SandboxSpec,
+        from: Option<&SnapshotRef>,
+    ) -> Result<Created, SandboxError> {
+        self.body(key, spec, None)?;
+        let mut body = None;
         for attempt in 0..=self.conflict_retries {
             if attempt > 0 {
                 nessa_timer::clock::sleep(self.conflict_backoff).await;
@@ -245,6 +256,16 @@ impl FlyMachinesProvider {
                 Found::Live(machine) => return Ok(created(&machine)),
                 Found::Nothing => {}
             }
+            let body = match &mut body {
+                Some(body) => body,
+                None => {
+                    let restore = match from {
+                        Some(from) => Some((self.blobs.download(from).await?.url, from.sha256)),
+                        None => None,
+                    };
+                    body.insert(self.body(key, spec, restore)?)
+                }
+            };
             match self.api.create(body.clone()).await {
                 Ok(machine) => {
                     if let Found::Retired = found(self.lookup(key).await?) {
@@ -305,8 +326,7 @@ impl SandboxProvider for FlyMachinesProvider {
     }
 
     async fn create(&self, key: &InstanceKey, spec: &SandboxSpec) -> Result<Created, SandboxError> {
-        let body = self.body(key, spec, None)?;
-        self.ensure(key, body).await
+        self.ensure(key, spec, None).await
     }
 
     async fn restore(
@@ -315,9 +335,7 @@ impl SandboxProvider for FlyMachinesProvider {
         spec: &SandboxSpec,
         from: &SnapshotRef,
     ) -> Result<Created, SandboxError> {
-        let download = self.blobs.download(from).await?;
-        let body = self.body(key, spec, Some((download.url, from.sha256)))?;
-        self.ensure(key, body).await
+        self.ensure(key, spec, Some(from)).await
     }
 
     async fn start(&self, key: &InstanceKey) -> Result<Asked, SandboxError> {
