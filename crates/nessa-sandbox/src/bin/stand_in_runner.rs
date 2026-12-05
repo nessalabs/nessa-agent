@@ -1,0 +1,173 @@
+//! A stand-in for `nessa-sandbox-runner` (P2-6a) with the same command line,
+//! so the provider tests run before the real runner exists: it restores an
+//! archive at boot and then idles, and `archive` and `digest` work on its
+//! `--root`. Its archive is a JSON map of paths to bytes, not the runner's
+//! tar; only this binary reads it back.
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
+
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    process::ExitCode,
+    time::Duration,
+};
+
+use sha2::{Digest, Sha256};
+
+type Tree = BTreeMap<String, Vec<u8>>;
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn walk(base: &Path, folder: &Path, tree: &mut Tree) -> std::io::Result<()> {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Ok(());
+    };
+    for entry in entries {
+        let path = entry?.path();
+        if path.is_dir() {
+            walk(base, &path, tree)?;
+        } else {
+            let name = path
+                .strip_prefix(base)
+                .map_err(std::io::Error::other)?
+                .to_string_lossy()
+                .into_owned();
+            tree.insert(name, std::fs::read(&path)?);
+        }
+    }
+    Ok(())
+}
+
+fn tree(root: &Path) -> std::io::Result<Tree> {
+    let mut tree = Tree::new();
+    for part in ["workspace", "native"] {
+        walk(root, &root.join(part), &mut tree)?;
+    }
+    Ok(tree)
+}
+
+fn tree_digest(tree: &Tree) -> String {
+    let mut hash = Sha256::new();
+    for (path, bytes) in tree {
+        hash.update(path.as_bytes());
+        hash.update(b"\x00file\x00644\x00");
+        hash.update(hex(&Sha256::digest(bytes)).as_bytes());
+        hash.update(b"\n");
+    }
+    hex(&hash.finalize())
+}
+
+fn unpack(root: &Path, archive: &[u8]) -> std::io::Result<()> {
+    let tree: Tree = serde_json::from_slice(archive).map_err(std::io::Error::other)?;
+    for (path, bytes) in tree {
+        let target = root.join(&path);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(target, bytes)?;
+    }
+    Ok(())
+}
+
+struct Arguments {
+    command: String,
+    root: PathBuf,
+    max_bytes: u64,
+    out: Option<PathBuf>,
+}
+
+fn arguments() -> Arguments {
+    let mut parsed = Arguments {
+        command: "serve".to_owned(),
+        root: PathBuf::from("/"),
+        max_bytes: u64::MAX,
+        out: None,
+    };
+    let mut words = std::env::args().skip(1);
+    while let Some(word) = words.next() {
+        match word.as_str() {
+            "--root" => parsed.root = words.next().unwrap_or_default().into(),
+            "--max-bytes" => {
+                parsed.max_bytes = words.next().and_then(|n| n.parse().ok()).unwrap_or(0)
+            }
+            "--out" => parsed.out = words.next().map(PathBuf::from),
+            "--upload" => {
+                parsed.out = words
+                    .next()
+                    .and_then(|url| url.strip_prefix("file://").map(PathBuf::from))
+            }
+            other => parsed.command = other.to_owned(),
+        }
+    }
+    parsed
+}
+
+fn main() -> ExitCode {
+    let arguments = arguments();
+    match arguments.command.as_str() {
+        "digest" => match tree(&arguments.root) {
+            Ok(tree) => {
+                println!("{{\"tree\":\"{}\"}}", tree_digest(&tree));
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("digest: {error}");
+                ExitCode::from(1)
+            }
+        },
+        "archive" => {
+            let Ok(tree) = tree(&arguments.root) else {
+                return ExitCode::from(1);
+            };
+            let bytes = serde_json::to_vec(&tree).unwrap_or_default();
+            if bytes.len() as u64 > arguments.max_bytes {
+                println!("{{\"tooLarge\":true,\"maxBytes\":{}}}", arguments.max_bytes);
+                return ExitCode::from(3);
+            }
+            let Some(out) = arguments.out else {
+                eprintln!("archive: no --out or file:// --upload");
+                return ExitCode::from(1);
+            };
+            if let Err(error) = std::fs::write(&out, &bytes) {
+                eprintln!("archive: {error}");
+                return ExitCode::from(1);
+            }
+            println!(
+                "{{\"bytes\":{},\"sha256\":\"{}\",\"tree\":\"{}\"}}",
+                bytes.len(),
+                hex(&Sha256::digest(&bytes)),
+                tree_digest(&tree)
+            );
+            ExitCode::SUCCESS
+        }
+        _ => {
+            if let Ok(url) = std::env::var("NESSA_RESTORE_URL") {
+                let expected = std::env::var("NESSA_RESTORE_SHA256").unwrap_or_default();
+                let archive = url
+                    .strip_prefix("file://")
+                    .and_then(|path| std::fs::read(path).ok());
+                match archive {
+                    Some(archive) if hex(&Sha256::digest(&archive)) == expected => {
+                        if unpack(&arguments.root, &archive).is_err() {
+                            return ExitCode::from(5);
+                        }
+                    }
+                    _ => return ExitCode::from(5),
+                }
+            }
+            // What a harness waits for before it reads the tree: the real
+            // runner's first hello comes at the same point.
+            if std::fs::create_dir_all(&arguments.root)
+                .and_then(|()| std::fs::write(arguments.root.join("ready"), b""))
+                .is_err()
+            {
+                return ExitCode::from(1);
+            }
+            loop {
+                nessa_timer::clock::os::sleep(Duration::from_secs(3600));
+            }
+        }
+    }
+}

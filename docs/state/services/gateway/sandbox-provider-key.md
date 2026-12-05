@@ -1,0 +1,126 @@
+---
+id: gateway-sandbox-provider-key
+title: "One instance key at a hosted sandbox provider: one machine, one answer,
+  retired for ever"
+kind: statechart
+status: proposed
+parent: gateway
+summary: "The Fly Machines adapter is idempotent by instance key: it names the
+  machine key.name() and finds the key's machines by their metadata, deleted
+  ones included. Two concurrent creates of a key, a lost create answer and a
+  list that lags the provider's writes still leave one live machine, one answer,
+  and a destroyed key that no later create brings back."
+sources:
+  - docs/state/tla/services/gateway/SandboxProviderKey.tla
+  - crates/nessa-sandbox/src/infrastructure/fly.rs
+  - crates/nessa-sandbox/src/infrastructure/fly/machines.rs
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/SandboxProviderKey.tla
+  config: tla/services/gateway/SandboxProviderKey.cfg
+  steps:
+    Begin: "The controller asks the adapter to create the instance key."
+    Appear: "The provider's list catches up with a machine it made."
+    Lookup: "The adapter lists the key's machines by metadata, deleted ones
+      included: a destroyed one answers retired, a live one is the answer."
+    Post: "The adapter asks the provider for the machine named key.name(); a taken
+      name sends it back to the lookup, and the answer may be lost."
+    Check: "After a delivered create the adapter lists the key again and, if the key
+      was destroyed meanwhile, destroys its new machine and answers retired."
+    Destroy: "The controller destroys the key: the adapter destroys every machine it
+      lists."
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-05T01:47:09.422Z
+  config: tla/services/gateway/SandboxProviderKey.cfg
+  modelDigest: 12a95039ba889511d436436c583112936ec149c5d58e702e0b61873aa7a57202
+  states: 516
+  held:
+    - TypeOK
+    - AtMostOneLive
+    - AnswersAgree
+    - NoCreateAfterRetire
+    - RetiredAnswered
+    - Witness
+  broke: []
+  unchecked: []
+---
+# One instance key at a hosted sandbox provider
+
+The sandbox controller names every instance by its key
+`{sandbox}-{inc8}-g{gen}` and asks the provider for it again whenever an
+answer was lost. A hosted provider such as Fly Machines has no idempotency key
+of its own, so the adapter makes one: the machine's name is `key.name()`, and
+its metadata carries the key and its labels. Fly refuses a second live machine
+with a name already in use; that is the one guarantee of a single machine per
+key. Every adapter call finds the key's machines by listing on metadata, with
+deleted machines included, so a destroyed key is still seen.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Lookup: create(key)
+    Lookup --> Retired: a destroyed machine carries the key
+    Lookup --> Answered: a live machine carries the key
+    Lookup --> Post: none listed
+    Post --> Check: the provider made the machine
+    Check --> Answered: no destroyed machine carries the key
+    Check --> Retired: the key was destroyed meanwhile; the new machine is destroyed
+    Post --> Uncertain: the answer was lost (the machine may exist)
+    Post --> Lookup: the name is taken (the list has not caught up)
+    Post --> Unavailable: the name is still taken after the retries
+    Retired --> [*]
+    Answered --> [*]
+    Uncertain --> [*]
+    Unavailable --> [*]
+```
+
+## Rules
+
+| Rule | What it means |
+| --- | --- |
+| `AtMostOneLive` | The key never has two live machines, however many creates race and however late the list is. The provider's name check is the authority; the adapter never decides it from a list. |
+| `AnswersAgree` | Every create that answers a machine answers the same one. A create whose name is taken reads the key again rather than answering from its own guess. |
+| `NoCreateAfterRetire` | After a destroy that saw every machine of the key, a machine made for it anyway (a create that looked the key up before the destroy) is destroyed again by that create before it answers. |
+| `RetiredAnswered` | A create that starts after that destroy answers `KeyRetired` (contract case 2). |
+
+The lookup's own retired answer (`RetireCheck`) is not a defence: the check
+after the create already holds every rule without it. It saves making and
+destroying a machine for a key that is already retired.
+
+## What the model leaves out
+
+A destroy that runs while a lost-answer create's machine is not yet listed
+cannot see that machine (`destroyed = "partial"`). A destroy of a key with no machine leaves no
+trace at Fly, so it retires nothing; the adapter answers a destroy that found
+nothing `Uncertain`, and the controller's sweep
+(`list_deployment`, [sandbox-lifecycle.md](sandbox-lifecycle.md) `Sweep`)
+stops the machine once it is listed; the leader also refuses its runner's
+hello ([sandbox-lost-wake.md](sandbox-lost-wake.md)). Fly keeps destroyed
+machines in `include_deleted` lists; the key's incarnation in its name
+(`NoRetiredKeyAsked`) is the authority that no wake asks for a destroyed key,
+and the provider's refusal is a second line. The local-process provider keeps
+a tombstone file per destroyed key and holds one lock across each call, so its
+create has no race to model.
+
+## Adversary actions
+
+Each row is an action of the model that the design text gives an adversary
+or a fault, the defence that stops it, and the negative control that removes
+that defence and must break the named rule.
+
+| Adversary action | Defence | Control | Breaks |
+| --- | --- | --- | --- |
+| `Post`: a second caller's create lands while the first machine is not yet listed | `NameUnique` | A provider that makes a second machine with a name in use | `AtMostOneLive`, `AnswersAgree` |
+| `Post`: a create that looked the key up before the destroy lands after it | `CheckAfterPost` | A create that answers its new machine without listing the key again | `NoCreateAfterRetire` |
+
+## Negative controls and witnesses
+
+Probes in `scripts/state-docs/probes/sandbox-provider-key.mjs`.
+
+| Probe | Expected to break |
+| --- | --- |
+| A provider that makes a second machine with a name in use | `AtMostOneLive`, `AnswersAgree` |
+| A create that answers its new machine without listing the key again | `NoCreateAfterRetire`, `AnswersAgree` |
+| Witness: a create answers a machine | `Witness` |
+| Witness: a create after the destroy answers retired | `Witness` |
+| Witness: a create meets a taken name | `Witness` |
