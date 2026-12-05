@@ -85,8 +85,8 @@ pub trait TerminalEngine: Send + Sync {
     /// Write a forget onto the helper record for a live session. `Ok`
     /// means there is no helper record to update, or the record now says
     /// forgotten.
-    fn forget_resume(&self, id: &str) -> Result<(), TerminalError> {
-        let _ = id;
+    fn forget_resume(&self, id: &str, record_time: Option<u64>) -> Result<(), TerminalError> {
+        let _ = (id, record_time);
         Ok(())
     }
 

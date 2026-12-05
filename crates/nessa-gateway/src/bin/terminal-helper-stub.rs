@@ -261,13 +261,23 @@ mod unix_stub {
                 views.remove(&id);
                 vec![HelperMessage::Closed { id, token }]
             }
-            HelperMessage::ForgetResume { id, token } => {
+            HelperMessage::ForgetResume {
+                id,
+                token,
+                record_time,
+            } => {
                 if let Some(shell) = shells
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
                     .get_mut(&id)
                 {
-                    shell.resume = InventoryResume::Forgotten;
+                    let newer = record_time.is_some_and(|time| match &shell.resume {
+                        InventoryResume::Saved { record } => record.time != time,
+                        _ => false,
+                    });
+                    if !newer {
+                        shell.resume = InventoryResume::Forgotten;
+                    }
                 }
                 vec![HelperMessage::Resume {
                     id,

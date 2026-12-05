@@ -543,12 +543,13 @@ impl TerminalEngine for SupervisedEngine {
         Ok(super::SessionClose::Confirmed)
     }
 
-    fn forget_resume(&self, id: &str) -> Result<(), TerminalError> {
+    fn forget_resume(&self, id: &str, record_time: Option<u64>) -> Result<(), TerminalError> {
         self.supervisor.request(
             id,
             HelperMessage::ForgetResume {
                 id: id.to_owned(),
                 token: 0,
+                record_time,
             },
             WaitOn::Forget,
         )?;
@@ -798,7 +799,13 @@ fn stamp(message: HelperMessage, token: u64) -> HelperMessage {
     match message {
         HelperMessage::Close { id, .. } => HelperMessage::Close { id, token },
         HelperMessage::Rename { id, title, .. } => HelperMessage::Rename { id, title, token },
-        HelperMessage::ForgetResume { id, .. } => HelperMessage::ForgetResume { id, token },
+        HelperMessage::ForgetResume {
+            id, record_time, ..
+        } => HelperMessage::ForgetResume {
+            id,
+            record_time,
+            token,
+        },
         other => other,
     }
 }
@@ -2540,7 +2547,7 @@ mod delivery {
     fn a_forget_acknowledgement_completes_only_the_request_it_names() {
         let (engine, mailbox) = ready_session();
         let first = Arc::clone(&engine);
-        let first_call = std::thread::spawn(move || first.forget_resume("t"));
+        let first_call = std::thread::spawn(move || first.forget_resume("t", None));
         let HelperMessage::ForgetResume {
             token: first_token, ..
         } = mailbox.recv().expect("first forget")
@@ -2548,7 +2555,7 @@ mod delivery {
             panic!("first forget was not queued");
         };
         let second = Arc::clone(&engine);
-        let second_call = std::thread::spawn(move || second.forget_resume("t"));
+        let second_call = std::thread::spawn(move || second.forget_resume("t", None));
         let HelperMessage::ForgetResume {
             token: second_token,
             ..
@@ -2614,7 +2621,7 @@ mod delivery {
             .unwrap()
             .events = Arc::new(CountingEvents(counting));
         let calling = Arc::clone(&engine);
-        let call = std::thread::spawn(move || calling.forget_resume("t"));
+        let call = std::thread::spawn(move || calling.forget_resume("t", None));
         let HelperMessage::ForgetResume { token, .. } = mailbox.recv().expect("forget") else {
             panic!("forget was not queued");
         };

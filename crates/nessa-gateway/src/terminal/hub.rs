@@ -66,6 +66,8 @@ pub struct ResumeParts {
 struct PendingForget {
     cause: ResumeCause,
     initiator: String,
+    /// The saved record this retry is removing. A newer save has another time.
+    record_time: Option<u64>,
 }
 
 struct Resume {
@@ -85,8 +87,10 @@ struct Resume {
     title_dirty: Mutex<HashSet<String>>,
     /// File deletes that failed after the helper had already accepted.
     /// Reconcile retries them, with the cause and initiator of the delete
-    /// that failed. A later save of the same terminal removes its id, so
-    /// the retry does not delete that newer record.
+    /// that failed, and the time of the record that delete was removing.
+    /// A later save of the same terminal removes its id, so the retry does
+    /// not delete that newer record. The helper forget names that time, so
+    /// a save that lands first stays on the helper record.
     pending_forget: Mutex<HashMap<String, PendingForget>>,
     /// Held across "is it still open" and the write that follows, so a
     /// terminal closed meanwhile never has a record written after its
@@ -181,6 +185,12 @@ impl Resume {
         let pending = PendingForget {
             cause: audit.cause,
             initiator: audit.initiator.clone(),
+            record_time: self
+                .store
+                .saved()
+                .into_iter()
+                .find(|saved| saved.id == id)
+                .map(|saved| saved.record.time),
         };
         let result = self.store.commit(&ResumeWrite {
             settings: None,
@@ -279,6 +289,17 @@ impl TerminalGate {
     }
 }
 
+struct CloseNote<'a> {
+    hub: &'a TerminalHub,
+    id: &'a str,
+}
+
+impl Drop for CloseNote<'_> {
+    fn drop(&mut self) {
+        self.hub.end_close(self.id);
+    }
+}
+
 struct GateLease {
     id: String,
     gate: Arc<TerminalGate>,
@@ -350,6 +371,9 @@ pub struct TerminalHub {
     adopt_tx: Mutex<()>,
     /// One transaction at a time for each terminal's helper-facing changes.
     terminal_gates: Mutex<HashMap<String, Arc<TerminalGate>>>,
+    /// A close that has started and not yet committed its file delete.
+    /// The pump can end the row first; that cleanup leaves the file to this close.
+    closing: Mutex<HashMap<String, String>>,
     me: std::sync::Weak<TerminalHub>,
 }
 
@@ -455,6 +479,7 @@ impl TerminalHub {
             snapshot_applied: AtomicBool::new(false),
             adopt_tx: Mutex::new(()),
             terminal_gates: Mutex::new(HashMap::new()),
+            closing: Mutex::new(HashMap::new()),
             me: me.clone(),
         });
         if let Some(engine) = hooked {
@@ -1286,14 +1311,25 @@ impl TerminalHub {
         if !owned {
             return Err(TerminalError::NotFound);
         }
+        let initiator = resume::actor(owner);
+        self.begin_close(id, &initiator);
+        let _note = CloseNote { hub: self, id };
         let confirmed = if let Some(engine) = &self.engine {
-            matches!(engine.close_session(id)?, super::SessionClose::Confirmed)
+            match engine.close_session(id) {
+                Ok(close) => matches!(close, super::SessionClose::Confirmed),
+                Err(error) => {
+                    if !self.lock().terminals.iter().any(|live| live.entry.id == id) {
+                        self.forget_kept(id, true, &initiator)?;
+                    }
+                    return Err(error);
+                }
+            }
         } else {
             false
         };
         let Some(mut running) = self.take_running(id, Some(owner)) else {
             if confirmed {
-                self.forget_kept(id, true, &resume::actor(owner))?;
+                self.forget_kept(id, true, &initiator)?;
                 return Ok(());
             }
             return Err(TerminalError::NotFound);
@@ -1301,14 +1337,39 @@ impl TerminalHub {
         if !confirmed {
             let _ = running.send(EngineCommand::Close);
         }
-        self.forget_kept(id, true, &resume::actor(owner))?;
+        self.forget_kept(id, true, &initiator)?;
         Ok(())
     }
 
+    fn begin_close(&self, id: &str, initiator: &str) {
+        self.closing
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(id.to_owned(), initiator.to_owned());
+    }
+
+    fn end_close(&self, id: &str) {
+        self.closing
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(id);
+    }
+
+    fn close_owns(&self, id: &str) -> bool {
+        self.closing
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .contains_key(id)
+    }
+
     fn thread_ended(&self, id: &str) {
-        if self.take_running(id, None).is_some() {
-            let _ = self.forget_kept(id, false, "gateway");
+        if self.take_running(id, None).is_none() {
+            return;
         }
+        if self.close_owns(id) {
+            return;
+        }
+        let _ = self.forget_kept(id, false, "gateway");
     }
 
     fn take_running(&self, id: &str, owner: Option<&TerminalOwner>) -> Option<Process> {

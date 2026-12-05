@@ -225,7 +225,7 @@ this one commits or rolls back.
 | Inventory rows | Gateway adoption | One adoption at a time. It does not wait on the helper, so the reader can register rows before ready. A second adoption does not bind an id the first one inserted. |
 | Title | Terminal | `Rename` runs inside the transaction. The row and the saved file change only to the title `Renamed` carries. |
 | Size, attach, detach | Terminal | The view and the cached size change only after the frame is queued. A refused enqueue leaves them. |
-| Close, forget | Terminal | The row drops only after the helper drops the session. The file is removed only after the helper records `Forgotten`, and that acknowledgement is the person's transaction: it is not a program report. The file and its audit commit there. A commit that fails leaves the file and writes no audit. Refusal, timeout, and an unknown outcome leave both. The next inventory is the reconcile. |
+| Close, forget | Terminal | The row drops only after the helper drops the session. A pump end during that close drops the row and leaves the file to the person's commit. The file is removed only after the helper records `Forgotten`, and that acknowledgement is the person's transaction: it is not a program report. The file and its audit commit there. A commit that fails leaves the file and writes no audit. A retry names the saved record it is removing, so a newer save on the helper stays. Refusal, timeout, and an unknown outcome leave both. The next inventory is the reconcile. |
 
 On every completed inventory, a reconcile transaction sends `Retain` with the stored enabled bit, including when that bit is on. It forgets save files only after the helper accepts off.
 

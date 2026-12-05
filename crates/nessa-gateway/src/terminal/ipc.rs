@@ -80,6 +80,10 @@ pub enum HelperMessage {
     ForgetResume {
         id: String,
         token: u64,
+        /// The saved record this forget is removing. `None` forgets whatever
+        /// the helper holds now. A time that is not the current save leaves
+        /// that newer save in place.
+        record_time: Option<u64>,
     },
     Saturated {
         id: String,

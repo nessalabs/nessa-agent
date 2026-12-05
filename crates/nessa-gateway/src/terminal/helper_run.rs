@@ -572,7 +572,11 @@ fn dispatch(
             }
             outbox.push(Item::Control(HelperMessage::Closed { id, token }));
         }
-        HelperMessage::ForgetResume { id, token } => forget_resume(sessions, link, id, token),
+        HelperMessage::ForgetResume {
+            id,
+            token,
+            record_time,
+        } => forget_resume(sessions, link, id, token, record_time),
         HelperMessage::Retain { enabled, token } => {
             set_retention(sessions, link, enabled);
             link.send(HelperMessage::Retained { enabled, token });
@@ -652,10 +656,22 @@ fn note_resume(record: &mut Record, retain: bool, change: &super::ResumeChange) 
     }
 }
 
-fn forget_resume(sessions: &Mutex<HashMap<String, Record>>, link: &Link, id: String, token: u64) {
+fn forget_resume(
+    sessions: &Mutex<HashMap<String, Record>>,
+    link: &Link,
+    id: String,
+    token: u64,
+    record_time: Option<u64>,
+) {
     let mut records = pumps(sessions);
     if let Some(record) = records.get_mut(&id) {
-        record.resume = InventoryResume::Forgotten;
+        let newer = record_time.is_some_and(|time| match &record.resume {
+            InventoryResume::Saved { record: saved } => saved.time != time,
+            _ => false,
+        });
+        if !newer {
+            record.resume = InventoryResume::Forgotten;
+        }
     }
     link.send(HelperMessage::Resume {
         id,
@@ -958,7 +974,7 @@ mod record_order {
         let forgotten_link = Arc::clone(&link);
         pass_during_save(
             &link,
-            move || super::forget_resume(&forgetting, &forgotten_link, "t".into(), 1),
+            move || super::forget_resume(&forgetting, &forgotten_link, "t".into(), 1, None),
             move || {
                 HelperEvents {
                     records: saving,
@@ -972,6 +988,44 @@ mod record_order {
         assert!(!saved_after_forget(&changes), "{changes:?}");
         assert!(matches!(changes.first(), Some(ResumeChange::Saved(_))));
         assert!(matches!(changes.last(), Some(ResumeChange::Forget)));
+        let pages = inventory(1, &records);
+        let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
+            panic!("snapshot");
+        };
+        assert!(matches!(
+            sessions[0].resume,
+            crate::terminal::ipc::InventoryResume::Forgotten
+        ));
+    }
+
+    #[test]
+    fn a_forget_of_an_older_save_leaves_a_newer_one() {
+        let records = Arc::new(Mutex::new(HashMap::new()));
+        let link = Arc::new(Link::new(true));
+        assert!(begin_record(&records, "t", spec(None)));
+        let events = HelperEvents {
+            records: Arc::clone(&records),
+            link: Arc::clone(&link),
+        };
+        events.resume("t", saved("nvim"));
+        let ResumeChange::Saved(mut newer) = saved("vim") else {
+            panic!("save");
+        };
+        newer.time = 2;
+        events.resume("t", ResumeChange::Saved(newer));
+        super::forget_resume(&records, &link, "t".into(), 1, Some(1));
+        let pages = inventory(1, &records);
+        let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
+            panic!("snapshot");
+        };
+        match &sessions[0].resume {
+            crate::terminal::ipc::InventoryResume::Saved { record } => {
+                assert_eq!(record.argv, vec!["vim".to_owned()]);
+                assert_eq!(record.time, 2);
+            }
+            other => panic!("newer save was forgotten: {other:?}"),
+        }
+        super::forget_resume(&records, &link, "t".into(), 2, Some(2));
         let pages = inventory(1, &records);
         let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
             panic!("snapshot");

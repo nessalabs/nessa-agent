@@ -57,6 +57,9 @@ struct FakeEngine {
     renames: Mutex<Vec<String>>,
     hook: Mutex<Option<ipc::InventoryHook>>,
     during_forget: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    during_close: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    confirm_close: std::sync::atomic::AtomicBool,
+    forget_times: Mutex<Vec<Option<u64>>>,
 }
 
 impl TerminalEngine for FakeEngine {
@@ -86,13 +89,20 @@ impl TerminalEngine for FakeEngine {
         if self.refuse_close.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(TerminalError::Refused);
         }
+        if let Some(during) = self.during_close.lock().unwrap().take() {
+            during();
+        }
+        if self.confirm_close.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(SessionClose::Confirmed);
+        }
         Ok(SessionClose::Local)
     }
 
-    fn forget_resume(&self, _id: &str) -> Result<(), TerminalError> {
+    fn forget_resume(&self, _id: &str, record_time: Option<u64>) -> Result<(), TerminalError> {
         if self.refuse_forget.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(TerminalError::Unavailable);
         }
+        self.forget_times.lock().unwrap().push(record_time);
         if let Some(during) = self.during_forget.lock().unwrap().take() {
             during();
         }
@@ -1113,6 +1123,70 @@ fn a_close_records_the_person_who_closed_it() {
 }
 
 #[test]
+fn a_close_whose_pump_ends_first_records_the_person() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    engine
+        .confirm_close
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    *engine.during_close.lock().unwrap() = Some(Box::new(move || {
+        events.thread_ended("t_kept");
+    }));
+    hub.close(&owner("ana"), "t_kept").unwrap();
+    let forgets: Vec<_> = store
+        .audits()
+        .into_iter()
+        .filter(|audit| audit.fact == ResumeFact::Forget)
+        .collect();
+    assert_eq!(forgets.len(), 1);
+    assert_eq!(forgets[0].cause, ResumeCause::Person);
+    assert_eq!(forgets[0].initiator, "org:ana");
+    assert!(store.saved().is_empty());
+}
+
+#[test]
+fn a_close_whose_pump_ends_first_and_whose_commit_fails_retries_as_the_person() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    engine
+        .confirm_close
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    *engine.during_close.lock().unwrap() = Some(Box::new(move || {
+        events.thread_ended("t_kept");
+    }));
+    store
+        .fail_audit
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        hub.close(&owner("ana"), "t_kept"),
+        Err(TerminalError::Storage(_))
+    ));
+    assert_eq!(store.saved().len(), 1);
+    assert!(store
+        .audits()
+        .iter()
+        .all(|audit| audit.fact != ResumeFact::Forget));
+    store
+        .fail_audit
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(Vec::new(), Vec::new());
+    assert!(store.saved().is_empty());
+    assert_eq!(engine.forget_times.lock().unwrap().as_slice(), [Some(1)]);
+    let forget = store
+        .audits()
+        .into_iter()
+        .find(|audit| audit.fact == ResumeFact::Forget)
+        .expect("forget");
+    assert_eq!(forget.cause, ResumeCause::Person);
+    assert_eq!(forget.initiator, "org:ana");
+}
+
+#[test]
 fn a_close_whose_file_delete_fails_retries_as_the_same_person() {
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, engine) = resuming(store.clone());
@@ -1256,13 +1330,19 @@ impl TerminalEngine for SnapshotEngine {
         Ok(None)
     }
 
-    fn forget_resume(&self, id: &str) -> Result<(), TerminalError> {
+    fn forget_resume(&self, id: &str, record_time: Option<u64>) -> Result<(), TerminalError> {
         if self.refuse_forget.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(TerminalError::Unavailable);
         }
         let mut sessions = self.sessions.lock().unwrap();
         if let Some(session) = sessions.iter_mut().find(|session| session.id == id) {
-            session.resume = ipc::InventoryResume::Forgotten;
+            let newer = record_time.is_some_and(|time| match &session.resume {
+                ipc::InventoryResume::Saved { record } => record.time != time,
+                _ => false,
+            });
+            if !newer {
+                session.resume = ipc::InventoryResume::Forgotten;
+            }
         }
         Ok(())
     }

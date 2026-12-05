@@ -395,7 +395,13 @@ impl TerminalHub {
             return;
         };
         for id in ids {
-            if engine.forget_resume(id).is_err() {
+            if engine.forget_resume(id, None).is_err() {
+                let record_time = resume
+                    .store
+                    .saved()
+                    .into_iter()
+                    .find(|saved| saved.id == *id)
+                    .map(|saved| saved.record.time);
                 resume
                     .pending_forget
                     .lock()
@@ -405,6 +411,7 @@ impl TerminalHub {
                         PendingForget {
                             cause,
                             initiator: initiator.to_owned(),
+                            record_time,
                         },
                     );
             }
@@ -528,7 +535,7 @@ impl TerminalHub {
                 }
             }
             if let Some(engine) = &self.engine {
-                if engine.forget_resume(&id).is_err() {
+                if engine.forget_resume(&id, pending.record_time).is_err() {
                     continue;
                 }
             }
@@ -696,7 +703,7 @@ impl TerminalHub {
             .any(|live| live.entry.id == id && live.entry.ended.is_none());
         if live {
             if let Some(engine) = &self.engine {
-                engine.forget_resume(id)?;
+                engine.forget_resume(id, None)?;
             }
         }
         // An explicit forget answers only once the file is gone; otherwise
