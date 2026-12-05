@@ -19,6 +19,23 @@ export function print(secret) {
 
 const BARE_KEY = /[A-Za-z0-9_-]/
 
+function ownTable(table, key) {
+  if (!Object.hasOwn(table, key)) put(table, key, Object.create(null))
+  const value = table[key]
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    throw new Error(`config.toml: ${key} is not a table`)
+  return value
+}
+
+function put(table, key, value) {
+  Object.defineProperty(table, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  })
+}
+
 function scanner(line) {
   let at = 0
   const fail = (what) => {
@@ -85,7 +102,7 @@ function scanner(line) {
     }
     if (c === "{") {
       at += 1
-      const table = {}
+      const table = Object.create(null)
       space()
       if (line[at] === "}") {
         at += 1
@@ -114,11 +131,8 @@ function scanner(line) {
     if (line[at] !== "=") fail("expected =")
     at += 1
     let into = table
-    for (const part of keys.slice(0, -1)) {
-      if (typeof into[part] !== "object" || into[part] === null) into[part] = {}
-      into = into[part]
-    }
-    into[keys.at(-1)] = value()
+    for (const part of keys.slice(0, -1)) into = ownTable(into, part)
+    put(into, keys.at(-1), value())
   }
   const end = () => {
     space()
@@ -128,7 +142,7 @@ function scanner(line) {
 }
 
 export function parseToml(text) {
-  const root = {}
+  const root = Object.create(null)
   let table = root
   for (const raw of text.split(/\r?\n/)) {
     const scan = scanner(raw)
@@ -137,10 +151,7 @@ export function parseToml(text) {
     if (scan.peek() === "[") {
       scan.skip()
       table = root
-      for (const part of scan.key()) {
-        if (typeof table[part] !== "object" || table[part] === null) table[part] = {}
-        table = table[part]
-      }
+      for (const part of scan.key()) table = ownTable(table, part)
       if (scan.peek() !== "]") throw new Error(`config.toml: expected ] in ${raw}`)
       scan.skip()
       scan.end()
@@ -336,11 +347,28 @@ function textOf(api, events) {
 }
 
 function parseEvents(text) {
-  return text
-    .split(/\n\n+/)
-    .map((block) => /^data: (.+)$/m.exec(block)?.[1])
-    .filter((data) => data && data !== "[DONE]")
-    .map((data) => JSON.parse(data))
+  const events = []
+  let data = []
+  const dispatch = () => {
+    if (data.length === 0) return
+    const payload = data.join("\n")
+    data = []
+    if (payload !== "[DONE]") events.push(JSON.parse(payload))
+  }
+  for (const line of text.split(/\r\n|\r|\n/)) {
+    if (line === "") {
+      dispatch()
+      continue
+    }
+    if (line.startsWith(":")) continue
+    const colon = line.indexOf(":")
+    const field = colon < 0 ? line : line.slice(0, colon)
+    let value = colon < 0 ? "" : line.slice(colon + 1)
+    if (value.startsWith(" ")) value = value.slice(1)
+    if (field === "data") data.push(value)
+  }
+  dispatch()
+  return events
 }
 
 function completed(api, events) {
