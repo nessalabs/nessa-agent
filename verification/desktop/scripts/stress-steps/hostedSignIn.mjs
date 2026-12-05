@@ -507,19 +507,25 @@ async function phoneSignIn(hosted, failures) {
   try {
     phone = JSON.parse(line)
   } catch {
-    failures.push(`the phone's hosted sign-in exited ${code}: ${out} ${err}`.slice(0, 600))
+    failures.push(
+      `the phone's hosted sign-in exited ${code}: ${out} ${err}`.slice(0, 600),
+    )
     return
   }
   const expect = (what, actual, wanted) => {
     if (actual !== wanted)
-      failures.push(`the phone's ${what} was ${JSON.stringify(actual)}, not ${JSON.stringify(wanted)}`)
+      failures.push(
+        `the phone's ${what} was ${JSON.stringify(actual)}, not ${JSON.stringify(wanted)}`,
+      )
   }
   expect("sign-in before signing in", phone.signedInBefore, "Ok(false)")
   expect("sign-in", phone.signIn, "Ok(())")
   expect("sign-in after signing in", phone.signedInAfter, "Ok(true)")
   expect("Keychain holding the token", phone.keychainHoldsToken, true)
   if (!phone.principalId?.startsWith("ext_principal_"))
-    failures.push(`the phone's hosted session opened as ${JSON.stringify(phone)}`.slice(0, 600))
+    failures.push(
+      `the phone's hosted session opened as ${JSON.stringify(phone)}`.slice(0, 600),
+    )
   expect("session.refresh", phone.refresh?.ok, true)
   expect("sign-out", phone.signOut, "Ok(())")
   expect("connection after signing out", phone.openAfterSignOut, "SignedOut")
