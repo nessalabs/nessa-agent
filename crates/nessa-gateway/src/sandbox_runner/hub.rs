@@ -49,6 +49,7 @@ pub struct HubTiming {
     pub silence: Duration,
     pub renewal: Duration,
     pub snapshot: Duration,
+    pub in_flight: usize,
 }
 
 impl Default for HubTiming {
@@ -59,6 +60,7 @@ impl Default for HubTiming {
             silence: SILENCE_LIMIT,
             renewal: SESSION_RENEWAL,
             snapshot: Duration::from_secs(600),
+            in_flight: 32,
         }
     }
 }
@@ -380,7 +382,7 @@ impl RunnerHub {
                         tracing::warn!(%error, sandbox = %admitted.key, "a runner request task failed");
                     }
                 },
-                incoming = next_frame(&mut socket) => {
+                incoming = next_frame(&mut socket), if work.len() < self.timing.in_flight => {
                     let Some(frame) = incoming else { return };
                     heard = nessa_timer::clock::now();
                     let hub = Arc::clone(self);

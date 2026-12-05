@@ -846,3 +846,33 @@ async fn a_replaced_connections_sleep_cannot_release_its_successors_hold() {
     world.hub.release_runs(&key, new);
     assert_eq!(world.hub.send(&key, bound()), Ok(()));
 }
+
+#[tokio::test]
+async fn a_connection_reads_no_more_requests_than_it_has_room_for() {
+    let world = World::new(HubTiming {
+        renewal: Duration::from_millis(200),
+        in_flight: 1,
+        ..HubTiming::default()
+    })
+    .await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    world.gate.closed.store(true, Ordering::SeqCst);
+    world.gate.entered.notified().await;
+    send(&mut client, mint(3, key.store.to_string(), CHAT)).await;
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), next(&mut client))
+            .await
+            .is_err(),
+        "the request waits while the one slot is taken"
+    );
+    world.gate.closed.store(false, Ordering::SeqCst);
+    world.gate.open.notify_one();
+    loop {
+        match next(&mut client).await {
+            Some(LeaderFrame::TurnToken(MintAnswer::Refused { .. })) => break,
+            Some(LeaderFrame::Adopt(_)) => continue,
+            other => panic!("expected the mint answer, got {other:?}"),
+        }
+    }
+}
