@@ -922,6 +922,7 @@ impl Projection {
                 interaction_view_error: None,
                 // Not the projection's: the service fills it from the summary.
                 title: None,
+                sandbox: None,
                 lease: snapshot
                     .and_then(|snapshot| snapshot.lease.as_ref())
                     .map(lease_view),

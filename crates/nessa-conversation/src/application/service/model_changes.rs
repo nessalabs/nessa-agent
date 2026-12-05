@@ -667,6 +667,7 @@ impl ConversationService {
             view.questions.clear();
         }
         view.title = self.title(id).await;
+        view.sandbox = self.sandbox_view(id);
         self.check_view_access(id, caller).await?;
         if let Some(live) = live {
             let current = self.readable_slot(id).await?;

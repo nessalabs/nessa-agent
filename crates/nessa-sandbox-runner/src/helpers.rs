@@ -13,7 +13,7 @@ pub fn paths() -> RunnerPaths {
 }
 
 pub fn socket(fixed: &str) -> PathBuf {
-    paths().at(fixed)
+    paths().socket(fixed)
 }
 
 pub fn ask(fixed: &str, request: &serde_json::Value) -> io::Result<String> {

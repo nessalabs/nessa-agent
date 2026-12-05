@@ -26,8 +26,9 @@ impl ProfileGitHosts for Hosts {
 
 struct Refusing(Vec<(&'static str, EgressOrigin)>);
 
+#[async_trait]
 impl EgressHostPolicy for Refusing {
-    fn decide(
+    async fn decide(
         &self,
         _conversation: &str,
         candidate: &EgressCandidate,
@@ -50,8 +51,9 @@ impl EgressHostPolicy for Refusing {
 
 struct Unavailable;
 
+#[async_trait]
 impl EgressHostPolicy for Unavailable {
-    fn decide(
+    async fn decide(
         &self,
         _conversation: &str,
         _candidate: &EgressCandidate,

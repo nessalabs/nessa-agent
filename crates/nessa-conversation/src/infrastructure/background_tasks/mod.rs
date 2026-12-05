@@ -8,6 +8,8 @@ mod rows;
 mod runner;
 #[cfg(unix)]
 pub use runner::ShepherdBackgroundTasks;
+mod sandbox;
+pub use sandbox::RoutedBackgroundTasks;
 
 use crate::application::background_tasks::{
     BackgroundRecord, BackgroundRun, BackgroundStore, BackgroundTaskError, MAX_BACKGROUND_TASKS,

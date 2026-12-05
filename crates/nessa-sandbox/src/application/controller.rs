@@ -288,6 +288,15 @@ impl SandboxController {
         &self.parts.tokens
     }
 
+    pub fn budgets(&self) -> Budgets {
+        self.parts.budgets
+    }
+
+    pub fn record(&self, conversation: &str) -> Result<Option<SandboxRecord>, ControllerError> {
+        let sandbox = SandboxId::for_conversation(conversation)?;
+        Ok(self.parts.store.load(&sandbox)?.map(|stored| stored.record))
+    }
+
     pub fn now_ms(&self) -> u64 {
         (self.parts.clock)()
     }

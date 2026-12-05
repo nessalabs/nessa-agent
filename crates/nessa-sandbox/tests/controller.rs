@@ -35,8 +35,9 @@ fn person() -> Initiator {
 
 struct OpenPolicy;
 
+#[async_trait]
 impl EgressHostPolicy for OpenPolicy {
-    fn decide(
+    async fn decide(
         &self,
         _conversation: &str,
         candidate: &EgressCandidate,

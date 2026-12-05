@@ -65,8 +65,9 @@ impl EgressVerdict {
     }
 }
 
+#[async_trait]
 pub trait EgressHostPolicy: Send + Sync + 'static {
-    fn decide(
+    async fn decide(
         &self,
         conversation: &str,
         candidate: &EgressCandidate,
@@ -134,7 +135,7 @@ impl EgressAllowSet {
         }
         let mut allowed = AllowSet::default();
         for candidate in candidates {
-            let verdict = self.policy.decide(conversation, &candidate)?;
+            let verdict = self.policy.decide(conversation, &candidate).await?;
             self.audit
                 .egress(EgressDecisionEvent {
                     conversation: conversation.to_owned(),

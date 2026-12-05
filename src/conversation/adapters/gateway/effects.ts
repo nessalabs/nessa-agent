@@ -181,6 +181,7 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   conversation_not_found: "conversation-not-found",
   conversation_capacity: "conversation-capacity",
   app_limit_reached: "app-limit-reached",
+  sandbox_reset_denied: "invalid-request",
   agent_not_configured: "agent-not-configured",
   agent_unsupported: "agent-unsupported",
   model_unavailable: "model-unavailable",
@@ -310,6 +311,7 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   profile_required: "unavailable",
   profile_not_usable: "unavailable",
   owner_required: "unavailable",
+  sandbox_reset_denied: "unavailable",
   conversation_closed: "unavailable",
   conversation_not_found: "unavailable",
   // A creation's refusal; no read is ever answered with it.
