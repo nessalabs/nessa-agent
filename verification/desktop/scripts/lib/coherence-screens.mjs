@@ -73,6 +73,7 @@ export const screens = [
         .getByText("brand-site", { exact: true })
         .first()
         .click()
+      await page.keyboard.press(keys.newSession)
       await page.locator("[data-profile-picker]").first().click()
       await page.locator("[data-profile]").first().waitFor()
     },
