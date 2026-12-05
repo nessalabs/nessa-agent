@@ -50,6 +50,7 @@ pub struct HubTiming {
     pub renewal: Duration,
     pub snapshot: Duration,
     pub in_flight: usize,
+    pub write: Duration,
 }
 
 impl Default for HubTiming {
@@ -61,6 +62,7 @@ impl Default for HubTiming {
             renewal: SESSION_RENEWAL,
             snapshot: Duration::from_secs(600),
             in_flight: 32,
+            write: SILENCE_LIMIT,
         }
     }
 }
@@ -205,31 +207,36 @@ impl RunnerHub {
             Ok(Some(RunnerFrame::Hello(hello))) => hello,
             Ok(Some(other)) => {
                 tracing::info!(?other, "a runner's first frame was not hello");
-                let _ = socket.send(Message::Close(None)).await;
+                close(&mut socket, self.timing.write).await;
                 return;
             }
             Ok(None) | Err(_) => return,
         };
-        let adoption = match self.admission.admit(&hello).await {
-            Ok(adoption) => adoption,
-            Err(refused) => {
-                refuse(&mut socket, refused.0).await;
-                return;
-            }
-        };
+        let adoption =
+            match tokio::time::timeout(self.timing.silence, self.admission.admit(&hello)).await {
+                Ok(Ok(adoption)) => adoption,
+                Ok(Err(refused)) => {
+                    refuse(&mut socket, refused.0, self.timing.write).await;
+                    return;
+                }
+                Err(_) => {
+                    close(&mut socket, self.timing.write).await;
+                    return;
+                }
+            };
         let admitted = adoption.admitted.clone();
         let (outbox, inbox) = mpsc::unbounded_channel();
         let Some(connection) = self.register(&admitted, &adoption.allow, outbox) else {
-            refuse(&mut socket, RefusedReason::Superseded).await;
+            refuse(&mut socket, RefusedReason::Superseded, self.timing.write).await;
             return;
         };
         if !self.still_serving(&admitted) {
             self.unregister(&admitted.key, connection);
-            refuse(&mut socket, RefusedReason::Superseded).await;
+            refuse(&mut socket, RefusedReason::Superseded, self.timing.write).await;
             return;
         }
         let adopt = LeaderFrame::Adopt(adoption.adopt);
-        if send(&mut socket, &adopt).await.is_err() {
+        if send(&mut socket, &adopt, self.timing.write).await.is_err() {
             self.unregister(&admitted.key, connection);
             return;
         }
@@ -332,22 +339,22 @@ impl RunnerHub {
                 biased;
                 outgoing = inbox.recv() => match outgoing {
                     Some(Outgoing::Frame(frame)) => {
-                        if send(&mut socket, &frame).await.is_err() {
+                        if send(&mut socket, &frame, self.timing.write).await.is_err() {
                             return;
                         }
                     }
                     Some(Outgoing::Close(Some(reason))) => {
-                        refuse(&mut socket, reason).await;
+                        refuse(&mut socket, reason, self.timing.write).await;
                         return;
                     }
                     Some(Outgoing::Close(None)) | None => {
-                        let _ = socket.send(Message::Close(None)).await;
+                        close(&mut socket, self.timing.write).await;
                         return;
                     }
                 },
                 Some(done) = work.join_next(), if !work.is_empty() => match done {
                     Ok(Done::Answer(Some(answer))) => {
-                        if send(&mut socket, &answer).await.is_err() {
+                        if send(&mut socket, &answer, self.timing.write).await.is_err() {
                             return;
                         }
                     }
@@ -360,20 +367,20 @@ impl RunnerHub {
                                 let Some(policy) =
                                     self.renewed(&admitted, connection, revision, &adoption.allow)
                                 else {
-                                    refuse(&mut socket, RefusedReason::Superseded).await;
+                                    refuse(&mut socket, RefusedReason::Superseded, self.timing.write).await;
                                     return;
                                 };
                                 adoption.adopt.egress_policy = policy;
-                                if send(&mut socket, &LeaderFrame::Adopt(adoption.adopt)).await.is_err() {
+                                if send(&mut socket, &LeaderFrame::Adopt(adoption.adopt), self.timing.write).await.is_err() {
                                     return;
                                 }
                             }
                             Ok(_) => {
-                                refuse(&mut socket, RefusedReason::Superseded).await;
+                                refuse(&mut socket, RefusedReason::Superseded, self.timing.write).await;
                                 return;
                             }
                             Err(refused) => {
-                                refuse(&mut socket, refused.0).await;
+                                refuse(&mut socket, refused.0, self.timing.write).await;
                                 return;
                             }
                         }
@@ -392,13 +399,13 @@ impl RunnerHub {
                     });
                 }
                 _ = keepalive.tick() => {
-                    if send(&mut socket, &LeaderFrame::Keepalive(Keepalive {})).await.is_err() {
+                    if send(&mut socket, &LeaderFrame::Keepalive(Keepalive {}), self.timing.write).await.is_err() {
                         return;
                     }
                 }
                 _ = renewal.tick(), if !renewing => {
                     let Some(revision) = self.next_egress_revision(&admitted.key, connection) else {
-                        refuse(&mut socket, RefusedReason::Superseded).await;
+                        refuse(&mut socket, RefusedReason::Superseded, self.timing.write).await;
                         return;
                     };
                     renewing = true;
@@ -410,7 +417,7 @@ impl RunnerHub {
                 }
                 _ = silence => {
                     tracing::info!(sandbox = %admitted.key, "the runner went silent; closing");
-                    let _ = socket.send(Message::Close(None)).await;
+                    close(&mut socket, self.timing.write).await;
                     return;
                 }
             }
@@ -599,20 +606,32 @@ async fn next_frame(socket: &mut WebSocket) -> Option<RunnerFrame> {
     }
 }
 
-async fn send(socket: &mut WebSocket, frame: &LeaderFrame) -> Result<(), ()> {
+async fn send(socket: &mut WebSocket, frame: &LeaderFrame, limit: Duration) -> Result<(), ()> {
     let bytes = frame.encode().map_err(|error| {
         tracing::warn!(%error, "a leader frame did not encode");
     })?;
     let text = String::from_utf8(bytes).map_err(|_| ())?;
-    socket
-        .send(Message::Text(text.into()))
-        .await
-        .map_err(|_| ())
+    write(socket, Message::Text(text.into()), limit).await
 }
 
-async fn refuse(socket: &mut WebSocket, reason: RefusedReason) {
-    let _ = send(socket, &LeaderFrame::Refused(Refused { reason })).await;
-    let _ = socket.send(Message::Close(None)).await;
+async fn write(socket: &mut WebSocket, message: Message, limit: Duration) -> Result<(), ()> {
+    match tokio::time::timeout(limit, socket.send(message)).await {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(_)) | Err(_) => Err(()),
+    }
+}
+
+async fn close(socket: &mut WebSocket, limit: Duration) {
+    let _ = write(socket, Message::Close(None), limit).await;
+}
+
+async fn refuse(socket: &mut WebSocket, reason: RefusedReason, limit: Duration) {
+    if send(socket, &LeaderFrame::Refused(Refused { reason }), limit)
+        .await
+        .is_ok()
+    {
+        close(socket, limit).await;
+    }
 }
 
 fn hex(bytes: &str) -> Option<[u8; 32]> {

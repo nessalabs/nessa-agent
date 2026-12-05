@@ -876,3 +876,36 @@ async fn a_connection_reads_no_more_requests_than_it_has_room_for() {
         }
     }
 }
+
+#[tokio::test]
+async fn a_runner_that_stops_reading_is_let_go_within_the_write_limit() {
+    let world = World::new(HubTiming {
+        write: Duration::from_millis(300),
+        ..HubTiming::default()
+    })
+    .await;
+    let key = world.woken().await;
+    let _client = world.adopted(&key).await;
+    let padding = "x".repeat(64 * 1024);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        if matches!(world.hub.presence(&key), Presence::AbsentFor(_)) {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "a runner that reads nothing stayed connected"
+        );
+        for _ in 0..64 {
+            let _ = world.hub.send(
+                &key,
+                LeaderFrame::RunBound(sandbox_runner::RunBound {
+                    run: padding.clone(),
+                    cmd_epoch: 3,
+                    execution_id: "execution-1".to_owned(),
+                }),
+            );
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
