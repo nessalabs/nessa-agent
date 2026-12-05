@@ -884,7 +884,9 @@ impl OrgOffers for LocalCredentialStore {
         caller: &'a PrincipalId,
         policy: &'a dyn OfferPolicyEvaluator,
     ) -> PortFuture<'a, Vec<ShareOffer>, OfferRefusal> {
-        Box::pin(async move { self.read_offers(|registry| sent(registry, organization, caller, policy)) })
+        Box::pin(async move {
+            self.read_offers(|registry| sent(registry, organization, caller, policy))
+        })
     }
 
     fn admit_guest<'a>(
