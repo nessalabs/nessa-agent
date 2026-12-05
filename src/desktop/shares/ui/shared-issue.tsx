@@ -60,21 +60,29 @@ export function SharedIssue({
   if (!board || !owner || !viewer) return null
   const names = placeNames(place, owner, known)
   return (
-    <div className="shared-chat-scroll" data-shared-issue={issueId} data-access={viewer}>
+    <div
+      className="issues-view"
+      data-showing="page"
+      data-shared-issue={issueId}
+      data-access={viewer}
+    >
       {place.away ? <SharedAway name={place.title} what="issue" /> : null}
-      <IssueDetail
-        project={board}
-        issueId={issueId}
-        variant="page"
-        viewer={viewer}
-        whose={`${names.owner}’s issue`}
-        nameOf={names.of}
-        onRefused={(error) => {
-          if (lostAccess(error)) refuse()
-        }}
-        onOpenThread={() => undefined}
-        onOpenIssue={() => undefined}
-      />
+      <div className="issues-page">
+        <IssueDetail
+          project={board}
+          issueId={issueId}
+          variant="page"
+          viewer={viewer}
+          whose={`${names.owner}’s issue`}
+          nameOf={names.of}
+          onRefused={(error) => {
+            if (lostAccess(error)) refuse()
+          }}
+          away={place.away}
+          onOpenThread={() => undefined}
+          onOpenIssue={() => undefined}
+        />
+      </div>
     </div>
   )
 }

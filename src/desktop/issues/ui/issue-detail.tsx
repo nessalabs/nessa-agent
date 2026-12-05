@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { QuietNote } from "../../ui/quiet-note"
 import { useThread, useThreadOf, type ThreadOf } from "./threads"
 import { boardGateway } from "../model/board-key"
 import { Button } from "@nessa-ui/react/button"
@@ -121,6 +122,7 @@ export function IssueDetail({
   viewer = "owner",
   whose,
   nameOf,
+  away = false,
   onRefused,
 }: {
   project: string
@@ -131,6 +133,7 @@ export function IssueDetail({
   viewer?: Viewer
   whose?: string
   nameOf?: (personId: string) => string
+  away?: boolean
   onRefused?: (error: unknown) => void
 }) {
   useIssueDetail(project, issueId)
@@ -316,12 +319,12 @@ export function IssueDetail({
             )}
             {given.own ? <LiveLine project={project} card={card} /> : null}
           </div>
-          {given.comment ? (
+          {away ? null : given.comment ? (
             <CommentBox project={project} issueId={issueId} onRefused={onRefused} />
           ) : (
-            <p className="issue-detail-quiet" data-shared-read-only>
+            <QuietNote status={false} data-shared-read-only>
               Read only
-            </p>
+            </QuietNote>
           )}
         </section>
       </IssueAnswering>

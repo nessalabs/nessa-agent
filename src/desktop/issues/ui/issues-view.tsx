@@ -151,6 +151,7 @@ export function IssuesView({
   onOpenThread,
   viewer = "owner",
   nameOf,
+  away = false,
   onRefused,
 }: {
   project: string
@@ -160,6 +161,7 @@ export function IssuesView({
   onOpenThread: (threadId: string) => void
   viewer?: Viewer
   nameOf?: (personId: string) => string
+  away?: boolean
   onRefused?: (issueId: string, error: unknown) => void
 }) {
   useFollowProject(project, onRefused)
@@ -313,6 +315,7 @@ export function IssuesView({
             variant="page"
             viewer={viewer}
             nameOf={nameOf}
+            away={away}
             onOpenThread={onOpenThread}
             onOpenIssue={onOpenPage}
             onRefused={onRefused ? (error) => onRefused(page, error) : undefined}
@@ -478,6 +481,7 @@ export function IssuesView({
           }
           viewer={viewer}
           nameOf={nameOf}
+          away={away}
           onClose={() => setPeek(null)}
           onOpenPage={() => onOpenPage(peek)}
           onOpenThread={onOpenThread}

@@ -207,6 +207,7 @@ function SharedProjectPage({
             page={page}
             viewer={viewer}
             nameOf={names.of}
+            away={place.away}
             onOpenPage={setPage}
             onClosePage={() => setPage(null)}
             onOpenThread={onOpenChat}

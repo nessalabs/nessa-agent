@@ -171,7 +171,12 @@ export const screens = [
       await page.locator(sharesPreview.tasks).click()
       await page.locator(sharesPreview.taskRow).first().waitFor()
     },
-    sources: [`${SHARES}ui/shared-project.tsx`],
+    sources: [
+      `${SHARES}ui/shared-project.tsx`,
+      "src/desktop/issues/ui/issues-view.tsx",
+      "src/desktop/issues/ui/issues-parts.tsx",
+      "src/desktop/issues/ui/issues-list.tsx",
+    ],
   },
   {
     name: "shared-issue-reached-away",
@@ -183,6 +188,10 @@ export const screens = [
       `${SHARES}ui/shared-access.tsx`,
       "src/desktop/ui/quiet-note.tsx",
       "src/desktop/ui/quiet-note.css",
+      "src/desktop/issues/ui/issue-detail.tsx",
+      "src/desktop/issues/ui/issue-card.tsx",
+      "src/desktop/issues/ui/sections/question-entry.tsx",
+      "src/desktop/issues/ui/threads.ts",
     ],
   },
   {
