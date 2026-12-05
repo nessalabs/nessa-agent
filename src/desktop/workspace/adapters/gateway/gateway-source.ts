@@ -1363,7 +1363,11 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
    * that lists everything lets them go; the turns a view moved on from are
    * kept as the frame before drew them.
    */
-  const withHeld = (sessionId: string, view: ConversationView): ViewWithEarlier => {
+  const withHeld = (
+    sessionId: string,
+    view: ConversationView,
+    cursor: ConversationViewCursor,
+  ): ViewWithEarlier => {
     if (!view.earlier) unpageable.delete(sessionId)
     // A view whose earlier turns the gateway would not read has left them
     // out, and says so.
@@ -1373,9 +1377,12 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       if (earlier.has(sessionId)) forget(sessionId)
       return { ...view, unread: nothingUnread }
     }
+    const before = reads.get(sessionId)
+    const sameHistory = before?.cursor.incarnation === cursor.incarnation
+    if (before && !sameHistory) forget(sessionId)
     const held = absorbed(
       earlier.get(sessionId) ?? noTurns,
-      reads.get(sessionId)?.sent,
+      sameHistory ? before.sent : undefined,
       view,
     )
     earlier.set(sessionId, held)
@@ -1395,7 +1402,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   ): Transcript => {
     const sent = view
     // The turns read before the view's first one are drawn in front of it.
-    const shown = withHeld(sessionId, sent)
+    const shown = withHeld(sessionId, sent, cursor)
     // A view lists each waiting review by its key; what it shows is read
     // from its live owner, and the frame applied again as each arrives,
     // before the review offers any answer (`Approval.loading`).
@@ -1992,9 +1999,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         const generation = generations.get(sessionId) ?? 0
         const page = await readEarlierPage(sessionId, read.before, read.after)
         if (!page) return false
-        if ((generations.get(sessionId) ?? 0) !== generation || !reads.has(sessionId))
-          return true
-        const held = withPage(earlier.get(sessionId) ?? noTurns, page, read.end)
+        const now = reads.get(sessionId)
+        if ((generations.get(sessionId) ?? 0) !== generation || !now) return true
+        const held = withPage(earlier.get(sessionId) ?? noTurns, page, now.sent, read.end)
         if (held) earlier.set(sessionId, held)
         else forget(sessionId)
         reapply(sessionId)

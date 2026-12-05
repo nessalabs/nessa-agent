@@ -527,10 +527,50 @@ export const probes = [
   },
   ...[
     [
+      "Throw away the text cut from the view's first turn when nothing of it was held",
+      "NothingUnshown",
+      "       /\\ held' = [p \\in P |-> Cut(p, Known(p), l, v)]",
+      "       /\\ held' = [p \\in P |-> IF p = First(l) /\\ held[p] = {} THEN {} ELSE Cut(p, Known(p), l, v)]",
+    ],
+    [
+      "Join a head page wherever its turn's text starts now",
+      "OneCopy",
+      "Fits == ~flight.head \\/ (Known(flight.place) # {} /\\ flight.end = MinOf(Known(flight.place)))",
+      "Fits == TRUE",
+    ],
+    [
+      "Drop turns between two the view lists",
+      "ReadFills",
+      "  ELSE bytes",
+      "  ELSE IF p > First(l) THEN {} ELSE bytes",
+    ],
+    [
+      "Keep the old history's turns when another incarnation arrives",
+      "OneHistory",
+      "       /\\ gen' = gen + 1\n       /\\ held' = [p \\in P |-> {}]",
+      "       /\\ gen' = gen + 1\n       /\\ held' = held",
+    ],
+    [
+      "Join a page asked of a history since let go",
+      "OneHistory",
+      "         joins == flight.gen = gen /\\ Fits",
+      "         joins == Fits",
+    ],
+  ].map(([name, rule, from, to]) => ({
+    document: "desktop-transcript-turn-text",
+    name,
+    expectedRules: [rule],
+    mutate: (spec) => {
+      if (!spec.includes(from)) throw new Error(`control text not found: ${from}`)
+      return spec.replace(from, to)
+    },
+  })),
+  ...[
+    [
       "Leave the screen where it was when the anchored stand-in becomes its turn",
       "PlaceHeld",
-      "    ELSE Start(a.row[1]) - a.off",
-      "    ELSE top",
+      '         IN (IF a.edge = "bottom" THEN Pos(g[1], g[2]) + Hgt(g[1], g[2]) ELSE Pos(g[1], g[2])) - a.off',
+      "         IN top",
     ],
     [
       "Hold the partial turn by its top while its head is read",

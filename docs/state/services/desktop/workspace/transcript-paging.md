@@ -21,9 +21,9 @@ model:
 modelCheck:
   sourceRevision: "c37d1cc2f8270fd5e6aa6eda2663fcc6d7053280"
   checker: tlc-1.7.4
-  date: 2026-12-05T08:06:08.884Z
+  date: 2026-12-05T13:58:26.002Z
   config: tla/services/desktop/workspace/transcript-paging.cfg
-  modelDigest: c9c5f329881cd5c4360b3e4546b7a2f5181f48cbfb52428504c1f5c8b07a6401
+  modelDigest: 30a2e8915769008e6f3502ab6f611bfffb131e323a4b6b0836a360e66465ef7a
   states: 735
   held:
     - TypeOK
@@ -69,12 +69,10 @@ again; a read that fails is asked again two seconds on. A turn the view
 started partway through keeps a stand-in for its unread head, before its
 reply, read before the point the view starts it at and joined there.
 
-As the view moves on (new turns arrive and its first turn is a later one), the
-turns the frame before listed and this one does not are kept as that frame
-drew them, so nothing already shown becomes a stand-in. When the view starts
-partway through a turn the frame before drew from further back (a long reply
-streaming), the part between is cut from that frame by bytes, as the gateway
-counts them, and joined to what was held of the turn.
+As the view moves on, nothing already shown becomes a stand-in: what the
+frame before showed and this one does not list is kept, cut by bytes against
+the new frame, and a page joins only where it meets what is known of its turn
+([Keep every turn's text in one place as the view moves](transcript-turn-text.md)).
 
 The window owns where the reader is (`desktop-transcript-scroll`). A stand-in
 and the turn that replaces it are one group: when the anchored row leaves, the

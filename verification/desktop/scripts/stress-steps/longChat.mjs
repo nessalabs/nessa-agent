@@ -224,8 +224,80 @@ export default async function longChatStep(run, step, failures) {
     failures.push("the long chat did not open on its newest turn")
     return
   }
-  const openedHeight = await transcript.evaluate((element) => element.scrollHeight)
   const sent = chat.prompts.map((each) => FIRST_LINE(each.text))
+  const startLaidOut = await transcript.evaluate(
+    async (element, { unread, heading, message }) => {
+      element.scrollTop = 0
+      for (let frame = 0; frame < 3; frame += 1)
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+      const top = element.getBoundingClientRect().top
+      const title = element.querySelector(heading)?.getBoundingClientRect()
+      const firstRow = element.querySelector(`${unread}, ${message}[data-role="user"]`)
+      return {
+        atTop: element.scrollTop < 1,
+        titleShown: !!title && title.bottom > top,
+        first:
+          firstRow?.getAttribute("data-unread-turn") ??
+          firstRow?.innerText.trim().split("\n")[0] ??
+          null,
+      }
+    },
+    { unread: css.unreadTurn, heading: css.conversationTitle, message: css.message },
+  )
+  if (
+    !startLaidOut.atTop ||
+    !startLaidOut.titleShown ||
+    (startLaidOut.first !== "0" && startLaidOut.first !== sent[0])
+  )
+    failures.push(
+      `the long chat was not laid out whole when it opened: its top showed ${JSON.stringify(startLaidOut)}`,
+    )
+  await page.getByRole("button", { name: "Jump to Latest" }).first().click()
+  await waitFor(() => atEnd(transcript), 15_000)
+  await page.waitForTimeout(400)
+  await wheelStream(page, transcript, { from: -600, frames: 4, decay: 1 })
+  await page.waitForTimeout(300)
+  const marked = await transcript.evaluate((element, message) => {
+    const top = element.getBoundingClientRect().top
+    const row = [...element.querySelectorAll(message)].find(
+      (each) => each.getBoundingClientRect().top >= top,
+    )
+    if (!row) return null
+    window.__longChatMark = row
+    return row.getBoundingClientRect().top - top
+  }, css.message)
+  await page.waitForTimeout(3_000)
+  const still = await transcript.evaluate((element) => {
+    const row = window.__longChatMark
+    delete window.__longChatMark
+    if (!row?.isConnected) return null
+    return row.getBoundingClientRect().top - element.getBoundingClientRect().top
+  })
+  if (marked === null || still === null || Math.abs(still - marked) > 2)
+    failures.push(
+      `the message the reader stopped on did not stay put as turns around it were read (${marked} then ${still} px from the top)`,
+    )
+  const earlyTop = page.locator(".workspace-to-top").first()
+  if ((await earlyTop.getAttribute("aria-hidden")) === "true")
+    failures.push(
+      "Back to the Top was not offered several screens up a chat not read yet",
+    )
+  else {
+    await earlyTop.evaluate((button) => button.click())
+    const reachedFirst = await waitFor(
+      async () =>
+        (await transcript.evaluate((element) => element.scrollTop < 1)) &&
+        (await firstUserLine(transcript)) === sent[0],
+      15_000,
+    )
+    if (!reachedFirst)
+      failures.push(
+        "Back to the Top, pressed before the chat was read, did not land on its first turn",
+      )
+  }
+  await page.getByRole("button", { name: "Jump to Latest" }).first().click()
+  await waitFor(() => atEnd(transcript), 15_000)
+  await page.waitForTimeout(400)
   await page.evaluate(watchPlace, {
     transcript: css.transcript,
     message: css.message,
@@ -260,11 +332,6 @@ export default async function longChatStep(run, step, failures) {
       `the message under the top edge moved ${JSON.stringify(moves.slice(0, 5))} px while the scroll stood still`,
     )
   const { shown, most } = await sweepDown(page, transcript)
-  const readHeight = await transcript.evaluate((element) => element.scrollHeight)
-  if (openedHeight < readHeight / 2)
-    failures.push(
-      `the long chat opened ${openedHeight} px tall and is ${readHeight} px read whole: it was not laid out whole from the start`,
-    )
   if (most > DRAWN_MESSAGES)
     failures.push(
       `the long chat held ${most} messages in the page at once, more than ${DRAWN_MESSAGES}`,

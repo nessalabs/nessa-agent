@@ -49,7 +49,8 @@ Resolve(a) ==
   IF a.row \in Rows
     THEN (IF a.edge = "bottom" THEN Pos(a.row[1], a.row[2]) + Hgt(a.row[1], a.row[2])
           ELSE Pos(a.row[1], a.row[2])) - a.off
-    ELSE Start(a.row[1]) - a.off
+    ELSE LET g == IF Hgt(a.row[1], "wait") > 0 THEN <<a.row[1], "wait">> ELSE <<a.row[1], "body">>
+         IN (IF a.edge = "bottom" THEN Pos(g[1], g[2]) + Hgt(g[1], g[2]) ELSE Pos(g[1], g[2])) - a.off
 Clamp(x) == IF x < 0 THEN 0 ELSE IF x > Max THEN Max ELSE x
 \* Stand-ins drawn: on screen or within one screen of it, as the stack draws.
 Near(r, t) == Pos(r[1], r[2]) < t + 2 * V /\ Pos(r[1], r[2]) + Hgt(r[1], r[2]) > t - V

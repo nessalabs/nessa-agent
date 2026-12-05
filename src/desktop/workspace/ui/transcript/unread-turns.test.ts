@@ -75,15 +75,18 @@ describe("unread turns", () => {
     expect(growingRow(rows, unread, [7])).toBeNull()
   })
 
-  it("guesses a turn's height from the turns measured, stand-ins left out", () => {
-    expect(turnHeight(new Map(), 24, 360)).toBe(360)
+  it("guesses a turn's height from the rows listed and measured, stand-ins left out", () => {
+    const listed = [0, 1, 2, 3].map(reply)
+    const standIn = { id: "unread:4", role: "unread" as const, turn: 4, head: false }
+    expect(turnHeight([...listed, standIn], new Map(), 24, 360)).toBe(360)
     const sizes = new Map([
-      ["a", 100],
-      ["b", 300],
-      ["c", 100],
-      ["d", 300],
+      ["out:0", 100],
+      ["out:1", 300],
+      ["out:2", 100],
+      ["out:3", 300],
+      ["out:9", 9000],
       ["unread:4", 5000],
     ])
-    expect(turnHeight(sizes, 24, 360)).toBe(424)
+    expect(turnHeight([...listed, standIn], sizes, 24, 360)).toBe(424)
   })
 })

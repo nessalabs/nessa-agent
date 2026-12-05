@@ -79,14 +79,17 @@ export function growingRow(
 }
 
 export function turnHeight(
+  rows: readonly TranscriptRow[],
   sizes: ReadonlyMap<string, number>,
   gap: number,
   fallback: number,
 ): number {
   let sum = 0
   let count = 0
-  for (const [key, size] of sizes) {
-    if (key.startsWith("unread:") || key.startsWith("head:")) continue
+  for (const row of rows) {
+    if (row.role === "unread") continue
+    const size = sizes.get(row.id)
+    if (size === undefined) continue
     sum += size
     count += 1
   }

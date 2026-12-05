@@ -256,13 +256,18 @@ export const Transcript = memo(function Transcript({
     if (!scroller) return
     let active = true
     let lastTop = scroller.scrollTop
+    let lastHeight: number | null = null
     let rising = false
     const measure = () => {
       setAway(distanceFromEnd(scroller) > scroller.clientHeight * awayScreens)
       const top = scroller.scrollTop
-      if (top < lastTop - 1) rising = true
-      else if (top > lastTop + 1) rising = false
+      const height = scroller.scrollHeight
+      if (height === lastHeight) {
+        if (top < lastTop - 1) rising = true
+        else if (top > lastTop + 1) rising = false
+      }
       lastTop = top
+      lastHeight = height
       setFarUp(rising && top > scroller.clientHeight * topScreens)
     }
     // A tool disclosure holds the end still for its own motion; once it has
@@ -365,7 +370,7 @@ export const Transcript = memo(function Transcript({
         if (landed) finish()
       }
       const onWheel = (event: WheelEvent) => {
-        if (!streaming || event.timeStamp - previousWheel >= streamPause) {
+        if (event.timeStamp - previousWheel >= streamPause) {
           finish()
           return
         }
@@ -539,7 +544,10 @@ export const Transcript = memo(function Transcript({
   }, [])
 
   const sizes = useMemo(() => sizesFor(`${sessionId}\u0000${view}`), [sessionId, view])
-  const standInHeight = useMemo(() => turnHeight(sizes, 24, fallbackTurnHeight), [sizes])
+  const standInHeight = useMemo(
+    () => turnHeight(rows, sizes, 24, fallbackTurnHeight),
+    [rows, sizes],
+  )
   for (const row of rows)
     if (row.role === "unread" && !sizes.has(row.id))
       sizes.set(row.id, standInSize(row, standInHeight))
