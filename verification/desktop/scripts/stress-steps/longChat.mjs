@@ -300,7 +300,7 @@ export default async function longChatStep(run, step, failures) {
     failures.push(
       `the message the reader stopped on did not stay put as turns around it were read (${marked} then ${still} px from the top)`,
     )
-  const earlyTop = page.locator(".workspace-to-top").first()
+  const earlyTop = page.locator(css.transcriptToTop).first()
   if ((await earlyTop.getAttribute("aria-hidden")) === "true")
     failures.push("Jump to Top was not offered several screens up a chat not read yet")
   else {
@@ -458,7 +458,7 @@ export default async function longChatStep(run, step, failures) {
   }
   await toLatest("after the diff turn")
   await wheelStream(page, transcript, { from: -600, frames: 12, decay: 1 })
-  const toTop = page.locator(".workspace-to-top").first()
+  const toTop = page.locator(css.transcriptToTop).first()
   const offered = await waitFor(
     async () => (await toTop.getAttribute("aria-hidden")) !== "true",
     5_000,

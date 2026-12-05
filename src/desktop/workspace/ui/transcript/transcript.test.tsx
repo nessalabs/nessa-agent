@@ -33,7 +33,7 @@ import { failureCopy, readFailureCopy } from "../failure-copy"
 import { approvalHead, approvalReason } from "./approval-request"
 import { spoken } from "./said"
 import { QuestionCard } from "./question-card"
-import { Transcript } from "./transcript"
+import { standInLines, Transcript } from "./transcript"
 
 class Observer {
   observe() {}
@@ -2275,5 +2275,17 @@ describe("usage limit card", () => {
     expect(
       host.querySelector<HTMLInputElement>("[data-usage-limit] input")?.checked,
     ).toBe(true)
+  })
+})
+
+describe("stand-in lines", () => {
+  it("draws only whole bars inside the height a stand-in has", () => {
+    for (let height = 0; height <= 2_000; height += 1) {
+      const lines = standInLines(height)
+      const bottom = (count: number) =>
+        count === 0 ? 0 : Math.floor((count - 1) / 4) * 12 + (count - 1) * 24 + 10
+      expect(bottom(lines)).toBeLessThanOrEqual(height)
+      expect(bottom(lines + 1)).toBeGreaterThan(height)
+    }
   })
 })

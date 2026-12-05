@@ -11,12 +11,14 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react"
 import { createPortal, flushSync } from "react-dom"
 import { curveToken, durationToken } from "../../../adapters/motion"
 import { IconButton } from "../../../ui/icon-button"
+import { Skeleton, SkeletonBar } from "../../../ui/skeleton"
 import {
   loadEarlier,
   retryTranscript,
@@ -139,8 +141,25 @@ const messageKey = (message: MessageValue) => message.id
 const rowKey = (row: TranscriptRow) => row.id
 
 const standInStep = 64
-const standInLine = 22
-const standInSaid = 62
+const standInTop = 4
+const standInBar = 10
+const standInLine = 24
+const standInParagraph = 12
+const standInSaid = 38
+const standInSaidGap = 12
+const standInLinesInParagraph = 4
+
+export function standInLines(height: number): number {
+  let lines = 0
+  while (
+    Math.floor(lines / standInLinesInParagraph) * standInParagraph +
+      lines * standInLine +
+      standInBar <=
+    height
+  )
+    lines += 1
+  return lines
+}
 const fallbackTurnHeight = 360
 
 const topScreens = 3
@@ -741,21 +760,29 @@ function UnreadTurn({
   }, [row.turn, want])
   const size = standInSize(row, height)
   const lines = Math.max(
-    2,
-    Math.floor((size - (row.head ? 0 : standInSaid)) / standInLine),
+    1,
+    standInLines(size - standInTop - (row.head ? 0 : standInSaid + standInSaidGap)),
   )
   return (
-    <div
+    <Skeleton
       className="workspace-unread-turn"
       data-unread-turn={row.turn}
       data-unread-head={row.head ? "" : undefined}
-      style={{ height: size }}
-      aria-hidden
+      style={
+        {
+          height: size,
+          "--stand-in-top": `${standInTop}px`,
+          "--stand-in-gap": `${standInLine - standInBar}px`,
+          "--stand-in-paragraph": `${standInParagraph}px`,
+          "--stand-in-said": `${standInSaid}px`,
+          "--stand-in-said-gap": `${standInSaidGap}px`,
+        } as CSSProperties
+      }
     >
-      {row.head ? null : <span data-said />}
+      {row.head ? null : <SkeletonBar data-said />}
       {Array.from({ length: lines }, (_, line) => (
-        <span key={line} data-line={line % 4} />
+        <SkeletonBar key={line} data-line={line % standInLinesInParagraph} />
       ))}
-    </div>
+    </Skeleton>
   )
 }

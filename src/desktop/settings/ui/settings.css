@@ -1061,11 +1061,8 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   padding: 0 16px;
 }
 
-.settings-skeleton span {
+.settings-skeleton .desktop-skeleton-bar {
   width: 40%;
-  height: 10px;
-  border-radius: 5px;
-  background: color-mix(in oklab, var(--foreground) 9%, transparent);
 }
 
 /*

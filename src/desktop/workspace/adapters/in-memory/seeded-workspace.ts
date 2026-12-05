@@ -39,6 +39,7 @@ export type SeededWorkspaceReason =
   | "longTranscripts"
   | "messages"
   | "messageCharacters"
+  | "unreadTurns"
   | "catalogue"
 
 /** A spec the builder will not run. The reason is the field that failed. */
@@ -71,6 +72,7 @@ export interface SeededWorkspaceSpec {
    * is ASCII, so this length is also its UTF-8 byte length.
    */
   readonly messageCharacters: number
+  readonly unreadTurns?: number
 }
 
 /** Counts and sizes of one built workspace. Not a gateway limit. */
@@ -211,6 +213,9 @@ function accepted(spec: SeededWorkspaceSpec): void {
   )
     refuse("messageCharacters")
   if (spec.messageCharacters > 0 && spec.messages < 2) refuse("messageCharacters")
+  const unread = spec.unreadTurns ?? 0
+  if (!whole(unread) || unread < 0 || (unread > 0 && spec.longTranscripts === 0))
+    refuse("unreadTurns")
   if (!representableTime(spec.now) || !representableTime(earliestAt(spec))) refuse("now")
 }
 
@@ -286,22 +291,25 @@ function messagesFor(
   text: string,
   count: number,
   characters: number,
+  unreadTurns: number,
 ): readonly Message[] {
   const messages: Message[] = []
   for (let index = 0; index < count; index += 1) {
     const id = `${sessionId}-${index + 1}`
     const when = at - (count - 1 - index) * minute
+    const placed = unreadTurns > 0 ? { turn: unreadTurns + Math.floor(index / 2) } : {}
     if (index === 0) {
-      messages.push(userMessage(id, when, text))
+      messages.push({ ...userMessage(id, when, text), ...placed })
       continue
     }
     const last = index === count - 1
     const body = last ? longText(characters) : fillerLine
-    messages.push(
-      index % 2 === 1
+    messages.push({
+      ...(index % 2 === 1
         ? agentTurn(id, when, [{ kind: "text", text: body }])
-        : userMessage(id, when, body),
-    )
+        : userMessage(id, when, body)),
+      ...placed,
+    })
   }
   return messages
 }
@@ -339,13 +347,27 @@ function transcriptFor(
   text: string,
   count: number,
   characters: number,
+  unreadTurns: number,
 ): Transcript {
   const activity: Activity | null =
     session.status === "running" ? { label: runningLine, since: session.updatedAt } : null
   const approval = session.status === "needs-you" ? approvalFor(session.id) : null
   return {
     sessionId: session.id,
-    messages: messagesFor(session.id, session.updatedAt, text, count, characters),
+    messages: messagesFor(
+      session.id,
+      session.updatedAt,
+      text,
+      count,
+      characters,
+      unreadTurns,
+    ),
+    ...(unreadTurns > 0
+      ? {
+          history: { omitted: false, unconfirmed: false, earlier: true },
+          unread: { runs: [{ from: 0, to: unreadTurns }], heads: [] },
+        }
+      : {}),
     activity,
     approvals: approval ? [approval] : [],
     revision: 1,
@@ -480,6 +502,7 @@ export function seededWorkspace(
       built.openingText,
       long ? spec.messages : 1,
       long ? spec.messageCharacters : 0,
+      long ? (spec.unreadTurns ?? 0) : 0,
     )
     const firstAt = transcript.messages[0]?.at
     const session = {
@@ -556,6 +579,14 @@ export function seededWorkspaceSpec(search: string): SeededWorkspaceSpec | null 
       onlyValue(params, "messageCharacters", "messageCharacters"),
       "messageCharacters",
     ),
+    ...(params.has("unreadTurns")
+      ? {
+          unreadTurns: decimalField(
+            onlyValue(params, "unreadTurns", "unreadTurns"),
+            "unreadTurns",
+          ),
+        }
+      : {}),
   }
   accepted(spec)
   return spec

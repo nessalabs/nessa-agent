@@ -622,7 +622,7 @@
 }
 
 .desktop-icon-button.workspace-to-top {
-  top: calc(var(--icon-button-size) / -2);
+  top: 12px;
   bottom: auto;
 }
 
@@ -634,34 +634,34 @@
   display: flex;
   overflow: hidden;
   flex-direction: column;
-  gap: 12px;
-  padding-top: 4px;
+  gap: var(--stand-in-gap);
+  padding-top: var(--stand-in-top);
 }
 
-.workspace-unread-turn span {
-  flex: none;
-  width: 62%;
-  height: 10px;
-  border-radius: 5px;
-  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+.workspace-unread-turn .desktop-skeleton-bar {
+  width: 100%;
 }
 
-.workspace-unread-turn span[data-line="1"] {
-  width: 58%;
+.workspace-unread-turn .desktop-skeleton-bar[data-line="1"] {
+  width: 96%;
 }
 
-.workspace-unread-turn span[data-line="3"] {
-  width: 44%;
-  margin-bottom: 10px;
+.workspace-unread-turn .desktop-skeleton-bar[data-line="2"] {
+  width: 98%;
 }
 
-.workspace-unread-turn span[data-said] {
+.workspace-unread-turn .desktop-skeleton-bar[data-line="3"] {
+  width: 64%;
+  margin-bottom: var(--stand-in-paragraph);
+}
+
+.workspace-unread-turn .desktop-skeleton-bar[data-said] {
   align-self: flex-end;
   width: 32%;
-  height: 38px;
+  height: var(--stand-in-said);
   border-radius: var(--desktop-radius-lg) var(--desktop-radius-lg)
     var(--desktop-radius-xs) var(--desktop-radius-lg);
-  margin-bottom: 12px;
+  margin-bottom: calc(var(--stand-in-said-gap) - var(--stand-in-gap));
 }
 
 /* A carried pane's copy shows one screen of words, not the controls over them. */
