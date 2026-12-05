@@ -47,7 +47,7 @@ const graph = workspaceGraph([
   {
     dir: "crates/nessa-protocol",
     manifest: manifest("nessa-protocol", ["nessa-sdk"]),
-    text: "",
+    text: `"../../nessa-client-core/src/hosted/http.rs" "src/hostname.ts"`,
   },
   {
     dir: "crates/nessa-server",
@@ -90,6 +90,11 @@ test("a frontend file the desktop crate embeds reaches only the desktop crate", 
   const embedded = plan("src/host/window.ts")
   assert.equal(embedded.rust, false)
   assert.ok(embedded.reasons.some((reason) => reason.includes("named by nessa-app")))
+})
+
+test("a path is named only whole: src/hosted.rs does not name src/host", () => {
+  const embedded = plan("src/host/window.ts")
+  assert.ok(!embedded.reasons.some((reason) => reason.includes("nessa-protocol")))
 })
 
 test("a frontend file a server test reads reaches the server", () => {
