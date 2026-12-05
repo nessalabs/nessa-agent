@@ -9,6 +9,7 @@ import {
 } from "../lib/stress-conversation.mjs"
 import { as, groupWithPeople, refusal } from "../lib/stress-groups.mjs"
 import { expectShown, prompt, settled } from "../lib/stress-shared.mjs"
+import { clickSharedWithYou } from "../lib/shared-with-you.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
@@ -111,10 +112,13 @@ async function openShared(run, page, conversationId, access, failures) {
     `${css.focusedPane} .workspace-conversation[data-viewer="${access}"]`,
   )
   const list = page.locator("[data-shared-with-you]")
+  let blocked = null
   const shown = await waitFor(async () => {
+    blocked = null
     if ((await at.count()) > 0 && !(await list.isVisible())) return true
     await lookAgain(page)
-    await entry.click({ timeout: 5_000 }).catch(() => {})
+    blocked = await clickSharedWithYou(page)
+    if (blocked) return false
     await page
       .locator(`[data-shared-row="conversation:${conversationId}"]`)
       .click({ timeout: 5_000 })
@@ -122,6 +126,7 @@ async function openShared(run, page, conversationId, access, failures) {
     return (await at.count()) > 0 && !(await list.isVisible())
   }, 30_000)
   if (!shown) {
+    if (blocked) failures.push(blocked)
     failures.push(
       `the shared chat does not open in the other window's own chat view as ${access}`,
     )
@@ -183,7 +188,11 @@ async function sharedIssue(run, step, sharee, other, failures) {
   })
   const page = other.page
   await lookAgain(page)
-  await page.locator(".shared-with-you-entry").click()
+  const blocked = await clickSharedWithYou(page)
+  if (blocked) {
+    failures.push(blocked)
+    return
+  }
   await page.locator(`[data-shared-row="issue:${issue}"]`).click({ timeout: 30_000 })
   const view = page.locator(
     `[data-shared-issue="${issue}"][data-access="comment"] .issue-detail`,
@@ -349,7 +358,11 @@ export default async function resourceShareUseStep(run, step, failures) {
     await offersNoOwnerSteps(other.page, reading, failures, "read")
     await expectShown(other.page, opening, failures)
     await shot(run, other.page, "read")
-    await other.page.locator(".shared-with-you-entry").click()
+    const listing = await clickSharedWithYou(other.page)
+    if (listing) {
+      failures.push(listing)
+      return
+    }
     await shot(run, other.page, "list")
 
     const before = await held()

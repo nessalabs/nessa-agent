@@ -697,7 +697,15 @@ await main(
       opened.noteHarmless(new RegExp(escapeRegExp(POLICY_PROBE)))
       const run = new Run(stack, opened, knobs, restartConsole, waitFor)
       run.windowAs = async (credential) => {
-        await stack.vault.unlock()
+        const unlocked = await waitFor(
+          () =>
+            stack.vault.unlock().then(
+              () => true,
+              () => false,
+            ),
+          10_000,
+        )
+        if (!unlocked) throw new Error("the vault does not unlock for another window")
         return openPage(browser, {
           contentPolicy,
           preparePage: (page) => stack.vault.install(page),
