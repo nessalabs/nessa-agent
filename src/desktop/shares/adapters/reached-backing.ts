@@ -39,7 +39,13 @@ export function withReachedGateways(
       const offRegistry = backing.onTopologyChange(listener)
       const offReached = reached.subscribe(() => {
         const now = reached.entries()
-        if (now.length === held.length && now.every((entry, at) => entry === held[at]))
+        if (
+          now.length === held.length &&
+          now.every(
+            (entry, at) =>
+              entry.gatewayId === held[at]?.gatewayId && entry.title === held[at]?.title,
+          )
+        )
           return
         held = now
         listener()

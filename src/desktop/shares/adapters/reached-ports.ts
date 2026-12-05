@@ -21,8 +21,14 @@ export interface BridgedConnect {
 }
 
 export interface ReachedClients<W extends GuestSource> {
-  /** The organization the Mac is linked to, when the window is signed in to it: its registry entry and the window's client there. */
-  organization(): Promise<
+  /**
+   * The organization the Mac is linked to, when the window is signed in to
+   * it: its registry entry and the window's client there. `last` is the
+   * entry last found, which the window may reach again.
+   */
+  organization(
+    last?: string,
+  ): Promise<
     | { readonly gatewayId: string; readonly client: NessaClient }
     | "unlinked"
     | "unreachable"
@@ -30,6 +36,10 @@ export interface ReachedClients<W extends GuestSource> {
   /** The window's client of its own gateway. */
   mac(): Promise<NessaClient>
   readonly bridged: BridgedConnect
+  /** Hears each change of the window's gateways: offers are read again only when the organizations it is connected to change. */
+  onGateways(listener: () => void): () => void
+  /** The organizations the window is connected to now, by their gateway ids. */
+  organizationIds(): readonly string[]
   source(gatewayKey: string, connect: () => Promise<NessaClient>): W
   readonly newId: () => string
 }
@@ -67,16 +77,23 @@ function lend(session: NessaClient): NessaClient {
 export function reachedPorts<W extends GuestSource>(
   clients: ReachedClients<W>,
 ): ReachedPorts<NessaClient, W> {
+  let last: string | undefined
   return {
     async organization() {
-      const found = await clients.organization()
+      const found = await clients.organization(last)
+      if (found === "unlinked") last = undefined
       if (typeof found === "string") return found
+      last = found.gatewayId
       const laptop = await clients.mac()
       const url = laptop.sessionUrl
       if (url === undefined) return "unreachable"
       return {
         id: `${found.gatewayId}#${clientId(found.client)}#${clientId(laptop)}`,
-        offers: () => found.client.shares.offers(),
+        offers: async () => {
+          const { gatewayKey: own } = await laptop.org.linkStatus()
+          const { offers } = await found.client.shares.offers()
+          return { offers: offers.filter((offer) => offer.gatewayKey !== own) }
+        },
         reaches: (changed) =>
           guestReaches({
             org: found.client,
@@ -98,5 +115,16 @@ export function reachedPorts<W extends GuestSource>(
     chats: (session, channelId) => readChats(session.shares, channelId),
     source: (gatewayKey, connect) => clients.source(gatewayKey, connect),
     lend,
+    onOrganizations(listener) {
+      const named = () => [...clients.organizationIds()].sort().join("\n")
+      let was = named()
+      return clients.onGateways(() => {
+        const now = named()
+        if (now === was) return
+        was = now
+        listener()
+      })
+    },
+    open: (session) => session.connectionState.status !== "closed",
   }
 }

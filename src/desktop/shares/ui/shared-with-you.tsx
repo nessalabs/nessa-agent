@@ -117,11 +117,15 @@ function SharedList({ onOpen }: { onOpen: (target: OpenTarget) => void }) {
         {reached.map((each) => (
           <li key={`${each.gatewayKey}:${each.share.work.kind}:${each.share.work.id}`}>
             <SharedRow
-              share={each.share}
+              share={
+                each.share.owner || each.from === undefined
+                  ? each.share
+                  : { ...each.share, owner: { kind: "person", id: each.from } }
+              }
               ownerName={offeredBy(each.from, known)}
               place={{
                 gatewayKey: each.gatewayKey,
-                gatewayId: reachedGatewayId(each.gatewayKey, each.generation),
+                gatewayId: reachedGatewayId(each.gatewayKey, each.route),
                 title: each.title,
                 away: each.away,
               }}

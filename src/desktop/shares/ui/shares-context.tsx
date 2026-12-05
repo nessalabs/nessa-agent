@@ -11,15 +11,12 @@ import {
 } from "react"
 import { useFeature } from "../../app-mode"
 import { useTeamRead, type Shown } from "../../teams"
-import {
-  RECEIVED_PAGES,
-  type SharedChatSummary,
-  type SharesGateway,
-} from "../adapters/shares-gateway"
+import { type SharedChatSummary, type SharesGateway } from "../adapters/shares-gateway"
 import { reachedGatewayId, type ReachedGateways } from "../application/reached-gateways"
 import { reachedAway, type Reached } from "../model/reached"
 import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import {
+  RECEIVED_PAGES,
   guestChats,
   projectChatsKept,
   projectChatsSettled,
@@ -195,9 +192,11 @@ export function SharesProvider({
     read()
     const timer = window.setInterval(read, RECEIVED_EVERY_MS)
     window.addEventListener("focus", read)
+    const offOrganizations = reached.onOrganizations(read)
     return () => {
       window.clearInterval(timer)
       window.removeEventListener("focus", read)
+      offOrganizations()
     }
   }, [reached, pages])
   return (
@@ -237,7 +236,7 @@ export interface SharedPlace {
   /** Whether the gateway is away now while the window holds what it shared. */
   readonly away: boolean
   /**
-   * Whether the window no longer holds the gateway in the generation the id
+   * Whether the window no longer holds the gateway on the route the id
    * names: signed out, its offer withdrawn, or its reach ended. Work opened
    * from it has ended.
    */
@@ -269,7 +268,7 @@ export function useSharedPlace(gatewayId: string | undefined): SharedPlace {
         projectChats: (channelId) => ownProjects.get(channelId) ?? {},
       }
     const gateway = [...reachedNow.reached.values()].find(
-      (each) => reachedGatewayId(each.gatewayKey, each.generation) === gatewayId,
+      (each) => reachedGatewayId(each.gatewayKey, each.route) === gatewayId,
     )
     const held = gateway?.read
     return {

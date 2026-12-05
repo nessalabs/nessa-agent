@@ -200,6 +200,7 @@ const reachedNow: Reached = new Map([
       title: "Mira’s Mac",
       from: owner.id,
       generation: 1,
+      route: 1,
       shown: away ? "away" : "live",
       read: { seq: 1, value: theirRead },
       projects: theirProjects,
@@ -213,6 +214,7 @@ const reached: ReachedGateways<unknown> | undefined = reachedOn
       reached: () => reachedNow,
       asked: () => 1,
       entries: () => [],
+      onOrganizations: () => () => undefined,
       subscribe: () => () => undefined,
       stop: async () => undefined,
     }

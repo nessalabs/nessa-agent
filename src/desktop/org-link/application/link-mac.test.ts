@@ -4,7 +4,7 @@ import { linkedGateway, type OrgLinkPorts } from "./link-mac"
 function ports(world: {
   linked: boolean
   connected: readonly { gatewayId: string; organizationId?: string }[]
-  waiting: boolean
+  waiting: readonly string[]
 }): OrgLinkPorts {
   return {
     mac: async () =>
@@ -28,7 +28,7 @@ function ports(world: {
       }) as unknown as Awaited<ReturnType<OrgLinkPorts["mac"]>>,
     organizations: () =>
       world.connected.map(({ gatewayId }) => ({ gatewayId, label: gatewayId })),
-    organizationsWaiting: () => world.waiting,
+    organizationWaiting: (gatewayId) => world.waiting.includes(gatewayId),
     organization: async (gatewayId) => {
       const found = world.connected.find((each) => each.gatewayId === gatewayId)
       return {
@@ -56,7 +56,7 @@ describe("the organization the Mac is linked to", () => {
           { gatewayId: "other", organizationId: "globex" },
           { gatewayId: "acme-gw", organizationId: "acme" },
         ],
-        waiting: false,
+        waiting: [],
       }),
     )
     expect(found).toMatchObject({ gatewayId: "acme-gw", organizationId: "acme" })
@@ -64,27 +64,37 @@ describe("the organization the Mac is linked to", () => {
 
   it("is unlinked when the Mac has no link, or the window is signed in to none it is linked to", async () => {
     expect(
-      await linkedGateway(ports({ linked: false, connected: [], waiting: true })),
+      await linkedGateway(ports({ linked: false, connected: [], waiting: ["acme-gw"] })),
     ).toBe("unlinked")
     expect(
       await linkedGateway(
         ports({
           linked: true,
           connected: [{ gatewayId: "other", organizationId: "globex" }],
-          waiting: false,
+          waiting: [],
         }),
       ),
     ).toBe("unlinked")
   })
 
-  it("is unreachable while an organization the window is signed in to may be the one and can't be asked", async () => {
+  it("is unreachable while the organization last found may be reached again, and unlinked once the window is signed out of it", async () => {
     expect(
-      await linkedGateway(ports({ linked: true, connected: [], waiting: true })),
+      await linkedGateway(
+        ports({ linked: true, connected: [], waiting: ["acme-gw"] }),
+        "acme-gw",
+      ),
     ).toBe("unreachable")
     expect(
       await linkedGateway(
-        ports({ linked: true, connected: [{ gatewayId: "acme-gw" }], waiting: false }),
+        ports({ linked: true, connected: [{ gatewayId: "acme-gw" }], waiting: [] }),
+        "acme-gw",
       ),
     ).toBe("unreachable")
+    expect(
+      await linkedGateway(
+        ports({ linked: true, connected: [], waiting: ["globex-gw"] }),
+        "acme-gw",
+      ),
+    ).toBe("unlinked")
   })
 })

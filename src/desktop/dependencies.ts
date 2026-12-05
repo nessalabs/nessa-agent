@@ -443,7 +443,7 @@ export function createDesktopDependencies(
       : undefined
   const reached =
     source && gatewayRegistry && orgLink && options.bridged
-      ? windowReached(source, gatewayRegistry, orgLink.ports, options.bridged, {
+      ? windowReached(source, orgLink.ports, options.bridged, {
           now,
           after,
           newId,
@@ -670,10 +670,14 @@ function windowOrgLink(
         .organizations()
         .filter((each) => each.status === "connected")
         .map(({ gatewayId, label }) => ({ gatewayId, label })),
-    organizationsWaiting: () =>
+    organizationWaiting: (gatewayId) =>
       registry
         .organizations()
-        .some((each) => !["connected", "auth-refused", "refused"].includes(each.status)),
+        .some(
+          (each) =>
+            each.gatewayId === gatewayId &&
+            !["connected", "auth-refused", "refused"].includes(each.status),
+        ),
     organization: async (gatewayId) =>
       (await registry.remoteClient(gatewayId)) as OrganizationClient,
     onOrganizations: (listener) => registry.subscribe(() => listener()),
@@ -692,23 +696,24 @@ function windowOrgLink(
  */
 function windowReached(
   source: GatewaySource<WindowGatewayClient>,
-  registry: DesktopGatewayRegistry,
   ports: OrgLinkPorts,
   bridged: BridgedConnect,
   clock: { now: () => number; after: Timers["after"]; newId: () => string },
 ): ReachedGateways<GatewaySource<NessaClient>> {
   return reachedGateways(
     reachedPorts({
-      organization: async () => {
-        const found = await linkedGateway(ports)
+      organization: async (last) => {
+        const found = await linkedGateway(ports, last)
         if (typeof found === "string") return found
         return {
           gatewayId: found.gatewayId,
-          client: (await registry.remoteClient(found.gatewayId)) as NessaClient,
+          client: found.organization as unknown as NessaClient,
         }
       },
       mac: async () => (await source.connected()) as unknown as NessaClient,
       bridged,
+      onGateways: ports.onOrganizations,
+      organizationIds: () => ports.organizations().map(({ gatewayId }) => gatewayId),
       source: (_gatewayKey, connect) =>
         gatewaySource<NessaClient>({
           connect,

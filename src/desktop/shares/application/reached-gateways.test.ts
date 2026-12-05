@@ -23,6 +23,7 @@ const chat: Share = {
 interface Session {
   readonly id: string
   readonly lent?: true
+  readonly closed?: true
 }
 
 class FakeSource implements GuestSource {
@@ -93,6 +94,8 @@ function setup() {
             },
           },
     lend: (session) => ({ ...session, lent: true }),
+    open: (session) => !session.closed,
+    onOrganizations: () => () => {},
     received: (session, pages) =>
       new Promise((resolve) => answers.push({ session, pages, resolve })),
     chats: (session, channelId) =>
@@ -213,7 +216,7 @@ describe("the window's reaches", () => {
     await expect(source?.connect()).resolves.toEqual({ id: "s2", lent: true })
   })
 
-  it("drops a gateway's chats and source when its reach ends or its offer goes", async () => {
+  it("drops a gateway's chats when its reach ends, and its source when its offer goes", async () => {
     const run = setup()
     run.offer("k", "m")
     run.reached.read()
@@ -223,13 +226,28 @@ describe("the window's reaches", () => {
     await run.settle()
     run.show("k", { shown: "ended" })
     expect(run.sources[0]?.told.at(-1)).toEqual([])
-    expect(run.sources[0]?.disposed).toBe(true)
-    expect(run.reached.entries().map((entry) => entry.gatewayKey)).toEqual(["m"])
+    expect(run.sources[0]?.disposed).toBe(false)
+    await expect(run.sources[0]?.connect()).rejects.toThrow("ended")
     run.offer()
     run.reached.read()
     await run.settle()
+    expect(run.sources[0]?.disposed).toBe(true)
     expect(run.sources[1]?.disposed).toBe(true)
     expect(run.reached.entries()).toEqual([])
+  })
+
+  it("waits for the next session while the one it holds has closed, and makes one wait for every connect", async () => {
+    const run = setup()
+    run.offer("k")
+    run.reached.read()
+    await run.settle()
+    run.show("k", { shown: "live", session: { id: "s1", closed: true } })
+    const source = run.sources[0]
+    const first = source?.connect()
+    const second = source?.connect()
+    expect(first).toBe(second)
+    run.show("k", { shown: "live", session: { id: "s2" } })
+    await expect(first).resolves.toEqual({ id: "s2", lent: true })
   })
 
   it("takes no answer asked before the gateway was withdrawn and offered again", async () => {
@@ -267,15 +285,34 @@ describe("the window's reaches", () => {
     run.reached.read()
     await run.settle()
     run.show("k", { shown: "live", session: { id: "s1" } })
+    run.answers[0]?.resolve({ shares: [chat], nowMs: 1 })
+    await run.settle()
+    run.show("k", { shown: "live", session: { id: "s1" } })
     run.replaceClients("org#2")
     run.reached.read()
     await run.settle()
     expect(run.stop).toHaveBeenCalledTimes(1)
-    expect(run.sources[0]?.disposed).toBe(true)
+    expect(run.sources).toHaveLength(1)
+    expect(run.sources[0]?.disposed).toBe(false)
     expect(run.reached.reached().get("k")).toMatchObject({
       shown: "opening",
       generation: 2,
+      route: 1,
     })
+    expect(run.reached.entries()[0]?.gatewayId).toBe(reachedGatewayId("k", 1))
+    expect(run.sources[0]?.told.at(-1)).toEqual([
+      {
+        conversationId: "c1",
+        access: "comment",
+        title: "Spacing tokens",
+        away: "k's Mac",
+      },
+    ])
+    run.show("k", { shown: "live", session: { id: "s3" } })
+    const stale = run.answers.at(-2)
+    stale?.resolve({ shares: [], nowMs: 2 })
+    await run.settle()
+    expect(run.reached.reached().get("k")?.chats).toHaveLength(1)
   })
 
   it("keeps what it holds while the organization can't be reached, and lets go once unlinked", async () => {
