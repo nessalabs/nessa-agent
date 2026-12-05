@@ -2853,6 +2853,73 @@ fn a_disable_forgets_a_save_the_file_never_kept() {
 }
 
 #[test]
+fn a_replacement_session_still_forgets_the_saved_file() {
+    let kept_at = |generation: u64| {
+        let mut kept = kept_nvim();
+        kept.generation = generation;
+        kept
+    };
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, _engine) = resuming(store.clone());
+    store.save(&kept_at(4)).unwrap();
+    assert_eq!(hub.resume_saved(&Here), 1);
+    assert_eq!(store.saved()[0].generation, 4);
+    hub.forget_saved(&owner("ana"), "t_kept").unwrap();
+    assert!(store.saved().is_empty());
+    let forget = store
+        .audits()
+        .into_iter()
+        .find(|audit| audit.fact == ResumeFact::Forget)
+        .expect("forget");
+    assert_eq!(forget.target, "t_kept");
+    assert_eq!(forget.cause, ResumeCause::Person);
+    assert_eq!(forget.initiator, "org:ana");
+
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, _engine) = resuming(store.clone());
+    store.save(&kept_at(4)).unwrap();
+    assert_eq!(hub.resume_saved(&Here), 1);
+    hub.close(&owner("ana"), "t_kept").unwrap();
+    assert!(store.saved().is_empty());
+    let forget = store
+        .audits()
+        .into_iter()
+        .find(|audit| audit.fact == ResumeFact::Forget)
+        .expect("forget");
+    assert_eq!(forget.cause, ResumeCause::Person);
+    assert_eq!(forget.initiator, "org:ana");
+
+    let store = Arc::new(MemoryResumeStore::default());
+    store
+        .save_settings(&ResumeSettings {
+            enabled: true,
+            rules: Vec::new(),
+        })
+        .unwrap();
+    store.save(&kept_at(4)).unwrap();
+    let hub = TerminalHub::with_resume(
+        Some(Arc::new(FakeEngine::default())),
+        Arc::new(Fixed),
+        Some(ResumeParts {
+            store: store.clone(),
+            processes: Arc::new(OneAccount),
+        }),
+    );
+    assert_eq!(hub.resume_saved(&Here), 0);
+    assert!(store.saved().is_empty());
+    let forget = store
+        .audits()
+        .into_iter()
+        .find(|audit| audit.fact == ResumeFact::Forget)
+        .expect("forget");
+    assert_eq!(forget.target, "t_kept");
+    assert_eq!(forget.before, "saved");
+    assert_eq!(forget.after, "gone");
+    assert_eq!(forget.cause, ResumeCause::Reconnect);
+    assert_eq!(forget.initiator, "gateway");
+}
+
+#[test]
 fn a_close_whose_outcome_is_unknown_leaves_the_row() {
     let (hub, engine) = setup();
     let (link, _out) = hub.connect(owner("p"));

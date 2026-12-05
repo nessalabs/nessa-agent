@@ -298,7 +298,12 @@ impl Resume {
     }
 
     fn forget(&self, id: &str, audit: ResumeAudit) -> Result<(), String> {
-        self.forget_generation(id, self.generation_of(id), audit)
+        let noted = self.generation_of(id);
+        let generation = self
+            .stored_generation(id)
+            .map(|file| file.max(noted))
+            .unwrap_or(noted);
+        self.forget_generation(id, generation, audit)
     }
 
     fn forget_generation(
