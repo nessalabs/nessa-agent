@@ -9,7 +9,12 @@ export const probes = [
     document: "gateway-model-account-keys",
     name: "Run two key changes of one organization at once",
     expectedRules: ["FlagMeansKey"],
-    mutate: (spec) => replaceOnce(spec, "\nLocking == TRUE", "\nLocking == FALSE"),
+    mutate: (spec) =>
+      replaceOnce(
+        replaceOnce(spec, "\nLocking == TRUE", "\nLocking == FALSE"),
+        "\nControlScope == rev <= 2 /\\ crashes <= 1",
+        "\nControlScope == rev <= 2 /\\ crashes = 0",
+      ),
   },
   {
     document: "gateway-model-account-keys",
