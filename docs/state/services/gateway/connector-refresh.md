@@ -70,7 +70,7 @@ model:
 modelCheck:
   sourceRevision: "1c72a0afe6e0f797d189053b42c5fcf0eae292ad"
   checker: tlc-1.7.4
-  date: 2026-12-05T17:41:44.885Z
+  date: 2026-12-05T17:59:08.331Z
   config: tla/services/gateway/ConnectorRefresh.cfg
   modelDigest: 606db6b825ea070badb6d37dc0ed86c503a96060044ffd2ade524aeaba2efe68
   states: 1207
