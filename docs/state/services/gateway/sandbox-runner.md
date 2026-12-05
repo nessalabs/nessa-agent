@@ -188,6 +188,16 @@ The Rust reducer `nessa_sandbox_runner::domain::runner` is checked against
 the same rules by `crates/nessa-sandbox-runner/tests/runner_machine.rs`, which
 walks every sequence of events from a small alphabet to a fixed depth.
 
+The walk also checks one rule the model leaves out, because the model has no
+lost connection: `ResultsSurviveReconnect`. A run that ends at the adopted
+epoch keeps its end frame (`exited`, `taskEnded` or `launchRefused`) and its
+unacked output after it is gone, for the last `OWED_RUNS` runs. A
+same-epoch adopt replays them before `adopted`, so a leader that reconnects
+after a run ended while it was away learns its result. Nothing acks an end
+frame, so the runner replays it on every same-epoch adopt, and the leader
+takes a repeat as already known. An adopt at a higher epoch drops them: the
+new term resumes such turns as successors (contract §10).
+
 ## Negative controls and witnesses
 
 | Scenario | Probe | Expected to break |

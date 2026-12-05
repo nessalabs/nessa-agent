@@ -24,6 +24,7 @@ pub const GRACE_MS: u64 = 2 * SILENCE_MS;
 pub const ACP_CHANNEL: &str = "acp";
 pub const ROOT_UID: u32 = 0;
 pub const HELPER_V1: u8 = nessa_agent_launch::protocol::HELPER_VERSION;
+pub const OWED_RUNS: usize = 4;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BootFacts {
@@ -252,6 +253,13 @@ pub struct Run {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+struct Owed {
+    cmd_epoch: u64,
+    outputs: BTreeMap<String, OutStream>,
+    end: RunnerFrame,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 struct PendingAdopt {
     epoch: u64,
     waiting: BTreeSet<String>,
@@ -279,6 +287,7 @@ pub struct Runner {
     idle_report_ms: u64,
     runs: BTreeMap<String, Run>,
     gone: BTreeMap<String, Cleanup>,
+    owed: VecDeque<(String, Owed)>,
     quarantined: BTreeSet<u32>,
     sweeping: BTreeSet<u32>,
     pending_adopt: Option<PendingAdopt>,
@@ -309,6 +318,7 @@ impl Runner {
             idle_report_ms: 0,
             runs: BTreeMap::new(),
             gone: BTreeMap::new(),
+            owed: VecDeque::new(),
             quarantined: BTreeSet::new(),
             sweeping: BTreeSet::new(),
             pending_adopt: None,
@@ -621,6 +631,15 @@ impl Runner {
                 }
             }
             LeaderFrame::Ack(ack) => {
+                if let Some((_, owed)) = self
+                    .owed
+                    .iter_mut()
+                    .find(|(name, owed)| *name == ack.run && owed.cmd_epoch == ack.cmd_epoch)
+                {
+                    if let Some(stream) = owed.outputs.get_mut(&ack.channel) {
+                        stream.unacked.retain(|(seq, _)| *seq > ack.seq);
+                    }
+                }
                 if let Some(run) = self.runs.get_mut(&ack.run) {
                     if run.cmd_epoch != ack.cmd_epoch {
                         return;
@@ -796,10 +815,12 @@ impl Runner {
         };
         pending.waiting.extend(below);
         self.pending_adopt = Some(pending);
-        self.finish_adopt(effects);
-        if !rose {
+        if rose {
+            self.owed.clear();
+        } else {
             self.resume_streams(effects);
         }
+        self.finish_adopt(effects);
     }
 
     fn finish_adopt(&mut self, effects: &mut Vec<Effect>) {
@@ -822,36 +843,80 @@ impl Runner {
     }
 
     fn resume_streams(&self, effects: &mut Vec<Effect>) {
+        for (name, owed) in &self.owed {
+            if owed.cmd_epoch != self.adopted {
+                continue;
+            }
+            self.replay_outputs(name, owed.cmd_epoch, &owed.outputs, effects);
+            self.send_to_adopter(owed.end.clone(), effects);
+        }
         for (name, run) in &self.runs {
             if run.cmd_epoch != self.adopted || !matches!(run.phase, Phase::Live | Phase::Stopping)
             {
                 continue;
             }
-            for (channel, stream) in &run.outputs {
-                for (seq, data) in &stream.unacked {
-                    self.send_to_adopter(
-                        RunnerFrame::Output(Output {
-                            run: name.clone(),
-                            cmd_epoch: run.cmd_epoch,
-                            channel: channel.clone(),
-                            seq: *seq,
-                            data: data.clone(),
-                        }),
-                        effects,
-                    );
-                }
-                if stream.closed {
-                    self.send_to_adopter(
-                        RunnerFrame::OutputClosed(OutputClosed {
-                            run: name.clone(),
-                            cmd_epoch: run.cmd_epoch,
-                            channel: channel.clone(),
-                        }),
-                        effects,
-                    );
-                }
+            self.replay_outputs(name, run.cmd_epoch, &run.outputs, effects);
+        }
+    }
+
+    fn replay_outputs(
+        &self,
+        name: &str,
+        cmd_epoch: u64,
+        outputs: &BTreeMap<String, OutStream>,
+        effects: &mut Vec<Effect>,
+    ) {
+        for (channel, stream) in outputs {
+            for (seq, data) in &stream.unacked {
+                self.send_to_adopter(
+                    RunnerFrame::Output(Output {
+                        run: name.to_owned(),
+                        cmd_epoch,
+                        channel: channel.clone(),
+                        seq: *seq,
+                        data: data.clone(),
+                    }),
+                    effects,
+                );
+            }
+            if stream.closed {
+                self.send_to_adopter(
+                    RunnerFrame::OutputClosed(OutputClosed {
+                        run: name.to_owned(),
+                        cmd_epoch,
+                        channel: channel.clone(),
+                    }),
+                    effects,
+                );
             }
         }
+    }
+
+    fn owe(
+        &mut self,
+        name: &str,
+        cmd_epoch: u64,
+        outputs: BTreeMap<String, OutStream>,
+        end: RunnerFrame,
+    ) {
+        self.owed.retain(|(owed, _)| owed != name);
+        if self.owed.len() >= OWED_RUNS {
+            self.owed.pop_front();
+        }
+        self.owed.push_back((
+            name.to_owned(),
+            Owed {
+                cmd_epoch,
+                outputs,
+                end,
+            },
+        ));
+    }
+
+    pub fn owed(&self) -> impl Iterator<Item = (&str, u64)> {
+        self.owed
+            .iter()
+            .map(|(name, owed)| (name.as_str(), owed.cmd_epoch))
     }
 
     fn kill(&mut self, name: &str, effects: &mut Vec<Effect>) {
@@ -1033,14 +1098,15 @@ impl Runner {
                 forced: false,
             },
         );
-        self.send_to_adopter(
-            RunnerFrame::LaunchRefused(LaunchRefused {
-                run: name.to_owned(),
-                cmd_epoch: run.cmd_epoch,
-                reason,
-            }),
-            effects,
-        );
+        let refused = RunnerFrame::LaunchRefused(LaunchRefused {
+            run: name.to_owned(),
+            cmd_epoch: run.cmd_epoch,
+            reason,
+        });
+        self.send_to_adopter(refused.clone(), effects);
+        if run.cmd_epoch == self.adopted && self.exiting.is_none() {
+            self.owe(name, run.cmd_epoch, BTreeMap::new(), refused);
+        }
         self.settle_waits(name, None, effects);
     }
 
@@ -1142,7 +1208,8 @@ impl Runner {
                     workspace_changed: workspace_changed.unwrap_or(false),
                 }),
             };
-            self.send_to_adopter(frame, effects);
+            self.send_to_adopter(frame.clone(), effects);
+            self.owe(name, run.cmd_epoch, run.outputs, frame);
         }
         self.settle_waits(
             name,

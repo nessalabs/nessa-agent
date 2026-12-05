@@ -190,6 +190,15 @@ struct Walk {
     seen_adopts: BTreeSet<u64>,
 }
 
+fn ends(frame: &RunnerFrame, run: &str) -> bool {
+    match frame {
+        RunnerFrame::Exited(exited) => exited.run == run,
+        RunnerFrame::TaskEnded(ended) => ended.run == run,
+        RunnerFrame::LaunchRefused(refused) => refused.run == run,
+        _ => false,
+    }
+}
+
 fn connection_of(event: &Event) -> Option<ConnectionId> {
     match event {
         Event::Frame(connection, _) => Some(*connection),
@@ -323,6 +332,23 @@ fn check(walk: &mut Walk, event: &Event, trace: &[Event]) {
                     "SweepOnlyKillsTheGone (a second sweep of a uid) {}",
                     at()
                 );
+            }
+            Effect::Send(connection, RunnerFrame::Adopted(adopted))
+                if adopted.epoch == before.adopted() =>
+            {
+                for (run, epoch) in before.owed() {
+                    if epoch != adopted.epoch {
+                        continue;
+                    }
+                    assert!(
+                        effects.iter().any(|effect| matches!(
+                            effect,
+                            Effect::Send(to, frame) if to == connection && ends(frame, run)
+                        )),
+                        "ResultsSurviveReconnect: {run} not replayed {}",
+                        at()
+                    );
+                }
             }
             Effect::TakeSnapshot { .. } => {
                 assert!(
@@ -744,4 +770,73 @@ impl WithTime for Event {
     fn with_time(self, at: u64) -> (u64, Event) {
         (at, self)
     }
+}
+
+#[test]
+fn a_run_that_ends_while_the_leader_is_away_is_replayed_on_the_same_epoch() {
+    let mut walk = fresh();
+    live_turn(&mut walk);
+    walk.runner.handle(
+        5,
+        Event::ProcessOutput {
+            run: "r1".to_owned(),
+            channel: "acp".to_owned(),
+            data: b"last words".to_vec(),
+        },
+    );
+    walk.runner.handle(6, Event::Disconnected(A));
+    walk.runner.handle(
+        7,
+        Event::RunGone {
+            run: "r1".to_owned(),
+            cleanup: cleanup(),
+            workspace_changed: true,
+        },
+    );
+    walk.runner.handle(8, Event::Connected(B));
+    let replayed = walk.runner.handle(9, Event::Frame(B, adopt(1, BOOT)));
+    let sent = frames(&replayed);
+    let output = sent
+        .iter()
+        .position(
+            |frame| matches!(frame, RunnerFrame::Output(output) if output.data.0 == b"last words"),
+        )
+        .expect("the unacked output is replayed");
+    let exited = sent
+        .iter()
+        .position(|frame| matches!(frame, RunnerFrame::Exited(exited) if exited.workspace_changed))
+        .expect("the run's end is replayed");
+    let adopted = sent
+        .iter()
+        .position(|frame| matches!(frame, RunnerFrame::Adopted(_)))
+        .expect("adopted");
+    assert!(output < exited && exited < adopted);
+
+    walk.runner.handle(
+        10,
+        Event::Frame(
+            B,
+            LeaderFrame::Ack(Ack {
+                run: "r1".to_owned(),
+                cmd_epoch: 1,
+                channel: "acp".to_owned(),
+                seq: 0,
+            }),
+        ),
+    );
+    walk.runner.handle(11, Event::Connected(A));
+    let again = walk.runner.handle(12, Event::Frame(A, adopt(1, BOOT)));
+    assert!(!frames(&again)
+        .iter()
+        .any(|frame| matches!(frame, RunnerFrame::Output(_))));
+    assert!(frames(&again)
+        .iter()
+        .any(|frame| matches!(frame, RunnerFrame::Exited(_))));
+
+    walk.runner.handle(13, Event::Connected(B));
+    let risen = walk.runner.handle(14, Event::Frame(B, adopt(2, BOOT)));
+    assert!(!frames(&risen)
+        .iter()
+        .any(|frame| matches!(frame, RunnerFrame::Exited(_))));
+    assert_eq!(walk.runner.owed().count(), 0);
 }
