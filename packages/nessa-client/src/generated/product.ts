@@ -6936,7 +6936,7 @@ export interface ModelAccountView {
 /** The provider wire the key is for: Anthropic Messages (Claude) or OpenAI Responses (Codex). */
 export const ModelProviderName = { Anthropic: "anthropic", Openai: "openai" } as const
 export type ModelProviderName = (typeof ModelProviderName)[keyof typeof ModelProviderName]
-/** Page through the organization's model usage ledger, oldest admission first. Organization admins only (grant usage.read). */
+/** Page through the organization's model usage ledger, oldest admission first. A request still in flight holds back every row admitted after it, so no row is skipped: a page with rows then carries a cursor even when it is short, and the held-back rows appear after that cursor (or after the cursor you sent, if the page was empty) once the request ends. Organization admins only (grant usage.read). */
 export interface ModelUsageListParams {
   /** Rows written at or after this instant. */
   sinceMs?: number
@@ -6976,7 +6976,7 @@ export interface ModelUsageRow {
   runEpoch: number
   /** The deployment store incarnation the token was minted under. */
   storeIncarnation: string
-  /** The provider's own id for the request (Anthropic request-id, OpenAI x-request-id). Absent when the provider sent none (refused before forwarding). */
+  /** The provider's own id for the request (Anthropic request-id, OpenAI x-request-id). Absent when the provider sent none (refused before forwarding) or sent one longer than 256 bytes. */
   providerRequestId?: string
   /** The group that owned the conversation when the turn started. Hosted gateways refuse person-owned conversations (owner_required), so every row has one. */
   owningGroupId: string

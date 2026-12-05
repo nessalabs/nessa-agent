@@ -994,4 +994,41 @@ async fn rows_page_in_admission_order(ledger: LedgerUnderTest) {
     let two = ledger.store.rows(&page(one.next)).await.unwrap();
     assert_eq!(two.rows[0].request_id, request_id(2));
     assert!(two.next.is_none());
+    let third = run(1, "turn_3", 1);
+    let fourth = run(1, "turn_4", 1);
+    ledger
+        .store
+        .admit(&admit_request(3, &third, 10))
+        .await
+        .unwrap();
+    ledger
+        .store
+        .admit(&admit_request(4, &fourth, 10))
+        .await
+        .unwrap();
+    ledger
+        .store
+        .settle(&settled_row(3, &third, 5, 10))
+        .await
+        .unwrap();
+    let mut wide = page(two.next.or(Some("2".into())));
+    wide.limit = 10;
+    let fifth = run(1, "turn_5", 1);
+    ledger
+        .store
+        .admit(&admit_request(5, &fifth, 10))
+        .await
+        .unwrap();
+    ledger
+        .store
+        .settle(&settled_row(5, &fifth, 5, 10))
+        .await
+        .unwrap();
+    let cut = ledger.store.rows(&wide).await.unwrap();
+    assert_eq!(cut.rows.len(), 1);
+    assert_eq!(cut.rows[0].request_id, request_id(3));
+    assert!(
+        cut.next.is_some(),
+        "a page cut short by an open request keeps its place"
+    );
 }

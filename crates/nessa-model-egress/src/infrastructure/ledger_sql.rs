@@ -673,25 +673,10 @@ impl SqlLedger {
         };
         let limit = i64::from(query.limit.clamp(1, 500));
         self.store.read(|tx| {
-            let found = tx.query(
-                &format!(
-                    "SELECT {COLUMNS} FROM model_usage WHERE seq > ?1 AND admitted_at_ms >= ?2 AND admitted_at_ms < ?3
-                       AND (CAST(?4 AS TEXT) IS NULL OR conversation_id = CAST(?4 AS TEXT))
-                       AND (CAST(?6 AS TEXT) IS NULL OR owning_group_id = CAST(?6 AS TEXT))
-                       AND (CAST(?7 AS TEXT) IS NULL OR organization_id = CAST(?7 AS TEXT))
-                       AND NOT EXISTS (SELECT 1 FROM budget_permits WHERE budget_permits.seq < model_usage.seq)
-                       ORDER BY seq LIMIT ?5"
-                ),
-                params![
-                    after,
-                    as_i64(query.from_ms)?,
-                    as_i64(query.to_ms)?,
-                    query.conversation,
-                    limit + 1,
-                    query.owning_group,
-                    query.organization
-                ],
-            )?;
+            let horizon: Option<i64> = tx
+                .query_one("SELECT MIN(seq) FROM budget_permits", params![])?
+                .get(0)?;
+            let found = Self::matching(tx, query, after, horizon.unwrap_or(i64::MAX), limit + 1)?;
             let more = found.len() as i64 > limit;
             let mut rows = Vec::new();
             let mut last = after;
@@ -699,11 +684,43 @@ impl SqlLedger {
                 last = each.get(1)?;
                 rows.push(Self::read_row(each)?);
             }
+            let held_back = !more
+                && last > after
+                && horizon.is_some()
+                && !Self::matching(tx, query, last, i64::MAX, 1)?.is_empty();
             Ok(RowPage {
                 rows,
-                next: more.then(|| last.to_string()),
+                next: (more || held_back).then(|| last.to_string()),
             })
         })
+    }
+
+    fn matching(
+        tx: &mut dyn Tx,
+        query: &RowQuery,
+        after: i64,
+        before: i64,
+        limit: i64,
+    ) -> Result<Vec<Row>, EgressStoreError> {
+        Ok(tx.query(
+            &format!(
+                "SELECT {COLUMNS} FROM model_usage WHERE seq > ?1 AND seq < ?8 AND admitted_at_ms >= ?2 AND admitted_at_ms < ?3
+                   AND (CAST(?4 AS TEXT) IS NULL OR conversation_id = CAST(?4 AS TEXT))
+                   AND (CAST(?6 AS TEXT) IS NULL OR owning_group_id = CAST(?6 AS TEXT))
+                   AND (CAST(?7 AS TEXT) IS NULL OR organization_id = CAST(?7 AS TEXT))
+                   ORDER BY seq LIMIT ?5"
+            ),
+            params![
+                after,
+                as_i64(query.from_ms)?,
+                as_i64(query.to_ms)?,
+                query.conversation,
+                limit,
+                query.owning_group,
+                query.organization,
+                before
+            ],
+        )?)
     }
 
     fn accounts_now(&self, current: bool) -> Result<AccountsAt, EgressStoreError> {
