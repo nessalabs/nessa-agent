@@ -3,8 +3,8 @@ use crate::cli::infrastructure::LocalGateway;
 use crate::host_install::application::{
     HostFailure, IssuedCredential, Pause, Revoked, RunningGateway,
 };
-use crate::host_install::domain::VersionName;
 use crate::server::listen_record::{self, ListenRecord};
+use nessa_host_core::install::VersionName;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};

@@ -17,6 +17,7 @@ import {
   type Candidates,
   type Share,
   type ShareAccess,
+  type SharedChatRow,
   type SharedWork,
   type SharesRead,
   type ShareSubject,
@@ -70,6 +71,8 @@ export interface SharesGateway {
   /** The organization's people and teams; with `query`, only those it matches. */
   candidates(query?: string): Promise<Candidates>
   change(change: ShareChange): Promise<void>
+  /** The chats of a project shared with the person that a share reaches now (`share.chats`). */
+  chats(channelId: string): Promise<{ rows: readonly SharedChatRow[]; complete: boolean }>
   /** The chats shared with the person, as guest chats of the window's own conversations. */
   guests(chats: readonly GuestChat[]): void
   /** Hears each refusal of a guest chat: a read of its subscription, a note or a message. */
@@ -212,6 +215,11 @@ export function sharesGateway({
               ...revision,
             })
       await asked.finally(changed)
+    },
+    async chats(channelId) {
+      const { shares } = await connected()
+      const read = await shares.chats(channelId)
+      return { rows: read.chats, complete: read.complete }
     },
     guests: (held) => chats.guests(held),
     onGuestRefused: (listener) => chats.onGuestRefused(listener),

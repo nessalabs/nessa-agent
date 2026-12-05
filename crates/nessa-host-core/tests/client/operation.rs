@@ -724,7 +724,7 @@ impl World {
         if operation.phase() == Phase::Done {
             assert!(operation.seen_commit(), "DoneAfterCommit");
             assert_eq!(
-                operation.confirmed().map(|c| c.build_version.as_str()),
+                operation.confirmed().map(|c| c.build_version).as_deref(),
                 Some(target().version()),
                 "DoneAfterCommit"
             );
@@ -841,4 +841,309 @@ fn the_models_host_in_random_order_never_breaks_its_rules_and_runs_converge() {
             "no replay ended {reached}: {ends:?}"
         );
     }
+}
+
+#[test]
+fn spec_hostop_003_rebuilt_while_waiting() {
+    let run = steps(
+        Operation::start(target(), None),
+        vec![
+            probe(None, None),
+            Event::Fetched,
+            Event::Uploaded,
+            Event::Staged,
+            Event::Activated,
+            status("g1", Some(target())),
+            Event::Claimed,
+            Event::Minted {
+                gateway_id: gid("g1"),
+                credential: "secret".into(),
+            },
+            Event::ReadyAnswered {
+                gateway_id: gid("g1"),
+                build_version: "0.2.2".into(),
+            },
+            Event::Locked,
+            Event::FlockFree,
+            probe(Some(target()), Some("g1")),
+            Event::StatusRead(StatusReading {
+                gateway_id: Some(gid("g1")),
+                running: Some(target()),
+                build_version: Some("0.2.3".into()),
+            }),
+        ],
+    );
+    assert_eq!(run.confirmed(), None);
+    assert_eq!(run.minted(), Some("secret"));
+    assert_eq!(
+        run.next(),
+        Next::Ready {
+            credential: "secret".into()
+        }
+    );
+}
+
+#[test]
+fn spec_hostop_003_reinstall_while_waiting() {
+    let run = steps(
+        Operation::start(target(), None),
+        vec![
+            probe(None, None),
+            Event::Fetched,
+            Event::Uploaded,
+            Event::Staged,
+            Event::Activated,
+            status("g1", Some(target())),
+            Event::Claimed,
+            Event::Minted {
+                gateway_id: gid("g1"),
+                credential: "secret".into(),
+            },
+            Event::ReadyAnswered {
+                gateway_id: gid("g1"),
+                build_version: "0.2.2".into(),
+            },
+            Event::Locked,
+            Event::FlockFree,
+            probe(Some(target()), Some("g2")),
+            Event::Claimed,
+            status("g2", Some(target())),
+        ],
+    );
+    assert_eq!(run.pin(), Some(&gid("g2")));
+    assert_eq!(run.confirmed(), None);
+    assert_eq!(run.minted(), None);
+    assert_eq!(
+        run.next(),
+        Next::Mint {
+            gateway_id: gid("g2")
+        }
+    );
+}
+
+fn every_phase() -> Vec<Phase> {
+    let phases = vec![
+        Phase::Probing,
+        Phase::Claiming,
+        Phase::Waiting,
+        Phase::Repairing,
+        Phase::Fetching,
+        Phase::Uploading,
+        Phase::Staging,
+        Phase::Activating,
+        Phase::StatusChecking,
+        Phase::Registering,
+        Phase::ReadyChecking,
+        Phase::Done,
+        Phase::Refused(Cause::Locked),
+        Phase::RolledBack,
+    ];
+    for phase in &phases {
+        match phase {
+            Phase::Probing
+            | Phase::Claiming
+            | Phase::Waiting
+            | Phase::Repairing
+            | Phase::Fetching
+            | Phase::Uploading
+            | Phase::Staging
+            | Phase::Activating
+            | Phase::StatusChecking
+            | Phase::Registering
+            | Phase::ReadyChecking
+            | Phase::Done
+            | Phase::Refused(_)
+            | Phase::RolledBack => {}
+        }
+    }
+    phases
+}
+
+fn maybe<T: Clone>(values: &[T]) -> Vec<Option<T>> {
+    std::iter::once(None)
+        .chain(values.iter().cloned().map(Some))
+        .collect()
+}
+
+fn every_event(gateways: &[GatewayId], versions: &[VersionName], builds: &[String]) -> Vec<Event> {
+    let mut events = vec![
+        Event::FlockFree,
+        Event::WaitRanOut,
+        Event::Locked,
+        Event::Dropped(Cause::SshFailed),
+        Event::Repaired,
+        Event::Fetched,
+        Event::Uploaded,
+        Event::Staged,
+        Event::Activated,
+        Event::Busy,
+        Event::RolledBack,
+        Event::ReadyRefused,
+        Event::Registered,
+        Event::Claimed,
+        Event::AlreadyAdded,
+        Event::Refused(Cause::Busy),
+    ];
+    for locked in [false, true] {
+        for needs_repair in [false, true] {
+            for current in maybe(versions) {
+                for gateway_id in maybe(gateways) {
+                    events.push(Event::Probed(ProbeReading {
+                        locked,
+                        current: current.clone(),
+                        needs_repair,
+                        gateway_id,
+                    }));
+                }
+            }
+        }
+    }
+    for gateway_id in maybe(gateways) {
+        for running in maybe(versions) {
+            for build_version in maybe(builds) {
+                events.push(Event::StatusRead(StatusReading {
+                    gateway_id: gateway_id.clone(),
+                    running: running.clone(),
+                    build_version,
+                }));
+            }
+        }
+    }
+    for gateway_id in gateways {
+        events.push(Event::Minted {
+            gateway_id: gateway_id.clone(),
+            credential: "minted".into(),
+        });
+        for build_version in builds {
+            events.push(Event::ReadyAnswered {
+                gateway_id: gateway_id.clone(),
+                build_version: build_version.clone(),
+            });
+        }
+    }
+    for event in &events {
+        match event {
+            Event::Probed(_)
+            | Event::FlockFree
+            | Event::WaitRanOut
+            | Event::Locked
+            | Event::Dropped(_)
+            | Event::Repaired
+            | Event::Fetched
+            | Event::Uploaded
+            | Event::Staged
+            | Event::Activated
+            | Event::Busy
+            | Event::RolledBack
+            | Event::StatusRead(_)
+            | Event::Minted { .. }
+            | Event::ReadyAnswered { .. }
+            | Event::ReadyRefused
+            | Event::Registered
+            | Event::Claimed
+            | Event::AlreadyAdded
+            | Event::Refused(_) => {}
+        }
+    }
+    events
+}
+
+fn after_commit(phase: Phase) -> bool {
+    matches!(
+        phase,
+        Phase::StatusChecking | Phase::ReadyChecking | Phase::Registering | Phase::Done
+    )
+}
+
+fn resumable(phase: Phase) -> bool {
+    matches!(
+        phase,
+        Phase::Waiting
+            | Phase::Repairing
+            | Phase::StatusChecking
+            | Phase::Fetching
+            | Phase::Registering
+            | Phase::ReadyChecking
+    )
+}
+
+fn holds(operation: &Operation) -> bool {
+    let committed = !(after_commit(operation.phase) || operation.resume.is_some_and(after_commit))
+        || operation.seen_commit;
+    let done_confirmed = operation.phase != Phase::Done || operation.confirmed().is_some();
+    committed && done_confirmed && operation.resume.is_none_or(resumable)
+}
+
+#[test]
+fn prop_hostop_002() {
+    let gateways = [gid("g1"), gid("g2")];
+    let versions = [target(), old()];
+    let builds = ["0.2.2".to_string(), "0.2.1".to_string()];
+    let events = every_event(&gateways, &versions, &builds);
+    let registrations = [
+        None,
+        Some(Registered {
+            gateway_id: gid("g1"),
+            credential: "kept".into(),
+        }),
+    ];
+    let mut expectations = vec![None];
+    for build_version in &builds {
+        for confirmed_credential in [None, Some("minted".to_string())] {
+            expectations.push(Some(Expected {
+                build_version: build_version.clone(),
+                confirmed_credential,
+            }));
+        }
+    }
+    let mut pins = vec![None];
+    for gateway_id in &gateways {
+        for minted in [None, Some("minted".to_string())] {
+            for expected in &expectations {
+                pins.push(Some(Pinned {
+                    gateway_id: gateway_id.clone(),
+                    minted: minted.clone(),
+                    expected: expected.clone(),
+                }));
+            }
+        }
+    }
+    assert!(holds(&Operation::start(target(), None)));
+    let (mut consistent, mut steps, mut reached_done, mut moved_pin) = (0u64, 0u64, false, false);
+    for registered in &registrations {
+        for phase in every_phase() {
+            for pinned in &pins {
+                for seen_commit in [false, true] {
+                    for claimed in maybe(&gateways) {
+                        for resume in maybe(&every_phase()) {
+                            let operation = Operation {
+                                target: target(),
+                                registered: registered.clone(),
+                                phase,
+                                pinned: pinned.clone(),
+                                seen_commit,
+                                claimed: claimed.clone(),
+                                resume,
+                            };
+                            if !holds(&operation) {
+                                continue;
+                            }
+                            consistent += 1;
+                            for event in &events {
+                                let Ok(next) = operation.clone().apply(event.clone()) else {
+                                    continue;
+                                };
+                                steps += 1;
+                                assert!(holds(&next), "{operation:?} --{event:?}--> {next:?}");
+                                reached_done |= next.phase == Phase::Done;
+                                moved_pin |=
+                                    phase == Phase::Probing && next.pin() != operation.pin();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(consistent > 0 && steps > 0 && reached_done && moved_pin);
 }

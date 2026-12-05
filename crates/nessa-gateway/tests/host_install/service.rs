@@ -1,11 +1,12 @@
 use crate::env::{MissingNamespace, NamespaceLock};
+use crate::host_install::application::wire::Wire;
 use crate::host_install::application::{
     GatewayUnit, Held, HostAudit, HostDisk, HostFailure, HostService, Initiator, IssuedCredential,
     LockRefusal, Pause, Revoked, RunningGateway, StageFailure, UnitReadiness,
 };
-use crate::host_install::domain::{Data, HostState, Refusal, VersionName};
 use crate::host_install::infrastructure::{FileHostDisk, HostPaths};
 use crate::server::listen_record::ListenRecord;
+use nessa_host_core::install::{Data, HostState, Refusal, VersionName};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -775,7 +776,10 @@ fn prune_keeps_current_previous_pending_and_the_link() {
     }
     stage(&machine, "4").unwrap();
     let answer = with_service(&machine, |service| service.prune()).unwrap();
-    assert_eq!(answer["removed"], serde_json::json!([machine.name("1")]));
+    assert_eq!(
+        answer["removed"],
+        serde_json::json!([machine.name("1").as_str()])
+    );
     let kept: Vec<_> = machine.disk().versions().unwrap();
     assert_eq!(
         kept,
@@ -1014,7 +1018,7 @@ fn random_calls_with_crashes_and_reboots_keep_the_model_rules() {
             match &result {
                 Ok(answer) if answer.get("activated").is_some() => {
                     let state = machine.state();
-                    assert_eq!(answer["activated"], serde_json::json!(state.current));
+                    assert_eq!(answer["activated"], state.current.wire());
                     settled(&machine);
                 }
                 Err((Refusal::HealthFailedRolledBack, _)) if !killed => {
@@ -1104,7 +1108,7 @@ fn a_purge_records_the_install_it_removed() {
     assert_eq!(receipt["operation"], "uninstall");
     assert_eq!(receipt["arguments"]["purge"], true);
     assert_eq!(receipt["before"]["state"]["current"], current.as_str());
-    assert_eq!(receipt["before"]["versions"], json!([current]));
+    assert_eq!(receipt["before"]["versions"], json!([current.as_str()]));
     assert_eq!(receipt["before"]["data"], current.as_str());
     assert_eq!(receipt["after"]["state"], Value::Null);
     assert_eq!(receipt["after"]["data"], Value::Null);

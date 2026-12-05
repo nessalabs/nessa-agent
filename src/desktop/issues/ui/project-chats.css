@@ -1,4 +1,5 @@
 .project-chats {
+  --project-chats-line: 20px;
   display: flex;
   flex: 1;
   justify-content: center;
@@ -123,12 +124,35 @@
   align-self: start;
 }
 
+.project-chats-row .desktop-list-row-title {
+  line-height: var(--project-chats-line);
+}
+
+.project-chats-row .desktop-list-row-leading {
+  align-self: start;
+}
+
 .project-chats-time {
   min-width: 52px;
   color: var(--desktop-faint);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  line-height: var(--project-chats-line);
   text-align: right;
+}
+
+.project-chats-notice {
+  margin-top: 10px;
+  padding-inline: 10px;
+  color: var(--desktop-ink-2);
+  font-size: var(--desktop-text-footnote);
+}
+
+.project-chats-notice > p {
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
 }
 
 .project-chats-empty {

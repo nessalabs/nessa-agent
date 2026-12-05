@@ -1242,3 +1242,11 @@ export const teamsPreview = {
   radio: "[role=radio]",
   refusal: ".teams-refusal",
 }
+
+/** The dev-only shares preview (src/desktop/shares/preview.tsx): Shared with you and a shared project. */
+export const sharesPreview = {
+  page: "/shares-preview.html",
+  ready: "[data-shared-with-you] .shared-row, [data-shared-project] .project-chats-row",
+  tasks: '[data-shared-project] [data-tab="tasks"]',
+  taskRow: '[data-shared-project] [id^="issue-row-"]',
+}

@@ -39,8 +39,8 @@ export const probes = [
           "/\\ phase' = \"Loading\" /\\ cursor' = cursor /\\ paged' = {}",
         )
         .replace(
-          "  /\\ synced' = (paged' = Issues)\n  /\\ UNCHANGED <<seq, stamp, cursor, drops>>",
-          "  /\\ synced' = (paged' = Issues)\n  /\\ cursor' = (IF paged' = Issues THEN seq ELSE cursor)\n  /\\ UNCHANGED <<seq, stamp, drops>>",
+          "  /\\ synced' = (paged' = Issues)\n  /\\ UNCHANGED <<seq, stamp, cursor, drops, reopens>>",
+          "  /\\ synced' = (paged' = Issues)\n  /\\ cursor' = (IF paged' = Issues THEN seq ELSE cursor)\n  /\\ UNCHANGED <<seq, stamp, drops, reopens>>",
         ),
   },
   {
@@ -79,8 +79,8 @@ export const probes = [
     expectedRules: ["EndedHoldsNothing"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ phase' = \"Ended\" /\\ held' = Zero /\\ high' = Zero\n  /\\ UNCHANGED <<seq, stamp, cursor, paged, synced, page, drops>>",
-        '/\\ phase\' = "Ended"\n  /\\ UNCHANGED <<seq, stamp, cursor, paged, synced, page, drops, held, high>>',
+        "/\\ phase' = \"Ended\" /\\ held' = Zero /\\ high' = Zero\n",
+        '/\\ phase\' = "Ended"\n  /\\ UNCHANGED <<held, high>>\n',
       ),
   },
   {
@@ -91,6 +91,16 @@ export const probes = [
       spec.replace(
         '  /\\ phase = "Loading" /\\ page.state = "read"\n  /\\ paged\' = paged \\cup {page.i}\n  /\\ Hold(Newer(page.i, page.s))\n  /\\ page\' = None\n  /\\ phase\' = IF paged\' = Issues THEN "Live" ELSE "Loading"',
         '  /\\ phase \\in {"Loading", "Ended"} /\\ page.state = "read"\n  /\\ paged\' = paged \\cup {page.i}\n  /\\ Hold(Newer(page.i, page.s))\n  /\\ page\' = None\n  /\\ phase\' = IF phase = "Ended" THEN "Ended" ELSE IF paged\' = Issues THEN "Live" ELSE "Loading"',
+      ),
+  },
+  {
+    document: feed,
+    name: "Open a shared board again without moving its feed number on",
+    expectedRules: ["LiveIsComplete"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ phase' = \"Idle\" /\\ page' = None /\\ reopens' = reopens + 1\n",
+        "/\\ phase' = \"Idle\" /\\ UNCHANGED page /\\ reopens' = reopens + 1\n",
       ),
   },
   {
