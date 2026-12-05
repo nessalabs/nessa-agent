@@ -26,7 +26,9 @@ const HELP = `Usage: pnpm demo [options]
 
 Starts a gateway whose agents are the scripted agent, fills it with made-up
 projects and chats from a seed, and prints a sign-in link to the window it
-serves. Everything lives in a temporary folder that goes when it stops.
+serves. Its vault is set up and held open with a throwaway passphrase, so no
+window asks for one. Everything lives in a temporary folder that goes when it
+stops.
 
   --size <name>        ${Object.entries(DEMO_SIZES)
     .map(
@@ -39,6 +41,7 @@ serves. Everything lives in a temporary folder that goes when it stops.
   --long-turns <n>     Turns in the long chat, 0 or more.
   --projects <n>       Projects (channels).
   --chats <n>          Chats in each project.
+  --tasks <n>          Tasks in each project (some with sub-tasks, some done).
   --chat-turns <n>     Most turns in each ordinary chat.
   --loose <n>          Chats outside any project.
   --agents <list>      Comma-separated, from ${DEMO_AGENTS.join(", ")} (default both).
@@ -56,6 +59,7 @@ const flags = {
   "long-turns": { type: "string" },
   projects: { type: "string" },
   chats: { type: "string" },
+  tasks: { type: "string" },
   "chat-turns": { type: "string" },
   loose: { type: "string" },
   agents: { type: "string", default: DEMO_AGENTS.join(",") },
@@ -76,6 +80,7 @@ function specFrom(values) {
       ["longTurns", values["long-turns"]],
       ["projects", values.projects],
       ["chats", values.chats],
+      ["tasks", values.tasks],
       ["chatTurns", values["chat-turns"]],
       ["loose", values.loose],
     ]
@@ -114,7 +119,7 @@ async function run() {
   const plan = demoPlan(spec)
   const counts = demoCounts(plan)
   process.stderr.write(
-    `demo ${spec.size}, seed ${spec.seed}: ${counts.projects} projects, ${counts.chats} chats, ${counts.turns} turns\n`,
+    `demo ${spec.size}, seed ${spec.seed}: ${counts.projects} projects, ${counts.tasks} tasks, ${counts.chats} chats, ${counts.turns} turns\n`,
   )
   let interrupted = false
   let asked
@@ -135,7 +140,7 @@ async function run() {
     stack = await startGatewayStack(
       { agent: spec.agents[0], mode: "dev", verbose: false },
       "demo",
-      { as: "panel", scenario, others: spec.agents.slice(1), web: true },
+      { as: "panel", scenario, others: spec.agents.slice(1), web: true, vault: true },
     )
     if (interrupted) return INTERRUPTED_STATUS
     const seeding = seedDemo(stack.client, plan, {

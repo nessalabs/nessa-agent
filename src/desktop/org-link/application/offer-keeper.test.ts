@@ -66,6 +66,7 @@ function world() {
       },
     }),
     organizations: () => [{ gatewayId: "org-gw", label: "acme.example" }],
+    organizationWaiting: () => false,
     organization: async () => ({
       productSession: { principalId: "owner" },
       org: {

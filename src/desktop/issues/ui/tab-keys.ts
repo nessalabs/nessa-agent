@@ -4,7 +4,9 @@ import type { ProjectTab } from "../model/project-tabs"
 
 export type TabKind = ProjectTab["kind"] | "lead"
 
-export type TabCommand = "newTab" | "focusAddress"
+export type TabCommand = "newTab" | "focusAddress" | "closeTab"
+
+export type TabSurface = "window" | "browser"
 
 const bind = (chord: Chord, command: TabCommand): Binding<TabCommand> => ({
   chord,
@@ -14,6 +16,16 @@ const bind = (chord: Chord, command: TabCommand): Binding<TabCommand> => ({
 export const pageKeys: readonly Binding<TabCommand>[] = [
   bind({ code: "KeyT", command: true }, "newTab"),
 ]
+
+export const closeKeys: Readonly<Record<TabSurface, readonly Binding<TabCommand>[]>> = {
+  window: [bind({ code: "KeyW", command: true }, "closeTab")],
+  browser: [
+    bind({ code: "KeyW", command: true, alt: true }, "closeTab"),
+    bind({ code: "KeyW", command: true, shift: true }, "closeTab"),
+  ],
+}
+
+export const takesOver: readonly TabCommand[] = ["closeTab"]
 
 export const tabKeys: Readonly<Record<TabKind, readonly Binding<TabCommand>[]>> = {
   lead: [],
@@ -32,16 +44,20 @@ const sameChord = (a: Chord, b: Chord) =>
   Boolean(a.alt) === Boolean(b.alt) &&
   Boolean(a.control) === Boolean(b.control)
 
-const resolved = new Map<TabKind, readonly Binding<TabCommand>[]>()
+const resolved = new Map<string, readonly Binding<TabCommand>[]>()
 
-export function keysFor(kind: TabKind): readonly Binding<TabCommand>[] {
-  const known = resolved.get(kind)
+export function keysFor(
+  kind: TabKind,
+  surface: TabSurface = "window",
+): readonly Binding<TabCommand>[] {
+  const key = `${surface}:${kind}`
+  const known = resolved.get(key)
   if (known) return known
-  const own = tabKeys[kind]
+  const own = [...tabKeys[kind], ...closeKeys[surface]]
   const keys = [
     ...own,
     ...pageKeys.filter((page) => !own.some((each) => sameChord(each.chord, page.chord))),
   ]
-  resolved.set(kind, keys)
+  resolved.set(key, keys)
   return keys
 }
