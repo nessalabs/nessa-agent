@@ -5,14 +5,16 @@ use super::socket::{
     SignedIn, SignedInSession,
 };
 use super::state::ProductRouteState;
-use crate::guest_bridge::application::{BridgeEnd, DialFailure, GuestBridges, GuestLink};
+use crate::guest_bridge::application::{
+    BridgeEnd, DialFailure, DialRefusal, GuestBridges, GuestLink,
+};
 use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_protocol::product::generated::{
-    product_event, GuestRefreshParams, SessionAuthenticateParams, PRODUCT_HANDSHAKE_METHOD,
-    PRODUCT_VERSION,
+    product_event, GuestRefreshParams, ProductMethod, SessionAuthenticateParams,
+    PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
 };
 use nessa_protocol::product::handshake::accepted_termination;
 use nessa_protocol::product_contract::bridged_close;
@@ -80,8 +82,20 @@ where
     ) else {
         return Some(SessionCloseReason::GuestRetry);
     };
-    let Some(lease) = bridges.open_bridge(&ServiceLinks(service), &gateway).await else {
-        return Some(SessionCloseReason::GuestRetry);
+    let lease = match bridges
+        .open_bridge(
+            &ServiceLinks(service),
+            session.context().principal_id(),
+            &gateway,
+        )
+        .await
+    {
+        Ok(lease) => lease,
+        Err(DialRefusal::NotTheLinker) => {
+            journal.denied(&session, ProductMethod::GuestDial.as_str());
+            return Some(SessionCloseReason::GuestEnded);
+        }
+        Err(_) => return Some(SessionCloseReason::GuestRetry),
     };
     let _open = OpenBridge {
         bridges: bridges.clone(),

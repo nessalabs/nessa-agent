@@ -1,6 +1,6 @@
 use futures_util::{future::BoxFuture, Sink, Stream};
-use nessa_auth::application::org_link::{OrgLink, OrgLinks};
-use nessa_auth::application::ports::Clock;
+use nessa_auth::application::org_link::OrgLink;
+use nessa_auth::application::ports::{AccessError, Clock, PortFuture};
 use nessa_auth::domain::org_statement::{
     accept_guest_dial, GuestSessionFacts, StatementRefusal, VerifiedStatement,
 };
@@ -40,6 +40,15 @@ pub enum DialFailure {
     Unreachable,
 }
 
+pub struct HeldLink {
+    pub link: OrgLink,
+    pub linked_by: PrincipalId,
+}
+
+pub trait HeldLinks: Send + Sync {
+    fn held(&self) -> PortFuture<'_, Option<HeldLink>, AccessError>;
+}
+
 pub trait GuestDialer: Send + Sync {
     fn dial(&self, route: GuestRoute) -> BoxFuture<'static, Result<GuestLink, DialFailure>>;
 }
@@ -47,6 +56,8 @@ pub trait GuestDialer: Send + Sync {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DialRefusal {
     NotLinked,
+    NotTheLinker,
+    NotDialed,
     Capacity,
     Unavailable,
     Statement(StatementRefusal),
@@ -91,11 +102,18 @@ pub struct GuestBridges {
 struct Dials {
     held: HashMap<DeviceKey, Dial>,
     next_bridge: u64,
-    under: Option<(OrganizationId, PrincipalId)>,
+    under: Option<Holder>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct Holder {
+    organization: OrganizationId,
+    person: PrincipalId,
+    linked_by: PrincipalId,
 }
 
 impl Dials {
-    fn follow(&mut self, under: Option<(OrganizationId, PrincipalId)>) {
+    fn follow(&mut self, under: Option<Holder>) {
         if self.under == under {
             return;
         }
@@ -112,6 +130,7 @@ struct Linked {
     link: OrgLink,
     relay: String,
     person: PrincipalId,
+    linked_by: PrincipalId,
 }
 
 impl GuestBridges {
@@ -136,20 +155,21 @@ impl GuestBridges {
 
     fn under(&self, linked: &Linked) -> MutexGuard<'_, Dials> {
         let mut dials = self.dials();
-        dials.follow(Some((
-            linked.link.organization().clone(),
-            linked.person.clone(),
-        )));
+        dials.follow(Some(Holder {
+            organization: linked.link.organization().clone(),
+            person: linked.person.clone(),
+            linked_by: linked.linked_by.clone(),
+        }));
         dials
     }
 
-    pub async fn follow_link(&self, links: &dyn OrgLinks) {
+    pub async fn follow_link(&self, links: &dyn HeldLinks) {
         if let Ok(linked) = self.linked(links).await {
             drop(self.under(&linked));
         }
     }
 
-    async fn linked(&self, links: &dyn OrgLinks) -> Result<Linked, DialRefusal> {
+    async fn linked(&self, links: &dyn HeldLinks) -> Result<Linked, DialRefusal> {
         let linked = self.read_link(links).await;
         if matches!(linked, Err(DialRefusal::NotLinked)) {
             self.dials().follow(None);
@@ -157,9 +177,21 @@ impl GuestBridges {
         linked
     }
 
-    async fn read_link(&self, links: &dyn OrgLinks) -> Result<Linked, DialRefusal> {
-        let link = links
-            .current()
+    async fn linked_for(
+        &self,
+        links: &dyn HeldLinks,
+        caller: &PrincipalId,
+    ) -> Result<Linked, DialRefusal> {
+        let linked = self.linked(links).await?;
+        if &linked.linked_by != caller {
+            return Err(DialRefusal::NotTheLinker);
+        }
+        Ok(linked)
+    }
+
+    async fn read_link(&self, links: &dyn HeldLinks) -> Result<Linked, DialRefusal> {
+        let HeldLink { link, linked_by } = links
+            .held()
             .await
             .map_err(|_| DialRefusal::Unavailable)?
             .ok_or(DialRefusal::NotLinked)?;
@@ -173,22 +205,28 @@ impl GuestBridges {
             link,
             relay,
             person,
+            linked_by,
         })
     }
 
-    pub async fn key(&self, links: &dyn OrgLinks) -> Result<DeviceKey, DialRefusal> {
-        let linked = self.linked(links).await?;
+    pub async fn key(
+        &self,
+        links: &dyn HeldLinks,
+        caller: &PrincipalId,
+    ) -> Result<DeviceKey, DialRefusal> {
+        let linked = self.linked_for(links, caller).await?;
         drop(self.under(&linked));
         Ok(self.guest_key)
     }
 
     pub async fn dial(
         &self,
-        links: &dyn OrgLinks,
+        links: &dyn HeldLinks,
+        caller: &PrincipalId,
         gateway: DeviceKey,
         sealed: String,
     ) -> Result<(), DialRefusal> {
-        let linked = self.linked(links).await?;
+        let linked = self.linked_for(links, caller).await?;
         let verified = (self.open)(&sealed).map_err(DialRefusal::Statement)?;
         let now = self.clock.unix_milliseconds();
         let facts = accept_guest_dial(
@@ -233,11 +271,11 @@ impl GuestBridges {
 
     pub async fn hang_up(
         &self,
-        links: &dyn OrgLinks,
+        links: &dyn HeldLinks,
         gateway: &DeviceKey,
         by: &PrincipalId,
     ) -> Result<(), DialRefusal> {
-        let linked = self.linked(links).await?;
+        let linked = self.linked_for(links, by).await?;
         if let Some(dial) = self.under(&linked).held.remove(gateway) {
             if let Some(bridge) = dial.bridge {
                 let _ = bridge.end.send(Some(BridgeEnd::HungUp { by: by.clone() }));
@@ -248,25 +286,27 @@ impl GuestBridges {
 
     pub async fn open_bridge(
         &self,
-        links: &dyn OrgLinks,
+        links: &dyn HeldLinks,
+        caller: &PrincipalId,
         gateway: &DeviceKey,
-    ) -> Option<BridgeLease> {
-        let linked = self.linked(links).await.ok()?;
+    ) -> Result<BridgeLease, DialRefusal> {
+        let linked = self.linked_for(links, caller).await?;
         let now = self.clock.unix_milliseconds();
         let mut dials = self.under(&linked);
         sweep(&mut dials.held, now);
         dials.next_bridge += 1;
         let id = dials.next_bridge;
-        let dial = dials.held.get_mut(gateway)?;
-        if dial.facts.until_ms() <= now {
-            return None;
-        }
+        let dial = dials
+            .held
+            .get_mut(gateway)
+            .filter(|dial| dial.facts.until_ms() > now)
+            .ok_or(DialRefusal::NotDialed)?;
         let (end, ended) = watch::channel(None);
         let (refresh, refreshes) = mpsc::channel(REFRESHES_WAITING);
         if let Some(older) = dial.bridge.replace(BridgeSlot { id, end, refresh }) {
             let _ = older.end.send(Some(BridgeEnd::Replaced));
         }
-        Some(BridgeLease {
+        Ok(BridgeLease {
             id,
             route: GuestRoute {
                 relay: linked.relay,

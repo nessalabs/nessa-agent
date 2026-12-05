@@ -308,9 +308,9 @@ pub use record_read::{
     RecordReadValue,
 };
 pub use resource_shares::{
-    AgentBilling, AgentBillings, IssueShareAdmission, OrgLinkStore, ReceivedCursor, ResourceShare,
-    ResourceShareChange, ResourceShareReceipt, ResourceShareTransition, ResourceShares,
-    ShareAnswer, ShareAsk, SharedTarget, MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
+    AgentBilling, AgentBillings, HeldOrgLink, IssueShareAdmission, OrgLinkStore, ReceivedCursor,
+    ResourceShare, ResourceShareChange, ResourceShareReceipt, ResourceShareTransition,
+    ResourceShares, ShareAnswer, ShareAsk, SharedTarget, MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
 };
 pub use service::ObservationPage;
 pub use service::{

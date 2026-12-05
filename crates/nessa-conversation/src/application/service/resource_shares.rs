@@ -5,8 +5,9 @@ use super::{
 use crate::application::metadata_target::load_conversation;
 use crate::application::RequestShape;
 use crate::application::{
-    OrgLinkStore, ReceivedCursor, ResourceShare, ResourceShareChange, ResourceShareTransition,
-    ResourceShares, ShareAnswer, ShareAsk, SharedTarget, MAX_RECEIVED_PAGE,
+    HeldOrgLink, OrgLinkStore, ReceivedCursor, ResourceShare, ResourceShareChange,
+    ResourceShareTransition, ResourceShares, ShareAnswer, ShareAsk, SharedTarget,
+    MAX_RECEIVED_PAGE,
 };
 use crate::domain::ChannelId;
 use nessa_auth::application::org_link::OrgLink;
@@ -40,6 +41,10 @@ impl ConversationService {
 
     pub async fn org_link(&self) -> Result<Option<OrgLink>, ConversationError> {
         self.org_links()?.org_link().await
+    }
+
+    pub async fn held_org_link(&self) -> Result<Option<HeldOrgLink>, ConversationError> {
+        self.org_links()?.held_org_link().await
     }
 
     pub async fn link_org<E>(

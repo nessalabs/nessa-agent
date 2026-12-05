@@ -39,20 +39,31 @@ fn kai() -> PrincipalId {
     PrincipalId::new("kai").unwrap()
 }
 
-struct Linked(Option<OrgLink>);
+struct Linked(Option<OrgLink>, PrincipalId);
 
-impl OrgLinks for Linked {
-    fn current(&self) -> PortFuture<'_, Option<OrgLink>, AccessError> {
-        let link = self.0.clone();
-        Box::pin(async move { Ok(link) })
+impl HeldLinks for Linked {
+    fn held(&self) -> PortFuture<'_, Option<HeldLink>, AccessError> {
+        let held = self.0.clone().map(|link| HeldLink {
+            link,
+            linked_by: self.1.clone(),
+        });
+        Box::pin(async move { Ok(held) })
     }
+}
+
+fn owner() -> PrincipalId {
+    PrincipalId::new("owner").unwrap()
 }
 
 fn linked_with(relay: Option<&str>) -> Linked {
     linked_as(relay, kai())
 }
 
-fn linked_as(relay: Option<&str>, owner: PrincipalId) -> Linked {
+fn linked_as(relay: Option<&str>, person: PrincipalId) -> Linked {
+    linked_by(relay, person, owner())
+}
+
+fn linked_by(relay: Option<&str>, person: PrincipalId, by: PrincipalId) -> Linked {
     let registration = OrgStatement::new(
         acme(),
         org().device_key(),
@@ -60,19 +71,22 @@ fn linked_as(relay: Option<&str>, owner: PrincipalId) -> Linked {
         NOW + 60_000,
         StatementBody::GatewayRegistration {
             gateway_key: laptop(),
-            owner,
+            owner: person,
         },
     )
     .unwrap();
-    Linked(OrgLink::restore(OrgLinkParts {
-        organization: acme(),
-        organization_name: "Acme".to_owned(),
-        keys: vec![org().device_key()],
-        registration: seal(&registration, org().as_ref()).unwrap(),
-        registration_issued_at_ms: NOW - 1_000,
-        registered_until_ms: NOW + 60_000,
-        relay: relay.map(str::to_owned),
-    }))
+    Linked(
+        OrgLink::restore(OrgLinkParts {
+            organization: acme(),
+            organization_name: "Acme".to_owned(),
+            keys: vec![org().device_key()],
+            registration: seal(&registration, org().as_ref()).unwrap(),
+            registration_issued_at_ms: NOW - 1_000,
+            registered_until_ms: NOW + 60_000,
+            relay: relay.map(str::to_owned),
+        }),
+        by,
+    )
 }
 
 fn linked() -> Linked {
@@ -147,19 +161,30 @@ fn bridges() -> (GuestBridges, Arc<Wall>) {
 async fn an_unlinked_gateway_or_a_link_without_a_relay_answers_not_linked() {
     let (bridges, _) = bridges();
     let sealed = Statement::for_gateway(personal(9)).sealed();
-    for links in [Linked(None), linked_with(None)] {
-        assert_eq!(bridges.key(&links).await, Err(DialRefusal::NotLinked));
+    for links in [Linked(None, owner()), linked_with(None)] {
         assert_eq!(
-            bridges.dial(&links, personal(9), sealed.clone()).await,
+            bridges.key(&links, &owner()).await,
             Err(DialRefusal::NotLinked)
         );
         assert_eq!(
-            bridges.hang_up(&links, &personal(9), &kai()).await,
+            bridges
+                .dial(&links, &owner(), personal(9), sealed.clone())
+                .await,
             Err(DialRefusal::NotLinked)
         );
-        assert!(bridges.open_bridge(&links, &personal(9)).await.is_none());
+        assert_eq!(
+            bridges.hang_up(&links, &personal(9), &owner()).await,
+            Err(DialRefusal::NotLinked)
+        );
+        assert!(bridges
+            .open_bridge(&links, &owner(), &personal(9))
+            .await
+            .is_err());
     }
-    assert_eq!(bridges.key(&linked()).await, Ok(guest().device_key()));
+    assert_eq!(
+        bridges.key(&linked(), &owner()).await,
+        Ok(guest().device_key())
+    );
 }
 
 #[tokio::test]
@@ -199,7 +224,9 @@ async fn a_dial_takes_only_a_live_statement_for_this_link_person_guest_key_and_g
     ];
     for (statement, refusal) in cases {
         assert_eq!(
-            bridges.dial(&links, personal(9), statement.sealed()).await,
+            bridges
+                .dial(&links, &owner(), personal(9), statement.sealed())
+                .await,
             Err(DialRefusal::Statement(refusal))
         );
     }
@@ -208,6 +235,7 @@ async fn a_dial_takes_only_a_live_statement_for_this_link_person_guest_key_and_g
         bridges
             .dial(
                 &links,
+                &owner(),
                 personal(9),
                 Statement::for_gateway(personal(9)).sealed()
             )
@@ -227,18 +255,22 @@ async fn an_older_statement_answers_but_the_newer_one_stays_held() {
     }
     .sealed();
     bridges
-        .dial(&links, personal(9), newer.clone())
+        .dial(&links, &owner(), personal(9), newer.clone())
         .await
         .unwrap();
     bridges
         .dial(
             &links,
+            &owner(),
             personal(9),
             Statement::for_gateway(personal(9)).sealed(),
         )
         .await
         .unwrap();
-    let lease = bridges.open_bridge(&links, &personal(9)).await.unwrap();
+    let lease = bridges
+        .open_bridge(&links, &owner(), &personal(9))
+        .await
+        .unwrap();
     assert_eq!(lease.route.statement, newer);
     assert_eq!(lease.route.relay, "relay.acme:7443");
     assert_eq!(lease.route.gateway, personal(9));
@@ -251,12 +283,16 @@ async fn a_newer_statement_refreshes_the_open_bridge_and_a_full_queue_ends_it() 
     bridges
         .dial(
             &links,
+            &owner(),
             personal(9),
             Statement::for_gateway(personal(9)).sealed(),
         )
         .await
         .unwrap();
-    let mut lease = bridges.open_bridge(&links, &personal(9)).await.unwrap();
+    let mut lease = bridges
+        .open_bridge(&links, &owner(), &personal(9))
+        .await
+        .unwrap();
     let mut sent = Vec::new();
     for revision in 2..(2 + REFRESHES_WAITING as u64) {
         let sealed = Statement {
@@ -265,7 +301,10 @@ async fn a_newer_statement_refreshes_the_open_bridge_and_a_full_queue_ends_it() 
         }
         .sealed();
         sent.push(sealed.clone());
-        bridges.dial(&links, personal(9), sealed).await.unwrap();
+        bridges
+            .dial(&links, &owner(), personal(9), sealed)
+            .await
+            .unwrap();
     }
     assert_eq!(*lease.ended.borrow(), None);
     for sealed in &sent {
@@ -277,7 +316,10 @@ async fn a_newer_statement_refreshes_the_open_bridge_and_a_full_queue_ends_it() 
             ..Statement::for_gateway(personal(9))
         }
         .sealed();
-        bridges.dial(&links, personal(9), sealed).await.unwrap();
+        bridges
+            .dial(&links, &owner(), personal(9), sealed)
+            .await
+            .unwrap();
     }
     assert_eq!(*lease.ended.borrow(), Some(BridgeEnd::RefreshRefused));
 }
@@ -289,13 +331,20 @@ async fn a_second_bridge_replaces_the_first_and_its_close_does_not_clear_the_sec
     bridges
         .dial(
             &links,
+            &owner(),
             personal(9),
             Statement::for_gateway(personal(9)).sealed(),
         )
         .await
         .unwrap();
-    let first = bridges.open_bridge(&links, &personal(9)).await.unwrap();
-    let second = bridges.open_bridge(&links, &personal(9)).await.unwrap();
+    let first = bridges
+        .open_bridge(&links, &owner(), &personal(9))
+        .await
+        .unwrap();
+    let second = bridges
+        .open_bridge(&links, &owner(), &personal(9))
+        .await
+        .unwrap();
     assert_eq!(*first.ended.borrow(), Some(BridgeEnd::Replaced));
     assert_eq!(*second.ended.borrow(), None);
     bridges.bridge_closed(&personal(9), first.id);
@@ -309,20 +358,36 @@ async fn a_second_bridge_replaces_the_first_and_its_close_does_not_clear_the_sec
 async fn hang_up_ends_the_bridge_and_no_bridge_opens_without_a_dial() {
     let (bridges, _) = bridges();
     let links = linked();
-    assert!(bridges.open_bridge(&links, &personal(9)).await.is_none());
+    assert!(bridges
+        .open_bridge(&links, &owner(), &personal(9))
+        .await
+        .is_err());
     bridges
         .dial(
             &links,
+            &owner(),
             personal(9),
             Statement::for_gateway(personal(9)).sealed(),
         )
         .await
         .unwrap();
-    let lease = bridges.open_bridge(&links, &personal(9)).await.unwrap();
-    bridges.hang_up(&links, &personal(9), &kai()).await.unwrap();
-    assert_eq!(*lease.ended.borrow(), Some(BridgeEnd::HungUp { by: kai() }));
+    let lease = bridges
+        .open_bridge(&links, &owner(), &personal(9))
+        .await
+        .unwrap();
+    bridges
+        .hang_up(&links, &personal(9), &owner())
+        .await
+        .unwrap();
+    assert_eq!(
+        *lease.ended.borrow(),
+        Some(BridgeEnd::HungUp { by: owner() })
+    );
     assert_eq!(bridges.held(), 0);
-    assert!(bridges.open_bridge(&links, &personal(9)).await.is_none());
+    assert!(bridges
+        .open_bridge(&links, &owner(), &personal(9))
+        .await
+        .is_err());
 }
 
 #[tokio::test]
@@ -332,6 +397,7 @@ async fn an_expired_dial_opens_no_bridge_and_is_swept_unless_a_bridge_holds_it()
     bridges
         .dial(
             &links,
+            &owner(),
             personal(9),
             Statement::for_gateway(personal(9)).sealed(),
         )
@@ -340,19 +406,32 @@ async fn an_expired_dial_opens_no_bridge_and_is_swept_unless_a_bridge_holds_it()
     bridges
         .dial(
             &links,
+            &owner(),
             personal(8),
             Statement::for_gateway(personal(8)).sealed(),
         )
         .await
         .unwrap();
-    let held = bridges.open_bridge(&links, &personal(8)).await.unwrap();
+    let held = bridges
+        .open_bridge(&links, &owner(), &personal(8))
+        .await
+        .unwrap();
     wall.0.store(NOW + 60_000, Ordering::SeqCst);
-    assert!(bridges.open_bridge(&links, &personal(9)).await.is_none());
+    assert!(bridges
+        .open_bridge(&links, &owner(), &personal(9))
+        .await
+        .is_err());
     assert_eq!(bridges.held(), 1);
-    assert!(bridges.open_bridge(&links, &personal(8)).await.is_none());
+    assert!(bridges
+        .open_bridge(&links, &owner(), &personal(8))
+        .await
+        .is_err());
     assert_eq!(*held.ended.borrow(), None);
     bridges.bridge_closed(&personal(8), held.id);
-    assert!(bridges.open_bridge(&links, &personal(8)).await.is_none());
+    assert!(bridges
+        .open_bridge(&links, &owner(), &personal(8))
+        .await
+        .is_err());
     assert_eq!(bridges.held(), 0);
 }
 
@@ -363,7 +442,12 @@ async fn dials_past_the_limit_answer_capacity_and_a_held_gateway_still_refreshes
     for byte in 0..MAX_GUEST_DIALS as u8 {
         let gateway = personal(100 + byte);
         bridges
-            .dial(&links, gateway, Statement::for_gateway(gateway).sealed())
+            .dial(
+                &links,
+                &owner(),
+                gateway,
+                Statement::for_gateway(gateway).sealed(),
+            )
             .await
             .unwrap();
     }
@@ -371,6 +455,7 @@ async fn dials_past_the_limit_answer_capacity_and_a_held_gateway_still_refreshes
         bridges
             .dial(
                 &links,
+                &owner(),
                 personal(9),
                 Statement::for_gateway(personal(9)).sealed()
             )
@@ -382,6 +467,7 @@ async fn dials_past_the_limit_answer_capacity_and_a_held_gateway_still_refreshes
         bridges
             .dial(
                 &links,
+                &owner(),
                 held,
                 Statement {
                     revision: 2,
@@ -399,27 +485,86 @@ async fn a_link_that_ends_or_names_another_person_drops_every_dial_and_ends_its_
     let (bridges, _) = bridges();
     let links = linked();
     for (relink, label) in [
-        (Linked(None), "unlinked"),
+        (Linked(None, owner()), "unlinked"),
         (
             linked_as(Some("relay.acme:7443"), PrincipalId::new("mia").unwrap()),
             "relinked as another person",
+        ),
+        (
+            linked_by(
+                Some("relay.acme:7443"),
+                kai(),
+                PrincipalId::new("admin").unwrap(),
+            ),
+            "relinked by another of this gateway's people",
         ),
     ] {
         bridges
             .dial(
                 &links,
+                &owner(),
                 personal(9),
                 Statement::for_gateway(personal(9)).sealed(),
             )
             .await
             .unwrap();
-        let lease = bridges.open_bridge(&links, &personal(9)).await.unwrap();
+        let lease = bridges
+            .open_bridge(&links, &owner(), &personal(9))
+            .await
+            .unwrap();
         bridges.follow_link(&relink).await;
         assert_eq!(*lease.ended.borrow(), Some(BridgeEnd::Unlinked), "{label}");
         assert_eq!(bridges.held(), 0, "{label}");
         assert!(
-            bridges.open_bridge(&relink, &personal(9)).await.is_none(),
+            bridges
+                .open_bridge(&relink, &owner(), &personal(9))
+                .await
+                .is_err(),
             "{label}"
         );
     }
+}
+
+#[tokio::test]
+async fn only_the_person_who_linked_this_gateway_holds_its_key_dials_and_bridges() {
+    let (bridges, _) = bridges();
+    let links = linked();
+    let admin = PrincipalId::new("admin").unwrap();
+    bridges
+        .dial(
+            &links,
+            &owner(),
+            personal(9),
+            Statement::for_gateway(personal(9)).sealed(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        bridges.key(&links, &admin).await,
+        Err(DialRefusal::NotTheLinker)
+    );
+    assert_eq!(
+        bridges
+            .dial(
+                &links,
+                &admin,
+                personal(9),
+                Statement::for_gateway(personal(9)).sealed(),
+            )
+            .await,
+        Err(DialRefusal::NotTheLinker)
+    );
+    assert!(matches!(
+        bridges.open_bridge(&links, &admin, &personal(9)).await,
+        Err(DialRefusal::NotTheLinker)
+    ));
+    assert_eq!(
+        bridges.hang_up(&links, &personal(9), &admin).await,
+        Err(DialRefusal::NotTheLinker)
+    );
+    assert_eq!(bridges.held(), 1);
+    assert!(bridges
+        .open_bridge(&links, &owner(), &personal(9))
+        .await
+        .is_ok());
 }

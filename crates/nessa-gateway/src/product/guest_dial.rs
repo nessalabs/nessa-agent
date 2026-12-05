@@ -62,23 +62,27 @@ pub(super) async fn dispatch(
         Err(code) => return failure(&frame.id, code),
     }
     let answer = match method {
-        ProductMethod::GuestKey => key(state, &frame).await,
-        ProductMethod::GuestDial => dial(state, &frame).await,
+        ProductMethod::GuestKey => key(state, session, &frame).await,
+        ProductMethod::GuestDial => dial(state, session, &frame).await,
         ProductMethod::GuestHangUp => hang_up(state, session, &frame).await,
-        _ => Err(GuestDialErrorCode::InvalidRequest),
+        _ => Err(GuestDialErrorCode::InvalidRequest.as_str()),
     };
     answer.unwrap_or_else(|code| {
-        tracing::info!(code = code.as_str(), "guest dial refused");
-        failure(&frame.id, code.as_str())
+        tracing::info!(code, "guest dial refused");
+        failure(&frame.id, code)
     })
 }
 
-type Answer = Result<OutgoingMessage, GuestDialErrorCode>;
+type Answer = Result<OutgoingMessage, &'static str>;
 
-async fn key(state: &ProductRouteState, frame: &RequestFrame) -> Answer {
+async fn key(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: &RequestFrame,
+) -> Answer {
     let (bridges, service) = parts(state)?;
     let key = bridges
-        .key(&ServiceLinks(service))
+        .key(&ServiceLinks(service), session.context().principal_id())
         .await
         .map_err(refusal_code)?;
     Ok(success(
@@ -89,14 +93,23 @@ async fn key(state: &ProductRouteState, frame: &RequestFrame) -> Answer {
     ))
 }
 
-async fn dial(state: &ProductRouteState, frame: &RequestFrame) -> Answer {
+async fn dial(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: &RequestFrame,
+) -> Answer {
     let params: GuestDialParams = serde_json::from_value(frame.params.clone())
-        .map_err(|_| GuestDialErrorCode::InvalidRequest)?;
-    let gateway =
-        DeviceKey::from_hex(&params.gateway_key).ok_or(GuestDialErrorCode::InvalidRequest)?;
+        .map_err(|_| GuestDialErrorCode::InvalidRequest.as_str())?;
+    let gateway = DeviceKey::from_hex(&params.gateway_key)
+        .ok_or(GuestDialErrorCode::InvalidRequest.as_str())?;
     let (bridges, service) = parts(state)?;
     bridges
-        .dial(&ServiceLinks(service), gateway, params.statement)
+        .dial(
+            &ServiceLinks(service),
+            session.context().principal_id(),
+            gateway,
+            params.statement,
+        )
         .await
         .map_err(refusal_code)?;
     Ok(success(
@@ -113,9 +126,9 @@ async fn hang_up(
     frame: &RequestFrame,
 ) -> Answer {
     let params: GuestHangUpParams = serde_json::from_value(frame.params.clone())
-        .map_err(|_| GuestDialErrorCode::InvalidRequest)?;
-    let gateway =
-        DeviceKey::from_hex(&params.gateway_key).ok_or(GuestDialErrorCode::InvalidRequest)?;
+        .map_err(|_| GuestDialErrorCode::InvalidRequest.as_str())?;
+    let gateway = DeviceKey::from_hex(&params.gateway_key)
+        .ok_or(GuestDialErrorCode::InvalidRequest.as_str())?;
     let (bridges, service) = parts(state)?;
     bridges
         .hang_up(
@@ -135,27 +148,23 @@ fn parts(
         &crate::guest_bridge::application::GuestBridges,
         &crate::conversation::application::ConversationService,
     ),
-    GuestDialErrorCode,
+    &'static str,
 > {
-    let bridges = state
-        .accounts
-        .bridges
-        .as_deref()
-        .ok_or(GuestDialErrorCode::GuestUnavailable)?;
-    let service = state
-        .conversation
-        .service
-        .as_ref()
-        .ok_or(GuestDialErrorCode::GuestUnavailable)?;
+    let unavailable = GuestDialErrorCode::GuestUnavailable.as_str();
+    let bridges = state.accounts.bridges.as_deref().ok_or(unavailable)?;
+    let service = state.conversation.service.as_ref().ok_or(unavailable)?;
     Ok((bridges, service))
 }
 
-fn refusal_code(refusal: DialRefusal) -> GuestDialErrorCode {
+fn refusal_code(refusal: DialRefusal) -> &'static str {
     match refusal {
-        DialRefusal::NotLinked => GuestDialErrorCode::OrgNotLinked,
-        DialRefusal::Capacity => GuestDialErrorCode::GuestCapacity,
-        DialRefusal::Unavailable => GuestDialErrorCode::GuestUnavailable,
-        DialRefusal::Statement(refusal) => statement_code(refusal),
+        DialRefusal::NotTheLinker => "forbidden",
+        DialRefusal::NotLinked => GuestDialErrorCode::OrgNotLinked.as_str(),
+        DialRefusal::Capacity => GuestDialErrorCode::GuestCapacity.as_str(),
+        DialRefusal::Unavailable | DialRefusal::NotDialed => {
+            GuestDialErrorCode::GuestUnavailable.as_str()
+        }
+        DialRefusal::Statement(refusal) => statement_code(refusal).as_str(),
     }
 }
 
