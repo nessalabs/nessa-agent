@@ -84,7 +84,7 @@ impl AuthenticateAppSession<'_> {
         .with_verified_app(binding.app().clone());
         let identity = AuthenticatedSession {
             context,
-            expires_at: credential.expires_at(),
+            expires_at: credential.expires_at().into(),
             auth_revision: access.revision,
         };
         validate_current(&identity, &access, self.clock)?;
@@ -256,7 +256,7 @@ impl AdmitAppUsage<'_> {
         .with_verified_app(binding.app().clone());
         let identity = AuthenticatedSession {
             context,
-            expires_at: held.expires_at(),
+            expires_at: held.expires_at().into(),
             auth_revision: access.revision,
         };
         validate_current(&identity, &access, self.clock)?;

@@ -406,8 +406,51 @@ fn call_and_mcp_take_a_method_or_only_a_credential_file() {
             method: "conversation.list".into(),
             params: "{}".into(),
             credential_file: Some(credential.into()),
+            gateway: None,
         }
     );
+    assert_eq!(
+        parse(&args(&[
+            "call",
+            "server.health",
+            "--params",
+            "{}",
+            "--gateway",
+            "team.example.com"
+        ]))
+        .unwrap(),
+        Command::Call {
+            method: "server.health".into(),
+            params: "{}".into(),
+            credential_file: None,
+            gateway: Some("team.example.com".into()),
+        }
+    );
+    assert!(parse(&args(&[
+        "call",
+        "server.health",
+        "--params",
+        "{}",
+        "--gateway",
+        "team.example.com",
+        "--credential-file",
+        credential
+    ]))
+    .is_err());
+    assert_eq!(
+        parse(&args(&["login", "team.example.com"])).unwrap(),
+        Command::Login {
+            gateway: "team.example.com".into()
+        }
+    );
+    assert_eq!(
+        parse(&args(&["logout", "https://team.example.com"])).unwrap(),
+        Command::Logout {
+            gateway: "https://team.example.com".into()
+        }
+    );
+    assert!(parse(&args(&["login"])).is_err());
+    assert!(parse(&args(&["login", "--gateway"])).is_err());
     assert_eq!(
         parse(&args(&["web", "link", "--credential-file", credential])).unwrap(),
         Command::WebLink {

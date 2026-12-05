@@ -976,10 +976,13 @@ const leaseValues = {
     refused: true,
     unreadable: true,
   } satisfies Record<ConversationLease["state"], true>,
-  environment: { here: true, ssh: true, peer: true, boat: true } satisfies Record<
-    NonNullable<ConversationLease["environment"]>,
-    true
-  >,
+  environment: {
+    here: true,
+    ssh: true,
+    peer: true,
+    boat: true,
+    org_sandbox: true,
+  } satisfies Record<NonNullable<ConversationLease["environment"]>, true>,
   sandbox: { harness_default: true, none: true } satisfies Record<
     NonNullable<ConversationLease["sandbox"]>,
     true

@@ -25,6 +25,10 @@ describe("a lease's status in words", () => {
         { state: "ended", cause: "lost", environment: "peer" },
         "Ended when the connection to its host was lost",
       ],
+      [
+        { state: "ended", cause: "lost", environment: "org_sandbox" },
+        "Ended when the connection to its host was lost",
+      ],
       [{ state: "interrupted", cause: "stopped" }, "Cleanup not confirmed"],
       [
         { state: "refused", refusal: "sandbox_unavailable" },
@@ -65,6 +69,7 @@ describe("a lease's status in words", () => {
 describe("the machine a lease names", () => {
   it("is this computer, the SSH destination, or nothing", () => {
     expect(conversationLeasePlace({ environment: "here" })).toBe("This computer")
+    expect(conversationLeasePlace({ environment: "org_sandbox" })).toBe("Team sandbox")
     expect(conversationLeasePlace({ environment: "ssh", host: "me@devbox" })).toBe(
       "me@devbox",
     )

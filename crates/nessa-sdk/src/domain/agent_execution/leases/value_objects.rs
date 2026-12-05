@@ -69,10 +69,14 @@ pub enum EnvironmentRef {
     Ssh(SshDestination),
     /// The paired environment that proves this key when it dials in.
     Peer(PeerEnvironment),
+    /// The team chat's own sandbox in its organization's cloud.
+    OrgSandbox,
 }
 impl EnvironmentRef {
     /// The name of this gateway's own machine.
     pub const HERE: &'static str = "here";
+    /// The name of a team chat's own sandbox.
+    pub const ORG_SANDBOX: &'static str = "org:sandbox";
 
     /// The environment `name` names: [`Self::HERE`], a paired environment's
     /// `peer:<key>`, or else an SSH destination. Each name reads one way
@@ -87,6 +91,8 @@ impl EnvironmentRef {
             Ok(Self::Here)
         } else if name == "boat:thread" {
             Ok(Self::Boat)
+        } else if name == Self::ORG_SANDBOX {
+            Ok(Self::OrgSandbox)
         } else if name.starts_with(PeerEnvironment::PREFIX) {
             PeerEnvironment::parse(name).map(Self::Peer)
         } else {
@@ -101,6 +107,7 @@ impl EnvironmentRef {
             Self::Boat => "boat:thread".to_owned(),
             Self::Ssh(host) => host.as_str().to_owned(),
             Self::Peer(peer) => peer.name(),
+            Self::OrgSandbox => Self::ORG_SANDBOX.to_owned(),
         }
     }
 }

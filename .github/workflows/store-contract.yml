@@ -57,7 +57,7 @@ jobs:
       - name: Build the gateway
         run: cargo build -p nessa-server --bin nessa
       - name: Run the two-replica check
-        run: node verification/desktop/scripts/two-replica.mjs --only leaderKill,leaderKillMidSave,leaderRelay,leaderZombie --rounds 3 --out "${{ runner.temp }}/two-replica.json"
+        run: node verification/desktop/scripts/two-replica.mjs --only leaderKill,leaderKillMidSave,leaderRelay,leaderZombie,hostedFailover --rounds 3 --out "${{ runner.temp }}/two-replica.json"
         timeout-minutes: 10
       - if: ${{ always() }}
         uses: actions/upload-artifact@v4

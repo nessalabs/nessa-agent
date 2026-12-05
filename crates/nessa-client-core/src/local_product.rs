@@ -1,4 +1,6 @@
-//! Bounded numeric-loopback product transport shared by native surfaces and CLI.
+//! Bounded product transport shared by native surfaces and CLI: numeric
+//! loopback to this machine's gateway, or TLS to a hosted organization
+//! gateway's https origin ([`LocalProduct::connect_hosted`]).
 //! The connection lifetime owns server-side session resources; dropping it closes
 //! the socket. Consumers own command interpretation and authorization remains at
 //! the gateway. No protocol payload or server message enters diagnostics.
@@ -11,9 +13,10 @@ use nessa_protocol::{
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use std::{
-    io::Read,
-    net::{SocketAddr, TcpStream},
+    io::{Read, Write},
+    net::{SocketAddr, TcpStream, ToSocketAddrs},
     path::Path,
+    sync::Arc,
     time::{Duration, Instant},
 };
 use tungstenite::{client::client_with_config, protocol::WebSocketConfig, Message, WebSocket};
@@ -47,9 +50,113 @@ impl ProductCaller {
     };
 }
 
-/// Local mode accepts numeric loopback only. Cloud transport is not implemented.
+/// The socket under a product session: plain TCP to this machine, or TLS to
+/// a hosted gateway, checked against the platform's trust store.
+pub enum ProductStream {
+    /// Numeric loopback, or a hosted gateway's loopback test origin.
+    Plain(TcpStream),
+    /// A hosted gateway's https origin.
+    Tls(Box<rustls::StreamOwned<rustls::ClientConnection, TcpStream>>),
+}
+impl ProductStream {
+    fn tcp(&self) -> &TcpStream {
+        match self {
+            Self::Plain(stream) => stream,
+            Self::Tls(stream) => &stream.sock,
+        }
+    }
+}
+impl Read for ProductStream {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Plain(stream) => stream.read(buffer),
+            Self::Tls(stream) => stream.read(buffer),
+        }
+    }
+}
+impl Write for ProductStream {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Plain(stream) => stream.write(buffer),
+            Self::Tls(stream) => stream.write(buffer),
+        }
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            Self::Plain(stream) => stream.flush(),
+            Self::Tls(stream) => stream.flush(),
+        }
+    }
+}
+
+/// Where a hosted organization gateway is served: an https origin, or http
+/// on this machine (a test gateway beside its provider). Nothing else.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostedAddress {
+    host: String,
+    port: u16,
+    tls: bool,
+}
+impl HostedAddress {
+    /// `https://host[:port]`, or `http://` to a loopback host, else `None`.
+    /// The origin only: a path, query, fragment or user name is refused.
+    pub fn parse(origin: &str) -> Option<Self> {
+        let (tls, rest) = if let Some(rest) = origin.strip_prefix("https://") {
+            (true, rest)
+        } else {
+            (false, origin.strip_prefix("http://")?)
+        };
+        let rest = rest.strip_suffix('/').unwrap_or(rest);
+        if rest.is_empty()
+            || rest.contains(['/', '?', '#', '@'])
+            || rest.chars().any(char::is_whitespace)
+        {
+            return None;
+        }
+        let (host, port) = if let Some(after) = rest.strip_prefix('[') {
+            let (inside, tail) = after.split_once(']')?;
+            let host = &rest[..inside.len() + 2];
+            match tail {
+                "" => (host, None),
+                _ => (host, Some(tail.strip_prefix(':')?)),
+            }
+        } else {
+            match rest.split_once(':') {
+                Some((host, port)) => (host, Some(port)),
+                None => (rest, None),
+            }
+        };
+        let port = match port {
+            Some(port) => port.parse::<u16>().ok().filter(|port| *port != 0)?,
+            None if tls => 443,
+            None => 80,
+        };
+        let host = host.to_ascii_lowercase();
+        if host.is_empty() {
+            return None;
+        }
+        let loopback = matches!(host.as_str(), "127.0.0.1" | "localhost" | "[::1]");
+        (tls || loopback).then_some(Self { host, port, tls })
+    }
+    /// The origin as `scheme://host[:port]`, the key its tokens are kept under.
+    pub fn origin(&self) -> String {
+        let scheme = if self.tls { "https" } else { "http" };
+        let default = if self.tls { 443 } else { 80 };
+        if self.port == default {
+            format!("{scheme}://{}", self.host)
+        } else {
+            format!("{scheme}://{}:{}", self.host, self.port)
+        }
+    }
+    fn socket_url(&self) -> String {
+        let scheme = if self.tls { "wss" } else { "ws" };
+        format!("{scheme}://{}:{}/session", self.host, self.port)
+    }
+}
+
+/// A product session to this machine's gateway or to a hosted one.
 pub struct LocalProduct {
-    socket: WebSocket<TcpStream>,
+    socket: WebSocket<ProductStream>,
     identity: LocalProductIdentity,
     deadline: Instant,
     next_id: u64,
@@ -63,6 +170,7 @@ impl LocalProduct {
         Ok(LocalProductCancellation(
             self.socket
                 .get_ref()
+                .tcp()
                 .try_clone()
                 .map_err(|_| LocalProductError::Transport)?,
         ))
@@ -90,7 +198,7 @@ impl LocalProduct {
             nessa_local_storage::open(credential_file, nessa_local_storage::OpenMode::Read)
                 .map_err(|_| LocalProductError::CredentialUnavailable)?;
         let mut bytes = Zeroizing::new(Vec::new());
-        file.by_ref()
+        Read::by_ref(&mut file)
             .take(16386)
             .read_to_end(&mut bytes)
             .map_err(|_| LocalProductError::CredentialUnavailable)?;
@@ -119,23 +227,55 @@ impl LocalProduct {
         if !address.ip().is_loopback() {
             return Err(LocalProductError::NonLocal);
         }
-        if credential.is_empty()
-            || credential.len() > 16384
-            || credential.chars().any(char::is_control)
-        {
-            return Err(LocalProductError::InvalidCredential);
-        }
+        valid_credential(credential)?;
         let deadline = nessa_timer::clock::os::now() + Duration::from_secs(10);
-        let stream = TcpStream::connect_timeout(&address, Duration::from_secs(3))
-            .map_err(|_| LocalProductError::Unreachable)?;
-        stream
-            .set_read_timeout(Some(Duration::from_secs(5)))
-            .map_err(|_| LocalProductError::Transport)?;
-        stream
-            .set_write_timeout(Some(Duration::from_secs(5)))
-            .map_err(|_| LocalProductError::Transport)?;
-        let (socket, _) = client_with_config(
+        let stream = dial(&address)?;
+        Self::authenticate(
             format!("ws://{address}/session"),
+            ProductStream::Plain(stream),
+            credential,
+            caller,
+            deadline,
+        )
+    }
+    /// Sign in to a hosted organization gateway at `address` with the
+    /// identity provider's ID token. The token is sent to this address and
+    /// no other; over https the gateway's certificate is checked against the
+    /// platform's trust store first.
+    pub fn connect_hosted(
+        address: &HostedAddress,
+        id_token: &str,
+        caller: ProductCaller,
+    ) -> Result<Self, LocalProductError> {
+        valid_credential(id_token)?;
+        let deadline = nessa_timer::clock::os::now() + Duration::from_secs(10);
+        let resolved = (address.host.trim_matches(['[', ']']), address.port)
+            .to_socket_addrs()
+            .map_err(|_| LocalProductError::Unreachable)?
+            .collect::<Vec<_>>();
+        if !address.tls && resolved.iter().any(|each| !each.ip().is_loopback()) {
+            return Err(LocalProductError::NonLocal);
+        }
+        let stream = resolved
+            .iter()
+            .find_map(|each| dial(each).ok())
+            .ok_or(LocalProductError::Unreachable)?;
+        let stream = if address.tls {
+            ProductStream::Tls(Box::new(tls(&address.host, stream)?))
+        } else {
+            ProductStream::Plain(stream)
+        };
+        Self::authenticate(address.socket_url(), stream, id_token, caller, deadline)
+    }
+    fn authenticate(
+        url: String,
+        stream: ProductStream,
+        credential: &str,
+        caller: ProductCaller,
+        deadline: Instant,
+    ) -> Result<Self, LocalProductError> {
+        let (socket, _) = client_with_config(
+            url,
             stream,
             Some(
                 WebSocketConfig::default()
@@ -195,7 +335,8 @@ impl LocalProduct {
                 .filter(|v| !v.is_zero())
                 .ok_or(LocalProductError::TimedOut)?;
             self.socket
-                .get_mut()
+                .get_ref()
+                .tcp()
                 .set_read_timeout(Some(remaining))
                 .map_err(|_| LocalProductError::Transport)?;
             match self
@@ -274,7 +415,11 @@ impl LocalProduct {
         }
         self.retired = true;
         // A late answer must not be consumed by the next call.
-        let _ = self.socket.get_ref().shutdown(std::net::Shutdown::Both);
+        let _ = self
+            .socket
+            .get_ref()
+            .tcp()
+            .shutdown(std::net::Shutdown::Both);
     }
     fn request_once(
         &mut self,
@@ -491,6 +636,53 @@ impl Drop for LocalProductCancellation {
     fn drop(&mut self) {
         self.close();
     }
+}
+
+fn valid_credential(credential: &str) -> Result<(), LocalProductError> {
+    if credential.is_empty() || credential.len() > 16384 || credential.chars().any(char::is_control)
+    {
+        return Err(LocalProductError::InvalidCredential);
+    }
+    Ok(())
+}
+
+fn dial(address: &SocketAddr) -> Result<TcpStream, LocalProductError> {
+    let stream = TcpStream::connect_timeout(address, Duration::from_secs(3))
+        .map_err(|_| LocalProductError::Unreachable)?;
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .map_err(|_| LocalProductError::Transport)?;
+    stream
+        .set_write_timeout(Some(Duration::from_secs(5)))
+        .map_err(|_| LocalProductError::Transport)?;
+    Ok(stream)
+}
+
+/// TLS to a hosted gateway, its certificate checked against the platform's
+/// trust store, finished before anything is sent.
+fn tls(
+    host: &str,
+    mut stream: TcpStream,
+) -> Result<rustls::StreamOwned<rustls::ClientConnection, TcpStream>, LocalProductError> {
+    use rustls::pki_types::ServerName;
+    use rustls_platform_verifier::BuilderVerifierExt;
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|_| LocalProductError::Transport)?
+        .with_platform_verifier()
+        .map_err(|_| LocalProductError::Transport)?
+        .with_no_client_auth();
+    let name = ServerName::try_from(host.trim_matches(['[', ']']).to_owned())
+        .map_err(|_| LocalProductError::Unreachable)?;
+    let mut connection = rustls::ClientConnection::new(Arc::new(config), name)
+        .map_err(|_| LocalProductError::Transport)?;
+    while connection.is_handshaking() {
+        connection
+            .complete_io(&mut stream)
+            .map_err(|_| LocalProductError::Unreachable)?;
+    }
+    Ok(rustls::StreamOwned::new(connection, stream))
 }
 
 /// Largest integer exactly represented by product JSON consumers.

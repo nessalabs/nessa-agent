@@ -14,7 +14,7 @@
 //! by the gateway before this is asked.
 use crate::application::{
     Environment, EnvironmentDeclaration, EnvironmentFuture, EnvironmentLease, GrantedTerms,
-    LeaseHold, LeaseRelease,
+    LeaseHold, LeaseRelease, LeaseScope,
 };
 use nessa_sdk::application::agent_execution::agents::AgentError;
 use nessa_sdk::application::agent_execution::providers::AgentProvider;
@@ -32,6 +32,7 @@ impl Environment for InProcessEnvironment {
         EnvironmentDeclaration {
             environment: EnvironmentRef::Here,
             sandbox: SandboxProfiles::HARNESS_DEFAULT,
+            lease_scope: LeaseScope::Conversation,
         }
     }
 
