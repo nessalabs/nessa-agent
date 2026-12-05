@@ -651,9 +651,7 @@ test("apt installs and every CI job are bounded", () => {
       changes: 10,
       "gateway-contract": 45,
       frontend: 30,
-      // 90: the browser install may use 45 minutes (run 42079903038 was still
-      // fetching at 30) and the rest of green run 42072698358 took 31.
-      "conversation-stress": 90,
+      "conversation-stress": 110,
       "conversation-checks": 90,
       "linux-desktop": 120,
       "local-auth": 140,

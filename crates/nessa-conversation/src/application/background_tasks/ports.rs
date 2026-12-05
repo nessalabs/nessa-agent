@@ -33,6 +33,7 @@ pub struct BackgroundCleanupFailure {
 pub enum BackgroundTarget {
     /// This gateway's machine, in the agent's working folder.
     Local(String),
+    Sandbox(String),
 }
 
 /// Process effects, supplied at composition; independent of provider lifetimes.

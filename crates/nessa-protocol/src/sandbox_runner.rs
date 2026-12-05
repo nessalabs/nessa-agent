@@ -13,6 +13,11 @@ pub use crate::lease::{Data, MAX_DATA_BYTES, MAX_FRAME_BYTES};
 pub const SCHEMA: &str = include_str!("../../../protocol/internal/sandbox-runner.schema.json");
 pub const SCHEMA_ID: &str = "nessa:internal/sandbox-runner/v1";
 pub const ROUTE: &str = "/v1/sandbox-runner";
+pub const ACP_CHANNEL: &str = "acp";
+pub const WORKSPACE: &str = "/workspace";
+pub const MAX_UNACKED_OUTPUT_BYTES: u64 = 4 * 1024 * 1024;
+pub const RUN_GRACE: std::time::Duration =
+    std::time::Duration::from_secs(2 * crate::lease::SILENCE_LIMIT.as_secs());
 
 pub fn fingerprint() -> String {
     let schema: serde_json::Value =

@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use async_trait::async_trait;
+
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner};
 use nessa_conversation::application::{
     AccessDecision, AccessDenial, EgressAsk, SandboxEgressPolicyEvaluator,
@@ -13,8 +15,12 @@ pub struct SandboxConversation {
     pub deleted: bool,
 }
 
+#[async_trait]
 pub trait SandboxConversations: Send + Sync + 'static {
-    fn conversation(&self, conversation: &str) -> Result<Option<SandboxConversation>, EgressError>;
+    async fn conversation(
+        &self,
+        conversation: &str,
+    ) -> Result<Option<SandboxConversation>, EgressError>;
 }
 
 pub struct CedarEgressHosts {
@@ -37,13 +43,14 @@ impl CedarEgressHosts {
     }
 }
 
+#[async_trait]
 impl EgressHostPolicy for CedarEgressHosts {
-    fn decide(
+    async fn decide(
         &self,
         conversation: &str,
         candidate: &EgressCandidate,
     ) -> Result<EgressVerdict, EgressError> {
-        let Some(facts) = self.conversations.conversation(conversation)? else {
+        let Some(facts) = self.conversations.conversation(conversation).await? else {
             return Ok(EgressVerdict::NoConversation);
         };
         let decision = self.policy.evaluate_egress(&EgressAsk {

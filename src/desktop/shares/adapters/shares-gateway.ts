@@ -126,6 +126,15 @@ export async function readReceived(
   return { shares: all, nowMs, ...(cursor ? { more: true } : {}) }
 }
 
+/** The chats of one project shared with the person, on the gateway `shares` speaks to (`share.chats`). */
+export async function readChats(
+  shares: Pick<ShareApi, "chats">,
+  channelId: string,
+): Promise<{ rows: readonly SharedChatSummary[]; complete: boolean }> {
+  const read = await shares.chats(channelId)
+  return { rows: read.chats, complete: read.complete }
+}
+
 /** The organization the Mac is linked to, as the window reaches it: who is in it. */
 export interface LinkedOrganization {
   readonly organizationId: string
@@ -226,9 +235,7 @@ export function sharesGateway({
       await asked.finally(changed)
     },
     async chats(channelId) {
-      const { shares } = await connected()
-      const read = await shares.chats(channelId)
-      return { rows: read.chats, complete: read.complete }
+      return readChats((await connected()).shares, channelId)
     },
     guests: (held) => chats.guests(held),
     onGuestRefused: (listener) => chats.onGuestRefused(listener),

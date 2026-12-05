@@ -3,12 +3,15 @@ use std::sync::{
     Arc, Mutex, PoisonError,
 };
 
-use crate::application::{EgressDecisionEvent, SandboxAudit, SandboxAuditError, SandboxAuditEvent};
+use crate::application::{
+    EgressConnectionEvent, EgressDecisionEvent, SandboxAudit, SandboxAuditError, SandboxAuditEvent,
+};
 
 #[derive(Clone, Default)]
 pub struct MemorySandboxAudit {
     events: Arc<Mutex<Vec<SandboxAuditEvent>>>,
     egress: Arc<Mutex<Vec<EgressDecisionEvent>>>,
+    connections: Arc<Mutex<Vec<EgressConnectionEvent>>>,
     failing: Arc<AtomicBool>,
 }
 
@@ -31,9 +34,33 @@ impl MemorySandboxAudit {
             .clone()
     }
 
+    pub fn connections(&self) -> Vec<EgressConnectionEvent> {
+        self.connections
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     pub fn fail(&self, failing: bool) {
         self.failing.store(failing, Ordering::SeqCst);
     }
+}
+
+pub const MAX_KEPT_EVENTS: usize = 10_000;
+
+fn keep<T>(events: &Mutex<Vec<T>>, event: T, kind: &str) {
+    let mut events = events.lock().unwrap_or_else(PoisonError::into_inner);
+    if events.len() >= MAX_KEPT_EVENTS {
+        let over = events.len() + 1 - MAX_KEPT_EVENTS / 2;
+        events.drain(..over);
+        tracing::warn!(
+            kind,
+            dropped = over,
+            kept = events.len(),
+            "the in-memory sandbox audit dropped its oldest events"
+        );
+    }
+    events.push(event);
 }
 
 impl SandboxAudit for MemorySandboxAudit {
@@ -41,10 +68,7 @@ impl SandboxAudit for MemorySandboxAudit {
         if self.failing.load(Ordering::SeqCst) {
             return Err(SandboxAuditError("the memory audit is failing".to_owned()));
         }
-        self.events
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(event);
+        keep(&self.events, event, "lifecycle");
         Ok(())
     }
 
@@ -52,10 +76,15 @@ impl SandboxAudit for MemorySandboxAudit {
         if self.failing.load(Ordering::SeqCst) {
             return Err(SandboxAuditError("the memory audit is failing".to_owned()));
         }
-        self.egress
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(event);
+        keep(&self.egress, event, "egress decision");
+        Ok(())
+    }
+
+    fn connection(&self, event: EgressConnectionEvent) -> Result<(), SandboxAuditError> {
+        if self.failing.load(Ordering::SeqCst) {
+            return Err(SandboxAuditError("the memory audit is failing".to_owned()));
+        }
+        keep(&self.connections, event, "egress connection");
         Ok(())
     }
 }

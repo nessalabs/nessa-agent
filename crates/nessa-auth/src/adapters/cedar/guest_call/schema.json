@@ -14,7 +14,8 @@
         "shape": {
           "type": "Record",
           "attributes": {
-            "name": { "type": "String", "required": true }
+            "name": { "type": "String", "required": true },
+            "guest": { "type": "Boolean", "required": true }
           },
           "additionalAttributes": false
         }

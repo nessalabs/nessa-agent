@@ -109,39 +109,6 @@
         }
       ]
     },
-    "P2-6": {
-      "methods": {
-        "conversation.resetSandbox": {
-          "params": "ConversationResetSandboxParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ConversationResetSandboxResult"
-        }
-      },
-      "surfaceHints": {
-        "conversation.resetSandbox": {
-          "readOnly": false,
-          "destructive": true
-        }
-      },
-      "edits": [
-        {
-          "def": "ConversationView",
-          "op": "addProperty",
-          "name": "sandbox",
-          "schema": {
-            "$ref": "#/$defs/ConversationSandbox",
-            "description": "The org sandbox this conversation runs in, carried by the existing conversation.view event. Absent for a conversation that does not run in an org sandbox."
-          }
-        },
-        {
-          "def": "ConversationErrorCode",
-          "op": "appendEnum",
-          "values": ["sandbox_reset_denied"],
-          "descriptionAppend": "sandbox_reset_denied: the caller may not reset this conversation's sandbox (Cedar sandbox.reset); nothing changed. A failed wake is answered environment_unavailable, as today."
-        }
-      ]
-    },
     "P3-3": {
       "methods": {
         "usage.summary": {

@@ -871,6 +871,15 @@
           }
         }
       },
+      "sandbox.reset": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "profile.read": {
         "appliesTo": {
           "principalTypes": ["Person"],

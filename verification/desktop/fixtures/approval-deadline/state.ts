@@ -51,6 +51,7 @@ export function shown(
       ],
       messages: [
         {
+          turn: 0,
           executionId: "run",
           userText: "Sign the release.",
           attachments: [],

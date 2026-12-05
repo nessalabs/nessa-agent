@@ -251,13 +251,15 @@ export type ConversationApi = {
    * turns nearest it that fit one frame, oldest first, ending where `before`
    * is. A view lists them only as `earlier`; its first message's start is
    * where to read before. With `after`, only what comes after that point, to
-   * fill the gap between two points. A point the gateway's history does not
-   * hold is refused as invalid input. Opens nothing.
+   * fill the gap between two points. Either end can instead be a turn's
+   * place in the history (each message's `turn`): a number names that
+   * turn's start. A point or place the gateway's history does not hold is
+   * refused as invalid input. Opens nothing.
    */
   readEarlier: (
     conversationId: string,
-    before: ConversationPoint,
-    after?: ConversationPoint,
+    before: ConversationPoint | number,
+    after?: ConversationPoint | number,
   ) => Promise<ConversationEarlier>
   /**
    * List the conversations the authenticated caller owns, most recently
@@ -1093,8 +1095,12 @@ export function createConversationApi(
       conversationEarlier(
         await session.request(ProductMethod.ConversationReadEarlier, {
           conversationId: validConversationId(id),
-          before,
-          ...(after === undefined ? {} : { after }),
+          ...(typeof before === "number" ? { beforeTurn: before } : { before }),
+          ...(after === undefined
+            ? {}
+            : typeof after === "number"
+              ? { fromTurn: after }
+              : { after }),
         }),
         id,
       ),

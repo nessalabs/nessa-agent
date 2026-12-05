@@ -76,6 +76,12 @@ describe("seeded workspace", () => {
         [{ messageCharacters: -1 }, "messageCharacters"],
         [{ messageCharacters: 1e20 }, "messageCharacters"],
         [{ messageCharacters: maxMessageCharacters + 1 }, "messageCharacters"],
+        [{ unreadTurns: -1 }, "unreadTurns"],
+        [{ unreadTurns: 2.5 }, "unreadTurns"],
+        [
+          { longTranscripts: 0, messages: 0, messageCharacters: 0, unreadTurns: 3 },
+          "unreadTurns",
+        ],
       ]
     for (const [over, reason] of cases) expect(reasonOf(over)).toBe(reason)
   })
@@ -230,6 +236,24 @@ describe("seeded workspace", () => {
     expect(session?.startedAt).toBe(messages?.[0]?.at)
     for (let index = 1; index < (messages?.length ?? 0); index += 1)
       expect((messages?.[index]?.at ?? 0) - (messages?.[index - 1]?.at ?? 0)).toBe(60_000)
+  })
+
+  it("places a long transcript after the turns it names unread", () => {
+    const built = seededWorkspace(spec({ messages: 5, unreadTurns: 40 }))
+    const long = built.transcripts.get("load-00000")
+    expect(long?.unread).toEqual({ runs: [{ from: 0, to: 40 }], heads: [] })
+    expect(long?.history?.earlier).toBe(true)
+    expect(
+      long?.messages.map((message) =>
+        message.role === "user" || message.role === "agent" ? message.turn : undefined,
+      ),
+    ).toEqual([40, 40, 41, 41, 42])
+    expect(built.transcripts.get("load-00001")?.unread).toBeUndefined()
+    expect(
+      seededWorkspaceSpec(
+        "?seeded=590&now=1700000000000&sessions=2&longTranscripts=1&messages=4&messageCharacters=0&unreadTurns=40",
+      )?.unreadTurns,
+    ).toBe(40)
   })
 
   it("stores a plain part at the length the spec asked for", () => {

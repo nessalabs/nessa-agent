@@ -335,9 +335,9 @@ jobs:
     # browser install and about 31 minutes after it. Run 42079903038 was
     # still fetching apt packages when the install step's 30 minute bound
     # fired. The install step now allows the 45 minutes a moving apt install
-    # is given in scripts/desktop/install-linux-build-deps.sh. 45 + 31 is 76,
-    # so this job is 90.
-    timeout-minutes: 90
+    # is given in scripts/desktop/install-linux-build-deps.sh. 45 for it, 50
+    # for the stress check's own bound and the 15 the rest took is 110.
+    timeout-minutes: 110
     env:
       STRESS_EVIDENCE: ${{ github.workspace }}-stress-evidence
     steps:
@@ -383,6 +383,7 @@ jobs:
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
           # The local sandbox host and runner (stress step sandboxLifecycle).
           cargo build -p nessa-sandbox --features contract-tests --bins
+          cargo build -p nessa-sandbox-runner --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # nessa service against this gateway in a temp HOME with a fake
@@ -420,8 +421,8 @@ jobs:
           mkdir -p "$STRESS_EVIDENCE"
           pnpm test:e2e:stress -- --inputFiles 0 --channel bundled --evidence "$STRESS_EVIDENCE" --out "$STRESS_EVIDENCE/result.json" 2>&1 | tee "$STRESS_EVIDENCE/stress.log"
         # The run builds its VM fixture gateway first (about 4 minutes, with
-        # terminals), then each planned step in about 12 seconds; 131 steps
-        # took 30. stress-plan.test.mjs keeps this at least 10 minutes plus
+        # terminals), then each planned step in about 12 seconds; 142 steps
+        # need 46. stress-plan.test.mjs keeps this at least 10 minutes plus
         # 15 seconds a step of the plan this job runs.
         timeout-minutes: 50
       - name: Run the Codex and OpenCode conversation stress scenarios
@@ -453,7 +454,7 @@ jobs:
     runs-on: ubuntu-latest
     # The browser install may use 45 minutes (run 42079903038 was still
     # fetching at 30); everything after it took at most 16 minutes in the
-    # combined job, plus a cold gateway build. 90, as the stress job.
+    # combined job, plus a cold gateway build. 45 + 16 is 61, so 90.
     timeout-minutes: 90
     env:
       STRESS_EVIDENCE: ${{ github.workspace }}-stress-evidence
@@ -502,6 +503,7 @@ jobs:
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
           # The local sandbox host and runner (stress step sandboxLifecycle).
           cargo build -p nessa-sandbox --features contract-tests --bins
+          cargo build -p nessa-sandbox-runner --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # The peer step enrolls through this example. It is not the gateway

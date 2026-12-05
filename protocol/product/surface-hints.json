@@ -653,6 +653,10 @@
     "readOnly": false,
     "destructive": true
   },
+  "conversation.resetSandbox": {
+    "readOnly": false,
+    "destructive": true
+  },
   "voice.status": {
     "readOnly": true,
     "destructive": false

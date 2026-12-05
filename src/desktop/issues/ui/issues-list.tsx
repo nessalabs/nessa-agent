@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react"
+import { boardGateway } from "../model/board-key"
 import { inNewTab, type OpenIssue } from "./open-issue"
 import { VirtualList } from "@nessa-ui/react/virtual-list"
 import type { IssueCard } from "@nessa/client"
@@ -6,7 +7,6 @@ import { groupLabels, type ListRow } from "../model/issue-list"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { selectGateway } from "../../workspace/adapters/store/selectors"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
-import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { LeadName, useAge, useLead } from "./issue-card"
 import { NeedsYouMark, StatusRing } from "./issue-glyphs"
 
@@ -193,8 +193,7 @@ function ListRowView({
 
 function RunsOn({ project }: { project: string }) {
   const cloud = useWorkspaceSelector(
-    (state) =>
-      selectGateway(state, parseQualifiedId(project).gatewayId)?.cloudBox !== undefined,
+    (state) => selectGateway(state, boardGateway(project))?.cloudBox !== undefined,
   )
   return (
     <span

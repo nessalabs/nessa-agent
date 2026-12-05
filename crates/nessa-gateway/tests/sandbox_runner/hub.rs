@@ -50,8 +50,9 @@ type Client =
 
 struct OpenPolicy;
 
+#[async_trait]
 impl EgressHostPolicy for OpenPolicy {
-    fn decide(
+    async fn decide(
         &self,
         _conversation: &str,
         _candidate: &EgressCandidate,
@@ -110,12 +111,20 @@ impl WorkloadIssuer for GatedIssuer {
 }
 
 #[derive(Default)]
-struct Recorded(std::sync::Mutex<Vec<RunnerFrame>>);
+struct Recorded(
+    std::sync::Mutex<Vec<RunnerFrame>>,
+    std::sync::Mutex<Vec<u64>>,
+);
 
 impl RunnerFrames for Recorded {
-    fn frame(&self, _key: &InstanceKey, frame: RunnerFrame) {
+    fn frame(&self, _key: &InstanceKey, connection: u64, frame: RunnerFrame) {
+        if matches!(frame, RunnerFrame::Hello(_)) {
+            self.1.lock().unwrap().push(connection);
+        }
         self.0.lock().unwrap().push(frame);
     }
+
+    fn closed(&self, _key: &InstanceKey, _connection: u64) {}
 }
 
 struct World {
@@ -126,11 +135,22 @@ struct World {
     gate: Arc<Gate>,
     hosts: Arc<Gate>,
     frames: Arc<Recorded>,
+    runs: Option<Arc<SandboxRuns>>,
+    audit: MemorySandboxAudit,
+    clock: Arc<AtomicU64>,
     address: std::net::SocketAddr,
 }
 
 impl World {
     async fn new(timing: HubTiming) -> Self {
+        Self::build(timing, None).await
+    }
+
+    async fn with_runs(timing: HubTiming, runs: RunTiming) -> Self {
+        Self::build(timing, Some(runs)).await
+    }
+
+    async fn build(timing: HubTiming, run_timing: Option<RunTiming>) -> Self {
         let secrets = Arc::new(MemorySandboxSecrets::new());
         write_test_root(secrets.as_ref()).unwrap();
         let store = MemorySandboxStore::new();
@@ -140,6 +160,7 @@ impl World {
         let clock = Arc::new(AtomicU64::new(1_000_000));
         let hosts = Arc::new(Gate::default());
         let frames = Arc::new(Recorded::default());
+        let audit = MemorySandboxAudit::new();
         let controller = SandboxController::new(ControllerParts {
             term: ControllerTerm {
                 epoch: Epoch::new(3).unwrap(),
@@ -179,9 +200,15 @@ impl World {
                     port: 443,
                 }],
             },
-            budgets: Budgets::default(),
-            clock: Arc::new(move || clock.load(Ordering::SeqCst)),
-            audit: Arc::new(MemorySandboxAudit::new()),
+            budgets: Budgets {
+                wake: Duration::from_secs(20),
+                lost_runner: Duration::from_secs(90),
+            },
+            clock: {
+                let clock = clock.clone();
+                Arc::new(move || clock.load(Ordering::SeqCst))
+            },
+            audit: Arc::new(audit.clone()),
         });
         controller.acquire().unwrap();
         let controller = Arc::new(controller);
@@ -197,13 +224,23 @@ impl World {
                 idle_report_ms: 30_000,
             },
         ));
+        let runs = run_timing.map(|run_timing| {
+            SandboxRuns::new(controller.clone(), Arc::new(audit.clone()), run_timing)
+        });
+        let sink: Arc<dyn RunnerFrames> = match &runs {
+            Some(runs) => runs.clone(),
+            None => frames.clone(),
+        };
         let hub = Arc::new(RunnerHub::new(
             admission,
             Arc::new(NoModelAccounts),
             Arc::new(NoGithubInstallations),
-            frames.clone(),
+            sink,
             timing,
         ));
+        if let Some(runs) = &runs {
+            runs.attach(&hub);
+        }
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let routes = router(
@@ -219,6 +256,9 @@ impl World {
             gate,
             hosts,
             frames,
+            runs,
+            audit,
+            clock,
             address,
         }
     }
@@ -567,6 +607,34 @@ async fn a_second_connection_of_the_same_instance_replaces_the_first() {
     assert_eq!(world.hub.presence(&key), Presence::Connected);
 }
 
+#[tokio::test]
+async fn a_send_naming_a_replaced_connection_is_refused() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let _first = world.adopted(&key).await;
+    let mut second = world.adopted(&key).await;
+    let greeted = world.frames.1.lock().unwrap().clone();
+    let [first_connection, second_connection] = greeted[..] else {
+        panic!("expected two hellos, got {greeted:?}");
+    };
+    let bound = || {
+        LeaderFrame::RunBound(sandbox_runner::RunBound {
+            run: "run-1".to_owned(),
+            cmd_epoch: 3,
+            execution_id: "execution-1".to_owned(),
+        })
+    };
+    assert_eq!(
+        world.hub.send_to(&key, first_connection, bound()),
+        Err(NotSent::NotConnected)
+    );
+    assert_eq!(world.hub.send_to(&key, second_connection, bound()), Ok(()));
+    assert!(matches!(
+        next(&mut second).await,
+        Some(LeaderFrame::RunBound(_))
+    ));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_silent_runner_is_closed() {
     let world = World::new(HubTiming {
@@ -583,8 +651,12 @@ async fn a_silent_runner_is_closed() {
 
 struct Chats(Vec<(&'static str, Owner, bool)>);
 
+#[async_trait]
 impl SandboxConversations for Chats {
-    fn conversation(&self, conversation: &str) -> Result<Option<SandboxConversation>, EgressError> {
+    async fn conversation(
+        &self,
+        conversation: &str,
+    ) -> Result<Option<SandboxConversation>, EgressError> {
         Ok(self
             .0
             .iter()
@@ -597,8 +669,8 @@ impl SandboxConversations for Chats {
     }
 }
 
-#[test]
-fn cedar_egress_admits_hosts_of_the_leaders_organization_only() {
+#[tokio::test]
+async fn cedar_egress_admits_hosts_of_the_leaders_organization_only() {
     let organization = OrganizationId::new("acme").unwrap();
     let team = Owner::new(
         organization.clone(),
@@ -622,13 +694,17 @@ fn cedar_egress_admits_hosts_of_the_leaders_organization_only() {
             port: 443,
             origin,
         };
-        assert!(hosts.decide("team-chat", &candidate).unwrap().allowed());
+        assert!(hosts
+            .decide("team-chat", &candidate)
+            .await
+            .unwrap()
+            .allowed());
         assert_eq!(
-            hosts.decide("foreign-chat", &candidate).unwrap(),
+            hosts.decide("foreign-chat", &candidate).await.unwrap(),
             EgressVerdict::NotPermitted
         );
         assert_eq!(
-            hosts.decide("unknown-chat", &candidate).unwrap(),
+            hosts.decide("unknown-chat", &candidate).await.unwrap(),
             EgressVerdict::NoConversation
         );
     }
@@ -1140,3 +1216,6 @@ async fn a_run_queued_before_a_reset_is_never_sent() {
         other => panic!("the queued run was sent after the reset: {other:?}"),
     }
 }
+
+#[path = "runs.rs"]
+mod runs;

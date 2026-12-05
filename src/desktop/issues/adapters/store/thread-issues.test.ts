@@ -5,6 +5,7 @@ import { emptyCopy } from "../../model/issue-copy"
 import type { IssueDetailData } from "../../application/ports"
 import type { IssuesCopy } from "./issues-slice"
 import { everyProject } from "../../model/feed-key"
+import { sharedBoard } from "../../model/board-key"
 import { selectIssuesOfThread } from "./thread-issues"
 
 const card = (number: number, more: Partial<IssueCard>): IssueCard =>
@@ -50,6 +51,16 @@ describe("the issues a thread is on", () => {
   it("keeps a thread on another gateway apart from a local one with the same raw id", () => {
     const listed = selectIssuesOfThread(state(projects), qualifyEntityId("box", "c1"))
     expect(listed.map((each) => [each.project, each.number])).toEqual([[remote, 9]])
+  })
+
+  it("finds a thread on a board shared from a reached gateway by its id there", () => {
+    const board = sharedBoard({ kind: "person", id: "p" }, "guest:k.1", "ch_b")
+    const held = state({
+      [board]: copy(card(4, { lead: { threadId: "c1", startedAt: 1 } })),
+    })
+    const listed = selectIssuesOfThread(held, qualifyEntityId("guest:k.1", "c1"))
+    expect(listed.map((each) => [each.project, each.number])).toEqual([[board, 4]])
+    expect(selectIssuesOfThread(held, "c1")).toEqual([])
   })
 
   it("answers the same list while the copies are unchanged, and an empty one for no issues", () => {

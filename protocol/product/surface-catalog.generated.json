@@ -1247,6 +1247,13 @@
       "destructive": true
     },
     {
+      "name": "conversation.resetSandbox",
+      "params": "ConversationResetSandboxParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
       "name": "voice.status",
       "params": null,
       "grant": "credential.manage",

@@ -24,6 +24,8 @@ export type SidebarPlaceId = (typeof sidebarPlaces)[number]["id"]
 export interface SharedOpen {
   readonly kind: "issue" | "channel"
   readonly id: string
+  /** The gateway that shared it, when it is not the window's own. */
+  readonly gatewayId?: string
 }
 
 export interface SidebarViewState {
@@ -84,5 +86,5 @@ export function nextSidebarView(
 function sameOpen(held: SharedOpen | null, next: SharedOpen | null): boolean {
   return held === null || next === null
     ? held === next
-    : held.kind === next.kind && held.id === next.id
+    : held.kind === next.kind && held.id === next.id && held.gatewayId === next.gatewayId
 }

@@ -22,6 +22,7 @@ export function seededSearch(spec) {
   params.set("longTranscripts", String(spec.longTranscripts))
   params.set("messages", String(spec.messages))
   params.set("messageCharacters", String(spec.messageCharacters))
+  if (spec.unreadTurns !== undefined) params.set("unreadTurns", String(spec.unreadTurns))
   return `?${params.toString()}`
 }
 

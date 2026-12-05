@@ -199,11 +199,12 @@ pub enum AccessAction {
     SetProfile,
     Steer,
     ConnectorUse,
+    SandboxReset,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 45] = [
+    pub const ALL: [Self; 46] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -249,6 +250,7 @@ impl AccessAction {
         Self::SetProfile,
         Self::Steer,
         Self::ConnectorUse,
+        Self::SandboxReset,
     ];
 
     /// The action's name, as the policy spells it.
@@ -299,6 +301,7 @@ impl AccessAction {
             Self::SetProfile => "conversation.set_profile",
             Self::Steer => "conversation.steer",
             Self::ConnectorUse => "connector.use",
+            Self::SandboxReset => "sandbox.reset",
         }
     }
 }

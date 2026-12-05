@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { boardGateway } from "../model/board-key"
 import { useDispatch } from "react-redux"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
@@ -42,6 +43,7 @@ import {
 } from "../adapters/store/issues-store"
 import { useWaiting } from "./issue-card"
 import { IssueDetail, useOpenThread } from "./issue-detail"
+import { IssuePage } from "./issue-page"
 import { IssuesBoard } from "./issues-board"
 import { IssuesList } from "./issues-list"
 import { useFollowProject, useIssues } from "./issues-context"
@@ -150,6 +152,8 @@ export function IssuesView({
   onOpenThread,
   viewer = "owner",
   nameOf,
+  whose,
+  away = false,
   onRefused,
 }: {
   project: string
@@ -159,6 +163,8 @@ export function IssuesView({
   onOpenThread: (threadId: string) => void
   viewer?: Viewer
   nameOf?: (personId: string) => string
+  whose?: string
+  away?: boolean
   onRefused?: (issueId: string, error: unknown) => void
 }) {
   useFollowProject(project, onRefused)
@@ -241,11 +247,13 @@ export function IssuesView({
       if (at >= 0 && next) onOpenPage(next)
     }
     return (
-      <div
-        className="issues-view"
-        data-showing="page"
-        ref={holdFocus}
-        tabIndex={-1}
+      <IssuePage
+        crumb="Tasks"
+        backLabel="Back to the tasks"
+        number={card?.number}
+        onBack={onClosePage}
+        steps={{ at, total: order.length, step }}
+        pageRef={holdFocus}
         onKeyDown={(event) => {
           if (!typedOutsideAField(event)) return
           if (event.key === "j") step(1)
@@ -254,70 +262,30 @@ export function IssuesView({
           else return
           event.preventDefault()
         }}
+        notice={
+          ownNotice ? (
+            <div className="issues-status" aria-live="polite">
+              <span className="issues-notice" data-notice={ownNotice.code ?? "lost"}>
+                {ownNotice.text ?? refusalText(ownNotice.code)}
+              </span>
+            </div>
+          ) : null
+        }
       >
-        <div className="issues-bar issues-page-bar">
-          <Button
-            variant="plain"
-            size="icon-sm"
-            aria-label="Back to the tasks"
-            className="issues-back-button"
-            onClick={onClosePage}
-          >
-            <DesktopIcon name="chevronLeft" />
-          </Button>
-          <nav className="issues-crumb" aria-label="Where you are">
-            <button type="button" onClick={onClosePage}>
-              Tasks
-            </button>
-            <span aria-hidden="true">/</span>
-            <span className="issues-crumb-current">#{card?.number ?? ""}</span>
-          </nav>
-          <span className="issues-spacer" />
-          {at >= 0 ? (
-            <span className="issues-position">
-              {at + 1} / {order.length}
-            </span>
-          ) : null}
-          <Button
-            variant="plain"
-            size="icon-sm"
-            aria-label="Previous task"
-            disabled={at <= 0}
-            onClick={() => step(-1)}
-          >
-            <DesktopIcon name="chevronUp" />
-          </Button>
-          <Button
-            variant="plain"
-            size="icon-sm"
-            aria-label="Next task"
-            disabled={at < 0 || at >= order.length - 1}
-            onClick={() => step(1)}
-          >
-            <DesktopIcon name="chevronDown" />
-          </Button>
-        </div>
-        {ownNotice ? (
-          <div className="issues-status" aria-live="polite">
-            <span className="issues-notice" data-notice={ownNotice.code ?? "lost"}>
-              {ownNotice.text ?? refusalText(ownNotice.code)}
-            </span>
-          </div>
-        ) : null}
-        <div className="issues-page">
-          <IssueDetail
-            key={page}
-            project={project}
-            issueId={page}
-            variant="page"
-            viewer={viewer}
-            nameOf={nameOf}
-            onOpenThread={onOpenThread}
-            onOpenIssue={onOpenPage}
-            onRefused={onRefused ? (error) => onRefused(page, error) : undefined}
-          />
-        </div>
-      </div>
+        <IssueDetail
+          key={page}
+          project={project}
+          issueId={page}
+          variant="page"
+          viewer={viewer}
+          nameOf={nameOf}
+          whose={whose}
+          away={away}
+          onOpenThread={onOpenThread}
+          onOpenIssue={onOpenPage}
+          onRefused={onRefused ? (error) => onRefused(page, error) : undefined}
+        />
+      </IssuePage>
     )
   }
 
@@ -477,6 +445,7 @@ export function IssuesView({
           }
           viewer={viewer}
           nameOf={nameOf}
+          away={away}
           onClose={() => setPeek(null)}
           onOpenPage={() => onOpenPage(peek)}
           onOpenThread={onOpenThread}
@@ -511,7 +480,7 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
   const [problem, setProblem] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
-  const gatewayId = parseQualifiedId(project).gatewayId
+  const gatewayId = boardGateway(project)
   const projects = channels.filter(
     (channel) => parseQualifiedId(channel.id).gatewayId === gatewayId,
   )

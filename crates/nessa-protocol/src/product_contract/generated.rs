@@ -235,6 +235,8 @@ pub enum ConversationErrorCode {
     ProfileNotUsable,
     #[serde(rename = "owner_required")]
     OwnerRequired,
+    #[serde(rename = "sandbox_reset_denied")]
+    SandboxResetDenied,
 }
 impl ConversationErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -311,6 +313,7 @@ impl ConversationErrorCode {
             Self::ProfileRequired => "profile_required",
             Self::ProfileNotUsable => "profile_not_usable",
             Self::OwnerRequired => "owner_required",
+            Self::SandboxResetDenied => "sandbox_reset_denied",
         }
     }
 }

@@ -176,14 +176,15 @@ import {
 } from "./gateway-views"
 import { waitingAsk, waitingReviews, type WaitingReview } from "./review-notices"
 import {
-  gapOf,
-  leading,
-  samePoint,
-  startOf,
+  absorbed,
+  sameEarlier,
+  nextRead,
+  noTurns,
+  nothingUnread,
   withEarlier,
-  withGap,
   withPage,
   type EarlierTurns,
+  type ViewWithEarlier,
 } from "./earlier-turns"
 
 /** What the adapter asks of a gateway client: its conversations, its subscriptions, and how its connection stands. */
@@ -529,11 +530,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const firstSeen = new Map<string, Map<string, number>>()
   // What each conversation's listed reviews show, read from their live owner.
   const reviews = new Map<string, ReviewDetails>()
-  // The turns read before each conversation's view, as the person scrolled
-  // back (`earlier-turns.ts`), and the reads of them under way, one at a time.
   const earlier = new Map<string, EarlierTurns>()
   const readingEarlier = new Map<string, Promise<unknown>>()
-  const fillingGap = new Set<string>()
+  const generations = new Map<string, number>()
   // Conversations whose earlier turns the gateway refused to read: the
   // history the view came from is not the one it now holds.
   const unpageable = new Set<string>()
@@ -1056,7 +1055,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     unfollow(sessionId, new WorkspaceSourceError("unknown-session"))
     // Its last frame goes with it: listed again, nothing it said then speaks for it.
     reads.delete(sessionId)
-    earlier.delete(sessionId)
+    forget(sessionId)
     unpageable.delete(sessionId)
     dropReviews(sessionId)
     letQuestionsGo(sessionId, "all")
@@ -1320,16 +1319,21 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       applyRead(sessionId, latest.sent, latest.cursor, latest.receivedAtMs)
   }
 
+  const forget = (sessionId: string) => {
+    earlier.delete(sessionId)
+    generations.set(sessionId, (generations.get(sessionId) ?? 0) + 1)
+  }
+
   /**
-   * One read of turns before `before` (after `after`, when given). A point
+   * One read of turns before `before` (from `after`, when given). A place
    * the gateway's history does not hold means what was read came from
    * another history: it is let go, the view drawn without it, and the read
    * answers nothing.
    */
   const readEarlierPage = async (
     sessionId: string,
-    before: ConversationPoint,
-    after?: ConversationPoint,
+    before: ConversationPoint | number,
+    after?: number,
   ): Promise<ConversationEarlier | undefined> => {
     const page = await within((live) =>
       dispatch(live, (connected) =>
@@ -1341,7 +1345,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       }),
     )
     if (!page) {
-      earlier.delete(sessionId)
+      forget(sessionId)
       unpageable.add(sessionId)
       reapply(sessionId)
     }
@@ -1359,82 +1363,33 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   }
 
   /**
-   * Reads what lies between the turns read before and the view's first turn,
-   * now that the view moved on, page by page, and joins it in.
+   * `view` with the turns read around it, and what is still to read. A view
+   * that lists everything lets them go; the turns a view moved on from are
+   * kept as the frame before drew them.
    */
-  const fillGap = (sessionId: string, retry = true) => {
-    if (fillingGap.has(sessionId)) return
-    fillingGap.add(sessionId)
-    serially(sessionId, async () => {
-      fillingGap.delete(sessionId)
-      const latest = reads.get(sessionId)
-      const held = earlier.get(sessionId)
-      const gap = latest && held ? gapOf(latest.sent, held) : undefined
-      if (!gap) return
-      const pages: ConversationEarlier[] = []
-      let before = gap.before
-      for (;;) {
-        const page = await readEarlierPage(sessionId, before, gap.after)
-        if (!page) return
-        pages.unshift(page)
-        const first = page.messages[0]
-        if (!page.more || !first) break
-        before = startOf(first)
-      }
-      if (earlier.get(sessionId) !== held) return
-      earlier.set(sessionId, withGap(gap.held, pages, gap.before))
-      reapply(sessionId)
-    }).catch((error: unknown) => {
-      fillingGap.delete(sessionId)
-      console.warn("The turns between those read and the view were not read", error)
-      // Asked again once, a moment on, unless a frame asks first. Failed
-      // again, the hole is said until a later frame's read fills it.
-      if (retry)
-        setTimeout(() => {
-          if (!disposed && reads.has(sessionId)) fillGap(sessionId, false)
-        }, 2_000)
-      else {
-        const held = earlier.get(sessionId)
-        if (held) {
-          earlier.set(sessionId, { ...held, lost: true })
-          reapply(sessionId)
-        }
-      }
-    })
-  }
-
-  /**
-   * `view` with the turns read before it. A view that lists everything lets
-   * them go; one that moved on since they were read has its gap read.
-   */
-  const withHeld = (sessionId: string, view: ConversationView) => {
-    let held = earlier.get(sessionId)
+  const withHeld = (
+    sessionId: string,
+    view: ConversationView,
+    cursor: ConversationViewCursor,
+  ): ViewWithEarlier => {
     if (!view.earlier) unpageable.delete(sessionId)
     // A view whose earlier turns the gateway would not read has left them
     // out, and says so.
-    if (unpageable.has(sessionId)) return { ...view, earlier: false, truncated: true }
-    if (held && !view.earlier) {
-      earlier.delete(sessionId)
-      held = undefined
+    if (unpageable.has(sessionId))
+      return { ...view, earlier: false, truncated: true, unread: nothingUnread }
+    if (!view.earlier) {
+      if (earlier.has(sessionId)) forget(sessionId)
+      return { ...view, unread: nothingUnread }
     }
-    const gap = held ? gapOf(view, held) : undefined
-    if (gap) {
-      // What the frame before drew between the two is joined in now; only
-      // what it did not draw is read.
-      const previous = reads.get(sessionId)?.sent
-      const first = previous?.messages[0]
-      const drawn =
-        previous && first && samePoint(gap.after, startOf(first))
-          ? leading(previous, gap.before)
-          : undefined
-      if (drawn) held = withGap(gap.held, [{ ...drawn, truncated: false }], gap.before)
-      else held = gap.held
-      earlier.set(sessionId, held)
-      // A stretch that failed to be read is asked for again by the next
-      // frame, never by drawing this one again.
-      const again = held.lost === true && reads.get(sessionId)?.sent === view
-      if (!drawn && !again) fillGap(sessionId)
-    }
+    const before = reads.get(sessionId)
+    const sameHistory = before?.cursor.incarnation === cursor.incarnation
+    if (before && !sameHistory) forget(sessionId)
+    const held = absorbed(
+      earlier.get(sessionId) ?? noTurns,
+      sameHistory ? before.sent : undefined,
+      view,
+    )
+    earlier.set(sessionId, held)
     return withEarlier(view, held)
   }
 
@@ -1451,7 +1406,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   ): Transcript => {
     const sent = view
     // The turns read before the view's first one are drawn in front of it.
-    const shown = withHeld(sessionId, sent)
+    const shown = withHeld(sessionId, sent, cursor)
     // A view lists each waiting review by its key; what it shows is read
     // from its live owner, and the frame applied again as each arrives,
     // before the review offers any answer (`Approval.loading`).
@@ -1649,7 +1604,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
               throw error
             // The client is ahead of the history the gateway holds: start over.
             reads.delete(sessionId)
-            earlier.delete(sessionId)
+            forget(sessionId)
             unpageable.delete(sessionId)
             dropReviews(sessionId, true)
             if (!live() || !current()) throw new WorkspaceSourceError("unavailable")
@@ -1714,7 +1669,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         unfollow(oldest, new WorkspaceSourceError("unavailable"))
         // Not followed, it says only what its row says (`needs-you` is a frame's).
         reads.delete(oldest)
-        earlier.delete(oldest)
+        forget(oldest)
         unpageable.delete(oldest)
         dropReviews(oldest, true)
         publish(oldest)
@@ -2059,21 +2014,25 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         : answer(sessionId, approvalId, optionId, "allow"),
     deny: (sessionId, approvalId, _initiator, optionId) =>
       answer(sessionId, approvalId, optionId, "deny"),
-    loadEarlier: (sessionId) =>
+    loadEarlier: (sessionId, wanted) =>
       serially(sessionId, async () => {
         const latest = reads.get(sessionId)
-        const newest = latest?.sent.messages[0]
-        if (!latest?.sent.earlier || !newest || unpageable.has(sessionId)) return false
-        const held = earlier.get(sessionId)
-        if (held && !held.more) return false
-        const first = held?.messages[0] ?? newest
-        const page = await readEarlierPage(sessionId, startOf(first))
+        if (!latest?.sent.earlier || unpageable.has(sessionId)) return false
+        const shown = withEarlier(latest.sent, earlier.get(sessionId) ?? noTurns)
+        const read = nextRead(shown, wanted)
+        if (!read) return false
+        const generation = generations.get(sessionId) ?? 0
+        const page = await readEarlierPage(sessionId, read.before, read.after)
         if (!page) return false
-        // Let go, or read again from another point, meanwhile: asked again.
-        if (earlier.get(sessionId) !== held || !reads.has(sessionId)) return true
-        earlier.set(sessionId, withPage(held, page, startOf(newest)))
+        const now = reads.get(sessionId)
+        if ((generations.get(sessionId) ?? 0) !== generation || !now) return true
+        const before = earlier.get(sessionId) ?? noTurns
+        const held = withPage(before, page, now.sent, read.end, read.place)
+        if (held && sameEarlier(held, before)) return false
+        if (held) earlier.set(sessionId, held)
+        else forget(sessionId)
         reapply(sessionId)
-        return true
+        return held !== undefined
       }),
     retryReview: (sessionId, approvalId) => {
       const key = reviewOf(approvalId)
@@ -2908,6 +2867,7 @@ function reasonFor(
     case ConversationErrorCode.ProfileRequired:
     case ConversationErrorCode.ProfileNotUsable:
     case ConversationErrorCode.OwnerRequired:
+    case ConversationErrorCode.SandboxResetDenied:
       return uncertain ? "unavailable" : "not-supported"
     case ConversationErrorCode.DeferredSourceUnavailable:
       return "source-gone"

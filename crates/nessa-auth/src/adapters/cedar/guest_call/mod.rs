@@ -58,7 +58,7 @@ impl GuestCallPolicy for CedarGuestCallPolicy {
                 },
                 {
                     "uid": {"type": "NessaGuest::Method", "id": facts.method},
-                    "attrs": {"name": facts.method},
+                    "attrs": {"name": facts.method, "guest": facts.guest_method},
                     "parents": []
                 }
             ]),
