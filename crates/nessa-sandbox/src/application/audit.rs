@@ -1,0 +1,84 @@
+use std::fmt;
+
+use nessa_deployment::{application::Revision, Epoch};
+
+use super::{EgressCandidate, EgressVerdict, SandboxRecord};
+use crate::domain::{InstanceKey, SandboxId, SnapshotRef};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SandboxAction {
+    RollForward,
+    Wake,
+    WakeRefusedByProvider,
+    Admit,
+    Sleep,
+    Reset,
+    Destroy,
+    WakeTimedOut,
+    Settled,
+    RunnerLost,
+    SweepOrphan,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum EffectKind {
+    DestroyInstance,
+    DeleteSnapshot(SnapshotRef),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum EffectOutcome {
+    Asked,
+    Confirmed,
+    Uncertain,
+    Failed(String),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SandboxEffect {
+    pub kind: EffectKind,
+    pub outcome: EffectOutcome,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Initiator {
+    Person(String),
+    Runner(InstanceKey),
+    Leader,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SandboxAuditEvent {
+    pub sandbox: SandboxId,
+    pub action: SandboxAction,
+    pub initiator: Initiator,
+    pub epoch: Epoch,
+    pub before: Option<SandboxRecord>,
+    pub after: Option<SandboxRecord>,
+    pub revision: Option<Revision>,
+    pub instance: InstanceKey,
+    pub effect: Option<SandboxEffect>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SandboxAuditError(pub String);
+
+impl fmt::Display for SandboxAuditError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "sandbox audit not recorded: {}", self.0)
+    }
+}
+
+impl std::error::Error for SandboxAuditError {}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EgressDecisionEvent {
+    pub conversation: String,
+    pub candidate: EgressCandidate,
+    pub verdict: EgressVerdict,
+}
+
+pub trait SandboxAudit: Send + Sync + 'static {
+    fn record(&self, event: SandboxAuditEvent) -> Result<(), SandboxAuditError>;
+    fn egress(&self, event: EgressDecisionEvent) -> Result<(), SandboxAuditError>;
+}

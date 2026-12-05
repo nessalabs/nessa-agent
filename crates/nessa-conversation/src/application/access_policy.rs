@@ -499,6 +499,21 @@ pub trait ConversationAccessPolicyEvaluator: Send + Sync {
     fn evaluate(&self, ask: &AccessAsk<'_>) -> AccessDecision;
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct EgressAsk<'a> {
+    pub organization: &'a OrganizationId,
+    pub owner: &'a Owner,
+    pub app_namespace: &'a AppNamespace,
+    pub deleted: bool,
+    pub host: &'a str,
+    pub port: u16,
+    pub origin: &'a str,
+}
+
+pub trait SandboxEgressPolicyEvaluator: Send + Sync {
+    fn evaluate_egress(&self, ask: &EgressAsk<'_>) -> AccessDecision;
+}
+
 /// Allowed, refused, or undecided, with a refusal's policies logged.
 enum Answer {
     Allowed,
