@@ -412,6 +412,7 @@ fn an_environment_name_names_one_environment() {
     for (name, environment) in [
         ("here".to_owned(), EnvironmentRef::Here),
         ("boat:thread".to_owned(), EnvironmentRef::Boat),
+        ("org:sandbox".to_owned(), EnvironmentRef::OrgSandbox),
         (
             "me@devbox".to_owned(),
             EnvironmentRef::Ssh(SshDestination::new("me@devbox").unwrap()),
