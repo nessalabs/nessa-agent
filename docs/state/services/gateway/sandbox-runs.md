@@ -40,6 +40,10 @@ model:
     Tick: "The table's tick ends a run whose link is gone past the budget."
     Launch: "A turn opens the run and the table launches it, or queues the launch
       while no adopted link of its key can take it."
+    Held: "The hub refuses a launch on the table's own adopted link, as while a
+      snapshot holds the runs; the launch waits queued."
+    Resend: "The table's tick sends a queued launch again on an adopted link of its
+      key."
     Write: "The harness writes an input."
     Read: "The harness reads an output frame; the table acks it."
     Stop: "The leader stops the run."
@@ -50,10 +54,10 @@ model:
     Forged: "A frame of an older connection or of another epoch arrives."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T10:53:52.237Z
+  date: 2026-12-05T11:30:33.700Z
   config: tla/services/gateway/SandboxRuns.cfg
-  modelDigest: bf213db6e0d4eff7d0a9be27ceb7fab80b21de3faf0e4dd79f2e283dce8a9563
-  states: 1986
+  modelDigest: 6a234f3d47f4abd1b2c388e4706ae82776eb43b77e2a4de2e2b311159591bdc2
+  states: 1988
   held:
     - TypeOK
     - DeliveredIsPrefix
@@ -64,7 +68,6 @@ modelCheck:
     - NoGhostRun
     - LostOnlyWhenUnheld
     - AbandonedIsOwed
-    - QueuedOnlyUnrouted
     - Witness
   broke: []
   unchecked: []
@@ -99,8 +102,9 @@ stateDiagram-v2
     Unlaunched --> Launching: launch, sent on the adopted link of the key
     Unlaunched --> Queued: launch with no adopted link of the key
     Launching --> Queued: the hub refused the launch
-    Queued --> Launching: adopt of the key (the launch is sent)
-    Queued --> Ended: tick past the lost budget (lost, unsent)
+    Queued --> Launching: adopt of the key, or a tick on its adopted link (sent again)
+    Queued --> Ended: lost budget past its first queueing (lost, unsent)
+    Queued --> Ended: an adopt or hello of another generation (superseded)
     Queued --> Ended: stop (never launched)
     Unlaunched --> Ended: stop (never launched)
     Launching --> Live: started
@@ -120,7 +124,8 @@ stateDiagram-v2
 `lost` is one of: the hello of another key (superseded), an adopt whose
 hello did not list the run and no end was replayed before it (not held),
 `adopted.killed` naming it, an output frame past the next expected one
-(gap), a queued launch no adopt took within the lost budget (unsent), no
+(gap), a queued launch not taken within the lost budget of its first
+queueing, on its own clock (unsent), no
 adopted link of the key for the lost budget (unreachable), or a stop left
 unanswered past its deadline
 (unanswered: grace plus kill plus the lost budget after the stop). An ended
@@ -130,8 +135,11 @@ A launched run that ended without its runner's word (unreachable, gap,
 superseded, unanswered) may still be running there. The table owes its
 runner a stop with no grace and sends it on every adopt of its key whose
 hello lists the run; the debt ends only when a hello of that key no longer
-lists it, or the instance is gone (slept or reset), so a stop the hub could
-not deliver is sent again (`AbandonedIsOwed`, `KeepOwed`). While a run is
+lists it, or the sandbox record no longer names that instance live (each
+tick keeps only the debts of the instance the record says is awake or
+waking, so a sleep, a reset or the controller's lost-runner sweep all end
+them the same way), so a stop the hub could not deliver is sent again
+(`AbandonedIsOwed`, `KeepOwed`). While a run is
 owed, the table answers "unknown" when asked whether the runner still holds
 it, never "released".
 
@@ -152,8 +160,8 @@ The table also owns the gate an idle sleep and a reset pass through
 go are still stopping (`Draining`), and refuses a second closer
 (`Closing`). While closed, `open` refuses every new run, and a lease that
 began waking before the close tries again after the reopen instead of
-failing. A sleep or reset that succeeded clears the stops owed to the
-instance it ended.
+failing. The gateway runs a sleep and a reset each on a task of its own, so
+the reopen after them is not lost when a caller goes away.
 
 A turn's lease starts one process. A harness that asks it for a second one
 is refused, and the lease's end (`ends`) has already resolved with the first
@@ -188,17 +196,19 @@ on an adopted link of the run's key, and every send names that connection.
 The hub routes a key's frames to the connection it registered last, which
 can already be a newer one: a runner that redials is registered before its
 hello reaches the table. The hub refuses a send naming any other connection
-(`NotSent::NotConnected`). A refused launch goes back to the queue and is
-sent on the adopt of the newer connection. A launch routed to the newer
+(`NotSent::NotConnected`), and it refuses a launch while a snapshot holds
+the runs (`NotSent::Snapshotting`). A refused launch goes back to the queue
+and is sent again on the next adopt, or on the next tick while the link is
+adopted. A queued launch has its own clock; it never starts the link's. A launch routed to the newer
 connection instead would start a process its hello did not list, which the
 adopt would then end lost while it runs (`RouteByLink`). A launch made
 while the link is not adopted, as between a redial's hello and its adopt,
 waits in the same queue (`QueueLaunch`); giving it up at once would fail a
 turn whose runner is back within milliseconds.
 
-When the link closes, a hello replaces it, or a launch is queued, the table
-notes when, keeping the earliest time across redials that are never
-adopted; an adopt clears it. A tick past the lost budget with no adopt since ends every open
+When the link closes or a hello replaces it, the table notes when, keeping
+the earliest time across redials that are never adopted; an adopt clears
+it. An adopt also ends every open run of another generation. A tick past the lost budget with no adopt since ends every open
 run lost. A runner that says hello and is never adopted is not reachable.
 
 Whether the runner still holds a run is asked of the table first: a run the
@@ -223,7 +233,8 @@ Scenarios checked side by side:
 - `budget`: the link closes and the lost budget passes.
 - `stale`: frames of an older connection and of another epoch arrive.
 - `redial`: the runner redials; the hub routes to the new connection before
-  the table takes its hello.
+  the table takes its hello; the hub refuses a launch while a snapshot holds
+  the runs.
 - `unanswered`: the run is stopped and its runner never answers; the runner
   also redials, so an owed stop can be sent on a connection the hub already
   replaced.
@@ -238,7 +249,6 @@ Scenarios checked side by side:
 | `NoGhostRun` | A launched run on an adopted link of its key is one its runner holds or owes an end for. |
 | `LostOnlyWhenUnheld` | A run is ended lost, or its launch given up, only when its runner no longer holds it, or past the lost budget. |
 | `AbandonedIsOwed` | A run that ended while its runner still holds it is owed a stop. |
-| `QueuedOnlyUnrouted` | A launch waits queued only while no adopted, routed link of its key can take it. |
 
 The Rust reducer is checked against the same rules by
 `crates/nessa-sandbox/tests/run_table.rs`, which walks every sequence of
@@ -294,3 +304,4 @@ defence is in the model and that the control removes the defence.
 | `Unanswered`: the runner never answers a stop | `OweStop` | A table that forgets the stop an abandoned run is owed | `AbandonedIsOwed` |
 | `Dial`: the runner redials while a stop is owed | `KeepOwed` | A table that forgets an owed stop once it sent it | `AbandonedIsOwed` |
 | `Greet`: a launch comes between a redial's hello and its adopt | `QueueLaunch` | A table that gives up a launch no adopted link can take | `LostOnlyWhenUnheld` |
+| `Held`: the hub refuses a launch while a snapshot holds the runs | `QueueLaunch` | A table that gives up a launch no adopted link can take | `LostOnlyWhenUnheld` |

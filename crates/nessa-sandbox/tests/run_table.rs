@@ -904,3 +904,72 @@ fn a_run_let_go_is_stopped_at_once_and_forgotten_when_it_ends() {
         Err(Refused::Closing)
     );
 }
+
+#[test]
+fn a_launch_refused_on_a_healthy_link_is_sent_again_at_the_next_tick_and_nothing_else_is_lost() {
+    let mut table = adopted_table(1, &[]);
+    table.open("other", EntryKind::Task, key(1), EPOCH).unwrap();
+    let mut effects = Vec::new();
+    table.launch("other", launch(), 0, &mut effects).unwrap();
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    table.launch(RUN, launch(), 0, &mut effects).unwrap();
+    table.not_sent(RUN, 10);
+    assert_eq!(table.entry(RUN).unwrap().phase(), &Phase::Queued);
+    assert_eq!(table.unlinked_since(), None);
+    effects.clear();
+    table.tick(20, &mut effects);
+    assert!(matches!(sends(&effects)[..], [(1, LeaderFrame::Launch(_))]));
+    assert_eq!(table.entry(RUN).unwrap().phase(), &Phase::Launching);
+    table.not_sent(RUN, 30);
+    effects.clear();
+    table.tick(10 + LOST_AFTER, &mut effects);
+    assert_eq!(
+        table.entry(RUN).unwrap().ended(),
+        Some(&Ended::Lost(Lost::NotSent))
+    );
+    assert!(table.entry("other").unwrap().ended().is_none());
+}
+
+#[test]
+fn a_launch_while_another_generation_says_hello_is_superseded_at_once() {
+    let mut table = adopted_table(1, &[]);
+    let mut effects = Vec::new();
+    table.hello(2, &key(2), &[], 5, &mut effects);
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    table.launch(RUN, launch(), 5, &mut effects).unwrap();
+    assert_eq!(
+        table.entry(RUN).unwrap().ended(),
+        Some(&Ended::Lost(Lost::Superseded))
+    );
+}
+
+#[test]
+fn an_adopt_ends_every_open_run_of_another_generation() {
+    let mut table = adopted_table(1, &[]);
+    let mut effects = Vec::new();
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    table.hello(2, &key(2), &[], 5, &mut effects);
+    table.open("late", EntryKind::Turn, key(1), EPOCH).unwrap();
+    table.adopted(2, &[], &mut effects);
+    assert_eq!(
+        table.entry("late").unwrap().ended(),
+        Some(&Ended::Lost(Lost::Superseded))
+    );
+    assert!(!table.busy());
+}
+
+#[test]
+fn owed_stops_are_kept_only_for_the_instance_the_record_says_is_live() {
+    let mut table = adopted_table(1, &[]);
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    let mut effects = Vec::new();
+    table.launch(RUN, launch(), 0, &mut effects).unwrap();
+    table.closed(1, 0);
+    table.tick(LOST_AFTER, &mut effects);
+    table.let_go(RUN, LOST_AFTER, &mut effects);
+    table.owed_only_to(Some(&key(1)));
+    assert_eq!(table.holds(&key(1), RUN), None);
+    assert!(!table.unused());
+    table.owed_only_to(Some(&key(2)));
+    assert!(table.unused());
+}

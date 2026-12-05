@@ -46,23 +46,15 @@ impl MemorySandboxAudit {
     }
 }
 
-pub const MAX_KEPT_EVENTS: usize = 10_000;
-
-fn keep<T>(events: &Mutex<Vec<T>>, event: T) {
-    let mut events = events.lock().unwrap_or_else(PoisonError::into_inner);
-    if events.len() >= MAX_KEPT_EVENTS {
-        let over = events.len() + 1 - MAX_KEPT_EVENTS;
-        events.drain(..over);
-    }
-    events.push(event);
-}
-
 impl SandboxAudit for MemorySandboxAudit {
     fn record(&self, event: SandboxAuditEvent) -> Result<(), SandboxAuditError> {
         if self.failing.load(Ordering::SeqCst) {
             return Err(SandboxAuditError("the memory audit is failing".to_owned()));
         }
-        keep(&self.events, event);
+        self.events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(event);
         Ok(())
     }
 
@@ -70,7 +62,10 @@ impl SandboxAudit for MemorySandboxAudit {
         if self.failing.load(Ordering::SeqCst) {
             return Err(SandboxAuditError("the memory audit is failing".to_owned()));
         }
-        keep(&self.egress, event);
+        self.egress
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(event);
         Ok(())
     }
 
@@ -78,7 +73,10 @@ impl SandboxAudit for MemorySandboxAudit {
         if self.failing.load(Ordering::SeqCst) {
             return Err(SandboxAuditError("the memory audit is failing".to_owned()));
         }
-        keep(&self.connections, event);
+        self.connections
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(event);
         Ok(())
     }
 }

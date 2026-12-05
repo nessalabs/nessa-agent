@@ -14,8 +14,9 @@
 \* adopted link exists. The hub routes a key's frames to the connection it
 \* registered last, which can be newer than the table's link: a runner that
 \* redials is registered before its hello reaches the table, so a send the
-\* table makes on its own link can be refused. A launch with no adopted link
-\* of its key, or one the hub refused, waits queued for the next adopt. A
+\* table makes on its own link can be refused, and so can a launch while a
+\* snapshot holds the runs. A launch with no adopted link of its key, or one
+\* the hub refused, waits queued: the next adopt or tick sends it again. A
 \* stop the runner leaves unanswered ends the run past its deadline, and the
 \* table owes the runner a stop for it on every adopt whose hello still lists
 \* it, until a hello no longer does.
@@ -266,6 +267,29 @@ Launch ==
   /\ UNCHANGED <<scenario, started, next, delivered, read, inNext, inAcked, link, conns,
                  unlinked, long, applied, hub, pending>>
 
+\* The hub refuses a launch on the table's own adopted link, as while a
+\* snapshot holds the runs: the launch waits queued.
+Held ==
+  /\ Redials /\ phase = "unlaunched" /\ Sendable /\ hub = link.conn
+  /\ phase' = IF QueueLaunch THEN "queued" ELSE "ended"
+  /\ IF QueueLaunch
+       THEN UNCHANGED <<cause, ends, misjudged>>
+       ELSE /\ cause' = "unsent" /\ ends' = ends + 1
+            /\ misjudged' = (misjudged \/ ~long)
+  /\ UNCHANGED <<scenario, started, next, delivered, read, inNext, inAcked, link, conns,
+                 unlinked, long, runner, ran, applied, sends, hub, pending, owe>>
+
+\* The table's tick sends a queued launch again on an adopted link of its key.
+Resend ==
+  /\ phase = "queued" /\ Sendable /\ (RouteByLink => hub = link.conn)
+  /\ phase' = "launching"
+  /\ Sent(Sendable)
+  /\ runner' = [runner EXCEPT ![link.key].has = TRUE]
+  /\ ran' = runner[1].inc
+  /\ UNCHANGED <<scenario, cause, ends, started, next, delivered, read, inNext, inAcked, link,
+                 conns, unlinked, long, applied, misjudged, hub, pending, owe>>
+
+
 \* The harness writes an input.
 Write ==
   /\ Launched /\ inNext < MaxIn
@@ -403,7 +427,7 @@ Next ==
   \/ \E k \in Keys : Hello(k)
   \/ Dial \/ Greet
   \/ Adopted \/ Close \/ Elapse \/ Tick \/ Unanswered
-  \/ Launch \/ Write \/ Read \/ Stop
+  \/ Launch \/ Held \/ Resend \/ Write \/ Read \/ Stop
   \/ Produce \/ Exit \/ Restart
   \/ Honest \/ Forged
 
@@ -437,8 +461,6 @@ LostOnlyWhenUnheld == ~misjudged
 \* A run that ended while its runner still holds it is owed a stop.
 AbandonedIsOwed == (phase = "ended" /\ runner[1].has) => (owe \/ runner[1].owed)
 
-\* A launch waits queued only while nothing could take it, and is sent at the next adopt.
-QueuedOnlyUnrouted == phase = "queued" => ~(Sendable /\ hub = link.conn /\ link.adopted /\ pending.conn = 0)
 
 \* Witnesses: claims the model must be able to break, so the invariants above
 \* are not vacuous.

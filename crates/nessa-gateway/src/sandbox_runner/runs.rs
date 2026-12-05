@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     future::Future,
     path::{Path, PathBuf},
     pin::Pin,
@@ -292,16 +292,21 @@ impl SandboxRuns {
         }
     }
 
-    fn reopen(&self, side: &Side, gone: bool) {
+    fn reopen(&self, side: &Side) {
         {
             let mut state = side.state();
             state.table.reopen();
-            if gone {
-                state.table.instance_gone();
-            }
             state.idle_since_ms = self.now_ms();
         }
         side.bump();
+    }
+
+    fn live_instance(&self, conversation: &str) -> Result<Option<InstanceKey>, ()> {
+        let record = self.controller.record(conversation).map_err(|_| ())?;
+        Ok(record.and_then(|record| match record.state {
+            SandboxState::Awake { .. } | SandboxState::Waking { .. } => Some(record.instance_key()),
+            _ => None,
+        }))
     }
 
     fn note_failure(&self, conversation: &str) {
@@ -475,6 +480,59 @@ impl SandboxRuns {
         })
     }
 
+    async fn reset_now(
+        self: Arc<Self>,
+        conversation: String,
+        person: String,
+    ) -> Result<Option<SandboxView>, SandboxResetError> {
+        let conversation = conversation.as_str();
+        let sandbox = SandboxId::for_conversation(conversation)
+            .map_err(|_| SandboxResetError::Unavailable)?;
+        let side = self.side(&sandbox);
+        match self.close(&side).await {
+            Ok(()) => {}
+            Err(Refused::Busy) => return Err(SandboxResetError::TurnRunning),
+            Err(_) => return Err(SandboxResetError::Unavailable),
+        }
+        let reset = match self.hub() {
+            Some(hub) => {
+                self.controller
+                    .reset(conversation, Initiator::Person(person), hub.as_ref())
+                    .await
+            }
+            None => Err(ControllerError::NotServing),
+        };
+        self.reopen(&side);
+        self.publish(conversation);
+        match reset {
+            Ok(()) => {
+                self.clear_failure(conversation);
+                match self.controller.record(conversation) {
+                    Ok(None) => Ok(Some(SandboxView {
+                        phase: SandboxPhase::Asleep,
+                        generation: 0,
+                        since_ms: self.now_ms().max(1),
+                        wake_budget_ms: None,
+                    })),
+                    Ok(Some(_)) => self
+                        .view_of(conversation)
+                        .map(Some)
+                        .ok_or(SandboxResetError::Unavailable),
+                    Err(error) => {
+                        tracing::info!(%error, %conversation, "the reset sandbox's record could not be read");
+                        Err(SandboxResetError::Unavailable)
+                    }
+                }
+            }
+            Err(ControllerError::NotLeading) => Err(SandboxResetError::NotLeading),
+            Err(ControllerError::Refused(Refusal::Reset(_))) => Err(SandboxResetError::TurnRunning),
+            Err(error) => {
+                tracing::info!(%error, %conversation, "the sandbox was not reset");
+                Err(SandboxResetError::Unavailable)
+            }
+        }
+    }
+
     pub async fn maintain(self: Arc<Self>) {
         let mut tick = tokio::time::interval(self.timing.tick);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -488,8 +546,12 @@ impl SandboxRuns {
         let now = self.now_ms();
         let idle_after = u64::try_from(self.timing.idle_sleep.as_millis()).unwrap_or(u64::MAX);
         for side in self.all_sides() {
+            let live = self.live_instance(&side.conversation);
             let sleep = self.with_side(&side, |state, effects| {
                 state.table.tick(now, effects);
+                if let Ok(live) = &live {
+                    state.table.owed_only_to(live.as_ref());
+                }
                 state.table.adopted_key().is_some()
                     && now.saturating_sub(state.idle_since_ms) >= idle_after
                     && state.table.close().is_ok()
@@ -500,11 +562,10 @@ impl SandboxRuns {
                 tokio::spawn(async move { runs.sleep(&side).await });
             }
         }
-        self.prune(now);
+        self.prune();
     }
 
-    fn prune(&self, now: u64) {
-        let idle_after = u64::try_from(self.timing.idle_sleep.as_millis()).unwrap_or(u64::MAX);
+    fn prune(&self) {
         let mut sides = self
             .sides
             .lock()
@@ -516,17 +577,6 @@ impl SandboxRuns {
             let state = side.state();
             !(state.table.unused() && state.pipes.is_empty())
         });
-        let kept: BTreeSet<String> = sides
-            .values()
-            .map(|side| side.conversation.clone())
-            .collect();
-        drop(sides);
-        self.failed
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .retain(|conversation, at| {
-                kept.contains(conversation) || now.saturating_sub(*at) < idle_after
-            });
     }
 
     async fn sleep(&self, side: &Side) {
@@ -541,7 +591,7 @@ impl SandboxRuns {
         if let Err(error) = &slept {
             tracing::info!(%error, conversation = %side.conversation, "an idle sandbox did not sleep");
         }
-        self.reopen(side, slept.is_ok());
+        self.reopen(side);
         self.publish(&side.conversation);
     }
 }
@@ -1008,59 +1058,9 @@ impl OrgSandboxes for OrgSandboxService {
         conversation: &'a str,
         person: &'a str,
     ) -> SandboxFuture<'a, Result<Option<SandboxView>, SandboxResetError>> {
-        Box::pin(async move {
-            let sandbox = SandboxId::for_conversation(conversation)
-                .map_err(|_| SandboxResetError::Unavailable)?;
-            let side = self.side(&sandbox);
-            match self.close(&side).await {
-                Ok(()) => {}
-                Err(Refused::Busy) => return Err(SandboxResetError::TurnRunning),
-                Err(_) => return Err(SandboxResetError::Unavailable),
-            }
-            let reset = match self.hub() {
-                Some(hub) => {
-                    self.controller
-                        .reset(
-                            conversation,
-                            Initiator::Person(person.to_owned()),
-                            hub.as_ref(),
-                        )
-                        .await
-                }
-                None => Err(ControllerError::NotServing),
-            };
-            self.reopen(&side, reset.is_ok());
-            self.publish(conversation);
-            match reset {
-                Ok(()) => {
-                    self.clear_failure(conversation);
-                    match self.controller.record(conversation) {
-                        Ok(None) => Ok(Some(SandboxView {
-                            phase: SandboxPhase::Asleep,
-                            generation: 0,
-                            since_ms: self.now_ms().max(1),
-                            wake_budget_ms: None,
-                        })),
-                        Ok(Some(_)) => self
-                            .view_of(conversation)
-                            .map(Some)
-                            .ok_or(SandboxResetError::Unavailable),
-                        Err(error) => {
-                            tracing::info!(%error, %conversation, "the reset sandbox's record could not be read");
-                            Err(SandboxResetError::Unavailable)
-                        }
-                    }
-                }
-                Err(ControllerError::NotLeading) => Err(SandboxResetError::NotLeading),
-                Err(ControllerError::Refused(Refusal::Reset(_))) => {
-                    Err(SandboxResetError::TurnRunning)
-                }
-                Err(error) => {
-                    tracing::info!(%error, %conversation, "the sandbox was not reset");
-                    Err(SandboxResetError::Unavailable)
-                }
-            }
-        })
+        let runs = Arc::clone(&self.0);
+        let task = tokio::spawn(runs.reset_now(conversation.to_owned(), person.to_owned()));
+        Box::pin(async move { task.await.unwrap_or(Err(SandboxResetError::Unavailable)) })
     }
 
     fn changes(&self) -> broadcast::Receiver<String> {

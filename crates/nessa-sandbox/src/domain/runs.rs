@@ -81,6 +81,7 @@ pub struct Entry {
     stop: Option<StopAsk>,
     stop_by_ms: Option<u64>,
     launch: Option<LeaderFrame>,
+    queued_since_ms: Option<u64>,
     let_go: bool,
     output: Outputs,
     input: Inputs,
@@ -243,8 +244,8 @@ impl RunTable {
         self.closing = false;
     }
 
-    pub fn instance_gone(&mut self) {
-        self.abandoned.clear();
+    pub fn owed_only_to(&mut self, live: Option<&InstanceKey>) {
+        self.abandoned.retain(|(owner, _, _)| Some(owner) == live);
     }
 
     pub fn unused(&self) -> bool {
@@ -298,6 +299,7 @@ impl RunTable {
                 stop: None,
                 stop_by_ms: None,
                 launch: None,
+                queued_since_ms: None,
                 let_go: false,
                 output: Outputs::default(),
                 input: Inputs::default(),
@@ -355,13 +357,10 @@ impl RunTable {
             return Err(Refused::NotOpen);
         }
         let sendable = self.sendable(entry);
-        let foreign = self.adopted_key().is_some_and(|key| *key != entry.key);
+        let foreign = self.link.as_ref().is_some_and(|link| link.key != entry.key);
         if foreign {
             self.end(run, Ended::Lost(Lost::Superseded), effects);
             return Ok(());
-        }
-        if !sendable {
-            self.unlinked_since_ms.get_or_insert(now_ms);
         }
         if let Some(entry) = self.entries.get_mut(run) {
             if sendable {
@@ -369,6 +368,7 @@ impl RunTable {
                 effects.push(Effect::Send(to, frame.clone()));
             } else {
                 entry.phase = Phase::Queued;
+                entry.queued_since_ms.get_or_insert(now_ms);
             }
             entry.launch = Some(frame);
         }
@@ -381,7 +381,22 @@ impl RunTable {
         };
         if entry.phase == Phase::Launching && !entry.started {
             entry.phase = Phase::Queued;
-            self.unlinked_since_ms.get_or_insert(now_ms);
+            entry.queued_since_ms.get_or_insert(now_ms);
+        }
+    }
+
+    fn send_queued(&mut self, effects: &mut Vec<Effect>) {
+        let Some(key) = self.adopted_key().cloned() else {
+            return;
+        };
+        let to = self.connection();
+        for entry in self.entries.values_mut() {
+            if entry.key == key && entry.phase == Phase::Queued {
+                if let Some(frame) = entry.launch.clone() {
+                    entry.phase = Phase::Launching;
+                    effects.push(Effect::Send(to, frame));
+                }
+            }
         }
     }
 
@@ -551,20 +566,16 @@ impl RunTable {
             .filter(|(_, entry)| entry.key == key && entry.launched())
             .map(|(run, _)| run.clone())
             .collect();
-        let queued: Vec<String> = self
+        let foreign: Vec<String> = self
             .entries
             .iter()
-            .filter(|(_, entry)| entry.key == key && entry.phase == Phase::Queued)
+            .filter(|(_, entry)| entry.key != key && entry.ended().is_none())
             .map(|(run, _)| run.clone())
             .collect();
-        for run in queued {
-            if let Some(entry) = self.entries.get_mut(&run) {
-                entry.phase = Phase::Launching;
-                if let Some(frame) = entry.launch.clone() {
-                    effects.push(Effect::Send(to, frame));
-                }
-            }
+        for run in foreign {
+            self.end(&run, Ended::Lost(Lost::Superseded), effects);
         }
+        self.send_queued(effects);
         for run in runs {
             let Some(entry) = self.entries.get(&run) else {
                 continue;
@@ -653,6 +664,22 @@ impl RunTable {
         for run in unanswered {
             self.end(&run, Ended::Lost(Lost::Unanswered), effects);
         }
+        let lost_after_ms = self.lost_after_ms;
+        let waited: Vec<String> = self
+            .entries
+            .iter()
+            .filter(|(_, entry)| {
+                entry.phase == Phase::Queued
+                    && entry
+                        .queued_since_ms
+                        .is_some_and(|since| now_ms.saturating_sub(since) >= lost_after_ms)
+            })
+            .map(|(run, _)| run.clone())
+            .collect();
+        for run in waited {
+            self.end(&run, Ended::Lost(Lost::NotSent), effects);
+        }
+        self.send_queued(effects);
         let Some(since) = self.unlinked_since_ms else {
             return;
         };
@@ -822,6 +849,7 @@ impl RunTable {
         };
         entry.started = true;
         entry.launch = None;
+        entry.queued_since_ms = None;
         if entry.phase == Phase::Launching {
             entry.phase = Phase::Live;
         }
