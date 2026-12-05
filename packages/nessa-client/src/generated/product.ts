@@ -6886,16 +6886,17 @@ export interface ModelAccountClearKeyParams {
   requestId: string
   /** As modelAccount.get. */
   revision: number
-  /** A live group of the caller's organization; the root group is the organization itself. */
+  /** A group of the caller's organization, or a deleted one, so a key left behind can be removed; the root group is the organization itself. */
   groupId: string
   provider: ModelProviderName
 }
-/** Why the gateway refused a model account method; nothing changed. model_key_rejected: the provider refused the key on the probe. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails). */
+/** Why the gateway refused a model account method; nothing changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails). */
 export const ModelAccountErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
   GroupNotFound: "group_not_found",
   ModelKeyRejected: "model_key_rejected",
+  ModelProviderUnanswered: "model_provider_unanswered",
   ModelAccountStoreUnavailable: "model_account_store_unavailable",
 } as const
 export type ModelAccountErrorCode =
@@ -6930,7 +6931,7 @@ export interface ModelAccountView {
   revision: number
   /** Providers this account holds a key for. */
   keys: ModelProviderName[]
-  /** True when this is a team account with no key for some provider. */
+  /** True when this is a team account with no key for a provider the organization holds a key for, so that provider's turns are billed to the organization. */
   fallsBackToOrganization: boolean
 }
 /** The provider wire the key is for: Anthropic Messages (Claude) or OpenAI Responses (Codex). */
@@ -7258,7 +7259,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 249,
+  maxReadyMethods: 252,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7723,6 +7724,9 @@ export const ProductMethod = {
   BudgetSet: "budget.set",
   BudgetRemove: "budget.remove",
   ModelUsageList: "modelUsage.list",
+  ModelAccountGet: "modelAccount.get",
+  ModelAccountSetKey: "modelAccount.setKey",
+  ModelAccountClearKey: "modelAccount.clearKey",
   ProfileList: "profile.list",
   ProfileSave: "profile.save",
   ProfileRemove: "profile.remove",
@@ -7995,6 +7999,9 @@ export const productReadyMethods = [
   "budget.set",
   "budget.remove",
   "modelUsage.list",
+  "modelAccount.get",
+  "modelAccount.setKey",
+  "modelAccount.clearKey",
   "profile.list",
   "profile.save",
   "profile.remove",
@@ -8248,6 +8255,9 @@ export const productMethodGrants = {
   "budget.set": "budget.manage",
   "budget.remove": "budget.manage",
   "modelUsage.list": "usage.read",
+  "modelAccount.get": "credential.manage",
+  "modelAccount.setKey": "credential.manage",
+  "modelAccount.clearKey": "credential.manage",
   "profile.list": "conversation.write",
   "profile.save": "conversation.write",
   "profile.remove": "conversation.write",

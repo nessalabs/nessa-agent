@@ -12,9 +12,9 @@ pub mod work;
 pub mod contract_tests;
 
 pub use gateway::{
-    ModelGateway, UpstreamExchange, UpstreamFailure, UpstreamRequest, UpstreamUsage,
+    KeyProbe, ModelGateway, UpstreamExchange, UpstreamFailure, UpstreamRequest, UpstreamUsage,
 };
-pub use keys::{ModelKeys, ProviderKey};
+pub use keys::{ModelKeyWriter, ModelKeys, ProviderKey};
 pub use limits::{CostLimitStore, LimitApplied};
 pub use proxy::{Answer, Egress, EgressParts, Incoming, Route};
 pub use request::{read_request, RequestShape, ShapeError};

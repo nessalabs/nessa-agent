@@ -7709,6 +7709,8 @@ pub enum ModelAccountErrorCode {
     GroupNotFound,
     #[serde(rename = "model_key_rejected")]
     ModelKeyRejected,
+    #[serde(rename = "model_provider_unanswered")]
+    ModelProviderUnanswered,
     #[serde(rename = "model_account_store_unavailable")]
     ModelAccountStoreUnavailable,
 }
@@ -7719,6 +7721,7 @@ impl ModelAccountErrorCode {
             Self::RevisionConflict => "revision_conflict",
             Self::GroupNotFound => "group_not_found",
             Self::ModelKeyRejected => "model_key_rejected",
+            Self::ModelProviderUnanswered => "model_provider_unanswered",
             Self::ModelAccountStoreUnavailable => "model_account_store_unavailable",
         }
     }
@@ -8337,6 +8340,9 @@ pub mod product_method {
     pub const BUDGET_SET: &str = "budget.set";
     pub const BUDGET_REMOVE: &str = "budget.remove";
     pub const MODEL_USAGE_LIST: &str = "modelUsage.list";
+    pub const MODEL_ACCOUNT_GET: &str = "modelAccount.get";
+    pub const MODEL_ACCOUNT_SET_KEY: &str = "modelAccount.setKey";
+    pub const MODEL_ACCOUNT_CLEAR_KEY: &str = "modelAccount.clearKey";
     pub const PROFILE_LIST: &str = "profile.list";
     pub const PROFILE_SAVE: &str = "profile.save";
     pub const PROFILE_REMOVE: &str = "profile.remove";
@@ -8551,7 +8557,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 249
+                items.len() <= 252
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -8817,6 +8823,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "budget.set",
     "budget.remove",
     "modelUsage.list",
+    "modelAccount.get",
+    "modelAccount.setKey",
+    "modelAccount.clearKey",
     "profile.list",
     "profile.save",
     "profile.remove",
@@ -9375,6 +9384,12 @@ pub enum ProductMethod {
     BudgetRemove,
     /// `modelUsage.list`
     ModelUsageList,
+    /// `modelAccount.get`
+    ModelAccountGet,
+    /// `modelAccount.setKey`
+    ModelAccountSetKey,
+    /// `modelAccount.clearKey`
+    ModelAccountClearKey,
     /// `profile.list`
     ProfileList,
     /// `profile.save`
@@ -9639,6 +9654,9 @@ impl ProductMethod {
         ProductMethod::BudgetSet,
         ProductMethod::BudgetRemove,
         ProductMethod::ModelUsageList,
+        ProductMethod::ModelAccountGet,
+        ProductMethod::ModelAccountSetKey,
+        ProductMethod::ModelAccountClearKey,
         ProductMethod::ProfileList,
         ProductMethod::ProfileSave,
         ProductMethod::ProfileRemove,
@@ -9901,6 +9919,9 @@ impl ProductMethod {
             "budget.set" => Some(ProductMethod::BudgetSet),
             "budget.remove" => Some(ProductMethod::BudgetRemove),
             "modelUsage.list" => Some(ProductMethod::ModelUsageList),
+            "modelAccount.get" => Some(ProductMethod::ModelAccountGet),
+            "modelAccount.setKey" => Some(ProductMethod::ModelAccountSetKey),
+            "modelAccount.clearKey" => Some(ProductMethod::ModelAccountClearKey),
             "profile.list" => Some(ProductMethod::ProfileList),
             "profile.save" => Some(ProductMethod::ProfileSave),
             "profile.remove" => Some(ProductMethod::ProfileRemove),
@@ -10160,6 +10181,9 @@ impl ProductMethod {
             ProductMethod::BudgetSet => "budget.set",
             ProductMethod::BudgetRemove => "budget.remove",
             ProductMethod::ModelUsageList => "modelUsage.list",
+            ProductMethod::ModelAccountGet => "modelAccount.get",
+            ProductMethod::ModelAccountSetKey => "modelAccount.setKey",
+            ProductMethod::ModelAccountClearKey => "modelAccount.clearKey",
             ProductMethod::ProfileList => "profile.list",
             ProductMethod::ProfileSave => "profile.save",
             ProductMethod::ProfileRemove => "profile.remove",
@@ -10417,6 +10441,9 @@ impl ProductMethod {
             ProductMethod::BudgetSet => Some("budget.manage"),
             ProductMethod::BudgetRemove => Some("budget.manage"),
             ProductMethod::ModelUsageList => Some("usage.read"),
+            ProductMethod::ModelAccountGet => Some("credential.manage"),
+            ProductMethod::ModelAccountSetKey => Some("credential.manage"),
+            ProductMethod::ModelAccountClearKey => Some("credential.manage"),
             ProductMethod::ProfileList => Some("conversation.write"),
             ProductMethod::ProfileSave => Some("conversation.write"),
             ProductMethod::ProfileRemove => Some("conversation.write"),
@@ -10675,6 +10702,9 @@ impl ProductMethod {
             ProductMethod::BudgetSet => false,
             ProductMethod::BudgetRemove => false,
             ProductMethod::ModelUsageList => false,
+            ProductMethod::ModelAccountGet => false,
+            ProductMethod::ModelAccountSetKey => false,
+            ProductMethod::ModelAccountClearKey => false,
             ProductMethod::ProfileList => false,
             ProductMethod::ProfileSave => false,
             ProductMethod::ProfileRemove => false,
@@ -10931,6 +10961,9 @@ impl ProductMethod {
             ProductMethod::BudgetSet => ProductLane::Requests,
             ProductMethod::BudgetRemove => ProductLane::Requests,
             ProductMethod::ModelUsageList => ProductLane::Requests,
+            ProductMethod::ModelAccountGet => ProductLane::Requests,
+            ProductMethod::ModelAccountSetKey => ProductLane::Requests,
+            ProductMethod::ModelAccountClearKey => ProductLane::Requests,
             ProductMethod::ProfileList => ProductLane::Requests,
             ProductMethod::ProfileSave => ProductLane::Requests,
             ProductMethod::ProfileRemove => ProductLane::Requests,
@@ -11206,6 +11239,9 @@ impl ProductMethod {
             ProductMethod::BudgetSet => Some(&["BudgetChangeResult"]),
             ProductMethod::BudgetRemove => Some(&["BudgetChangeResult"]),
             ProductMethod::ModelUsageList => Some(&["ModelUsageListResult"]),
+            ProductMethod::ModelAccountGet => Some(&["ModelAccountView"]),
+            ProductMethod::ModelAccountSetKey => Some(&["ModelAccountChangeResult"]),
+            ProductMethod::ModelAccountClearKey => Some(&["ModelAccountChangeResult"]),
             ProductMethod::ProfileList => Some(&["ProfileListResult"]),
             ProductMethod::ProfileSave => Some(&["ProfileChangeResult"]),
             ProductMethod::ProfileRemove => Some(&["ProfileChangeResult"]),
@@ -12011,6 +12047,15 @@ impl ProductMethod {
             ProductMethod::ModelUsageList => ProductParams::ModelUsageList(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ModelAccountGet => ProductParams::ModelAccountGet(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ModelAccountSetKey => ProductParams::ModelAccountSetKey(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ModelAccountClearKey => ProductParams::ModelAccountClearKey(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ProfileList => ProductParams::ProfileList(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -12289,6 +12334,9 @@ pub enum ProductParams {
     BudgetSet(BudgetSetParams),
     BudgetRemove(BudgetRemoveParams),
     ModelUsageList(ModelUsageListParams),
+    ModelAccountGet(ModelAccountParams),
+    ModelAccountSetKey(ModelAccountSetKeyParams),
+    ModelAccountClearKey(ModelAccountClearKeyParams),
     ProfileList(ProfileListParams),
     ProfileSave(ProfileSaveParams),
     ProfileRemove(ProfileRemoveParams),
@@ -12569,6 +12617,9 @@ impl ProductParams {
             ProductParams::BudgetSet(_) => ProductMethod::BudgetSet,
             ProductParams::BudgetRemove(_) => ProductMethod::BudgetRemove,
             ProductParams::ModelUsageList(_) => ProductMethod::ModelUsageList,
+            ProductParams::ModelAccountGet(_) => ProductMethod::ModelAccountGet,
+            ProductParams::ModelAccountSetKey(_) => ProductMethod::ModelAccountSetKey,
+            ProductParams::ModelAccountClearKey(_) => ProductMethod::ModelAccountClearKey,
             ProductParams::ProfileList(_) => ProductMethod::ProfileList,
             ProductParams::ProfileSave(_) => ProductMethod::ProfileSave,
             ProductParams::ProfileRemove(_) => ProductMethod::ProfileRemove,

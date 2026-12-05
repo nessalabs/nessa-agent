@@ -833,6 +833,9 @@ pub(super) async fn product_state(
     if let Some(budgets) = super::egress::budget_routes(config) {
         product = product.with_budgets(budgets);
     }
+    if let Some(accounts) = super::egress::model_account_routes(config, profiles.accounts.clone()) {
+        product = product.with_model_accounts(accounts);
+    }
     if let Some(guests) = guest_routes {
         product = product.with_guests(guests);
     }

@@ -1477,6 +1477,24 @@
       "lane": "requests",
       "result": "ModelUsageListResult"
     },
+    "modelAccount.get": {
+      "params": "ModelAccountParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ModelAccountView"
+    },
+    "modelAccount.setKey": {
+      "params": "ModelAccountSetKeyParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ModelAccountChangeResult"
+    },
+    "modelAccount.clearKey": {
+      "params": "ModelAccountClearKeyParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ModelAccountChangeResult"
+    },
     "profile.list": {
       "params": "ProfileListParams",
       "grant": "conversation.write",

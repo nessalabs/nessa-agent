@@ -1576,6 +1576,27 @@
       "destructive": false
     },
     {
+      "name": "modelAccount.get",
+      "params": "ModelAccountParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "modelAccount.setKey",
+      "params": "ModelAccountSetKeyParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "modelAccount.clearKey",
+      "params": "ModelAccountClearKeyParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
       "name": "profile.list",
       "params": "ProfileListParams",
       "grant": "conversation.write",

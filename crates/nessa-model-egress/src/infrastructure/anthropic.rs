@@ -7,7 +7,8 @@ use serde_json::Value;
 use super::sse::SseEvent;
 use super::upstream::{self, count, UsageWire};
 use crate::application::{
-    ModelGateway, ProviderKey, UpstreamExchange, UpstreamFailure, UpstreamRequest, UpstreamUsage,
+    KeyProbe, ModelGateway, ProviderKey, UpstreamExchange, UpstreamFailure, UpstreamRequest,
+    UpstreamUsage,
 };
 use crate::domain::{CacheTtl, Reported, RequestId, UsageReport};
 
@@ -75,6 +76,22 @@ impl UsageWire for AnthropicWire {
         ("x-api-key", key.expose().to_owned())
     }
 
+    fn probe_path(&self) -> &'static str {
+        "/v1/models?limit=1"
+    }
+
+    fn probe_headers(&self) -> &'static [(&'static str, &'static str)] {
+        &[("anthropic-version", "2023-06-01")]
+    }
+
+    fn probe_verdict(&self, status: u16) -> KeyProbe {
+        match status {
+            200..=299 => KeyProbe::Accepted,
+            401 | 403 => KeyProbe::Rejected,
+            _ => KeyProbe::Unanswered,
+        }
+    }
+
     fn request_id_header(&self) -> &'static str {
         "request-id"
     }
@@ -126,6 +143,10 @@ impl UsageWire for AnthropicWire {
 impl ModelGateway for AnthropicGateway {
     fn provider(&self) -> EgressProvider {
         EgressProvider::Anthropic
+    }
+
+    async fn probe(&self, key: &ProviderKey) -> KeyProbe {
+        upstream::probe(&self.client, &self.base, self.wire.as_ref(), key).await
     }
 
     async fn forward(

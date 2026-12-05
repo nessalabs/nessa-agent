@@ -27,6 +27,7 @@ import { createTerminalApi, type TerminalApi } from "./terminal-api.js"
 import { createChannelApi, type ChannelApi } from "./channel-api.js"
 import { createCredentialApi, type CredentialApi } from "./credential-api.js"
 import { createBudgetApi, type BudgetApi } from "./budget-api.js"
+import { createModelAccountApi, type ModelAccountApi } from "./model-account-api.js"
 import { createGroupApi, type GroupApi } from "./group-api.js"
 import { createTeamApi, type TeamApi } from "./team-api.js"
 import { createPeopleApi, type PeopleApi } from "./people-api.js"
@@ -141,6 +142,8 @@ export class NessaClient {
   readonly groups: GroupApi
   /** The organization's cost limits and model usage, for an organization admin. */
   readonly budgets: BudgetApi
+  /** Which model providers each group holds a key for, for an organization admin. */
+  readonly modelAccounts: ModelAccountApi
   /** A team's agent profiles and connectors, for its members to pick and its admins to manage. */
   readonly team: TeamApi
   /** The names of the organization's people, for an organization admin. */
@@ -204,6 +207,7 @@ export class NessaClient {
     this.credentials = createCredentialApi(wire, newRequestId)
     this.groups = createGroupApi(wire)
     this.budgets = createBudgetApi(wire)
+    this.modelAccounts = createModelAccountApi(wire)
     this.team = createTeamApi(wire, newRequestId)
     this.people = createPeopleApi(wire)
     this.shares = createShareApi(wire)

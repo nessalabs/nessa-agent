@@ -5,8 +5,9 @@ use std::time::Duration;
 
 use nessa_deployment::Epoch;
 use nessa_gateway::cli::entrypoint::EGRESS_HELP;
+use nessa_gateway::conversation::application::model_accounts::ModelAccountStore;
 use nessa_gateway::env::{self as gateway_env, Environment};
-use nessa_gateway::product::BudgetRoutes;
+use nessa_gateway::product::{BudgetRoutes, ModelAccountRoutes};
 use nessa_model_egress::application::{
     AccountsAt, CostLimitStore, EgressStoreError, LimitApplied, RowPage, RowQuery, UsageRead,
 };
@@ -83,17 +84,8 @@ async fn serve_holding(
         );
     }
     let term = place.term();
-    let keys =
-        variable("NESSA_EGRESS_MODEL_KEYS").map_or_else(|| place.model_keys(), PathBuf::from);
-    let gateways: Vec<Arc<dyn ModelGateway>> = vec![
-        Arc::new(AnthropicGateway::new(
-            variable("NESSA_EGRESS_ANTHROPIC_URL")
-                .unwrap_or_else(|| anthropic::DEFAULT_BASE.into()),
-        )),
-        Arc::new(OpenaiGateway::new(
-            variable("NESSA_EGRESS_OPENAI_URL").unwrap_or_else(|| openai::DEFAULT_BASE.into()),
-        )),
-    ];
+    let keys = place.model_keys();
+    let gateways = upstreams();
     let deployment = place.deployment_name();
     let peer = place.peer();
     let egress = Arc::new(Egress::new(EgressParts {
@@ -257,7 +249,10 @@ impl Place {
     }
 
     fn model_keys(&self) -> PathBuf {
-        gateway_env::egress_model_keys(&self.namespace)
+        variable("NESSA_EGRESS_MODEL_KEYS").map_or_else(
+            || gateway_env::egress_model_keys(&self.namespace),
+            PathBuf::from,
+        )
     }
 
     async fn ledger(&self) -> Result<Ledger, RunError> {
@@ -280,6 +275,39 @@ impl Place {
             gateway_env::read_local_term(&namespace)
         }))
     }
+}
+
+fn upstreams() -> Vec<Arc<dyn ModelGateway>> {
+    vec![
+        Arc::new(AnthropicGateway::new(
+            variable("NESSA_EGRESS_ANTHROPIC_URL")
+                .unwrap_or_else(|| anthropic::DEFAULT_BASE.into()),
+        )),
+        Arc::new(OpenaiGateway::new(
+            variable("NESSA_EGRESS_OPENAI_URL").unwrap_or_else(|| openai::DEFAULT_BASE.into()),
+        )),
+    ]
+}
+
+pub(super) fn model_account_routes(
+    config: &Environment,
+    accounts: Arc<dyn ModelAccountStore>,
+) -> Option<Arc<ModelAccountRoutes>> {
+    if config.shared_deployment().is_some() {
+        return None;
+    }
+    let Some(namespace) = config.namespace() else {
+        tracing::warn!("no local namespace for model keys; model account methods answer model_account_store_unavailable");
+        return None;
+    };
+    let place = Place {
+        namespace: namespace.to_path_buf(),
+    };
+    Some(Arc::new(ModelAccountRoutes::new(
+        accounts,
+        Arc::new(FileModelKeys::new(place.model_keys())),
+        upstreams(),
+    )))
 }
 
 pub(super) fn budget_routes(config: &Environment) -> Option<Arc<BudgetRoutes>> {
