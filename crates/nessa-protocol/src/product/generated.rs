@@ -10623,6 +10623,15 @@ impl ProductMethod {
             ProductMethod::GuestKey => false,
             ProductMethod::GuestDial => false,
             ProductMethod::GuestHangUp => false,
+            ProductMethod::ProfileList => false,
+            ProductMethod::ProfileSave => false,
+            ProductMethod::ProfileRemove => false,
+            ProductMethod::ProfileAttachConnector => false,
+            ProductMethod::ProfileDetachConnector => false,
+            ProductMethod::ConnectorList => false,
+            ProductMethod::ConnectorCreate => false,
+            ProductMethod::ConnectorRemove => false,
+            ProductMethod::ConversationSetProfile => false,
         }
     }
 
