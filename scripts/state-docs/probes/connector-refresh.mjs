@@ -200,4 +200,88 @@ export const probes = [
         'scenario = "consent"',
       ),
   },
+  {
+    document: "gateway-connector-refresh",
+    name: "Revoke dropped tokens with a POST held in memory, so a crash before it succeeds leaves them live",
+    expectedRules: ["NothingDroppedStaysLive"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nDurableQueue == TRUE",
+        "\nDurableQueue == FALSE",
+        'scenario = "lifecycle"',
+      ),
+  },
+  {
+    document: "gateway-connector-refresh",
+    name: "Keep exchanged tokens only in the attempt's memory until confirm, so a crash leaves them live",
+    expectedRules: ["NothingDroppedStaysLive"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nParkIssued == TRUE",
+        "\nParkIssued == FALSE",
+        'scenario = "lifecycle"',
+      ),
+  },
+  {
+    document: "gateway-connector-refresh",
+    name: "Remove a connector without retiring its attempt and row",
+    expectedRules: ["RemovedHoldsNothing"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nRetireOnRemove == TRUE",
+        "\nRetireOnRemove == FALSE",
+        'scenario = "lifecycle"',
+      ),
+  },
+  {
+    document: "gateway-connector-refresh",
+    name: "Witness: a second consent replaces the first token",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nWitness == TRUE",
+        "\nWitness == NoReplacedToken",
+        'scenario = "lifecycle"',
+      ),
+  },
+  {
+    document: "gateway-connector-refresh",
+    name: "Witness: a removal of a connector that held a token completes",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nWitness == TRUE",
+        "\nWitness == NoRemovalDone",
+        'scenario = "lifecycle"',
+      ),
+  },
+  {
+    document: "gateway-connector-refresh",
+    name: "Witness: a queued token is revoked at the provider",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nWitness == TRUE",
+        "\nWitness == NoProviderRevocation",
+        'scenario = "lifecycle"',
+      ),
+  },
+  {
+    document: "gateway-connector-refresh",
+    name: "Let the sweep revoke a queued token the row holds (a write whose answer was lost)",
+    expectedRules: ["HeldIsLive"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nSweepChecksRow == TRUE",
+        "\nSweepChecksRow == FALSE",
+        'scenario = "lifecycle"',
+      ),
+  },
 ]
