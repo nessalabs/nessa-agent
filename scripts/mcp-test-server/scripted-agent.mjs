@@ -116,6 +116,7 @@ import {
   ScriptedUsageLimitError,
 } from "./scripted-scenario.mjs"
 import { SERVER } from "./local-gateway.mjs"
+import { callModel, codexConfigFile, modelEndpoint, print } from "./scripted-model.mjs"
 
 /** How long an MCP request waits for its stand-in's answer. */
 const MCP_DEADLINE_MS = 10_000
@@ -154,6 +155,18 @@ if (
   process.stderr.write(
     `usage: scripted-agent.mjs ${AGENTS.join("|")} <tool>\n       scripted-agent.mjs ${SCENARIO_AGENTS.join("|")} --scenario <file>\n`,
   )
+  process.exit(2)
+}
+let processModel = null
+try {
+  processModel =
+    agent === "codex"
+      ? modelEndpoint("codex", process.env, {
+          config: codexConfigFile(process.env),
+        })
+      : null
+} catch (error) {
+  process.stderr.write(`scripted-agent: ${error.message}\n`)
   process.exit(2)
 }
 // The focused mode supplies native-existence evidence only. It never chooses
@@ -451,6 +464,7 @@ async function openSession(params, sessionId, opening) {
   sessions.set(sessionId, {
     values,
     servers,
+    model: sessionModel(params),
     prompt: null,
     recorded: false,
     nativeContext: focusedNativeWorkspace(params.cwd),
@@ -466,6 +480,14 @@ async function openSession(params, sessionId, opening) {
   })
   if (agent === "kiro") return { sessionId, ...kiroSession(values) }
   return { sessionId, configOptions: configOptions(agent, values) }
+}
+
+function sessionModel(params) {
+  if (agent === "claude")
+    return modelEndpoint("claude", process.env, {
+      settings: params?._meta?.claudeCode?.options?.settings,
+    })
+  return processModel
 }
 
 const handlers = {
@@ -649,8 +671,6 @@ const replies = new Map()
  * https://github.com from the variables alone; `none` where there is none.
  */
 function credentialFacts(env = process.env) {
-  const print = (secret) =>
-    secret ? createHash("sha256").update(secret).digest("hex").slice(0, 16) : "none"
   const filled = spawnSync("git", ["credential", "fill"], {
     input: "protocol=https\nhost=github.com\n\n",
     // Only what the gateway gave: never this machine's own helpers, such
@@ -668,7 +688,10 @@ function credentialFacts(env = process.env) {
   })
   const password =
     filled.status === 0 ? /^password=(.*)$/m.exec(filled.stdout ?? "")?.[1] : undefined
-  return { githubToken: print(env.GH_TOKEN), gitPassword: print(password) }
+  return {
+    githubToken: print(env.GH_TOKEN),
+    gitPassword: print(password),
+  }
 }
 
 /** One prompt of the scenario: the turn `prompt` matches, or a failure when none does. */
@@ -832,6 +855,9 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
       openCall: (name) => calls.get(name),
       rememberCall: (name, id) => calls.set(name, id),
       clearCall: (name) => calls.delete(name),
+      model: session.model
+        ? (request, signal) => callModel(session.model, request, { signal })
+        : null,
     })
     if (outcome.fail) throw new Error(outcome.fail)
     return outcome.usage

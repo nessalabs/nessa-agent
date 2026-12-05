@@ -20,11 +20,13 @@ export async function startReplicaPair({
   scenario,
   instance = "two-replica",
   ttlMs = 1500,
+  environment = {},
 }) {
   if (!postgres) throw new Error("the two-replica check needs a Postgres URL")
   const deployment = `stress-${randomBytes(6).toString("hex")}`
   const identity = workloadIdentity(deployment)
   const shared = {
+    ...environment,
     NESSA_DEPLOYMENT_DATABASE_URL: postgres,
     NESSA_DEPLOYMENT_ID: deployment,
     NESSA_LEASE_TTL_MS: String(ttlMs),
