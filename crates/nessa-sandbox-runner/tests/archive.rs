@@ -124,3 +124,27 @@ fn a_restore_refuses_paths_outside_its_two_roots() {
         Err(RestoreError::UnsafePath(_))
     ));
 }
+
+#[test]
+fn the_digest_tells_apart_names_that_are_not_utf8() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    let named = |byte: u8| {
+        let root = tempfile::tempdir().unwrap();
+        let paths = RunnerPaths::under(root.path());
+        fs::create_dir_all(paths.workspace()).unwrap();
+        fs::write(paths.workspace().join(OsStr::from_bytes(&[byte])), "same").unwrap();
+        (root, paths)
+    };
+    let (_first_root, first) = named(0xFE);
+    let (_second_root, second) = named(0xFF);
+    assert_ne!(
+        live_tree_digest(&first).unwrap(),
+        live_tree_digest(&second).unwrap()
+    );
+    let before = live_tree_digest(&second).unwrap();
+    let archive = second.at("/snap.tar.zst");
+    let written = write_archive(&second, &archive, 10 << 20).unwrap();
+    wipe(&second);
+    unpack_archive(&second, &archive, &written.sha256).unwrap();
+    assert_eq!(live_tree_digest(&second).unwrap(), before);
+}

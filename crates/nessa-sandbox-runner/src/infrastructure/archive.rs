@@ -91,7 +91,7 @@ fn walk(root: &Path, prefix: &str, entries: &mut Vec<TreeEntry>) -> io::Result<(
     if !metadata.is_dir() {
         return Ok(());
     }
-    let mut pending = vec![(root.to_path_buf(), prefix.to_owned())];
+    let mut pending = vec![(root.to_path_buf(), prefix.as_bytes().to_vec())];
     while let Some((directory, name)) = pending.pop() {
         let metadata = fs::symlink_metadata(&directory)?;
         entries.push(TreeEntry {
@@ -102,7 +102,9 @@ fn walk(root: &Path, prefix: &str, entries: &mut Vec<TreeEntry>) -> io::Result<(
         });
         for child in fs::read_dir(&directory)? {
             let child = child?;
-            let child_name = format!("{name}/{}", child.file_name().to_string_lossy());
+            let mut child_name = name.clone();
+            child_name.push(b'/');
+            child_name.extend_from_slice(child.file_name().as_encoded_bytes());
             let child_path = child.path();
             let metadata = fs::symlink_metadata(&child_path)?;
             let kind = metadata.file_type();
@@ -231,9 +233,6 @@ pub fn unpack_archive(
     let mut tar = tar::Archive::new(decoder);
     tar.set_preserve_permissions(true);
     tar.set_preserve_ownerships(paths.is_system());
-    for (_, root) in paths.archive_roots() {
-        fs::create_dir_all(&root)?;
-    }
     for entry in tar.entries()? {
         let mut entry = entry?;
         let named = entry.path()?.into_owned();
