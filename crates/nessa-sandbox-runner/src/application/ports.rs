@@ -21,6 +21,7 @@ pub trait Processes: Send + Sync {
     fn close_input(&self, run: &str, channel: &str);
     fn stop(&self, run: &str, grace_ms: u64, kill_ms: u64);
     fn kill(&self, run: &str);
+    fn sweep(&self, uid: u32, inbox: Inbox);
 }
 
 pub trait Answers: Send + Sync {

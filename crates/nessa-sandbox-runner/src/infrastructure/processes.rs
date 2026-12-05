@@ -130,6 +130,7 @@ impl Group {
 struct ProcStatus {
     uid: u32,
     session: i32,
+    dead: bool,
 }
 
 fn pids_where(keep: impl Fn(&ProcStatus) -> bool) -> Vec<i32> {
@@ -140,7 +141,7 @@ fn pids_where(keep: impl Fn(&ProcStatus) -> bool) -> Vec<i32> {
     entries
         .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<i32>().ok())
         .filter(|pid| *pid != own)
-        .filter(|pid| proc_status(*pid).is_some_and(|status| keep(&status)))
+        .filter(|pid| proc_status(*pid).is_some_and(|status| !status.dead && keep(&status)))
         .collect()
 }
 
@@ -155,8 +156,10 @@ fn proc_status(pid: i32) -> Option<ProcStatus> {
         .ok()?;
     let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     let after_name = stat.rsplit_once(')')?.1;
-    let session = after_name.split_whitespace().nth(3)?.parse().ok()?;
-    Some(ProcStatus { uid, session })
+    let mut fields = after_name.split_whitespace();
+    let dead = matches!(fields.next()?, "Z" | "X" | "x");
+    let session = fields.nth(2)?.parse().ok()?;
+    Some(ProcStatus { uid, session, dead })
 }
 
 pub struct LocalProcesses {
@@ -578,6 +581,25 @@ impl Processes for LocalProcesses {
 
     fn kill(&self, run: &str) {
         self.send_control(run, Control::Kill);
+    }
+
+    fn sweep(&self, uid: u32, inbox: Inbox) {
+        let isolation = self.isolation.clone();
+        tokio::spawn(async move {
+            let confirmed = match isolation {
+                Isolation::Users { .. } => {
+                    let group = Group {
+                        isolation,
+                        uid,
+                        session: None,
+                        cgroup: None,
+                    };
+                    group.kill_all().await.confirmed
+                }
+                Isolation::Shared => true,
+            };
+            let _ = inbox.send(Event::Swept { uid, confirmed });
+        });
     }
 }
 

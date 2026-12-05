@@ -97,6 +97,7 @@ impl Service {
                 kill_ms,
             } => ports.processes.stop(&run, grace_ms, kill_ms),
             Effect::Kill { run } => ports.processes.kill(&run),
+            Effect::Sweep { uid } => ports.processes.sweep(uid, self.inbox.clone()),
             Effect::AnswerHelper { ticket, answer } => ports.answers.helper(ticket, answer),
             Effect::AnswerGit { ticket, answer } => ports.answers.git(ticket, answer),
             Effect::AnswerEgress { ticket, allowed } => ports.answers.egress(ticket, allowed),

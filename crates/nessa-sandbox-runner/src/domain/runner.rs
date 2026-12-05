@@ -125,6 +125,10 @@ pub enum Event {
         outcome: Result<SnapshotTaken, SnapshotFailure>,
     },
     Terminating,
+    Swept {
+        uid: u32,
+        confirmed: bool,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -187,6 +191,9 @@ pub enum Effect {
     },
     Kill {
         run: String,
+    },
+    Sweep {
+        uid: u32,
     },
     AnswerHelper {
         ticket: Ticket,
@@ -272,6 +279,7 @@ pub struct Runner {
     idle_report_ms: u64,
     runs: BTreeMap<String, Run>,
     gone: BTreeMap<String, Cleanup>,
+    quarantined: BTreeSet<u32>,
     pending_adopt: Option<PendingAdopt>,
     snapshotting: Option<SnapshotRequest>,
     exiting: Option<i32>,
@@ -300,6 +308,7 @@ impl Runner {
             idle_report_ms: 0,
             runs: BTreeMap::new(),
             gone: BTreeMap::new(),
+            quarantined: BTreeSet::new(),
             pending_adopt: None,
             snapshotting: None,
             exiting: None,
@@ -416,7 +425,7 @@ impl Runner {
                 bytes_down,
             } => self.egress_closed(ticket, bytes_up, bytes_down, &mut effects),
             Event::SnapshotAsked { ticket, max_bytes } => {
-                if self.snapshotting.is_some() || !self.runs.is_empty() || self.exiting.is_some() {
+                if !self.quiet() || self.exiting.is_some() {
                     effects.push(Effect::AnswerSnapshotBusy { ticket });
                 } else {
                     let request = SnapshotRequest::Local { ticket };
@@ -432,6 +441,11 @@ impl Runner {
                 self.snapshot_finished(request, outcome, &mut effects)
             }
             Event::Terminating => self.terminating(&mut effects),
+            Event::Swept { uid, confirmed } => {
+                if confirmed {
+                    self.quarantined.remove(&uid);
+                }
+            }
         }
         for effect in &effects {
             if matches!(effect, Effect::Send(..)) {
@@ -648,7 +662,7 @@ impl Runner {
             LeaderFrame::Snapshot(snapshot) => {
                 let failure = if snapshot.cmd_epoch != self.adopted {
                     Some(SnapshotFailure::StaleEpoch)
-                } else if !self.runs.is_empty() || self.snapshotting.is_some() {
+                } else if !self.quiet() {
                     Some(SnapshotFailure::Busy)
                 } else {
                     None
@@ -867,7 +881,12 @@ impl Runner {
         match self.pool {
             UidPool::Shared(uid) => Some(uid),
             UidPool::Isolated { first, last } => {
-                let held: BTreeSet<u32> = self.runs.values().map(|run| run.uid).collect();
+                let held: BTreeSet<u32> = self
+                    .runs
+                    .values()
+                    .map(|run| run.uid)
+                    .chain(self.quarantined.iter().copied())
+                    .collect();
                 (first..=last).find(|uid| !held.contains(uid))
             }
         }
@@ -880,12 +899,7 @@ impl Runner {
         if self.snapshotting.is_some() || self.draining {
             return Some(LaunchRefusal::Busy);
         }
-        if kind == RunKind::Turn
-            && self
-                .runs
-                .values()
-                .any(|run| run.kind == RunKind::Turn && run.phase != Phase::Killing)
-        {
+        if kind == RunKind::Turn && self.runs.values().any(|run| run.kind == RunKind::Turn) {
             return Some(LaunchRefusal::Busy);
         }
         None
@@ -1102,6 +1116,9 @@ impl Runner {
             return;
         };
         self.gone.insert(name.to_owned(), cleanup);
+        if !cleanup.confirmed && matches!(self.pool, UidPool::Isolated { .. }) {
+            self.quarantined.insert(run.uid);
+        }
         let killed_by_adopt = self
             .pending_adopt
             .as_ref()
@@ -1413,12 +1430,25 @@ impl Runner {
                 }
             }
         }
+        if self.exiting.is_none() {
+            for uid in &self.quarantined {
+                effects.push(Effect::Sweep { uid: *uid });
+            }
+        }
         if self.idle_report_ms > 0
             && now_ms.saturating_sub(self.last_activity_ms) >= self.idle_report_ms
         {
             self.last_activity_ms = now_ms;
             self.send_to_adopter(RunnerFrame::Activity(self.activity()), effects);
         }
+    }
+
+    pub fn quarantined(&self) -> &BTreeSet<u32> {
+        &self.quarantined
+    }
+
+    fn quiet(&self) -> bool {
+        self.runs.is_empty() && self.snapshotting.is_none() && self.quarantined.is_empty()
     }
 
     pub fn activity(&self) -> Activity {

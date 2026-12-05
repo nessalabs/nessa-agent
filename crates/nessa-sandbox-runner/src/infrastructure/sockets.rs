@@ -287,6 +287,14 @@ pub fn serve_mcp(listener: UnixListener, tickets: Arc<Tickets>, channels: Channe
                 if let Ok(mut channels) = channels.lock() {
                     channels.insert((run.clone(), channel.clone()), writer);
                 }
+                let early = stream.buffer().to_vec();
+                if !early.is_empty() {
+                    let _ = inbox.send(Event::ProcessOutput {
+                        run: run.clone(),
+                        channel: channel.clone(),
+                        data: early,
+                    });
+                }
                 let (mut reader, mut sink) = stream.into_inner().into_split();
                 tokio::spawn(async move {
                     while let Some(Some(bytes)) = queue.recv().await {

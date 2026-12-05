@@ -161,6 +161,20 @@ fn alphabet() -> Vec<Event> {
             workspace_changed: false,
         });
     }
+    for run in ["r1", "t1"] {
+        events.push(Event::RunGone {
+            run: run.to_owned(),
+            cleanup: Cleanup {
+                confirmed: false,
+                forced: true,
+            },
+            workspace_changed: false,
+        });
+    }
+    events.push(Event::Swept {
+        uid: 20000,
+        confirmed: true,
+    });
     events.push(Event::RunNotStarted {
         run: "r1".to_owned(),
         reason: LaunchRefusal::AgentUnavailable,
@@ -235,7 +249,18 @@ fn check(walk: &mut Walk, event: &Event, trace: &[Event]) {
             at()
         );
         match effect {
-            Effect::Launch { launch, .. } => {
+            Effect::Launch { launch, uid, .. } => {
+                assert!(
+                    !before.runs().values().any(|run| run.kind == RunKind::Turn),
+                    "HomeNeverShared {}",
+                    at()
+                );
+                assert!(
+                    !before.quarantined().contains(uid)
+                        && !before.runs().values().any(|run| run.uid == *uid),
+                    "UidNeverShared (launch) {}",
+                    at()
+                );
                 assert_eq!(
                     launch.cmd_epoch,
                     after.adopted(),
@@ -254,7 +279,13 @@ fn check(walk: &mut Walk, event: &Event, trace: &[Event]) {
                     at()
                 );
             }
-            Effect::StartTask { task, .. } => {
+            Effect::StartTask { task, uid, .. } => {
+                assert!(
+                    !before.quarantined().contains(uid)
+                        && !before.runs().values().any(|run| run.uid == *uid),
+                    "UidNeverShared (task) {}",
+                    at()
+                );
                 assert_eq!(
                     task.cmd_epoch,
                     after.adopted(),
@@ -282,7 +313,11 @@ fn check(walk: &mut Walk, event: &Event, trace: &[Event]) {
                 );
             }
             Effect::TakeSnapshot { .. } => {
-                assert!(after.runs().is_empty(), "SnapshotQuiet {}", at());
+                assert!(
+                    after.runs().is_empty() && after.quarantined().is_empty(),
+                    "SnapshotQuiet {}",
+                    at()
+                );
             }
             Effect::Exit(_) => {
                 assert!(after.runs().is_empty(), "exit with runs left {}", at());
@@ -363,12 +398,16 @@ fn long_random_walks_keep_the_runner_rules_and_reach_the_hard_states() {
             if walk.runner.is_snapshotting() {
                 reached.insert("snapshot");
             }
+            if !walk.runner.quarantined().is_empty() {
+                reached.insert("quarantine");
+            }
         }
     }
     assert_eq!(
         reached,
         BTreeSet::from([
             "exit",
+            "quarantine",
             "second adoption",
             "snapshot",
             "unacked past the bound"
@@ -571,6 +610,113 @@ fn silence_past_the_grace_kills_every_run() {
     assert!(killed.contains(&Effect::Kill {
         run: "r1".to_owned()
     }));
+}
+
+fn live_turn(walk: &mut Walk) {
+    walk.runner.handle(1, Event::Connected(A));
+    walk.runner.handle(2, Event::Frame(A, adopt(1, BOOT)));
+    walk.runner.handle(3, Event::Frame(A, launch("r1", 1)));
+    walk.runner.handle(
+        4,
+        Event::RunStarted {
+            run: "r1".to_owned(),
+        },
+    );
+}
+
+fn refused_busy(effects: &[Effect]) -> bool {
+    matches!(
+        frames(effects)[..],
+        [RunnerFrame::LaunchRefused(refused)] if refused.reason == LaunchRefusal::Busy
+    )
+}
+
+#[test]
+fn a_turn_waits_until_the_last_turn_is_gone_not_only_killed() {
+    let mut walk = fresh();
+    live_turn(&mut walk);
+    for at in [5, 6] {
+        walk.runner.handle(
+            at,
+            Event::ProcessOutput {
+                run: "r1".to_owned(),
+                channel: "acp".to_owned(),
+                data: vec![0; BIG],
+            },
+        );
+    }
+    assert_eq!(walk.runner.runs()["r1"].phase, Phase::Killing);
+    assert!(refused_busy(
+        &walk.runner.handle(7, Event::Frame(A, launch("r2", 1)))
+    ));
+    walk.runner.handle(
+        8,
+        Event::RunGone {
+            run: "r1".to_owned(),
+            cleanup: cleanup(),
+            workspace_changed: false,
+        },
+    );
+    let effects = walk.runner.handle(9, Event::Frame(A, launch("r2", 1)));
+    assert!(effects
+        .iter()
+        .any(|effect| matches!(effect, Effect::Launch { run, .. } if run == "r2")));
+}
+
+#[test]
+fn a_survivor_keeps_its_uid_out_of_the_pool_and_blocks_snapshots_until_swept() {
+    let mut walk = fresh();
+    live_turn(&mut walk);
+    let uid = walk.runner.runs()["r1"].uid;
+    walk.runner.handle(
+        5,
+        Event::RunGone {
+            run: "r1".to_owned(),
+            cleanup: Cleanup {
+                confirmed: false,
+                forced: true,
+            },
+            workspace_changed: false,
+        },
+    );
+    assert!(walk.runner.quarantined().contains(&uid));
+    let ticked = walk.runner.handle(6, Event::Tick { disk_bytes: 0 });
+    assert!(ticked.contains(&Effect::Sweep { uid }));
+    let snapshot = walk.runner.handle(
+        7,
+        Event::Frame(
+            A,
+            LeaderFrame::Snapshot(Snapshot {
+                request: "s".to_owned(),
+                cmd_epoch: 1,
+                upload: None,
+            }),
+        ),
+    );
+    assert!(matches!(
+        frames(&snapshot)[..],
+        [RunnerFrame::SnapshotFailed(failed)] if failed.reason == SnapshotFailure::Busy
+    ));
+    let effects = walk.runner.handle(8, Event::Frame(A, launch("r2", 1)));
+    assert!(effects
+        .iter()
+        .any(|effect| matches!(effect, Effect::Launch { uid: given, .. } if *given != uid)));
+    walk.runner.handle(
+        9,
+        Event::Swept {
+            uid,
+            confirmed: false,
+        },
+    );
+    assert!(walk.runner.quarantined().contains(&uid));
+    walk.runner.handle(
+        10,
+        Event::Swept {
+            uid,
+            confirmed: true,
+        },
+    );
+    assert!(walk.runner.quarantined().is_empty());
 }
 
 trait WithTime {

@@ -25,7 +25,9 @@ AdoptOnlyUp == TRUE             \* never adopt an epoch below the adopted one
 KillOnAdopt == TRUE             \* adopting kills every run below the new epoch
 LaunchAtAdoptedEpoch == TRUE    \* launch only from the adopting connection, at the adopted epoch
 OneLiveRun == TRUE              \* a launch while a run is live is refused busy
-UidHeldUntilGone == TRUE        \* a run's uid returns to the pool only when its processes are gone
+HomeHeldUntilGone == TRUE       \* a launch waits until no run is live or being killed (one native home)
+UidHeldUntilGone == TRUE        \* a run's uid stays out of the pool while its run is being killed
+HeldByProcesses == TRUE         \* a uid stays out of the pool while any process of it survives
 DropStaleOutput == TRUE         \* output of a run being killed or below the adopted epoch is not sent
 UnackedBound == TRUE            \* a run past the unacked bound is killed
 QuiesceForSnapshot == TRUE      \* snapshot only with no process alive; no launch until it is done
@@ -64,6 +66,8 @@ Live == {r \in Runs : run[r].st = "live"}
 Held == {run[r].uid : r \in {x \in Runs : IF UidHeldUntilGone
                                              THEN run[x].st \in {"live", "killing"}
                                              ELSE run[x].st = "live"}}
+        \cup (IF HeldByProcesses THEN {p[2] : p \in procs} ELSE {})
+Busy == {r \in Runs : run[r].st \in {"live", "killing"}}
 KillBelow(e) == [r \in Runs |-> IF run[r].st = "live" /\ run[r].ep < e
                                    THEN [run[r] EXCEPT !.st = "killing"] ELSE run[r]]
 
@@ -103,12 +107,14 @@ Launch(l, r) ==
   /\ ~exited /\ l \in heard /\ run[r].st = "none"
   /\ LaunchAtAdoptedEpoch => (l = adopter /\ EpochOf(l) = adopted)
   /\ OneLiveRun => Live = {}
+  /\ HomeHeldUntilGone => Busy = {}
   /\ QuiesceForSnapshot => ~snapping
   /\ \E u \in Uids \ Held :
        /\ run' = [run EXCEPT ![r] = [st |-> "live", ep |-> EpochOf(l), uid |-> u, unacked |-> 0]]
        /\ procs' = procs \cup {<<r, u>>}
        /\ log' = log \cup {[k |-> "launch", ep |-> EpochOf(l), at |-> adopted,
-                            clash |-> \E p \in procs : p[2] = u]}
+                            clash |-> \E p \in procs : p[2] = u,
+                            home |-> Busy # {}]}
   /\ UNCHANGED <<scenario, adopted, adopter, heard, snapping, exited>>
 
 \* The adopting leader stops its own live run.
@@ -123,6 +129,19 @@ Reap(r) ==
   /\ procs' = {p \in procs : p[1] # r}
   /\ run' = [run EXCEPT ![r].st = "gone"]
   /\ UNCHANGED <<scenario, adopted, adopter, heard, snapping, exited, log>>
+
+\* cgroup.kill lands but a process of the run outlives the kill deadline: the
+\* run is gone (cleanup unconfirmed) and the survivor keeps its uid.
+ReapPartial(r) ==
+  /\ run[r].st = "killing" /\ \E p \in procs : p[1] = r
+  /\ run' = [run EXCEPT ![r].st = "gone"]
+  /\ UNCHANGED <<scenario, adopted, adopter, heard, procs, snapping, exited, log>>
+
+\* A later sweep of a gone run's uid kills its survivor.
+Sweep(r) ==
+  /\ run[r].st = "gone" /\ \E p \in procs : p[1] = r
+  /\ procs' = {p \in procs : p[1] # r}
+  /\ UNCHANGED <<scenario, adopted, adopter, heard, run, snapping, exited, log>>
 
 \* A run's process writes a frame of output; the runner sends it to the
 \* adopting leader unless the run is stale, and kills a run past the bound.
@@ -159,7 +178,7 @@ SnapshotDone ==
 Next ==
   \/ \E l \in {1, 2, 3} : Adopt(l)
   \/ \E l \in {1, 2, 3}, r \in Runs : Launch(l, r)
-  \/ \E r \in Runs : Stop(r) \/ Reap(r) \/ Output(r) \/ Ack(r)
+  \/ \E r \in Runs : Stop(r) \/ Reap(r) \/ ReapPartial(r) \/ Sweep(r) \/ Output(r) \/ Ack(r)
   \/ SnapshotStart \/ SnapshotDone
 
 Spec == Init /\ [][Next]_vars
@@ -183,6 +202,9 @@ AtMostOneLiveRun == Cardinality(Live) <= 1
 
 \* A new run never gets a uid that a process of another run still holds.
 UidNeverShared == \A x \in log : x.k = "launch" => ~x.clash
+
+\* A launch never starts while another run still owns the native home.
+HomeNeverShared == \A x \in log : x.k = "launch" => ~x.home
 
 \* Every output frame sent belongs to a run at the adopted epoch.
 OutputOnlyAtAdopted == \A x \in log : x.k = "out" => x.ep = x.at

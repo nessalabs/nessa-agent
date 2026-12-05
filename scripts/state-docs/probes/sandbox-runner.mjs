@@ -41,13 +41,28 @@ export const probes = [
     document,
     name: "A runner that launches while a run is live",
     expectedRules: ["AtMostOneLiveRun"],
-    mutate: both(off("OneLiveRun"), only("term")),
+    mutate: both(both(off("OneLiveRun"), off("HomeHeldUntilGone")), only("term")),
   },
   {
     document,
     name: "A runner that frees a run's uid when it asks for the kill",
     expectedRules: ["UidNeverShared"],
-    mutate: both(off("UidHeldUntilGone"), only("term")),
+    mutate: both(
+      both(off("UidHeldUntilGone"), off("HeldByProcesses")),
+      both(off("HomeHeldUntilGone"), only("term")),
+    ),
+  },
+  {
+    document,
+    name: "A runner that frees a uid when its run is gone though a process survived",
+    expectedRules: ["UidNeverShared"],
+    mutate: both(off("HeldByProcesses"), only("term")),
+  },
+  {
+    document,
+    name: "A runner that takes a turn while the last one is still being killed",
+    expectedRules: ["HomeNeverShared"],
+    mutate: both(off("HomeHeldUntilGone"), only("term")),
   },
   {
     document,

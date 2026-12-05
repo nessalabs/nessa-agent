@@ -155,6 +155,10 @@ struct Leader {
 
 impl Leader {
     async fn task(&mut self, run: &str, script: &str) -> TaskEnded {
+        self.task_within(run, script, 20_000).await
+    }
+
+    async fn task_within(&mut self, run: &str, script: &str, timeout_ms: u64) -> TaskEnded {
         send(
             &mut self.socket,
             LeaderFrame::StartTask(StartTask {
@@ -162,7 +166,7 @@ impl Leader {
                 cmd_epoch: 1,
                 argv: vec!["sh".into(), "-c".into(), script.into()],
                 cwd: "/workspace".to_owned(),
-                timeout_ms: 20_000,
+                timeout_ms,
             }),
         )
         .await;
@@ -263,6 +267,18 @@ async fn case_8() {
     assert!(
         runner_direct.stdout.is_empty(),
         "the runner uid reached a host outside its rules"
+    );
+
+    let started = std::time::Instant::now();
+    let slow = leader.task_within("slow", "sleep 30 & sleep 30", 500).await;
+    assert_eq!(slow.end, CommandEnd::TimedOut);
+    assert!(
+        slow.cleanup.confirmed,
+        "a killed task's own zombie counted as a survivor"
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "cleanup waited for the kill deadline"
     );
 
     let reports: Vec<_> = leader

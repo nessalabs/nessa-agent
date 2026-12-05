@@ -24,16 +24,19 @@ model:
     Stop: "The adopting leader stops its own live run."
     Reap: "cgroup.kill lands: every process of the run's uid is gone and the uid is
       free."
+    ReapPartial: "cgroup.kill lands but a process outlives the kill deadline: the
+      run is gone, cleanup unconfirmed, and the survivor keeps its uid."
+    Sweep: "A later sweep of a gone run's uid kills its survivor."
     Output: "A run's process writes a frame; the runner sends it or drops it."
     Ack: "The adopting leader acks a run's output."
     SnapshotStart: "The adopting leader asks for a snapshot and the runner quiesces."
     SnapshotDone: "The runner has archived the workspace and its native store."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T01:51:02.642Z
+  date: 2026-12-05T03:33:46.883Z
   config: tla/services/gateway/SandboxRunner.cfg
-  modelDigest: 6e3c70351da4c28feaad9c056b0fd88893ca32c90c3a35271f4a22a969cfafec
-  states: 1274
+  modelDigest: c868b7d015fe1b704f4c56350436f8c06452035c1569aaefb144bd50a730893f
+  states: 1818
   held:
     - TypeOK
     - AdoptOnlyBoot
@@ -42,6 +45,7 @@ modelCheck:
     - LaunchOnlyAtAdopted
     - AtMostOneLiveRun
     - UidNeverShared
+    - HomeNeverShared
     - OutputOnlyAtAdopted
     - UnackedBounded
     - SnapshotQuiet
@@ -106,7 +110,7 @@ stateDiagram-v2
 | --- | --- | --- | --- | --- |
 | — | `launch` | from the adopting connection, cmdEpoch = adopted, no live turn run, no snapshot under way, a free uid | Starting | fresh uid and HOME, native state copied in, `started` |
 | — | `launch` | cmdEpoch < adopted | — | `launchRefused` `staleEpoch` |
-| — | `launch` | a turn run is live | — | `launchRefused` `busy` |
+| — | `launch` | a turn run is live or still being killed (its native home is not copied out yet) | — | `launchRefused` `busy` |
 | — | `launch` | no uid free | — | `launchRefused` `userPoolExhausted` |
 | Live | process output | run live at the adopted epoch | Live | `output` with the next seq; unacked grows |
 | Live | process output | unacked past 4 MiB | Killing | kill the run |
@@ -115,9 +119,13 @@ stateDiagram-v2
 | Live | adopt of a higher epoch | run's cmdEpoch below it | Killing | `cgroup.kill` |
 | Killing | process output | — | Killing | dropped |
 | Killing | every process of the uid gone | — | Gone | copy out, uid back to the pool, `exited` |
+| Killing | a process outlives the kill deadline | — | Gone, uid quarantined | copy out, `exited` with `cleanup.confirmed: false`; the uid stays out of the pool and snapshots are refused `busy` |
+| Quarantined uid | every tick | — | — | sweep the uid again; once no process has it, it returns to the pool |
 
-A uid comes back to the pool only once no `/proc` entry has it, so a new run
-never shares a uid with a process of an old one. A background task follows the
+A uid comes back to the pool only once no live process has it (zombies do not
+count), so a new run never shares a uid with a process of an old one. The
+native home `/var/lib/nessa/agents/<agent>` has one owner: a turn is refused
+`busy` until the last turn is gone, copy-out included. A background task follows the
 same rows with `startTask` and `taskEnded`; it holds the sandbox awake, is not
 counted as the turn run for `busy`, and is killed on adopt like a run.
 
@@ -149,9 +157,13 @@ page is the runner's own machine, which that model abstracts as one step.
 | `LaunchOnlyAtAdopted` | Every launch happens at the adopted epoch. |
 | `AtMostOneLiveRun` | At most one run is live at once. |
 | `UidNeverShared` | A new run never gets a uid a process of another run still holds. |
+| `HomeNeverShared` | A launch never starts while another run still owns the native home. |
 | `OutputOnlyAtAdopted` | Every output frame sent belongs to a run at the adopted epoch. |
 | `UnackedBounded` | A live run never holds more than the bound unacked. |
 | `SnapshotQuiet` | No snapshot is taken while a process can still write the workspace. |
+
+The model's runs are turns. Background tasks use the same uid rules and do
+not own the native home, so `HomeHeldUntilGone` is the turn guard only.
 
 The Rust reducer `nessa_sandbox_runner::domain::runner` is checked against
 the same rules by `crates/nessa-sandbox-runner/tests/runner_machine.rs`, which
@@ -167,6 +179,8 @@ walks every sequence of events from a small alphabet to a fixed depth.
 | `term` | A runner that takes a launch from any connection at any epoch | `NoLiveRunBelowAdopted` |
 | `term` | A runner that launches while a run is live | `AtMostOneLiveRun` |
 | `term` | A runner that frees a run's uid when it asks for the kill | `UidNeverShared` |
+| `term` | A runner that frees a uid when its run is gone though a process survived | `UidNeverShared` |
+| `term` | A runner that takes a turn while the last one is still being killed | `HomeNeverShared` |
 | `term` | A runner that sends whatever output a process writes | `OutputOnlyAtAdopted` |
 | `stream` | A runner that keeps a run whatever it holds unacked | `UnackedBounded` |
 | `stream`, one run (narrowed so every other rule is still checked under the cap) | A runner that snapshots while a process lives | `SnapshotQuiet` |
@@ -192,6 +206,8 @@ defence is in the model and that the control removes the defence.
 | `Launch`: a deposed leader keeps launching on its old connection | `LaunchAtAdoptedEpoch` | A runner that takes a launch from any connection at any epoch | `NoLiveRunBelowAdopted` |
 | `Launch`: a launch arrives while a run is live | `OneLiveRun` | A runner that launches while a run is live | `AtMostOneLiveRun` |
 | `Launch`: a new run starts while a killed run's processes still live | `UidHeldUntilGone` | A runner that frees a run's uid when it asks for the kill | `UidNeverShared` |
+| `ReapPartial`: a process outlives the kill deadline | `HeldByProcesses` | A runner that frees a uid when its run is gone though a process survived | `UidNeverShared` |
+| `Launch`: a turn arrives while the last turn is still being killed | `HomeHeldUntilGone` | A runner that takes a turn while the last one is still being killed | `HomeNeverShared` |
 | `Output`: a process being killed keeps writing | `DropStaleOutput` | A runner that sends whatever output a process writes | `OutputOnlyAtAdopted` |
 | `Output`: the leader stops acking while the process writes | `UnackedBound` | A runner that keeps a run whatever it holds unacked | `UnackedBounded` |
 | `SnapshotStart`: a snapshot is asked while a process lives | `QuiesceForSnapshot` | A runner that snapshots while a process lives | `SnapshotQuiet` |
