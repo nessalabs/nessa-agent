@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use nessa_deployment::{DeploymentId, Epoch};
+use nessa_deployment::Epoch;
 use nessa_gateway::cli::entrypoint::EGRESS_HELP;
 use nessa_gateway::env::{self as gateway_env, Environment};
 use nessa_gateway::product::BudgetRoutes;
@@ -19,8 +19,7 @@ use nessa_model_egress::infrastructure::route_term::CachedTerm;
 use nessa_model_egress::infrastructure::signer::{Ed25519Check, SignerFiles};
 use nessa_model_egress::infrastructure::{http, Ledger, SCHEMA};
 use nessa_model_egress::LOCAL_DEPLOYMENT;
-use nessa_postgres::{BlockingDatabase, DeploymentSchemas, PoolOptions};
-use nessa_sql::{PostgresTarget, SqlStore};
+use nessa_sql::SqlStore;
 use tokio::net::TcpListener;
 
 use crate::core::RunError;
@@ -253,28 +252,12 @@ impl Place {
     }
 
     async fn ledger(&self) -> Result<Ledger, RunError> {
-        let url = variable("NESSA_LEDGER_DATABASE_URL");
-        let deployment = local_deployment()?;
         let path = gateway_env::egress_ledger(&self.namespace);
         tokio::task::spawn_blocking(move || -> Result<Ledger, RunError> {
-            let store = match url {
-                Some(url) => {
-                    let database = BlockingDatabase::open(&url, PoolOptions::default())
-                        .map_err(|error| failed("ledger")(&error))?;
-                    let target = PostgresTarget {
-                        database,
-                        schema: DeploymentSchemas::usage(&deployment),
-                    };
-                    SqlStore::postgres(&target, SCHEMA, Epoch::FIRST)
-                }
-                None => {
-                    let directory = path.parent().unwrap_or_else(|| Path::new("."));
-                    nessa_local_storage::create_directory(directory)
-                        .map_err(|error| failed("ledger")(&error))?;
-                    SqlStore::sqlite(&path, SCHEMA, Epoch::FIRST)
-                }
-            };
-            store
+            let directory = path.parent().unwrap_or_else(|| Path::new("."));
+            nessa_local_storage::create_directory(directory)
+                .map_err(|error| failed("ledger")(&error))?;
+            SqlStore::sqlite(&path, SCHEMA, Epoch::FIRST)
                 .map(Ledger::over)
                 .map_err(|error| failed("ledger")(&error))
         })
@@ -294,7 +277,13 @@ pub(super) async fn budget_routes(config: &Environment) -> Option<Arc<BudgetRout
     if config.shared_deployment().is_some() {
         return None;
     }
-    let place = Place::of(config).ok()?;
+    let place = match Place::of(config) {
+        Ok(place) => place,
+        Err(error) => {
+            tracing::warn!(%error, "no local namespace for the egress ledger; budget and usage methods answer budget_store_unavailable");
+            return None;
+        }
+    };
     match place.ledger().await {
         Ok(ledger) => {
             let ledger = Arc::new(ledger);
@@ -308,10 +297,6 @@ pub(super) async fn budget_routes(config: &Environment) -> Option<Arc<BudgetRout
             None
         }
     }
-}
-
-fn local_deployment() -> Result<DeploymentId, RunError> {
-    DeploymentId::new(LOCAL_DEPLOYMENT).map_err(|error| failed("local deployment")(&error))
 }
 
 async fn stopped() {

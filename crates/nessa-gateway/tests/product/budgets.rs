@@ -277,6 +277,10 @@ async fn usage_pages_the_ledger_rows_and_filters_by_team() {
     .unwrap();
     assert_eq!(next["rows"].as_array().unwrap().len(), 1);
     assert!(next.get("cursor").is_none());
+    let from_start = call(&state, &session, "modelUsage.list", json!({"cursor": ""}))
+        .await
+        .unwrap();
+    assert_eq!(from_start["rows"].as_array().unwrap().len(), 3);
     let everything = call(
         &state,
         &session,
@@ -413,7 +417,6 @@ async fn each_command_is_checked_once_and_its_request_id_names_only_it() {
     );
     for params in [
         json!({"cursor": "abc"}),
-        json!({"cursor": ""}),
         json!({"cursor": "-1"}),
         json!({"sinceMs": 9_007_199_254_740_992_u64}),
         json!({"conversationId": CONVERSATION.to_uppercase()}),

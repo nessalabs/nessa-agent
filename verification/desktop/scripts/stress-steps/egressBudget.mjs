@@ -6,14 +6,23 @@ import { INSTANCE } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "egressBudgets",
   default: 1,
-  what: "an organization admin sets, lists and removes cost limits over the wire at the revision they read: a retry of one request answers its first result, a request id reused for another change is refused, a change from an older revision is refused revision_conflict, a limit on an unknown person is refused, the list shows the limit with its UTC day's end and its spend, the root group's usage is every row, and the removed limit is gone",
+  what: "an organization admin sets, lists and removes cost limits over the wire at the revision they read: a retry of one request answers its first result, a request id reused for another change is refused, a change from an older revision is refused revision_conflict, a limit on an unknown person is refused, the list shows the limit with its UTC day's end and its spend, the root group's usage, paged to the end, holds every row once, and the removed limit is gone",
   after: 353,
 }
 
 const DAY_MS = 86_400_000
-const sameRows = (left, right) =>
-  JSON.stringify(left.map((row) => row.requestId)) ===
-  JSON.stringify(right.map((row) => row.requestId))
+const ids = (rows) => rows.map((row) => row.requestId)
+
+async function everyRow(admin, filter) {
+  const rows = []
+  let cursor
+  do {
+    const page = await admin.budgets.usage({ ...filter, limit: 500, cursor })
+    rows.push(...page.rows)
+    cursor = page.cursor
+  } while (cursor)
+  return rows
+}
 
 export default async function egressBudgetStep(run, step, failures) {
   const admin = await connectClient(run.stack.gateway, INSTANCE)
@@ -28,8 +37,8 @@ export default async function egressBudgetStep(run, step, failures) {
     )
   let placed = false
   try {
-    const before = await admin.budgets.list()
-    const revision = before.revision
+    const read = await admin.budgets.list()
+    const revision = read.revision
     const set = await admin.budgets.set(`${tag}-set`, revision, scope, "day", 2_500_000)
     placed = true
     if (set.revision !== revision + 1)
@@ -64,7 +73,9 @@ export default async function egressBudgetStep(run, step, failures) {
     )
     if (nobody !== "budget_subject_not_found")
       failures.push(`a limit on an unknown person answered ${nobody}`)
+    const before = Date.now()
     const listed = await admin.budgets.list()
+    const after = Date.now()
     const limit = mine(listed.limits)
     if (!limit) failures.push("budget.list leaves out the limit just set")
     else {
@@ -74,10 +85,12 @@ export default async function egressBudgetStep(run, step, failures) {
         failures.push(
           `the listed limit carries revision ${limit.revision}, not ${set.revision}`,
         )
-      const dayEnd = (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS
-      if (limit.periodEndMs !== dayEnd && limit.periodEndMs !== dayEnd + DAY_MS)
+      const ends = [before - 60_000, before, after, after + 60_000].map(
+        (at) => (Math.floor(at / DAY_MS) + 1) * DAY_MS,
+      )
+      if (!ends.includes(limit.periodEndMs))
         failures.push(
-          `the listed limit's day ends at ${limit.periodEndMs}, not ${dayEnd}`,
+          `the listed limit's day ends at ${limit.periodEndMs}, not the UTC midnight after ${before}`,
         )
       if (!Number.isSafeInteger(limit.spentMicros) || limit.spentMicros < 0)
         failures.push(`the listed limit's spend is ${limit.spentMicros}`)
@@ -88,10 +101,14 @@ export default async function egressBudgetStep(run, step, failures) {
     const root = groups.find((group) => !group.parentId)
     if (!root) failures.push("group.list names no root group")
     else {
-      const all = await admin.budgets.usage({ limit: 500 })
-      const rooted = await admin.budgets.usage({ groupId: root.id, limit: 500 })
-      if (!all.cursor && !sameRows(all.rows, rooted.rows))
-        failures.push("the root group's usage is not every row")
+      const all = await everyRow(admin, {})
+      const rooted = await everyRow(admin, { groupId: root.id })
+      const known = new Set(ids(rooted))
+      const missing = ids(all).filter((id) => !known.has(id))
+      if (missing.length)
+        failures.push(`the root group's usage leaves out ${missing.length} rows`)
+      if (new Set(ids(all)).size !== all.length)
+        failures.push("paging the usage ledger returned a row twice")
     }
     const unknown = await refusal(admin.budgets.usage({ groupId: `grp-${tag}` }))
     if (unknown !== "budget_subject_not_found")

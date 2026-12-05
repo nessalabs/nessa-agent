@@ -116,6 +116,7 @@ async fn all_rows(store: &dyn EgressStore) -> Vec<LedgerRow> {
         let page = store
             .rows(&RowQuery {
                 owning_group: None,
+                organization: None,
                 from_ms: 0,
                 to_ms: u64::MAX >> 2,
                 conversation: None,
@@ -620,6 +621,7 @@ async fn pages_stay_stable_under_concurrent_settles(ledger: LedgerUnderTest) {
                 let page = store
                     .rows(&RowQuery {
                         owning_group: None,
+                        organization: None,
                         from_ms: 0,
                         to_ms: u64::MAX >> 2,
                         conversation: Some("conv_1".into()),
@@ -847,6 +849,7 @@ async fn rows_filter_by_owning_group(ledger: LedgerUnderTest) {
         to_ms: u64::MAX >> 2,
         conversation: None,
         owning_group: group.map(str::to_owned),
+        organization: None,
         cursor: None,
         limit: 500,
     };
@@ -854,6 +857,11 @@ async fn rows_filter_by_owning_group(ledger: LedgerUnderTest) {
     assert_eq!(only_blue.rows.len(), 1);
     assert_eq!(only_blue.rows[0].owning_group, "grp_blue");
     assert_eq!(ledger.store.rows(&query(None)).await.unwrap().rows.len(), 2);
+    let mut elsewhere = query(None);
+    elsewhere.organization = Some("org_other".into());
+    assert!(ledger.store.rows(&elsewhere).await.unwrap().rows.is_empty());
+    elsewhere.organization = Some(ORG.into());
+    assert_eq!(ledger.store.rows(&elsewhere).await.unwrap().rows.len(), 2);
 }
 
 async fn a_request_id_names_one_command(ledger: LedgerUnderTest) {
@@ -917,7 +925,30 @@ async fn removing_no_limit_changes_nothing(ledger: LedgerUnderTest) {
     );
     assert_eq!(ledger.limits.list().await.unwrap().revision, 0);
     assert_eq!(
-        set_limit(&*ledger.limits, "next", limit(team, LimitPeriod::Day, 10)).await,
+        set_limit(
+            &*ledger.limits,
+            "next",
+            limit(team.clone(), LimitPeriod::Day, 10)
+        )
+        .await,
         1
     );
+    assert_eq!(
+        ledger
+            .limits
+            .remove("gone", 1, &team, LimitPeriod::Day, "user_ada")
+            .await
+            .unwrap(),
+        LimitApplied::Applied { revision: 0 },
+        "a retry answers its first result"
+    );
+    assert_eq!(
+        ledger
+            .limits
+            .put("gone", 1, &limit(team, LimitPeriod::Day, 5))
+            .await
+            .unwrap(),
+        LimitApplied::Reused
+    );
+    assert_eq!(ledger.limits.list().await.unwrap().limits.len(), 1);
 }

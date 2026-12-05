@@ -280,7 +280,8 @@ async fn usage(
         to_ms: i64::MAX as u64,
         conversation: params.conversation_id.clone(),
         owning_group,
-        cursor: params.cursor.clone(),
+        organization: Some(session.context().organization_id().as_str().to_owned()),
+        cursor: params.cursor.clone().filter(|cursor| !cursor.is_empty()),
         limit: u16::try_from(limit).unwrap_or(DEFAULT_ROWS),
     };
     let page = match routes.usage.rows(&query).await {
@@ -300,10 +301,10 @@ async fn usage(
 }
 
 fn cursor_fits(cursor: &str) -> bool {
-    cursor.len() <= MAX_CURSOR_BYTES
-        && !cursor.is_empty()
-        && cursor.bytes().all(|byte| byte.is_ascii_digit())
-        && cursor.parse::<i64>().is_ok()
+    cursor.is_empty()
+        || (cursor.len() <= MAX_CURSOR_BYTES
+            && cursor.bytes().all(|byte| byte.is_ascii_digit())
+            && cursor.parse::<i64>().is_ok())
 }
 
 fn canonical_uuid(text: &str) -> bool {

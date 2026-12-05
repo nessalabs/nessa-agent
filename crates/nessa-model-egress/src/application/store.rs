@@ -123,6 +123,7 @@ pub struct RowQuery {
     pub to_ms: u64,
     pub conversation: Option<String>,
     pub owning_group: Option<String>,
+    pub organization: Option<String>,
     pub cursor: Option<String>,
     pub limit: u16,
 }

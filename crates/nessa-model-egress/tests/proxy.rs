@@ -150,6 +150,7 @@ async fn rows(ledger: &Ledger, count: usize) -> Vec<LedgerRow> {
         let page = ledger
             .rows(&RowQuery {
                 owning_group: None,
+                organization: None,
                 from_ms: 0,
                 to_ms: u64::MAX >> 2,
                 conversation: None,
@@ -369,6 +370,7 @@ async fn counting_tokens_passes_through_without_a_row() {
         .ledger
         .rows(&RowQuery {
             owning_group: None,
+            organization: None,
             from_ms: 0,
             to_ms: u64::MAX >> 2,
             conversation: None,

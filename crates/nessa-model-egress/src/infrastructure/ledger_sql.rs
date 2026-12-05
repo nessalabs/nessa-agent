@@ -664,7 +664,8 @@ impl SqlLedger {
                 &format!(
                     "SELECT {COLUMNS} FROM model_usage WHERE seq > ?1 AND admitted_at_ms >= ?2 AND admitted_at_ms < ?3
                        AND (CAST(?4 AS TEXT) IS NULL OR conversation_id = CAST(?4 AS TEXT))
-                       AND (CAST(?6 AS TEXT) IS NULL OR owning_group_id = CAST(?6 AS TEXT)) ORDER BY seq LIMIT ?5"
+                       AND (CAST(?6 AS TEXT) IS NULL OR owning_group_id = CAST(?6 AS TEXT))
+                       AND (CAST(?7 AS TEXT) IS NULL OR organization_id = CAST(?7 AS TEXT)) ORDER BY seq LIMIT ?5"
                 ),
                 params![
                     after,
@@ -672,7 +673,8 @@ impl SqlLedger {
                     as_i64(query.to_ms)?,
                     query.conversation,
                     limit + 1,
-                    query.owning_group
+                    query.owning_group,
+                    query.organization
                 ],
             )?;
             let more = found.len() as i64 > limit;
@@ -785,7 +787,13 @@ impl SqlLedger {
             let (scope, period) = match change(tx, now, next)? {
                 LimitChange::Changed(scope, period) => (scope, period),
                 LimitChange::Full => return Ok(LimitApplied::Full),
-                LimitChange::Absent => return Ok(LimitApplied::Applied { revision }),
+                LimitChange::Absent => {
+                    tx.execute(
+                        "INSERT INTO limit_requests(request_id, revision, command) VALUES (?1, ?2, ?3)",
+                        params![request, as_i64(revision)?, fingerprint],
+                    )?;
+                    return Ok(LimitApplied::Applied { revision });
+                }
             };
             tx.execute(
                 "UPDATE limits_revision SET revision = ?1 WHERE singleton",
