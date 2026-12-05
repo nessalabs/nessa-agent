@@ -91,6 +91,7 @@ async fn save(
             revision,
             &format!("save-{}-{}", saved.id.as_str(), saved.name.as_str()),
             ProfileChange::Save(saved.clone()),
+            true,
         )
         .await
 }
@@ -205,7 +206,8 @@ async fn spec_tprof_003_bind_usable() {
                 who,
                 revision,
                 "remove",
-                ProfileChange::Remove(ours.id.clone())
+                ProfileChange::Remove(ours.id.clone()),
+                false,
             )
             .await,
         Err(TeamRegistryError::Refused("profile_in_use"))
@@ -264,4 +266,44 @@ fn spec_tprof_002_turn_profile() {
     assert_eq!(turn(Some(1)), Ok("team".to_owned()));
     assert_eq!(turn(Some(2)), Ok("root".to_owned()));
     assert_eq!(turn(Some(3)), Err(TurnProfileRefusal::NotUsable));
+}
+
+#[tokio::test]
+async fn spec_tprof_005_revision_fence() {
+    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
+    let ours = profile(1, "team");
+    save(&team, MembershipRole::Member, &ours).await.unwrap();
+    let caller = owner();
+    let who = RegistryCaller {
+        caller: &caller,
+        role: MembershipRole::Member,
+    };
+    let (revision, _) = team.stored.service.list_profiles(who, None).await.unwrap();
+    let remove = |expected: Revision, request: &'static str| {
+        team.stored.service.change_profile(
+            who,
+            expected,
+            request,
+            ProfileChange::Remove(ours.id.clone()),
+            false,
+        )
+    };
+    assert_eq!(
+        remove(Revision::new(revision.get() + 1), "ahead").await,
+        Err(TeamRegistryError::Stale(revision))
+    );
+    let removed = remove(revision, "remove").await.unwrap();
+    assert!(removed.applied);
+    assert_eq!(
+        remove(revision, "remove").await,
+        Ok(RegistryApplied {
+            applied: false,
+            revision: removed.revision
+        })
+    );
+    assert_eq!(
+        remove(removed.revision, "again").await,
+        Err(TeamRegistryError::Refused("profile_not_found"))
+    );
+    team.stored.service.shutdown().await.unwrap();
 }

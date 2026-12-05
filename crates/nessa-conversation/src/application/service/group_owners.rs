@@ -210,11 +210,11 @@ impl ConversationService {
                 let profiles = self
                     .plan_profile_moves(caller, std::slice::from_ref(id), &to, profile)
                     .await?;
+                self.apply_profile_moves(caller, profiles).await?;
                 let moved = usize::from(
                     self.move_conversation(caller, &record, &to, &moving)
                         .await?,
                 );
-                self.apply_profile_moves(caller, profiles).await?;
                 Ok(OwnerTransferred {
                     from,
                     to,
@@ -261,6 +261,7 @@ impl ConversationService {
                     if work.holds(&from, id)? {
                         return Err(ChannelError::HoldsIssues);
                     }
+                    self.apply_profile_moves(caller, profiles).await?;
                     let transfer = OwnerTransfer {
                         from: from.clone(),
                         to: to.clone(),
@@ -272,6 +273,8 @@ impl ConversationService {
                     if !store.transfer(id, &transfer, &moving).await? {
                         return Err(ChannelError::RequestConflict);
                     }
+                } else {
+                    self.apply_profile_moves(caller, profiles).await?;
                 }
                 // After the channel row, under `OwnerMoving`: a conversation
                 // being made in it holds `OwnersSteady` until it is written,
@@ -291,7 +294,6 @@ impl ConversationService {
                         moved += 1;
                     }
                 }
-                self.apply_profile_moves(caller, profiles).await?;
                 Ok(OwnerTransferred {
                     from,
                     to,

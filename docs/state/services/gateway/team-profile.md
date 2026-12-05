@@ -110,7 +110,8 @@ call-time connector check is not yet.
   use, and a move to a person unbinds.
 - `StartTurn` reads the binding and the profile set in `turn_profile` before
   any agent opens (`StartChecksProfile`), refusing `profile_required` or
-  `profile_not_usable`; it hands `(profile, revision)` on for the turn record.
+  `profile_not_usable`. It returns `(profile, revision)`; P2-5a's turn record
+  takes them, and until it does a turn runs on the chat's own agent and model.
 - `Call` (`ResolveAtCall`, Cedar `connector.use` at each relay call) and the
   turn record's model (`ModelFixedAtStart`) land with relay admission and
   P2-5a's turn facts.

@@ -8,7 +8,7 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::ProfileId;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
-use nessa_auth::domain::{GroupId, Owner, OwnerRef};
+use nessa_auth::domain::GroupId;
 use nessa_deployment::application::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, TeamConnector,
@@ -234,6 +234,7 @@ async fn change_profile(
 ) -> Answered {
     let profile_id = |id: String| ProfileId::new(id).ok_or(Refusal::Invalid);
     let connector_id = |id: String| ConnectorId::new(id).ok_or(Refusal::Invalid);
+    let mut creates = false;
     let (request, revision, change) = match method {
         ProductMethod::ProfileSave => {
             let params: ProfileSaveParams = read(params)?;
@@ -244,6 +245,7 @@ async fn change_profile(
             if !model_known(state, agent, &params.model) {
                 return Err(Refusal::Code("profile_model_unknown"));
             }
+            creates = params.profile_id.is_none();
             let id = match params.profile_id {
                 Some(id) => profile_id(id)?,
                 None => profile_id_from_entropy(request_entropy(
@@ -292,12 +294,9 @@ async fn change_profile(
         _ => return Err(Refusal::Invalid),
     };
     let profile = change.profile().as_str().to_owned();
-    let _held = match &change {
-        ProfileChange::Save(saved) => hold(state, session, who, &saved.owner).await?,
-        _ => None,
-    };
+    let _held = hold(state, session).await?;
     let applied = service
-        .change_profile(who, Revision::new(revision), &request, change)
+        .change_profile(who, Revision::new(revision), &request, change, creates)
         .await?;
     Ok(Answer::Profile(ProfileChangeResult {
         request_id: request,
@@ -310,15 +309,9 @@ async fn change_profile(
 async fn hold(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-    who: RegistryCaller<'_>,
-    owner: &GroupId,
 ) -> Result<Option<nessa_auth::application::ports::AccessHold>, Refusal> {
-    let owner = Owner::new(
-        who.caller.organization_id.clone(),
-        OwnerRef::Group(owner.clone()),
-    );
     state
-        .group_hold(session.context().credential_id(), &owner)
+        .admission_hold(session.context().credential_id())
         .await
         .map_err(|_| Refusal::Registry(TeamRegistryError::Unavailable))
 }
@@ -420,10 +413,7 @@ async fn change_connector(
         _ => return Err(Refusal::Invalid),
     };
     let connector = change.connector().as_str().to_owned();
-    let _held = match &change {
-        ConnectorChange::Create(created) => hold(state, session, who, &created.owner).await?,
-        ConnectorChange::Remove(_) => None,
-    };
+    let _held = hold(state, session).await?;
     let applied = service
         .change_connector(who, Revision::new(revision), &request, change)
         .await?;

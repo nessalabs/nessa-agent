@@ -244,6 +244,7 @@ pub trait ProfileBindings: Send + Sync {
         organization: &OrganizationId,
         conversation: &ConversationId,
         profile: &ProfileId,
+        owner: &GroupId,
     ) -> Result<BindingApplied, TeamStoreError>;
 
     async fn unbind(&self, conversation: &ConversationId) -> Result<(), TeamStoreError>;

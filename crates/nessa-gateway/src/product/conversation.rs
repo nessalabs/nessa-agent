@@ -823,6 +823,10 @@ async fn answer(
                 let params = target_params!(ConversationSetProfileParams);
                 let profile = crate::conversation::domain::ProfileId::new(params.profile_id)
                     .ok_or(ConversationError::InvalidInput)?;
+                let _held = state
+                    .admission_hold(session.context().credential_id())
+                    .await
+                    .map_err(|_| ConversationError::Unavailable)?;
                 let applied = service
                     .set_profile(
                         conversation_id(&params.conversation_id)?,

@@ -1124,7 +1124,8 @@ impl ConversationService {
                         error @ (ConversationError::NotFound
                         | ConversationError::Deleted
                         | ConversationError::InvalidInput
-                        | ConversationError::AgentUnsupported),
+                        | ConversationError::AgentUnsupported
+                        | ConversationError::OwnerRequired),
                     ) => {
                         let parent = &report.parent;
                         tracing::warn!(%parent, %error, "a thread report was refused by its parent; it is let go");
@@ -1137,7 +1138,9 @@ impl ConversationService {
                         | ConversationError::AgentNotConfigured
                         | ConversationError::EnvironmentNotConfigured
                         | ConversationError::ModelUnavailable
-                        | ConversationError::ApprovalModeUnavailable),
+                        | ConversationError::ApprovalModeUnavailable
+                        | ConversationError::ProfileRequired
+                        | ConversationError::ProfileNotUsable),
                     ) => {
                         let parent = &report.parent;
                         tracing::warn!(%parent, %error, "a thread report's parent cannot open in this run; it stays saved for the next start");

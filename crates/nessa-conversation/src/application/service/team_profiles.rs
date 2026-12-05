@@ -7,7 +7,7 @@ use crate::application::{
     ProfileFact, RequestShape,
 };
 use crate::domain::{Conversation, ProfileId};
-use nessa_auth::domain::{AppNamespace, Owner, OwnerRef};
+use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
 use nessa_deployment::application::Revision;
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -21,7 +21,7 @@ pub struct TurnProfile {
 #[derive(Debug)]
 pub(super) struct ProfileMoves {
     unbind: Vec<ConversationId>,
-    bind: Vec<(ConversationId, ProfileId)>,
+    bind: Vec<(ConversationId, ProfileId, GroupId)>,
 }
 
 fn unavailable(error: TeamStoreError) -> ConversationError {
@@ -87,9 +87,6 @@ impl ConversationService {
         self.access()
             .admit(&record, &caller)
             .map_err(ConversationError::from)?;
-        if !matches!(record.owner().subject(), OwnerRef::Group(_)) {
-            return Err(ConversationError::ProfileNotUsable);
-        }
         let set = team
             .profiles
             .read(&caller.organization_id)
@@ -124,7 +121,7 @@ impl ConversationService {
         }
         match team
             .bindings
-            .bind(&caller.organization_id, &id, &profile)
+            .bind(&caller.organization_id, &id, &profile, &chosen.owner)
             .await
             .map_err(unavailable)?
         {
@@ -188,13 +185,6 @@ impl ConversationService {
             unbind: Vec::new(),
             bind: Vec::new(),
         };
-        if !matches!(to.subject(), OwnerRef::Group(_)) {
-            if chosen.is_some() {
-                return Err(ChannelError::ProfileNotUsable);
-            }
-            moves.unbind = moving.to_vec();
-            return Ok(Some(moves));
-        }
         let set = team
             .profiles
             .read(organization)
@@ -229,8 +219,12 @@ impl ConversationService {
             }
             moves.bind = moving
                 .iter()
-                .map(|id| (id.clone(), chosen.clone()))
+                .map(|id| (id.clone(), chosen.clone(), profile.owner.clone()))
                 .collect();
+            return Ok(Some(moves));
+        }
+        if !matches!(to.subject(), OwnerRef::Group(_)) {
+            moves.unbind = moving.to_vec();
             return Ok(Some(moves));
         }
         for id in moving {
@@ -267,10 +261,10 @@ impl ConversationService {
                 .await
                 .map_err(|_| ChannelError::Unavailable)?;
         }
-        for (id, profile) in &moves.bind {
+        for (id, profile, owner) in &moves.bind {
             match team
                 .bindings
-                .bind(&caller.organization_id, id, profile)
+                .bind(&caller.organization_id, id, profile, owner)
                 .await
                 .map_err(|_| ChannelError::Unavailable)?
             {
@@ -300,6 +294,35 @@ impl ConversationService {
             }
             _ => Ok(()),
         }
+    }
+
+    pub(super) async fn copy_profile(
+        &self,
+        source: &ConversationId,
+        fork: &ConversationId,
+    ) -> Result<(), ConversationError> {
+        let Some(team) = self.team_profiles() else {
+            return Ok(());
+        };
+        let Some(record) = self.inner.metadata.load(fork).await? else {
+            return Ok(());
+        };
+        let Some(bound) = team.bindings.bound(source).await.map_err(unavailable)? else {
+            return Ok(());
+        };
+        let set = team
+            .profiles
+            .read(record.organization())
+            .await
+            .map_err(unavailable)?;
+        let Some(profile) = set.profiles.get(&bound) else {
+            return Ok(());
+        };
+        team.bindings
+            .bind(record.organization(), fork, &bound, &profile.owner)
+            .await
+            .map_err(unavailable)?;
+        Ok(())
     }
 
     pub(super) async fn forget_profile(

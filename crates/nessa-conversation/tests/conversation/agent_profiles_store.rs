@@ -160,7 +160,7 @@ async fn suite(open: impl Fn(u64) -> TeamProfileStore) {
     assert_eq!(read.revision, Revision::new(2));
     assert!(read.profiles[&red.id].connectors.contains(&slack.id));
     assert_eq!(
-        ProfileBindings::bind(&store, &org, &conversation(1), &red.id)
+        ProfileBindings::bind(&store, &org, &conversation(1), &red.id, &team())
             .await
             .unwrap(),
         BindingApplied::Committed
@@ -170,11 +170,25 @@ async fn suite(open: impl Fn(u64) -> TeamProfileStore) {
             &store,
             &org,
             &conversation(2),
-            &profile(7, AgentId::Codex).id
+            &profile(7, AgentId::Codex).id,
+            &team()
         )
         .await
         .unwrap(),
         BindingApplied::ProfileGone
+    );
+    assert_eq!(
+        ProfileBindings::bind(
+            &store,
+            &org,
+            &conversation(2),
+            &red.id,
+            &GroupId::new("group-blue").unwrap()
+        )
+        .await
+        .unwrap(),
+        BindingApplied::ProfileGone,
+        "a bind decided on another owner of the profile is refused"
     );
     assert_eq!(
         ProfileBindings::bound(&store, &conversation(1))

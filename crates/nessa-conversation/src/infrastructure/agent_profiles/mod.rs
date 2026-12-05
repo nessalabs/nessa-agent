@@ -495,14 +495,16 @@ impl ProfileBindings for TeamProfileStore {
         organization: &OrganizationId,
         conversation: &ConversationId,
         profile: &ProfileId,
+        owner: &GroupId,
     ) -> Result<BindingApplied, TeamStoreError> {
         let organization = organization.as_str().to_owned();
         let conversation = conversation.to_string();
         let profile = profile.clone();
+        let owner = owner.clone();
         self.run(move |store| {
             store.write(|tx| {
                 let profiles = profiles_in(tx, &organization)?;
-                if !profiles.profiles.contains_key(&profile) {
+                if profiles.profiles.get(&profile).map(|kept| &kept.owner) != Some(&owner) {
                     return Ok(BindingApplied::ProfileGone);
                 }
                 tx.execute(

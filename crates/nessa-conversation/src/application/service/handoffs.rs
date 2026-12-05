@@ -621,6 +621,9 @@ impl ConversationService {
         drop(unused);
         let created = created?;
         self.copy_summary(&source, &id, at_ms).await;
+        self.copy_profile(&source, &id)
+            .await
+            .map_err(CreationFailure::Target)?;
         Ok(created)
     }
 

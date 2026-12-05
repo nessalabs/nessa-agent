@@ -49,6 +49,10 @@ pub struct RegistryCaller<'a> {
     pub role: MembershipRole,
 }
 
+fn unseen() -> Revision {
+    Revision::new(u64::MAX)
+}
+
 fn store(error: TeamStoreError) -> TeamRegistryError {
     tracing::warn!(%error, "team registry could not be read or saved");
     TeamRegistryError::Unavailable
@@ -183,13 +187,19 @@ impl ConversationService {
         expected: Revision,
         request: &str,
         change: ProfileChange,
+        creates: bool,
     ) -> Result<RegistryApplied, TeamRegistryError> {
         let team = self.team()?;
         let organization = &who.caller.organization_id;
         let groups = self.organization_groups(who.caller).await?;
         let set = team.profiles.read(organization).await.map_err(store)?;
+        if set.revision != expected {
+            return self
+                .profile_settled(organization, unseen(), request, change)
+                .await;
+        }
         let owner = match (&change, set.profiles.get(change.profile())) {
-            (ProfileChange::Save(profile), None) => {
+            (ProfileChange::Save(profile), None) if creates => {
                 if !groups.live.contains(&profile.owner) {
                     return Err(TeamRegistryError::OwnerNotFound);
                 }
@@ -205,6 +215,11 @@ impl ConversationService {
                 )? =>
             {
                 kept.owner.clone()
+            }
+            (ProfileChange::Remove(_), None) => {
+                return self
+                    .profile_settled(organization, expected, request, change)
+                    .await
             }
             (_, _) => return Err(TeamRegistryError::Refused("profile_not_found")),
         };
@@ -239,7 +254,19 @@ impl ConversationService {
         if !allowed {
             return Err(TeamRegistryError::Forbidden);
         }
-        match team
+        self.profile_settled(organization, expected, request, change)
+            .await
+    }
+
+    async fn profile_settled(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        expected: Revision,
+        request: &str,
+        change: ProfileChange,
+    ) -> Result<RegistryApplied, TeamRegistryError> {
+        match self
+            .team()?
             .profiles
             .apply(organization, expected, request, change)
             .await
@@ -271,6 +298,15 @@ impl ConversationService {
         let profiles = team.profiles.read(organization).await.map_err(store)?;
         let mut attached: BTreeMap<&ConnectorId, Vec<ProfileId>> = BTreeMap::new();
         for profile in profiles.profiles.values() {
+            if !self.profile_allowed(
+                who,
+                AccessAction::ProfileRead,
+                &profile.owner,
+                &groups,
+                None,
+            )? {
+                continue;
+            }
             for connector in &profile.connectors {
                 attached
                     .entry(connector)
@@ -305,6 +341,11 @@ impl ConversationService {
         let organization = &who.caller.organization_id;
         let groups = self.organization_groups(who.caller).await?;
         let set = team.connectors.read(organization).await.map_err(store)?;
+        if set.revision != expected {
+            return self
+                .connector_settled(organization, unseen(), request, change)
+                .await;
+        }
         let subject = match (&change, set.connectors.get(change.connector())) {
             (ConnectorChange::Create(connector), None) => {
                 if !groups.live.contains(&connector.owner) {
@@ -317,12 +358,29 @@ impl ConversationService {
             {
                 kept.clone()
             }
+            (ConnectorChange::Remove(_), None) => {
+                return self
+                    .connector_settled(organization, expected, request, change)
+                    .await
+            }
             (_, _) => return Err(TeamRegistryError::Refused("connector_not_found")),
         };
         if !self.connector_allowed(who, AccessAction::ConnectorManage, &subject, &groups)? {
             return Err(TeamRegistryError::Forbidden);
         }
-        match team
+        self.connector_settled(organization, expected, request, change)
+            .await
+    }
+
+    async fn connector_settled(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        expected: Revision,
+        request: &str,
+        change: ConnectorChange,
+    ) -> Result<RegistryApplied, TeamRegistryError> {
+        match self
+            .team()?
             .connectors
             .apply(organization, expected, request, change)
             .await
