@@ -13,7 +13,12 @@ import { join } from "node:path"
 import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { startLocalGateway } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 import { CannotRun, log } from "../lib/cli.mjs"
-import { agentTurn, connectClient, scriptedLaunch, waitFor } from "../lib/gateway-stack.mjs"
+import {
+  agentTurn,
+  connectClient,
+  scriptedLaunch,
+  waitFor,
+} from "../lib/gateway-stack.mjs"
 import { explain, prompt } from "../lib/stress-shared.mjs"
 import { freePort, repoRoot } from "../lib/server.mjs"
 
@@ -30,7 +35,8 @@ const NOBODY = 65534
 
 function runnerBinary() {
   const runner =
-    process.env.NESSA_SANDBOX_RUNNER ?? join(repoRoot, "target/debug/nessa-sandbox-runner")
+    process.env.NESSA_SANDBOX_RUNNER ??
+    join(repoRoot, "target/debug/nessa-sandbox-runner")
   if (!existsSync(runner))
     throw new CannotRun("sandboxTurn: no runner; cargo build -p nessa-sandbox-runner")
   return runner
@@ -147,19 +153,29 @@ export default async function sandboxTurnStep(run, step, failures) {
       return view
     }
     await turn(" in a sandbox", true)
-    const awake = await sandboxOf(client, conversationId, (sandbox) => sandbox?.state === "awake")
-    if (awake?.state !== "awake") say(`after the first turn the sandbox is ${JSON.stringify(awake)}`)
+    const awake = await sandboxOf(
+      client,
+      conversationId,
+      (sandbox) => sandbox?.state === "awake",
+    )
+    if (awake?.state !== "awake")
+      say(`after the first turn the sandbox is ${JSON.stringify(awake)}`)
     const first = awake?.generation
     log(`sandboxTurn: generation ${first} awake`)
     const parked = await waitFor(
-      async () => (await client.conversation.read(conversationId)).lease?.state === "ended",
+      async () =>
+        (await client.conversation.read(conversationId)).lease?.state === "ended",
       15_000,
     )
     if (!parked) say("the turn's slot was not parked after it settled")
     if (runnerProcesses(sandboxes).length !== 1)
       say(`expected one runner, found ${runnerProcesses(sandboxes).join(", ") || "none"}`)
     await turn(" again in the same sandbox")
-    const again = await sandboxOf(client, conversationId, (sandbox) => sandbox?.state === "awake")
+    const again = await sandboxOf(
+      client,
+      conversationId,
+      (sandbox) => sandbox?.state === "awake",
+    )
     if (again?.generation !== first)
       say(`the second turn moved the sandbox from ${first} to ${again?.generation}`)
     const reset = await client.wire.request("conversation.resetSandbox", {
@@ -172,7 +188,11 @@ export default async function sandboxTurnStep(run, step, failures) {
     if (!stopped)
       say(`the reset left runners behind: ${runnerProcesses(sandboxes).join(", ")}`)
     await turn(" after a reset")
-    const next = await sandboxOf(client, conversationId, (sandbox) => sandbox?.state === "awake")
+    const next = await sandboxOf(
+      client,
+      conversationId,
+      (sandbox) => sandbox?.state === "awake",
+    )
     if (!(next?.generation > first))
       say(`after the reset the sandbox is at ${next?.generation}, not past ${first}`)
   } catch (error) {
@@ -183,7 +203,8 @@ export default async function sandboxTurnStep(run, step, failures) {
     await gateway.stop().catch(() => {})
     const left = pids.filter(alive)
     for (const pid of left) process.kill(pid, "SIGKILL")
-    if (left.length) log(`sandboxTurn: killed runners the gateway left running: ${left.join(", ")}`)
+    if (left.length)
+      log(`sandboxTurn: killed runners the gateway left running: ${left.join(", ")}`)
     rmSync(scratch, { recursive: true, force: true })
   }
 }
