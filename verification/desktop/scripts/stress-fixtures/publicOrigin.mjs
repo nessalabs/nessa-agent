@@ -170,7 +170,7 @@ export async function startPublicOrigin() {
     origin,
     port,
     proxy: `http://127.0.0.1:${proxyPort}`,
-    environment: () => ({ NESSA_PUBLIC_ORIGIN: origin }),
+    environment: () => ({ NESSA_PUBLIC_ORIGIN: origin, NESSA_HOST: "0.0.0.0" }),
     forward(gatewayUrl) {
       target = Number(new URL(gatewayUrl).port)
     },

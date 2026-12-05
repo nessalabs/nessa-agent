@@ -404,33 +404,38 @@ impl CompositionRoot {
             std::process::id(),
         )
         .map_err(|error| RunError::Runtime(error.into()))?;
-        let endpoint =
-            GatewayEndpoint::new(format!("ws://{bound_address}"), endpoint_identity.clone())
+        let served = product.browser.served.clone();
+        let loopback_window = served == crate::core::served_origin::ServedOrigin::Loopback;
+        if loopback_window {
+            let endpoint =
+                GatewayEndpoint::new(format!("ws://{bound_address}"), endpoint_identity.clone())
+                    .map_err(|error| RunError::Runtime(error.into()))?;
+            let managed = desktop_identity
+                .as_ref()
+                .map(|identity| {
+                    ManagedRuntimeIdentity::new(
+                        identity.fingerprint().as_str().to_owned(),
+                        identity.generation().as_str().to_owned(),
+                        identity.instance().as_str().to_owned(),
+                        identity.process_id(),
+                    )
+                })
+                .transpose()
                 .map_err(|error| RunError::Runtime(error.into()))?;
-        let managed = desktop_identity
-            .as_ref()
-            .map(|identity| {
-                ManagedRuntimeIdentity::new(
-                    identity.fingerprint().as_str().to_owned(),
-                    identity.generation().as_str().to_owned(),
-                    identity.instance().as_str().to_owned(),
-                    identity.process_id(),
-                )
+            let (endpoint_root, endpoint_directory) =
+                config.gateway_endpoint_storage().ok_or_else(|| {
+                    RunError::Runtime("missing endpoint publication namespace".into())
+                })?;
+            let publication = FileEndpointPublication::new(endpoint_root, endpoint_directory);
+            let advertisement = GatewayEndpointAdvertisement::new(endpoint.clone(), managed)
+                .map_err(|error| RunError::Runtime(error.into()))?;
+            tokio::task::spawn_blocking(move || {
+                PublishGatewayEndpoint::new(&publication).execute(&advertisement)
             })
-            .transpose()
-            .map_err(|error| RunError::Runtime(error.into()))?;
-        let (endpoint_root, endpoint_directory) = config
-            .gateway_endpoint_storage()
-            .ok_or_else(|| RunError::Runtime("missing endpoint publication namespace".into()))?;
-        let publication = FileEndpointPublication::new(endpoint_root, endpoint_directory);
-        let advertisement = GatewayEndpointAdvertisement::new(endpoint.clone(), managed)
-            .map_err(|error| RunError::Runtime(error.into()))?;
-        tokio::task::spawn_blocking(move || {
-            PublishGatewayEndpoint::new(&publication).execute(&advertisement)
-        })
-        .await
-        .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
-        .map_err(RunError::Serve)?;
+            .await
+            .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
+            .map_err(RunError::Serve)?;
+        }
         let listen_record = config.namespace().map(crate::env::listen_record);
         if let Some(path) = &listen_record {
             let record = crate::server::listen_record::ListenRecord {
@@ -472,8 +477,6 @@ impl CompositionRoot {
                     .and_then(|issues| issues.linked().cloned());
                 super::github_relay::start(&config, live, sources, linked)
             });
-        let served = product.browser.served.clone();
-        let loopback_window = served == crate::core::served_origin::ServedOrigin::Loopback;
         let shutdown_product = product.clone();
         let mut router = http::router(product);
         let mut serves_window = false;
