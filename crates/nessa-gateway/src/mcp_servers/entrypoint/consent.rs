@@ -1,0 +1,306 @@
+use axum::extract::{Path, RawQuery, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use nessa_mcp_authorization::application::team_owner::ConfirmAnswer;
+use nessa_mcp_authorization::domain::{Arrival, AttemptNonce, CallbackRefusal, ATTEMPT_TTL_MS};
+use nessa_mcp_authorization::infrastructure::central_callback::ConsentCallbackQuery;
+
+use crate::product::ProductRouteState;
+
+const COOKIE_PREFIX: &str = "nessa-consent-";
+const STYLE: &str = "body{font:15px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:#1d1d1f}h1{font-size:1.25rem;font-weight:600}p{color:#515154}strong{color:#1d1d1f}form{display:flex;gap:.75rem;margin-top:1.5rem}button{font:inherit;padding:.5rem 1rem;border-radius:.5rem;border:1px solid #c7c7cc;background:#fff}button[value=confirm]{background:#1d1d1f;color:#fff;border-color:#1d1d1f}";
+
+pub async fn start(State(state): State<ProductRouteState>, Path(token): Path<String>) -> Response {
+    let Some(team) = state.mcp.team.as_ref() else {
+        return page(
+            StatusCode::NOT_FOUND,
+            "Nothing to open",
+            "Team connectors are not set up on this gateway.",
+            None,
+        );
+    };
+    let Some((nonce, consent, binder)) = team.open_start(&token) else {
+        return page(
+            StatusCode::NOT_FOUND,
+            "This link was already used",
+            "A consent link opens once. Ask Nessa to connect the connector again.",
+            None,
+        );
+    };
+    let Ok(location) = HeaderValue::from_str(&consent) else {
+        return page(
+            StatusCode::BAD_GATEWAY,
+            "Consent could not start",
+            "The provider's consent address is not usable.",
+            None,
+        );
+    };
+    let secure = team.site().origin.scheme() == "https";
+    let cookie = format!(
+        "{COOKIE_PREFIX}{}={}; Path=/oauth; HttpOnly; SameSite=Lax; Max-Age={}{}",
+        nonce.text(),
+        binder.text(),
+        ATTEMPT_TTL_MS / 1000,
+        if secure { "; Secure" } else { "" }
+    );
+    let mut response = StatusCode::SEE_OTHER.into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::LOCATION, location);
+    if let Ok(cookie) = HeaderValue::from_str(&cookie) {
+        headers.insert(header::SET_COOKIE, cookie);
+    }
+    guarded(headers);
+    response
+}
+
+pub async fn callback(
+    State(state): State<ProductRouteState>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    let Some(host) = state.mcp.consent_host.as_ref() else {
+        return page(
+            StatusCode::NOT_FOUND,
+            "Nothing to finish",
+            "Team connectors are not set up on this gateway.",
+            None,
+        );
+    };
+    let Some(query) = query.as_deref().and_then(ConsentCallbackQuery::from_query) else {
+        return page(
+            StatusCode::BAD_REQUEST,
+            "Consent did not finish",
+            "The provider's answer could not be read.",
+            None,
+        );
+    };
+    match host.deliver(query).await {
+        Ok(confirm) => match HeaderValue::from_str(confirm.as_str()) {
+            Ok(location) => {
+                let mut response = StatusCode::SEE_OTHER.into_response();
+                response.headers_mut().insert(header::LOCATION, location);
+                guarded(response.headers_mut());
+                response
+            }
+            Err(_) => page(
+                StatusCode::BAD_GATEWAY,
+                "Consent did not finish",
+                "Try connecting again.",
+                None,
+            ),
+        },
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub async fn confirm_page(
+    State(state): State<ProductRouteState>,
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+) -> Response {
+    let Some(team) = state.mcp.team.as_ref() else {
+        return page(
+            StatusCode::NOT_FOUND,
+            "Nothing to confirm",
+            "Team connectors are not set up on this gateway.",
+            None,
+        );
+    };
+    let Some(nonce) = attempt_of(query.as_deref().unwrap_or_default()) else {
+        return refused(CallbackRefusal::NoSuchAttempt);
+    };
+    let binder = cookie(&headers, &nonce);
+    match team.arrive(&nonce, binder.as_deref()) {
+        Arrival::Show {
+            account,
+            connector,
+            confirm,
+        } => {
+            let account = account.map_or_else(
+                || "The provider did not name the account. Confirm only if you just signed in to it yourself.".to_owned(),
+                |account| format!("Signed in as <strong>{}</strong>.", escape(&account)),
+            );
+            let body = format!(
+                "<p>{account}</p><p>Connector <strong>{}</strong> will use this account for every team chat that attaches it.</p><form method=post action=\"/oauth/confirm\"><input type=hidden name=attempt value=\"{}\"><input type=hidden name=confirm value=\"{}\"><button name=action value=confirm>Use this account</button><button name=action value=cancel>Cancel</button></form>",
+                escape(&connector),
+                nonce.text(),
+                confirm.text()
+            );
+            page(StatusCode::OK, "Confirm the account", "", Some(&body))
+        }
+        Arrival::Exchanging => {
+            let mut response = page(StatusCode::OK, "Finishing consent", "This page refreshes in a moment.", None);
+            response
+                .headers_mut()
+                .insert(header::REFRESH, HeaderValue::from_static("1"));
+            response
+        }
+        Arrival::Failed => ended(&nonce, page(StatusCode::OK, "Consent did not finish", "The provider refused or the code could not be exchanged. Nothing was kept.", None)),
+        Arrival::Refused => ended(&nonce, page(StatusCode::FORBIDDEN, "This consent belongs to another browser", "Only the browser that opened the consent link can finish it. Nothing was kept, and the attempt has ended.", None)),
+        Arrival::NoSuchAttempt => refused(CallbackRefusal::NoSuchAttempt),
+    }
+}
+
+pub async fn confirm_submit(
+    State(state): State<ProductRouteState>,
+    headers: HeaderMap,
+    body: String,
+) -> Response {
+    let Some(team) = state.mcp.team.as_ref() else {
+        return page(
+            StatusCode::NOT_FOUND,
+            "Nothing to confirm",
+            "Team connectors are not set up on this gateway.",
+            None,
+        );
+    };
+    let (mut attempt, mut confirm, mut action) = (None, None, None);
+    for (name, value) in url::form_urlencoded::parse(body.as_bytes()) {
+        let slot = match name.as_ref() {
+            "attempt" => &mut attempt,
+            "confirm" => &mut confirm,
+            "action" => &mut action,
+            _ => continue,
+        };
+        if slot.replace(value.into_owned()).is_some() {
+            return refused(CallbackRefusal::NoSuchAttempt);
+        }
+    }
+    let (Some(nonce), Some(confirm), Some(action)) = (
+        attempt.as_deref().and_then(AttemptNonce::parse),
+        confirm,
+        action,
+    ) else {
+        return refused(CallbackRefusal::NoSuchAttempt);
+    };
+    let Some(binder) = cookie(&headers, &nonce) else {
+        return refused(CallbackRefusal::NoSuchAttempt);
+    };
+    if action == "cancel" {
+        team.cancel(&nonce, &binder);
+        return ended(
+            &nonce,
+            page(
+                StatusCode::OK,
+                "Cancelled",
+                "Nothing was kept. You can close this tab.",
+                None,
+            ),
+        );
+    }
+    if action != "confirm" {
+        return refused(CallbackRefusal::NoSuchAttempt);
+    }
+    match team.confirm(&nonce, &binder, &confirm).await {
+        ConfirmAnswer::Stored { .. } => ended(
+            &nonce,
+            page(
+                StatusCode::OK,
+                "Connected",
+                "Team chats that attach this connector can use it now. You can close this tab.",
+                None,
+            ),
+        ),
+        ConfirmAnswer::NoSuchAttempt => refused(CallbackRefusal::NoSuchAttempt),
+        ConfirmAnswer::StoreUnavailable => ended(
+            &nonce,
+            page(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Not saved",
+                "The credential store could not be written. Connect again.",
+                None,
+            ),
+        ),
+    }
+}
+
+fn refused(refusal: CallbackRefusal) -> Response {
+    let (status, title, text) = match refusal {
+        CallbackRefusal::UnknownDeployment => (StatusCode::NOT_FOUND, "Unknown gateway", "This consent was started on another gateway."),
+        CallbackRefusal::NoSuchAttempt | CallbackRefusal::Superseded => (StatusCode::NOT_FOUND, "This consent has ended", "It was finished, replaced by a newer one, or opened in another browser. Connect again from Nessa."),
+        CallbackRefusal::Expired => (StatusCode::GONE, "This consent expired", "Connect again from Nessa."),
+        CallbackRefusal::LeaderUnreachable => (StatusCode::SERVICE_UNAVAILABLE, "Try again", "The gateway that started this consent cannot be reached right now."),
+    };
+    page(status, title, text, None)
+}
+
+fn attempt_of(query: &str) -> Option<AttemptNonce> {
+    let mut found = None;
+    for (name, value) in url::form_urlencoded::parse(query.as_bytes()) {
+        if name == "attempt" && found.replace(value.into_owned()).is_some() {
+            return None;
+        }
+    }
+    AttemptNonce::parse(&found?)
+}
+
+fn cookie(headers: &HeaderMap, nonce: &AttemptNonce) -> Option<String> {
+    let name = format!("{COOKIE_PREFIX}{}", nonce.text());
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find(|(key, _)| *key == name)
+        .map(|(_, value)| value.to_owned())
+}
+
+fn ended(nonce: &AttemptNonce, mut response: Response) -> Response {
+    let expired = format!(
+        "{COOKIE_PREFIX}{}=; Path=/oauth; HttpOnly; SameSite=Lax; Max-Age=0",
+        nonce.text()
+    );
+    if let Ok(value) = HeaderValue::from_str(&expired) {
+        response.headers_mut().insert(header::SET_COOKIE, value);
+    }
+    response
+}
+
+fn guarded(headers: &mut HeaderMap) {
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"),
+    );
+}
+
+fn page(status: StatusCode, title: &str, text: &str, body: Option<&str>) -> Response {
+    let paragraph = if text.is_empty() {
+        String::new()
+    } else {
+        format!("<p>{}</p>", escape(text))
+    };
+    let html = format!(
+        "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>{0}</title><style>{STYLE}</style><h1>{0}</h1>{paragraph}{1}</html>",
+        escape(title),
+        body.unwrap_or_default()
+    );
+    let mut response = (status, html).into_response();
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/html; charset=utf-8"),
+    );
+    guarded(headers);
+    response
+}
+
+fn escape(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&#39;"),
+            other => escaped.push(other),
+        }
+    }
+    escaped
+}

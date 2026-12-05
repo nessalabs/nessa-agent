@@ -21,18 +21,6 @@
           "lane": "requests",
           "result": "BudgetChangeResult"
         },
-        "connector.authorize": {
-          "params": "ConnectorRefParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ConnectorAuthorizeResult"
-        },
-        "connector.revoke": {
-          "params": "ConnectorRefParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ConnectorChangeResult"
-        },
         "modelAccount.clearKey": {
           "params": "ModelAccountClearKeyParams",
           "grant": "credential.manage",
@@ -70,14 +58,6 @@
         "budget.set": {
           "readOnly": false,
           "destructive": false
-        },
-        "connector.authorize": {
-          "readOnly": false,
-          "destructive": false
-        },
-        "connector.revoke": {
-          "readOnly": false,
-          "destructive": true
         },
         "modelAccount.clearKey": {
           "readOnly": false,

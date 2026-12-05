@@ -230,6 +230,10 @@ pub struct McpRoutes {
     /// Remote MCP authorization. `None` when this gateway is not managing
     /// stored servers. `mcpServers.authorize` and `mcpServers.revoke` use it.
     pub authorization: Option<Arc<nessa_mcp_authorization::application::AuthorizationOwner>>,
+    pub team: Option<Arc<nessa_mcp_authorization::application::team_owner::TeamConnectorOwner>>,
+    pub consent_host: Option<
+        Arc<dyn nessa_mcp_authorization::infrastructure::central_callback::ConsentCallbackHost>,
+    >,
 }
 
 /// Pairing devices and peers, native linking, and the web tunnel.
@@ -648,6 +652,18 @@ impl ProductRouteState {
         authorization: Arc<nessa_mcp_authorization::application::AuthorizationOwner>,
     ) -> Self {
         self.mcp.authorization = Some(authorization);
+        self
+    }
+
+    pub fn with_team_connectors(
+        mut self,
+        team: Arc<nessa_mcp_authorization::application::team_owner::TeamConnectorOwner>,
+        consent_host: Arc<
+            dyn nessa_mcp_authorization::infrastructure::central_callback::ConsentCallbackHost,
+        >,
+    ) -> Self {
+        self.mcp.team = Some(team);
+        self.mcp.consent_host = Some(consent_host);
         self
     }
 

@@ -5,6 +5,7 @@ import {
   ProductMethod,
   ProfileErrorCode,
   type ApprovalMode,
+  type ConnectorAuthorizeResult,
   type ConnectorChangeResult,
   type ConnectorCreateParams,
   type ConnectorListResult,
@@ -45,6 +46,11 @@ export type TeamApi = {
   connectors(ownerId?: string): Promise<ConnectorListResult>
   createConnector(revision: number, draft: ConnectorDraft): Promise<ConnectorChangeResult>
   removeConnector(revision: number, connectorId: string): Promise<ConnectorChangeResult>
+  authorizeConnector(
+    revision: number,
+    connectorId: string,
+  ): Promise<ConnectorAuthorizeResult>
+  revokeConnector(revision: number, connectorId: string): Promise<ConnectorChangeResult>
   setProfile(
     conversationId: string,
     profileId: string,
@@ -56,6 +62,8 @@ export function createTeamApi(port: RpcRequester, newRequestId: () => string): T
   const ask = async <T>(method: string, params: Record<string, unknown>) =>
     (await session.request(method, params)) as T
   const owned = (ownerId?: string) => (ownerId === undefined ? {} : { ownerId })
+  const connectorRef = <T>(method: string, revision: number, connectorId: string) =>
+    ask<T>(method, { requestId: newRequestId(), revision, connectorId })
   const profileConnector = (
     method: string,
     revision: number,
@@ -100,11 +108,11 @@ export function createTeamApi(port: RpcRequester, newRequestId: () => string): T
         ...draft,
       }),
     removeConnector: (revision, connectorId) =>
-      ask(ProductMethod.ConnectorRemove, {
-        requestId: newRequestId(),
-        revision,
-        connectorId,
-      }),
+      connectorRef(ProductMethod.ConnectorRemove, revision, connectorId),
+    authorizeConnector: (revision, connectorId) =>
+      connectorRef(ProductMethod.ConnectorAuthorize, revision, connectorId),
+    revokeConnector: (revision, connectorId) =>
+      connectorRef(ProductMethod.ConnectorRevoke, revision, connectorId),
     setProfile: (conversationId, profileId) =>
       ask(ProductMethod.ConversationSetProfile, {
         conversationId,

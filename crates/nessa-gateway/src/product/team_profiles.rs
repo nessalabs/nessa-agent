@@ -13,13 +13,17 @@ use nessa_deployment::application::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, TeamConnector,
 };
+use nessa_mcp_authorization::application::team_owner::{
+    TeamAuthorize, TeamConnectorStatus, TeamRevoke,
+};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_protocol::product::generated::{
-    AgentProfile as WireProfile, ApprovalMode, ConnectorChangeResult, ConnectorCreateParams,
-    ConnectorKind as WireKind, ConnectorListParams, ConnectorListResult, ConnectorRefParams,
-    ConnectorStatus, ProductMethod, ProfileChangeResult, ProfileConnectorParams, ProfileListParams,
-    ProfileListResult, ProfileRemoveParams, ProfileSaveParams, TeamConnector as WireConnector,
+    AgentProfile as WireProfile, ApprovalMode, ConnectorAuthorizeResult, ConnectorChangeResult,
+    ConnectorCreateParams, ConnectorKind as WireKind, ConnectorListParams, ConnectorListResult,
+    ConnectorRefParams, ConnectorStatus, ProductMethod, ProfileChangeResult,
+    ProfileConnectorParams, ProfileListParams, ProfileListResult, ProfileRemoveParams,
+    ProfileSaveParams, TeamConnector as WireConnector,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;
@@ -62,7 +66,9 @@ pub(super) async fn dispatch(
     let registry = match method {
         ProductMethod::ConnectorList
         | ProductMethod::ConnectorCreate
-        | ProductMethod::ConnectorRemove => Registry::Connectors,
+        | ProductMethod::ConnectorRemove
+        | ProductMethod::ConnectorAuthorize
+        | ProductMethod::ConnectorRevoke => Registry::Connectors,
         _ => Registry::Profiles,
     };
     let Some(service) = state.conversation.service.as_ref() else {
@@ -101,9 +107,12 @@ pub(super) async fn dispatch(
     let id = frame.id.clone();
     let answer = match method {
         ProductMethod::ProfileList => list_profiles(service, who, frame.params).await,
-        ProductMethod::ConnectorList => list_connectors(service, who, frame.params).await,
+        ProductMethod::ConnectorList => list_connectors(state, service, who, frame.params).await,
         ProductMethod::ConnectorCreate | ProductMethod::ConnectorRemove => {
-            change_connector(service, who, method, frame.params).await
+            change_connector(state, service, who, method, frame.params).await
+        }
+        ProductMethod::ConnectorAuthorize | ProductMethod::ConnectorRevoke => {
+            connector_credential(state, service, who, method, frame.params).await
         }
         _ => change_profile(state, service, who, method, frame.params).await,
     };
@@ -130,6 +139,7 @@ enum Answer {
     Connectors(ConnectorListResult),
     Profile(ProfileChangeResult),
     Connector(ConnectorChangeResult),
+    Authorized(ConnectorAuthorizeResult),
 }
 
 impl Answer {
@@ -139,6 +149,7 @@ impl Answer {
             Self::Connectors(result) => success(id, &result),
             Self::Profile(result) => success(id, &result),
             Self::Connector(result) => success(id, &result),
+            Self::Authorized(result) => success(id, &result),
         }
     }
 }
@@ -346,6 +357,7 @@ async fn hold(
 }
 
 async fn list_connectors(
+    state: &ProductRouteState,
     service: &Service,
     who: RegistryCaller<'_>,
     params: serde_json::Value,
@@ -353,30 +365,42 @@ async fn list_connectors(
     let params: ConnectorListParams = read(params)?;
     let owner = owner_filter(params.owner_id)?;
     let (revision, listed) = service.list_connectors(who, owner.as_ref()).await?;
+    let mut connectors = Vec::with_capacity(listed.len());
+    for listed in listed {
+        let status = match state.mcp.team.as_ref() {
+            Some(team) => {
+                team.status(&who.caller.organization_id, &listed.connector)
+                    .await
+            }
+            None => TeamConnectorStatus::Unavailable,
+        };
+        connectors.push(wire_connector(listed, status));
+    }
     Ok(Answer::Connectors(ConnectorListResult {
         revision: revision.get(),
-        connectors: listed.into_iter().map(wire_connector).collect(),
+        connectors,
     }))
 }
 
-fn wire_connector(listed: ListedConnector) -> WireConnector {
+fn wire_connector(listed: ListedConnector, credential: TeamConnectorStatus) -> WireConnector {
     let ListedConnector {
         connector,
         attached_to,
     } = listed;
-    let (kind, url, installation_id, status) = match &connector.kind {
-        ConnectorKind::RemoteMcp { url } => (
-            WireKind::RemoteMcp,
-            Some(url.as_str().to_owned()),
-            None,
-            ConnectorStatus::NeedsConsent,
-        ),
-        ConnectorKind::GithubApp { installation, .. } => (
-            WireKind::GithubApp,
-            None,
-            Some(*installation),
-            ConnectorStatus::NotRequired,
-        ),
+    let (kind, url, installation_id) = match &connector.kind {
+        ConnectorKind::RemoteMcp { url } => {
+            (WireKind::RemoteMcp, Some(url.as_str().to_owned()), None)
+        }
+        ConnectorKind::GithubApp { installation, .. } => {
+            (WireKind::GithubApp, None, Some(*installation))
+        }
+    };
+    let (status, generation) = match credential {
+        TeamConnectorStatus::Ready { generation } => (ConnectorStatus::Ready, Some(generation)),
+        TeamConnectorStatus::NeedsConsent => (ConnectorStatus::NeedsConsent, None),
+        TeamConnectorStatus::ConsentPending => (ConnectorStatus::ConsentPending, None),
+        TeamConnectorStatus::NotRequired => (ConnectorStatus::NotRequired, None),
+        TeamConnectorStatus::Unavailable => (ConnectorStatus::Unavailable, None),
     };
     WireConnector {
         connector_id: connector.id.as_str().to_owned(),
@@ -386,7 +410,7 @@ fn wire_connector(listed: ListedConnector) -> WireConnector {
         url,
         installation_id,
         status,
-        generation: None,
+        generation,
         attached_to: attached_to
             .iter()
             .map(|profile| profile.as_str().to_owned())
@@ -395,6 +419,7 @@ fn wire_connector(listed: ListedConnector) -> WireConnector {
 }
 
 async fn change_connector(
+    state: &ProductRouteState,
     service: &Service,
     who: RegistryCaller<'_>,
     method: ProductMethod,
@@ -440,13 +465,77 @@ async fn change_connector(
         _ => return Err(Refusal::Invalid),
     };
     let connector = change.connector().as_str().to_owned();
+    let removed = match &change {
+        ConnectorChange::Remove(id) => Some(id.clone()),
+        ConnectorChange::Create(_) => None,
+    };
     let applied = service
         .change_connector(who, Revision::new(revision), &request, change)
         .await?;
+    if let (Some(id), Some(team)) = (removed, state.mcp.team.as_ref()) {
+        if let Err(error) = team.revoke(&who.caller.organization_id, &id).await {
+            tracing::warn!(?error, "a removed connector's credential was not deleted");
+        }
+    }
     Ok(Answer::Connector(ConnectorChangeResult {
         request_id: request,
         applied: applied.applied,
         revision: applied.revision.get(),
         connector_id: connector,
+    }))
+}
+
+async fn connector_credential(
+    state: &ProductRouteState,
+    service: &Service,
+    who: RegistryCaller<'_>,
+    method: ProductMethod,
+    params: serde_json::Value,
+) -> Answered {
+    let params: ConnectorRefParams = read(params)?;
+    let id = ConnectorId::new(params.connector_id.clone()).ok_or(Refusal::Invalid)?;
+    let revision = Revision::new(params.revision);
+    let connector = service.connector_to_manage(who, revision, &id).await?;
+    let team = state
+        .mcp
+        .team
+        .as_ref()
+        .ok_or(Refusal::Registry(TeamRegistryError::Unavailable))?;
+    let organization = &who.caller.organization_id;
+    if method == ProductMethod::ConnectorRevoke {
+        let revoked = team
+            .revoke(organization, &id)
+            .await
+            .map_err(|_| Refusal::Registry(TeamRegistryError::Unavailable))?;
+        return Ok(Answer::Connector(ConnectorChangeResult {
+            request_id: params.request_id,
+            applied: revoked == TeamRevoke::Removed,
+            revision: revision.get(),
+            connector_id: params.connector_id,
+        }));
+    }
+    let answer = team
+        .authorize(organization, &connector)
+        .await
+        .map_err(|refusal| Refusal::Code(refusal.code()))?;
+    Ok(Answer::Authorized(match answer {
+        TeamAuthorize::NotRequired => ConnectorAuthorizeResult {
+            status: "not_required".to_owned(),
+            attempt_id: None,
+            consent_url: None,
+            deadline_ms: None,
+            generation: None,
+        },
+        TeamAuthorize::PendingConsent {
+            attempt_id,
+            start_url,
+            deadline_ms,
+        } => ConnectorAuthorizeResult {
+            status: "pending_consent".to_owned(),
+            attempt_id: Some(attempt_id),
+            consent_url: Some(start_url),
+            deadline_ms: Some(deadline_ms),
+            generation: None,
+        },
     }))
 }

@@ -18,6 +18,9 @@ sources:
   - docs/adr/todo/1705-logical-gateway-per-organization.md
   - crates/nessa-mcp-authorization/src/application/owner.rs
   - crates/nessa-mcp-authorization/src/infrastructure/callback.rs
+  - crates/nessa-mcp-authorization/src/domain/connector_row.rs
+  - crates/nessa-mcp-authorization/src/domain/consent_attempt.rs
+  - crates/nessa-mcp-authorization/src/application/team_owner.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ConnectorRefresh.tla
@@ -205,3 +208,43 @@ defence is in the model and that the control removes the defence.
 | `refresh` | Witness: a zombie's refresh ends in a consent request | `Witness` |
 | `refresh` | Witness: two rotations in a row | `Witness` |
 | `consent` | Witness: a consent completes | `Witness` |
+
+## As built (P2-5b, consent half)
+
+`ConnectorRow` is the row of the model and `ConsentAttempts` holds the
+attempts; both are pure. `TeamConnectorOwner` runs them.
+
+- **Claim, Post, Publish.** A flight takes the connector's lock in this
+  process, re-reads the row, writes its claim with the row's revision
+  (`ConnectorCredentials::apply`, fenced by the store's epoch), sends the
+  refresh token, and publishes over the revision its claim wrote. A refresh
+  that was never sent clears the claim and keeps the row ready; a lost or
+  refused one ends in consent.
+- **Takeover.** A claim found while the flight lock is held was not made by a
+  live flight of this process, whatever its epoch, so it ends in consent.
+  That is stricter than the model, which takes over only a lower epoch's
+  claim.
+- **Start and SessionBound.** `connector.authorize` answers a one-time start
+  link on the gateway's own origin, not the provider's URL. The browser that
+  opens it first gets an attempt cookie (`HttpOnly`, `SameSite=Lax`, path
+  `/oauth`) and is sent on to the provider; a second open finds nothing. The
+  start link travels only on the caller's authenticated connection and the
+  redirect sends no referrer, so the browser holding the cookie is the
+  admin's: that is the session the model binds to. The desktop app has no
+  browser cookie of its own, which is why the binding is made here.
+- **Callback and first arrival.** The model's `Callback` is two steps. The
+  callback ends the attempt for every later callback (`OneDelivery`),
+  exchanges the code with the attempt's verifier, and redirects to the
+  confirm page. The first arrival there settles it: from the bound browser
+  the page shows the account the provider named (from the `id_token`, or a
+  warning that none was named); from any other browser the attempt ends and
+  nothing is kept. The bound browser may reload the page it was shown.
+- **Confirm.** Only a POST from the bound browser with the page's one-time
+  confirm value writes the row. Cancel drops the result.
+- **Store.** Until P2-3's `SecretStore` lands, the row lives in its own
+  fenced SQL store, `connector_credentials`, sealed with a key file beside
+  it. A deleted row keeps its revision. A shared (Postgres) deployment does
+  not compose team connectors yet, so its methods answer
+  `connector_store_unavailable` until KeyWrap and the cell's callback host
+  (P2-H) exist.
+
