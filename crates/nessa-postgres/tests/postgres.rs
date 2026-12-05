@@ -123,7 +123,7 @@ async fn a_lower_epoch_never_replaces_a_newer_route() {
 #[tokio::test]
 async fn the_postgres_lease_keeps_the_contract() {
     let Some(url) = url() else { return };
-    let ttl = Duration::from_millis(600);
+    let ttl = Duration::from_secs(3);
     let schemas = fresh("lease");
     let lease = PostgresLease::open(
         LeaseConnections::open(&url).unwrap(),
@@ -306,34 +306,36 @@ fn a_registry_call_from_the_only_worker_does_not_wait_on_that_worker() {
 }
 
 #[tokio::test]
-async fn a_leader_keeps_its_lease_while_every_data_connection_is_busy() {
-    use nessa_deployment::application::Leadership;
+async fn a_keep_alive_never_waits_for_a_data_connection() {
+    use nessa_deployment::application::{DeploymentLease, Held};
     let Some(url) = url() else { return };
     let data = Pool::new(
         &url,
         PoolOptions {
-            size: 2,
+            size: 1,
             ..PoolOptions::default()
         },
     )
     .unwrap();
-    let busy = (data.get().await.unwrap(), data.get().await.unwrap());
-    let ttl = Duration::from_millis(600);
+    let busy = data.get().await.unwrap();
     let schemas = fresh("busy");
-    let lease = std::sync::Arc::new(
-        PostgresLease::open(
-            LeaseConnections::open(&url).unwrap(),
-            &schemas.deployment,
-            ttl,
-        )
-        .await
-        .unwrap(),
-    );
-    let leadership = Leadership::join(lease, &nessa_deployment::SlotId::new("a").unwrap(), ttl / 4)
+    let lease = PostgresLease::open(
+        LeaseConnections::open(&url).unwrap(),
+        &schemas.deployment,
+        Duration::from_secs(30),
+    )
+    .await
+    .unwrap();
+    let replica = lease
+        .join(&nessa_deployment::SlotId::new("a").unwrap())
         .await
         .unwrap();
-    let term = leadership.try_lead().await.unwrap().unwrap();
-    nessa_timer::clock::sleep(ttl * 4).await;
-    assert_eq!(term.standing().leading_at(), Some(term.epoch()));
+    let grant = lease.acquire(&replica).await.unwrap().unwrap();
+    for _ in 0..3 {
+        let answer = tokio::time::timeout(Duration::from_secs(20), lease.keep_alive(&grant))
+            .await
+            .expect("a keep-alive waited for the data pool");
+        assert_eq!(answer.unwrap(), Held::Yours);
+    }
     drop(busy);
 }

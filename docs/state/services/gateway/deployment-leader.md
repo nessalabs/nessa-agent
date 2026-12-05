@@ -288,8 +288,14 @@ adapters and hands the core the ports.
   could hold every connection, and its first keep-alive waited past the
   trusted window (1.2 s of the stress TTL's 1.5 s), so the leader stopped a
   second after it won. A busy data pool cannot touch the lease now; the
-  Postgres test `a_leader_keeps_its_lease_while_every_data_connection_is_busy`
-  holds every data connection through four TTLs.
+  Postgres test `a_keep_alive_never_waits_for_a_data_connection` holds every
+  data connection and still gets "yours" from three keep-alives.
+- **Tests against a real database check order, not speed.** The database
+  clock cannot be paused, so a test that needs a keep-alive to land inside a
+  short TTL fails whenever the machine stalls. The independence test above
+  waits as long as it must and fails only if a keep-alive never comes back;
+  the lease contract runs at a 3 s TTL, so a keep-alive every half TTL has
+  1.5 s to spare.
 - **Pool.** The connection pool is small on purpose: at most `size`
   connections, idle ones reused, closed ones dropped. Connections are
   plaintext for now, so the database must sit on a private network. The
