@@ -1,0 +1,346 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use bytes::Bytes;
+use futures_util::StreamExt;
+use nessa_agent_launch::protocol::TurnTokenClaims;
+use nessa_agent_launch::spec::EgressProvider;
+use nessa_model_egress::application::contract_tests::run;
+use nessa_model_egress::application::contract_tests::token::{cached, claims, DEPLOYMENT, PEER};
+use nessa_model_egress::application::{
+    Answer, CostLimitStore, Egress, EgressParts, EgressStore, EgressStoreError, Incoming,
+    ModelKeys, ProviderKey, RowQuery, TokenMint, TokenVerifier, TurnRevocations, TurnTokenMint,
+};
+use nessa_model_egress::domain::price::ModelPrice;
+use nessa_model_egress::domain::{
+    BudgetScope, CacheTtl, CostLimit, CostMicros, LedgerOutcome, LedgerRow, LimitPeriod, PriceTable,
+};
+use nessa_model_egress::infrastructure::fake::{plain_usage, FakeAnswer, FakeGateway};
+use nessa_model_egress::infrastructure::route_term::{CachedTerm, TermRead};
+use nessa_model_egress::infrastructure::signer::{Ed25519Check, Ed25519Signer};
+use nessa_model_egress::infrastructure::{Ledger, SCHEMA};
+
+fn sqlite_ledger(path: &std::path::Path) -> Ledger {
+    nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
+    Ledger::over(nessa_sql::SqlStore::sqlite(path, SCHEMA, nessa_deployment::Epoch::FIRST).unwrap())
+}
+
+struct Keys(Option<&'static str>);
+
+#[async_trait]
+impl ModelKeys for Keys {
+    async fn key(
+        &self,
+        _: &str,
+        _: &str,
+        _: EgressProvider,
+    ) -> Result<Option<ProviderKey>, EgressStoreError> {
+        Ok(self.0.map(|key| ProviderKey::new(key.to_owned())))
+    }
+}
+
+struct Harness {
+    egress: Egress,
+    mint: TokenMint,
+    ledger: Ledger,
+    anthropic: Arc<FakeGateway>,
+    _directory: tempfile::TempDir,
+}
+
+fn price() -> ModelPrice {
+    ModelPrice {
+        input: 3_000_000,
+        cache_read: 300_000,
+        cache_write: BTreeMap::from([(CacheTtl::M5, 3_750_000), (CacheTtl::H1, 6_000_000)]),
+        output: 15_000_000,
+        server_tool_use: 10_000_000_000,
+        max_output_tokens: 1_000,
+        max_server_tool_uses: 0,
+    }
+}
+
+fn harness(key: Option<&'static str>) -> Harness {
+    let directory = tempfile::tempdir().unwrap();
+    let ledger = sqlite_ledger(&directory.path().join("egress").join("ledger.sqlite"));
+    let (signer, _) = Ed25519Signer::generate().unwrap();
+    let check = Ed25519Check::new(signer.public_key());
+    let read: TermRead = Arc::new(|| Box::pin(async { Ok(Some(cached(1, 2))) }));
+    let anthropic = Arc::new(FakeGateway::new(EgressProvider::Anthropic));
+    let egress = Egress::new(EgressParts {
+        deployment: DEPLOYMENT.into(),
+        term: Arc::new(CachedTerm::new(read, Duration::ZERO, None)),
+        verifier: Arc::new(TokenVerifier::new(Arc::new(check), DEPLOYMENT)),
+        store: Arc::new(ledger.clone()),
+        keys: Arc::new(Keys(key)),
+        gateways: vec![
+            anthropic.clone(),
+            Arc::new(FakeGateway::new(EgressProvider::Openai)),
+        ],
+        prices: Arc::new(PriceTable::single(
+            "p1",
+            EgressProvider::Anthropic,
+            "m",
+            price(),
+        )),
+    });
+    Harness {
+        egress,
+        mint: TokenMint::new(Arc::new(signer)),
+        ledger,
+        anthropic,
+        _directory: directory,
+    }
+}
+
+fn live_claims() -> TurnTokenClaims {
+    let now = nessa_model_egress::application::proxy::now_ms();
+    TurnTokenClaims {
+        exp: now + 60_000,
+        ..claims()
+    }
+}
+
+fn token(harness: &Harness, claims: &TurnTokenClaims) -> String {
+    harness.mint.mint(claims).unwrap()
+}
+
+fn messages(token: &str, model: &str) -> Incoming {
+    Incoming {
+        method: "POST".into(),
+        path: "/anthropic/v1/messages".into(),
+        headers: vec![
+            ("x-api-key".into(), token.to_owned()),
+            ("content-type".into(), "application/json".into()),
+            ("idempotency-key".into(), "from-the-agent".into()),
+        ],
+        body: Bytes::from(format!(
+            r#"{{"model":"{model}","max_tokens":100,"messages":[]}}"#
+        )),
+        peer: PEER.into(),
+    }
+}
+
+async fn drain(answer: Answer) -> (u16, String) {
+    let status = answer.status;
+    let chunks: Vec<_> = answer.body.collect().await;
+    let body = chunks
+        .into_iter()
+        .filter_map(Result::ok)
+        .map(|chunk| String::from_utf8_lossy(&chunk).into_owned())
+        .collect();
+    (status, body)
+}
+
+async fn rows(ledger: &Ledger, count: usize) -> Vec<LedgerRow> {
+    for _ in 0..200 {
+        let page = ledger
+            .rows(&RowQuery {
+                from_ms: 0,
+                to_ms: u64::MAX >> 2,
+                conversation: None,
+                cursor: None,
+                limit: 100,
+            })
+            .await
+            .unwrap();
+        if page.rows.len() >= count && page.rows.iter().all(|row| row.settled_at_ms.is_some()) {
+            assert_eq!(page.rows.len(), count);
+            return page.rows;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the ledger never held {count} settled rows");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reported_answer_settles_one_row_per_provider_request() {
+    let harness = harness(Some("sk-team"));
+    harness
+        .anthropic
+        .then(FakeAnswer::Usage(plain_usage(1_000, 50)));
+    let (status, body) = drain(
+        harness
+            .egress
+            .handle(messages(&token(&harness, &live_claims()), "m"))
+            .await,
+    )
+    .await;
+    assert_eq!((status, body.as_str()), (200, r#"{"ok":true}"#));
+    let rows = rows(&harness.ledger, 1).await;
+    let seen = harness.anthropic.seen();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].key, "sk-team");
+    assert_eq!(seen[0].path, "/v1/messages");
+    assert_eq!(seen[0].idempotency, rows[0].request_id);
+    assert_eq!(
+        rows[0].provider_request_id.as_deref(),
+        Some(seen[0].provider_request_id.as_str())
+    );
+    assert_eq!(rows[0].outcome, LedgerOutcome::Settled);
+    assert_eq!(rows[0].cost, CostMicros::new(3_750).unwrap());
+    assert_eq!(rows[0].run, run(1, "turn_1", 2));
+    assert_eq!(rows[0].price_version, "p1");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_missing_count_forfeits_the_reservation_and_a_refusal_costs_nothing() {
+    let harness = harness(Some("sk-team"));
+    let token = token(&harness, &live_claims());
+    for answer in [
+        FakeAnswer::Cut,
+        FakeAnswer::Status(429),
+        FakeAnswer::NotSent,
+        FakeAnswer::Lost,
+    ] {
+        harness.anthropic.then(answer);
+        let _ = drain(harness.egress.handle(messages(&token, "m")).await).await;
+    }
+    let rows = rows(&harness.ledger, 4).await;
+    let outcomes: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            (
+                row.outcome,
+                row.cost == row.reserved,
+                row.cost == CostMicros::ZERO,
+            )
+        })
+        .collect();
+    assert_eq!(
+        outcomes,
+        vec![
+            (LedgerOutcome::Forfeit, true, false),
+            (LedgerOutcome::ProviderRefused, false, true),
+            (LedgerOutcome::ProviderRefused, false, true),
+            (LedgerOutcome::Forfeit, true, false),
+        ]
+    );
+    assert_eq!(harness.anthropic.seen().len(), 3);
+    let accounts = harness.ledger.accounts().await.unwrap();
+    assert!(accounts
+        .accounts
+        .iter()
+        .all(|account| account.reserved == CostMicros::ZERO));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn refusals_answer_in_the_provider_shape_and_reach_no_provider() {
+    let harness = harness(None);
+    let token = token(&harness, &live_claims());
+    let (status, body) = drain(harness.egress.handle(messages(&token, "unpriced")).await).await;
+    assert_eq!(status, 400);
+    assert!(body.contains("nessa_model_unpriced"), "{body}");
+    let (status, body) = drain(harness.egress.handle(messages(&token, "m")).await).await;
+    assert_eq!(status, 403);
+    assert!(body.contains("nessa_key_removed"), "{body}");
+    let rows = rows(&harness.ledger, 2).await;
+    assert_eq!(rows[0].outcome, LedgerOutcome::ProviderRefused);
+    assert_eq!(rows[1].outcome, LedgerOutcome::RefusedKeyRemoved);
+    assert!(harness.anthropic.seen().is_empty());
+
+    let (status, _) = drain(
+        harness
+            .egress
+            .handle(messages("nt1.garbage.sig", "m"))
+            .await,
+    )
+    .await;
+    assert_eq!(status, 401);
+    let openai = token_for(&harness, EgressProvider::Openai);
+    let (status, _) = drain(harness.egress.handle(messages(&openai, "m")).await).await;
+    assert_eq!(status, 401);
+    let mut foreign_peer = messages(&token, "m");
+    foreign_peer.peer = "other.sandboxes.dep-acme.nessa.internal".into();
+    let (status, _) = drain(harness.egress.handle(foreign_peer).await).await;
+    assert_eq!(status, 401);
+}
+
+fn token_for(harness: &Harness, provider: EgressProvider) -> String {
+    token(
+        harness,
+        &TurnTokenClaims {
+            provider,
+            ..live_claims()
+        },
+    )
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_exhausted_budget_and_a_revoked_run_stop_the_next_request() {
+    let harness = harness(Some("sk-team"));
+    let token = token(&harness, &live_claims());
+    let limit = CostLimit {
+        scope: BudgetScope::Person("user_alice".into()),
+        period: LimitPeriod::Day,
+        limit: CostMicros::new(1).unwrap(),
+        set_by: "user_admin".into(),
+        set_at_ms: 0,
+    };
+    harness.ledger.put("limit-1", 0, &limit).await.unwrap();
+    let (status, body) = drain(harness.egress.handle(messages(&token, "m")).await).await;
+    assert_eq!(status, 403);
+    assert!(body.contains("nessa_budget_exhausted"), "{body}");
+    assert!(harness.anthropic.seen().is_empty());
+    let refusal = harness
+        .ledger
+        .refusal(&run(1, "turn_1", 2).store, "conv_1", "turn_1")
+        .await
+        .unwrap();
+    assert!(
+        matches!(refusal, Some(refusal) if refusal.scope == BudgetScope::Person("user_alice".into()))
+    );
+
+    harness
+        .ledger
+        .remove("limit-2", 1, &limit.scope, limit.period)
+        .await
+        .unwrap();
+    harness.ledger.revoke(&run(1, "turn_1", 2)).await.unwrap();
+    let (status, _) = drain(harness.egress.handle(messages(&token, "m")).await).await;
+    assert_eq!(status, 401);
+    assert!(harness.anthropic.seen().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_client_that_leaves_mid_answer_still_settles() {
+    let harness = harness(Some("sk-team"));
+    harness.anthropic.then(FakeAnswer::Delayed(
+        Duration::from_millis(30),
+        Box::new(FakeAnswer::Usage(plain_usage(1_000, 50))),
+    ));
+    let answer = harness
+        .egress
+        .handle(messages(&token(&harness, &live_claims()), "m"))
+        .await;
+    drop(answer);
+    let rows = rows(&harness.ledger, 1).await;
+    assert_eq!(rows[0].outcome, LedgerOutcome::Settled);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn counting_tokens_passes_through_without_a_row() {
+    let harness = harness(Some("sk-team"));
+    let mut count = messages(&token(&harness, &live_claims()), "m");
+    count.path = "/anthropic/v1/messages/count_tokens".into();
+    let (status, _) = drain(harness.egress.handle(count).await).await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        harness.anthropic.seen()[0].path,
+        "/v1/messages/count_tokens"
+    );
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let page = harness
+        .ledger
+        .rows(&RowQuery {
+            from_ms: 0,
+            to_ms: u64::MAX >> 2,
+            conversation: None,
+            cursor: None,
+            limit: 10,
+        })
+        .await
+        .unwrap();
+    assert!(page.rows.is_empty());
+}

@@ -4317,6 +4317,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-model-egress"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "futures-util",
+ "getrandom 0.3.4",
+ "nessa-agent-launch",
+ "nessa-deployment",
+ "nessa-local-storage",
+ "nessa-model-egress",
+ "nessa-postgres",
+ "nessa-sql",
+ "nessa-timer",
+ "reqwest 0.13.4",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "zeroize",
+]
+
+[[package]]
 name = "nessa-peer-gateways"
 version = "0.1.0"
 dependencies = [
@@ -4480,6 +4508,7 @@ dependencies = [
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-mcp-authorization",
+ "nessa-model-egress",
  "nessa-peer-gateways",
  "nessa-postgres",
  "nessa-projection",

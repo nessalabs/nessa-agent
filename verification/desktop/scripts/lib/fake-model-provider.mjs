@@ -12,6 +12,8 @@ export const FAKE_PRICES = {
     cacheWrite: { "5m": 3750000, "1h": 6000000 },
     output: 15000000,
     serverToolUse: 10000000000,
+    maxOutputTokens: 64000,
+    maxServerToolUses: 20,
   },
   openai: {
     input: 2000000,
@@ -19,6 +21,8 @@ export const FAKE_PRICES = {
     cacheWrite: {},
     output: 8000000,
     serverToolUse: 10000000000,
+    maxOutputTokens: 64000,
+    maxServerToolUses: 20,
   },
 }
 

@@ -509,6 +509,20 @@ Contract suites:
 - **`EpochView`.** It never moves backwards within one incarnation. "Unavailable" is an error, never "no leader". After a `ChangeNotify` wake on the lease scope, the next `current` reads the row again, so a restore's new incarnation is seen before the next forward (§13.1 step 6).
 - **`TurnTokenVerifier`.** Each `TokenRefusal` variant has a case.
 
+#### 2.1.1 As built (P2-5a, egress crate)
+
+Where the crate differs from the sketch above, the crate is the authority:
+- `UpstreamExchange.usage` carries `UpstreamUsage { Reported(UsageReport), Missing }`: the adapter hands over the raw report and the proxy runs `normalize` with the request's lifetimes. The name `UsageReport` stays the per-field report of §1.3.
+- `UpstreamRequest` carries `method`, `stream` and `model`; the reservation inputs stay in the proxy's `RequestShape` (`application/request.rs`), which reads the forwarded body. `counted_input` is the body's length in bytes, an upper bound on its input tokens.
+- `PriceTable::reservation` also takes the request's lifetimes, so the input is reserved at the costliest bucket the request can reach. A price row also carries `maxOutputTokens` and `maxServerToolUses`, used when the body names no limit. The JSON reader is `infrastructure/price_book.rs::load` (the domain does not parse); `PriceTable::new` refuses an empty book and a duplicate row.
+- `AdmitRequest` also carries the row's `Attribution` (organization, owning group, initiator, origin, payer, provider, model, price version), so `admit` writes the `refused_budget` row itself. The store stamps `admitted_at_ms` at admission and `settled_at_ms` at settle, on its own clock.
+- `EgressStore::accounts()` reads every account and period's `settled` and `reserved` counters; the contract suite checks `CountersMatchLedger` with it.
+- `EpochView::refresh()` reads the lease row now. The proxy calls it once when a token's epoch is above the cached one, so a new leader's first token is not refused for up to a TTL.
+- `model_usage` has a `seq` column (the page cursor) and keeps ids as text. Organization limits are stored with scope id `''`.
+- The SQLite and Postgres stores are opened only in `crates/nessa-server/src/composition/egress.rs` (`Ledger::over(SqlStore)`; `scripts/architecture/store-owners.mjs` names it). There is no `infrastructure/sqlite.rs` or `postgres.rs`.
+- The local deployment name is `local` (`nessa_model_egress::LOCAL_DEPLOYMENT`), and the local egress serves plain HTTP on `NESSA_EGRESS_LISTEN`, taking every peer as `local:local`. The mTLS listener that names the sandbox peer arrives with P2-6e / H-B.
+- Until P2-3 ships `SecretStore` and `DeploymentSigner`, `ModelKeys` is `infrastructure/keys_file.rs` (a private JSON file, `<namespace>/egress/model-keys.json`) and the signer is `infrastructure/signer.rs` (`<namespace>/turn-signer/`, Ed25519, private key 0600).
+
 ### 2.2 Model accounts (P2-5 thread 5a; `nessa-conversation::application::model_accounts`)
 
 ```rust

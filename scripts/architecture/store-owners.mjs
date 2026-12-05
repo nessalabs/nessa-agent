@@ -31,12 +31,15 @@ export const STORE_OWNERS = [
   {
     fact: "a fenced SQL store opened outside the leader's acquire",
     pattern: /\bSqlStore::(?:sqlite|postgres)\(/,
-    owners: ["crates/nessa-server/src/composition/leader.rs"],
+    owners: [
+      "crates/nessa-server/src/composition/leader.rs",
+      "crates/nessa-server/src/composition/egress.rs",
+    ],
   },
   {
     fact: "a new store incarnation",
     pattern:
-      /\b(?:write_)?fresh_incarnation\(|\badopt_restore\(|\bstore_incarnation\s*=|\bstore_incarnation\s+uuid\b/,
+      /\b(?:write_)?fresh_incarnation\(|\badopt_restore\(|\bSET\s+(?:\w+\s*=\s*[^,;"]+,\s*)*store_incarnation\s*=|\bstore_incarnation\s+uuid\b/,
     owners: [
       "crates/nessa-deployment/src/infrastructure/incarnation.rs",
       "crates/nessa-deployment/src/infrastructure/memory_lease.rs",
@@ -48,7 +51,10 @@ export const STORE_OWNERS = [
   {
     fact: "a blocking Postgres database",
     pattern: /\bBlockingDatabase::open\b/,
-    owners: ["crates/nessa-server/src/composition/leader.rs"],
+    owners: [
+      "crates/nessa-server/src/composition/leader.rs",
+      "crates/nessa-server/src/composition/egress.rs",
+    ],
   },
 ]
 

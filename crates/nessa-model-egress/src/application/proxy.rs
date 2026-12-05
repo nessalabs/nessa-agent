@@ -1,0 +1,624 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use bytes::Bytes;
+use futures_util::stream::{self, BoxStream, StreamExt};
+use nessa_agent_launch::protocol::{TokenRefusal, TurnTokenClaims};
+use nessa_agent_launch::spec::EgressProvider;
+use nessa_deployment::LeaseTerm;
+use serde_json::json;
+
+use super::gateway::{
+    ModelGateway, UpstreamExchange, UpstreamFailure, UpstreamRequest, UpstreamUsage,
+};
+use super::keys::ModelKeys;
+use super::request::{read_request, RequestShape, ShapeError};
+use super::store::{AdmitRequest, Attribution, EgressStore, RowEnd};
+use super::term::EpochView;
+use super::token::{claims_term, TurnTokenVerifier};
+use crate::domain::{
+    normalize, Admission, CostMicros, LedgerOutcome, PriceTable, RequestId, RunRef, Usage,
+};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Route {
+    Billable(EgressProvider),
+    CountTokens,
+    Models,
+    NotFound,
+}
+
+impl Route {
+    pub fn of(method: &str, path: &str) -> Self {
+        match (method, path) {
+            ("POST", "/anthropic/v1/messages") => Self::Billable(EgressProvider::Anthropic),
+            ("POST", "/openai/v1/responses") => Self::Billable(EgressProvider::Openai),
+            ("POST", "/anthropic/v1/messages/count_tokens") => Self::CountTokens,
+            ("GET", "/openai/v1/models") => Self::Models,
+            _ => Self::NotFound,
+        }
+    }
+
+    fn upstream(self) -> Option<(EgressProvider, &'static str)> {
+        match self {
+            Self::Billable(EgressProvider::Anthropic) => {
+                Some((EgressProvider::Anthropic, "/v1/messages"))
+            }
+            Self::Billable(EgressProvider::Openai) => Some((EgressProvider::Openai, "/responses")),
+            Self::CountTokens => Some((EgressProvider::Anthropic, "/v1/messages/count_tokens")),
+            Self::Models => Some((EgressProvider::Openai, "/models")),
+            Self::NotFound => None,
+        }
+    }
+}
+
+pub struct Incoming {
+    pub method: String,
+    pub path: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Bytes,
+    pub peer: String,
+}
+
+pub struct Answer {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: BoxStream<'static, Result<Bytes, std::io::Error>>,
+}
+
+impl Answer {
+    fn json(status: u16, value: serde_json::Value) -> Self {
+        Self {
+            status,
+            headers: vec![("content-type".into(), "application/json".into())],
+            body: stream::once(async move { Ok(Bytes::from(value.to_string())) }).boxed(),
+        }
+    }
+
+    fn error(provider: EgressProvider, status: u16, kind: &str, code: &str) -> Self {
+        Self::json(
+            status,
+            match provider {
+                EgressProvider::Anthropic => {
+                    json!({"type": "error", "error": {"type": kind, "message": code}})
+                }
+                EgressProvider::Openai => {
+                    json!({"error": {"type": kind, "code": code, "message": code}})
+                }
+            },
+        )
+    }
+
+    fn not_found() -> Self {
+        Self::json(
+            404,
+            json!({"error": {"type": "not_found_error", "message": "not_found"}}),
+        )
+    }
+}
+
+pub struct EgressParts {
+    pub deployment: String,
+    pub term: Arc<dyn EpochView>,
+    pub verifier: Arc<dyn TurnTokenVerifier>,
+    pub store: Arc<dyn EgressStore>,
+    pub keys: Arc<dyn ModelKeys>,
+    pub gateways: Vec<Arc<dyn ModelGateway>>,
+    pub prices: Arc<PriceTable>,
+}
+
+pub struct Egress {
+    parts: Arc<EgressParts>,
+    gateways: BTreeMap<EgressProviderKey, Arc<dyn ModelGateway>>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct EgressProviderKey(u8);
+
+fn key_of(provider: EgressProvider) -> EgressProviderKey {
+    EgressProviderKey(match provider {
+        EgressProvider::Anthropic => 0,
+        EgressProvider::Openai => 1,
+    })
+}
+
+const DROPPED_HEADERS: [&str; 14] = [
+    "host",
+    "authorization",
+    "x-api-key",
+    "content-length",
+    "connection",
+    "keep-alive",
+    "transfer-encoding",
+    "te",
+    "trailer",
+    "upgrade",
+    "cookie",
+    "idempotency-key",
+    "proxy-authorization",
+    "proxy-connection",
+];
+
+fn forwarded(headers: &[(String, String)]) -> Vec<(String, String)> {
+    headers
+        .iter()
+        .filter(|(name, _)| {
+            let name = name.to_ascii_lowercase();
+            !DROPPED_HEADERS.contains(&name.as_str()) && !name.starts_with("x-forwarded-")
+        })
+        .cloned()
+        .collect()
+}
+
+fn answered(headers: Vec<(String, String)>) -> Vec<(String, String)> {
+    headers
+        .into_iter()
+        .filter(|(name, _)| {
+            let name = name.to_ascii_lowercase();
+            !DROPPED_HEADERS.contains(&name.as_str()) && name != "content-encoding"
+        })
+        .collect()
+}
+
+fn bearer(headers: &[(String, String)]) -> Option<String> {
+    let find = |wanted: &str| {
+        headers
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(wanted))
+            .map(|(_, value)| value.trim().to_owned())
+    };
+    find("x-api-key").filter(|key| !key.is_empty()).or_else(|| {
+        find("authorization")
+            .and_then(|value| {
+                value
+                    .strip_prefix("Bearer ")
+                    .map(str::trim)
+                    .map(str::to_owned)
+            })
+            .filter(|token| !token.is_empty())
+    })
+}
+
+pub fn now_ms() -> u64 {
+    nessa_timer::clock::wall_now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
+pub fn fresh_request_id() -> RequestId {
+    let mut random = [0u8; 10];
+    getrandom::fill(&mut random).expect("the operating system gives random bytes");
+    RequestId::v7(now_ms(), random)
+}
+
+enum Checked {
+    Claims(Box<TurnTokenClaims>),
+    Refused(Answer),
+}
+
+impl Egress {
+    pub fn new(parts: EgressParts) -> Self {
+        let gateways = parts
+            .gateways
+            .iter()
+            .map(|gateway| (key_of(gateway.provider()), Arc::clone(gateway)))
+            .collect();
+        Self {
+            parts: Arc::new(parts),
+            gateways,
+        }
+    }
+
+    pub fn deployment(&self) -> &str {
+        &self.parts.deployment
+    }
+
+    pub async fn handle(&self, incoming: Incoming) -> Answer {
+        let route = Route::of(&incoming.method, &incoming.path);
+        let Some((provider, path)) = route.upstream() else {
+            return Answer::not_found();
+        };
+        let claims = match self.check(provider, &incoming).await {
+            Checked::Claims(claims) => claims,
+            Checked::Refused(answer) => return answer,
+        };
+        if claims.provider != provider {
+            refused_metric(TokenRefusal::Malformed);
+            return Answer::error(provider, 401, "authentication_error", "invalid_turn_token");
+        }
+        match route {
+            Route::Billable(_) => self.billable(provider, path, *claims, incoming).await,
+            _ => self.passthrough(provider, path, &claims, incoming).await,
+        }
+    }
+
+    async fn check(&self, provider: EgressProvider, incoming: &Incoming) -> Checked {
+        let refuse = |reason: TokenRefusal| {
+            refused_metric(reason);
+            Checked::Refused(Answer::error(
+                provider,
+                401,
+                "authentication_error",
+                "invalid_turn_token",
+            ))
+        };
+        let Some(token) = bearer(&incoming.headers) else {
+            return refuse(TokenRefusal::Malformed);
+        };
+        let unavailable = || {
+            Checked::Refused(Answer::error(
+                provider,
+                503,
+                "api_error",
+                "nessa_egress_unavailable",
+            ))
+        };
+        let cached = match self.parts.term.current().await {
+            Ok(Some(term)) => term,
+            Ok(None) | Err(_) => return unavailable(),
+        };
+        let claims = match self.verified(&token, &incoming.peer, &cached) {
+            Ok(claims) => claims,
+            Err(reason) => return refuse(reason),
+        };
+        let term = claims_term(&claims).expect("verified claims carry a term");
+        if term.epoch <= cached.epoch {
+            return Checked::Claims(Box::new(claims));
+        }
+        let fresh = match self.parts.term.refresh().await {
+            Ok(Some(term)) => term,
+            Ok(None) | Err(_) => return unavailable(),
+        };
+        match self.verified(&token, &incoming.peer, &fresh) {
+            Ok(claims) => Checked::Claims(Box::new(claims)),
+            Err(reason) => refuse(reason),
+        }
+    }
+
+    fn verified(
+        &self,
+        token: &str,
+        peer: &str,
+        term: &LeaseTerm,
+    ) -> Result<TurnTokenClaims, TokenRefusal> {
+        self.parts.verifier.verify(token, peer, now_ms(), term)
+    }
+
+    fn gateway(&self, provider: EgressProvider) -> Option<Arc<dyn ModelGateway>> {
+        self.gateways.get(&key_of(provider)).cloned()
+    }
+
+    async fn passthrough(
+        &self,
+        provider: EgressProvider,
+        path: &str,
+        claims: &TurnTokenClaims,
+        incoming: Incoming,
+    ) -> Answer {
+        let Some(gateway) = self.gateway(provider) else {
+            return Answer::not_found();
+        };
+        let key = match self
+            .parts
+            .keys
+            .key(&claims.org, &claims.payer.group, provider)
+            .await
+        {
+            Ok(Some(key)) => key,
+            Ok(None) => {
+                return Answer::error(provider, 403, "permission_error", "nessa_key_removed")
+            }
+            Err(_) => return Answer::error(provider, 503, "api_error", "nessa_egress_unavailable"),
+        };
+        let request = UpstreamRequest {
+            provider,
+            method: incoming.method.clone(),
+            path: path.to_owned(),
+            headers: forwarded(&incoming.headers),
+            body: incoming.body,
+            model: String::new(),
+            stream: false,
+        };
+        match gateway.forward(request, key, fresh_request_id()).await {
+            Ok(exchange) => Answer {
+                status: exchange.status,
+                headers: answered(exchange.headers),
+                body: exchange
+                    .body
+                    .map(|chunk| {
+                        chunk.map_err(|_| std::io::Error::other("the provider stream was cut"))
+                    })
+                    .boxed(),
+            },
+            Err(_) => Answer::error(provider, 502, "api_error", "nessa_provider_unreachable"),
+        }
+    }
+
+    async fn billable(
+        &self,
+        provider: EgressProvider,
+        path: &str,
+        claims: TurnTokenClaims,
+        incoming: Incoming,
+    ) -> Answer {
+        let term = claims_term(&claims).expect("verified claims carry a term");
+        let run = RunRef {
+            store: term.store,
+            conversation: claims.conversation.clone(),
+            turn: claims.turn.clone(),
+            run_epoch: term.epoch,
+        };
+        let request_id = fresh_request_id();
+        let prices = Arc::clone(&self.parts.prices);
+        let shape = read_request(provider, &incoming.body, &prices);
+        let model = match &shape {
+            Ok(shape) => shape.model.clone(),
+            Err(ShapeError::Unpriced { model } | ShapeError::UnknownLifetime { model, .. }) => {
+                model.clone()
+            }
+            Err(ShapeError::NotJson | ShapeError::NoModel) => String::new(),
+        };
+        let attribution = Attribution {
+            organization: claims.org.clone(),
+            owning_group: claims.owning_group.clone(),
+            initiator: claims.initiator.clone(),
+            origin_kind: claims.origin_kind,
+            payer: claims.payer.clone(),
+            provider,
+            model,
+            price_version: prices.version.clone(),
+        };
+        let settle = Settle {
+            store: Arc::clone(&self.parts.store),
+            attribution: attribution.clone(),
+            run: run.clone(),
+            request_id,
+        };
+        let shape = match shape {
+            Ok(shape) => shape,
+            Err(error) => {
+                if matches!(error, ShapeError::Unpriced { .. }) {
+                    tracing::warn!(metric = "nessa.egress.unpriced_model", model = %attribution.model, "a model request names a model with no price");
+                }
+                settle
+                    .refused(LedgerOutcome::ProviderRefused, CostMicros::ZERO)
+                    .await;
+                return Answer::error(
+                    provider,
+                    400,
+                    "invalid_request_error",
+                    "nessa_model_unpriced",
+                );
+            }
+        };
+        let Some(reserve) = prices.reservation(
+            provider,
+            &shape.model,
+            &shape.cache.ttls,
+            shape.counted_input,
+            shape.max_output,
+            shape.max_server_tools,
+        ) else {
+            settle
+                .refused(LedgerOutcome::ProviderRefused, CostMicros::ZERO)
+                .await;
+            return Answer::error(
+                provider,
+                400,
+                "invalid_request_error",
+                "nessa_model_unpriced",
+            );
+        };
+        let admit = AdmitRequest {
+            request: request_id,
+            run,
+            accounts: claims.accounts.clone(),
+            reserve,
+            attribution,
+        };
+        match self.parts.store.admit(&admit).await {
+            Ok(Admission::Admitted { .. }) => {}
+            Ok(Admission::Refused { .. }) => {
+                return Answer::error(provider, 403, "permission_error", "nessa_budget_exhausted")
+            }
+            Ok(Admission::Revoked) => {
+                refused_metric(TokenRefusal::Revoked);
+                return Answer::error(provider, 401, "authentication_error", "invalid_turn_token");
+            }
+            Err(error) => {
+                tracing::warn!(%error, "the egress store refused an admission");
+                return Answer::error(provider, 503, "api_error", "nessa_egress_unavailable");
+            }
+        }
+        let key = match self
+            .parts
+            .keys
+            .key(&claims.org, &claims.payer.group, provider)
+            .await
+        {
+            Ok(Some(key)) => key,
+            Ok(None) => {
+                settle
+                    .refused(LedgerOutcome::RefusedKeyRemoved, reserve)
+                    .await;
+                return Answer::error(provider, 403, "permission_error", "nessa_key_removed");
+            }
+            Err(error) => {
+                tracing::warn!(%error, "the model keys are unavailable");
+                settle
+                    .refused(LedgerOutcome::ProviderRefused, reserve)
+                    .await;
+                return Answer::error(provider, 503, "api_error", "nessa_egress_unavailable");
+            }
+        };
+        let Some(gateway) = self.gateway(provider) else {
+            settle
+                .refused(LedgerOutcome::ProviderRefused, reserve)
+                .await;
+            return Answer::not_found();
+        };
+        let request = UpstreamRequest {
+            provider,
+            method: incoming.method,
+            path: path.to_owned(),
+            headers: forwarded(&incoming.headers),
+            body: incoming.body,
+            model: shape.model.clone(),
+            stream: shape.stream,
+        };
+        match gateway.forward(request, key, request_id).await {
+            Ok(exchange) => settle.stream(exchange, shape, reserve, prices),
+            Err(UpstreamFailure::NotSent) => {
+                settle
+                    .refused(LedgerOutcome::ProviderRefused, reserve)
+                    .await;
+                Answer::error(provider, 502, "api_error", "nessa_provider_unreachable")
+            }
+            Err(UpstreamFailure::Lost) => {
+                settle
+                    .write(LedgerOutcome::Forfeit, None, reserve, reserve, None)
+                    .await;
+                Answer::error(provider, 502, "api_error", "nessa_provider_unreachable")
+            }
+        }
+    }
+}
+
+fn refused_metric(reason: TokenRefusal) {
+    tracing::info!(metric = "nessa.egress.token_refused", reason = ?reason, "the egress refused a turn token");
+}
+
+#[derive(Clone)]
+struct Settle {
+    store: Arc<dyn EgressStore>,
+    attribution: Attribution,
+    run: RunRef,
+    request_id: RequestId,
+}
+
+impl Settle {
+    async fn refused(&self, outcome: LedgerOutcome, reserved: CostMicros) {
+        self.write(outcome, None, CostMicros::ZERO, reserved, None)
+            .await;
+    }
+
+    async fn write(
+        &self,
+        outcome: LedgerOutcome,
+        usage: Option<crate::domain::TokenUsage>,
+        cost: CostMicros,
+        reserved: CostMicros,
+        provider_request_id: Option<String>,
+    ) {
+        let row = self.attribution.row(
+            self.request_id,
+            &self.run,
+            RowEnd {
+                outcome,
+                usage,
+                cost,
+                reserved,
+                provider_request_id,
+            },
+        );
+        for attempt in 0..5u32 {
+            match self.store.settle(&row).await {
+                Ok(()) => return,
+                Err(error) => {
+                    tracing::warn!(%error, attempt, request = %self.request_id, "the egress could not settle a ledger row");
+                    nessa_timer::clock::sleep(std::time::Duration::from_millis(200 << attempt))
+                        .await;
+                }
+            }
+        }
+        tracing::error!(request = %self.request_id, "the egress gave up settling a ledger row; its permit stays reserved");
+    }
+
+    fn stream(
+        self,
+        exchange: UpstreamExchange,
+        shape: RequestShape,
+        reserve: CostMicros,
+        prices: Arc<PriceTable>,
+    ) -> Answer {
+        let UpstreamExchange {
+            status,
+            headers,
+            provider_request_id,
+            mut body,
+            usage,
+        } = exchange;
+        let (sender, receiver) = tokio::sync::mpsc::channel::<Result<Bytes, std::io::Error>>(32);
+        let refused = status >= 400;
+        tokio::spawn(async move {
+            let mut client = Some(sender);
+            while let Some(chunk) = body.next().await {
+                let chunk = chunk.map_err(|_| std::io::Error::other("the provider stream was cut"));
+                if let Some(open) = &client {
+                    if open.send(chunk).await.is_err() {
+                        client = None;
+                    }
+                }
+            }
+            drop(client);
+            if refused {
+                self.write(
+                    LedgerOutcome::ProviderRefused,
+                    None,
+                    CostMicros::ZERO,
+                    reserve,
+                    provider_request_id,
+                )
+                .await;
+                return;
+            }
+            let report = usage.await.unwrap_or(UpstreamUsage::Missing);
+            let known = match report {
+                UpstreamUsage::Reported(report) => {
+                    match normalize(self.attribution.provider, &report, &shape.cache) {
+                        Usage::Known(usage) => prices
+                            .cost(self.attribution.provider, &shape.model, &usage)
+                            .map(|cost| (usage, cost)),
+                        Usage::Missing => None,
+                    }
+                }
+                UpstreamUsage::Missing => None,
+            };
+            match known {
+                Some((usage, cost)) => {
+                    self.write(
+                        LedgerOutcome::Settled,
+                        Some(usage),
+                        cost,
+                        reserve,
+                        provider_request_id,
+                    )
+                    .await
+                }
+                None => {
+                    self.write(
+                        LedgerOutcome::Forfeit,
+                        None,
+                        reserve,
+                        reserve,
+                        provider_request_id,
+                    )
+                    .await
+                }
+            }
+        });
+        Answer {
+            status,
+            headers: answered(headers),
+            body: tokio_stream_of(receiver),
+        }
+    }
+}
+
+fn tokio_stream_of(
+    mut receiver: tokio::sync::mpsc::Receiver<Result<Bytes, std::io::Error>>,
+) -> BoxStream<'static, Result<Bytes, std::io::Error>> {
+    stream::poll_fn(move |context| receiver.poll_recv(context)).boxed()
+}
