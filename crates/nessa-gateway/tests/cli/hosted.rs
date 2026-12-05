@@ -1,6 +1,4 @@
-use crate::cli::infrastructure::hosted::{
-    answered_with_code, callback_path, FileTokenStore, ReqwestHttp,
-};
+use crate::cli::infrastructure::hosted::{answered_with_code, callback_path, token_store};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use nessa_client_core::hosted::{
     current_token, gateway_origin, sign_in, sign_out, token_times, Answer, HeldTokens, HostedError,
@@ -489,7 +487,7 @@ fn private_auth_directory() -> (tempfile::TempDir, std::path::PathBuf) {
 #[test]
 fn two_processes_refreshing_at_once_spend_the_refresh_token_once() {
     let (_directory, auth) = private_auth_directory();
-    FileTokenStore::new(&auth)
+    token_store(&auth)
         .hold(GATEWAY)
         .unwrap()
         .replace(Some(near_its_end()))
@@ -499,9 +497,7 @@ fn two_processes_refreshing_at_once_spend_the_refresh_token_once() {
         let runs: Vec<_> = (0..2)
             .map(|_| {
                 let (provider, auth) = (&provider, &auth);
-                scope.spawn(move || {
-                    current_token(provider, &FileTokenStore::new(auth), GATEWAY, 1_080)
-                })
+                scope.spawn(move || current_token(provider, &token_store(auth), GATEWAY, 1_080))
             })
             .collect();
         runs.into_iter().map(|run| run.join().unwrap()).collect()
@@ -509,7 +505,7 @@ fn two_processes_refreshing_at_once_spend_the_refresh_token_once() {
     assert_eq!(answers[0], answers[1]);
     assert_eq!(answers[0], Ok(jwt(1_202, 1_080)));
     assert_eq!(*provider.current.lock().unwrap(), 2);
-    let store = FileTokenStore::new(&auth);
+    let store = token_store(&auth);
     let held = store.hold(GATEWAY).unwrap();
     assert_eq!(held.tokens().unwrap().refresh_token.as_deref(), Some("r2"));
 }
@@ -524,7 +520,7 @@ fn a_sign_out_or_sign_in_while_a_refresh_is_out_waits_for_it_and_stays() {
     };
     for person in [None, Some(newer)] {
         let (_directory, auth) = private_auth_directory();
-        FileTokenStore::new(&auth)
+        token_store(&auth)
             .hold(GATEWAY)
             .unwrap()
             .replace(Some(near_its_end()))
@@ -535,11 +531,11 @@ fn a_sign_out_or_sign_in_while_a_refresh_is_out_waits_for_it_and_stays() {
         *provider.started.lock().unwrap() = Some(started);
         *provider.release.lock().unwrap() = Some(on_release);
         let refreshed = std::thread::scope(|scope| {
-            let refresh = scope
-                .spawn(|| current_token(&provider, &FileTokenStore::new(&auth), GATEWAY, 1_080));
+            let refresh =
+                scope.spawn(|| current_token(&provider, &token_store(&auth), GATEWAY, 1_080));
             on_start.recv().unwrap();
             let write = scope.spawn(|| {
-                FileTokenStore::new(&auth)
+                token_store(&auth)
                     .hold(GATEWAY)
                     .unwrap()
                     .renew(person.clone())
@@ -551,7 +547,7 @@ fn a_sign_out_or_sign_in_while_a_refresh_is_out_waits_for_it_and_stays() {
             refresh.join().unwrap()
         });
         assert_eq!(refreshed, Ok(jwt(1_202, 1_080)));
-        let store = FileTokenStore::new(&auth);
+        let store = token_store(&auth);
         let held = store.hold(GATEWAY).unwrap();
         assert_eq!(held.tokens(), person.as_ref());
         assert_eq!(held.generation(), 1);
@@ -602,7 +598,7 @@ fn every_provider_answer_in_the_shared_table_means_what_the_table_says() {
 
 #[test]
 fn the_cli_reads_provider_answers_only_through_the_strict_decoder() {
-    let infrastructure = include_str!("../../src/cli/infrastructure/hosted.rs");
+    let infrastructure = include_str!("../../../nessa-client-core/src/hosted/http.rs");
     assert!(infrastructure.contains("Answer::from_bytes(status, &body)"));
     let application = include_str!("../../../nessa-client-core/src/hosted.rs");
     assert!(
@@ -639,7 +635,7 @@ fn a_provider_answer_past_the_limit_is_refused_rather_than_cut_short() {
         let _ = stream.shutdown(std::net::Shutdown::Write);
         let _ = std::io::Read::read_to_end(&mut stream, &mut request);
     });
-    let http = ReqwestHttp::new().unwrap();
+    let http = nessa_client_core::hosted::http::ReqwestHttp::new().unwrap();
     assert_eq!(
         HostedHttp::get(&http, &format!("http://{address}/")).err(),
         Some(HostedError::Unreachable)

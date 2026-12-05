@@ -1,74 +1,17 @@
-//! The CLI's hosted sign-in adapters: HTTP to the gateway and its provider,
-//! a loopback return address for the provider's answer (RFC 8252 §7.3), and
-//! a private token file per gateway origin beneath the auth directory.
-use nessa_client_core::hosted::{
-    Answer, HeldTokens, HostedError, HostedHttp, HostedTokens, ReturnAddress, TokenStore,
-};
+//! The CLI's hosted sign-in adapters: a loopback return address for the
+//! provider's answer (RFC 8252 §7.3), and a private token file per gateway
+//! origin beneath the auth directory.
+use nessa_client_core::hosted::kept::{SlotTokenStore, TokenSlots, Turn};
+use nessa_client_core::hosted::{HostedError, ReturnAddress};
 use sha2::{Digest, Sha256};
+use std::sync::Arc;
 use std::{
     io::{BufRead, BufReader, ErrorKind, Read, Write},
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
     time::Duration,
 };
-
-/// Blocking HTTP that never follows a redirect.
-pub struct ReqwestHttp(reqwest::blocking::Client);
-
-impl ReqwestHttp {
-    pub fn new() -> Result<Self, HostedError> {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        reqwest::blocking::Client::builder()
-            .timeout(Duration::from_secs(15))
-            .redirect(reqwest::redirect::Policy::none())
-            .user_agent("Nessa")
-            .build()
-            .map(Self)
-            .map_err(|_| HostedError::Unreachable)
-    }
-}
-
-const BODY_LIMIT: u64 = 1 << 20;
-
-/// The provider's answer, refused once its body passes `BODY_LIMIT`: read no
-/// further than one byte past it, never cut short and parsed.
-fn answer(response: reqwest::blocking::Response) -> Result<Answer, HostedError> {
-    let status = response.status().as_u16();
-    let mut body = Vec::new();
-    response
-        .take(BODY_LIMIT + 1)
-        .read_to_end(&mut body)
-        .map_err(|_| HostedError::Unreachable)?;
-    if body.len() as u64 > BODY_LIMIT {
-        return Err(HostedError::Unreachable);
-    }
-    Ok(Answer::from_bytes(status, &body))
-}
-
-impl HostedHttp for ReqwestHttp {
-    fn get(&self, url: &str) -> Result<Answer, HostedError> {
-        self.0
-            .get(url)
-            .header("accept", "application/json")
-            .send()
-            .map_err(|_| HostedError::Unreachable)
-            .and_then(answer)
-    }
-    fn post_form(&self, url: &str, form: &[(&str, &str)]) -> Result<Answer, HostedError> {
-        self.0
-            .post(url)
-            .header("accept", "application/json")
-            .header("content-type", "application/x-www-form-urlencoded")
-            .body(
-                url::form_urlencoded::Serializer::new(String::new())
-                    .extend_pairs(form)
-                    .finish(),
-            )
-            .send()
-            .map_err(|_| HostedError::Unreachable)
-            .and_then(answer)
-    }
-}
+use zeroize::Zeroizing;
 
 const PAGE: &str = "<!doctype html><meta charset=utf-8><title>Nessa</title>\
 <body style=\"font:15px system-ui;margin:4rem\">\
@@ -168,19 +111,22 @@ pub fn callback_path(line: &str) -> Option<String> {
 }
 
 /// One private file per gateway origin, named by the origin's digest, in
-/// `<auth directory>/hosted/`.
-pub struct FileTokenStore {
+/// `<auth directory>/hosted/`; a lock file beside it gives each holder its
+/// turn, across processes.
+struct TokenFiles {
     root: PathBuf,
+}
+
+/// The CLI's sign-ins, kept beneath `auth_directory`.
+pub fn token_store(auth_directory: &Path) -> SlotTokenStore {
+    SlotTokenStore::new(Arc::new(TokenFiles {
+        root: auth_directory.to_path_buf(),
+    }))
 }
 
 const DIRECTORY: &str = "hosted";
 
-impl FileTokenStore {
-    pub fn new(auth_directory: &Path) -> Self {
-        Self {
-            root: auth_directory.to_path_buf(),
-        }
-    }
+impl TokenFiles {
     fn name(origin: &str) -> String {
         let digest = Sha256::digest(origin.as_bytes());
         digest.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -190,9 +136,10 @@ impl FileTokenStore {
             .join(DIRECTORY)
             .join(format!("{}.json", Self::name(origin)))
     }
-    /// `origin`'s lock file, held by whoever holds its tokens; another
-    /// process taking the same gateway's tokens waits for it.
-    fn lock(&self, origin: &str) -> Result<std::fs::File, HostedError> {
+}
+
+impl TokenSlots for TokenFiles {
+    fn turn<'a>(&'a self, origin: &str) -> Result<Box<dyn Turn + 'a>, HostedError> {
         nessa_local_storage::create_directory(&self.root.join(DIRECTORY))
             .map_err(|_| HostedError::Store)?;
         let path = self
@@ -202,103 +149,32 @@ impl FileTokenStore {
         let file = nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate)
             .map_err(|_| HostedError::Store)?;
         file.lock().map_err(|_| HostedError::Store)?;
-        Ok(file)
+        Ok(Box::new(file))
     }
-    fn replace(
-        &self,
-        origin: &str,
-        tokens: Option<&HostedTokens>,
-        generation: u64,
-    ) -> Result<(), HostedError> {
-        let path = self.file(origin);
-        nessa_local_storage::create_directory(&self.root.join(DIRECTORY))
-            .map_err(|_| HostedError::Store)?;
-        let bytes = zeroize::Zeroizing::new(
-            serde_json::to_vec(&Held {
-                origin: origin.to_owned(),
-                tokens: tokens.cloned(),
-                generation,
-            })
-            .map_err(|_| HostedError::Store)?,
-        );
-        let mut file = nessa_local_storage::PrivateTempFile::new_in(&self.root.join(DIRECTORY))
-            .map_err(|_| HostedError::Store)?;
-        file.as_file_mut()
-            .write_all(&bytes)
-            .and_then(|()| file.as_file_mut().sync_all())
-            .map_err(|_| HostedError::Store)?;
-        file.persist(&path).map_err(|_| HostedError::Store)
-    }
-}
-
-impl FileTokenStore {
-    fn load(&self, origin: &str) -> Result<(Option<HostedTokens>, u64), HostedError> {
+    fn read(&self, origin: &str) -> Result<Option<Zeroizing<Vec<u8>>>, HostedError> {
         let path = self.file(origin);
         let mut file = match nessa_local_storage::open(&path, nessa_local_storage::OpenMode::Read) {
             Ok(file) => file,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok((None, 0)),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             Err(_) => return Err(HostedError::Store),
         };
-        let mut bytes = zeroize::Zeroizing::new(Vec::new());
+        let mut bytes = Zeroizing::new(Vec::new());
         Read::by_ref(&mut file)
-            .take(64 * 1024)
+            .take(64 * 1024 + 1)
             .read_to_end(&mut bytes)
             .map_err(|_| HostedError::Store)?;
-        let held: Held = serde_json::from_slice(&bytes).map_err(|_| HostedError::Store)?;
-        if held.origin != origin {
-            return Err(HostedError::Store);
-        }
-        Ok((held.tokens, held.generation))
+        Ok(Some(bytes))
     }
-}
-
-impl TokenStore for FileTokenStore {
-    fn hold<'a>(&'a self, origin: &'a str) -> Result<Box<dyn HeldTokens + 'a>, HostedError> {
-        let lock = self.lock(origin)?;
-        let (tokens, generation) = self.load(origin)?;
-        Ok(Box::new(HeldFile {
-            store: self,
-            origin,
-            tokens,
-            generation,
-            _lock: lock,
-        }))
+    fn write(&self, origin: &str, bytes: &[u8]) -> Result<(), HostedError> {
+        nessa_local_storage::create_directory(&self.root.join(DIRECTORY))
+            .map_err(|_| HostedError::Store)?;
+        let mut file = nessa_local_storage::PrivateTempFile::new_in(&self.root.join(DIRECTORY))
+            .map_err(|_| HostedError::Store)?;
+        file.as_file_mut()
+            .write_all(bytes)
+            .and_then(|()| file.as_file_mut().sync_all())
+            .map_err(|_| HostedError::Store)?;
+        file.persist(&self.file(origin))
+            .map_err(|_| HostedError::Store)
     }
-}
-
-struct HeldFile<'a> {
-    store: &'a FileTokenStore,
-    origin: &'a str,
-    tokens: Option<HostedTokens>,
-    generation: u64,
-    _lock: std::fs::File,
-}
-
-impl HeldTokens for HeldFile<'_> {
-    fn tokens(&self) -> Option<&HostedTokens> {
-        self.tokens.as_ref()
-    }
-    fn generation(&self) -> u64 {
-        self.generation
-    }
-    fn replace(&mut self, next: Option<HostedTokens>) -> Result<(), HostedError> {
-        self.store
-            .replace(self.origin, next.as_ref(), self.generation)?;
-        self.tokens = next;
-        Ok(())
-    }
-    fn renew(&mut self, next: Option<HostedTokens>) -> Result<(), HostedError> {
-        let generation = self.generation + 1;
-        self.store.replace(self.origin, next.as_ref(), generation)?;
-        self.tokens = next;
-        self.generation = generation;
-        Ok(())
-    }
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-struct Held {
-    origin: String,
-    tokens: Option<HostedTokens>,
-    generation: u64,
 }

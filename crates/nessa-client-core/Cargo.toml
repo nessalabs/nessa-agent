@@ -35,6 +35,8 @@ nessa-sync = { workspace = true }
 nessa-local-database = { path = "../nessa-local-database" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 regex = "1"
+# Blocking HTTP to a hosted gateway and its identity provider (`hosted::http`).
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
