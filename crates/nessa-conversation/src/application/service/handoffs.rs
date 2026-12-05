@@ -457,6 +457,21 @@ impl ConversationService {
         caller: ConversationCaller,
         source: ConversationId,
     ) -> Result<CreationReceipt, CreationFailure<ConversationError>> {
+        let asking = caller.clone();
+        let created = self
+            .fork_conversation(storage, id.clone(), caller, source.clone())
+            .await?;
+        self.inherit_profile(&asking, &source, &id).await;
+        Ok(created)
+    }
+
+    async fn fork_conversation(
+        &self,
+        storage: Arc<dyn CreationStorage>,
+        id: ConversationId,
+        caller: ConversationCaller,
+        source: ConversationId,
+    ) -> Result<CreationReceipt, CreationFailure<ConversationError>> {
         let target = CreationFailure::Target;
         if id == source {
             return Err(target(ConversationError::InvalidInput));
@@ -621,9 +636,6 @@ impl ConversationService {
         drop(unused);
         let created = created?;
         self.copy_summary(&source, &id, at_ms).await;
-        self.copy_profile(&source, &id)
-            .await
-            .map_err(CreationFailure::Target)?;
         Ok(created)
     }
 

@@ -24,6 +24,7 @@ pub struct TurnProfile {
 pub(super) struct ProfileMoves {
     unbind: Vec<ConversationId>,
     bind: Vec<(ConversationId, ProfileId, GroupId)>,
+    before: Vec<(ConversationId, Option<(ProfileId, GroupId)>)>,
 }
 
 fn unavailable(error: TeamStoreError) -> ConversationError {
@@ -207,6 +208,7 @@ impl ConversationService {
         let mut moves = ProfileMoves {
             unbind: Vec::new(),
             bind: Vec::new(),
+            before: Vec::new(),
         };
         let set = team
             .profiles
@@ -232,6 +234,21 @@ impl ConversationService {
                 AccessDecision::Deny(_) => Ok(false),
             }
         };
+        if chosen.is_some() || !matches!(to.subject(), OwnerRef::Group(_)) {
+            for id in moving {
+                let bound = team
+                    .bindings
+                    .bound(id)
+                    .await
+                    .map_err(|_| ChannelError::Unavailable)?;
+                let kept = bound.and_then(|bound| {
+                    set.profiles
+                        .get(&bound)
+                        .map(|profile| (bound, profile.owner.clone()))
+                });
+                moves.before.push((id.clone(), kept));
+            }
+        }
         if let Some(chosen) = chosen {
             let profile = set
                 .profiles
@@ -273,7 +290,19 @@ impl ConversationService {
     pub(super) async fn apply_profile_moves(
         &self,
         caller: &ConversationCaller,
-        moves: Option<ProfileMoves>,
+        moves: Option<&ProfileMoves>,
+    ) -> Result<(), ChannelError> {
+        let applied = self.write_profile_moves(caller, moves).await;
+        if applied.is_err() {
+            self.undo_profile_moves(caller, moves).await;
+        }
+        applied
+    }
+
+    async fn write_profile_moves(
+        &self,
+        caller: &ConversationCaller,
+        moves: Option<&ProfileMoves>,
     ) -> Result<(), ChannelError> {
         let (Some(team), Some(moves)) = (self.team_profiles(), moves) else {
             return Ok(());
@@ -298,6 +327,29 @@ impl ConversationService {
         Ok(())
     }
 
+    pub(super) async fn undo_profile_moves(
+        &self,
+        caller: &ConversationCaller,
+        moves: Option<&ProfileMoves>,
+    ) {
+        let (Some(team), Some(moves)) = (self.team_profiles(), moves) else {
+            return;
+        };
+        for (id, before) in &moves.before {
+            let restored = match before {
+                Some((profile, owner)) => team
+                    .bindings
+                    .bind(&caller.organization_id, id, profile, owner)
+                    .await
+                    .map(|_| ()),
+                None => team.bindings.unbind(id).await,
+            };
+            if let Err(error) = restored {
+                tracing::warn!(%error, "a profile binding was not restored after a transfer failed");
+            }
+        }
+    }
+
     pub(super) fn refuse_hosted_person_work(
         &self,
         proposed: &Conversation,
@@ -319,30 +371,77 @@ impl ConversationService {
         }
     }
 
-    pub(super) async fn copy_profile(
+    pub(super) async fn inherit_profile(
         &self,
+        caller: &ConversationCaller,
         source: &ConversationId,
-        fork: &ConversationId,
+        created: &ConversationId,
+    ) {
+        if let Err(error) = self.write_inherited_profile(caller, source, created).await {
+            tracing::warn!(
+                ?error,
+                "a new conversation did not take its source's profile"
+            );
+        }
+    }
+
+    async fn write_inherited_profile(
+        &self,
+        caller: &ConversationCaller,
+        source: &ConversationId,
+        created: &ConversationId,
     ) -> Result<(), ConversationError> {
         let Some(team) = self.team_profiles() else {
             return Ok(());
         };
-        let Some(record) = self.inner.metadata.load(fork).await? else {
+        let Some(record) = self.inner.metadata.load(created).await? else {
             return Ok(());
         };
+        let OwnerRef::Group(_) = record.owner().subject() else {
+            return Ok(());
+        };
+        if team
+            .bindings
+            .bound(created)
+            .await
+            .map_err(unavailable)?
+            .is_some()
+        {
+            return Ok(());
+        }
         let Some(bound) = team.bindings.bound(source).await.map_err(unavailable)? else {
             return Ok(());
         };
+        let organization = record.organization();
         let set = team
             .profiles
-            .read(record.organization())
+            .read(organization)
             .await
             .map_err(unavailable)?;
         let Some(profile) = set.profiles.get(&bound) else {
             return Ok(());
         };
+        let root = team
+            .roots
+            .groups(organization)
+            .await
+            .map_err(unavailable)?
+            .root;
+        let profile_owner = OwnerRef::Group(profile.owner.clone());
+        let fact = ProfileFact {
+            owner: &profile_owner,
+            owner_is_root: profile.owner == root,
+            connectors: &[],
+        };
+        match self.profile_ask(caller, record.owner(), false, fact) {
+            AccessDecision::Allow { .. } => {}
+            AccessDecision::Deny(AccessDenial::Unavailable) => {
+                return Err(ConversationError::Unavailable)
+            }
+            AccessDecision::Deny(_) => return Ok(()),
+        }
         team.bindings
-            .bind(record.organization(), fork, &bound, &profile.owner)
+            .bind(organization, created, &bound, &profile.owner)
             .await
             .map_err(unavailable)?;
         Ok(())

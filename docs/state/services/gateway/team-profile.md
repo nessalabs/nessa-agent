@@ -107,7 +107,10 @@ call-time connector check is not yet.
   (`AttachTeamOrOrgOnly`), asked by `ConversationService::change_profile`.
 - `Transfer` re-checks the profile in `plan_profile_moves`
   (`TransferChecksProfile`): a move to a team needs a profile that team may
-  use, and a move to a person unbinds.
+  use, and a move to a person unbinds. The binding and the owner are two
+  stores, so a transfer whose bind or move fails restores the bindings it
+  wrote; it plans only over the chats it moves. A fork or an agent-made
+  thread takes its source's profile when Cedar lets its owner use it.
 - `StartTurn` reads the binding and the profile set in `turn_profile` before
   any agent opens (`StartChecksProfile`), refusing `profile_required` or
   `profile_not_usable`. It returns `(profile, revision)`; P2-5a's turn record
@@ -118,7 +121,8 @@ call-time connector check is not yet.
 
 Profiles, connectors and bindings are one fenced store (`team_profiles`), so
 a removal's in-use check and an attach's connector check are read in the
-transaction that writes.
+transaction that writes. Every write holds one lock per organization (a
+Postgres advisory lock; SQLite write transactions are already serial).
 
 ## Bounded rule model
 

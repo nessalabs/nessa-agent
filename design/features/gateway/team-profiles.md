@@ -68,10 +68,25 @@ admission, so a membership change cannot land between the decision and
 the write. A transfer binds before it moves, so a refused bind leaves the
 chat where it was.
 
+The first review round (Codex, then local code review and an independent
+reviewer) found the same cause behind most findings: a check that held only
+for the state it read. A retry was refused by a model check made against the
+current catalogue before its kept answer was looked up, so every check that
+reads current state now runs only after the store has said the request is
+new. On Postgres two changes could both pass the revision check, so every
+registry write and every bind first takes one lock for the organization. A
+create whose minted id already exists is refused rather than read as an edit.
+The role Cedar sees is read from the admission hold, not before it. A bind
+and an owner move live in two stores, so a transfer undoes the bindings it
+wrote when its bind or its move fails, and plans only over the chats it
+moves (a trashed chat stays where it is). Forks and agent-made threads take
+their source's profile at creation when Cedar lets the new owner use it.
+
 ## Verification
 
 - `spec_tprof_002_turn_profile`, `spec_tprof_003_bind_usable`, `spec_tprof_004_registry_access`, `spec_tprof_006_conversation_create` in `crates/nessa-conversation/tests/conversation/team_profiles.rs`.
 - `spec_tprof_003_bind_policy`, `spec_tprof_004_read_policy`, `spec_tprof_004_manage_policy`, `spec_tprof_006_every_creation_path`, `spec_tprof_007_attach_policy`, `spec_tprof_007_use_policy` in `crates/nessa-conversation/tests/conversation/profiles_policy.rs`.
 - `spec_tprof_005_revision_fence` in `crates/nessa-conversation/tests/conversation/team_profiles.rs`; `spec_tprof_005_store_rules`, `spec_tprof_005_profile_set_rules` in `crates/nessa-conversation/tests/conversation/agent_profiles_store.rs` (the Postgres run of the same suite is `the_team_profile_store_holds_its_rules_on_postgres`).
+- `spec_tprof_005_replay_before_current_checks` in `crates/nessa-conversation/tests/conversation/team_profiles.rs`; `spec_tprof_005_concurrent_saves_sqlite` and `spec_tprof_005_concurrent_saves_postgres` in `crates/nessa-conversation/tests/conversation/agent_profiles_store.rs`.
 - Stress step `teamProfile`.
 - Model rules checked by the state-models job's negative controls in `scripts/state-docs/probes/team-profile.mjs`.

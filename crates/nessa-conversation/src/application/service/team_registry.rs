@@ -269,9 +269,19 @@ impl ConversationService {
         request: &str,
         change: ProfileChange,
         creates: bool,
+        now: Result<(), TeamRegistryError>,
     ) -> Result<RegistryApplied, TeamRegistryError> {
         let team = self.team()?;
         let organization = &who.caller.organization_id;
+        if let Err(refusal) = now {
+            return match self
+                .profile_settled(organization, unseen(), request, change)
+                .await
+            {
+                Err(TeamRegistryError::Stale(_)) => Err(refusal),
+                settled => settled,
+            };
+        }
         let groups = self.organization_groups(who.caller).await?;
         let set = team.profiles.read(organization).await.map_err(store)?;
         if set.revision != expected {
@@ -295,6 +305,9 @@ impl ConversationService {
                     None,
                 )? =>
             {
+                if creates {
+                    return Err(TeamRegistryError::Reused);
+                }
                 kept.owner.clone()
             }
             (ProfileChange::Remove(_), None) => {
@@ -437,6 +450,9 @@ impl ConversationService {
             (_, Some(kept))
                 if self.connector_allowed(who, AccessAction::ConnectorRead, kept, &groups)? =>
             {
+                if matches!(change, ConnectorChange::Create(_)) {
+                    return Err(TeamRegistryError::Reused);
+                }
                 kept.clone()
             }
             (ConnectorChange::Remove(_), None) => {

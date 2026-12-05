@@ -134,7 +134,7 @@ impl ConnectorRefusal {
             Self::NotFound => "connector_not_found",
             Self::InUse => "connector_in_use",
             Self::Capacity => "connector_capacity",
-            Self::IdTaken => "connector_store_unavailable",
+            Self::IdTaken => "invalid_request",
         }
     }
 }

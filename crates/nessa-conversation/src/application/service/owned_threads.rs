@@ -192,6 +192,8 @@ impl ConversationService {
         };
         let service = self.clone();
         let made = id.clone();
+        let parent = source.conversation().clone();
+        let asking = caller.clone();
         let receipt = tokio::spawn(async move {
             service
                 .prepare_owned_thread(source, id, caller, preparation)
@@ -199,6 +201,7 @@ impl ConversationService {
         })
         .await
         .map_err(|error| CreationFailure::TaskFault(CreationTaskFault::from_join_error(error)))??;
+        self.inherit_profile(&asking, &parent, &made).await;
         if let Some(ownership) = self.inner.ownership.get() {
             if ownership.live_threads.is_some() {
                 ownership.unstarted().insert(made);

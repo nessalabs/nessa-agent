@@ -92,6 +92,7 @@ async fn save(
             &format!("save-{}-{}", saved.id.as_str(), saved.name.as_str()),
             ProfileChange::Save(saved.clone()),
             true,
+            Ok(()),
         )
         .await
 }
@@ -208,6 +209,7 @@ async fn spec_tprof_003_bind_usable() {
                 "remove",
                 ProfileChange::Remove(ours.id.clone()),
                 false,
+                Ok(()),
             )
             .await,
         Err(TeamRegistryError::Refused("profile_in_use"))
@@ -340,6 +342,7 @@ async fn spec_tprof_005_revision_fence() {
             request,
             ProfileChange::Remove(ours.id.clone()),
             false,
+            Ok(()),
         )
     };
     assert_eq!(
@@ -359,5 +362,62 @@ async fn spec_tprof_005_revision_fence() {
         remove(removed.revision, "again").await,
         Err(TeamRegistryError::Refused("profile_not_found"))
     );
+    team.stored.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_tprof_005_replay_before_current_checks() {
+    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
+    let ours = profile(1, "team");
+    let caller = owner();
+    let who = RegistryCaller {
+        caller: &caller,
+        role: MembershipRole::Member,
+    };
+    let (revision, _) = team.stored.service.list_profiles(who, None).await.unwrap();
+    let saving = |now: Result<(), TeamRegistryError>| {
+        team.stored.service.change_profile(
+            who,
+            revision,
+            "save-once",
+            ProfileChange::Save(ours.clone()),
+            true,
+            now,
+        )
+    };
+    let unknown = || Err(TeamRegistryError::Refused("profile_model_unknown"));
+    let saved = saving(Ok(())).await.unwrap();
+    assert!(saved.applied);
+    assert_eq!(
+        saving(unknown()).await,
+        Ok(RegistryApplied {
+            applied: false,
+            revision: saved.revision
+        })
+    );
+    let fresh = team.stored.service.change_profile(
+        who,
+        saved.revision,
+        "save-new",
+        ProfileChange::Save(profile(2, "team")),
+        true,
+        unknown(),
+    );
+    assert_eq!(
+        fresh.await,
+        Err(TeamRegistryError::Refused("profile_model_unknown"))
+    );
+    let taken = team.stored.service.change_profile(
+        who,
+        saved.revision,
+        "save-again",
+        ProfileChange::Save(AgentProfile {
+            name: ProfileName::new("renamed").unwrap(),
+            ..ours.clone()
+        }),
+        true,
+        Ok(()),
+    );
+    assert_eq!(taken.await, Err(TeamRegistryError::Reused));
     team.stored.service.shutdown().await.unwrap();
 }
