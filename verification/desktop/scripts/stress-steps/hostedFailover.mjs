@@ -12,12 +12,10 @@ import { waitFor } from "../lib/gateway-stack.mjs"
  * tokens serve either. Here each replica has its own port, so the tokens a
  * person got for the leader are held again for its successor's address.
  */
+export const pair = { needs: ["oidc"] }
+
 export default async function hostedFailoverStep(pair, step, failures) {
-  const idp = pair.idp
-  if (!idp) {
-    failures.push("hostedFailover: the pair was started without an identity provider")
-    return false
-  }
+  const idp = pair.fixtures.oidc.idp
   const before = failures.length
   const round = step.index ?? 0
   const [stays, leaves, joins] = ["stays", "leaves", "joins"].map(
