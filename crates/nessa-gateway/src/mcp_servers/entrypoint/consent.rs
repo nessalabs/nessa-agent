@@ -93,7 +93,7 @@ pub async fn start(
     if let Ok(cookie) = HeaderValue::from_str(&cookie) {
         headers.insert(header::SET_COOKIE, cookie);
     }
-    guarded(headers);
+    redirected(headers);
     response
 }
 
@@ -122,7 +122,7 @@ pub async fn callback(
             Ok(location) => {
                 let mut response = StatusCode::SEE_OTHER.into_response();
                 response.headers_mut().insert(header::LOCATION, location);
-                guarded(response.headers_mut());
+                redirected(response.headers_mut());
                 response
             }
             Err(_) => page(
@@ -161,13 +161,10 @@ pub async fn confirm_page(
             resource,
             confirm,
         } => {
-            let account = account.map_or_else(
-                || "The provider did not name the account. Confirm only if you just signed in to it yourself.".to_owned(),
-                |account| format!(
-                    "Signed in at <strong>{}</strong> as <strong>{}</strong>.",
-                    escape(&host_of(&issuer)),
-                    escape(&account)
-                ),
+            let account = format!(
+                "Signed in at <strong>{}</strong> as <strong>{}</strong>.",
+                escape(&host_of(&issuer)),
+                escape(&account)
             );
             let body = format!(
                 "<p>{account}</p><p>Connector <strong>{}</strong> at <strong>{}</strong> will use this account for every team chat that attaches it. Confirm only if you started this from Nessa yourself.</p><form method=post action=\"/oauth/confirm\"><input type=hidden name=attempt value=\"{}\"><input type=hidden name=confirm value=\"{}\"><button name=action value=confirm>Use this account</button><button name=action value=cancel>Cancel</button></form>",
@@ -188,6 +185,7 @@ pub async fn confirm_page(
         Arrival::Failed => ended(&nonce, page(StatusCode::OK, "Consent did not finish", "The provider refused or the code could not be exchanged. Nothing was kept.", None)),
         Arrival::Refused => ended(&nonce, page(StatusCode::FORBIDDEN, "This consent belongs to another browser", "Only the browser that opened the consent link can finish it. Nothing was kept, and the attempt has ended.", None)),
                 Arrival::NoSuchAttempt => refused(CallbackRefusal::NoSuchAttempt),
+        Arrival::Unnamed => ended(&nonce, page(StatusCode::OK, "Consent did not finish", "The provider did not say which account signed in, so Nessa cannot keep it. Nothing was kept.", None)),
         Arrival::Unavailable => unavailable(),
     }
 }
@@ -360,11 +358,19 @@ fn ended(nonce: &AttemptNonce, mut response: Response) -> Response {
     response
 }
 
+fn redirected(headers: &mut HeaderMap) {
+    guarded(headers);
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+}
+
 fn guarded(headers: &mut HeaderMap) {
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(
         header::REFERRER_POLICY,
-        HeaderValue::from_static("no-referrer"),
+        HeaderValue::from_static("same-origin"),
     );
     headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     headers.insert(

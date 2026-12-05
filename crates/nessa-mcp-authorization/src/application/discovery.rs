@@ -15,6 +15,7 @@ pub struct Discovered {
     pub revocation_endpoint: Option<String>,
     pub pkce_s256: bool,
     pub scopes: Vec<String>,
+    pub openid: bool,
     pub resource_matches: bool,
     pub issuer_matches: bool,
 }
@@ -200,10 +201,14 @@ fn read_server(
     let revocation = optional_https(&document, "revocation_endpoint")?;
     let methods = strings(document.get("code_challenge_methods_supported"));
     let pkce_s256 = methods.iter().any(|method| method == "S256");
+    let openid = strings(document.get("scopes_supported"))
+        .iter()
+        .any(|scope| scope == "openid");
     if registration.is_none() {
         return Err(DiscoverFailure::UnsupportedRegistration);
     }
     Ok(Discovered {
+        openid,
         issuer: declared.clone(),
         authorization_endpoint,
         token_endpoint,

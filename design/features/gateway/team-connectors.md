@@ -19,17 +19,17 @@ the `ConnectorCredentials` store, the provider and the clock.
 
 - **CONN-001** [model]: No refresh token reaches the provider twice, a ready row holds the provider's current token, every kept token was consented to by the deployment's own admin, and only the latest attempt completes.
   Model rules: gateway-connector-refresh#NoRefreshReuse, gateway-connector-refresh#ReadyRowIsLive, gateway-connector-refresh#ConsentByOwnAdmin, gateway-connector-refresh#LatestAttemptOnly
-- **CONN-002**: A token is kept only after the admin confirms the account the provider returned, in the browser that pressed Continue on the attempt's one-time start page; any other browser is refused at the confirm page and nothing is kept. The start and confirm pages name the connector, its host and the issuer, Continue and Confirm must come from the gateway's own origin, the account shown is a verified email or the subject, and consent and revoke are audited, with who started them, before they write.
+- **CONN-002**: A token is kept only after the admin confirms the account the provider returned, in the browser that pressed Continue on the attempt's one-time start page; any other browser is refused at the confirm page and nothing is kept. The start and confirm pages name the connector, its host and the issuer, Continue and Confirm must come from the gateway's own origin, the account shown is a verified email or the subject (a provider that names neither ends the attempt and its tokens are revoked), and consent and revoke are audited, with who started them, before they write.
   Required scenarios: kept-after-confirm, other-session-refused, injected-account-shown
-- **CONN-003**: The first callback carrying an attempt's nonce ends the attempt for every later callback, and the first arrival at the confirm page settles it, so a callback refused for its browser burns the attempt. A callback for an attempt no browser has started is not exchanged.
+- **CONN-003**: The first callback carrying an attempt's nonce ends the attempt for every later callback, and the first arrival at the confirm page settles it, so a callback refused for its browser burns the attempt. A callback for an attempt no browser has started is not exchanged. A retry of `connector.authorize` with the same request id answers the attempt it already opened.
   Required scenarios: lure-ends-attempt, one-delivery
 - **CONN-004**: A state is `<deployment>.<nonce>` and is not signed: a state naming another deployment finds no attempt there, a superseded or expired attempt finds none, and a malformed callback is refused.
   Required scenarios: other-deployment, latest-only, state-parse
 - **CONN-005**: Every authorize URL carries PKCE (S256) and asks for `prompt=consent`; a provider that ignores the prompt (GitHub OAuth Apps) is held by CONN-003, not by the prompt.
   Required scenarios: consent-prompt
-- **CONN-006**: A refresh writes its claim with a fenced compare-and-set before the POST and publishes only over its own claim; a claim no live flight of this process holds ends in consent, a refresh that was sent and did not rotate ends in consent (400/401 refused, any other answer lost), only a refresh that never left the machine clears its claim, concurrent callers share one refresh, a caller leaving does not abandon it, a rejected generation is never handed back, and generations only grow across revoke and re-consent.
+- **CONN-006**: A refresh writes its claim with a fenced compare-and-set before the POST and publishes only over its own claim; a claim no live flight of this process holds ends in consent, a refresh that was sent and did not rotate ends in consent (400/401 refused, any other answer lost), only a refresh that never left the machine clears its claim, concurrent callers share one refresh, a caller leaving does not abandon it (every step that holds a token or a claim runs as its own task), a rejected generation is never handed back, and generations only grow across revoke and re-consent.
   Required scenarios: leader-change, single-flight, lost-refresh, not-sent, rejected-generation, own-claim
-- **CONN-007**: The credential row is compared and fenced on every write and sealed at rest, a deleted row keeps its revision, and revoke deletes the row and tells the provider. Every row write happens under the connector's lock and re-checks its own conditions there: a confirm or authorize that raced the connector's removal keeps nothing, a probe that is not a clear answer never overwrites a sign-in, and tokens that are dropped or replaced are revoked at the provider.
+- **CONN-007**: The credential row is compared and fenced on every write and sealed at rest, a deleted row keeps its revision, and revoke deletes the row and tells the provider. Every row write happens under the connector's lock and re-checks its own conditions there: a confirm or authorize that raced the connector's removal keeps nothing, a probe that is not a clear answer never overwrites a sign-in, tokens that are dropped or replaced are revoked at the provider, and removing a connector retires its credentials before and after the registry change. A row that cannot be opened needs consent.
   Required scenarios: sqlite-fence, revoke
 
 ## Plan
@@ -89,6 +89,20 @@ exchange runs as its own task, revocations happen after the lock is released,
 rotated tokens that could not be stored are revoked, sealed rows are bound to
 their connector, a ready row is not hidden behind a pending attempt, the
 removal record is bounded, and audit records name who started the action.
+
+Review round 3 still found issues, so the design was re-evaluated instead of
+patched. The shared cause was that a step holding a token ran on the
+caller's request: a caller that went away dropped the token while the
+provider still honoured it, and removal and confirm raced through the gap.
+The model gained a lifecycle scenario (attempt open, issued, live tokens,
+the token in hand, the removal's phases) with `NothingDroppedStaysLive` and
+`RemovedHoldsNothing`, and negative controls for steps the caller owns and
+for a removal that does not retire. The code then matched it: every step
+runs as an owned task, removal retires before and after the registry
+change, an unnamed account is refused, and a real browser's `Origin` is
+kept by the referrer policy. One residual is accepted: if the retire after a
+removal keeps failing and a confirm landed in that window, a sealed row is
+left that nothing reads, until the sweep in part 2b.
 
 ## Verification
 

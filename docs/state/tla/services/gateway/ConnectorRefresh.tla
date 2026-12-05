@@ -52,6 +52,8 @@ LatestOnly == TRUE           \* only the latest attempt of a connector may compl
 SessionBound == TRUE         \* an attempt completes only in the browser session that started it
 ConfirmStep == TRUE          \* a completed callback is pending until the session's person confirms the shown account
 OneDelivery == TRUE          \* the first callback carrying an attempt's nonce ends the attempt, whatever its session
+OwnedSteps == TRUE           \* FALSE: a step holding a token runs on the caller's request, which can be dropped mid-step
+RetireOnRemove == TRUE       \* FALSE: removing a connector leaves its row and its open attempt
 
 Epochs == {1, 2}
 Gens == 0..MaxPosts
@@ -76,19 +78,34 @@ VARIABLES
   codes,    \* codes issued, all seen by the adversary: [acct, chal]
   pending,  \* completed callbacks awaiting confirmation: [d, acct, attempt, latestThen, sess]
   ended,    \* attempts a callback has ended: <<d, attempt>>
-  published \* effect log: [d, acct, attempt, latestThen]
+  published, \* effect log: [d, acct, attempt, latestThen]
+  \* lifecycle of one connector's credential
+  exists,   \* the connector is in the registry
+  removal,  \* "none" | "committed" | "done"
+  open,     \* an attempt is open for the connector
+  issued,   \* tokens the provider issued so far
+  live,     \* tokens the provider still honours
+  shown,    \* token held by a shown attempt, or 0
+  held,     \* token in the credential row, or 0
+  hand,     \* token held by a running step, or 0
+  task      \* "idle" | "confirm" | "revoke": the step holding the connector's lock
 
-vars == <<scenario, epoch, fence, row, prov, pc, lg, lrev, resp, posts, latest, codes, pending, ended, published>>
+vars == <<scenario, epoch, fence, row, prov, pc, lg, lrev, resp, posts, latest, codes, pending, ended, published,
+          exists, removal, open, issued, live, shown, held, hand, task>>
 rvars == <<epoch, fence, row, prov, pc, lg, lrev, resp, posts>>
 cvars == <<latest, codes, pending, ended, published>>
+lvars == <<exists, removal, open, issued, live, shown, held, hand, task>>
 
 Refresh == scenario = "refresh"
 Consent == scenario = "consent"
+Lifecycle == scenario = "lifecycle"
 
 TypeOK ==
   /\ epoch \in Epochs /\ fence \in Epochs
   /\ row.gen \in Gens /\ row.state \in {"ready", "consent"}
   /\ Cardinality(posts) <= MaxPosts
+  /\ removal \in {"none", "committed", "done"} /\ task \in {"idle", "confirm", "revoke"}
+  /\ live \subseteq 1..2 /\ {shown, held, hand} \subseteq 0..2
 
 Init ==
   /\ scenario \in Scenarios
@@ -104,6 +121,8 @@ Init ==
   /\ pending = {}
   /\ ended = {}
   /\ published = {}
+  /\ exists = TRUE /\ removal = "none" /\ open = FALSE
+  /\ issued = 0 /\ live = {} /\ shown = 0 /\ held = 0 /\ hand = 0 /\ task = "idle"
 
 Active(e) == e = 1 \/ epoch = 2
 Fenced(e) == StoreFence => e >= fence
@@ -255,6 +274,77 @@ Confirm(p) ==
        {[d |-> p.d, acct |-> p.acct, attempt |-> p.attempt, latestThen |-> p.latestThen]}
   /\ UNCHANGED <<latest, codes, ended>>
 
+\* ---- lifecycle ----
+
+\* authorize starts an attempt only on a connector the registry holds and no
+\* removal has retired (the retire ticket).
+Begin ==
+  /\ Lifecycle /\ exists /\ ~open
+  /\ open' = TRUE
+  /\ UNCHANGED <<exists, removal, issued, live, shown, held, hand, task>>
+
+\* The code exchange: the provider issues a live token into the attempt.
+Issue ==
+  /\ Lifecycle /\ open /\ shown = 0 /\ issued < 2
+  /\ issued' = issued + 1 /\ shown' = issued + 1 /\ live' = live \cup {issued + 1}
+  /\ open' = FALSE
+  /\ UNCHANGED <<exists, removal, held, hand, task>>
+
+\* Confirm takes the attempt's token under the connector's lock.
+ConfirmTake ==
+  /\ Lifecycle /\ task = "idle" /\ shown # 0
+  /\ hand' = shown /\ shown' = 0 /\ task' = "confirm"
+  /\ UNCHANGED <<exists, removal, open, issued, live, held>>
+
+\* Confirm stores the token, revoking the one it replaces, or revokes its own
+\* token when the store refuses.
+ConfirmStore ==
+  /\ Lifecycle /\ task = "confirm"
+  /\ \/ /\ held' = hand /\ live' = live \ {held}
+     \/ /\ UNCHANGED held /\ live' = live \ {hand}
+  /\ hand' = 0 /\ task' = "idle"
+  /\ UNCHANGED <<exists, removal, open, issued, shown>>
+
+\* Revoke retires the row under the lock, then tells the provider.
+Retire ==
+  /\ Lifecycle /\ task = "idle" /\ held # 0
+  /\ hand' = held /\ held' = 0 /\ task' = "revoke"
+  /\ UNCHANGED <<exists, removal, open, issued, live, shown>>
+
+RevokeRemote ==
+  /\ Lifecycle /\ task = "revoke"
+  /\ live' = live \ {hand} /\ hand' = 0 /\ task' = "idle"
+  /\ UNCHANGED <<exists, removal, open, issued, shown, held>>
+
+\* Without owned steps the caller can go away mid-step and the token in hand
+\* is lost while the provider still honours it.
+Abort ==
+  /\ Lifecycle /\ ~OwnedSteps /\ task # "idle"
+  /\ hand' = 0 /\ task' = "idle"
+  /\ UNCHANGED <<exists, removal, open, issued, live, shown, held>>
+
+\* The registry removes the connector. Retiring forgets the open attempt and
+\* revokes a shown token; the row is retired after the commit, under the lock.
+RemoveCommit ==
+  /\ Lifecycle /\ removal = "none"
+  /\ exists' = FALSE
+  /\ IF RetireOnRemove
+       THEN /\ removal' = "committed" /\ open' = FALSE /\ shown' = 0
+            /\ live' = live \ {shown}
+       ELSE /\ removal' = "done" /\ UNCHANGED <<open, shown, live>>
+  /\ UNCHANGED <<issued, held, hand, task>>
+
+RetireAfterRemove ==
+  /\ Lifecycle /\ removal = "committed" /\ task = "idle"
+  /\ IF held # 0
+       THEN /\ hand' = held /\ held' = 0 /\ task' = "revoke" /\ UNCHANGED removal
+       ELSE /\ removal' = "done" /\ UNCHANGED <<hand, held, task>>
+  /\ UNCHANGED <<exists, open, issued, live, shown>>
+
+LifecycleStep ==
+  \/ Begin \/ Issue \/ ConfirmTake \/ ConfirmStore \/ Retire \/ RevokeRemote \/ Abort
+  \/ RemoveCommit \/ RetireAfterRemove
+
 RefreshStep ==
   \/ \E e \in Epochs : Read(e) \/ Claim(e) \/ Takeover(e) \/ Post(e) \/ Publish(e)
   \/ Acquire
@@ -265,7 +355,10 @@ ConsentStep ==
        Callback(c, <<d, n>>, w)
   \/ \E p \in pending : Confirm(p)
 
-NextStep == (RefreshStep /\ UNCHANGED cvars) \/ (ConsentStep /\ UNCHANGED rvars)
+NextStep ==
+  \/ (RefreshStep /\ UNCHANGED <<cvars, lvars>>)
+  \/ (ConsentStep /\ UNCHANGED <<rvars, lvars>>)
+  \/ (LifecycleStep /\ UNCHANGED <<rvars, cvars>>)
 
 Next == NextStep /\ UNCHANGED scenario
 Spec == Init /\ [][Next]_vars
@@ -287,6 +380,13 @@ ConsentByOwnAdmin == \A p \in published : p.acct = Admin(p.d)
 \* Every stored token comes from the latest attempt at the moment it completed.
 LatestAttemptOnly == \A p \in published : p.attempt = p.latestThen
 
+\* Every token the provider still honours is held by the row, an attempt, or
+\* the step that holds the connector's lock: nothing dropped stays live.
+NothingDroppedStaysLive == \A t \in live : t = held \/ t = hand \/ t = shown
+
+\* Once a removal is done, the connector holds no token and none is live.
+RemovedHoldsNothing == removal = "done" => (held = 0 /\ shown = 0 /\ live = {})
+
 \* Witnesses (must be breakable by a probe).
 NoRefreshAtEpoch2 == \A p \in posts : p[2] = 1
 NoConsentFallback == row.state = "ready"
@@ -295,6 +395,8 @@ NoPublished == published = {}
 NoInjectedCode == \A c \in codes : c.acct = Admin(c.chal[1])
 NoForeignPending == \A p \in pending : p.sess = "a1" => p.acct = "a1"
 NoLuredCode == \A c \in codes : c.acct = "a1" => c.chal[1] = "d1"
+NoReplacedToken == issued <= 1
+NoRemovalDone == removal # "done"
 
 Witness == TRUE
 ControlScope == TRUE

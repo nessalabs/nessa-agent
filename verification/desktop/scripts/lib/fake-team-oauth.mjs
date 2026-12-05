@@ -127,6 +127,12 @@ export async function startFakeTeamOAuth() {
           revocation_endpoint: `${base}/revoke`,
           code_challenge_methods_supported: ["S256"],
         })
+      if (request.method === "GET" && url.pathname === "/authorize") {
+        const location = oauth.authorize(url)
+        if (!location) return send(400, { error: "invalid_request" })
+        response.writeHead(302, { location })
+        return response.end()
+      }
       if (request.method === "POST" && url.pathname === "/register") {
         const body = await bodyOf(request).catch(() => null)
         registrations.push(body)

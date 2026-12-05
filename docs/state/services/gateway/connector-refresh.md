@@ -21,6 +21,7 @@ sources:
   - crates/nessa-mcp-authorization/src/domain/connector_row.rs
   - crates/nessa-mcp-authorization/src/domain/consent_attempt.rs
   - crates/nessa-mcp-authorization/src/application/team_owner.rs
+  - crates/nessa-gateway/src/mcp_servers/entrypoint/consent.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ConnectorRefresh.tla
@@ -47,18 +48,33 @@ model:
       a code for the victim's own account, which leaks afterwards."
     Confirm: "The person of the session that holds a pending result confirms the
       shown account; the token is stored."
+    Begin: "An authorize opens an attempt, unless a removal has retired it."
+    Issue: "The code exchange: the provider issues a live token into the attempt."
+    ConfirmTake: "Confirm takes the attempt's token under the connector's lock."
+    ConfirmStore: "Confirm stores the token and revokes the one it replaces, or
+      revokes its own token when the store refuses."
+    Retire: "Revoke retires the row under the lock."
+    RevokeRemote: "A retired or dropped token is revoked at the provider."
+    Abort: "Without owned steps, the caller goes away mid-step and the token in
+      hand is lost while the provider still honours it."
+    RemoveCommit: "The registry removes the connector; the open attempt is
+      forgotten and a shown token revoked."
+    RetireAfterRemove: "The row is retired after the registry commit, under the
+      lock."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-04T13:34:33.587Z
+  date: 2026-12-05T15:31:42.331Z
   config: tla/services/gateway/ConnectorRefresh.cfg
-  modelDigest: e4f658280ecea6f884a2085e9c50ea009c3aa75e04fcd938ca54fde6bae4d212
-  states: 1029
+  modelDigest: 00b615e74b373b41b6a793609f1ed08f00577dbfcdbb7fbd2638389004a6477f
+  states: 1079
   held:
     - TypeOK
     - NoRefreshReuse
     - ReadyRowIsLive
     - ConsentByOwnAdmin
     - LatestAttemptOnly
+    - NothingDroppedStaysLive
+    - RemovedHoldsNothing
     - Witness
   broke: []
   unchecked: []
@@ -272,17 +288,39 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   started them, before they write and refuse when the audit cannot be
   written; every write's outcome, takeovers and refreshes included, is
   recorded after it.
-- **Work that must finish.** The code exchange and the refresh flight run as
-  their own tasks, so a browser or caller that goes away cannot leave a
-  redeemed code or a claim behind. Revocation calls to the provider run after
-  the connector's lock is released.
+- **Work that must finish.** `TeamConnectorOwner` is a handle on one shared
+  core, and every step that holds a token or a claim (authorize, the code
+  exchange, confirm, a bearer refresh, revoke, remove) runs as its own task,
+  so a browser or caller that goes away cannot drop it halfway. That is the
+  model's `OwnedSteps`; its negative control `Abort` shows a dropped caller
+  leaving a live token. Revocation calls to the provider run after the
+  connector's lock is released.
+- **Removal retires twice.** Removing a connector first revokes (which must
+  succeed, or the removal is refused), then commits the registry change, then
+  retires again with a removal ticket, retried with backoff. Authorize takes
+  a ticket before it reads the connector, and an attempt whose ticket a
+  removal passed cannot start or confirm. A plain revoke does not refuse an
+  authorize already in flight. A retry of authorize with the same request id
+  answers the attempt it already opened.
+- **The account must be named.** A provider that names no account (no
+  verified email and no subject in an `id_token`) ends the attempt and its
+  tokens are revoked: an admin cannot confirm an account they cannot see.
+  `openid` is asked for whenever the authorization server offers it. This
+  fails closed for providers that never send an `id_token`.
+- **Pages keep their origin.** Pages send `Referrer-Policy: same-origin`, so a
+  real browser's Continue and Confirm carry the gateway's `Origin` (under
+  `no-referrer` Chromium sends `Origin: null`); redirects to the provider
+  send no referrer. The stress step drives this path in Chromium.
+- **Unreadable rows.** A row that cannot be opened (a different key, a
+  different connector) loads as needing consent at its stored revision, so a
+  new consent writes over it instead of failing forever.
 - **Sealed rows name their connector.** The sealed body carries its
   organization and connector, so a row copied to another key does not open.
 - **Bounds.** At most 32 open attempts per organization and 1024 in all.
   A removal is remembered for one attempt lifetime, longer than any
   authorize takes.
-- **Not yet.** A removal whose revoke keeps failing (it retries with backoff)
-  leaves a sealed row that nothing reads; a sweep of rows whose connector is
+- **Not yet.** A removal whose second retire keeps failing (it retries with
+  backoff) can leave a sealed row that nothing reads; a sweep of rows whose connector is
   gone comes with the relay (P2-5b part 2b).
 - **Store.** Until P2-3's `SecretStore` lands, the row lives in its own
   fenced SQL store, `connector_credentials`, sealed with a key file beside

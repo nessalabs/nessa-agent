@@ -71,6 +71,17 @@ impl ConnectorRow {
         }
     }
 
+    pub fn unreadable(revision: u64) -> Self {
+        Self {
+            grant: None,
+            material: None,
+            expires_at_ms: None,
+            claim: None,
+            state: CredentialState::NeedsConsent,
+            floor: revision,
+        }
+    }
+
     pub fn retired(&self) -> Self {
         Self {
             grant: None,

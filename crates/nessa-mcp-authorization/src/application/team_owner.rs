@@ -149,6 +149,10 @@ struct Wire {
 }
 
 pub struct TeamConnectorOwner {
+    core: Arc<OwnerCore>,
+}
+
+struct OwnerCore {
     wire: Wire,
     entropy: Arc<dyn Entropy>,
     site: ConsentSite,
@@ -158,6 +162,156 @@ pub struct TeamConnectorOwner {
 
 impl TeamConnectorOwner {
     pub fn new(
+        credentials: Arc<dyn ConnectorCredentials>,
+        http: Arc<dyn OAuthHttp>,
+        clock: Arc<dyn AuthClock>,
+        entropy: Arc<dyn Entropy>,
+        audit: Arc<dyn TeamCredentialAudit>,
+        site: ConsentSite,
+    ) -> Self {
+        Self {
+            core: Arc::new(OwnerCore::new(
+                credentials,
+                http,
+                clock,
+                entropy,
+                audit,
+                site,
+            )),
+        }
+    }
+
+    pub fn site(&self) -> &ConsentSite {
+        &self.core.site
+    }
+
+    pub fn ticket(&self) -> RetireTicket {
+        self.core.ticket()
+    }
+
+    pub fn starting(&self, start: &str) -> Option<Starting> {
+        self.core.starting(start)
+    }
+
+    pub fn open_start(
+        &self,
+        start: &str,
+    ) -> Result<(AttemptNonce, String, Secret32), StartFailure> {
+        self.core.open_start(start)
+    }
+
+    pub fn arrive(&self, nonce: &AttemptNonce, binder: Option<&str>) -> Arrival {
+        self.core.arrive(nonce, binder)
+    }
+
+    pub fn cancel(&self, nonce: &AttemptNonce, binder: &str) -> bool {
+        self.core.cancel(nonce, binder)
+    }
+
+    pub async fn status(
+        &self,
+        organization: &OrganizationId,
+        connector: &TeamConnector,
+    ) -> TeamConnectorStatus {
+        self.core.status(organization, connector).await
+    }
+
+    pub async fn authorize(
+        &self,
+        organization: &OrganizationId,
+        connector: &TeamConnector,
+        request: &str,
+        ticket: RetireTicket,
+        initiator: &str,
+    ) -> Result<TeamAuthorize, TeamAuthorizeRefusal> {
+        let core = self.core.clone();
+        let (organization, connector) = (organization.clone(), connector.clone());
+        let (request, initiator) = (request.to_owned(), initiator.to_owned());
+        tokio::spawn(async move {
+            core.authorize(&organization, &connector, &request, ticket, &initiator)
+                .await
+        })
+        .await
+        .unwrap_or(Err(TeamAuthorizeRefusal::StoreUnavailable))
+    }
+
+    pub async fn deliver(
+        &self,
+        nonce: AttemptNonce,
+        code: Option<String>,
+        error: Option<String>,
+    ) -> Result<Url, CallbackRefusal> {
+        let core = self.core.clone();
+        tokio::spawn(async move { core.deliver(nonce, code, error).await })
+            .await
+            .unwrap_or(Err(CallbackRefusal::LeaderUnreachable))
+    }
+
+    pub async fn confirm(
+        &self,
+        nonce: &AttemptNonce,
+        binder: &str,
+        confirm: &str,
+    ) -> ConfirmAnswer {
+        let core = self.core.clone();
+        let (nonce, binder, confirm) = (*nonce, binder.to_owned(), confirm.to_owned());
+        tokio::spawn(async move { core.confirm(&nonce, &binder, &confirm).await })
+            .await
+            .unwrap_or(ConfirmAnswer::StoreUnavailable)
+    }
+
+    pub async fn bearer(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        rejected: Option<u64>,
+    ) -> Result<Option<AdmittedToken>, AdmissionRefusal> {
+        let core = self.core.clone();
+        let (organization, connector) = (organization.clone(), connector.clone());
+        tokio::spawn(async move { core.bearer(&organization, &connector, rejected).await })
+            .await
+            .unwrap_or(Err(AdmissionRefusal::Unreachable))
+    }
+
+    pub async fn revoke(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        initiator: &str,
+    ) -> Result<TeamRevoke, RecordFailure> {
+        self.retire(organization, connector, initiator, false).await
+    }
+
+    pub async fn remove(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        initiator: &str,
+    ) -> Result<TeamRevoke, RecordFailure> {
+        self.retire(organization, connector, initiator, true).await
+    }
+
+    async fn retire(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        initiator: &str,
+        removed: bool,
+    ) -> Result<TeamRevoke, RecordFailure> {
+        let core = self.core.clone();
+        let (organization, connector) = (organization.clone(), connector.clone());
+        let initiator = initiator.to_owned();
+        tokio::spawn(async move {
+            core.revoke(&organization, &connector, &initiator, removed)
+                .await
+        })
+        .await
+        .unwrap_or(Err(RecordFailure::Unavailable))
+    }
+}
+
+impl OwnerCore {
+    fn new(
         credentials: Arc<dyn ConnectorCredentials>,
         http: Arc<dyn OAuthHttp>,
         clock: Arc<dyn AuthClock>,
@@ -179,10 +333,6 @@ impl TeamConnectorOwner {
         }
     }
 
-    pub fn site(&self) -> &ConsentSite {
-        &self.site
-    }
-
     pub fn ticket(&self) -> RetireTicket {
         self.with_attempts(|attempts| attempts.ticket())
     }
@@ -191,12 +341,27 @@ impl TeamConnectorOwner {
         &self,
         organization: &OrganizationId,
         connector: &TeamConnector,
+        request: &str,
         ticket: RetireTicket,
         initiator: &str,
     ) -> Result<TeamAuthorize, TeamAuthorizeRefusal> {
         let ConnectorKind::RemoteMcp { url } = &connector.kind else {
             return Ok(TeamAuthorize::NotRequired);
         };
+        let replayed = self.with_attempts(|attempts| {
+            attempts.replay(
+                &key(organization, &connector.id),
+                request,
+                self.wire.clock.now_ms(),
+            )
+        });
+        if let Some((nonce, start, deadline_ms)) = replayed {
+            return Ok(TeamAuthorize::PendingConsent {
+                attempt_id: nonce.text(),
+                start_url: self.site.start_url(&start).to_string(),
+                deadline_ms,
+            });
+        }
         let resource = url.as_str().to_owned();
         let challenge = match self.wire.http.get(&resource).await {
             Ok(response) if response.status == 401 => response.www_authenticate,
@@ -218,10 +383,14 @@ impl TeamConnectorOwner {
         if !(discovered.pkce_s256 && discovered.resource_matches && discovered.issuer_matches) {
             return Err(TeamAuthorizeRefusal::DiscoveryFailed);
         }
-        let scopes: Vec<String> = match challenge.as_deref().and_then(discovery::challenge_scope) {
-            Some(scope) => scope.split_whitespace().map(str::to_owned).collect(),
-            None => discovered.scopes.clone(),
-        };
+        let mut scopes: Vec<String> =
+            match challenge.as_deref().and_then(discovery::challenge_scope) {
+                Some(scope) => scope.split_whitespace().map(str::to_owned).collect(),
+                None => discovered.scopes.clone(),
+            };
+        if discovered.openid && !scopes.iter().any(|scope| scope == "openid") {
+            scopes.push("openid".to_owned());
+        }
         let redirect = self.site.redirect_uri().to_string();
         let client_id = self.register(&discovered, &redirect).await?;
         let verifier = URL_SAFE_NO_PAD.encode(self.random::<32>()?);
@@ -240,6 +409,7 @@ impl TeamConnectorOwner {
         let plan = AttemptPlan {
             connector_name: connector.name.as_str().to_owned(),
             started_by: initiator.to_owned(),
+            request: request.to_owned(),
             consent_url,
             verifier,
             redirect_uri: redirect,
@@ -309,16 +479,11 @@ impl TeamConnectorOwner {
             Some(code),
         ) = (delivery, code)
         {
-            let (wire, attempts) = (self.wire.clone(), self.attempts.clone());
-            let exchange = tokio::spawn(async move {
-                let exchanged = wire.exchange(&code, &verifier, &redirect_uri, &grant).await;
-                on_attempts(&attempts, &wire, |attempts| {
-                    attempts.exchanged(&nonce, grant, exchanged)
-                });
-            });
-            if exchange.await.is_err() {
-                return Err(CallbackRefusal::LeaderUnreachable);
-            }
+            let exchanged = self
+                .wire
+                .exchange(&code, &verifier, &redirect_uri, &grant)
+                .await;
+            self.with_attempts(|attempts| attempts.exchanged(&nonce, grant, exchanged));
         }
         Ok(self.site.confirm_url(&nonce))
     }
@@ -478,14 +643,10 @@ impl TeamConnectorOwner {
             return answer;
         }
         let lock = self.flight(&key(organization, connector));
-        let wire = self.wire.clone();
-        let (organization, connector) = (organization.clone(), connector.clone());
-        tokio::spawn(async move {
-            let _held = lock.lock_owned().await;
-            wire.bearer_held(&organization, &connector, rejected).await
-        })
-        .await
-        .unwrap_or(Err(AdmissionRefusal::Unreachable))
+        let _held = lock.lock().await;
+        self.wire
+            .bearer_held(organization, connector, rejected)
+            .await
     }
 
     pub async fn revoke(
@@ -493,11 +654,12 @@ impl TeamConnectorOwner {
         organization: &OrganizationId,
         connector: &ConnectorId,
         initiator: &str,
+        removed: bool,
     ) -> Result<TeamRevoke, RecordFailure> {
         let key = key(organization, connector);
         let lock = self.flight(&key);
         let held = lock.lock().await;
-        self.with_attempts(|attempts| attempts.forget(&key, self.wire.clock.now_ms()));
+        self.with_attempts(|attempts| attempts.forget(&key, self.wire.clock.now_ms(), removed));
         let answer = self
             .wire
             .retire(organization, connector, &key, initiator)
@@ -541,6 +703,14 @@ impl TeamConnectorOwner {
     ) -> Result<Option<Dropped>, TeamAuthorizeRefusal> {
         if self.with_attempts(|attempts| attempts.retired(key, ticket)) {
             return Err(TeamAuthorizeRefusal::Removed);
+        }
+        if self
+            .wire
+            .audit(key, initiator, "authorize", true, 0, "asked")
+            .await
+            .is_err()
+        {
+            return Err(TeamAuthorizeRefusal::StoreUnavailable);
         }
         for _ in 0..CAS_ROUNDS {
             let Ok((expected, previous)) =
@@ -725,14 +895,19 @@ impl Wire {
             CredentialState::Ready => {}
         }
         let material = row.material.as_ref()?;
-        (!rejects(rejected, material.generation)
-            && row.usable(self.clock.now_ms(), REFRESH_SKEW_MS))
-        .then(|| {
-            Ok(Some(AdmittedToken {
-                access_token: material.access_token.clone(),
-                generation: material.generation,
-            }))
-        })
+        let skew = if material.refresh_token.is_some() {
+            REFRESH_SKEW_MS
+        } else {
+            0
+        };
+        (!rejects(rejected, material.generation) && row.usable(self.clock.now_ms(), skew)).then(
+            || {
+                Ok(Some(AdmittedToken {
+                    access_token: material.access_token.clone(),
+                    generation: material.generation,
+                }))
+            },
+        )
     }
 
     async fn refresh(

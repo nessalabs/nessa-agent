@@ -68,6 +68,7 @@ pub struct AttemptKey {
 pub struct AttemptPlan {
     pub connector_name: String,
     pub started_by: String,
+    pub request: String,
     pub consent_url: String,
     pub verifier: String,
     pub redirect_uri: String,
@@ -177,7 +178,7 @@ pub struct Starting {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Arrival {
     Show {
-        account: Option<String>,
+        account: String,
         issuer: String,
         connector: String,
         resource: String,
@@ -187,6 +188,7 @@ pub enum Arrival {
     Failed,
     Refused,
     NoSuchAttempt,
+    Unnamed,
     Unavailable,
 }
 
@@ -425,7 +427,13 @@ impl ConsentAttempts {
                 result,
                 confirm,
             } => match (same(held), result) {
-                (true, Exchanged::Tokens { account, .. }) => Arrival::Show {
+                (
+                    true,
+                    Exchanged::Tokens {
+                        account: Some(account),
+                        ..
+                    },
+                ) => Arrival::Show {
                     account: account.clone(),
                     issuer,
                     connector,
@@ -445,8 +453,14 @@ impl ConsentAttempts {
                 }
                 Some(result) => {
                     let account = match &result {
-                        Exchanged::Tokens { account, .. } => account.clone(),
-                        Exchanged::Failed => None,
+                        Exchanged::Tokens {
+                            account: Some(account),
+                            ..
+                        } => account.clone(),
+                        _ => {
+                            self.discard(nonce);
+                            return Arrival::Unnamed;
+                        }
                     };
                     let held = *held;
                     attempt.stage = Stage::Shown {
@@ -526,8 +540,28 @@ impl ConsentAttempts {
         self.attempts.values().any(|attempt| &attempt.key == key)
     }
 
-    pub fn forget(&mut self, key: &AttemptKey, now_ms: u64) {
+    pub fn replay(
+        &mut self,
+        key: &AttemptKey,
+        request: &str,
+        now_ms: u64,
+    ) -> Option<(AttemptNonce, Secret32, u64)> {
+        self.expire(now_ms);
+        self.attempts
+            .iter()
+            .find_map(|(nonce, attempt)| match &attempt.stage {
+                Stage::Open { start } if &attempt.key == key && attempt.plan.request == request => {
+                    Some((*nonce, *start, attempt.deadline_ms))
+                }
+                _ => None,
+            })
+    }
+
+    pub fn forget(&mut self, key: &AttemptKey, now_ms: u64, removed: bool) {
         self.remove_where(|attempt| &attempt.key == key);
+        if !removed {
+            return;
+        }
         self.retired = self.retired.saturating_add(1);
         self.retirements.insert(
             key.clone(),

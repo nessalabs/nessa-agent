@@ -480,14 +480,29 @@ async fn change_connector(
         ConnectorChange::Remove(id) => Some(id.clone()),
         ConnectorChange::Create(_) => None,
     };
+    let team = state.mcp.team.as_ref();
+    if let (Some(id), Some(team)) = (removed.as_ref(), team) {
+        let manageable = service
+            .connector_to_manage(who, Revision::new(revision), id)
+            .await
+            .is_ok();
+        if manageable
+            && team
+                .revoke(&who.caller.organization_id, id, &initiator(who))
+                .await
+                .is_err()
+        {
+            return Err(Refusal::Code("connector_store_unavailable"));
+        }
+    }
     let applied = service
         .change_connector(who, Revision::new(revision), &request, change)
         .await?;
-    if let (Some(id), Some(team)) = (removed, state.mcp.team.as_ref()) {
+    if let (Some(id), Some(team)) = (removed, team) {
         let initiator = initiator(who);
         let mut attempts = 0;
         while let Err(error) = team
-            .revoke(&who.caller.organization_id, &id, &initiator)
+            .remove(&who.caller.organization_id, &id, &initiator)
             .await
         {
             attempts += 1;
@@ -538,7 +553,13 @@ async fn connector_credential(
         }));
     }
     let answer = team
-        .authorize(organization, &connector, ticket, &initiator)
+        .authorize(
+            organization,
+            &connector,
+            &params.request_id,
+            ticket,
+            &initiator,
+        )
         .await
         .map_err(|refusal| Refusal::Code(refusal.code()))?;
     Ok(Answer::Authorized(match answer {

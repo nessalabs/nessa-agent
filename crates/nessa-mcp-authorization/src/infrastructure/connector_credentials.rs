@@ -132,11 +132,18 @@ impl ConnectorCredentials for SqlConnectorCredentials {
                 Ok((SecretRevision::new(revision), None))
             }
             Some((revision, sealed)) => {
-                let plain = self.seal.unseal(&sealed)?;
-                Ok((
-                    SecretRevision::new(revision),
-                    Some(decode(organization, connector, &plain)?),
-                ))
+                let row = self
+                    .seal
+                    .unseal(&sealed)
+                    .and_then(|plain| decode(organization, connector, &plain))
+                    .unwrap_or_else(|_| {
+                        tracing::warn!(
+                            revision,
+                            "a connector credential could not be opened; it needs consent again"
+                        );
+                        ConnectorRow::unreadable(revision)
+                    });
+                Ok((SecretRevision::new(revision), Some(row)))
             }
         }
     }

@@ -36,12 +36,13 @@ pub(crate) fn compose(
     let audit = Arc::new(FileAuthorizationAudit::new(
         directory.join("connector-audit.jsonl"),
     ));
-    let seal = LocalKeySeal::open(&keys).map_err(|_| {
-        RunError::Authentication(format!(
-            "connector credential key at {} could not be read",
-            keys.display()
-        ))
-    })?;
+    let Ok(seal) = LocalKeySeal::open(&keys) else {
+        tracing::warn!(
+            path = %keys.display(),
+            "the connector credential key could not be read; team connectors are off"
+        );
+        return Ok(product);
+    };
     let Some(http) = HttpsOAuth::new() else {
         return Ok(product);
     };

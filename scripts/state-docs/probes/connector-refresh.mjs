@@ -200,4 +200,52 @@ export const probes = [
         'scenario = "consent"',
       ),
   },
+  {
+    document: "gateway-connector-refresh",
+    name: "Run confirm and revoke on the caller's request, so a caller that goes away drops the token it holds",
+    expectedRules: ["NothingDroppedStaysLive"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nOwnedSteps == TRUE",
+        "\nOwnedSteps == FALSE",
+        'scenario = "lifecycle"',
+      ),
+  },
+  {
+    document: "gateway-connector-refresh",
+    name: "Remove a connector without retiring its attempt and row",
+    expectedRules: ["RemovedHoldsNothing"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nRetireOnRemove == TRUE",
+        "\nRetireOnRemove == FALSE",
+        'scenario = "lifecycle"',
+      ),
+  },
+  {
+    document: "gateway-connector-refresh",
+    name: "Witness: a second consent replaces the first token",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nWitness == TRUE",
+        "\nWitness == NoReplacedToken",
+        'scenario = "lifecycle"',
+      ),
+  },
+  {
+    document: "gateway-connector-refresh",
+    name: "Witness: a removal of a connector that held a token completes",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nWitness == TRUE",
+        "\nWitness == NoRemovalDone",
+        'scenario = "lifecycle"',
+      ),
+  },
 ]
