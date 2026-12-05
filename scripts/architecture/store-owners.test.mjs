@@ -80,7 +80,10 @@ test("a store incarnation written outside its three writers is refused", () => {
     ],
     ["crates/nessa-t/src/lease.rs", "lease.store_incarnation = fresh;"],
     ["crates/nessa-v/src/ledger.rs", '"SELECT 1 FROM rows WHERE store_incarnation = ?1"'],
-    ["crates/nessa-s/src/ledger.rs", '"DELETE FROM r WHERE a = 1 AND r.store_incarnation = ?2"'],
+    [
+      "crates/nessa-s/src/ledger.rs",
+      '"DELETE FROM r WHERE a = 1 AND r.store_incarnation = ?2"',
+    ],
     ["crates/nessa-r/src/check.rs", "if lease.store_incarnation == other {"],
     [
       "crates/nessa-server/src/composition/restore_command.rs",
