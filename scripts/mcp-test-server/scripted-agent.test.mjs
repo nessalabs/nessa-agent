@@ -1296,7 +1296,7 @@ test("two MCP servers with no name are refused as alike", async () => {
   assert.equal(await exited(agent.child, 5000), true)
 })
 
-test("with --holds-asks a permission request waits past any deadline, and a cancel still ends the turn", async (t) => {
+test("with --holds-asks a cancel still ends a turn waiting on a permission request", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "scripted-holds-"))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const scenario = join(root, "scenario.json")

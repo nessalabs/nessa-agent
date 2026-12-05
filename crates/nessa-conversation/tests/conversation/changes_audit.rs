@@ -49,3 +49,19 @@ async fn a_changes_decision_keeps_its_caller_and_policies_and_is_immutable() {
     another.action_id = "action-2".into();
     audit.record(another).await.unwrap();
 }
+
+#[tokio::test]
+async fn two_surfaces_reusing_an_action_id_each_keep_their_own_decision() {
+    let root = tempfile::tempdir().unwrap();
+    let audit = DurableChangesAudit::new(root.path().join("audit"), Arc::new(ClockAt(7))).unwrap();
+    audit.record(record()).await.unwrap();
+    let mut browser = record();
+    browser.surface = "browser-window".into();
+    audit.record(browser).await.unwrap();
+    assert_eq!(
+        std::fs::read_dir(root.path().join("audit"))
+            .unwrap()
+            .count(),
+        2
+    );
+}

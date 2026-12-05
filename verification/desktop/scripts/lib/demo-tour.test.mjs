@@ -1,6 +1,13 @@
 import { strict as assert } from "node:assert"
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -87,6 +94,13 @@ test("the tour repository is a branch with nothing changed yet, made apart from 
   const scratch = mkdtempSync(join(tmpdir(), "demo-tour-"))
   t.after(() => rmSync(scratch, { recursive: true, force: true }))
   const outer = join(scratch, "outer.git")
+  const hooks = join(scratch, "hooks")
+  const marker = join(scratch, "hook-ran")
+  mkdirSync(hooks)
+  for (const hook of ["post-commit", "post-checkout"])
+    writeFileSync(join(hooks, hook), `#!/bin/sh\ntouch "${marker}"\nexit 1\n`, {
+      mode: 0o755,
+    })
   const { folder, note } = tourRepository(scratch, null, {
     ...process.env,
     GIT_DIR: outer,
@@ -94,10 +108,11 @@ test("the tour repository is a branch with nothing changed yet, made apart from 
     GIT_INDEX_FILE: join(scratch, "outer.index"),
     GIT_CONFIG_COUNT: "1",
     GIT_CONFIG_KEY_0: "core.hooksPath",
-    GIT_CONFIG_VALUE_0: "/nonexistent",
+    GIT_CONFIG_VALUE_0: hooks,
   })
   assert.equal(note, null)
   assert.ok(!existsSync(outer))
+  assert.ok(!existsSync(marker))
   assert.ok(!existsSync(join(scratch, "outer.index")))
   const git = (...args) =>
     spawnSync("git", args, {
