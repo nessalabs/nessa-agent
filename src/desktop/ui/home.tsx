@@ -10,6 +10,7 @@ import {
 } from "./composer"
 import { HeaderArt } from "./header-art"
 import { greetingAt } from "../model/greeting"
+import type { ComposerProfile } from "./composer-profile-picker"
 import { useNow } from "../../clock"
 
 /**
@@ -38,6 +39,7 @@ export function Home({
   images,
   voice,
   voiceDock,
+  profile,
 }: {
   /** Sends the first message; without it the composer says chat is not connected. */
   onSend?: (text: string) => void
@@ -61,6 +63,7 @@ export function Home({
   voice?: ComposerVoice
   /** What the call shows above the composer while it talks to this chat. */
   voiceDock?: ReactNode
+  profile?: ComposerProfile
 }) {
   const [page, setPage] = useState(false)
   const [greeting] = useGreetingPreference()
@@ -95,6 +98,7 @@ export function Home({
               access={access}
               images={images}
               voice={voice}
+              profile={profile}
             />
           </div>
         </div>

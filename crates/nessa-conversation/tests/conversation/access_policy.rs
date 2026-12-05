@@ -263,6 +263,8 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
     // it is decided, never refused as unavailable.
     let live = conversation("org", "owner", false);
     let (org, owner) = (organization("org"), principal("owner"));
+    let team =
+        nessa_auth::domain::OwnerRef::Group(nessa_auth::domain::GroupId::new("team").unwrap());
     for action in AccessAction::ALL {
         let resource = match action {
             AccessAction::List
@@ -289,10 +291,27 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
                 owner: &owner,
                 setting: Setting::Access,
             },
+            AccessAction::ProfileRead
+            | AccessAction::ProfileManage
+            | AccessAction::ConnectorAttach => AccessResource::Profile {
+                organization: &org,
+                owner: &team,
+                owner_is_root: false,
+            },
+            AccessAction::ConnectorRead
+            | AccessAction::ConnectorManage
+            | AccessAction::ConnectorUse => AccessResource::Connector {
+                organization: &org,
+                id: "cn_aaaaaaaaaa",
+                owner: &team,
+                owner_is_root: false,
+                kind: "remote_mcp",
+            },
             _ => on(&live),
         };
         let subject = match action {
-            AccessAction::AgentTools
+            AccessAction::ConnectorUse
+            | AccessAction::AgentTools
             | AccessAction::ReadTurns
             | AccessAction::AskOwner
             | AccessAction::RequestAccess
@@ -1361,6 +1380,7 @@ fn drive_text_only_answers_its_truth_table() {
                             files,
                             receipt_operation,
                             grantee: None,
+                            ..Default::default()
                         },
                         ..Paired::default()
                     },
@@ -1382,6 +1402,7 @@ fn drive_text_only_answers_its_truth_table() {
                             files,
                             receipt_operation,
                             grantee: None,
+                            ..Default::default()
                         },
                         ..Paired::default()
                     },
@@ -3239,3 +3260,6 @@ fn sandbox_egress_admits_a_default_or_connector_host_of_the_conversations_organi
         }
     }
 }
+
+#[path = "profiles_policy.rs"]
+mod profiles_policy;

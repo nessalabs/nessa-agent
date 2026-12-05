@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef } from "react"
+import { useEffect, useReducer, useRef, type ReactNode } from "react"
 import { groupRefusal, personRefusal } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import {
@@ -39,6 +39,7 @@ type TeamPageProps = {
   everyone: Shown<readonly TeamPerson[]>
   onChange: (change: TeamChange) => Promise<void>
   startRenaming?: boolean
+  profiles?: ReactNode
 }
 
 function PersonActions({
@@ -137,6 +138,7 @@ function OneTeamPage({
   everyone,
   onChange,
   startRenaming,
+  profiles,
 }: TeamPageProps) {
   const team = tree.byId.get(teamId)
   const [state, dispatch] = useReducer(teamPageReducer, initialTeamPage, (initial) =>
@@ -358,6 +360,8 @@ function OneTeamPage({
           </>
         )}
       />
+
+      {profiles}
 
       {inside.length > 0 ? (
         <div className="teams-section">

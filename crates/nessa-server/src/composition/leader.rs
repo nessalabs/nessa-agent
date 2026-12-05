@@ -46,11 +46,17 @@ pub(crate) const SANDBOXES: SqlStoreSpec = SqlStoreSpec {
     name: "sandboxes",
     file: "sandboxes.sqlite3",
     schema: nessa_sandbox::infrastructure::SQL_SCHEMA,
-    opening: opening_sandboxes,
+    opening: |path, error| opening_sql(crate::core::Dataset::Sandboxes, path, error),
 };
 
-fn opening_sandboxes(path: &Path, error: nessa_sql::SqlError) -> RunError {
-    let dataset = crate::core::Dataset::Sandboxes;
+pub(crate) const TEAM_PROFILES: SqlStoreSpec = SqlStoreSpec {
+    name: "teamprofiles",
+    file: "team-profiles.sqlite3",
+    schema: nessa_gateway::conversation::infrastructure::agent_profiles::SCHEMA,
+    opening: |path, error| opening_sql(crate::core::Dataset::TeamProfiles, path, error),
+};
+
+fn opening_sql(dataset: crate::core::Dataset, path: &Path, error: nessa_sql::SqlError) -> RunError {
     match error {
         nessa_sql::SqlError::Open(error) => RunError::opening(dataset, path, error),
         nessa_sql::SqlError::SchemaMismatch { .. } | nessa_sql::SqlError::Conversion(_) => {
@@ -60,7 +66,7 @@ fn opening_sandboxes(path: &Path, error: nessa_sql::SqlError) -> RunError {
     }
 }
 
-const SQL_STORES: [SqlStoreSpec; 2] = [BROWSER_SESSIONS, SANDBOXES];
+const SQL_STORES: [SqlStoreSpec; 3] = [BROWSER_SESSIONS, SANDBOXES, TEAM_PROFILES];
 
 struct Relay {
     product: std::sync::Mutex<Option<tokio::net::TcpListener>>,

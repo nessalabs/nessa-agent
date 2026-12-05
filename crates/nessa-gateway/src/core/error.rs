@@ -277,6 +277,7 @@ pub enum Dataset {
     ScheduledMessages,
     Channels,
     Sandboxes,
+    TeamProfiles,
 }
 
 impl fmt::Display for Dataset {
@@ -291,6 +292,7 @@ impl fmt::Display for Dataset {
             Self::ScheduledMessages => "scheduled messages",
             Self::Channels => "channels",
             Self::Sandboxes => "sandboxes",
+            Self::TeamProfiles => "team profiles",
         })
     }
 }

@@ -6,7 +6,8 @@
  * themselves in a group.
  *
  * `close()` gives every channel the group still owns to the first person, so
- * the group owns nothing, deletes the group and closes every client.
+ * the group owns nothing, removes its profile, deletes the group and closes
+ * every client.
  */
 import { CannotRun } from "./cli.mjs"
 import { connectApp, connectClient } from "./gateway-stack.mjs"
@@ -18,6 +19,7 @@ export async function groupWithPeople(run, step, tag) {
   const people = []
   const channels = []
   let groupId
+  let profileId
   const close = async () => {
     try {
       if (groupId) {
@@ -29,6 +31,10 @@ export async function groupWithPeople(run, step, tag) {
               to: { kind: "person", id: people[0].principalId },
             })
             .catch(() => {})
+        if (profileId) {
+          const { revision } = await admin.team.profiles(groupId)
+          await admin.team.removeProfile(revision, profileId).catch(() => {})
+        }
         const { revision } = await admin.groups.list()
         await admin.groups.delete(revision, groupId).catch(() => {})
       }
@@ -86,6 +92,18 @@ export async function groupWithPeople(run, step, tag) {
     const model = (await readWithReviews(run.client, run.main.id)).runtime?.model
     if (!model) throw new CannotRun("the main conversation names no model for a channel")
     const owner = { kind: "group", id: groupId }
+    const profile = async () => {
+      if (profileId) return profileId
+      const { revision } = await admin.team.profiles(groupId)
+      const saved = await admin.team.saveProfile(revision, {
+        ownerId: groupId,
+        name: `${base} profile`,
+        agent: run.stack.agent,
+        model,
+      })
+      profileId = saved.profileId
+      return profileId
+    }
     return {
       admin,
       groupId,
@@ -103,6 +121,10 @@ export async function groupWithPeople(run, step, tag) {
         })
         channels.push(made.channelId)
         return made
+      },
+      profile,
+      async bind(person, conversationId) {
+        await person.client.team.setProfile(conversationId, await profile())
       },
       close,
     }

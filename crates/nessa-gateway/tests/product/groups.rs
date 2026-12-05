@@ -128,6 +128,7 @@ pub(crate) fn owning_nothing() -> OwnerWorkStores {
         conversations: nothing(),
         channels: nothing(),
         issues: nothing(),
+        profiles: nothing(),
     }
 }
 

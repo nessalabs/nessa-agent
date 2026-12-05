@@ -4819,6 +4819,10 @@ pub enum ChannelErrorCode {
     ChannelCopyMismatch,
     #[serde(rename = "channel_holds_issues")]
     ChannelHoldsIssues,
+    #[serde(rename = "owner_required")]
+    OwnerRequired,
+    #[serde(rename = "profile_not_usable")]
+    ProfileNotUsable,
 }
 impl ChannelErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -4844,6 +4848,8 @@ impl ChannelErrorCode {
             Self::ChannelCopyGone => "channel_copy_gone",
             Self::ChannelCopyMismatch => "channel_copy_mismatch",
             Self::ChannelHoldsIssues => "channel_holds_issues",
+            Self::OwnerRequired => "owner_required",
+            Self::ProfileNotUsable => "profile_not_usable",
         }
     }
 }
@@ -4930,6 +4936,8 @@ pub struct OwnerTransferParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversation_id: Option<String>,
     pub to: WorkOwner,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -7533,6 +7541,8 @@ pub enum ConnectorErrorCode {
     ConnectorStoreUnavailable,
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
+    #[serde(rename = "connector_forbidden")]
+    ConnectorForbidden,
 }
 impl ConnectorErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -7549,6 +7559,7 @@ impl ConnectorErrorCode {
             Self::ConnectorCapacity => "connector_capacity",
             Self::ConnectorStoreUnavailable => "connector_store_unavailable",
             Self::AuditUnavailable => "audit_unavailable",
+            Self::ConnectorForbidden => "connector_forbidden",
         }
     }
 }
@@ -7878,6 +7889,8 @@ pub enum ProfileErrorCode {
     ProfileCapacity,
     #[serde(rename = "profile_store_unavailable")]
     ProfileStoreUnavailable,
+    #[serde(rename = "profile_forbidden")]
+    ProfileForbidden,
 }
 impl ProfileErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -7893,6 +7906,7 @@ impl ProfileErrorCode {
             Self::ProfileInUse => "profile_in_use",
             Self::ProfileCapacity => "profile_capacity",
             Self::ProfileStoreUnavailable => "profile_store_unavailable",
+            Self::ProfileForbidden => "profile_forbidden",
         }
     }
 }
@@ -7901,12 +7915,18 @@ impl ProfileErrorCode {
 pub struct ProfileListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProfileListResult {
     pub revision: u64,
     pub profiles: Vec<AgentProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_profile_id: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -8310,6 +8330,15 @@ pub mod product_method {
     pub const BUDGET_SET: &str = "budget.set";
     pub const BUDGET_REMOVE: &str = "budget.remove";
     pub const MODEL_USAGE_LIST: &str = "modelUsage.list";
+    pub const PROFILE_LIST: &str = "profile.list";
+    pub const PROFILE_SAVE: &str = "profile.save";
+    pub const PROFILE_REMOVE: &str = "profile.remove";
+    pub const PROFILE_ATTACH_CONNECTOR: &str = "profile.attachConnector";
+    pub const PROFILE_DETACH_CONNECTOR: &str = "profile.detachConnector";
+    pub const CONNECTOR_LIST: &str = "connector.list";
+    pub const CONNECTOR_CREATE: &str = "connector.create";
+    pub const CONNECTOR_REMOVE: &str = "connector.remove";
+    pub const CONVERSATION_SET_PROFILE: &str = "conversation.setProfile";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -8515,7 +8544,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 239
+                items.len() <= 248
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -8780,6 +8809,15 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "budget.set",
     "budget.remove",
     "modelUsage.list",
+    "profile.list",
+    "profile.save",
+    "profile.remove",
+    "profile.attachConnector",
+    "profile.detachConnector",
+    "connector.list",
+    "connector.create",
+    "connector.remove",
+    "conversation.setProfile",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -9327,6 +9365,24 @@ pub enum ProductMethod {
     BudgetRemove,
     /// `modelUsage.list`
     ModelUsageList,
+    /// `profile.list`
+    ProfileList,
+    /// `profile.save`
+    ProfileSave,
+    /// `profile.remove`
+    ProfileRemove,
+    /// `profile.attachConnector`
+    ProfileAttachConnector,
+    /// `profile.detachConnector`
+    ProfileDetachConnector,
+    /// `connector.list`
+    ConnectorList,
+    /// `connector.create`
+    ConnectorCreate,
+    /// `connector.remove`
+    ConnectorRemove,
+    /// `conversation.setProfile`
+    ConversationSetProfile,
 }
 
 impl ProductMethod {
@@ -9572,6 +9628,15 @@ impl ProductMethod {
         ProductMethod::BudgetSet,
         ProductMethod::BudgetRemove,
         ProductMethod::ModelUsageList,
+        ProductMethod::ProfileList,
+        ProductMethod::ProfileSave,
+        ProductMethod::ProfileRemove,
+        ProductMethod::ProfileAttachConnector,
+        ProductMethod::ProfileDetachConnector,
+        ProductMethod::ConnectorList,
+        ProductMethod::ConnectorCreate,
+        ProductMethod::ConnectorRemove,
+        ProductMethod::ConversationSetProfile,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -9824,6 +9889,15 @@ impl ProductMethod {
             "budget.set" => Some(ProductMethod::BudgetSet),
             "budget.remove" => Some(ProductMethod::BudgetRemove),
             "modelUsage.list" => Some(ProductMethod::ModelUsageList),
+            "profile.list" => Some(ProductMethod::ProfileList),
+            "profile.save" => Some(ProductMethod::ProfileSave),
+            "profile.remove" => Some(ProductMethod::ProfileRemove),
+            "profile.attachConnector" => Some(ProductMethod::ProfileAttachConnector),
+            "profile.detachConnector" => Some(ProductMethod::ProfileDetachConnector),
+            "connector.list" => Some(ProductMethod::ConnectorList),
+            "connector.create" => Some(ProductMethod::ConnectorCreate),
+            "connector.remove" => Some(ProductMethod::ConnectorRemove),
+            "conversation.setProfile" => Some(ProductMethod::ConversationSetProfile),
             _ => None,
         }
     }
@@ -10073,6 +10147,15 @@ impl ProductMethod {
             ProductMethod::BudgetSet => "budget.set",
             ProductMethod::BudgetRemove => "budget.remove",
             ProductMethod::ModelUsageList => "modelUsage.list",
+            ProductMethod::ProfileList => "profile.list",
+            ProductMethod::ProfileSave => "profile.save",
+            ProductMethod::ProfileRemove => "profile.remove",
+            ProductMethod::ProfileAttachConnector => "profile.attachConnector",
+            ProductMethod::ProfileDetachConnector => "profile.detachConnector",
+            ProductMethod::ConnectorList => "connector.list",
+            ProductMethod::ConnectorCreate => "connector.create",
+            ProductMethod::ConnectorRemove => "connector.remove",
+            ProductMethod::ConversationSetProfile => "conversation.setProfile",
         }
     }
 
@@ -10320,6 +10403,15 @@ impl ProductMethod {
             ProductMethod::BudgetSet => Some("budget.manage"),
             ProductMethod::BudgetRemove => Some("budget.manage"),
             ProductMethod::ModelUsageList => Some("usage.read"),
+            ProductMethod::ProfileList => Some("conversation.write"),
+            ProductMethod::ProfileSave => Some("conversation.write"),
+            ProductMethod::ProfileRemove => Some("conversation.write"),
+            ProductMethod::ProfileAttachConnector => Some("conversation.write"),
+            ProductMethod::ProfileDetachConnector => Some("conversation.write"),
+            ProductMethod::ConnectorList => Some("conversation.write"),
+            ProductMethod::ConnectorCreate => Some("conversation.write"),
+            ProductMethod::ConnectorRemove => Some("conversation.write"),
+            ProductMethod::ConversationSetProfile => Some("conversation.write"),
         }
     }
 
@@ -10566,6 +10658,15 @@ impl ProductMethod {
             ProductMethod::BudgetSet => ProductLane::Requests,
             ProductMethod::BudgetRemove => ProductLane::Requests,
             ProductMethod::ModelUsageList => ProductLane::Requests,
+            ProductMethod::ProfileList => ProductLane::Requests,
+            ProductMethod::ProfileSave => ProductLane::Requests,
+            ProductMethod::ProfileRemove => ProductLane::Requests,
+            ProductMethod::ProfileAttachConnector => ProductLane::Requests,
+            ProductMethod::ProfileDetachConnector => ProductLane::Requests,
+            ProductMethod::ConnectorList => ProductLane::Requests,
+            ProductMethod::ConnectorCreate => ProductLane::Requests,
+            ProductMethod::ConnectorRemove => ProductLane::Requests,
+            ProductMethod::ConversationSetProfile => ProductLane::Requests,
         }
     }
 
@@ -10831,6 +10932,15 @@ impl ProductMethod {
             ProductMethod::BudgetSet => Some(&["BudgetChangeResult"]),
             ProductMethod::BudgetRemove => Some(&["BudgetChangeResult"]),
             ProductMethod::ModelUsageList => Some(&["ModelUsageListResult"]),
+            ProductMethod::ProfileList => Some(&["ProfileListResult"]),
+            ProductMethod::ProfileSave => Some(&["ProfileChangeResult"]),
+            ProductMethod::ProfileRemove => Some(&["ProfileChangeResult"]),
+            ProductMethod::ProfileAttachConnector => Some(&["ProfileChangeResult"]),
+            ProductMethod::ProfileDetachConnector => Some(&["ProfileChangeResult"]),
+            ProductMethod::ConnectorList => Some(&["ConnectorListResult"]),
+            ProductMethod::ConnectorCreate => Some(&["ConnectorChangeResult"]),
+            ProductMethod::ConnectorRemove => Some(&["ConnectorChangeResult"]),
+            ProductMethod::ConversationSetProfile => Some(&["ConversationMutationResult"]),
         }
     }
 
@@ -11624,6 +11734,33 @@ impl ProductMethod {
             ProductMethod::ModelUsageList => ProductParams::ModelUsageList(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ProfileList => ProductParams::ProfileList(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ProfileSave => ProductParams::ProfileSave(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ProfileRemove => ProductParams::ProfileRemove(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ProfileAttachConnector => ProductParams::ProfileAttachConnector(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ProfileDetachConnector => ProductParams::ProfileDetachConnector(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ConnectorList => ProductParams::ConnectorList(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ConnectorCreate => ProductParams::ConnectorCreate(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ConnectorRemove => ProductParams::ConnectorRemove(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ConversationSetProfile => ProductParams::ConversationSetProfile(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
         })
     }
 }
@@ -11874,6 +12011,15 @@ pub enum ProductParams {
     BudgetSet(BudgetSetParams),
     BudgetRemove(BudgetRemoveParams),
     ModelUsageList(ModelUsageListParams),
+    ProfileList(ProfileListParams),
+    ProfileSave(ProfileSaveParams),
+    ProfileRemove(ProfileRemoveParams),
+    ProfileAttachConnector(ProfileConnectorParams),
+    ProfileDetachConnector(ProfileConnectorParams),
+    ConnectorList(ConnectorListParams),
+    ConnectorCreate(ConnectorCreateParams),
+    ConnectorRemove(ConnectorRefParams),
+    ConversationSetProfile(ConversationSetProfileParams),
 }
 
 impl ProductParams {
@@ -12144,6 +12290,15 @@ impl ProductParams {
             ProductParams::BudgetSet(_) => ProductMethod::BudgetSet,
             ProductParams::BudgetRemove(_) => ProductMethod::BudgetRemove,
             ProductParams::ModelUsageList(_) => ProductMethod::ModelUsageList,
+            ProductParams::ProfileList(_) => ProductMethod::ProfileList,
+            ProductParams::ProfileSave(_) => ProductMethod::ProfileSave,
+            ProductParams::ProfileRemove(_) => ProductMethod::ProfileRemove,
+            ProductParams::ProfileAttachConnector(_) => ProductMethod::ProfileAttachConnector,
+            ProductParams::ProfileDetachConnector(_) => ProductMethod::ProfileDetachConnector,
+            ProductParams::ConnectorList(_) => ProductMethod::ConnectorList,
+            ProductParams::ConnectorCreate(_) => ProductMethod::ConnectorCreate,
+            ProductParams::ConnectorRemove(_) => ProductMethod::ConnectorRemove,
+            ProductParams::ConversationSetProfile(_) => ProductMethod::ConversationSetProfile,
         }
     }
 }

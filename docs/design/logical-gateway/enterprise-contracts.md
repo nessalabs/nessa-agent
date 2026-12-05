@@ -577,15 +577,19 @@ pub struct AgentProfile { pub id: ProfileId, pub owner: GroupId, pub name: Profi
                           pub model: ModelId, pub approval_mode: ApprovalMode, pub connectors: BTreeSet<ConnectorId> }
 pub struct ProfileSet { pub revision: Revision, pub profiles: BTreeMap<ProfileId, AgentProfile> }
 pub enum ProfileChange { Save(AgentProfile), Remove(ProfileId), Attach(ProfileId, ConnectorId), Detach(ProfileId, ConnectorId) }
-pub trait AgentProfiles: Send + Sync {                       // adapter over RegistryStore scope "agent-profiles/<org>"
-    fn read(&self, org: &OrganizationId) -> ConversationFuture<'_, ProfileSet>;
-    fn apply(&self, epoch: Epoch, org: &OrganizationId, expected: Revision, change: ProfileChange) -> ConversationFuture<'_, Applied>;
+pub trait AgentProfiles: Send + Sync {                       // adapter: infrastructure/agent_profiles (the team_profiles store below)
+    async fn read(&self, org: &OrganizationId) -> Result<ProfileSet, TeamStoreError>;
+    async fn bound_counts(&self, org: &OrganizationId) -> Result<BTreeMap<ProfileId, u64>, TeamStoreError>;
+    async fn apply(&self, org: &OrganizationId, expected: Revision, request: &str, change: ProfileChange) -> Result<ProfileApplied, TeamStoreError>;
 }
-pub trait ProfileBindings: Send + Sync {                     // on P2-3's ConversationStore: column profile_id on the conversation row, fenced write
-    fn bind(&self, epoch: Epoch, conversation: &ConversationId, profile: &ProfileId) -> ConversationFuture<'_, Applied>;
-    fn bound(&self, conversation: &ConversationId) -> ConversationFuture<'_, Option<ProfileId>>;
+pub trait ProfileBindings: Send + Sync {                     // same store, table bindings
+    async fn bind(&self, org: &OrganizationId, conversation: &ConversationId, profile: &ProfileId) -> Result<BindingApplied, TeamStoreError>;
+    async fn unbind(&self, conversation: &ConversationId) -> Result<(), TeamStoreError>;
+    async fn bound(&self, conversation: &ConversationId) -> Result<Option<ProfileId>, TeamStoreError>;
 }
 ```
+
+**As built (5b).** Profiles, team connectors and bindings live in one fenced `nessa-sql` store, `team_profiles` (`team-profiles.sqlite3` locally, its Postgres schema when shared), opened by the leader with every other fenced SQL store (`composition/leader.rs` `SQL_STORES`). The epoch is the store's own fence, so no method takes one. One store, not a registry document plus a column on P2-3's conversation row: a removal's in-use check (`profile_in_use`, `connector_in_use`) and an attach's connector check read in the transaction that writes, so a bind cannot land between them. Every change carries its request id, and a retry of one request is answered with its first result (`Repeated`); a new profile or connector id is derived from the organization and the request id. The store also answers the group registry's "does this group still own work" (`OwnerWorkStores.profiles`), so a team that owns a profile or connector is not deleted (`group_owns_resources`).
 
 Rules. Each one that decides who may act is a Cedar decision (§14).
 - `profile_in_use`: a profile cannot be removed while a conversation is bound to it.
@@ -605,9 +609,9 @@ pub enum ConnectorKind { RemoteMcp { url: Url }, GithubApp { app: u64, installat
 pub struct TeamConnector { pub id: ConnectorId, pub owner: GroupId, pub kind: ConnectorKind, pub name: String }
 pub struct ConnectorSet { pub revision: Revision, pub connectors: BTreeMap<ConnectorId, TeamConnector> }
 pub enum ConnectorChange { Create(TeamConnector), Remove(ConnectorId) }
-pub trait TeamConnectors: Send + Sync {                      // RegistryStore scope "connectors/<org>" (non-secret)
-    fn read(&self, org: &OrganizationId) -> ConversationFuture<'_, ConnectorSet>;
-    fn apply(&self, epoch: Epoch, org: &OrganizationId, expected: Revision, change: ConnectorChange) -> ConversationFuture<'_, Applied>;
+pub trait TeamConnectors: Send + Sync {                      // the team_profiles store of §2.3 (non-secret)
+    async fn read(&self, org: &OrganizationId) -> Result<ConnectorSet, TeamStoreError>;
+    async fn apply(&self, org: &OrganizationId, expected: Revision, request: &str, change: ConnectorChange) -> Result<ConnectorApplied, TeamStoreError>;
 }
 // The credential row: SecretStore org scope, subject "connector:<id>", body = ServerAuth (non-secret) + TokenMaterial + claim.
 pub struct RefreshClaim { pub epoch: Epoch, pub generation: u64 }
@@ -1054,7 +1058,7 @@ Methods: `budget.list/set/remove` (grant `budget.manage`) are implemented by P2-
 | egress -> agent: budget | 403 `permission_error`, message `nessa_budget_exhausted` (Anthropic and OpenAI shapes in `turn-token.schema.json#/$defs/EgressRefusalBody`); a `refused_budget` row; a `budget_refusals` row | the leader reads `TurnRevocations::refusal` for its own incarnation (wake on scope `budget`, then read) and ends the turn |
 | egress -> agent: key removed | 403 `permission_error`, `nessa_key_removed`; a `refused_key_removed` row with the turn's payer | the turn fails; the next turn's admission picks the org key (`payerFallback: true`) |
 | leader -> client | `ConversationMessage.budgetExhausted: ConversationBudgetExhausted{scope, period, periodEndMs}` | the person resumes after an admin raises the limit or the period ends |
-| product errors | `ConversationErrorCode` adds `profile_required` (a team chat has no profile), `profile_not_usable`, `model_account_missing`, `owner_required` (hosted: a person cannot own a conversation, m8), and `sandbox_reset_denied` (P2-6); plus `BudgetErrorCode`, `ProfileErrorCode`, `ConnectorErrorCode`, `ModelAccountErrorCode`, each with its `*RevisionConflictDetails` | — |
+| product errors | `ConversationErrorCode` adds `profile_required` (a team chat has no profile), `profile_not_usable`, `model_account_missing`, `owner_required` (hosted: a person cannot own a conversation, m8), and `sandbox_reset_denied` (P2-6); plus `BudgetErrorCode`, `ProfileErrorCode` (with `profile_forbidden`, 5b), `ConnectorErrorCode` (with `connector_forbidden`, 5b), `ModelAccountErrorCode`, each with its `*RevisionConflictDetails`; `ChannelErrorCode` adds `owner_required` and `profile_not_usable` for `channel.create` and `owner.transfer` (5b) | — |
 
 Both agents retry a 403 (`scripts/agent-launch/pinned-agents.test.mjs` checks the retry; the attempt counts were observed while settling it and are not asserted): Claude ACP 0.76.0 runs its helper again before each retry and gave up after 11 attempts with `authentication_failed`; Codex ACP 1.12.0 retries without running its helper and ended the turn after 6 attempts. So nothing may rely on the agent stopping after one 403: the leader ends a budget-refused turn itself (row above), a key-removed turn is retried by the agent until it gives up, and every retry the egress refuses is one more zero-cost row. `modelBudget` and `ConversationModelBudget` are deleted. The leader never parses the agent's failure text.
 
@@ -1167,7 +1171,7 @@ Each candidate passes Cedar `sandbox.egress` (§14) before it goes into `egressP
 
 ### 11.3 Hosted person-owned chats
 
-Hosted refuses person-owned conversations (M18, m9). It does this with one Cedar forbid in `profiles.cedar` over the context key `hosted` (§14), which hosted composition sets. It is answered as `owner_required`. P2-H's hosted composition test asserts it and builds nothing of its own.
+Hosted refuses person-owned conversations (M18, m9). It does this with two Cedar forbids in `profiles.cedar` over the context key `hosted` (§14), which P2-H's hosted composition sets with `CedarConversationAccessPolicy::hosted()` (5b builds the switch and its tests; no composition sets it before H-B): `hosted.no_person_owner` on `channel.create` and `owner.transfer`, and `hosted.no_person_conversation` on `conversation.act` over a person-owned conversation, which closes every other way a person's chat would start or run (a new chat outside a project, a fork, an agent's thread). It is answered as `owner_required` (`ConversationErrorCode`, and `ChannelErrorCode` for the channel and transfer methods). P2-H's hosted composition test asserts it and builds nothing of its own.
 
 ## 12. ServedOrigin and the hosted configuration
 
@@ -1289,11 +1293,14 @@ Schema additions:
 
 The conversation-schema `usage.read`, `model_account.read/manage` and the `ModelAccount` entity are deleted.
 
+An admin reads every profile and connector of the organization (5b): `profile.manage` and `connector.manage` admit an admin, and what may be changed must be readable, or an admin could change a profile no list shows them.
+
 ```cedar
 // profiles.cedar (P2-5)
 @id("profile.read")
 permit (principal is NessaConversation::Person, action == NessaConversation::Action::"profile.read", resource is NessaConversation::Profile)
-when { principal.organization == resource.organization && (principal in resource.owner || resource.ownerIsRoot) };
+when { principal.organization == resource.organization &&
+       (principal in resource.owner || resource.ownerIsRoot || (context has actorRole && context.actorRole == "admin")) };
 
 @id("profile.manage")
 permit (principal is NessaConversation::Person, action == NessaConversation::Action::"profile.manage", resource is NessaConversation::Profile)
@@ -1313,7 +1320,8 @@ when { context has connector && context.connector.ownerKind == "person" };
 
 @id("connector.read")
 permit (principal is NessaConversation::Person, action == NessaConversation::Action::"connector.read", resource is NessaConversation::Connector)
-when { principal.organization == resource.organization && (principal in resource.owner || resource.ownerIsRoot) };
+when { principal.organization == resource.organization &&
+       (principal in resource.owner || resource.ownerIsRoot || (context has actorRole && context.actorRole == "admin")) };
 
 @id("connector.manage")
 permit (principal is NessaConversation::Person, action == NessaConversation::Action::"connector.manage", resource is NessaConversation::Connector)
@@ -1343,6 +1351,10 @@ when { principal.organization == resource.organization && principal in resource.
 // A hosted organization gateway keeps no person-owned work (answered owner_required).
 @id("hosted.no_person_owner")
 forbid (principal, action in [NessaConversation::Action::"channel.create", NessaConversation::Action::"owner.transfer"], resource is NessaConversation::Catalogue)
+when { context has hosted && context.hosted && resource.ownerKind == "person" };
+
+@id("hosted.no_person_conversation")
+forbid (principal, action == NessaConversation::Action::"conversation.act", resource is NessaConversation::Conversation)
 when { context has hosted && context.hosted && resource.ownerKind == "person" };
 ```
 

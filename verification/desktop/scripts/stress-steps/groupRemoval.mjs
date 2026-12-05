@@ -32,6 +32,7 @@ export default async function groupRemovalStep(run, step, failures) {
       agent: run.stack.agent,
       channelId: channel.channelId,
     })
+    await group.bind(first, conversationId)
     const opening = prompt(run, STRESS.reply, step, " removal first")
     await first.client.conversation.submit(
       first.client.conversation.prepare(conversationId, opening),
