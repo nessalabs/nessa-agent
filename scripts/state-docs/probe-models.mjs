@@ -59,6 +59,7 @@ import { probes as hostedSignIn } from "./probes/hosted-sign-in.mjs"
 import { probes as hostedTokenHolder } from "./probes/hosted-token-holder.mjs"
 import { probes as leaderRelay } from "./probes/leader-relay.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
+import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
 import { probes as connectorRefresh } from "./probes/connector-refresh.mjs"
 import { probes as teamProfile } from "./probes/team-profile.mjs"
@@ -129,6 +130,7 @@ const probes = [
   ...hostedTokenHolder,
   ...leaderRelay,
   ...sandboxTurn,
+  ...egressLedgerHold,
   ...modelEgress,
   ...connectorRefresh,
   ...teamProfile,
