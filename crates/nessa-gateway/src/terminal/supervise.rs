@@ -250,6 +250,7 @@ impl Mailbox {
 struct State {
     phase: Phase,
     generation: u64,
+    link: u64,
     protocol: u64,
     reached_ready: bool,
     link_dead: bool,
@@ -357,6 +358,7 @@ impl SupervisedEngine {
             state: Mutex::new(State {
                 phase: Phase::Starting,
                 generation: 0,
+                link: 0,
                 protocol: 0,
                 reached_ready: false,
                 link_dead: false,
@@ -1020,6 +1022,7 @@ impl Supervisor {
             let generation = {
                 let mut state = self.lock();
                 state.generation = state.generation.wrapping_add(1);
+                state.link = state.link.wrapping_add(1);
                 state.phase = Phase::Starting;
                 state.reached_ready = false;
                 state.link_dead = false;
@@ -1030,7 +1033,7 @@ impl Supervisor {
                 state.generation
             };
             self.changed.notify_all();
-            match self.launch(generation) {
+            match self.launch() {
                 Ok(child) => self.run_generation(generation, child),
                 Err(_) => {
                     if !self.kept {
@@ -1084,10 +1087,7 @@ impl Supervisor {
         self.changed.notify_all();
     }
 
-    fn launch(
-        self: &Arc<Self>,
-        generation: u64,
-    ) -> std::io::Result<Arc<Mutex<Box<dyn HelperChild>>>> {
+    fn launch(self: &Arc<Self>) -> std::io::Result<Arc<Mutex<Box<dyn HelperChild>>>> {
         if !self.kept {
             let _ = std::fs::remove_file(&self.socket);
         }
@@ -1109,8 +1109,9 @@ impl Supervisor {
         let (reader, writer) = split(stream)?;
         let mailbox = Arc::new(Mailbox::new());
         self.lock().writer = Some(Arc::clone(&mailbox));
-        self.spawn_writer(generation, writer, mailbox);
-        self.spawn_reader(generation, reader);
+        let link = self.lock().link;
+        self.spawn_writer(link, writer, mailbox);
+        self.spawn_reader(link, reader);
         Ok(child)
     }
 
@@ -1201,15 +1202,17 @@ impl Supervisor {
                 "terminal helper process changed",
             ));
         }
-        {
+        let link = {
             let mut state = self.lock();
+            state.link = state.link.wrapping_add(1);
             state.link_dead = false;
             state.pinned = false;
             state.phase = Phase::Starting;
             state.inventory_complete = false;
             state.replay_attaches = true;
             state.peer = peer;
-        }
+            state.link
+        };
         {
             let mut held = child
                 .lock()
@@ -1219,9 +1222,8 @@ impl Supervisor {
         let (reader, writer) = split(stream)?;
         let mailbox = Arc::new(Mailbox::new());
         self.lock().writer = Some(Arc::clone(&mailbox));
-        let generation = self.lock().generation;
-        self.spawn_writer(generation, writer, mailbox);
-        self.spawn_reader(generation, reader);
+        self.spawn_writer(link, writer, mailbox);
+        self.spawn_reader(link, reader);
         Ok(())
     }
 
@@ -1376,7 +1378,7 @@ impl Supervisor {
         }
     }
 
-    fn spawn_writer(self: &Arc<Self>, generation: u64, writer: UnixStream, incoming: Arc<Mailbox>) {
+    fn spawn_writer(self: &Arc<Self>, link: u64, writer: UnixStream, incoming: Arc<Mailbox>) {
         let supervisor = Arc::clone(self);
         std::thread::Builder::new()
             .name("terminal-helper-write".into())
@@ -1386,15 +1388,15 @@ impl Supervisor {
                 while let Some(message) = incoming.recv() {
                     let (epoch, protocol) = {
                         let state = supervisor.lock();
-                        (state.generation, state.protocol)
+                        (state.link, state.protocol)
                     };
-                    if epoch != generation {
+                    if epoch != link {
                         break;
                     }
                     match ipc::write_frame(&mut writer, protocol, &message) {
                         Ok(()) => {}
                         Err(error) if error.kind() == std::io::ErrorKind::TimedOut => {
-                            supervisor.mark_wedged(generation);
+                            supervisor.mark_wedged(link);
                             break;
                         }
                         Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
@@ -1405,13 +1407,13 @@ impl Supervisor {
                                     supervisor.fail_unencodable(&id, close);
                                 }
                                 None => {
-                                    supervisor.mark_dead(generation);
+                                    supervisor.mark_dead(link);
                                     break;
                                 }
                             }
                         }
                         Err(_) => {
-                            supervisor.mark_dead(generation);
+                            supervisor.mark_dead(link);
                             break;
                         }
                     }
@@ -1420,26 +1422,26 @@ impl Supervisor {
             .ok();
     }
 
-    fn spawn_reader(self: &Arc<Self>, generation: u64, reader: UnixStream) {
+    fn spawn_reader(self: &Arc<Self>, link: u64, reader: UnixStream) {
         let supervisor = Arc::clone(self);
         std::thread::Builder::new()
             .name("terminal-helper-read".into())
             .spawn(move || {
                 let mut reader = BufReader::new(SocketClose(reader));
                 while let Ok(envelope) = ipc::read_frame(&mut reader) {
-                    if !supervisor.accept_frame(generation, &envelope) {
+                    if !supervisor.accept_frame(link, &envelope) {
                         continue;
                     }
-                    supervisor.on_message(generation, envelope.message);
+                    supervisor.on_message(link, envelope.message);
                 }
-                supervisor.mark_dead(generation);
+                supervisor.mark_dead(link);
             })
             .ok();
     }
 
     fn accept_frame(&self, epoch: u64, envelope: &ipc::Envelope) -> bool {
         let mut state = self.lock();
-        if state.generation != epoch {
+        if state.link != epoch {
             return false;
         }
         if !state.pinned {
@@ -1453,9 +1455,9 @@ impl Supervisor {
         envelope.generation == state.protocol
     }
 
-    fn mark_dead(&self, generation: u64) {
+    fn mark_dead(&self, link: u64) {
         let mut state = self.lock();
-        if state.generation == generation {
+        if state.link == link {
             state.link_dead = true;
             if !self.kept && matches!(state.phase, Phase::Ready | Phase::Starting) {
                 state.phase = Phase::Crashed;
@@ -1481,9 +1483,9 @@ impl Supervisor {
         }
     }
 
-    fn mark_wedged(&self, generation: u64) {
+    fn mark_wedged(&self, link: u64) {
         let mut state = self.lock();
-        if state.generation == generation {
+        if state.link == link {
             state.link_dead = true;
             state.wedged = true;
             if matches!(state.phase, Phase::Ready | Phase::Starting) {
@@ -1493,7 +1495,10 @@ impl Supervisor {
         self.changed.notify_all();
     }
 
-    fn on_message(&self, generation: u64, message: HelperMessage) {
+    fn on_message(&self, link: u64, message: HelperMessage) {
+        if self.lock().link != link {
+            return;
+        }
         match message {
             HelperMessage::Ready => {
                 let peer = self.lock().peer;
@@ -1523,7 +1528,7 @@ impl Supervisor {
                     state.inventory = inventory;
                     state.omitted = omitted_ids;
                     let finished = finished
-                        && state.generation == generation
+                        && state.link == link
                         && state.phase == Phase::Starting
                         && state.pinned;
                     if !finished {
@@ -1564,10 +1569,7 @@ impl Supervisor {
                     }
                     self.settle_closing(&described, &held);
                     let mut state = self.lock();
-                    if state.generation == generation
-                        && state.phase == Phase::Starting
-                        && state.pinned
-                    {
+                    if state.link == link && state.phase == Phase::Starting && state.pinned {
                         state.phase = Phase::Ready;
                         state.reached_ready = true;
                     }
@@ -1594,7 +1596,7 @@ impl Supervisor {
                 connection,
                 view,
                 messages,
-            } => self.deliver_output(generation, id, connection, view, messages),
+            } => self.deliver_output(link, id, connection, view, messages),
             HelperMessage::Exited {
                 id,
                 status,
@@ -1749,15 +1751,17 @@ impl Supervisor {
 
     fn deliver_output(
         &self,
-        generation: u64,
+        link: u64,
         id: String,
         connection: u64,
         view: String,
         messages: Vec<serde_json::Value>,
     ) {
-        let _ = generation;
         let sender = {
             let state = self.lock();
+            if state.link != link {
+                return;
+            }
             let key = ViewKey {
                 connection,
                 view: view.clone(),
@@ -2058,6 +2062,137 @@ mod delivery {
         let session = state.sessions.get("t").unwrap();
         assert!(!session.views.contains_key(&key));
         assert!(!session.redraw_pending.contains(&key));
+    }
+
+    #[test]
+    fn a_replacement_socket_ignores_the_previous_socket() {
+        struct IdleChild;
+        impl crate::terminal::HelperChild for IdleChild {
+            fn id(&self) -> u32 {
+                7
+            }
+            fn try_wait(&mut self) -> bool {
+                false
+            }
+            fn kill(&mut self) {}
+            fn wait(&mut self) {}
+        }
+
+        let path = std::env::temp_dir().join(format!("nessa-link-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let release = Arc::new((Mutex::new(false), Condvar::new()));
+        let waiting = Arc::clone(&release);
+        let accepted = std::thread::spawn(move || {
+            let stream = loop {
+                match listener.accept() {
+                    Ok((stream, _)) => break Some(stream),
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        if *waiting.0.lock().unwrap() {
+                            break None;
+                        }
+                        clock::os::sleep(Duration::from_millis(10));
+                    }
+                    Err(error) => panic!("accept failed: {error}"),
+                }
+            };
+            let Some(stream) = stream else {
+                return;
+            };
+            let (lock, wake) = &*waiting;
+            let mut go = lock.lock().unwrap();
+            while !*go {
+                go = wake.wait(go).unwrap();
+            }
+            drop(stream);
+        });
+        struct StopListening(Arc<(Mutex<bool>, Condvar)>);
+        impl Drop for StopListening {
+            fn drop(&mut self) {
+                *self.0 .0.lock().unwrap() = true;
+                self.0 .1.notify_all();
+            }
+        }
+        let _stop = StopListening(Arc::clone(&release));
+
+        let engine = SupervisedEngine::start_supervisor(
+            path.clone(),
+            PathBuf::from("/tmp/nessa-terminal-helper"),
+            Arc::new(SystemHelper),
+            true,
+            Arc::new(AtomicU32::new(0)),
+        );
+        let (out, mut incoming) = mpsc::channel(1);
+        let key = ViewKey {
+            connection: 7,
+            view: "pane".into(),
+        };
+        {
+            let mut state = engine.supervisor.lock();
+            state.generation = 1;
+            state.link = 1;
+            state.link_dead = true;
+            state.phase = Phase::Ready;
+            state.sessions.insert(
+                "t".into(),
+                LiveSession {
+                    events: Arc::new(Idle),
+                    views: HashMap::from([(key, out)]),
+                    redraw_pending: HashSet::new(),
+                },
+            );
+        }
+        let child: Arc<Mutex<Box<dyn crate::terminal::HelperChild>>> =
+            Arc::new(Mutex::new(Box::new(IdleChild)));
+        engine.supervisor.reconnect(child).unwrap();
+        engine.supervisor.mark_dead(1);
+        {
+            let state = engine.supervisor.lock();
+            assert!(!state.link_dead);
+            assert_eq!(state.link, 2);
+        }
+        engine
+            .supervisor
+            .on_message(1, HelperMessage::ThreadEnded { id: "t".into() });
+        assert!(engine.supervisor.lock().sessions.contains_key("t"));
+        assert!(!engine.supervisor.accept_frame(
+            1,
+            &crate::terminal::ipc::Envelope {
+                generation: 4,
+                message: HelperMessage::Ready,
+            },
+        ));
+        engine.supervisor.deliver_output(
+            1,
+            "t".into(),
+            7,
+            "pane".into(),
+            vec![serde_json::json!({"seq": 1})],
+        );
+        assert!(incoming.try_recv().is_err());
+        engine.supervisor.deliver_output(
+            2,
+            "t".into(),
+            7,
+            "pane".into(),
+            vec![serde_json::json!({"seq": 2})],
+        );
+        match incoming.try_recv() {
+            Ok(TerminalSignal::Output { message, .. }) => assert!(message.contains('2')),
+            other => panic!("replacement socket did not deliver: {other:?}"),
+        }
+        let _ = std::fs::remove_file(&path);
+        {
+            let (lock, wake) = &*release;
+            *lock.lock().unwrap() = true;
+            wake.notify_all();
+        }
+        accepted.join().unwrap();
+        let writer = engine.supervisor.lock().writer.take();
+        if let Some(writer) = writer {
+            writer.close();
+        }
     }
 
     fn pad() -> HelperMessage {
