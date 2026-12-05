@@ -902,6 +902,27 @@ describe("a transcript", () => {
     expect(host.querySelector(".workspace-approval-reason")).toBeNull()
   })
 
+  it("counts a deadline hours away in hours and minutes", async () => {
+    const approval = conversation.approvals[0]
+    if (!approval) throw new Error("the sample asks for nothing")
+    await shown(fakeSource(), {
+      ...conversation,
+      approvals: [
+        {
+          ...approval,
+          deadline: {
+            waitMs: 86_400_000,
+            dueAtMs: 1_000 + 86_400_000 - 480_000,
+            effect: "deny",
+            reason: "No human answered in time.",
+            stopsTurn: false,
+          },
+        },
+      ],
+    })
+    expect(host.querySelector("[data-deadline]")?.textContent).toBe("23h 52m")
+  })
+
   it("names what an agent's command reaches and runs, above the command itself", async () => {
     const approval = conversation.approvals[0]
     if (!approval) throw new Error("the sample asks for nothing")

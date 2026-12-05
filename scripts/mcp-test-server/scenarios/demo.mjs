@@ -180,6 +180,7 @@ const TOUR_TURNS = {
       do: "tool",
       server: "nessa-agents",
       tool: "update_plan",
+      save: "planned",
       arguments: {
         steps: [
           { text: "Read the failing test", status: "done" },
@@ -194,7 +195,10 @@ const TOUR_TURNS = {
   question: [
     { do: "text", chunks: [opening, "I need two answers first."] },
     { do: "question", ...TOUR_QUESTION, save: "asked" },
-    { do: "text", chunks: ["\n\nGoing with ${asked}."] },
+    {
+      do: "text",
+      chunks: ["\n\nGoing with ${asked.content.where}, ${asked.content.when}."],
+    },
   ],
   permission: [
     { do: "text", chunks: [opening, "I need to read the rows."] },
@@ -222,6 +226,7 @@ const TOUR_TURNS = {
       do: "tool",
       server: "nessa-agents",
       tool: "publish_file",
+      save: "published",
       arguments: { path: TOUR_REPORT },
     },
     { do: "text", chunks: [opening, `Published \`${TOUR_REPORT}\` to Outputs.`] },

@@ -21,13 +21,13 @@ export class DemoSeedFailure extends Error {
   }
 }
 
-async function untilAnswered(client, conversationId, text, now, settled = turnEnded) {
+async function untilAnswered(client, conversationId, text, now) {
   const end = now() + TURN_DEADLINE_MS
   let last
   do {
     const view = await client.conversation.read(conversationId)
     last = view.messages.findLast((message) => message.userText === text)
-    if (last && settled(last.status, view)) return last.status
+    if (last && turnEnded(last.status)) return last.status
     await sleep(POLL_MS)
   } while (now() < end)
   return last?.status ?? "absent"
@@ -182,25 +182,38 @@ export async function seedDemo(
 }
 
 export const TOUR_CHATS = [
-  { kind: "changes", title: "Changes on a branch", ends: "completed" },
-  { kind: "plan", title: "A plan in the tray", ends: "completed" },
-  { kind: "question", title: "Waiting on your answer", ends: "question" },
-  { kind: "permission", title: "Asking before it acts", ends: "permission" },
-  { kind: "publish", title: "A report in Outputs", ends: "completed" },
-  { kind: "retry", title: "Recovered after a retry", ends: "retried" },
-  { kind: "table", title: "A table and a command", ends: "completed" },
-  { kind: "fail", title: "A turn that failed", ends: "failed" },
-  { kind: "limit", title: "Usage limit reached", ends: "failed" },
+  { kind: "changes", title: "Changes on a branch", shows: "completed" },
+  { kind: "plan", title: "A plan in the tray", shows: "completed" },
+  { kind: "question", title: "Waiting on your answer", shows: "question" },
+  { kind: "permission", title: "Asking before it acts", shows: "permission" },
+  { kind: "publish", title: "A report in Outputs", shows: "completed" },
+  { kind: "retry", title: "Recovered after a retry", shows: "completed" },
+  { kind: "table", title: "A table and a command", shows: "completed" },
+  { kind: "fail", title: "A turn that failed", shows: "failed" },
+  { kind: "limit", title: "Usage limit reached", shows: "failed" },
 ]
 
-function tourRepository(scratch) {
-  const folder = join(scratch, "ui-tour")
-  mkdirSync(folder)
-  const git = (...args) => {
+const GIT_PLACES = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_COMMON_DIR",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_CEILING_DIRECTORIES",
+]
+
+function tourGit(folder) {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !GIT_PLACES.includes(key)),
+  )
+  return (...args) => {
     const ran = spawnSync("git", ["-c", "init.defaultBranch=main", ...args], {
       cwd: folder,
       env: {
-        ...process.env,
+        ...env,
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_CONFIG_NOSYSTEM: "1",
         GIT_AUTHOR_NAME: "Nessa demo",
         GIT_AUTHOR_EMAIL: "demo@example.com",
         GIT_COMMITTER_NAME: "Nessa demo",
@@ -208,28 +221,64 @@ function tourRepository(scratch) {
       },
       encoding: "utf8",
     })
-    if (ran.status !== 0) throw new Error(`git ${args.join(" ")}: ${ran.stderr}`)
+    if (ran.status !== 0)
+      throw new Error(`git ${args[0]} failed: ${ran.error?.message ?? ran.stderr.trim()}`)
   }
-  git("init", "-q")
-  mkdirSync(join(folder, "src"))
-  writeFileSync(join(folder, DEMO_EDITS[0]), `${BEFORE}\n`)
-  writeFileSync(join(folder, "README.md"), "# Tour\n")
-  git("add", ".")
-  git("-c", "commit.gpgsign=false", "commit", "-qm", "Start the tour")
-  git("checkout", "-qb", "tour/cache-reads")
-  return folder
 }
 
-const opened = {
-  completed: (status) => turnEnded(status),
-  failed: (status) => turnEnded(status),
-  retried: (status) => status === "completed",
+export function tourRepository(scratch, tooOld = gitTooOld()) {
+  const folder = join(scratch, "ui-tour")
+  mkdirSync(join(folder, "src"), { recursive: true })
+  writeFileSync(join(folder, DEMO_EDITS[0]), BEFORE)
+  writeFileSync(join(folder, "README.md"), "# Tour\n")
+  writeFileSync(join(folder, ".gitignore"), "reports/\n")
+  if (tooOld) return { folder, note: `${tooOld}, so the tour's Changes row stays hidden` }
+  try {
+    const git = tourGit(folder)
+    git("init", "-q", "--template=")
+    git("add", ".")
+    git(
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-q",
+      "--no-verify",
+      "-m",
+      "Start the tour",
+    )
+    git("checkout", "-qb", "tour/cache-reads")
+    return { folder, note: null }
+  } catch (error) {
+    return { folder, note: `${error.message}; the tour's Changes row stays hidden` }
+  }
+}
+
+const shows = {
+  completed: (status) => status === "completed",
+  failed: (status) => status === "failed",
   question: (_status, view) => (view.questions?.length ?? 0) > 0,
   permission: (_status, view) => (view.permissions?.length ?? 0) > 0,
 }
 
-export async function seedTour(client, { scratch, agent, now = Date.now }) {
-  const folder = tourRepository(scratch)
+async function untilShown(client, conversationId, text, now, shown) {
+  const end = now() + TURN_DEADLINE_MS
+  let status = "absent"
+  do {
+    const view = await client.conversation.read(conversationId)
+    const last = view.messages.findLast((message) => message.userText === text)
+    status = last?.status ?? "absent"
+    if (last && shown(status, view)) return { status, shown: true }
+    if (last && turnEnded(status) && last.retryOwed !== true)
+      return { status, shown: false }
+    await sleep(POLL_MS)
+  } while (now() < end)
+  return { status, shown: false }
+}
+
+export async function seedTour(client, { scratch, agents, now = Date.now }) {
+  const [agent] = agents
+  const { folder, note } = tourRepository(scratch)
+  const notes = note ? [note] : []
   const channel = await client.channels.create({
     requestId: randomUUID(),
     name: "UI tour",
@@ -239,38 +288,38 @@ export async function seedTour(client, { scratch, agent, now = Date.now }) {
     coordinator: false,
   })
   const chats = []
-  for (const chat of TOUR_CHATS.filter(
-    (each) => each.ends !== "question" || agent === "claude",
-  )) {
+  for (const chat of TOUR_CHATS) {
+    const asker =
+      chat.shows === "question" ? (agents.includes("claude") ? "claude" : null) : agent
+    if (!asker) {
+      notes.push(`no claude agent, so the tour has no "${chat.title}" chat`)
+      continue
+    }
     const conversationId = randomUUID()
     await client.conversation.create({
       conversationId,
-      agent,
+      agent: asker,
       channelId: channel.channelId,
     })
     const text = TOUR[chat.kind]
     await client.conversation.submit(client.conversation.prepare(conversationId, text))
-    const status = await untilAnswered(
+    const { status, shown } = await untilShown(
       client,
       conversationId,
       text,
       now,
-      opened[chat.ends],
+      shows[chat.shows],
     )
-    const reached =
-      chat.ends === "question" || chat.ends === "permission"
-        ? !turnEnded(status)
-        : status === (chat.ends === "retried" ? "completed" : chat.ends)
-    if (!reached)
+    if (!shown)
       throw new DemoSeedFailure(
         chat.title,
         1,
-        `the turn ended ${status}, not ${chat.ends}`,
+        `the turn was ${status}, not ${chat.shows}`,
       )
     await client.conversation.rename(conversationId, chat.title)
     chats.push({ conversationId, title: chat.title })
   }
-  return { channelId: channel.channelId, folder, chats, git: gitTooOld() }
+  return { channelId: channel.channelId, folder, chats, notes }
 }
 
 const CHANGES_GIT = [2, 44]

@@ -22,6 +22,8 @@ import { repoRoot } from "./lib/server.mjs"
 
 register()
 
+const DAY_SECONDS = 24 * 60 * 60
+
 const HELP = `Usage: pnpm demo [options]
 
 Starts a gateway whose agents are the scripted agent, fills it with made-up
@@ -142,7 +144,15 @@ async function run() {
     stack = await startGatewayStack(
       { agent: spec.agents[0], mode: "dev", verbose: false },
       "demo",
-      { as: "panel", scenario, others: spec.agents.slice(1), web: true, vault: true },
+      {
+        as: "panel",
+        scenario,
+        others: spec.agents.slice(1),
+        web: true,
+        vault: true,
+        holdsAsks: true,
+        reviewWaitSeconds: DAY_SECONDS,
+      },
     )
     if (interrupted) return INTERRUPTED_STATUS
     const report = (line) => process.stderr.write(`${line}\n`)
@@ -151,10 +161,10 @@ async function run() {
       async (seeded) => {
         const tour = await seedTour(stack.client, {
           scratch: folder,
-          agent: spec.agents[0],
+          agents: spec.agents,
         })
         report(`seeded the UI tour: ${tour.chats.length} chats`)
-        if (tour.git) report(`${tour.git}, so the tour's Changes row stays hidden`)
+        tour.notes.forEach(report)
         return { ...seeded, ms: performance.now() - started }
       },
     )

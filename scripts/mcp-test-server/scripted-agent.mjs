@@ -28,6 +28,10 @@
  * handshake is still the harness's. A prompt the file does not answer fails
  * the turn.
  *
+ * With `--holds-asks`, a permission request or a question waits for its
+ * answer as long as it takes, as a person's would, so a demo can leave one
+ * open; without it each has a deadline and fails its turn after.
+ *
  * With `--refusals <directory>`, a check can make this harness refuse what
  * a real one refuses, without a restart: while `<agent>.session-new` is in
  * the directory, `session/new` answers ACP's `-32000` Authentication
@@ -130,6 +134,7 @@ try {
       "native-context-directory": { type: "string" },
       "native-context-workspace": { type: "string" },
       refusals: { type: "string" },
+      "holds-asks": { type: "boolean" },
     },
     allowPositionals: true,
   })
@@ -143,6 +148,7 @@ const {
     "native-context-directory": nativeDirectoryArgument,
     "native-context-workspace": nativeWorkspaceArgument,
     refusals: refusalsDirectory,
+    "holds-asks": holdsAsks = false,
   },
   positionals,
 } = parsed
@@ -665,6 +671,11 @@ async function idleTurn({ sessionId }) {
 /** How long a permission request waits for the gateway's answer. */
 const PERMISSION_DEADLINE_MS = 120_000
 
+/** Fails a request's wait after `ms`, unless this harness holds asks open. */
+function deadline(ms, expire) {
+  return holdsAsks ? undefined : setTimeout(expire, ms)
+}
+
 /** Whether the gateway said it takes form questions, as a real agent reads `initialize`. */
 let canAsk = false
 
@@ -802,14 +813,14 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
       requestPermission: (params) =>
         new Promise((resolve, reject) => {
           const id = `perm-${randomUUID()}`
-          const timer = setTimeout(() => {
+          const timer = deadline(PERMISSION_DEADLINE_MS, () => {
             replies.delete(id)
             reject(
               new Error(
                 `the gateway did not answer the permission request within ${PERMISSION_DEADLINE_MS} ms`,
               ),
             )
-          }, PERMISSION_DEADLINE_MS)
+          })
           replies.set(id, (message) => {
             clearTimeout(timer)
             if (message.error)
@@ -825,14 +836,14 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
             return
           }
           const id = `ask-${randomUUID()}`
-          const timer = setTimeout(() => {
+          const timer = deadline(QUESTION_DEADLINE_MS, () => {
             replies.delete(id)
             reject(
               new Error(
                 `the gateway did not answer the question within ${QUESTION_DEADLINE_MS} ms`,
               ),
             )
-          }, QUESTION_DEADLINE_MS)
+          })
           replies.set(id, (message) => {
             clearTimeout(timer)
             if (message.error)
