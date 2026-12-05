@@ -9,6 +9,7 @@
   --teams-row-inset: 14px;
   --teams-indent: 18px;
   --teams-lead: 22px;
+  --teams-row-height: 44px;
   --teams-name-line: 20px;
   color: var(--foreground);
   font-size: var(--desktop-text-body);
@@ -80,13 +81,13 @@
 
 .teams-row {
   align-items: stretch;
-  min-height: 40px;
+  min-height: var(--teams-row-height);
   padding-left: 8px;
 }
 
 .teams-item,
 .teams-choice {
-  min-height: 44px;
+  min-height: var(--teams-row-height);
   padding: 8px var(--teams-row-inset);
 }
 
@@ -262,7 +263,7 @@ button.teams-item,
 }
 
 .teams-more {
-  min-height: 38px;
+  min-height: var(--teams-row-height);
   padding: 8px var(--teams-row-inset);
   border: 0;
   background: none;
@@ -487,4 +488,20 @@ button.teams-item,
 
 .teams-chevron {
   --teams-lead-size: 10px;
+}
+
+.teams-person-actions {
+  opacity: 0;
+  transition: opacity var(--desktop-fast) var(--desktop-ease);
+}
+
+.teams-item:is(:hover, :focus-within) .teams-person-actions,
+.teams-person-actions[data-state="open"] {
+  opacity: 1;
+}
+
+@media (hover: none), (any-pointer: coarse) {
+  .teams-person-actions {
+    opacity: 1;
+  }
 }

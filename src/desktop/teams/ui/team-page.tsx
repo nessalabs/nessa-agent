@@ -10,13 +10,7 @@ import {
 } from "../../ui/menu"
 import { DesktopIcon } from "../../ui/icons"
 import { IconButton } from "../../ui/icon-button"
-import {
-  countOf,
-  peopleCount,
-  personName,
-  type OwnedWork,
-  type TeamPerson,
-} from "../model/owner"
+import { countOf, personName, type OwnedWork, type TeamPerson } from "../model/owner"
 import {
   initialTeamPage,
   teamPageReducer,
@@ -24,7 +18,7 @@ import {
   type TeamPageState,
 } from "../model/team-page"
 import type { Shown } from "../model/team-reads"
-import { childrenOf, pathOf, insideOf, type TeamTree } from "../model/team-tree"
+import { childrenOf, pathOf, type TeamTree } from "../model/team-tree"
 import { AddPeopleDialog } from "./add-people-dialog"
 import { DeleteTeamDialog } from "./delete-team-dialog"
 import { MoveIntoDialog } from "./move-into-dialog"
@@ -73,6 +67,7 @@ function PersonActions({
           ref={trigger}
           variant="plain"
           size="icon-sm"
+          className="teams-person-actions"
           aria-label={`Actions for ${person.name}`}
           disabled={disabled}
         >
@@ -379,12 +374,6 @@ function OneTeamPage({
                 <TeamMark name={child.name} />
                 <span className="teams-row-text">
                   <span className="teams-row-name">{child.name}</span>
-                </span>
-                <span className="teams-row-side">
-                  {insideOf(tree, child.id) > 0 ? (
-                    <span>{countOf(insideOf(tree, child.id), "team")} inside</span>
-                  ) : null}
-                  <span>{peopleCount(child.memberCount)}</span>
                 </span>
                 <DesktopIcon name="chevronRight" className="teams-chevron" />
               </button>

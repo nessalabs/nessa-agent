@@ -2979,6 +2979,9 @@ Contract: [Teams in the desktop window](../../docs/design/teams-desktop.md).
 - [ ] **Rename takes focus as the menu closes.** Text typed right after
   picking Rename lands in the field; after the rename ends, focus is on the ⋯
   button. _Check:_ `teams.mjs` (`rename-focus`).
+- [ ] **A person's ⋯ shows only while their row is hovered or focused.** At
+  rest it is invisible; pointing at the row or reaching ⋯ with the keyboard
+  shows it. _Check:_ `teams.mjs` (`person-actions-on-hover`).
 - [ ] **A person's Rename takes focus as their ⋯ menu closes.** Nothing else
   focuses the field: it has focus before any key is pressed, text typed
   through the keyboard lands in it, and after the rename ends focus is back on

@@ -184,6 +184,34 @@ await main(
         return { failures, measured }
       })
 
+      await attempt(rep, { engine, name: "person-actions-on-hover" }, async () => {
+        const { page, close } = await open("view=team&team=design")
+        try {
+          const actions = page.getByRole("button", { name: "Actions for Mira" })
+          const row = page.locator(".teams-item", { has: actions })
+          const opacity = () =>
+            actions.evaluate(async (element) => {
+              await Promise.all(element.getAnimations().map((a) => a.finished))
+              return Number(getComputedStyle(element).opacity)
+            })
+          await page.mouse.move(0, 0)
+          const rest = await opacity()
+          await row.hover()
+          const hovered = await opacity()
+          await page.mouse.move(0, 0)
+          await actions.focus()
+          const focused = await opacity()
+          const failures = []
+          if (rest !== 0) failures.push(`at rest ⋯ has opacity ${rest}`)
+          if (hovered !== 1)
+            failures.push(`with the row hovered ⋯ has opacity ${hovered}`)
+          if (focused !== 1) failures.push(`with ⋯ focused it has opacity ${focused}`)
+          return { failures, measured: { rest, hovered, focused } }
+        } finally {
+          await close().catch(() => {})
+        }
+      })
+
       await attempt(rep, { engine, name: "rename-focus" }, async () => {
         const { page, close } = await open("view=team&team=product-design")
         try {
