@@ -1507,7 +1507,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ConversationReorderResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"outcome":{"$ref":"ConversationReorderOutcome"}},"required":["requestId","outcome"]}',
   ConversationResetSandboxParams:
-    '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"expectedRevision":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["conversationId","requestId"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"expectedLease":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["conversationId","requestId"]}',
   ConversationResetSandboxResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"sandbox":{"$ref":"ConversationSandbox"}},"required":["requestId","sandbox"]}',
   ConversationReviewEntry:

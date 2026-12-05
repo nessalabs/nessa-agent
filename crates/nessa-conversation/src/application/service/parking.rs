@@ -292,6 +292,15 @@ impl ConversationService {
         if !live.agent.owed_turns().await.is_empty() {
             return Some(live);
         }
+        if self.marked(id).is_some() {
+            if let Err(error) = self.clear_if_nothing_owed(id, &live).await {
+                tracing::warn!(conversation_id = %id, %error, "settled conversation history could not be acknowledged");
+                drop(live);
+                drop(submissions);
+                self.schedule_retry(id, true).await;
+                return None;
+            }
+        }
         drop(live);
         let slot = self.inner.conversations.lock().await.get(id).cloned()?;
         self.park_held(id, slot, ParkWhen::TurnEnded, submissions)
@@ -362,11 +371,14 @@ impl ConversationService {
         else {
             return false;
         };
-        match idle_for {
-            Some(limit) => {
+        match (idle_for, when) {
+            (Some(limit), _) => {
                 tracing::info!(conversation_id = %id, idle_seconds = limit.as_secs(), "parking an idle agent")
             }
-            None => {
+            (None, ParkWhen::TurnEnded) => {
+                tracing::info!(conversation_id = %id, "parking an agent after its turn")
+            }
+            (None, _) => {
                 tracing::info!(conversation_id = %id, "parking an idle agent to make room")
             }
         }

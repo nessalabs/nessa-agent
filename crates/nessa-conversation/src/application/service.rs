@@ -1370,12 +1370,11 @@ pub trait OpenPreparation: Send + Sync {
 pub struct ConversationService {
     inner: Arc<Inner>,
 }
-async fn supervised<T: Send + 'static>(
+fn supervised<T: Send + 'static>(
     operation: impl Future<Output = Result<T, ConversationError>> + Send + 'static,
-) -> Result<T, ConversationError> {
-    tokio::spawn(operation)
-        .await
-        .map_err(|_| ConversationError::Unavailable)?
+) -> impl Future<Output = Result<T, ConversationError>> + Send {
+    let task = tokio::spawn(operation);
+    async move { task.await.map_err(|_| ConversationError::Unavailable)? }
 }
 /// Terminal settlement contains both polling faults and external panic payloads.
 /// Destructors are external code too: retain the caught payload rather than
@@ -3934,7 +3933,7 @@ impl ConversationService {
     }
     /// A conversation nothing has open, as its committed records fold with
     /// no agent: read-only, lifecycle absent, nothing awaiting an answer.
-    async fn read_unopened(
+    pub(super) async fn read_unopened(
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,

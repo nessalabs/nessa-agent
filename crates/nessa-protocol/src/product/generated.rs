@@ -7630,7 +7630,7 @@ pub struct ConversationResetSandboxParams {
     pub conversation_id: String,
     pub request_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expected_revision: Option<String>,
+    pub expected_lease: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

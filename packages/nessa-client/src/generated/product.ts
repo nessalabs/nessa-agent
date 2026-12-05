@@ -6807,8 +6807,8 @@ export interface ConversationResetSandboxParams {
   conversationId: string
   /** Identity of this deliberate control action; an uncertain acknowledgement requires a fresh read, not replay. */
   requestId: string
-  /** The conversation view revision the caller read. The reset is made only while the conversation is still at it (conversation_configuration_changed otherwise). */
-  expectedRevision?: string
+  /** The revision of the conversation's latest lease the caller read (its view's lease.revision; 0 when it showed none). Every turn takes a new lease, so the reset is made only while no turn has run since that read (conversation_configuration_changed otherwise). A view's own revision is not used: it is new on every read of a conversation with no live agent. */
+  expectedLease?: number
 }
 /** The reset was recorded. The sandbox is asleep with no snapshot; the old generations are stopped and deleted after the record is written. */
 export interface ConversationResetSandboxResult {

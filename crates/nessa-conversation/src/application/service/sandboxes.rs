@@ -27,11 +27,14 @@ impl ConversationService {
         &self,
         id: ConversationId,
         caller: ConversationCaller,
+        expected_lease: Option<u64>,
     ) -> Result<Option<ConversationSandboxView>, ConversationError> {
         let service = self.clone();
         let changed = (self.inner.live_changes.clone(), id.clone());
         supervised(async move {
-            let result = service.reset_sandbox_now(&id, &caller).await;
+            let result = service
+                .reset_sandbox_now(&id, &caller, expected_lease)
+                .await;
             changed.0.publish(&changed.1);
             result
         })
@@ -42,6 +45,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,
+        expected_lease: Option<u64>,
     ) -> Result<Option<ConversationSandboxView>, ConversationError> {
         let _admission = self.admit().await?;
         let _submissions = self.inner.records.mode_changes().lock(id).await;
@@ -66,6 +70,17 @@ impl ConversationService {
             .ok_or(ConversationError::EnvironmentNotConfigured)?;
         if self.inner.conversations.lock().await.contains_key(id) {
             return Err(ConversationError::TurnRunning);
+        }
+        if let Some(expected) = expected_lease {
+            let (view, _) = self.read_unopened(id, caller).await?;
+            let latest = view
+                .lease
+                .as_ref()
+                .and_then(|lease| lease.revision)
+                .unwrap_or(0);
+            if latest != expected {
+                return Err(ConversationError::RevisionChanged);
+            }
         }
         match sandboxes
             .reset(&id.to_string(), caller.principal_id.as_str())

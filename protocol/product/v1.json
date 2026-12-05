@@ -17314,12 +17314,11 @@
           "x-utf8MaxBytes": 256,
           "description": "Identity of this deliberate control action; an uncertain acknowledgement requires a fresh read, not replay."
         },
-        "expectedRevision": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256,
-          "x-utf8MaxBytes": 256,
-          "description": "The conversation view revision the caller read. The reset is made only while the conversation is still at it (conversation_configuration_changed otherwise)."
+        "expectedLease": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision of the conversation's latest lease the caller read (its view's lease.revision; 0 when it showed none). Every turn takes a new lease, so the reset is made only while no turn has run since that read (conversation_configuration_changed otherwise). A view's own revision is not used: it is new on every read of a conversation with no live agent."
         }
       },
       "required": ["conversationId", "requestId"]

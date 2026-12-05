@@ -372,43 +372,20 @@ async fn answer(
             "conversation.resetSandbox" => {
                 let params = target_params!(ConversationResetSandboxParams);
                 let id = conversation_id(&params.conversation_id)?;
-                if let Some(expected) = &params.expected_revision {
-                    let (view, _) = read_view(
-                        state,
-                        service,
-                        session,
-                        &id,
-                        &frame.id,
-                        ReadOpening::LiveOnly,
-                    )
-                    .await?;
-                    if &view.revision != expected {
-                        return Err(ConversationError::RevisionChanged);
-                    }
-                }
                 let sandbox = service
-                    .reset_sandbox(id, caller(params.request_id.clone()))
-                    .await?;
-                let now = state.clock.unix_milliseconds().max(1);
+                    .reset_sandbox(id, caller(params.request_id.clone()), params.expected_lease)
+                    .await?
+                    .ok_or(ConversationError::Unavailable)?;
                 Ok(success(
                     &frame.id,
                     &ConversationResetSandboxResult {
                         request_id: params.request_id,
-                        sandbox: match sandbox {
-                            Some(sandbox) => ConversationSandbox {
-                                state: sandbox.state.to_owned(),
-                                generation: sandbox.generation,
-                                since_ms: sandbox.since_ms,
-                                wake_budget_ms: sandbox.wake_budget_ms,
-                                snapshot_at_ms: None,
-                            },
-                            None => ConversationSandbox {
-                                state: "asleep".to_owned(),
-                                generation: 0,
-                                since_ms: now,
-                                wake_budget_ms: None,
-                                snapshot_at_ms: None,
-                            },
+                        sandbox: ConversationSandbox {
+                            state: sandbox.state.to_owned(),
+                            generation: sandbox.generation,
+                            since_ms: sandbox.since_ms,
+                            wake_budget_ms: sandbox.wake_budget_ms,
+                            snapshot_at_ms: None,
                         },
                     },
                 ))
