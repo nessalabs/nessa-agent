@@ -15,6 +15,7 @@ sources:
   - crates/nessa-gateway/src/product/model_accounts.rs
   - crates/nessa-model-egress/src/infrastructure/keys_file.rs
   - docs/design/logical-gateway/enterprise-contracts.md
+sourceRevision: "eab3b7187e253220c04264ab3fa981fb8f6be630"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ModelAccountKeys.tla
