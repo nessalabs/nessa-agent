@@ -621,5 +621,16 @@ function startWindow(
     )
   }
 
-  createRoot(container).render(<DesktopRoot />)
+  createRoot(container, { onUncaughtError: reportWithComponents }).render(<DesktopRoot />)
+}
+
+function reportWithComponents(error: unknown, info: { componentStack?: string }) {
+  const where = (info.componentStack ?? "")
+    .split("\n")
+    .map((line) => line.trim().replace(/^at /, "").split(" ")[0])
+    .filter(Boolean)
+    .slice(0, 10)
+    .join(" < ")
+  const message = error instanceof Error ? error.message.split("\n")[0] : String(error)
+  reportError(where ? new Error(`${message} (in ${where})`, { cause: error }) : error)
 }
