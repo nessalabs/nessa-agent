@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { spawnSync } from "node:child_process"
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { MODELS } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
@@ -201,12 +201,22 @@ const GIT_PLACES = [
   "GIT_OBJECT_DIRECTORY",
   "GIT_ALTERNATE_OBJECT_DIRECTORIES",
   "GIT_CEILING_DIRECTORIES",
+  "GIT_CONFIG",
+  "GIT_CONFIG_COUNT",
+  "GIT_CONFIG_PARAMETERS",
+  "GIT_NAMESPACE",
 ]
 
-function tourGit(folder) {
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => !GIT_PLACES.includes(key)),
+export function withoutGitPlaces(env) {
+  return Object.fromEntries(
+    Object.entries(env).filter(
+      ([key]) => !GIT_PLACES.includes(key) && !/^GIT_CONFIG_(KEY|VALUE)_\d+$/.test(key),
+    ),
   )
+}
+
+function tourGit(folder, outer) {
+  const env = withoutGitPlaces(outer)
   return (...args) => {
     const ran = spawnSync("git", ["-c", "init.defaultBranch=main", ...args], {
       cwd: folder,
@@ -222,11 +232,13 @@ function tourGit(folder) {
       encoding: "utf8",
     })
     if (ran.status !== 0)
-      throw new Error(`git ${args[0]} failed: ${ran.error?.message ?? ran.stderr.trim()}`)
+      throw new Error(
+        `git ${args.find((arg) => !arg.startsWith("-") && !arg.includes("="))} failed: ${ran.error?.message ?? ran.stderr.trim()}`,
+      )
   }
 }
 
-export function tourRepository(scratch, tooOld = gitTooOld()) {
+export function tourRepository(scratch, tooOld = gitTooOld(), outer = process.env) {
   const folder = join(scratch, "ui-tour")
   mkdirSync(join(folder, "src"), { recursive: true })
   writeFileSync(join(folder, DEMO_EDITS[0]), BEFORE)
@@ -234,7 +246,7 @@ export function tourRepository(scratch, tooOld = gitTooOld()) {
   writeFileSync(join(folder, ".gitignore"), "reports/\n")
   if (tooOld) return { folder, note: `${tooOld}, so the tour's Changes row stays hidden` }
   try {
-    const git = tourGit(folder)
+    const git = tourGit(folder, outer)
     git("init", "-q", "--template=")
     git("add", ".")
     git(
@@ -249,6 +261,7 @@ export function tourRepository(scratch, tooOld = gitTooOld()) {
     git("checkout", "-qb", "tour/cache-reads")
     return { folder, note: null }
   } catch (error) {
+    rmSync(join(folder, ".git"), { recursive: true, force: true })
     return { folder, note: `${error.message}; the tour's Changes row stays hidden` }
   }
 }

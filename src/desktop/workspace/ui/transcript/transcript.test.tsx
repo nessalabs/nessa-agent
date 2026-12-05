@@ -920,7 +920,11 @@ describe("a transcript", () => {
         },
       ],
     })
-    expect(host.querySelector("[data-deadline]")?.textContent).toBe("23h 52m")
+    const deadline = host.querySelector("[data-deadline]")
+    expect(deadline?.textContent).toBe("23h 52m")
+    expect(deadline?.getAttribute("aria-label")).toBe(
+      "If nobody answers within 23 hours 52 minutes, this is denied automatically.",
+    )
   })
 
   it("names what an agent's command reaches and runs, above the command itself", async () => {

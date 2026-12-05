@@ -671,11 +671,6 @@ async function idleTurn({ sessionId }) {
 /** How long a permission request waits for the gateway's answer. */
 const PERMISSION_DEADLINE_MS = 120_000
 
-/** Fails a request's wait after `ms`, unless this harness holds asks open. */
-function deadline(ms, expire) {
-  return holdsAsks ? undefined : setTimeout(expire, ms)
-}
-
 /** Whether the gateway said it takes form questions, as a real agent reads `initialize`. */
 let canAsk = false
 
@@ -684,6 +679,33 @@ const QUESTION_DEADLINE_MS = 300_000
 
 /** Replies the gateway owes this agent, by the request id it sent. */
 const replies = new Map()
+
+function askGateway(state, { method, params, deadlineMs, late, failed }) {
+  return new Promise((resolve, reject) => {
+    if (state.cancelled) return reject(new Error("the turn was cancelled"))
+    const id = `${method}-${randomUUID()}`
+    let settled = false
+    let timer
+    const cancelled = () => finish(new Error("the turn was cancelled"))
+    const finish = (error, result) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      replies.delete(id)
+      state.waiters = (state.waiters ?? []).filter((wake) => wake !== cancelled)
+      if (error) reject(error)
+      else resolve(result)
+    }
+    if (!holdsAsks) timer = setTimeout(() => finish(new Error(late)), deadlineMs)
+    state.waiters = [...(state.waiters ?? []), cancelled]
+    replies.set(id, (message) =>
+      message.error
+        ? finish(new Error(message.error.message ?? failed))
+        : finish(undefined, message.result),
+    )
+    send({ id, method, params })
+  })
+}
 
 /**
  * The GitHub sign-in this process was started with, as a check can compare
@@ -811,47 +833,23 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
       mode: () => session.values.mode,
       update,
       requestPermission: (params) =>
-        new Promise((resolve, reject) => {
-          const id = `perm-${randomUUID()}`
-          const timer = deadline(PERMISSION_DEADLINE_MS, () => {
-            replies.delete(id)
-            reject(
-              new Error(
-                `the gateway did not answer the permission request within ${PERMISSION_DEADLINE_MS} ms`,
-              ),
-            )
-          })
-          replies.set(id, (message) => {
-            clearTimeout(timer)
-            if (message.error)
-              reject(new Error(message.error.message ?? "the permission request failed"))
-            else resolve(message.result)
-          })
-          send({ id, method: "session/request_permission", params })
+        askGateway(state, {
+          method: "session/request_permission",
+          params,
+          deadlineMs: PERMISSION_DEADLINE_MS,
+          late: `the gateway did not answer the permission request within ${PERMISSION_DEADLINE_MS} ms`,
+          failed: "the permission request failed",
         }),
       requestQuestion: (params) =>
-        new Promise((resolve, reject) => {
-          if (!canAsk) {
-            reject(new Error("the gateway does not take questions"))
-            return
-          }
-          const id = `ask-${randomUUID()}`
-          const timer = deadline(QUESTION_DEADLINE_MS, () => {
-            replies.delete(id)
-            reject(
-              new Error(
-                `the gateway did not answer the question within ${QUESTION_DEADLINE_MS} ms`,
-              ),
-            )
-          })
-          replies.set(id, (message) => {
-            clearTimeout(timer)
-            if (message.error)
-              reject(new Error(message.error.message ?? "the question failed"))
-            else resolve(message.result)
-          })
-          send({ id, method: "elicitation/create", params })
-        }),
+        canAsk
+          ? askGateway(state, {
+              method: "elicitation/create",
+              params,
+              deadlineMs: QUESTION_DEADLINE_MS,
+              late: `the gateway did not answer the question within ${QUESTION_DEADLINE_MS} ms`,
+              failed: "the question failed",
+            })
+          : Promise.reject(new Error("the gateway does not take questions")),
       callTool: (args, name) => {
         const target = session.servers.get(name)
         if (!target) throw new Error(`the session has no ${name} server`)

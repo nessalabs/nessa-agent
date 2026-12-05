@@ -15,7 +15,7 @@ import {
   demoPlan,
   demoSpec,
 } from "./lib/demo-plan.mjs"
-import { seedDemo, seedTour } from "./lib/demo-seed.mjs"
+import { seedDemo, seedTour, withoutGitPlaces } from "./lib/demo-seed.mjs"
 import { openWindow } from "./lib/demo-window.mjs"
 import { startGatewayStack } from "./lib/gateway-stack.mjs"
 import { repoRoot } from "./lib/server.mjs"
@@ -134,6 +134,8 @@ async function run() {
     }
   })
   for (const signal of SIGNALS) process.on(signal, asked)
+  const kept = withoutGitPlaces(process.env)
+  for (const key of Object.keys(process.env)) if (!(key in kept)) delete process.env[key]
   const folder = mkdtempSync(join(tmpdir(), "nessa-demo-"))
   const scenario = join(folder, "scenario.json")
   writeFileSync(scenario, JSON.stringify(demoScenario()))
@@ -159,12 +161,16 @@ async function run() {
     const started = performance.now()
     const seeding = seedDemo(stack.client, plan, { parallel, report }).then(
       async (seeded) => {
-        const tour = await seedTour(stack.client, {
-          scratch: folder,
-          agents: spec.agents,
-        })
-        report(`seeded the UI tour: ${tour.chats.length} chats`)
-        tour.notes.forEach(report)
+        try {
+          const tour = await seedTour(stack.client, {
+            scratch: folder,
+            agents: spec.agents,
+          })
+          report(`seeded the UI tour: ${tour.chats.length} chats`)
+          tour.notes.forEach(report)
+        } catch (error) {
+          report(`the UI tour stopped part way: ${error.message}`)
+        }
         return { ...seeded, ms: performance.now() - started }
       },
     )

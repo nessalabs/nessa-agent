@@ -13,7 +13,7 @@ import {
   parseScenario,
   turnFor,
 } from "../../../../scripts/mcp-test-server/scripted-scenario.mjs"
-import { TOUR_CHATS, gitTooOld, tourRepository } from "./demo-seed.mjs"
+import { TOUR_CHATS, gitTooOld, tourRepository, withoutGitPlaces } from "./demo-seed.mjs"
 import { demoPlan, demoSpec } from "./demo-plan.mjs"
 
 const scenario = parseScenario(demoScenario())
@@ -82,27 +82,32 @@ test("the demo says when git is too old for the Changes row", () => {
   assert.equal(gitTooOld(""), "git was not found")
 })
 
-test("the tour repository is a branch with nothing changed yet, made apart from the caller's git", () => {
+test("the tour repository is a branch with nothing changed yet, made apart from the caller's git", (t) => {
+  if (gitTooOld() === "git was not found") return t.skip("no git here")
   const scratch = mkdtempSync(join(tmpdir(), "demo-tour-"))
-  const outer = { ...process.env }
-  try {
-    process.env.GIT_DIR = join(scratch, "not-this.git")
-    process.env.GIT_WORK_TREE = scratch
-    const { folder, note } = tourRepository(scratch, null)
-    assert.equal(note, null)
-    assert.ok(!existsSync(process.env.GIT_DIR))
-    delete process.env.GIT_DIR
-    delete process.env.GIT_WORK_TREE
-    const git = (...args) =>
-      spawnSync("git", args, { cwd: folder, encoding: "utf8" }).stdout.trim()
-    if (git("--version") === "") return
-    assert.equal(git("branch", "--show-current"), "tour/cache-reads")
-    assert.equal(git("status", "--porcelain"), "")
-    assert.equal(readFileSync(join(folder, ".gitignore"), "utf8"), "reports/\n")
-  } finally {
-    process.env = outer
-    rmSync(scratch, { recursive: true, force: true })
-  }
+  t.after(() => rmSync(scratch, { recursive: true, force: true }))
+  const outer = join(scratch, "outer.git")
+  const { folder, note } = tourRepository(scratch, null, {
+    ...process.env,
+    GIT_DIR: outer,
+    GIT_WORK_TREE: scratch,
+    GIT_INDEX_FILE: join(scratch, "outer.index"),
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "core.hooksPath",
+    GIT_CONFIG_VALUE_0: "/nonexistent",
+  })
+  assert.equal(note, null)
+  assert.ok(!existsSync(outer))
+  assert.ok(!existsSync(join(scratch, "outer.index")))
+  const git = (...args) =>
+    spawnSync("git", args, {
+      cwd: folder,
+      env: { ...withoutGitPlaces(process.env), GIT_CONFIG_GLOBAL: "/dev/null" },
+      encoding: "utf8",
+    }).stdout.trim()
+  assert.equal(git("branch", "--show-current"), "tour/cache-reads")
+  assert.equal(git("status", "--porcelain"), "")
+  assert.equal(readFileSync(join(folder, ".gitignore"), "utf8"), "reports/\n")
 })
 
 test("an old git leaves the tour a plain folder and says why", () => {
