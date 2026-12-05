@@ -46,6 +46,25 @@ impl RunnerPaths {
         self.at(WORKSPACE)
     }
 
+    pub fn in_workspace(&self, cwd: &str) -> Option<PathBuf> {
+        let relative = Path::new(cwd).strip_prefix(WORKSPACE).ok()?;
+        let mut kept: Vec<&std::ffi::OsStr> = Vec::new();
+        for component in relative.components() {
+            match component {
+                Component::Normal(name) => kept.push(name),
+                Component::CurDir => {}
+                Component::ParentDir => {
+                    kept.pop()?;
+                }
+                Component::RootDir | Component::Prefix(_) => return None,
+            }
+        }
+        Some(
+            kept.into_iter()
+                .fold(self.workspace(), |at, name| at.join(name)),
+        )
+    }
+
     pub fn native_store(&self) -> PathBuf {
         self.at(NATIVE_STORE)
     }
@@ -87,5 +106,29 @@ impl RunnerPaths {
             (ARCHIVE_WORKSPACE, self.workspace()),
             (ARCHIVE_NATIVE, self.native_store()),
         ]
+    }
+}
+
+#[cfg(test)]
+mod cwd_tests {
+    use super::*;
+
+    #[test]
+    fn a_task_cwd_resolves_parents_and_stays_in_the_workspace() {
+        let paths = RunnerPaths::under("/r");
+        let at = |cwd| paths.in_workspace(cwd);
+        assert_eq!(at("/workspace"), Some(PathBuf::from("/r/workspace")));
+        assert_eq!(
+            at("/workspace/src/../build"),
+            Some(PathBuf::from("/r/workspace/build"))
+        );
+        assert_eq!(
+            at("/workspace/./a/b/.."),
+            Some(PathBuf::from("/r/workspace/a"))
+        );
+        assert_eq!(at("/workspace/.."), None);
+        assert_eq!(at("/workspace/a/../../etc"), None);
+        assert_eq!(at("/etc"), None);
+        assert_eq!(at("/workspacex"), None);
     }
 }

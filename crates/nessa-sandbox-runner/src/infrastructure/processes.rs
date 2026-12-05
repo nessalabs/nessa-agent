@@ -3,7 +3,7 @@ use std::{
     ffi::CString,
     fs, io,
     os::unix::fs::{chown, PermissionsExt},
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::Stdio,
     sync::{Arc, Mutex},
     time::Duration,
@@ -539,12 +539,13 @@ impl Processes for LocalProcesses {
                 confirmed: true,
                 forced: false,
             };
-            let (Ok(home), Some((program, arguments))) = (home, task.argv.split_first()) else {
+            let (Ok(home), Some((program, arguments)), Some(directory)) =
+                (home, task.argv.split_first(), paths.in_workspace(&task.cwd))
+            else {
                 let _ = inbox.send(not_started(confirmed));
                 return;
             };
             let home_text = home.display().to_string();
-            let directory = resolve_cwd(&paths, &task.cwd);
             let child = spawn(Spawn {
                 program: program.clone(),
                 arguments: arguments.to_vec(),
@@ -679,16 +680,4 @@ fn drop_channels(channels: &Channels, run: &str) {
             }
         }
     }
-}
-
-fn resolve_cwd(paths: &RunnerPaths, cwd: &str) -> PathBuf {
-    let workspace = paths.workspace();
-    let relative = Path::new(cwd)
-        .strip_prefix(crate::domain::paths::WORKSPACE)
-        .unwrap_or(Path::new(""));
-    let safe: PathBuf = relative
-        .components()
-        .filter(|component| matches!(component, std::path::Component::Normal(_)))
-        .collect();
-    workspace.join(safe)
 }
