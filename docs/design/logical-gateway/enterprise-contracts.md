@@ -1012,7 +1012,7 @@ Both agents retry a 403 (`scripts/agent-launch/pinned-agents.test.mjs` checks th
 | removed credentials | `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_AUTH_TOKEN` | `OPENAI_API_KEY`, `CODEX_API_KEY` |
 | copy-out | `projects/**/*.jsonl` | `sessions/**/*.jsonl` |
 | runtime env | `CLAUDE_CODE_API_KEY_HELPER_TTL_MS`, `DISABLE_TELEMETRY=1`, `DISABLE_ERROR_REPORTING=1`. `DISABLE_AUTOUPDATER` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` stay the SDK binding's (`ClaudeAcpProvider::LAUNCH_VARIABLES`): a `HarnessLaunch` name the spec also set would be refused, and `harness_host.rs` checks the two sets never meet | none of its own: the binding's `CODEX_CONFIG` (model, hooks) is unchanged |
-| proxy env (both, runtime env) | `HTTPS_PROXY = HTTP_PROXY = [EgressProxy]`, `NO_PROXY = RUNNER_NO_PROXY`, `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=http.proxy`, `GIT_CONFIG_VALUE_0=[EgressProxy]` | same |
+| proxy env (both, runtime env) | `HTTPS_PROXY = HTTP_PROXY = [EgressProxy]` and the lowercase `https_proxy`, `http_proxy` (curl reads only the lowercase `http_proxy`), `NO_PROXY = no_proxy = RUNNER_NO_PROXY`, `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=http.proxy`, `GIT_CONFIG_VALUE_0=[EgressProxy]` | same |
 
 How each launcher resolves the placeholders:
 - **Runner:** `ModelBaseUrl = RUNNER_MODEL_BASE_URL`, `TokenHelper = /opt/nessa/bin/nessa-token-helper`, `Workspace = /workspace`, `TurnHome = /run/nessa/turns/<run>/home`, `EgressProxy = RUNNER_EGRESS_PROXY`. The runner sets the same proxy variables for every background task it starts, not only for turns (R2-M9).

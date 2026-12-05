@@ -64,7 +64,8 @@ impl Ruleset {
         );
         if self.runner_targets.is_some() {
             text.push_str(&format!(
-                "\x20   meta skuid {runner} oif lo accept\n\
+                "\x20   meta skuid {runner} oif lo ip daddr 127.0.0.0/8 accept\n\
+                 \x20   meta skuid {runner} oif lo ip6 daddr ::1 accept\n\
                  \x20   meta skuid {runner} ct state established,related accept\n\
                  \x20   meta skuid {runner} meta mark {DECIDED_MARK:#x} accept\n\
                  \x20   meta skuid {runner} meta l4proto {{ tcp, udp }} th dport 53 accept\n\
