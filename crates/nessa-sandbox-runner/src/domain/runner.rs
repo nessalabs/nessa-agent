@@ -490,7 +490,6 @@ impl Runner {
             effects.push(Effect::Close(previous));
         }
         self.last_heard_ms = now_ms;
-        self.disconnected_since_ms = None;
         let credential = self
             .session
             .clone()
@@ -778,6 +777,7 @@ impl Runner {
         let rose = adopt.epoch > self.adopted;
         self.adopted = adopt.epoch;
         self.adopter = Some(connection);
+        self.disconnected_since_ms = None;
         self.session = Some(adopt.session);
         self.idle_report_ms = adopt.idle_report_ms;
         if rose

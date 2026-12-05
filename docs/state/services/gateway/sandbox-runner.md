@@ -103,7 +103,7 @@ stateDiagram-v2
 | Waiting | `adopt` | incarnation ≠ boot | Exited | kill every run; exit 0 (the sweep destroys the instance) |
 | any | `refused` final (`foreignIncarnation`, `foreignGeneration`, `superseded`, `destroyed`) | — | Exited | kill every run; exit 0 |
 | any | `refused` `notLeading`, `protocolMismatch`, `badCredential` | — | Dialing | redial after backoff |
-| Adopted | connection lost or silent for `SILENCE_LIMIT` | — | Dialing | keep runs; start the grace of 2 x `SILENCE_LIMIT` |
+| Adopted | connection lost or silent for `SILENCE_LIMIT` | — | Dialing | keep runs; start the grace of 2 x `SILENCE_LIMIT`, which only a successful `adopt` ends: a connection that says hello and is refused does not restart it |
 | Dialing | grace spent | — | Dialing | kill every run |
 | Adopted | a command on any other connection | — | Adopted | dropped |
 

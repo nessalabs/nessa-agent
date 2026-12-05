@@ -840,3 +840,34 @@ fn a_run_that_ends_while_the_leader_is_away_is_replayed_on_the_same_epoch() {
         .any(|frame| matches!(frame, RunnerFrame::Exited(_))));
     assert_eq!(walk.runner.owed().count(), 0);
 }
+
+#[test]
+fn reconnects_that_never_adopt_do_not_restart_the_grace() {
+    let mut walk = fresh();
+    live_turn(&mut walk);
+    walk.runner.handle(10, Event::Disconnected(A));
+    let mut now = 10;
+    let mut killed = false;
+    while now < 10 + 2 * nessa_sandbox_runner::domain::runner::GRACE_MS {
+        now += 20_000;
+        walk.runner.handle(now, Event::Connected(B));
+        walk.runner.handle(
+            now + 1,
+            Event::Frame(
+                B,
+                LeaderFrame::Refused(Refused {
+                    reason: RefusedReason::NotLeading,
+                }),
+            ),
+        );
+        let ticked = walk.runner.handle(now + 2, Event::Tick { disk_bytes: 0 });
+        if ticked.contains(&Effect::Kill {
+            run: "r1".to_owned(),
+        }) {
+            killed = true;
+            assert!(now + 2 - 10 >= nessa_sandbox_runner::domain::runner::GRACE_MS);
+            break;
+        }
+    }
+    assert!(killed, "the grace restarted on every refused reconnect");
+}
