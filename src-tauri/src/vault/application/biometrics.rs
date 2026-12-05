@@ -13,10 +13,7 @@
 //! so a stale copy costs at most one refused attempt.
 use super::{execute, Command, Failure, Operation, VaultConnection};
 use serde::{Deserialize, Serialize};
-use std::{
-    sync::{Arc, Mutex},
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 use zeroize::Zeroizing;
 
 /// Why the fingerprint path did not produce a passphrase. Every one of them
@@ -76,19 +73,31 @@ impl BiometricStore for NoBiometrics {
     fn forget(&self) {}
 }
 
+/// Whether an app at `stage` may keep the passphrase in the OS credential
+/// store. The `ci` stage is automation's: its gateways and vaults are thrown
+/// away with the run, and its window can run under a home of its own (the
+/// demo's does), where the person's login keychain cannot be found and macOS
+/// stops on a dialog. So a `ci` app never offers Touch ID and never touches
+/// the keychain; every other stage can.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn stage_keeps_passphrases(stage: &str) -> bool {
+    stage != "ci"
+}
+
 /// The kept copy, with one ordering boundary for every write to it. A change
 /// replacing the copy checks "is one kept?" and saves under the same lock a
 /// Settings "turn off" takes, so a forget that lands between them cannot be
-/// undone by the save that follows.
+/// undone by the save that follows. A status read takes it too, so it never
+/// answers from before a save that was already under way.
 pub struct KeptPassphrase {
     store: Arc<dyn BiometricStore>,
-    writes: Mutex<()>,
+    writes: Arc<tokio::sync::Mutex<()>>,
 }
 impl KeptPassphrase {
     pub fn new(store: Arc<dyn BiometricStore>) -> Self {
         Self {
             store,
-            writes: Mutex::new(()),
+            writes: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
     fn available(&self) -> bool {
@@ -97,24 +106,21 @@ impl KeptPassphrase {
     fn release(&self) -> Result<Zeroizing<String>, BiometricFailure> {
         self.store.release()
     }
+    /// Blocking: call from a blocking task only.
     fn forget(&self) {
-        let _order = self
-            .writes
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _order = self.writes.blocking_lock();
         self.store.forget();
     }
-    /// Save where a reader can guard it; `only_if_kept` replaces and never creates.
-    fn save(&self, passphrase: &str, only_if_kept: bool) {
-        let _order = self
-            .writes
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+    /// Save where a reader can guard it; `only_if_kept` replaces and never
+    /// creates. The caller already holds the write order.
+    fn save_ordered(&self, passphrase: &str, only_if_kept: bool) {
         if self.store.available() && (!only_if_kept || self.store.saved()) {
             let _ = self.store.save(passphrase);
         }
     }
+    /// Blocking: call from a blocking task only.
     fn status(&self) -> serde_json::Value {
+        let _order = self.writes.blocking_lock();
         let available = self.store.available();
         serde_json::json!({ "available": available, "saved": available && self.store.saved() })
     }
@@ -150,13 +156,20 @@ pub async fn execute_biometric(
     deadline: Duration,
 ) -> Result<serde_json::Value, BiometricRefusal> {
     match command.operation {
-        BiometricOperation::Status => Ok(store.status()),
+        BiometricOperation::Status => {
+            let pending = store.clone();
+            tokio::task::spawn_blocking(move || pending.status())
+                .await
+                .map_err(|_| BiometricRefusal::Vault(Failure::VaultUnavailable))
+        }
         BiometricOperation::Forget => {
             let pending = store.clone();
-            tokio::task::spawn_blocking(move || pending.forget())
-                .await
-                .map_err(|_| BiometricRefusal::Vault(Failure::VaultUnavailable))?;
-            Ok(store.status())
+            tokio::task::spawn_blocking(move || {
+                pending.forget();
+                pending.status()
+            })
+            .await
+            .map_err(|_| BiometricRefusal::Vault(Failure::VaultUnavailable))
         }
         BiometricOperation::Unlock => {
             if !store.available() {
@@ -194,7 +207,9 @@ pub async fn execute_biometric(
 /// After a typed-passphrase command: save on a requested, accepted unlock or
 /// setup; replace on a change the gateway made while a copy is saved. A store
 /// failure never turns the vault's answer into a failure; the next status
-/// read simply says nothing is saved.
+/// read simply says nothing is saved. Begins and finishes in one go, as a
+/// test reads it; the command splits the two around its reply.
+#[cfg(test)]
 pub async fn settle_biometric(
     store: Arc<KeptPassphrase>,
     operation: &Operation,
@@ -202,7 +217,34 @@ pub async fn settle_biometric(
     passphrase: Option<Zeroizing<String>>,
     reply: &serde_json::Value,
 ) {
-    let Some(passphrase) = passphrase else { return };
+    if let Some(settling) = begin_settle(store, operation, remember, passphrase, reply).await {
+        settling.finish().await
+    }
+}
+
+/// A save the vault's answer asked for, its place in the write order already
+/// taken. The OS store can stop on a dialog of its own (a locked login
+/// keychain, an item another build of the app saved, no keychain at all), so
+/// the window's answer never waits for [`Settling::finish`]: the caller takes
+/// the place, replies, and finishes after (`infrastructure/command.rs`). Any
+/// status read or turn-off that comes after the reply queues behind it.
+pub struct Settling {
+    store: Arc<KeptPassphrase>,
+    order: tokio::sync::OwnedMutexGuard<()>,
+    passphrase: Zeroizing<String>,
+    replace_only: bool,
+}
+
+/// Decides whether the reply calls for a save and, when it does, takes its
+/// place in the write order. Waits only for a write already under way.
+pub async fn begin_settle(
+    store: Arc<KeptPassphrase>,
+    operation: &Operation,
+    remember: bool,
+    passphrase: Option<Zeroizing<String>>,
+    reply: &serde_json::Value,
+) -> Option<Settling> {
+    let passphrase = passphrase?;
     let accepted = reply["ok"] == true && reply["status"]["state"] == "unlocked";
     let changed =
         reply["ok"] == true || refusal_code(reply) == Some("vault_changed_audit_unavailable");
@@ -212,10 +254,32 @@ pub async fn settle_biometric(
         Operation::Status | Operation::Lock => false,
     };
     if !save {
-        return;
+        return None;
     }
-    let replace_only = matches!(operation, Operation::ChangePassphrase);
-    let _ = tokio::task::spawn_blocking(move || store.save(&passphrase, replace_only)).await;
+    let order = store.writes.clone().lock_owned().await;
+    Some(Settling {
+        store,
+        order,
+        passphrase,
+        replace_only: matches!(operation, Operation::ChangePassphrase),
+    })
+}
+
+impl Settling {
+    /// Runs the save, however long the OS store takes, then gives up the place.
+    pub async fn finish(self) {
+        let Self {
+            store,
+            order,
+            passphrase,
+            replace_only,
+        } = self;
+        let _ = tokio::task::spawn_blocking(move || {
+            store.save_ordered(&passphrase, replace_only);
+            drop(order);
+        })
+        .await;
+    }
 }
 
 fn refusal_code(reply: &serde_json::Value) -> Option<&str> {

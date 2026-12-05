@@ -151,6 +151,16 @@ stateDiagram-v2
     Kept --> NotKept: turned off in Settings
 ```
 
+The window hears the gateway's answer before the save: the host takes the
+save's place in the order of keychain writes, replies, and only then writes
+the item. The login keychain can stop on a dialog of its own (it is locked,
+an item another build of the app saved asks for access, or no keychain can be
+found), and the unlock must not sit on "Unlocking…" behind it. A Touch ID
+status read or a turn-off that follows waits its turn instead, so Settings
+never reads "not saved" from before a save already under way. An app at the
+`ci` stage (automation, the demo's window under a home of its own) never
+offers Touch ID and never reads or writes the keychain.
+
 A dismissed prompt leaves the passphrase form and a Use Touch ID button; it is
 not shown as a failure and is not asked again on its own for that request. The
 keychain item's access list trusts only the app's own signature; the fingerprint

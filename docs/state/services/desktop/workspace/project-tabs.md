@@ -130,7 +130,9 @@ remembered.
 ## New tab
 
 + and Command-T open a **New tab** at the end of the row and bring it to the
-front, with the caret in its field. The field reads what is typed: an address
+front, with the caret in its field. The field draws no focus ring as it
+opens (`--nessa-search-focus-outline-width: 0`): the caret and its focus
+fill already say where typing goes. The field reads what is typed: an address
 offers "Open" that site, anything else lists the project's matching chats
 and a web search. Below it, tiles open Tasks, Chats, a new chat or an empty
 browser. What is chosen takes the New tab's place in the row
@@ -165,17 +167,39 @@ chord it does not take. The keys hold no state of their own. They read the
 front tab the places slice already owns, so a key can never act for a tab
 that is no longer in front.
 
-| Chord | Lead, Tasks, a task, Chats, a chat | Browser | New tab |
-| --- | --- | --- | --- |
-| Command-T | New tab (page) | New tab (page) | New tab (page) |
-| Command-L | left alone | address bar, selected | its field, selected |
+| Chord | Lead | Tasks, a task, Chats, a chat | Browser | New tab |
+| --- | --- | --- | --- | --- |
+| Command-T | New tab (page) | New tab (page) | New tab (page) | New tab (page) |
+| Command-L | left alone | left alone | address bar, selected | its field, selected |
+| Command-W (app window) | the window's: close the pane | close the tab | close the tab | close the tab |
+| Option-Command-W, Shift-Command-W (browser) | left alone | close the tab | close the tab | close the tab |
 
-While the page sits under a cover or a modal dialog is open, a matched key is
-still taken but does nothing, the same rule as the window's own keys
-(`docs/design/workspace-shortcuts.md`). No tab chord may be one the window
-already binds. `tab-keys.test.ts` checks every tab type against every chord
-in the table on a Mac and elsewhere: one answer at most, the front tab's
-own first, and no clash with `workspaceShortcuts`.
+Closing with a key is closing the tab in front, exactly as its × does, so
+its neighbour comes forward (`CloseToNeighbour`). The lead has no close, so
+its Command-W stays the window's own (close the focused pane). In a browser
+tab (the web window) Chrome and Safari keep Command-W and Shift-Command-W for
+their own tab and window and never hand them to the page, except in an
+installed app window, which hands it Shift-Command-W. So there the page
+closes a tab with Option-Command-W, and takes Shift-Command-W for an
+installed app window; the × tooltip names the first.
+
+Command-W is the one chord a tab takes over from the window (`takesOver`).
+The page's keys listen as the event comes down (`useKeyBindings`' `over`),
+so they hear it before the window's whatever the mounting order; a key the
+page acts on is marked taken and the window's keys leave it. While the page
+sits under a cover or a modal dialog is open, its keys act on nothing and the
+window's keys get the event as if the page had none; a matched key's native
+default is still prevented, the same rule as the window's own keys
+(`docs/design/workspace-shortcuts.md`). Apart from what `takesOver` names, no
+tab chord may be one the window already binds. `tab-keys.test.ts` checks every
+tab type against every chord on a Mac and elsewhere, in the app window and a
+browser: one answer at most, the front tab's own first, the lead never closes,
+and only Command-W overlaps `workspaceShortcuts` (its `closePane`).
+`key-bindings.test.ts` checks that a page that takes a chord hides it from
+the window's keys and a page that answers nothing does not. The stress step
+`projectTabs` presses both browser chords on New tabs: the tab goes, its
+neighbour comes forward, nothing opens in its place, no pane under the page
+closes, and on the lead nothing happens.
 
 Keys reach the page only while the caret is in Nessa's own page. When the
 caret is inside the web page a browser tab draws, that native view gets the

@@ -4,15 +4,44 @@ import { random } from "./seeded-random.mjs"
 export const DEMO_AGENTS = ["claude", "codex"]
 
 export const DEMO_SIZES = {
-  small: { projects: 3, chats: [2, 4], chatTurns: 2, loose: 6, longTurns: 60 },
-  medium: { projects: 8, chats: [4, 12], chatTurns: 3, loose: 30, longTurns: 300 },
-  large: { projects: 12, chats: [6, 20], chatTurns: 4, loose: 60, longTurns: 1000 },
-  huge: { projects: 24, chats: [10, 40], chatTurns: 4, loose: 200, longTurns: 10000 },
+  small: {
+    projects: 3,
+    chats: [2, 4],
+    tasks: [2, 5],
+    chatTurns: 2,
+    loose: 6,
+    longTurns: 60,
+  },
+  medium: {
+    projects: 8,
+    chats: [4, 12],
+    tasks: [4, 12],
+    chatTurns: 3,
+    loose: 30,
+    longTurns: 300,
+  },
+  large: {
+    projects: 12,
+    chats: [6, 20],
+    tasks: [6, 18],
+    chatTurns: 4,
+    loose: 60,
+    longTurns: 1000,
+  },
+  huge: {
+    projects: 24,
+    chats: [10, 40],
+    tasks: [10, 40],
+    chatTurns: 4,
+    loose: 200,
+    longTurns: 10000,
+  },
 }
 
 const LIMITS = {
   projects: 64,
   chats: 200,
+  tasks: 200,
   chatTurns: 64,
   loose: 1000,
   longTurns: Number.POSITIVE_INFINITY,
@@ -51,6 +80,42 @@ const SUBJECTS = [
   "the scroll anchor",
   "the build cache",
 ]
+
+const TASK_VERBS = ["Ship", "Fix", "Design", "Measure", "Remove", "Add", "Move", "Write"]
+
+const TASK_SUBJECTS = [
+  "offline mode for drafts",
+  "the onboarding checklist",
+  "dark mode in Settings",
+  "a retry for failed uploads",
+  "the empty state on Home",
+  "keyboard reordering of tabs",
+  "release notes for 0.3",
+  "the crash on wake from sleep",
+  "export of a chat as Markdown",
+  "rate limits on the relay",
+  "the slow first sync",
+  "search across projects",
+  "the stale badge count",
+  "a shortcut sheet",
+]
+
+/** How a seeded task stands, and how often: most are open, some done. */
+const TASK_STATES = [
+  "todo",
+  "todo",
+  "todo",
+  "todo",
+  "todo",
+  "todo",
+  "backlog",
+  "backlog",
+  "done",
+  "done",
+  "canceled",
+]
+
+const PRIORITIES = ["none", "none", "low", "medium", "medium", "high", "urgent"]
 
 const VERBS = [
   "Fix",
@@ -107,6 +172,10 @@ export function demoSpec({
       ? base.chats
       : [whole("chats", overrides.chats, LIMITS.chats), overrides.chats]
   if (chats[0] > chats[1]) throw new DemoRefusal("chats", "a range from low to high")
+  const tasks =
+    overrides.tasks === undefined
+      ? base.tasks
+      : [whole("tasks", overrides.tasks, LIMITS.tasks), overrides.tasks]
   return {
     size,
     seed,
@@ -115,6 +184,10 @@ export function demoSpec({
     chats: [
       whole("chats", chats[0], LIMITS.chats),
       whole("chats", chats[1], LIMITS.chats),
+    ],
+    tasks: [
+      whole("tasks", tasks[0], LIMITS.tasks),
+      whole("tasks", tasks[1], LIMITS.tasks),
     ],
     chatTurns: whole(
       "chatTurns",
@@ -169,7 +242,35 @@ function prompts(next, title, count, pastes) {
   return said
 }
 
+/**
+ * A project's tasks, from a generator of their own so adding them left every
+ * chat a seed already gave as it was. Some hold a few sub-tasks.
+ */
+function tasksOf(next, count) {
+  const seen = new Map()
+  const named = () => {
+    const made = `${pick(next, TASK_VERBS)} ${pick(next, TASK_SUBJECTS)}`
+    const times = (seen.get(made) ?? 0) + 1
+    seen.set(made, times)
+    return times === 1 ? made : `${made} (${times})`
+  }
+  return Array.from({ length: count }, () => {
+    const title = named()
+    const subs = next() < 0.25 ? 1 + Math.floor(next() * 3) : 0
+    return {
+      title,
+      state: pick(next, TASK_STATES),
+      priority: pick(next, PRIORITIES),
+      subs: Array.from({ length: subs }, (_, index) => ({
+        title: `${title}: step ${index + 1}`,
+        state: next() < 0.5 ? "done" : "todo",
+      })),
+    }
+  })
+}
+
 export function demoPlan(spec) {
+  const tasksNext = random((spec.seed ^ 0x7a5c_3e11) >>> 0)
   const next = random(spec.seed)
   const titles = new Map()
   const title = () => {
@@ -194,6 +295,7 @@ export function demoPlan(spec) {
     return {
       name,
       agent: spec.agents[index % spec.agents.length],
+      tasks: tasksOf(tasksNext, between(tasksNext, spec.tasks)),
       chats: Array.from({ length: between(next, spec.chats) }, () =>
         chat(1 + Math.floor(next() * spec.chatTurns)),
       ),
@@ -218,6 +320,11 @@ export function demoCounts(plan) {
   const chats = [...plan.projects.flatMap((project) => project.chats), ...plan.loose]
   return {
     projects: plan.projects.length,
+    tasks: plan.projects.reduce(
+      (sum, project) =>
+        sum + project.tasks.reduce((all, task) => all + 1 + task.subs.length, 0),
+      0,
+    ),
     chats: chats.length + (plan.long ? 1 : 0),
     turns:
       chats.reduce((sum, each) => sum + each.prompts.length, 0) +

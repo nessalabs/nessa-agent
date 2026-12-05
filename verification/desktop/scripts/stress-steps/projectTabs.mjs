@@ -14,7 +14,7 @@ import {
 export const plan = {
   knob: "projectTabs",
   default: 1,
-  what: "times a project's page is walked in the Issues layout: a click opens its lead tab, a New tab's Tasks tile opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief; ⌘L selects a browser's address, ⌘T opens a New tab with the caret in its field, an address typed there turns it into a browser tab in place, tabs share one width and closing one never widens the rest; a browser tab reads as its page's title, resting on a tab behind the front one opens its card after a delay with the title, host and a picture of that page, the front tab opens none, the page under the card shows its own recent picture, a page playing sound puts a speaker on its tab, a page that moves while hidden drops its old picture, and closing the tab takes its card away",
+  what: "times a project's page is walked in the Issues layout: a click opens its lead tab, a New tab's Tasks tile opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief; ⌘L selects a browser's address, ⌘T opens a New tab with the caret in its field and no focus ring, ⌥⌘W and ⌘⇧W close the tab in front (never the lead, never a pane under it), an address typed there turns it into a browser tab in place, tabs share one width and closing one never widens the rest; a browser tab reads as its page's title, resting on a tab behind the front one opens its card after a delay with the title, host and a picture of that page, the front tab opens none, the page under the card shows its own recent picture, a page playing sound puts a speaker on its tab, a page that moves while hidden drops its old picture, and closing the tab takes its card away",
   shuffled: 410,
 }
 
@@ -349,6 +349,16 @@ async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
     5_000,
   )
   if (!typing) failures.push("a New tab opened with ⌘T left the caret off its field")
+  // The caret and the focus fill mark the field; no ring as the tab opens.
+  const ring = await field
+    .first()
+    .evaluate((input) => {
+      const frame = input.closest("[data-slot=search-field]") ?? input
+      const style = getComputedStyle(frame)
+      return style.outlineStyle === "none" ? "0px" : style.outlineWidth
+    })
+    .catch(() => null)
+  if (ring !== "0px") failures.push(`a New tab's field opened with a ${ring} focus ring`)
   await projectShot(run, "new-tab-key")
   const fresh = await front()
   await page.keyboard.type("example.com")
@@ -450,13 +460,79 @@ async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
       `closing the rightmost tab moved the strip's end from ${Math.round(right.x + right.width)} to ${Math.round(end.x + end.width)} (widths ${after.join(", ")} then ${rest.join(", ")})`,
     )
   await projectShot(run, "tab-widths")
-  for (const id of await tabIds())
-    if (id.startsWith("new:"))
-      await tab(id)
-        .click()
-        .then(() => page.keyboard.press("Delete"))
+  await closeTabKeys(run, { front, frontIs, tabIds, tab }, failures)
   await tab(browser).click()
   await frontIs(browser)
+}
+
+/**
+ * The close keys (`tab-keys.ts` `closeKeys`): ⌘W in the app's window, ⌥⌘W
+ * and ⌘⇧W in a browser, close the tab in front, its neighbour comes forward,
+ * nothing opens in its place, and no pane under the page closes; on the
+ * lead they close nothing. Every New tab left is closed this way.
+ */
+async function closeTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
+  const page = run.page
+  const panes = () => page.locator(css.pane).count()
+  const paneCount = await panes()
+  const fresh = async () => (await tabIds()).filter((id) => id.startsWith("new:"))
+  // The chords follow where the window runs, as the workspace drew it.
+  const surface = await page
+    .locator("[data-surface]")
+    .first()
+    .getAttribute("data-surface")
+  const chords =
+    surface === "browser"
+      ? [
+          [keys.closeTabBrowser, "⌥⌘W"],
+          [keys.closeTabAppWindow, "⌘⇧W"],
+        ]
+      : [[keys.closeTab, "⌘W"]]
+  const [closeChord, closeName] = chords[0]
+  for (const [chord, name] of chords) {
+    const [shut] = await fresh()
+    if (!shut) {
+      failures.push(`no New tab was left to close with ${name}`)
+      continue
+    }
+    await tab(shut).click()
+    await frontIs(shut)
+    const before = await tabIds()
+    const neighbour = before[before.indexOf(shut) + 1] ?? before[before.indexOf(shut) - 1]
+    await page.keyboard.press(chord)
+    const closed = await waitFor(async () => {
+      const ids = await tabIds()
+      return !ids.includes(shut) && ids.length === before.length - 1
+    }, 5_000)
+    if (!closed)
+      failures.push(
+        `${name} on a New tab left ${JSON.stringify(await tabIds())}, from ${JSON.stringify(before)}`,
+      )
+    else if ((await front()) !== neighbour)
+      failures.push(`${name} fronted ${await front()}, not its neighbour ${neighbour}`)
+    if ((await panes()) !== paneCount)
+      failures.push(`${name} on a project tab closed a pane under the page as well`)
+  }
+  await tab("lead").click()
+  await frontIs("lead")
+  const kept = await tabIds()
+  // On the lead the chord is the window's own (⌘W closes the pane), so press
+  // the browser's, which nothing else binds.
+  await page.keyboard.press(keys.closeTabBrowser)
+  await page.waitForTimeout(200)
+  if (
+    JSON.stringify(await tabIds()) !== JSON.stringify(kept) ||
+    (await front()) !== "lead"
+  )
+    failures.push(`⌥⌘W on the lead changed the tabs to ${JSON.stringify(await tabIds())}`)
+  for (const id of await fresh()) {
+    await tab(id).click()
+    await frontIs(id)
+    await page.keyboard.press(closeChord)
+    await waitFor(async () => !(await tabIds()).includes(id), 5_000)
+  }
+  if ((await fresh()).length > 0)
+    failures.push(`${closeName} left New tabs open: ${JSON.stringify(await fresh())}`)
 }
 
 async function browserTabCards(run, { front, frontIs, tab }, failures) {

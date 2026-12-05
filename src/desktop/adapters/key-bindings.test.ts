@@ -92,3 +92,54 @@ it("retains key ownership when its command throws, and reports the original erro
     await close()
   }
 })
+
+it("a page's keys hear a chord first and the window's never see one it took", async () => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  const chord = [{ chord: { code: "KeyW", command: true }, command: "close" }] as const
+  for (const pageTakes of [true, false]) {
+    const heard: string[] = []
+    // The page mounts after the window, as a project page opened later does.
+    function Window() {
+      useKeyBindings(chord, () => {
+        heard.push("window")
+      })
+      return null
+    }
+    function Page() {
+      useKeyBindings(
+        chord,
+        () => {
+          heard.push("page")
+          return pageTakes ? undefined : false
+        },
+        { over: true },
+      )
+      return null
+    }
+    const host = document.createElement("div")
+    document.body.append(host)
+    const root = createRoot(host)
+    await React.act(async () => root.render(React.createElement(Window)))
+    await React.act(async () =>
+      root.render(
+        React.createElement(React.Fragment, null, [
+          React.createElement(Window, { key: "w" }),
+          React.createElement(Page, { key: "p" }),
+        ]),
+      ),
+    )
+    try {
+      const event = new KeyboardEvent("keydown", {
+        code: "KeyW",
+        metaKey: true,
+        cancelable: true,
+      })
+      window.dispatchEvent(event)
+      expect(heard).toEqual(pageTakes ? ["page"] : ["page", "window"])
+      expect(event.defaultPrevented).toBe(true)
+    } finally {
+      await React.act(async () => root.unmount())
+      host.remove()
+    }
+  }
+})

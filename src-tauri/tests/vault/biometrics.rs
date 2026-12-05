@@ -394,3 +394,122 @@ fn turning_off_during_a_change_is_never_undone_by_its_replacement() {
     forgetting.join().unwrap();
     assert_eq!(inner.saved_copy(), None, "the person's turn-off was undone");
 }
+
+/// A store whose save stops until the test lets it go, as the login keychain
+/// does while a system dialog of its own is up.
+struct HeldSave {
+    inner: Arc<Store>,
+    saving: std::sync::mpsc::SyncSender<()>,
+    go: Mutex<std::sync::mpsc::Receiver<()>>,
+}
+impl BiometricStore for HeldSave {
+    fn available(&self) -> bool {
+        self.inner.available()
+    }
+    fn saved(&self) -> bool {
+        self.inner.saved()
+    }
+    fn save(&self, passphrase: &str) -> Result<(), BiometricFailure> {
+        let _ = self.saving.send(());
+        let _ = self.go.lock().unwrap().recv();
+        self.inner.save(passphrase)
+    }
+    fn release(&self) -> Result<Zeroizing<String>, BiometricFailure> {
+        self.inner.release()
+    }
+    fn forget(&self) {
+        self.inner.forget()
+    }
+}
+
+#[test]
+fn the_answer_never_waits_for_the_keychain_and_a_later_read_does() {
+    let inner = Store::new(true, Ok(()), None);
+    let (saving, saved) = std::sync::mpsc::sync_channel(1);
+    let (go, held) = std::sync::mpsc::sync_channel(1);
+    let kept = Arc::new(KeptPassphrase::new(Arc::new(HeldSave {
+        inner: inner.clone(),
+        saving,
+        go: Mutex::new(held),
+    })));
+    // As the command does: take the place, answer, then finish on its own.
+    let settling = run(begin_settle(
+        kept.clone(),
+        &Operation::Setup,
+        true,
+        Some(Zeroizing::new(WORDS.to_string())),
+        &json!({"ok": true, "status": {"state": "unlocked"}}),
+    ))
+    .expect("an accepted setup that asked to remember saves");
+    let finishing = std::thread::spawn(move || run(settling.finish()));
+    saved.recv().unwrap();
+    // The window has its answer and now reads the status: it waits for the
+    // save rather than answering "not saved" from before it.
+    let (read, reading) = std::sync::mpsc::channel();
+    {
+        let kept = kept.clone();
+        std::thread::spawn(move || {
+            let status = run(execute_biometric(
+                Vault::new(WORDS),
+                kept,
+                command("status"),
+                DEADLINE,
+            ))
+            .unwrap();
+            read.send(status).unwrap();
+        });
+    }
+    assert!(
+        reading.recv_timeout(Duration::from_millis(100)).is_err(),
+        "the status answered from before the save under way"
+    );
+    go.send(()).unwrap();
+    finishing.join().unwrap();
+    assert_eq!(
+        reading.recv_timeout(Duration::from_secs(5)).unwrap(),
+        json!({"available": true, "saved": true})
+    );
+    assert_eq!(inner.saved_copy().as_deref(), Some(WORDS));
+}
+
+#[test]
+fn nothing_to_keep_takes_no_place_in_the_order() {
+    let store = Store::new(true, Ok(()), None);
+    let words = || Some(Zeroizing::new(WORDS.to_string()));
+    let unlocked = json!({"ok": true, "status": {"state": "unlocked"}});
+    for (operation, remember, reply) in [
+        (Operation::Unlock, false, unlocked.clone()),
+        (
+            Operation::Setup,
+            true,
+            json!({"ok": false, "code": "vault_weak_passphrase"}),
+        ),
+        (Operation::Status, true, unlocked.clone()),
+        (Operation::Lock, true, unlocked.clone()),
+    ] {
+        assert!(run(begin_settle(
+            kept(&store),
+            &operation,
+            remember,
+            words(),
+            &reply
+        ))
+        .is_none());
+    }
+    assert!(run(begin_settle(
+        kept(&store),
+        &Operation::Unlock,
+        true,
+        None,
+        &unlocked
+    ))
+    .is_none());
+}
+
+#[test]
+fn only_a_ci_app_never_keeps_the_passphrase() {
+    assert!(!stage_keeps_passphrases("ci"));
+    for stage in ["prod", "dev", "staging", "beta"] {
+        assert!(stage_keeps_passphrases(stage), "{stage}");
+    }
+}

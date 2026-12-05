@@ -2,7 +2,7 @@ use crate::{
     composition::HostDependencies,
     gateway::infrastructure::{desktop_startup_wait, GatewayReader},
     vault::application::{
-        biometrics::{execute_biometric, settle_biometric, BiometricCommand, BiometricRefusal},
+        biometrics::{begin_settle, execute_biometric, BiometricCommand, BiometricRefusal},
         Command, Failure,
     },
 };
@@ -20,14 +20,20 @@ pub async fn vault_command(
     let passphrase = request.passphrase.clone();
     let reply =
         crate::vault::application::execute(deps.vault.clone(), request, VAULT_DEADLINE).await?;
-    settle_biometric(
+    // The vault has answered: the save takes its place in the write order
+    // now, the window hears the answer, and the keychain save, which can sit
+    // behind a system dialog, finishes on its own.
+    if let Some(settling) = begin_settle(
         deps.biometrics.clone(),
         &operation,
         remember,
         passphrase,
         &reply,
     )
-    .await;
+    .await
+    {
+        tauri::async_runtime::spawn(settling.finish());
+    }
     Ok(reply)
 }
 /// Fingerprint unlock for the same trusted windows and the same vault child.
