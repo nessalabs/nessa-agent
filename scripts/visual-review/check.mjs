@@ -6,6 +6,7 @@ import { isUiSource } from "./ui-sources.mjs"
 export const SECTION = "## Looks like the app"
 const CLEAN = /^\*\*Verdict:\*\*[ \t]*clean[ \t]*(\(round \d+\))?[ \t]*$/im
 const UNSEEN = /^\*\*Verdict:\*\*[ \t]*no visible change[ \t]*[:,—-][ \t]*\S.*$/im
+const REVIEWED = /^\*\*Reviewed head:\*\*[ \t]*`?([0-9a-f]{7,40})`?[ \t]*$/gim
 const IMAGE = /!\[[^\]]*\]\([^)]+\)|<img\s[^>]*src=/i
 
 export function section(body) {
@@ -20,7 +21,20 @@ export function section(body) {
   return next === -1 ? rest : rest.slice(0, next)
 }
 
-export function reviewFailures(changed, body) {
+export function reviewedHeadFailures(found, head) {
+  const reviewed = [...found.matchAll(REVIEWED)].map((match) => match[1].toLowerCase())
+  if (reviewed.length !== 1)
+    return [
+      `"${SECTION}" needs exactly one "**Reviewed head:** <commit>" line naming the commit the review looked at; it has ${reviewed.length}`,
+    ]
+  return head.toLowerCase().startsWith(reviewed[0])
+    ? []
+    : [
+        `the review covers ${reviewed[0]}, not the head ${head.slice(0, 12)}: run the visual coherence review again on the head and update the section`,
+      ]
+}
+
+export function reviewFailures(changed, body, head) {
   const ui = changed.filter(isUiSource)
   if (!ui.length) return []
   const found = section(body)
@@ -31,8 +45,10 @@ export function reviewFailures(changed, body) {
     return [
       `"${SECTION}" has ${verdicts.length} verdict lines; keep the last review's one`,
     ]
-  if (UNSEEN.test(found)) return []
+  const stale = reviewedHeadFailures(found, head)
+  if (UNSEEN.test(found)) return stale
   return [
+    ...stale,
     ...(IMAGE.test(found) ? [] : [`"${SECTION}" shows no screenshot, and ${why}`]),
     ...(CLEAN.test(found)
       ? []
@@ -60,7 +76,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.error("BASE and HEAD must name the pull request's base and head commits")
     process.exit(2)
   }
-  const failures = reviewFailures(changedFiles(BASE, HEAD), BODY)
+  const failures = reviewFailures(changedFiles(BASE, HEAD), BODY, HEAD)
   for (const failure of failures) console.error(`visual review: ${failure}`)
   if (failures.length) {
     console.error("See CODING_STANDARDS.md, Visual coherence review.")

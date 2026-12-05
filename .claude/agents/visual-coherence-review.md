@@ -32,7 +32,11 @@ rules and the questions; this file is only how you run them.
      match (path or shot), priority (blocker, major, minor);
    - the shots you used, by path;
    - what you could not check and why;
-   - the last line, exactly `**Verdict:** clean` when nothing at any priority
-     is open, or `**Verdict:** N findings open`.
+   - the line `**Verdict:** clean` when nothing at any priority is open, or
+     `**Verdict:** N findings open`;
+   - the last line, `**Reviewed head:** <sha>`, the output of
+     `git rev-parse HEAD` for the tree you shot. Shoot a committed tree with
+     nothing uncommitted under `src/`; if there is, say so instead of naming a
+     head.
 
 Change no files outside the shots folder.

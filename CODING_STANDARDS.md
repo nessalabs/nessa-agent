@@ -310,12 +310,16 @@ section, but not your view of how it looks.
    written down as a decision the person made, never left open.
 
 The result is the pull request's **Looks like the app** section: each changed
-screen beside the screen or mock it matches, the review's table, and the line
-`**Verdict:** clean`. A change to such a file that alters nothing on screen (a
-renamed prop) says `**Verdict:** no visible change:` and why, instead. The
-`Visual coherence review` workflow fails a pull request that changes UI sources
-without one of the two, and without a screenshot for the first. When a person
-or a later review still finds a visual inconsistency, the fix adds a probe to
+screen beside the screen or mock it matches, the review's table, the line
+`**Verdict:** clean`, and the line `**Reviewed head:**` with the commit the
+review looked at. A change to such a file that alters nothing on screen (a
+renamed prop) says `**Verdict:** no visible change:` and why, instead, with the
+same reviewed head. The `Visual coherence review` workflow fails a pull request
+that changes UI sources without one of the two verdicts, without a screenshot
+for the first, or whose reviewed head is not the pull request's head: every
+push after the review needs the review again, so a green check never carries
+over to code nobody looked at. When a person or a later review still finds a
+visual inconsistency, the fix adds a probe to
 `verification/desktop/scripts/lib/coherence.mjs` or a screen to
 `coherence-screens.mjs` in the same change, so the next branch meets the check
 before the person.
