@@ -36,7 +36,7 @@ use nessa_auth::application::session::{
     AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession, ScopedAppSession,
 };
 use nessa_auth::application::session::{
-    EnterGuestSession, GuestCallFacts, GuestEntry, GuestRefusal, SessionKind,
+    EnterGuestSession, GuestCallFacts, GuestEntry, GuestRefusal, SessionEnd, SessionKind,
     GUEST_CREDENTIAL_PREFIX,
 };
 use nessa_auth::domain::pairing::DeviceKey;
@@ -93,7 +93,7 @@ pub trait SessionProof<S>: Send + Sync {
 
 /// The browser socket's proof: the opaque bearer secret, checked by the
 /// composed `state.verifier`.
-struct BearerProof;
+pub(super) struct BearerProof;
 impl<S> SessionProof<S> for BearerProof {
     fn verifier<'a>(
         &'a self,
@@ -128,11 +128,70 @@ where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
     P: SessionProof<S>,
 {
+    match sign_in(&mut socket, &state, proof).await {
+        None => {}
+        Some(SignedIn::App {
+            app,
+            request_id,
+            client_id,
+            journal,
+        }) => {
+            super::app_session::serve(socket, state, *app, request_id, client_id, journal).await;
+        }
+        Some(SignedIn::Session(admitted)) => {
+            let SignedInSession {
+                request_id,
+                session,
+                standing,
+                journal,
+                handshake,
+            } = *admitted;
+            record_authenticated_surface(session.context().principal_id().as_str(), &handshake);
+            let ready = session_ready(&state, &session, &standing);
+            let response = match ResponseFrame::success(&request_id, &ready) {
+                Ok(frame) => OutgoingMessage::Response(frame),
+                Err(_) => return,
+            };
+            if send(state.settings.write_timeout(), &mut socket, response)
+                .await
+                .is_err()
+            {
+                return;
+            }
+            serve_authenticated(socket, state, session, handshake.client_id.into(), journal).await;
+        }
+    }
+}
+
+pub(super) enum SignedIn {
+    Session(Box<SignedInSession>),
+    App {
+        app: Box<ScopedAppSession>,
+        request_id: String,
+        client_id: String,
+        journal: Arc<SocketJournal>,
+    },
+}
+
+pub(super) struct SignedInSession {
+    pub(super) request_id: String,
+    pub(super) session: AuthenticatedSession,
+    pub(super) standing: Standing,
+    pub(super) journal: Arc<SocketJournal>,
+    pub(super) handshake: RecordedHandshake,
+}
+
+pub(super) async fn sign_in<S, P>(
+    socket: &mut S,
+    state: &ProductRouteState,
+    proof: &P,
+) -> Option<SignedIn>
+where
+    S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
+    P: SessionProof<S>,
+{
     let deadline = clock::now() + state.settings.handshake_timeout();
     let nonce = Uuid::new_v4().to_string();
-    // Wire timestamps use seconds. Round up from millisecond wall time so the
-    // advertisement never truncates the authentication window. Only the shared
-    // monotonic deadline below enforces it, including challenge delivery.
     let challenge_expires_at = state
         .clock
         .unix_milliseconds()
@@ -144,124 +203,93 @@ where
         nonce: nonce.clone(),
         expires_at: challenge_expires_at,
     };
-    let challenge =
-        match EventFrame::push("session.challenge", &challenge, CHALLENGE_EVENT_SEQUENCE, 0) {
-            Ok(frame) => OutgoingMessage::Event(frame),
-            Err(_) => return,
-        };
+    let challenge = OutgoingMessage::Event(
+        EventFrame::push("session.challenge", &challenge, CHALLENGE_EVENT_SEQUENCE, 0).ok()?,
+    );
     let authenticated = timeout_at(deadline, async {
-        send(state.settings.write_timeout(), &mut socket, challenge)
+        send(state.settings.write_timeout(), socket, challenge)
             .await
             .map_err(|_| (String::new(), "temporarily_unavailable"))?;
-        receive_authentication(&mut socket, &state, &nonce, deadline, proof).await
+        receive_authentication(socket, state, &nonce, deadline, proof).await
     })
     .await;
     let (request_id, entered, handshake) = match authenticated {
         Ok(Ok(value)) => value,
         Ok(Err((request_id, code))) => {
             if code != "handshake_timeout" {
-                let _ = send_error(
-                    state.settings.write_timeout(),
-                    &mut socket,
-                    &request_id,
-                    code,
-                )
-                .await;
+                let _ = send_error(state.settings.write_timeout(), socket, &request_id, code).await;
             }
             let reason = authentication_close_reason(code);
-            close_session(state.settings.write_timeout(), &mut socket, reason).await;
-            return;
+            close_session(state.settings.write_timeout(), socket, reason).await;
+            return None;
         }
         Err(_) => {
             close_session(
                 state.settings.write_timeout(),
-                &mut socket,
+                socket,
                 SessionCloseReason::HandshakeTimeout,
             )
             .await;
-            return;
+            return None;
         }
     };
-
     let (session, journal) = match entered {
         Entered::Person(session) => {
-            match SocketJournal::enter(&state, SessionKind::Person, session.clone()).await {
+            match SocketJournal::enter(state, SessionKind::Person, session.clone()).await {
                 Ok(journal) => (session, journal),
                 Err(error) => {
-                    close_session(
-                        state.settings.write_timeout(),
-                        &mut socket,
-                        close_reason(error),
-                    )
-                    .await;
-                    return;
+                    close_session(state.settings.write_timeout(), socket, close_reason(error))
+                        .await;
+                    return None;
                 }
             }
         }
-        Entered::Guest(session, journal) => (session, journal),
+        Entered::Guest(session, journal) => (session, *journal),
         Entered::App(app) => {
             let journal =
-                match SocketJournal::enter(&state, SessionKind::App, app.app_identity().clone())
+                match SocketJournal::enter(state, SessionKind::App, app.app_identity().clone())
                     .await
                 {
                     Ok(journal) => journal,
                     Err(error) => {
-                        close_session(
-                            state.settings.write_timeout(),
-                            &mut socket,
-                            close_reason(error),
-                        )
-                        .await;
-                        return;
+                        close_session(state.settings.write_timeout(), socket, close_reason(error))
+                            .await;
+                        return None;
                     }
                 };
-            super::app_session::serve(
-                socket,
-                state,
-                *app,
+            return Some(SignedIn::App {
+                app,
                 request_id,
-                handshake.client_id,
-                Arc::new(journal),
-            )
-            .await;
-            return;
+                client_id: handshake.client_id,
+                journal: Arc::new(journal),
+            });
         }
     };
     let journal = Arc::new(journal);
-    let (session, standing) = match current_identity(&state, &session).await {
+    let (session, standing) = match current_identity(state, &session).await {
         Ok(current) => current,
         Err(error) => {
-            close_session(
-                state.settings.write_timeout(),
-                &mut socket,
-                close_reason(error),
-            )
-            .await;
-            return;
+            close_session(state.settings.write_timeout(), socket, close_reason(error)).await;
+            return None;
         }
     };
-    record_authenticated_surface(session.context().principal_id().as_str(), &handshake);
-    let ready = session_ready(&state, &session, &standing);
-    let response = match ResponseFrame::success(&request_id, &ready) {
-        Ok(frame) => OutgoingMessage::Response(frame),
-        Err(_) => return,
-    };
-    if send(state.settings.write_timeout(), &mut socket, response)
-        .await
-        .is_err()
-    {
-        return;
-    }
-
-    serve_authenticated(socket, state, session, handshake.client_id.into(), journal).await;
+    Some(SignedIn::Session(Box::new(SignedInSession {
+        request_id,
+        session,
+        standing,
+        journal,
+        handshake,
+    })))
 }
 
 /// Surface and client id a successful handshake named. Neither grants
 /// permissions; the credential's principal is the identity.
-struct RecordedHandshake {
-    client_id: String,
+pub(super) struct RecordedHandshake {
+    pub(super) client_id: String,
     surface_kind: &'static str,
     surface_instance: String,
+    pub(super) client: serde_json::Value,
+    pub(super) surface: serde_json::Value,
 }
 
 /// Write the handshake's surface to the gateway log. The callsite is not
@@ -353,6 +381,8 @@ fn bounded_surface(params: &SessionAuthenticateParams) -> Result<RecordedHandsha
         client_id: params.client.id.clone(),
         surface_kind: params.surface.kind.as_str(),
         surface_instance: params.surface.instance.clone(),
+        client: serde_json::to_value(&params.client).map_err(|_| "unauthorized")?,
+        surface: serde_json::to_value(&params.surface).map_err(|_| "unauthorized")?,
     })
 }
 
@@ -428,6 +458,7 @@ where
         let verifier = BrowserSessionVerifier {
             store: store.as_ref(),
             expected_origin,
+            served: &state.browser.served,
             now: state.clock.unix_seconds(),
         };
         let identity = (ResumeSession {
@@ -462,7 +493,11 @@ where
     let proved = proof.proved_key(socket);
     if let Some(entered) = enter_guest(state, proved, &params.credential).await {
         return match entered {
-            Ok((identity, journal)) => Ok((frame.id, Entered::Guest(identity, journal), handshake)),
+            Ok((identity, journal)) => Ok((
+                frame.id,
+                Entered::Guest(identity, Box::new(journal)),
+                handshake,
+            )),
             Err(AccessError::Unavailable) => Err((frame.id, "temporarily_unavailable")),
             Err(_) => Err((frame.id, "unauthorized")),
         };
@@ -504,7 +539,7 @@ where
 /// or an installed app.
 enum Entered {
     Person(AuthenticatedSession),
-    Guest(AuthenticatedSession, SocketJournal),
+    Guest(AuthenticatedSession, Box<SocketJournal>),
     App(Box<ScopedAppSession>),
 }
 
@@ -553,6 +588,31 @@ pub(super) fn guest_admits(
     })
 }
 
+fn guest_changes(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+) -> Option<tokio::sync::watch::Receiver<u64>> {
+    if !is_guest(session) {
+        return None;
+    }
+    state
+        .accounts
+        .guests
+        .as_ref()
+        .map(|guests| guests.roster.changes())
+}
+
+pub(super) async fn expired(state: &ProductRouteState, session: &AuthenticatedSession) {
+    while let Some(expires_at) = current_expiry(state, session) {
+        let remaining = expires_at.saturating_sub(state.clock.unix_seconds());
+        if remaining == 0 {
+            return;
+        }
+        clock::sleep(Duration::from_secs(remaining.min(3600))).await;
+    }
+    std::future::pending::<()>().await;
+}
+
 fn current_expiry(state: &ProductRouteState, session: &AuthenticatedSession) -> Option<u64> {
     if !is_guest(session) {
         return session.expires_at();
@@ -581,10 +641,18 @@ fn guest_current(
         .guests
         .as_ref()
         .ok_or(AccessError::InvalidCredential)?;
+    let credential = session.context().credential_id();
     let current = guests
         .roster
-        .current_by_credential(session.context().credential_id())
-        .ok_or(AccessError::CredentialExpired)?;
+        .current_by_credential(credential)
+        .ok_or_else(|| match guests.roster.ended_by_credential(credential) {
+            Some(SessionEnd::Unlinked | SessionEnd::Replaced | SessionEnd::HungUp) => {
+                AccessError::InactiveMembership
+            }
+            Some(SessionEnd::Closed | SessionEnd::Expired | SessionEnd::RefreshRefused) | None => {
+                AccessError::CredentialExpired
+            }
+        })?;
     if current.principal() != session.context().principal_id() {
         return Err(AccessError::IdentityMismatch);
     }
@@ -1292,17 +1360,9 @@ async fn serve_authenticated<S>(
     let mut current_state = interval(state.settings.current_state_interval());
     current_state.set_missed_tick_behavior(MissedTickBehavior::Delay);
     current_state.tick().await;
-    let expiry = async {
-        while let Some(expires_at) = current_expiry(&state, &session) {
-            let remaining = expires_at.saturating_sub(state.clock.unix_seconds());
-            if remaining == 0 {
-                return;
-            }
-            clock::sleep(Duration::from_secs(remaining.min(3600))).await;
-        }
-        std::future::pending::<()>().await;
-    };
+    let expiry = expired(&state, &session);
     tokio::pin!(expiry);
+    let mut guest_changes = guest_changes(&state, &session);
     // Admission retains a response slot through the physical write (a record's
     // until the writer takes it to send, row R64), so a stalled sink
     // does not stop this owner from receiving or dispatching controls.
@@ -1423,6 +1483,14 @@ async fn serve_authenticated<S>(
             }
             _ = current_state.tick(), if refresh.is_none() => {
                 refresh = Some(Box::pin(current_identity(&state, &session)));
+                None
+            }
+            changed = async { guest_changes.as_mut().expect("guest changes selected while present").changed().await }, if guest_changes.is_some() && refresh.is_none() => {
+                if changed.is_err() {
+                    guest_changes = None;
+                } else {
+                    refresh = Some(Box::pin(current_identity(&state, &session)));
+                }
                 None
             }
             permit = refusal_send.reserve(), if app_refusal.is_some() => {
@@ -2643,7 +2711,8 @@ async fn dispatch_authorized(
         | ProductMethod::ShareRevoke
         | ProductMethod::ShareList
         | ProductMethod::ShareReceived
-        | ProductMethod::ShareCandidates => super::shares::dispatch(state, session, frame).await,
+        | ProductMethod::ShareCandidates
+        | ProductMethod::ShareChats => super::shares::dispatch(state, session, frame).await,
         ProductMethod::OrgKeys
         | ProductMethod::OrgAttestGateway
         | ProductMethod::OrgAttestSession => {
@@ -2655,9 +2724,13 @@ async fn dispatch_authorized(
             super::share_offers::dispatch(state, session, method, frame).await
         }
         ProductMethod::GuestRefresh => super::guest::refresh(state, session, &frame).await,
-        ProductMethod::OrgLink | ProductMethod::OrgUnlink | ProductMethod::OrgLinkStatus => {
-            super::org_link::dispatch(state, session, frame).await
+        ProductMethod::GuestKey | ProductMethod::GuestDial | ProductMethod::GuestHangUp => {
+            super::guest_dial::dispatch(state, session, method, frame).await
         }
+        ProductMethod::OrgLink
+        | ProductMethod::OrgUnlink
+        | ProductMethod::OrgLinkStatus
+        | ProductMethod::OrgGatewayProof => super::org_link::dispatch(state, session, frame).await,
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             super::trusted_apps::dispatch(state, session, frame).await
         }
@@ -3140,7 +3213,7 @@ async fn current_snapshot(
     }
 }
 
-async fn current_identity(
+pub(super) async fn current_identity(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
 ) -> Result<(AuthenticatedSession, Standing), AccessError> {
@@ -3192,6 +3265,7 @@ async fn current_identity_inner(
         let verifier = BrowserSessionVerifier {
             store: store.as_ref(),
             expected_origin,
+            served: &state.browser.served,
             now: state.clock.unix_seconds(),
         };
         match (ResumeSession {

@@ -37,4 +37,5 @@ pub mod product_contract;
 pub mod protocol;
 pub mod relay;
 pub mod sandbox_runner;
+pub mod sandbox_runner_cli;
 pub mod tunnel;

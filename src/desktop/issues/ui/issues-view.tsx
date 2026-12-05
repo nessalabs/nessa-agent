@@ -51,6 +51,7 @@ import "./issues.css"
 import { useWidth } from "./use-width"
 import { AllIssuesView } from "./issues-all"
 import { ProjectPage } from "./project-page"
+import { offers, type Viewer } from "../../workspace/model/viewer"
 import type { OpenIssue } from "./open-issue"
 
 type WithIssues = { issues: IssuesState }
@@ -147,14 +148,21 @@ export function IssuesView({
   onOpenPage,
   onClosePage,
   onOpenThread,
+  viewer = "owner",
+  nameOf,
+  onRefused,
 }: {
   project: string
   page: string | null
   onOpenPage: OpenIssue
   onClosePage: () => void
   onOpenThread: (threadId: string) => void
+  viewer?: Viewer
+  nameOf?: (personId: string) => string
+  onRefused?: (issueId: string, error: unknown) => void
 }) {
-  useFollowProject(project)
+  useFollowProject(project, onRefused)
+  const own = offers("issue", viewer).own
   const lastPage = useRef<string | null>(null)
   if (page) lastPage.current = page
   const issues = useIssues()
@@ -195,8 +203,8 @@ export function IssuesView({
   const waitingWords = unavailable
     ? "Tasks are unavailable on this gateway. Trying again…"
     : phaseWords[copy.phase]
-  const canCreate = useCanCreate(project)
-  const asking = useNewTask(issues.available ? project : null)
+  const canCreate = useCanCreate(project) && own
+  const asking = useNewTask(issues.available && own ? project : null)
   const said = (next: () => void) => () => {
     if (ownNotice) dispatch(issuesActions.noticeSeen({ project, id: ownNotice.id }))
     next()
@@ -302,8 +310,11 @@ export function IssuesView({
             project={project}
             issueId={page}
             variant="page"
+            viewer={viewer}
+            nameOf={nameOf}
             onOpenThread={onOpenThread}
             onOpenIssue={onOpenPage}
+            onRefused={onRefused ? (error) => onRefused(page, error) : undefined}
           />
         </div>
       </div>
@@ -432,7 +443,7 @@ export function IssuesView({
             tab={tab}
             copy={boardCopy}
             tracked={tracked}
-            known={known}
+            known={known && own}
             onMove={move}
             onOpen={onOpenPage}
           />
@@ -464,6 +475,8 @@ export function IssuesView({
                 }
               : undefined
           }
+          viewer={viewer}
+          nameOf={nameOf}
           onClose={() => setPeek(null)}
           onOpenPage={() => onOpenPage(peek)}
           onOpenThread={onOpenThread}

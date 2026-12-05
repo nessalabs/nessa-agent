@@ -1,4 +1,4 @@
-use crate::host_client::domain::{Cause, GatewayId, Platform};
+use nessa_host_core::client::{Cause, GatewayId, Platform};
 use serde_json::Value;
 use std::net::SocketAddr;
 use std::path::PathBuf;

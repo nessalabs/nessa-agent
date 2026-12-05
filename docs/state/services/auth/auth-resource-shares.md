@@ -116,7 +116,7 @@ A person reaches a share while it is `Shared`, they are an active member of the 
 | Move to another owner | The shares stay with the resource; the person moving it is in both owners. |
 | The sharer leaves the owner | Their shares stay. A share is the owner's, not the sharer's. |
 | Ask | A question, approval or decision from a turn the sharee started goes to them (`ask.answer` with its initiator), never to the owner or to whoever shared it. |
-| Lists of the sharee | (8D) Their channel, conversation and issue lists include what is shared with them or a team in their closure. The grant log becomes keyed by subject (receiver, person or team), so a sharee's list subscription follows their own log and their teams' logs and wakes on a share, a revoke, a closure change or the earliest end time. The store's index by subject narrows the rows; Cedar admits each one. |
+| Lists of the sharee | (8D) Their channel, conversation and issue lists include what is shared with them or a team in their closure. The grant log becomes keyed by subject (receiver, person or team), so a sharee's list subscription follows their own log and their teams' logs and wakes on a share, a revoke, a closure change or the earliest end time. The store's index by subject narrows the rows; Cedar admits each one. A shared project's chats are read with `share.chats {channelId}`: the chats in that channel each admitted by the same `conversation.read` question every read asks ([Open a project shared with you](../desktop/workspace/shared-project.md)). |
 | What a share never allows | Sharing on, moving, deleting, archiving, exporting, or changing the resource's settings, model or access. Those stay `principal in resource.owner`. |
 
 ### What phase 8A builds

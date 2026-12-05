@@ -276,6 +276,12 @@ pub(super) fn connect(
 }
 
 fn gateway_address(config: &Environment) -> Result<SocketAddr, RunError> {
+    if let Some(origin) = config.public_origin() {
+        return Err(failure(format!(
+            "this gateway answers only {origin}: open {origin}/ and sign in there, or use `nessa call --gateway {origin}`",
+            origin = origin.as_str()
+        )));
+    }
     let address: SocketAddr = config
         .listen_addr()
         .parse()
@@ -331,6 +337,20 @@ mod tests {
         fn show(&self, text: &str) {
             self.shown.borrow_mut().push(text.to_owned());
         }
+    }
+
+    #[test]
+    fn a_public_gateway_is_never_dialled_on_its_loopback_address() {
+        let config = Environment::load(
+            &crate::env::MockEnv::new()
+                .set(crate::env::HOST, "0.0.0.0")
+                .set("NESSA_PUBLIC_ORIGIN", "https://team.example.com"),
+        )
+        .unwrap();
+        let refusal = gateway_address(&config).unwrap_err().to_string();
+        assert!(refusal.contains("https://team.example.com/"), "{refusal}");
+        assert!(refusal.contains("nessa call --gateway https://team.example.com"));
+        assert!(gateway_address(&Environment::load(&crate::env::MockEnv::new()).unwrap()).is_ok());
     }
 
     #[test]

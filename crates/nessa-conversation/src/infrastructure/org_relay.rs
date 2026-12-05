@@ -1,4 +1,4 @@
-use crate::application::{ConversationError, ConversationFuture, OrgLinkStore};
+use crate::application::{ConversationError, ConversationFuture, HeldOrgLink, OrgLinkStore};
 use nessa_auth::application::org_link::OrgLink;
 use nessa_auth::application::org_relay::{OrgRelayCredential, OrgRelayServe};
 use nessa_auth::domain::PrincipalId;
@@ -65,8 +65,8 @@ impl PublishedOrgLinks {
 }
 
 impl OrgLinkStore for PublishedOrgLinks {
-    fn org_link(&self) -> ConversationFuture<'_, Option<OrgLink>> {
-        self.links.org_link()
+    fn held_org_link(&self) -> ConversationFuture<'_, Option<HeldOrgLink>> {
+        self.links.held_org_link()
     }
 
     fn link_org<'a>(

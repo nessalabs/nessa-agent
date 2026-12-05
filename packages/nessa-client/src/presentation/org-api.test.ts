@@ -10,7 +10,7 @@ describe("org", () => {
         asked.push([method, params])
         return method === "org.keys"
           ? { organizationId: "o", organizationName: "o", keys: ["aa".repeat(32)] }
-          : { statement: "s.t", untilMs: 1 }
+          : { statement: "s.t", untilMs: 1, serverNowMs: 0 }
       },
     } as never)
     await api.keys()

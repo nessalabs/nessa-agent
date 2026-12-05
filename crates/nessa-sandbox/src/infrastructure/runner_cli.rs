@@ -1,0 +1,208 @@
+pub use nessa_protocol::sandbox_runner_cli::{
+    archive_arguments, digest_line, hex, tree_digest, unhex32, ArchiveLine, ArchiveTarget,
+    Archived, EntryKind, TreeEntry, ARCHIVE, DIGEST, EGRESS, EXIT_BUSY, EXIT_RESTORE_FAILED,
+    EXIT_TOO_LARGE, EXIT_USAGE, RESERVED, RESTORED, RESTORE_SHA256, RESTORE_URL,
+};
+use nessa_protocol::sandbox_runner_cli::{read_digest_line, read_egress_value, AllowLine};
+
+use crate::{
+    application::SandboxError,
+    domain::{EgressRule, HostName, SandboxSpec},
+};
+
+pub fn archive_answer(stdout: &str, limit: u64) -> Result<Archived, SandboxError> {
+    let line = last_line(stdout);
+    match ArchiveLine::read(line) {
+        Some(ArchiveLine::Archived(archived)) if archived.bytes <= limit => Ok(archived),
+        Some(ArchiveLine::Archived(_)) | Some(ArchiveLine::TooLarge { .. }) => {
+            Err(SandboxError::SnapshotTooLarge { max_bytes: limit })
+        }
+        Some(ArchiveLine::Busy) => Err(SandboxError::Unavailable(
+            "the runner is busy with a run or task and will not snapshot".to_owned(),
+        )),
+        None => Err(unreadable("archive", line)),
+    }
+}
+
+pub fn digest_answer(stdout: &str) -> Result<[u8; 32], SandboxError> {
+    let line = last_line(stdout);
+    read_digest_line(line).ok_or_else(|| unreadable("digest", line))
+}
+
+fn restore_environment(url: &str, sha256: &[u8; 32]) -> [(String, String); 2] {
+    [
+        (RESTORE_URL.to_owned(), url.to_owned()),
+        (RESTORE_SHA256.to_owned(), hex(sha256)),
+    ]
+}
+
+pub fn provider_environment(
+    spec: &SandboxSpec,
+    restore: Option<(&str, &[u8; 32])>,
+) -> Result<Vec<(String, String)>, SandboxError> {
+    if let Some(name) = spec
+        .environment
+        .keys()
+        .find(|name| RESERVED.contains(&name.as_str()))
+    {
+        return Err(SandboxError::InvalidSpec(format!(
+            "{} is set by the provider",
+            name.as_str()
+        )));
+    }
+    let mut environment = vec![(EGRESS.to_owned(), egress_value(&spec.egress))];
+    if let Some((url, sha256)) = restore {
+        environment.extend(restore_environment(url, sha256));
+    }
+    Ok(environment)
+}
+
+pub fn egress_value(rules: &[EgressRule]) -> String {
+    nessa_protocol::sandbox_runner_cli::egress_value(
+        rules
+            .iter()
+            .map(|EgressRule::Allow { host, port }| AllowLine {
+                host: host.as_str().to_owned(),
+                port: *port,
+            })
+            .collect(),
+    )
+}
+
+pub fn egress_rules(value: &str) -> Result<Vec<EgressRule>, String> {
+    read_egress_value(value)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .map(|line| {
+            HostName::new(line.host)
+                .map(|host| EgressRule::Allow {
+                    host,
+                    port: line.port,
+                })
+                .map_err(|error| format!("{error:?}"))
+        })
+        .collect()
+}
+
+fn last_line(stdout: &str) -> &str {
+    stdout
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("")
+        .trim()
+}
+
+fn unreadable(command: &str, line: &str) -> SandboxError {
+    let shown: String = line.chars().take(120).collect();
+    SandboxError::Unavailable(format!(
+        "the runner's {command} answer is unreadable: {shown}"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SHA: &str = "abababababababababababababababababababababababababababababababab";
+
+    #[test]
+    fn the_egress_rules_read_back_sorted_and_once() {
+        let rule = |host: &str, port| EgressRule::Allow {
+            host: HostName::new(host).unwrap(),
+            port,
+        };
+        let rules = vec![
+            rule("b.example", 443),
+            rule("a.example", 8443),
+            rule("a.example", 443),
+            rule("b.example", 443),
+        ];
+        let value = egress_value(&rules);
+        assert_eq!(
+            egress_rules(&value).unwrap(),
+            vec![
+                rule("a.example", 443),
+                rule("a.example", 8443),
+                rule("b.example", 443)
+            ]
+        );
+        assert_eq!(egress_value(&[]), "[]");
+        assert!(egress_rules(r#"[{"host":"Not A Host","port":1}]"#).is_err());
+        assert!(egress_rules(r#"[{"host":"a.example","port":1,"extra":1}]"#).is_err());
+    }
+
+    #[test]
+    fn every_line_the_runner_prints_reads_back() {
+        let archived = Archived {
+            bytes: 9,
+            sha256: [1; 32],
+            tree: [2; 32],
+        };
+        assert_eq!(
+            archive_answer(&ArchiveLine::Archived(archived).line(), 64),
+            Ok(archived)
+        );
+        assert_eq!(
+            archive_answer(&ArchiveLine::TooLarge { max_bytes: 9 }.line(), 64),
+            Err(SandboxError::SnapshotTooLarge { max_bytes: 64 })
+        );
+        assert!(matches!(
+            archive_answer(&ArchiveLine::Busy.line(), 64),
+            Err(SandboxError::Unavailable(_))
+        ));
+        assert_eq!(digest_answer(&digest_line(&[3; 32])), Ok([3; 32]));
+    }
+
+    #[test]
+    fn every_archive_answer_is_read() {
+        let archived = format!(r#"{{"bytes":10,"sha256":"{SHA}","tree":"{SHA}"}}"#);
+        assert_eq!(
+            archive_answer(&format!("log line\n{archived}\n"), 64),
+            Ok(Archived {
+                bytes: 10,
+                sha256: [0xab; 32],
+                tree: [0xab; 32]
+            })
+        );
+        assert_eq!(
+            archive_answer(r#"{"tooLarge":true,"maxBytes":64}"#, 64),
+            Err(SandboxError::SnapshotTooLarge { max_bytes: 64 })
+        );
+        assert!(matches!(
+            archive_answer(r#"{"busy":true}"#, 64),
+            Err(SandboxError::Unavailable(_))
+        ));
+    }
+
+    #[test]
+    fn an_archive_above_the_providers_limit_is_too_large_whatever_the_runner_said() {
+        let archived = format!(r#"{{"bytes":65,"sha256":"{SHA}","tree":"{SHA}"}}"#);
+        assert_eq!(
+            archive_answer(&archived, 64),
+            Err(SandboxError::SnapshotTooLarge { max_bytes: 64 })
+        );
+    }
+
+    #[test]
+    fn a_malformed_answer_is_unavailable_not_a_snapshot() {
+        for line in [
+            "",
+            "{}",
+            r#"{"bytes":1,"sha256":"zz","tree":"zz"}"#,
+            r#"{"bytes":1,"sha256":"ab","tree":"ab","extra":1}"#,
+            r#"{"tooLarge":false,"maxBytes":1}"#,
+            r#"{"busy":false}"#,
+        ] {
+            assert!(
+                matches!(archive_answer(line, 64), Err(SandboxError::Unavailable(_))),
+                "{line}"
+            );
+        }
+        assert!(digest_answer("{\"tree\":\"ab\"}").is_err());
+        assert_eq!(
+            digest_answer(&format!("{{\"tree\":\"{SHA}\"}}")),
+            Ok([0xab; 32])
+        );
+    }
+}

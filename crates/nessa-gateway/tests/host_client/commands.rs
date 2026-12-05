@@ -1,6 +1,6 @@
 use super::*;
 use crate::host_client::application::{HostReading, LocalBundle, Target};
-use crate::host_client::domain::Platform;
+use nessa_host_core::client::Platform;
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -31,7 +31,7 @@ impl HostLink for Link {
         host.calls.push(args.join(" "));
         if host.refuse == Some(args[0]) {
             return Err(LinkFailure::Refused(
-                Cause::Host(crate::host_install::domain::Refusal::NamespaceInUse),
+                Cause::Host(nessa_host_core::install::Refusal::NamespaceInUse),
                 "held".into(),
             ));
         }

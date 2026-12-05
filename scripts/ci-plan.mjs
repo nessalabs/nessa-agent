@@ -101,6 +101,7 @@ export const RUST_TEST_PACKAGES = [
   "nessa-telemetry",
   "nessa-issues",
   "nessa-ssh-forward",
+  "nessa-host-core",
 ]
 
 /** The files API returns at most this many files; a list that long may be cut. */

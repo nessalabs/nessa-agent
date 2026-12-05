@@ -208,7 +208,7 @@ and the follower's relay in the one after.
 | `Raise(records)` | `RecordStorage::fenced(epoch)`: opening the event-stream store raises its fence before any read (`crates/nessa-sdk/src/infrastructure/session_storage/save_batch.rs`) | yes |
 | `Replay(records)` | the record runtime's replay on open, after the raise | yes |
 | `Write` → `Deposed` | every event-stream append checks the fence in its own transaction; `Deposed` refuses the write | yes |
-| `Write` in one commit (`WholeWritesReplayed`) | a chat save's unit and its completion reach the records store as one `append_batch` (`save_batch.rs`); SQLite and Postgres each commit that batch in one transaction (event-stream `SqliteStore::append_batch`, `PostgresStore::append_batch`). Before this, Postgres committed each event alone, so a leader killed between them left a save only it could finish, and its successor refused that chat (`leaderKill`). A unit larger than one batch still spans commits, on either engine | P2-3 |
+| `Write` in one commit (`WholeWritesReplayed`) | a chat save's unit and its completion reach the records store as one `append_batch` (`save_batch.rs`); SQLite and Postgres each commit that batch in one transaction (event-stream `SqliteStore::append_batch`, `PostgresStore::append_batch`). Before this, Postgres committed each event alone, so a leader killed between them left a save only it could finish, and its successor refused that chat (`leaderKill`). A save larger than one batch still spans commits, on either engine; the next writer's replay completes the sealed units of a save left open ([save takeover](../sdk/save-takeover.md)) | P2-3 |
 | `Raise`/`Replay` of the registry | `RegistryStore::raise` then `load` (`crates/nessa-deployment/src/application/registry.rs`); Postgres: a fence row raised with `greatest`, and every write checks it and names the document's current revision in one transaction (`crates/nessa-postgres/src/registry.rs`); the credential registry opens on it at the leader's epoch (`LocalCredentialStore::open_shared`) | yes |
 | `Raise`/`Replay`/`Write` of the SQL stores | the leader opens every fenced SQL store while it acquires, before the product reads any store (`SQL_STORES` in `crates/nessa-server/src/composition/leader.rs`): `SqlStore` raises the store's fence on open and checks it inside every write's transaction (`crates/nessa-sql`; Postgres statements once in `crates/nessa-postgres/src/fence.rs`). Each is one more store `s` of the model, which checks three stand-ins for all of them; the model's rule `mine < fence` is `Epoch::against` (`crates/nessa-deployment/src/domain/epoch.rs`). One machine: the leader reads every local SQL store's fence before it takes the lease, so the local epoch starts above them all. First store: browser sessions | P2-3 |
 | `Raise`/`Replay` of audits | `AuditSink` | P2-3 |
@@ -280,6 +280,16 @@ adapters and hands the core the ports.
   is an explicit operator step.
 - **Lease.** The lease row's deadline is measured by the database's own
   clock (`clock_timestamp()`), so replicas never compare clocks.
+- **The lease has its own connections.** `PostgresLease::open` takes
+  `LeaseConnections`, not a pool: a two-connection pool that only
+  `LeaseConnections::open(url)` makes, so no other store can share it. Its
+  keep-alive must never wait behind the work the lease guards: when it shared
+  the record store's pool, a new leader replaying and carrying conversations
+  could hold every connection, and its first keep-alive waited past the
+  trusted window (1.2 s of the stress TTL's 1.5 s), so the leader stopped a
+  second after it won. A busy data pool cannot touch the lease now; the
+  Postgres test `a_leader_keeps_its_lease_while_every_data_connection_is_busy`
+  holds every data connection through four TTLs.
 - **Pool.** The connection pool is small on purpose: at most `size`
   connections, idle ones reused, closed ones dropped. Connections are
   plaintext for now, so the database must sit on a private network. The
@@ -328,10 +338,10 @@ second replica can show:
   takes over at a higher epoch and carries the turn on.
 - `leaderKillMidSave`: the leader dies while six chats are streaming, three
   times in a row. After each takeover the new leader must read every chat
-  within 20 s. A save cut between its unit and its completion would be
-  refused for good. A streaming save spans several 64-event commits, so it
-  still fails until a newer epoch abandons an older writer's unfinished
-  save; it joins CI with that change.
+  within 20 s. A streaming save spans several 64-event commits, so a kill
+  can cut it between them; the new leader's replay completes its sealed
+  units ([save takeover](../sdk/save-takeover.md)). It runs in CI with
+  `leaderKill`, `leaderRelay` and `leaderZombie`.
 - `leaderZombie`: the leader is paused (SIGSTOP) in the middle of a turn and
   woken after it lost the lease. Its late writes are refused by the fence, it
   exits 75, and the new leader keeps serving. It joins CI in P2-3: until then
