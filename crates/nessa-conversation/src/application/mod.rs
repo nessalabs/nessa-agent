@@ -358,9 +358,6 @@ pub use service::{
 };
 pub use service::{ExportAdmission, ExportHoldFailure, OpenPreparation, FENCE_LEASE_MS};
 pub use service::{
-    ListedConnector, ListedProfile, RegistryApplied, RegistryCaller, TeamRegistryError, TurnProfile,
-};
-pub use service::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
     WINDOW_ANSWER_TIMEOUT,
 };
