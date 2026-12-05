@@ -160,4 +160,26 @@ pub fn sandbox_store_contract(first: &dyn SandboxStore, second: &dyn SandboxStor
             .unwrap(),
         Applied::Deposed
     );
+
+    for round in 0..16u32 {
+        let conversation = format!("{round:08x}-1a2b-4c3d-8e9f-a0b1c2d3e4f5");
+        let sandbox = SandboxId::for_conversation(&conversation).unwrap();
+        let created = record(&conversation, 1, SandboxState::Asleep);
+        let answers: Vec<Applied> = std::thread::scope(|scope| {
+            let racers = [first, second].map(|store| {
+                let (sandbox, created) = (&sandbox, &created);
+                scope.spawn(move || store.apply(three, sandbox, None, created).unwrap())
+            });
+            racers.map(|racer| racer.join().unwrap()).into()
+        });
+        let won = answers
+            .iter()
+            .filter(|answer| matches!(answer, Applied::Committed(_)))
+            .count();
+        assert_eq!(won, 1, "two first writes race to one commit: {answers:?}");
+        assert!(
+            answers.contains(&Applied::Conflict),
+            "the loser conflicts: {answers:?}"
+        );
+    }
 }

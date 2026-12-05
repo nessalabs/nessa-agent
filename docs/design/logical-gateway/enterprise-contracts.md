@@ -740,8 +740,9 @@ The lifecycle is modelled in `docs/state/tla/services/gateway/SandboxController.
 - **Wake** writes `Waking` at the next generation, then the bootstrap secret, then asks `create` (or `restore` from the record's snapshot). The runner's environment is only `NESSA_RUNNER_URL` (literal) and `NESSA_BOOTSTRAP_TOKEN` (`EnvValue::Secret`, subject `sandbox-bootstrap:<instance name>`). The leader puts nothing else in `spec.environment`; the provider adds its own reserved variables (6b: `NESSA_RUNNER_EGRESS`, and `NESSA_RESTORE_URL`/`NESSA_RESTORE_SHA256` on a restore).
 - **Admit** verifies the `nsb1`/`nss1` credential, accepts a `hello` only for the record's own key (`ForeignIncarnation`, `ForeignGeneration`, `Superseded`, `Destroyed` otherwise), writes `Awake`, deletes the bootstrap secret, and answers `adopt` with a session token, the workload certificate and `egressPolicy`.
 - **Sleep** asks the runner to snapshot, asks the provider, and commits `Stopping` with the snapshot only at the revision it read (`SnapshotAtRevision`): an answer that arrives after a reset or any other write is dropped and its snapshot deleted.
-- **Reset** writes `Asleep` with no snapshot at a new generation; **destroy** keeps a `Destroying` tombstone so no key of that sandbox is ever asked again (`TombstoneOnDestroy`). A record of another store incarnation is rolled forward to `Asleep` under the leader's incarnation before any decision (`RollForwardStore`).
-- **Sweep** settles `Stopping`, times out a lost wake, puts to sleep an `Awake` record whose runner has been absent past the budget, and destroys provider instances no record serves.
+- **Reset** writes `Asleep` with no snapshot, keeping the generation (the next wake moves to a new one); **destroy** keeps a `Destroying` tombstone, written even when the sandbox has no record yet, so no key of that sandbox is ever asked again (`TombstoneOnDestroy`). A record of another store incarnation is rolled forward to `Asleep` under the leader's incarnation before any decision (`RollForwardStore`).
+- **Sweep** settles `Stopping`, times out a lost wake, moves an `Awake` record whose runner has been absent past the budget to `Stopping` (keeping its last snapshot) and asks the provider to stop, and destroys provider instances no record serves. It lists the provider first and reads each listed sandbox's record afresh before destroying, so an instance created after the record was written is never taken for an orphan.
+- The hub registers an adopted runner, then checks again that the record still names it (`serving`), and does the same after each renewal: a reset or destroy that lands while a certificate is being issued is caught by either its close or that check.
 
 Ports that stand in until their owners land:
 - `SandboxSecrets` (read, write, delete by scope and subject) stands in for P2-3's `SecretStore`; the root CA is cell scope `sandbox-root-ca`, stored as JSON `{certPem, keyPem}`. `MemorySandboxSecrets` and `write_test_root` serve tests until the cell-scope `KeyWrap` lands.
@@ -1303,7 +1304,7 @@ when { principal in resource.owner && principal.organization == resource.organiz
 
 @id("sandbox.egress")
 permit (principal is NessaConversation::Conversation, action == NessaConversation::Action::"sandbox.egress", resource is NessaConversation::EgressHost)
-when { principal.organization == resource.organization && (resource.origin == "default" || resource.origin == "connector") };
+when { principal.organization == resource.organization && !principal.deleted && (resource.origin == "default" || resource.origin == "connector") };
 ```
 
 Rules in Rust, not Cedar:

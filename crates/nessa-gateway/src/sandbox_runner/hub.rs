@@ -70,6 +70,7 @@ type SnapshotAnswer = Result<Snapshotted, SnapshotFailure>;
 struct Live {
     key: InstanceKey,
     admitted: Admitted,
+    allow: AllowSet,
     connection: u64,
     outbox: mpsc::UnboundedSender<Outgoing>,
     snapshots: BTreeMap<String, oneshot::Sender<SnapshotAnswer>>,
@@ -160,6 +161,7 @@ impl RunnerHub {
                 .filter(|live| &live.key == key)
                 .ok_or(NotConnected)?;
             live.egress_revision += 1;
+            live.allow = allow.clone();
             live.egress_revision
         };
         self.send(
@@ -188,28 +190,65 @@ impl RunnerHub {
         };
         let admitted = adoption.admitted.clone();
         let (outbox, inbox) = mpsc::unbounded_channel();
-        let connection = self.register(&admitted, outbox);
+        let Some(connection) = self.register(&admitted, &adoption.allow, outbox) else {
+            refuse(&mut socket, RefusedReason::Superseded).await;
+            return;
+        };
+        if !self.still_serving(&admitted) {
+            self.unregister(&admitted.key, connection);
+            refuse(&mut socket, RefusedReason::Superseded).await;
+            return;
+        }
         let adopt = LeaderFrame::Adopt(adoption.adopt);
         if send(&mut socket, &adopt).await.is_err() {
             self.unregister(&admitted.key, connection);
             return;
         }
         self.frames.frame(&admitted.key, RunnerFrame::Hello(hello));
-        self.run(socket, admitted.clone(), adoption.allow, inbox)
-            .await;
+        self.run(socket, admitted.clone(), inbox).await;
         self.unregister(&admitted.key, connection);
     }
 
-    fn register(&self, admitted: &Admitted, outbox: mpsc::UnboundedSender<Outgoing>) -> u64 {
+    fn still_serving(&self, admitted: &Admitted) -> bool {
+        match self
+            .admission
+            .controller()
+            .serving(&admitted.key, admitted.instance)
+        {
+            Ok(serving) => serving,
+            Err(error) => {
+                tracing::info!(%error, sandbox = %admitted.key, "serving not confirmed; the runner dials again");
+                false
+            }
+        }
+    }
+
+    fn register(
+        &self,
+        admitted: &Admitted,
+        allow: &AllowSet,
+        outbox: mpsc::UnboundedSender<Outgoing>,
+    ) -> Option<u64> {
         let key = &admitted.key;
         let mut links = self.links();
+        if links
+            .live
+            .get(&key.sandbox)
+            .is_some_and(|live| live.key.store == key.store && live.key.generation > key.generation)
+        {
+            return None;
+        }
         links.next += 1;
         let connection = links.next;
+        links
+            .last_seen
+            .retain(|seen, _| seen.sandbox != key.sandbox);
         let replaced = links.live.insert(
             key.sandbox.clone(),
             Live {
                 key: key.clone(),
                 admitted: admitted.clone(),
+                allow: allow.clone(),
                 connection,
                 outbox,
                 snapshots: BTreeMap::new(),
@@ -220,7 +259,7 @@ impl RunnerHub {
             let reason = (replaced.key != *key).then_some(RefusedReason::Superseded);
             let _ = replaced.outbox.send(Outgoing::Close(reason));
         }
-        connection
+        Some(connection)
     }
 
     fn unregister(&self, key: &InstanceKey, connection: u64) {
@@ -232,7 +271,13 @@ impl RunnerHub {
         {
             links.live.remove(&key.sandbox);
         }
+        if links.live.contains_key(&key.sandbox) {
+            return;
+        }
         let now = nessa_timer::clock::now();
+        links
+            .last_seen
+            .retain(|seen, _| seen.sandbox != key.sandbox);
         links.last_seen.insert(key.clone(), now);
     }
 
@@ -240,7 +285,6 @@ impl RunnerHub {
         &self,
         mut socket: WebSocket,
         mut admitted: Admitted,
-        mut allow: AllowSet,
         mut inbox: mpsc::UnboundedReceiver<Outgoing>,
     ) {
         let mut keepalive = tokio::time::interval(self.timing.keepalive);
@@ -254,7 +298,7 @@ impl RunnerHub {
                 incoming = next_frame(&mut socket) => {
                     let Some(frame) = incoming else { return };
                     heard = nessa_timer::clock::now();
-                    if let Some(answer) = self.answer(&admitted, &allow, frame).await {
+                    if let Some(answer) = self.answer(&admitted, frame).await {
                         if send(&mut socket, &answer).await.is_err() {
                             return;
                         }
@@ -283,13 +327,16 @@ impl RunnerHub {
                 _ = renewal.tick() => {
                     let revision = self.next_egress_revision(&admitted.key);
                     match self.admission.renew(&admitted, revision).await {
-                        Ok(adoption) => {
+                        Ok(adoption) if self.still_serving(&adoption.admitted) => {
                             admitted = adoption.admitted;
-                            allow = adoption.allow;
-                            self.renewed(&admitted);
+                            self.renewed(&admitted, &adoption.allow);
                             if send(&mut socket, &LeaderFrame::Adopt(adoption.adopt)).await.is_err() {
                                 return;
                             }
+                        }
+                        Ok(_) => {
+                            refuse(&mut socket, RefusedReason::Superseded).await;
+                            return;
                         }
                         Err(refused) => {
                             refuse(&mut socket, refused.0).await;
@@ -306,7 +353,7 @@ impl RunnerHub {
         }
     }
 
-    fn renewed(&self, admitted: &Admitted) {
+    fn renewed(&self, admitted: &Admitted, allow: &AllowSet) {
         if let Some(live) = self
             .links()
             .live
@@ -314,6 +361,7 @@ impl RunnerHub {
             .filter(|live| live.key == admitted.key)
         {
             live.admitted = admitted.clone();
+            live.allow = allow.clone();
         }
     }
 
@@ -330,12 +378,16 @@ impl RunnerHub {
             .unwrap_or(0)
     }
 
-    async fn answer(
-        &self,
-        admitted: &Admitted,
-        allow: &AllowSet,
-        frame: RunnerFrame,
-    ) -> Option<LeaderFrame> {
+    fn allow(&self, key: &InstanceKey) -> AllowSet {
+        self.links()
+            .live
+            .get(&key.sandbox)
+            .filter(|live| &live.key == key)
+            .map(|live| live.allow.clone())
+            .unwrap_or_default()
+    }
+
+    async fn answer(&self, admitted: &Admitted, frame: RunnerFrame) -> Option<LeaderFrame> {
         let term = self.admission.controller().term();
         match frame {
             RunnerFrame::Keepalive(_) => None,
@@ -343,6 +395,7 @@ impl RunnerHub {
                 self.mint_turn_token(admitted, &request).await,
             )),
             RunnerFrame::GitCredentialMint(request) => {
+                let allow = self.allow(&admitted.key);
                 let answer = if request.cmd_epoch != term.epoch.get() {
                     refused_git(&request, GitCredentialRefusal::EpochMismatch)
                 } else if request.conversation != admitted.conversation {
@@ -354,7 +407,7 @@ impl RunnerHub {
                 {
                     refused_git(&request, GitCredentialRefusal::HostNotConnected)
                 } else {
-                    self.git.mint(admitted, &request, allow).await
+                    self.git.mint(admitted, &request, &allow).await
                 };
                 Some(LeaderFrame::GitCredential(answer))
             }
@@ -479,7 +532,10 @@ impl RunnerLink for RunnerHub {
     }
 
     fn close(&self, key: &InstanceKey, why: Closing) {
-        let links = self.links();
+        let mut links = self.links();
+        if matches!(why, Closing::Reset | Closing::Destroyed) {
+            links.last_seen.remove(key);
+        }
         if let Some(live) = links.live.get(&key.sandbox).filter(|live| &live.key == key) {
             let reason = match why {
                 Closing::Sleeping => None,

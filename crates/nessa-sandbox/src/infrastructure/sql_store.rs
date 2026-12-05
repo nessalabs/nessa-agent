@@ -136,13 +136,13 @@ impl SandboxStore for SqlSandboxStore {
         }
         let body = encode(record)?;
         settle(self.store.write_at(epoch, |tx| -> Result<Applied, Outcome> {
+            let revision = next_revision(tx)?;
             if current(tx, sandbox)? != expected {
                 return Ok(Applied::Conflict);
             }
-            let revision = next_revision(tx)?;
             let changed = match expected {
                 None => tx.execute(
-                    "INSERT INTO sandbox_records(sandbox, revision, body) VALUES(?1, ?2, ?3)",
+                    "INSERT INTO sandbox_records(sandbox, revision, body) VALUES(?1, ?2, ?3) ON CONFLICT (sandbox) DO NOTHING",
                     params![sandbox.as_str(), revision.get(), body.clone()],
                 )?,
                 Some(previous) => tx.execute(

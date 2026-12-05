@@ -193,6 +193,7 @@ pub struct Swept {
     pub rolled_forward: Vec<SandboxId>,
     pub timed_out: Vec<SandboxId>,
     pub settled: Vec<SandboxId>,
+    pub abandoned: Vec<SandboxId>,
     pub destroyed: Vec<InstanceKey>,
 }
 
@@ -482,7 +483,7 @@ impl SandboxController {
                 return Err(ControllerError::Raced);
             }
             Err(error) => {
-                self.drop_snapshot(&snapshot).await;
+                self.drop_unreferenced(&sandbox, &snapshot).await;
                 return Err(error);
             }
         }
@@ -494,6 +495,22 @@ impl SandboxController {
             self.drop_snapshot(&replaced).await;
         }
         Ok(snapshot)
+    }
+
+    async fn drop_unreferenced(&self, sandbox: &SandboxId, snapshot: &SnapshotRef) {
+        match self.parts.store.load(sandbox) {
+            Ok(stored) => {
+                let kept = stored
+                    .and_then(|stored| stored.record.snapshot)
+                    .is_some_and(|kept| kept.id == snapshot.id);
+                if !kept {
+                    self.drop_snapshot(snapshot).await;
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, snapshot = %snapshot.id, "snapshot kept: the record could not be read");
+            }
+        }
     }
 
     async fn drop_snapshot(&self, snapshot: &SnapshotRef) {
@@ -528,12 +545,19 @@ impl SandboxController {
         link: &dyn RunnerLink,
     ) -> Result<(), ControllerError> {
         let sandbox = SandboxId::for_conversation(conversation)?;
-        let Some(stored) = self.parts.store.load(&sandbox)? else {
-            return Ok(());
-        };
-        let destroy = lifecycle::destroy(&stored.record);
+        let stored = self.parts.store.load(&sandbox)?;
+        let destroy = lifecycle::destroy(
+            &sandbox,
+            stored.as_ref().map(|stored| &stored.record),
+            self.parts.provider.capabilities().kind,
+            self.decide(),
+        );
         if let Some(next) = &destroy.next {
-            self.committed(&sandbox, Some(stored.revision), next)?;
+            self.committed(
+                &sandbox,
+                stored.as_ref().map(|stored| stored.revision),
+                next,
+            )?;
         }
         for listed in self.parts.provider.list(&sandbox).await? {
             link.close(&listed.key, Closing::Destroyed);
@@ -555,12 +579,8 @@ impl SandboxController {
 
     pub async fn sweep(&self, link: &dyn RunnerLink) -> Result<Swept, ControllerError> {
         let mut swept = Swept::default();
-        let mut records: BTreeMap<SandboxId, Stored> = BTreeMap::new();
         for stored in self.parts.store.list()? {
-            let settled = self.sweep_record(stored, link, &mut swept).await?;
-            if let Some(stored) = settled {
-                records.insert(stored.record.sandbox.clone(), stored);
-            }
+            self.sweep_record(stored, link, &mut swept).await?;
         }
         let listed = self
             .parts
@@ -575,8 +595,8 @@ impl SandboxController {
                 .push(instance);
         }
         for (sandbox, instances) in by_sandbox {
-            let record = records.get(&sandbox).map(|stored| &stored.record);
-            for orphan in lifecycle::orphans(record, &instances) {
+            let record = self.parts.store.load(&sandbox)?.map(|stored| stored.record);
+            for orphan in lifecycle::orphans(record.as_ref(), &instances) {
                 self.destroy_instance(&orphan.key, link).await;
                 swept.destroyed.push(orphan.key.clone());
             }
@@ -589,27 +609,26 @@ impl SandboxController {
         stored: Stored,
         link: &dyn RunnerLink,
         swept: &mut Swept,
-    ) -> Result<Option<Stored>, ControllerError> {
+    ) -> Result<(), ControllerError> {
         let sandbox = stored.record.sandbox.clone();
         let decide = self.decide();
-        let rewrite = |next: SandboxRecord| -> Result<Option<Stored>, ControllerError> {
-            Ok(match self.write(&sandbox, Some(stored.revision), &next)? {
-                Write::Committed(revision) => Some(Stored {
-                    revision,
-                    record: next,
-                }),
-                Write::Raced => None,
-            })
+        let rewrite = |next: SandboxRecord| -> Result<bool, ControllerError> {
+            Ok(matches!(
+                self.write(&sandbox, Some(stored.revision), &next)?,
+                Write::Committed(_)
+            ))
         };
         if let Some(next) = lifecycle::roll_forward(&stored.record, decide) {
             swept.rolled_forward.push(sandbox.clone());
-            return rewrite(next);
+            rewrite(next)?;
+            return Ok(());
         }
         if let Some(next) = lifecycle::wake_timeout(&stored.record, self.parts.budgets.wake, decide)
         {
             swept.timed_out.push(sandbox.clone());
             self.forget_bootstrap(&stored.record.instance_key());
-            return rewrite(next);
+            rewrite(next)?;
+            return Ok(());
         }
         let key = stored.record.instance_key();
         match stored.record.state {
@@ -617,7 +636,8 @@ impl SandboxController {
                 let state = self.parts.provider.state(&key).await?;
                 if let Some(next) = lifecycle::settle(&stored.record, state) {
                     swept.settled.push(sandbox.clone());
-                    return rewrite(next);
+                    rewrite(next)?;
+                    return Ok(());
                 }
                 if state != InstanceState::Stopping {
                     let _ = self.parts.provider.stop(&key).await;
@@ -628,12 +648,22 @@ impl SandboxController {
                 let state = self.parts.provider.state(&key).await?;
                 if let Some(next) = lifecycle::settle(&stored.record, state) {
                     swept.settled.push(sandbox.clone());
-                    return rewrite(next);
+                    rewrite(next)?;
+                    return Ok(());
+                }
+                if let Some(next) = lifecycle::abandon(&stored.record, decide) {
+                    if rewrite(next)? {
+                        swept.abandoned.push(sandbox.clone());
+                        link.close(&key, Closing::Sleeping);
+                        if let Err(error) = self.parts.provider.stop(&key).await {
+                            tracing::info!(%error, sandbox = %key, "stop not asked; the sweep asks again");
+                        }
+                    }
                 }
             }
             _ => {}
         }
-        Ok(Some(stored))
+        Ok(())
     }
 }
 

@@ -198,7 +198,7 @@ fn a_reset_sleeps_with_no_snapshot_and_retires_the_generation() {
 #[test]
 fn a_destroyed_sandbox_never_wakes_and_serves_nothing() {
     for record in records() {
-        let destroyed = lifecycle::destroy(&record);
+        let destroyed = lifecycle::destroy(&sandbox(), Some(&record), ProviderKind::Memory, at(1));
         let after = destroyed.next.clone().unwrap_or(record.clone());
         assert_eq!(after.state, SandboxState::Destroying);
         assert_eq!(after.snapshot, None);
@@ -294,6 +294,41 @@ fn the_sweep_spares_only_the_serving_key() {
             let expected =
                 Some(&listed.key) != serving.as_ref() && listed.state != InstanceState::Gone;
             assert_eq!(collected, expected, "{record:?} {listed:?}");
+        }
+    }
+}
+
+#[test]
+fn destroying_a_sandbox_with_no_record_leaves_a_tombstone() {
+    let destroyed = lifecycle::destroy(&sandbox(), None, ProviderKind::Memory, at(5));
+    let tombstone = destroyed.next.unwrap();
+    assert_eq!(tombstone.state, SandboxState::Destroying);
+    assert_eq!(tombstone.store, mine());
+    assert_eq!(destroyed.discarded, None);
+    assert_eq!(
+        lifecycle::wake(
+            &sandbox(),
+            Some(&tombstone),
+            ProviderKind::Memory,
+            [0; 32],
+            at(6)
+        ),
+        Err(WakeRefusal::Destroyed)
+    );
+}
+
+#[test]
+fn abandon_stops_only_a_serving_record_and_keeps_its_snapshot() {
+    for record in records() {
+        let abandoned = lifecycle::abandon(&record, at(9));
+        match record.state {
+            SandboxState::Awake { .. } => {
+                let next = abandoned.unwrap();
+                assert_eq!(next.state, SandboxState::Stopping { asked_at_ms: 9 });
+                assert_eq!(next.snapshot, record.snapshot);
+                assert_eq!(next.generation, record.generation);
+            }
+            _ => assert_eq!(abandoned, None),
         }
     }
 }

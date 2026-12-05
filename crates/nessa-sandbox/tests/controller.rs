@@ -519,6 +519,46 @@ async fn a_runner_gone_past_the_budget_puts_the_sandbox_to_sleep() {
 }
 
 #[tokio::test]
+async fn a_runner_lost_on_a_running_instance_is_stopped_then_settled() {
+    let world = World::new();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT).await.unwrap());
+    world.boot(&first).await;
+    admission.admit(&world.hello(&first, 1)).await.unwrap();
+
+    *link.absent.lock().unwrap() = Duration::from_secs(120);
+    let swept = controller.sweep(&link).await.unwrap();
+    assert_eq!(swept.abandoned.len(), 1);
+    assert!(matches!(
+        world.record().state,
+        SandboxState::Stopping { .. }
+    ));
+    for _ in 0..4 {
+        controller.sweep(&link).await.unwrap();
+    }
+    assert_eq!(world.record().state, SandboxState::Asleep);
+    let second = asked(controller.wake(CHAT).await.unwrap());
+    assert_eq!(second.generation.get(), 2);
+}
+
+#[tokio::test]
+async fn destroying_a_chat_with_no_sandbox_yet_leaves_a_tombstone() {
+    let world = World::new();
+    let controller = world.controller(1, incarnation(1));
+    let link = Link::default();
+    controller.destroy(CHAT, &link).await.unwrap();
+    assert_eq!(world.record().state, SandboxState::Destroying);
+    assert!(matches!(
+        controller.wake(CHAT).await,
+        Err(ControllerError::Refused(Refusal::Wake(
+            nessa_sandbox::application::lifecycle::WakeRefusal::Destroyed
+        )))
+    ));
+}
+
+#[tokio::test]
 async fn a_restored_record_wakes_under_the_new_incarnation() {
     let world = World::new();
     let old = world.controller(1, incarnation(1));

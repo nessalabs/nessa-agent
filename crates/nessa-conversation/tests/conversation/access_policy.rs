@@ -3216,6 +3216,7 @@ fn sandbox_egress_admits_a_default_or_connector_host_of_the_conversations_organi
                         origin,
                     });
                     let expected = owner.organization() == &leader
+                        && !deleted
                         && matches!(origin, "default" | "connector");
                     assert_eq!(
                         allowed(&decision),

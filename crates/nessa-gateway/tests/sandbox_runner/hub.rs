@@ -22,9 +22,10 @@ use nessa_protocol::sandbox_runner::{
 use nessa_sandbox::{
     application::{
         AdoptionConfig, Budgets, ControllerParts, ControllerTerm, EgressAllowSet, EgressCandidate,
-        EgressError, EgressHostPolicy, EgressOrigin, InstanceState, NativeSnapshots, Presence,
-        ProfileGitHosts, RunnerAdmission, RunnerLink, RunnerTokens, SandboxController,
-        SandboxProvider, SandboxState, SandboxStore, SpecTemplate, Woken, BOOTSTRAP_TOKEN,
+        EgressError, EgressHostPolicy, EgressOrigin, InstanceState, IssueError, NativeSnapshots,
+        Presence, ProfileGitHosts, RunnerAdmission, RunnerLink, RunnerTokens, SandboxController,
+        SandboxProvider, SandboxState, SandboxStore, SpecTemplate, Woken, WorkloadCertificate,
+        WorkloadIssuer, BOOTSTRAP_TOKEN,
     },
     infrastructure::{
         write_test_root, MemoryProvider, MemoryRunnerTokenSigner, MemorySandboxSecrets,
@@ -63,11 +64,40 @@ impl ProfileGitHosts for GitHub {
     }
 }
 
+#[derive(Default)]
+struct Gate {
+    closed: std::sync::atomic::AtomicBool,
+    entered: tokio::sync::Notify,
+    open: tokio::sync::Notify,
+}
+
+struct GatedIssuer {
+    inner: SecretWorkloadIssuer,
+    gate: Arc<Gate>,
+}
+
+#[async_trait]
+impl WorkloadIssuer for GatedIssuer {
+    async fn issue(
+        &self,
+        key: &InstanceKey,
+        deployment: &DeploymentId,
+        ttl: Duration,
+    ) -> Result<WorkloadCertificate, IssueError> {
+        if self.gate.closed.load(Ordering::SeqCst) {
+            self.gate.entered.notify_one();
+            self.gate.open.notified().await;
+        }
+        self.inner.issue(key, deployment, ttl).await
+    }
+}
+
 struct World {
     store: MemorySandboxStore,
     provider: Arc<MemoryProvider>,
     controller: Arc<SandboxController>,
     hub: Arc<RunnerHub>,
+    gate: Arc<Gate>,
     address: std::net::SocketAddr,
 }
 
@@ -118,9 +148,13 @@ impl World {
         });
         controller.acquire().unwrap();
         let controller = Arc::new(controller);
+        let gate = Arc::new(Gate::default());
         let admission = Arc::new(RunnerAdmission::new(
             controller.clone(),
-            Arc::new(SecretWorkloadIssuer::new(secrets.clone())),
+            Arc::new(GatedIssuer {
+                inner: SecretWorkloadIssuer::new(secrets.clone()),
+                gate: gate.clone(),
+            }),
             AdoptionConfig {
                 proxy: "https://egress.acme.example".to_owned(),
                 idle_report_ms: 30_000,
@@ -142,6 +176,7 @@ impl World {
             provider,
             controller,
             hub,
+            gate,
             address,
         }
     }
@@ -535,4 +570,26 @@ fn cedar_egress_admits_hosts_of_the_leaders_organization_only() {
         assert!(!hosts.admits("foreign-chat", &candidate).unwrap());
         assert!(!hosts.admits("unknown-chat", &candidate).unwrap());
     }
+}
+
+#[tokio::test]
+async fn a_reset_while_the_certificate_is_issued_refuses_the_runner() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    world.gate.closed.store(true, Ordering::SeqCst);
+    let mut client = world.dial(None).await.unwrap();
+    send(&mut client, RunnerFrame::Hello(world.hello(&key))).await;
+    world.gate.entered.notified().await;
+    world
+        .controller
+        .reset(CHAT, world.hub.as_ref())
+        .await
+        .unwrap();
+    world.gate.open.notify_one();
+    assert!(matches!(
+        next(&mut client).await,
+        Some(LeaderFrame::Refused(refused)) if refused.reason == RefusedReason::Superseded
+    ));
+    assert_eq!(next(&mut client).await, None);
+    assert!(matches!(world.hub.presence(&key), Presence::AbsentFor(_)));
 }

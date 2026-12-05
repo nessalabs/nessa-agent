@@ -230,7 +230,28 @@ pub struct Destroy {
     pub discarded: Option<SnapshotRef>,
 }
 
-pub fn destroy(record: &SandboxRecord) -> Destroy {
+pub fn destroy(
+    sandbox: &SandboxId,
+    current: Option<&SandboxRecord>,
+    provider: ProviderKind,
+    at: Decide,
+) -> Destroy {
+    let Some(record) = current else {
+        return Destroy {
+            discarded: None,
+            next: Some(SandboxRecord {
+                sandbox: sandbox.clone(),
+                conversation: sandbox.conversation().to_owned(),
+                store: at.store,
+                generation: Generation::FIRST,
+                state: SandboxState::Destroying,
+                snapshot: None,
+                provider,
+                spec_digest: [0; 32],
+                last_active_ms: at.now_ms,
+            }),
+        };
+    };
     Destroy {
         discarded: record.snapshot.clone(),
         next: (record.state != SandboxState::Destroying || record.snapshot.is_some()).then(|| {
@@ -241,6 +262,15 @@ pub fn destroy(record: &SandboxRecord) -> Destroy {
             }
         }),
     }
+}
+
+pub fn abandon(record: &SandboxRecord, at: Decide) -> Option<SandboxRecord> {
+    matches!(record.state, SandboxState::Awake { .. }).then(|| SandboxRecord {
+        state: SandboxState::Stopping {
+            asked_at_ms: at.now_ms,
+        },
+        ..record.clone()
+    })
 }
 
 pub fn roll_forward(record: &SandboxRecord, at: Decide) -> Option<SandboxRecord> {
