@@ -74,7 +74,9 @@ frame before showed and this one does not list is kept, cut by bytes against
 the new frame, and a page joins only where it meets what is known of its turn
 ([Keep every turn's text in one place as the view moves](transcript-turn-text.md)).
 
-The window owns where the reader is (`desktop-transcript-scroll`). A stand-in
+The window owns where the reader is (`desktop-transcript-scroll`): the first
+row that starts on the screen, so a stand-in cut by the top edge that is read
+and changes height never moves the words below it. A stand-in
 and the turn that replaces it are one group: when the anchored row leaves, the
 first row of its group takes its place and starts where it started, so a
 reader looking at a stand-in sees the turn's start come in there. Rows that
