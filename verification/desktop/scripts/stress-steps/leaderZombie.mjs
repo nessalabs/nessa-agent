@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto"
 import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { TERM_ENDED_EXIT, viewUntil } from "../lib/replica-pair.mjs"
 
+export const pair = { needs: [] }
+
 export default async function leaderZombieStep(pair, step, failures) {
   const before = failures.length
   const zombie = await pair.leader()

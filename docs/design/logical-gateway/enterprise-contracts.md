@@ -1015,10 +1015,10 @@ How each launcher resolves the placeholders:
 
 `CODEX_DELIVERY` is held once (m5). The pinned test sets the const, `launch_spec` copies it into the field, and every launcher and the scripted agent read only the field. The pinned test runs before any P2-6 runner work lands. The default assumption is `Environment`.
 
-`--settings` is never passed. The scripted agent (`scripted-agent.mjs` plus `scripted-model.mjs`, P2-5) reads `session/new._meta.claudeCode.options.settings.apiKeyHelper`, and for Codex `CODEX_CONFIG` or the `-c` arguments as the field says. It reads nothing else.
+`--settings` is never passed. The scripted agent (`scripted-agent.mjs` plus `scripted-model.mjs`, P2-5) reads `ANTHROPIC_BASE_URL` and `session/new._meta.claudeCode.options.settings.apiKeyHelper`, and for Codex the provider in `$CODEX_HOME/config.toml`, which is where Codex ACP 1.12.0 takes it from. It reads nothing else. Like the pinned agents, it retries a 403: Claude runs its helper again each time and gives up after 11 attempts; Codex tries 6 times without the helper.
 
 Delivery tests:
-- Pinned-binary tests against `fake-model-provider.mjs`: the helper's token is seen; a 401 re-runs the helper once; a 403 is not retried.
+- Pinned-binary tests against `fake-model-provider.mjs`: the helper's token is seen; a 401 re-runs the helper once; a 403 is retried as above.
 - The fingerprint is equal across two initiators.
 - No removed credential appears in the process env.
 
@@ -1141,6 +1141,9 @@ R = required in a hosted cell, O = optional, — = must be unset in hosted. Owne
 | `NESSA_RESTORE_WINDOW_HOURS` | `composition::hosted` (P2-H); read by P2-3's collector | R | from the manifest |
 | `NESSA_LEDGER_DATABASE_URL` | P2-5 `nessa-model-egress` | R secret | `u_<D>`; never copied by a restore |
 | `NESSA_MODEL_EGRESS_URL` | P2-5 | R | `https://egress.A`, one per deployment origin; in P3 every deployment's `egress.A` reaches the cell's one egress process (§11) |
+| `NESSA_EGRESS_LISTEN` | P2-5 `nessa egress serve` | R | the egress listen address; the stress `egressProxy` fixture passes `127.0.0.1:<port>` |
+| `NESSA_EGRESS_PRICE_BOOK` | P2-5 `nessa egress serve` | O | a price book file in place of `protocol/defaults/model-prices.json`; tests only |
+| `NESSA_EGRESS_ANTHROPIC_URL`, `NESSA_EGRESS_OPENAI_URL` | P2-5 `nessa egress serve` | O | the upstream bases (`https://api.anthropic.com`, `https://api.openai.com/v1` when absent); the stress fixture points them at `fake-model-provider.mjs` |
 | `NESSA_SANDBOX_PROVIDER` | P2-6 | R `fly` (`local-process` only with `NESSA_STAGE=ci`) | |
 | `NESSA_FLY_APP`, `NESSA_FLY_API_TOKEN` | P2-6 Fly adapter | R (token secret) | |
 | `NESSA_TELEMETRY` | `composition::telemetry` (P2-H edit) | O `otel` | `config.json` telemetry is ignored in hosted |
@@ -1369,6 +1372,14 @@ Special steps (`phase-table.mjs`):
 P2-4's row is not changed by PR A. The phone sign-in rows (`nativeHostedSignIn`, the phone sites) are added after P2-4 merges, by the phone follow-up's own first PR (R2-M7).
 
 The step `payerFixed` asserts two things. The held turn's requests after Red's key is removed are `refused_key_removed` rows with payer Red. The next turn is paid by the org (`payerFallback: true`).
+
+Harness as built (P2-5.s):
+- **Fixtures.** `lib/stress-fixtures.mjs` loads `stress-fixtures/<name>.mjs` (default export `{ name, needs, start(context) }`). A step names what it needs in its `plan.needs` (single-gateway run) or `pair.needs` (two-replica run); a chaos action in its `needs`. `startFixtures` starts the closure of those names in dependency order, each seeing the handles and environment of those before it. A fixture registers each cleanup with `context.defer` the moment the resource exists, so a start that fails partway is still cleaned up; the registry is the one owner of closing. It throws on an unknown name, a cycle, or two fixtures setting one variable, and on any failure closes what started, newest first. A step reaches a fixture only as `run.stack.fixtures.<name>` or `pair.fixtures.<name>`. The lifecycle is checked by enumerating every acyclic needs graph on four fixtures with every start, conflict and close fault (`lib/stress-fixtures.test.mjs`).
+- **Pair steps.** `two-replica.mjs` runs every `stress-steps/*.mjs` file that exports `pair`; a file exports `plan` or `pair`, never both.
+- **Scripted model.** `scripted-model.mjs` reads Claude's `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` and the session's `_meta.claudeCode.options.settings.apiKeyHelper`, and Codex's `$CODEX_HOME/config.toml` (`model_provider`, `[model_providers.<id>]` `base_url`, `wire_api`, `[model_providers.<id>.auth]`). Nothing else gives it a credential: with no helper or auth command it has no endpoint, even when a removed credential such as `ANTHROPIC_API_KEY` leaked into its environment. A 401 runs the helper again once; a 403 is retried as §7 says. Concurrent calls share one helper run. The scenario step `model` makes the calls; a turn's ACP usage is the sum of its provider usage unless its `end` sets one.
+- **Fake provider.** `lib/fake-model-provider.mjs` answers `/anthropic/v1/messages`, `/v1/messages`, `/openai/v1/responses` and `/v1/responses`, only for keys it minted (`key(account)`), with `request-id`/`x-request-id` = `providerRequestId`. `priceBook(path)` writes the fake models' rows in the `usage-vectors.json` price shape; P2-5a aligns it with `model-prices.json` when it lands.
+- **Not run until their owners land.** The `egressProxy` fixture starts `nessa egress serve` and answers `CannotRun` while the binary has no such subcommand, so `enterpriseOrg` and the step `enterpriseSmoke` (knob `enterpriseSmokes`, default 0) do too; P2-5a's PR sets that default to 1. The `oidc` fixture starts P2-4's `lib/fake-oidc.mjs` (ID-token lifetime from the knob `oidcTtl`, 300 s by default, 30 s in the pair harness); the pair step `hostedFailover` needs it. `enterpriseOrg` seeds with `identity: "local"`; seeding through OIDC comes with the PR that first needs it after P2-4 merges, which adds `oidc` to `enterpriseOrg.needs`.
+- **Chaos.** `enterprise-chaos.mjs` plays `--waves` seeded waves of `chaos-actions/<kind>.mjs` (`{ kind, needs, weight, apply(world) }`) on a replica pair, checking after each that a leader answers, its epoch can be read, and it never falls. With zero waves it starts nothing and exits 0. Until P2-5a lands, a plan that picks `egressRestart` ends `CannotRun` (exit 2); `--only leaderKill` runs today.
 
 Harness facts: the enterprise org runs on one-replica Postgres, with the egress as its own process (`nessa egress serve`) in both harnesses. Seeding uses OIDC (P2-4), with `identity: "local"` as the fallback.
 
