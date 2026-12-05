@@ -51,12 +51,12 @@ pub const MAX_KEPT_EVENTS: usize = 10_000;
 fn keep<T>(events: &Mutex<Vec<T>>, event: T, kind: &str) {
     let mut events = events.lock().unwrap_or_else(PoisonError::into_inner);
     if events.len() >= MAX_KEPT_EVENTS {
-        let over = events.len() + 1 - MAX_KEPT_EVENTS;
+        let over = events.len() + 1 - MAX_KEPT_EVENTS / 2;
         events.drain(..over);
         tracing::warn!(
             kind,
             dropped = over,
-            kept = MAX_KEPT_EVENTS,
+            kept = events.len(),
             "the in-memory sandbox audit dropped its oldest events"
         );
     }

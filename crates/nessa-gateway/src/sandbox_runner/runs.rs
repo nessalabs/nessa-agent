@@ -282,18 +282,34 @@ impl SandboxRuns {
         }
     }
 
-    async fn close(&self, side: &Side) -> Result<(), Refused> {
+    async fn close(&self, side: &Side, drained_within: Duration) -> Result<(), Refused> {
+        let mut draining_since = None;
         loop {
             let mut linked = side.linked.subscribe();
-            match side.state().table.close() {
+            let refused = side.state().table.close();
+            let wait = match refused {
                 Ok(()) => {
                     side.bump();
                     return Ok(());
                 }
-                Err(Refused::Closing | Refused::Draining) => {}
+                Err(Refused::Closing) => {
+                    draining_since = None;
+                    None
+                }
+                Err(Refused::Draining) => {
+                    let since = *draining_since.get_or_insert_with(nessa_timer::clock::now);
+                    Some(since + drained_within)
+                }
                 Err(refused) => return Err(refused),
-            }
-            if linked.changed().await.is_err() {
+            };
+            let changed = match wait {
+                Some(deadline) => match tokio::time::timeout_at(deadline, linked.changed()).await {
+                    Ok(changed) => changed,
+                    Err(_) => return Err(Refused::Busy),
+                },
+                None => linked.changed().await,
+            };
+            if changed.is_err() {
                 return Err(Refused::Closing);
             }
         }
@@ -496,10 +512,10 @@ impl SandboxRuns {
             .map_err(|_| SandboxResetError::Unavailable)?;
         let side = self.side(&sandbox);
         let drained = self.controller.budgets().lost_runner * 2 + self.timing.stop_margin;
-        match tokio::time::timeout(drained, self.close(&side)).await {
-            Ok(Ok(())) => {}
-            Ok(Err(Refused::Busy)) | Err(_) => return Err(SandboxResetError::TurnRunning),
-            Ok(Err(_)) => return Err(SandboxResetError::Unavailable),
+        match self.close(&side, drained).await {
+            Ok(()) => {}
+            Err(Refused::Busy) => return Err(SandboxResetError::TurnRunning),
+            Err(_) => return Err(SandboxResetError::Unavailable),
         }
         let reopen = Reopen {
             runs: &self,
@@ -564,7 +580,10 @@ impl SandboxRuns {
                     let serving = record.as_ref().and_then(lifecycle::serving_key);
                     state.table.owed_only_to(serving.as_ref());
                     if let Some(record) = record {
-                        if matches!(record.state, SandboxState::Awake { .. }) {
+                        if matches!(
+                            record.state,
+                            SandboxState::Awake { .. } | SandboxState::Waking { .. }
+                        ) {
                             state.table.launch_queued(&record.instance_key(), effects);
                         }
                     }

@@ -293,7 +293,8 @@ QueueTimeout ==
                  unlinked, long, runner, ran, applied, sends, misjudged, hub, pending, owe>>
 
 \* The table's tick sends a queued launch again on an adopted link of its
-\* key, while its instance is awake.
+\* key. The gateway also asks the sandbox record that the instance is waking
+\* or awake; the record is not modelled here.
 Resend ==
   /\ phase = "queued" /\ Sendable /\ (RouteByLink => hub = link.conn)
   /\ phase' = "launching"

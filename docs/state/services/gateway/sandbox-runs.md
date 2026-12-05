@@ -44,7 +44,8 @@ model:
     Held: "The hub refuses a launch on the table's own adopted link, as while a
       snapshot holds the runs; the launch waits queued."
     Resend: "The table's tick sends a queued launch again on an adopted link of its
-      key, while its instance is awake."
+      key (the gateway also requires the record to say that instance is waking
+      or awake)."
     QueueTimeout: "A queued launch not taken within the lost budget of its own
       queueing is given up, unsent."
     Write: "The harness writes an input."
@@ -57,9 +58,9 @@ model:
     Forged: "A frame of an older connection or of another epoch arrives."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T11:52:58.773Z
+  date: 2026-12-05T12:06:46.208Z
   config: tla/services/gateway/SandboxRuns.cfg
-  modelDigest: 475e70a16db5623e13f089466095a8d606e965e85effa2df8edc62ecf8232f06
+  modelDigest: 22f63e3e0fbfe41dcff4b6763c91617a54a37894892efcf56aa9bf57b3cbf284
   states: 1999
   held:
     - TypeOK
@@ -105,7 +106,7 @@ stateDiagram-v2
     Unlaunched --> Launching: launch, sent on the adopted link of the key
     Unlaunched --> Queued: launch with no adopted link of the key
     Launching --> Queued: the hub refused the launch
-    Queued --> Launching: adopt of the key, or a tick on its adopted link while the record says that instance is awake (sent again)
+    Queued --> Launching: adopt of the key, or a tick on its adopted link while the record says that instance is waking or awake (sent again)
     Queued --> Ended: lost budget past its first queueing (lost, unsent)
     Queued --> Ended: an adopt or hello of another generation (superseded)
     Queued --> Ended: stop (never launched)
@@ -165,8 +166,10 @@ go are still stopping (`Draining`), and refuses a second closer
 began waking before the close tries again after the reopen instead of
 failing. The gateway runs a sleep and a reset each on a task of its own,
 reopens from a guard (so neither a caller going away nor a panic leaves the
-gate closed), and gives a reset's wait for draining runs a bound (twice the
-lost budget), past which it answers that a turn is running.
+gate closed). A reset waits for an idle sleep that holds the gate for as
+long as it takes; its wait for runs let go to finish draining is bounded
+(twice the lost budget plus the stop margin), past which it answers that a
+turn is running.
 
 A turn's lease starts one process. A harness that asks it for a second one
 is refused, and the lease's end (`ends`) has already resolved with the first
@@ -204,8 +207,9 @@ hello reaches the table. The hub refuses a send naming any other connection
 (`NotSent::NotConnected`), and it refuses a launch while a snapshot holds
 the runs (`NotSent::Snapshotting`). A refused launch goes back to the queue
 and is sent again on the next adopt, or on the next tick while the link is
-adopted and the sandbox record says that instance is awake (never into an
-instance being stopped after a snapshot). A queued launch has its own
+adopted and the sandbox record says that instance is waking or awake (never
+into an instance being stopped after a snapshot). The model's `Resend` has
+no sandbox record; that guard is the gateway's, from the record. A queued launch has its own
 clock, from its first queueing; it never starts the link's. The gateway
 reads the record on a tick only for a table that owes a stop or holds a
 queued launch. A launch routed to the newer
