@@ -4405,6 +4405,8 @@ pub struct ConversationNoteAuthor {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<ConversationAgentSource>,
 }
 #[derive(Deserialize, Serialize)]

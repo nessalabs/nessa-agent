@@ -4109,6 +4109,8 @@ export interface ConversationNoteAuthor {
   surface: string
   /** The person who left it through a share of the conversation, by principal id. Absent for every other note. */
   person?: string
+  /** That person's display name, read from the reader's organization registry as the view was read. Absent when the registry holds no name for them. */
+  personName?: string
   /** The verified source turn when kind is agent. */
   agent?: ConversationAgentSource
 }

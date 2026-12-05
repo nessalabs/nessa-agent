@@ -32,6 +32,8 @@ export {
   questionChoicesReady,
   questionFieldReady,
   textContent,
+  personName,
+  UNNAMED_PERSON,
 } from "./model"
 export { ConversationNotification } from "./ui/conversation-notification"
 export { ConversationQueue } from "./ui/conversation-queue"

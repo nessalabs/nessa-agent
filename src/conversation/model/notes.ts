@@ -37,6 +37,8 @@ export type NoteAuthor = {
   surface: string
   /** The person who left it through a share of the conversation. */
   person?: string
+  /** That person's name as the gateway's registry held it when the view was read. */
+  personName?: string
   /** The source turn for an agent note. */
   agent?: AgentSource
 }

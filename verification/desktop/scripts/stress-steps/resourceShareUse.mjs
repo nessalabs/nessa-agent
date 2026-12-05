@@ -14,7 +14,7 @@ import { expectShown, prompt, settled } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "resourceShareUses",
   default: 1,
-  what: "a chat the window's person starts from its composer and shares from its ⋯ menu's Share… with a second person of the organization (the picker lists only the organization's people and teams), who finds it under Shared with you in their own window: shared to read, it shows Read only; shared to comment, their comment from that window is kept beside the chat, shown in the owner's window and never handed to the agent, and their send is refused; shared to use, they drive the chat from their window when its agent runs on an API key (and are refused on a subscription), and the owner's window shows their turn; stopped, their next send is refused and their window says their access ended; and a passed end time refuses their next send",
+  what: "a chat the window's person starts from its composer and shares from its ⋯ menu's Share… with a second person of the organization (the picker lists only the organization's people and teams), who finds it under Shared with you in their own window: shared to read, it shows Read only; shared to comment, their comment from that window is kept beside the chat, shown in both windows under the name the registry holds for them, never their id, and never handed to the agent, and their send is refused; shared to use, they drive the chat from their window when its agent runs on an API key (and are refused on a subscription), and the owner's window shows their turn; stopped, their next send is refused and their window says their access ended; and a passed end time refuses their next send",
   after: 311,
 }
 
@@ -371,11 +371,16 @@ export default async function resourceShareUseStep(run, step, failures) {
     ]) {
       const line = page
         .locator("[data-note-comment]")
-        .filter({ hasText: `${sharee.principalId} commented: ${remark}` })
+        .filter({ hasText: `${sharee.displayName} commented: ${remark}` })
       if (!(await line.first().isVisible()))
         failures.push(
-          `the ${where} window does not show the comment as "<person> commented:"`,
+          `the ${where} window does not show the comment as "${sharee.displayName} commented:", the name the registry holds`,
         )
+      const byId = page
+        .locator("[data-note-comment]")
+        .filter({ hasText: `${sharee.principalId} commented:` })
+      if ((await byId.count()) > 0)
+        failures.push(`the ${where} window labels the comment with a principal id`)
     }
     await shot(run, other.page, "comment")
     const note = await waitFor(async () => {

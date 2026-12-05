@@ -1,7 +1,7 @@
 import { Card } from "@nessa-ui/react/card"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { StatusLabel, type StatusLabelTone } from "@nessa-ui/react/status-label"
-import { noteAuthorLabel, noteStateLabel, type Note } from "../model"
+import { noteAuthorLabel, noteStateLabel, personName, type Note } from "../model"
 
 /** How a note's state reads at a glance; the words say what it is. */
 const stateTones: Record<Note["deliveryState"], StatusLabelTone> = {
@@ -87,11 +87,11 @@ function CommentRow({
       <RandomAvatar
         className="size-4 flex-none translate-y-0.5"
         seed={person}
-        name={person}
+        name={personName({ displayName: note.author.personName })}
       />
       <p className="m-0 min-w-0 flex-1 font-sans nessa-text-1 text-muted-foreground [overflow-wrap:anywhere]">
         <bdi data-note-label className="font-medium text-foreground">
-          {person}
+          {personName({ displayName: note.author.personName })}
         </bdi>{" "}
         commented:{" "}
         <span data-note-text dir="auto" className="whitespace-pre-wrap">

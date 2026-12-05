@@ -246,13 +246,18 @@ it("labels each note with who left it, from where, and where it stands", async (
   expect(row("recorded")?.getAttribute("role")).toBe("note")
 })
 
-it("shows a comment through a share as one line: who commented, then what they said", async () => {
+it("shows a comment through a share as one line: who commented by name, then what they said", async () => {
   await render(
     conversation(
       [
         note("comment", {
           text: "the gateway side sends no close frame either",
-          author: { kind: "grant", surface: "credential-1", person: "kai" },
+          author: {
+            kind: "grant",
+            surface: "credential-1",
+            person: "principal-kai",
+            personName: "Kai Moreno",
+          },
         }),
       ],
       [],
@@ -261,12 +266,30 @@ it("shows a comment through a share as one line: who commented, then what they s
   const comment = row("comment")
   expect(comment?.hasAttribute("data-note-comment")).toBe(true)
   expect(comment?.getAttribute("role")).toBe("note")
-  expect(comment?.querySelector("[data-note-label]")?.textContent).toBe("kai")
+  expect(comment?.querySelector("[data-note-label]")?.textContent).toBe("Kai Moreno")
   expect(comment?.textContent).toContain(
-    "kai commented: the gateway side sends no close frame either",
+    "Kai Moreno commented: the gateway side sends no close frame either",
   )
+  expect(comment?.textContent).not.toContain("principal-kai")
   expect(comment?.textContent).not.toContain("credential-1")
   expect(comment?.querySelector("[data-note-status]")).toBeNull()
+})
+
+it("shows the one fallback, never the id, for a commenter the registry holds no name for", async () => {
+  await render(
+    conversation(
+      [
+        note("comment", {
+          text: "left before names",
+          author: { kind: "grant", surface: "credential-1", person: "principal-kai" },
+        }),
+      ],
+      [],
+    ),
+  )
+  const comment = row("comment")
+  expect(comment?.querySelector("[data-note-label]")?.textContent).toBe("Unnamed person")
+  expect(comment?.textContent).not.toContain("principal-kai")
 })
 
 it("shows what a note says as plain text, never as markdown or markup", async () => {
