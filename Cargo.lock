@@ -4387,6 +4387,7 @@ dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
  "nessa-deployment",
+ "nessa-protocol",
  "nessa-sandbox",
  "nessa-timer",
  "rcgen",

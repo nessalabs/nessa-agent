@@ -7,12 +7,11 @@ use std::{
     time::Duration,
 };
 
-use nessa_sandbox::infrastructure::{
-    labels::hex,
-    runner_cli::{
-        digest_line, ArchiveLine, Archived, ARCHIVE, DIGEST, EXIT_RESTORE_FAILED, EXIT_TOO_LARGE,
-        RESTORED, RESTORE_SHA256, RESTORE_URL,
-    },
+use std::os::unix::fs::MetadataExt;
+
+use nessa_sandbox::infrastructure::runner_cli::{
+    digest_line, hex, tree_digest, ArchiveLine, Archived, EntryKind, TreeEntry, ARCHIVE, DIGEST,
+    EXIT_RESTORE_FAILED, EXIT_TOO_LARGE, RESTORED, RESTORE_SHA256, RESTORE_URL,
 };
 use sha2::{Digest, Sha256};
 
@@ -46,15 +45,51 @@ fn tree(root: &Path) -> std::io::Result<Tree> {
     Ok(tree)
 }
 
-fn tree_digest(tree: &Tree) -> [u8; 32] {
-    let mut hash = Sha256::new();
-    for (path, bytes) in tree {
-        hash.update(path.as_bytes());
-        hash.update(b"\x00file\x00644\x00");
-        hash.update(hex(&Sha256::digest(bytes)).as_bytes());
-        hash.update(b"\n");
+fn entries(folder: &Path, name: &str, out: &mut Vec<TreeEntry>) -> std::io::Result<()> {
+    let metadata = match std::fs::symlink_metadata(folder) {
+        Ok(metadata) if metadata.is_dir() => metadata,
+        Ok(_) => return Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    out.push(TreeEntry {
+        path: name.to_owned(),
+        kind: EntryKind::Directory,
+        mode: metadata.mode(),
+        content: None,
+    });
+    for child in std::fs::read_dir(folder)? {
+        let child = child?;
+        let child_name = format!("{name}/{}", child.file_name().to_string_lossy());
+        let metadata = std::fs::symlink_metadata(child.path())?;
+        if metadata.is_dir() {
+            entries(&child.path(), &child_name, out)?;
+        } else if metadata.file_type().is_symlink() {
+            let target = std::fs::read_link(child.path())?;
+            out.push(TreeEntry {
+                path: child_name,
+                kind: EntryKind::Symlink,
+                mode: metadata.mode(),
+                content: Some(Sha256::digest(target.as_os_str().as_encoded_bytes()).into()),
+            });
+        } else if metadata.is_file() {
+            out.push(TreeEntry {
+                path: child_name,
+                kind: EntryKind::File,
+                mode: metadata.mode(),
+                content: Some(Sha256::digest(std::fs::read(child.path())?).into()),
+            });
+        }
     }
-    hash.finalize().into()
+    Ok(())
+}
+
+fn live_digest(root: &Path) -> std::io::Result<[u8; 32]> {
+    let mut out = Vec::new();
+    for part in ["workspace", "native"] {
+        entries(&root.join(part), part, &mut out)?;
+    }
+    Ok(tree_digest(out))
 }
 
 fn unpack(root: &Path, archive: &[u8]) -> std::io::Result<()> {
@@ -105,9 +140,9 @@ fn arguments() -> Arguments {
 fn main() -> ExitCode {
     let arguments = arguments();
     match arguments.command.as_str() {
-        DIGEST => match tree(&arguments.root) {
+        DIGEST => match live_digest(&arguments.root) {
             Ok(tree) => {
-                println!("{}", digest_line(&tree_digest(&tree)));
+                println!("{}", digest_line(&tree));
                 ExitCode::SUCCESS
             }
             Err(error) => {
@@ -116,7 +151,8 @@ fn main() -> ExitCode {
             }
         },
         ARCHIVE => {
-            let Ok(tree) = tree(&arguments.root) else {
+            let (Ok(tree), Ok(digest)) = (tree(&arguments.root), live_digest(&arguments.root))
+            else {
                 return ExitCode::from(1);
             };
             let bytes = serde_json::to_vec(&tree).unwrap_or_default();
@@ -138,7 +174,7 @@ fn main() -> ExitCode {
             let archived = Archived {
                 bytes: bytes.len() as u64,
                 sha256: Sha256::digest(&bytes).into(),
-                tree: tree_digest(&tree),
+                tree: digest,
             };
             println!("{}", ArchiveLine::Archived(archived).line());
             ExitCode::SUCCESS

@@ -43,19 +43,21 @@ pub struct Fly {
 
 pub type Shared = Arc<Mutex<Fly>>;
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
+use nessa_sandbox::infrastructure::runner_cli::{
+    digest_line, hex, ArchiveLine, Archived, EntryKind, TreeEntry,
+};
 
-pub fn tree_digest(tree: &Tree) -> String {
-    let mut hash = Sha256::new();
-    for (path, bytes) in tree {
-        hash.update(path.as_bytes());
-        hash.update(b"\x00file\x00644\x00");
-        hash.update(hex(&Sha256::digest(bytes)).as_bytes());
-        hash.update(b"\n");
-    }
-    hex(&hash.finalize())
+pub fn tree_digest(tree: &Tree) -> [u8; 32] {
+    nessa_sandbox::infrastructure::runner_cli::tree_digest(
+        tree.iter()
+            .map(|(path, bytes)| TreeEntry {
+                path: path.clone(),
+                kind: EntryKind::File,
+                mode: 0o100644,
+                content: Some(Sha256::digest(bytes).into()),
+            })
+            .collect(),
+    )
 }
 
 fn view(machine: &FakeMachine) -> Value {
@@ -251,10 +253,7 @@ async fn exec(
         .unwrap_or_default();
     let words: Vec<&str> = command.iter().map(String::as_str).collect();
     match words.as_slice() {
-        [_, "digest"] => exec_answer(
-            0,
-            format!("{{\"tree\":\"{}\"}}", tree_digest(&machine.workspace)),
-        ),
+        [_, "digest"] => exec_answer(0, digest_line(&tree_digest(&machine.workspace))),
         [_, "archive", "--max-bytes", limit, "--upload", url] => {
             let limit: u64 = limit.parse().unwrap_or(0);
             let bytes = serde_json::to_vec(&machine.workspace).unwrap();
@@ -267,12 +266,12 @@ async fn exec(
             std::fs::write(path, &bytes).unwrap();
             exec_answer(
                 0,
-                format!(
-                    "{{\"bytes\":{},\"sha256\":\"{}\",\"tree\":\"{}\"}}",
-                    bytes.len(),
-                    hex(&Sha256::digest(&bytes)),
-                    tree_digest(&machine.workspace)
-                ),
+                ArchiveLine::Archived(Archived {
+                    bytes: bytes.len() as u64,
+                    sha256: Sha256::digest(&bytes).into(),
+                    tree: tree_digest(&machine.workspace),
+                })
+                .line(),
             )
         }
         ["/bin/sh", "-c", _, "sh", path] => {

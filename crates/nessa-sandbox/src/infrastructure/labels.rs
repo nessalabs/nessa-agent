@@ -60,23 +60,7 @@ impl InstanceLabels {
     }
 }
 
-pub fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-pub fn unhex32(text: &str) -> Option<[u8; 32]> {
-    let digits = text.as_bytes();
-    if digits.len() != 64 || digits.iter().any(u8::is_ascii_uppercase) {
-        return None;
-    }
-    let mut bytes = [0u8; 32];
-    for (index, pair) in digits.chunks(2).enumerate() {
-        let high = (pair[0] as char).to_digit(16)?;
-        let low = (pair[1] as char).to_digit(16)?;
-        bytes[index] = (high << 4 | low) as u8;
-    }
-    Some(bytes)
-}
+pub use nessa_protocol::sandbox_runner_cli::{hex, unhex32};
 
 pub fn secret_variable_name(secret: &SecretRef) -> String {
     let part = |text: &str| -> String {
