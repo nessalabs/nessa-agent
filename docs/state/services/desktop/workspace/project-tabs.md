@@ -175,8 +175,7 @@ that is no longer in front.
 | Option-Command-W, Shift-Command-W (browser) | nothing | close the tab | close the tab | close the tab |
 
 Closing with a key closes the tab in front, so its neighbour comes forward
-(`CloseToNeighbour`). Unlike the ×, it does not hold the strip's width,
-which only keeps the next × under a pointer. Focus that was inside the closed tab
+(`CloseToNeighbour`). Unlike the ×, it does not start a width hold of its own (that hold only keeps the next × under a pointer); a hold an earlier × started still applies. Focus that was inside the closed tab
 moves to the tab that came forward. The tab in front is read
 from the store as the key arrives, never from the last render. The lead has
 no close, so a fresh Command-W on it goes on to the window's own (close the

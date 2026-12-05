@@ -146,10 +146,13 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         if (event.repeat) return
         const live = selectProjectTabs(now as unknown as WithIssues, project)
         if (live.front === leadTab) return false
+        const before = document.activeElement
+        const held = before !== null && before !== document.body && root.contains(before)
         workspaceDispatch(closeTab(project, live.front))
         requestAnimationFrame(() => {
           const focused = document.activeElement
-          if (focused && focused !== document.body && focused.isConnected) return
+          if (!held || (focused && focused !== document.body && focused.isConnected))
+            return
           root.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
         })
       } else addresses.current.get(state.front)?.focusAddress()

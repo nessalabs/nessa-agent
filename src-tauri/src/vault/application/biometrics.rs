@@ -166,9 +166,14 @@ impl KeptPassphrase {
             Ok(_) => store,
             Err(error) => {
                 tracing::warn!(%error, "the kept passphrase writer did not start; Touch ID is off");
-                let _ = std::thread::Builder::new()
+                let off = store.clone();
+                if std::thread::Builder::new()
                     .name("kept-passphrase-off".into())
-                    .spawn(move || store.forget());
+                    .spawn(move || off.forget())
+                    .is_err()
+                {
+                    store.forget();
+                }
                 Arc::new(NoBiometrics)
             }
         };
@@ -340,7 +345,8 @@ pub async fn execute_biometric(
 
 /// After a typed-passphrase command: save on a requested, accepted unlock or
 /// setup; replace on a change the gateway made while a copy is saved. Only
-/// asks the writer, so the window's answer never waits for the OS store. A
+/// asks the writer, so the window's answer does not wait for the OS store
+/// (`nothing_but_a_turn_off_waits_for_a_stuck_keychain`). A
 /// store failure never turns the vault's answer into a failure; the next
 /// status read after the writer is done simply says nothing is saved.
 pub fn settle_biometric(

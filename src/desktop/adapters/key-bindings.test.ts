@@ -4,7 +4,12 @@ import { createRoot } from "react-dom/client"
 import { expect, it, vi } from "vitest"
 import { useKeyBindings } from "./key-bindings"
 
-vi.mock("./platform", () => ({ isMac: true }))
+const platform = vi.hoisted(() => ({ mac: true }))
+vi.mock("./platform", () => ({
+  get isMac() {
+    return platform.mac
+  },
+}))
 
 const bindings = [{ chord: { code: "KeyN", command: true }, command: "new" }] as const
 
@@ -143,8 +148,9 @@ it("a page's keys hear a chord first and the window's never see one it took", as
   }
 })
 
-it("a page's chord typed with AltGr in a field is left to the field", async () => {
+it("off a Mac, a page's chord typed with AltGr in a field is left to the field", async () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  platform.mac = false
   const chord = [
     { chord: { code: "KeyW", command: true, alt: true }, command: "close" },
   ] as const
@@ -162,7 +168,7 @@ it("a page's chord typed with AltGr in a field is left to the field", async () =
     const press = (target: EventTarget) => {
       const event = new KeyboardEvent("keydown", {
         code: "KeyW",
-        metaKey: true,
+        ctrlKey: true,
         altKey: true,
         modifierAltGraph: true,
         bubbles: true,
@@ -176,6 +182,7 @@ it("a page's chord typed with AltGr in a field is left to the field", async () =
     expect(press(window).defaultPrevented).toBe(true)
     expect(heard).toEqual(["page"])
   } finally {
+    platform.mac = true
     await React.act(async () => root.unmount())
     host.remove()
     field.remove()

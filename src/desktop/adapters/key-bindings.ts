@@ -64,7 +64,8 @@ export function useKeyBindings<Command extends string>(
         matchesChord(event, candidate.chord, isMac),
       )
       if (!binding) return
-      if (over && event.getModifierState("AltGraph") && typing(event.target)) return
+      if (over && !isMac && event.getModifierState("AltGraph") && typing(event.target))
+        return
       event.preventDefault()
       let answer: boolean | void = undefined
       try {

@@ -535,8 +535,10 @@ async function closeTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
     if ((await panes()) !== paneCount)
       failures.push(`${name} on a project tab closed a pane under the page as well`)
   }
+  if ((await fresh()).length === 0) await page.keyboard.press(keys.newTab)
   const [held] = await fresh()
-  if (held) {
+  if (!held) failures.push("no New tab was left to hold a close key on")
+  else {
     await tab(held).click()
     await frontIs(held)
     const before = await tabIds()
