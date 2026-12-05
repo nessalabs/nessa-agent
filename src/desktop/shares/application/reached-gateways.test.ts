@@ -42,7 +42,7 @@ class FakeSource implements GuestSource {
   }
 }
 
-function setup(given: { wait?: () => Promise<void> } = {}) {
+function setup() {
   let offered: { gatewayKey: string; title?: string }[] = []
   let changed: ((key: string, view: ReachView<Session> | undefined) => void) | undefined
   const read: string[] = []
@@ -89,8 +89,6 @@ function setup(given: { wait?: () => Promise<void> } = {}) {
     lend: (session) => ({ ...session, lent: true }),
     open: (session) => !session.closed,
     onOrganizations: () => () => {},
-    wait: given.wait ?? (() => new Promise<void>(() => {})),
-    hangUpMs: 15_000,
     received: (session, pages) =>
       new Promise((resolve) => answers.push({ session, pages, resolve })),
     source: (_key, connect) => {
@@ -342,28 +340,6 @@ describe("the window's reaches", () => {
     await run.settle()
     await run.settle()
     expect(run.log).toEqual(["start", "stop", "stopped", "start"])
-  })
-
-  it("starts the next reaches once the ones before had their time to hang up, even if they never do", async () => {
-    let elapse = () => {}
-    const run = setup({
-      wait: () =>
-        new Promise<void>((resolve) => {
-          elapse = resolve
-        }),
-    })
-    run.offer("k")
-    run.reached.read()
-    await run.settle()
-    run.holdEnding()
-    run.replaceClients("org#2")
-    run.reached.read()
-    await run.settle()
-    expect(run.log).toEqual(["start", "stop"])
-    elapse()
-    await run.settle()
-    await run.settle()
-    expect(run.log).toEqual(["start", "stop", "start"])
   })
 
   it("starts nothing for a read already under way when stopped", async () => {

@@ -40,6 +40,8 @@ export interface ReachedGateway {
   readonly route: number
   /** Its reach has shown something other than opening at least once. */
   readonly settled?: true
+  /** A read asked in this generation failed, and none has been taken since. */
+  readonly unread?: true
   readonly shown: ReachShown
   /** The newest `share.received` answer taken in this generation, and its number. */
   readonly read?: { readonly seq: number; readonly value: SharesRead }
@@ -128,7 +130,7 @@ function newGateway(
 export function reachedRestarted(held: Reached, generation: () => number): Reached {
   if (held.size === 0) return held
   return new Map(
-    [...held].map(([gatewayKey, was]) => [
+    [...held].map(([gatewayKey, { unread: _unread, ...was }]) => [
       gatewayKey,
       { ...was, generation: generation(), shown: "opening" as const },
     ]),
@@ -185,11 +187,23 @@ export function reachedAnswered(
     (was.read !== undefined && seq <= was.read.seq)
   )
     return held
+  const { unread: _unread, ...rest } = was
   return new Map(held).set(gatewayKey, {
-    ...was,
+    ...rest,
     read: { seq, value },
     chats: guestChats(was.chats, value),
   })
+}
+
+/** A read asked in `generation` failed: the gateway is no longer still reading. */
+export function reachedUnread(
+  held: Reached,
+  gatewayKey: string,
+  generation: number,
+): Reached {
+  const was = held.get(gatewayKey)
+  if (!was || was.generation !== generation || was.unread) return held
+  return new Map(held).set(gatewayKey, { ...was, unread: true })
 }
 
 /** Whether a gateway whose chats the window holds is away: held, and not live now. */
@@ -237,6 +251,7 @@ export function reachedReading(reached: Reached): boolean {
   return [...reached.values()].some(
     (gateway) =>
       gateway.read === undefined &&
+      !gateway.unread &&
       (gateway.shown === "live" || (gateway.shown === "opening" && !gateway.settled)),
   )
 }

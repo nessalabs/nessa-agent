@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   UNTITLED_GATEWAY,
+  reachedUnread,
   reachedRestarted,
   reachedReading,
   offeredGateways,
@@ -130,6 +131,8 @@ describe("the gateways the window reaches", () => {
     expect(reachedReading(offered)).toBe(true)
     const live = reachedShown(offered, "k", "live")
     expect(reachedReading(live)).toBe(true)
+    expect(reachedReading(reachedUnread(live, "k", 1))).toBe(false)
+    expect(reachedUnread(live, "k", 2)).toBe(live)
     const read = reachedAnswered(live, "k", 1, 1, { shares: [chat], nowMs: 1 })
     expect(reachedReading(read)).toBe(false)
     expect(reachedReading(reachedShown(offered, "k", "ended"))).toBe(false)

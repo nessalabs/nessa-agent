@@ -36,8 +36,10 @@ export interface ReachedClients<W extends GuestSource> {
   /** The window's client of its own gateway. */
   mac(): Promise<NessaClient>
   readonly bridged: BridgedConnect
-  onOrganizations(listener: () => void): () => void
-  after(ms: number, run: () => void): () => void
+  /** Hears each change of the window's gateways: offers are read again only when the organizations it is connected to change. */
+  onGateways(listener: () => void): () => void
+  /** The organizations the window is connected to now, by their gateway ids. */
+  organizationIds(): readonly string[]
   source(gatewayKey: string, connect: () => Promise<NessaClient>): W
   readonly newId: () => string
 }
@@ -88,9 +90,9 @@ export function reachedPorts<W extends GuestSource>(
       return {
         id: `${found.gatewayId}#${clientId(found.client)}#${clientId(laptop)}`,
         offers: async () => {
+          const { gatewayKey: own } = await laptop.org.linkStatus()
           const { offers } = await found.client.shares.offers()
-          const me = found.client.productSession?.principalId
-          return { offers: offers.filter((offer) => offer.from !== me) }
+          return { offers: offers.filter((offer) => offer.gatewayKey !== own) }
         },
         reaches: (changed) =>
           guestReaches({
@@ -112,9 +114,16 @@ export function reachedPorts<W extends GuestSource>(
     received: (session, pages) => readReceived(session.shares, pages),
     source: (gatewayKey, connect) => clients.source(gatewayKey, connect),
     lend,
-    onOrganizations: (listener) => clients.onOrganizations(listener),
-    wait: (ms) => new Promise((resolve) => clients.after(ms, resolve)),
-    hangUpMs: 15_000,
+    onOrganizations(listener) {
+      const named = () => [...clients.organizationIds()].sort().join("\n")
+      let was = named()
+      return clients.onGateways(() => {
+        const now = named()
+        if (now === was) return
+        was = now
+        listener()
+      })
+    },
     open: (session) => session.connectionState.status !== "closed",
   }
 }

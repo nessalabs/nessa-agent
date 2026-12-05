@@ -14,6 +14,7 @@ import {
   reachedAway,
   reachedOffers,
   reachedRestarted,
+  reachedUnread,
   reachedShown,
   type Reached,
   type ReachedGateway,
@@ -65,10 +66,6 @@ export interface ReachedPorts<S, W extends GuestSource> {
   received(session: S, pages: number): Promise<SharesRead>
   /** Hears each change of which organizations the window is signed in to or connected to. */
   onOrganizations(listener: () => void): () => void
-  /** Waits `ms`. */
-  wait(ms: number): Promise<void>
-  /** How long a reach's ending is waited for before the next reaches start. */
-  readonly hangUpMs: number
   /** Whether a session is still open: a closed one is not lent, and a source waits for the next. */
   open(session: S): boolean
   /** A guest-only source for one gateway, connecting to its live session. */
@@ -257,8 +254,10 @@ export function reachedGateways<S, W extends GuestSource>(
     const { generation } = gateway
     ports.received(session, pages).then(
       (value) => set(reachedAnswered(held, gatewayKey, generation, seq, value)),
-      (error: unknown) =>
-        console.warn("A personal gateway's shares were not read", gatewayKey, error),
+      (error: unknown) => {
+        set(reachedUnread(held, gatewayKey, generation))
+        console.warn("A personal gateway's shares were not read", gatewayKey, error)
+      },
     )
   }
 
@@ -273,18 +272,12 @@ export function reachedGateways<S, W extends GuestSource>(
       settleWaiting(gatewayKey)
     }
 
-  /** The reaches before hang up, for as long as `ports.hangUpMs` allows: one stuck never holds every later read. */
-  const hangUp = (was: { reaches: Reaches } | undefined) =>
-    was === undefined
-      ? Promise.resolve()
-      : Promise.race([was.reaches.stop(), ports.wait(ports.hangUpMs)])
-
   const letGo = async () => {
     const was = running
     running = undefined
     sessions.clear()
     if (held.size > 0) set(new Map())
-    await hangUp(was)
+    await was?.reaches.stop()
   }
 
   /** The clients the reaches ran over were replaced: they start again, and every gateway keeps its route and chats. */
@@ -293,7 +286,7 @@ export function reachedGateways<S, W extends GuestSource>(
     running = undefined
     sessions.clear()
     set(reachedRestarted(held, () => ++generations))
-    await hangUp(was)
+    await was?.reaches.stop()
   }
 
   let turn: Promise<void> = Promise.resolve()
