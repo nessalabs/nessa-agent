@@ -51,8 +51,7 @@ fn login_shell() -> PathBuf {
 pub(crate) fn account_environment() -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     #[cfg(unix)]
     {
-        // SAFETY: getpwuid returns a pointer into static storage or null;
-        // it is read at once, on this thread, before any other call.
+        // SAFETY: getpwuid returns static storage or null and is read at once, on this thread, before any other call.
         let fields = unsafe {
             let entry = libc::getpwuid(libc::getuid());
             if entry.is_null() {
@@ -104,8 +103,7 @@ mod tests {
             .map(|(name, _)| name.to_string_lossy().into_owned())
             .collect();
         assert_eq!(names, ["HOME", "USER", "LOGNAME", "SHELL"]);
-        // SAFETY: getpwuid returns a pointer into static storage or null;
-        // it is read at once, on this thread, before any other call.
+        // SAFETY: getpwuid returns static storage or null and is read at once, on this thread, before any other call.
         let entry = unsafe { libc::getpwuid(libc::getuid()) };
         assert!(!entry.is_null());
         let home = os_field(unsafe { (*entry).pw_dir }).expect("home");
