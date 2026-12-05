@@ -627,10 +627,23 @@ function startWindow(
 function reportWithComponents(error: unknown, info: { componentStack?: string }) {
   const where = (info.componentStack ?? "")
     .split("\n")
-    .map((line) => line.trim().replace(/^at /, "").split(" ")[0])
-    .filter(Boolean)
+    .map(
+      (line) =>
+        line
+          .trim()
+          .replace(/^at (new )?/, "")
+          .split(/[ @]/)[0],
+    )
+    .filter((name) => name && !name.includes("://"))
     .slice(0, 10)
     .join(" < ")
-  const message = error instanceof Error ? error.message.split("\n")[0] : String(error)
-  reportError(where ? new Error(`${message} (in ${where})`, { cause: error }) : error)
+  if (!where || !(error instanceof Error)) return reportError(error)
+  const message = error.message.split("\n")[0]
+  const named = new Error(`${message} (in ${where})`, { cause: error })
+  named.name = error.name
+  named.stack = [
+    `${error.name}: ${named.message}`,
+    ...(error.stack ?? "").split("\n").slice(1),
+  ].join("\n")
+  reportError(named)
 }
