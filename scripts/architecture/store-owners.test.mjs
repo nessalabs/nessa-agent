@@ -70,7 +70,10 @@ test("a store incarnation written outside its three writers is refused", () => {
     ],
     ["crates/nessa-y/src/lease.rs", "lease.adopt_restore(store);"],
     ["crates/nessa-z/src/admin.rs", '"UPDATE lease SET store_incarnation = $1"'],
-    ["crates/nessa-w/src/admin.rs", '"UPDATE lease SET epoch = 2, store_incarnation = $1"'],
+    [
+      "crates/nessa-w/src/admin.rs",
+      '"UPDATE lease SET epoch = 2, store_incarnation = $1"',
+    ],
     ["crates/nessa-v/src/ledger.rs", '"SELECT 1 FROM rows WHERE store_incarnation = ?1"'],
     [
       "crates/nessa-server/src/composition/restore_command.rs",
