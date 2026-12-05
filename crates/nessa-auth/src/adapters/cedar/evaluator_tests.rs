@@ -576,6 +576,13 @@ fn only_an_active_admin_who_manages_credentials_names_people() {
     only_an_active_credential_admin("person.manage");
 }
 
+#[test]
+fn only_an_active_admin_who_manages_credentials_reads_usage_and_sets_limits() {
+    for action in ["usage.read", "budget.manage"] {
+        only_an_active_credential_admin(action);
+    }
+}
+
 fn only_an_active_credential_admin(action: &str) {
     let (context, _, resource, mut snapshot) = request_values();
     let evaluator = CedarPolicyEvaluator::new().unwrap();
@@ -606,7 +613,7 @@ fn only_an_active_credential_admin(action: &str) {
     assert_eq!(
         evaluator.evaluate(&context, &groups, &resource, &snapshot),
         Ok(Decision::Deny),
-        "a member holding credential.manage"
+        "{action}: a member holding credential.manage"
     );
     snapshot.membership = membership(MembershipRole::Admin, MembershipStatus::Active);
     assert_eq!(
@@ -617,7 +624,7 @@ fn only_an_active_credential_admin(action: &str) {
     assert_eq!(
         evaluator.evaluate(&context, &groups, &resource, &snapshot),
         Ok(Decision::Deny),
-        "a disabled admin"
+        "{action}: a disabled admin"
     );
     snapshot.membership = membership(MembershipRole::Admin, MembershipStatus::Active);
     snapshot.credential = holding(vec![Grant::new(
@@ -627,7 +634,7 @@ fn only_an_active_credential_admin(action: &str) {
     assert_eq!(
         evaluator.evaluate(&context, &groups, &resource, &snapshot),
         Ok(Decision::Deny),
-        "an admin whose credential does not manage the gateway"
+        "{action}: an admin whose credential does not manage the gateway"
     );
     let elsewhere = Resource::new(
         OrganizationId::new("organization-2").unwrap(),
@@ -637,6 +644,6 @@ fn only_an_active_credential_admin(action: &str) {
     assert_eq!(
         evaluator.evaluate(&context, &groups, &elsewhere, &snapshot),
         Ok(Decision::Deny),
-        "another organization's gateway"
+        "{action}: another organization's gateway"
     );
 }

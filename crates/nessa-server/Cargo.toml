@@ -106,6 +106,7 @@ libc = "0.2"
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 
 [dev-dependencies]
+nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-gateway = { path = "../nessa-gateway", features = ["test-support"] }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }

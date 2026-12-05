@@ -22,6 +22,17 @@ impl OrgLinkStore for Links {
         Box::pin(async move { read })
     }
 
+    fn org_link_shares(&self, _: u64, _: usize) -> ConversationFuture<'_, Option<OrgLinkShares>> {
+        let link = self.link.lock().unwrap().clone();
+        Box::pin(async move {
+            Ok(link.map(|link| OrgLinkShares {
+                link,
+                shared_with: Vec::new(),
+                complete: true,
+            }))
+        })
+    }
+
     fn link_org<'a>(
         &'a self,
         link: OrgLink,

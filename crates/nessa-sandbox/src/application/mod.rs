@@ -5,6 +5,7 @@ mod egress_policy;
 mod provider;
 mod runner_tokens;
 mod secrets;
+mod snapshots;
 mod store;
 mod workload;
 
@@ -39,4 +40,5 @@ pub use runner_tokens::{
 };
 pub use secrets::{bootstrap_token, sandbox_root_ca, SandboxSecrets, SecretError};
 pub use store::{SandboxStore, SandboxStoreError, Stored};
+pub use snapshots::{PresignedDownload, SecretSource, SecretValue, SnapshotBlobs};
 pub use workload::{IssueError, WorkloadCertificate, WorkloadIssuer, WORKLOAD_TTL};

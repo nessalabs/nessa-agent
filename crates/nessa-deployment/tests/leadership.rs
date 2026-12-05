@@ -1,5 +1,6 @@
 use nessa_deployment::application::{
-    contract_tests::lease_contract, DeploymentLease, Held, Leadership, LeadershipEnd, Scheduler,
+    contract_tests::{lease_contract, RestoreWriter},
+    DeploymentLease, Held, Leadership, LeadershipEnd, Scheduler,
 };
 use nessa_deployment::infrastructure::{MemoryLease, TermTasks};
 use nessa_deployment::SlotId;
@@ -11,11 +12,23 @@ fn slot(name: &str) -> SlotId {
     SlotId::new(name).unwrap()
 }
 
+struct MemoryRestore(Arc<MemoryLease>);
+
+#[async_trait::async_trait]
+impl RestoreWriter for MemoryRestore {
+    async fn write_fresh_store(&self) {
+        self.0
+            .adopt_restore(nessa_deployment::infrastructure::fresh_incarnation().unwrap());
+    }
+}
+
 #[tokio::test]
 async fn the_memory_lease_keeps_the_contract() {
+    let lease = Arc::new(MemoryLease::new(Duration::from_millis(300)));
     lease_contract(
-        &MemoryLease::new(Duration::from_millis(300)),
+        lease.as_ref(),
         Duration::from_millis(300),
+        &MemoryRestore(lease.clone()),
     )
     .await;
 }

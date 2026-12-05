@@ -73,6 +73,7 @@ fn invocation(
         },
         actor: ActionContext::new("person", "panel", "turn-1").unwrap(),
         initiation: Initiation::owner(),
+        host_facts: None,
         notes: Vec::new(),
         handoff: None,
         acknowledgement: SubmissionAcknowledgement::Acknowledged,

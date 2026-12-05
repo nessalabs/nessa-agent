@@ -117,6 +117,35 @@ async fn a_turn_cut_off_mid_run_is_continued_by_one_successor() {
     bounded(agent.close(actor())).await.unwrap();
 }
 
+#[tokio::test]
+async fn a_successor_turn_carries_its_predecessors_host_facts_unchanged() {
+    use nessa_sdk::domain::agent_execution::executions::HostTurnFacts;
+    let facts = HostTurnFacts::new(br#"{"payer":"red","originKind":"person"}"#.to_vec()).unwrap();
+    let saved = cut_off_while_running("cut").await;
+    {
+        let mut held = saved.0.lock().unwrap();
+        let snapshot = held.snapshot.as_mut().unwrap();
+        snapshot.invocations[0].host_facts = Some(facts.clone());
+    }
+    let (agent, _backend, storage, _hold) = restore_holding(saved).await;
+    let owed = agent.owed_turns().await;
+    let Resumed::Continued(admission) = bounded(agent.resume_turn(&owed[0], resumer()))
+        .await
+        .unwrap()
+    else {
+        panic!("a cut-off turn is continued")
+    };
+    let snapshot = storage.snapshot();
+    let successor = snapshot
+        .invocations
+        .iter()
+        .find(|record| &record.request.execution_id == admission.id())
+        .unwrap();
+    assert_eq!(successor.host_facts, Some(facts));
+    assert_eq!(successor.initiation, snapshot.invocations[0].initiation);
+    bounded(agent.close(actor())).await.unwrap();
+}
+
 /// A restarted watch can already hold the person's stop, saved before the
 /// scheduling edge. Recovery records that edge and does not continue the turn.
 fn capture_stop(snapshot: &mut SessionSnapshot, id: &str, cause: SchedulingCause) {

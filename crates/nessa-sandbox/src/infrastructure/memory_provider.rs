@@ -119,7 +119,7 @@ impl MemoryProvider {
         state: &mut State,
         key: &InstanceKey,
         spec: &SandboxSpec,
-        workspace: Tree,
+        from: Option<&SnapshotRef>,
     ) -> Result<Created, SandboxError> {
         if state.retired.contains(&key.name()) {
             return Err(SandboxError::Refused(SandboxRefusal::KeyRetired));
@@ -139,6 +139,13 @@ impl MemoryProvider {
                 "labels name another instance key".to_owned(),
             ));
         }
+        let workspace = match from {
+            None => Tree::new(),
+            Some(from) => match state.snapshots.get(&from.id) {
+                Some((stored, tree)) if stored == from => tree.clone(),
+                _ => return Err(SandboxError::NotFound),
+            },
+        };
         let mut runner_environment = BTreeMap::new();
         for (name, value) in &spec.environment {
             let value = match value {
@@ -210,7 +217,7 @@ impl SandboxProvider for MemoryProvider {
 
     async fn create(&self, key: &InstanceKey, spec: &SandboxSpec) -> Result<Created, SandboxError> {
         let mut state = self.state();
-        self.admit(&mut state, key, spec, Tree::new())
+        self.admit(&mut state, key, spec, None)
     }
 
     async fn restore(
@@ -220,11 +227,7 @@ impl SandboxProvider for MemoryProvider {
         from: &SnapshotRef,
     ) -> Result<Created, SandboxError> {
         let mut state = self.state();
-        let tree = match state.snapshots.get(&from.id) {
-            Some((stored, tree)) if stored == from => tree.clone(),
-            _ => return Err(SandboxError::NotFound),
-        };
-        self.admit(&mut state, key, spec, tree)
+        self.admit(&mut state, key, spec, Some(from))
     }
 
     async fn start(&self, key: &InstanceKey) -> Result<Asked, SandboxError> {
@@ -272,7 +275,7 @@ impl SandboxProvider for MemoryProvider {
     async fn snapshot(
         &self,
         key: &InstanceKey,
-        _request: SnapshotRequest,
+        request: SnapshotRequest,
     ) -> Result<SnapshotRef, SandboxError> {
         let mut state = self.state();
         let instance = state.instances.get(key).ok_or(SandboxError::NotFound)?;
@@ -289,7 +292,10 @@ impl SandboxProvider for MemoryProvider {
         let tree = instance.workspace.clone();
         state.snapshots_taken += 1;
         let snapshot = SnapshotRef {
-            id: format!("{}-snapshot-{}", key.name(), state.snapshots_taken),
+            id: request.upload.map_or_else(
+                || format!("{}-snapshot-{}", key.name(), state.snapshots_taken),
+                |upload| upload.id,
+            ),
             generation: key.generation,
             bytes,
             sha256: tree_digest(&tree),

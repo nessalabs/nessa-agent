@@ -1,8 +1,18 @@
 use super::{DeploymentLease, Held, LeaderRoute, Published};
-use crate::SlotId;
+use crate::{LeaseTerm, SlotId};
+use async_trait::async_trait;
 use std::time::Duration;
 
-pub async fn lease_contract(lease: &dyn DeploymentLease, ttl: Duration) {
+#[async_trait]
+pub trait RestoreWriter: Send + Sync {
+    async fn write_fresh_store(&self);
+}
+
+pub async fn lease_contract(
+    lease: &dyn DeploymentLease,
+    ttl: Duration,
+    restore: &dyn RestoreWriter,
+) {
     let a = SlotId::new("a").unwrap();
     let b = SlotId::new("b").unwrap();
 
@@ -62,7 +72,39 @@ pub async fn lease_contract(lease: &dyn DeploymentLease, ttl: Duration) {
     assert!(again.epoch > next.epoch);
     assert_eq!(lease.keep_alive(&next).await.unwrap(), Held::Lost);
     assert_eq!(lease.keep_alive(&again).await.unwrap(), Held::Yours);
+    assert_eq!(
+        [next.store, again.store],
+        [grant.store, grant.store],
+        "acquiring never changes the store incarnation"
+    );
+    assert_eq!(
+        again.term(),
+        LeaseTerm {
+            store: grant.store,
+            epoch: again.epoch
+        }
+    );
     lease.release(&again).await.unwrap();
+
+    restore.write_fresh_store().await;
+    let restored = lease
+        .acquire(&other)
+        .await
+        .unwrap()
+        .expect("a restored lease is granted");
+    assert_ne!(
+        restored.store, grant.store,
+        "a restore writer gives the store a new incarnation"
+    );
+    lease.release(&restored).await.unwrap();
+    let after = lease
+        .acquire(&first)
+        .await
+        .unwrap()
+        .expect("a released lease is granted");
+    assert_eq!(after.store, restored.store);
+    assert!(after.epoch > restored.epoch);
+    lease.release(&after).await.unwrap();
 }
 
 pub fn registry_contract(store: &dyn super::RegistryStore, notify: &dyn super::ChangeNotify) {

@@ -7063,6 +7063,12 @@ pub struct ShareOfferRevokeParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareOffersParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ShareOfferView {
     pub offer_id: String,
     pub gateway_key: String,
@@ -7124,6 +7130,8 @@ pub struct OrgLinkParams {
     pub registration: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renews: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -7132,6 +7140,7 @@ pub struct OrgLinkView {
     pub organization_name: String,
     pub keys: Vec<String>,
     pub registered_until_ms: u64,
+    pub renew_from_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay: Option<String>,
 }
@@ -7140,6 +7149,12 @@ pub struct OrgLinkView {
 pub struct OrgLinkStatusResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<OrgLinkView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_with: Option<Vec<OfferSubject>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_with_complete: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -7191,6 +7206,8 @@ pub enum OrgLinkErrorCode {
     StatementTooLong,
     #[serde(rename = "statement_older")]
     StatementOlder,
+    #[serde(rename = "org_link_changed")]
+    OrgLinkChanged,
 }
 impl OrgLinkErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -7210,6 +7227,7 @@ impl OrgLinkErrorCode {
             Self::StatementExpired => "statement_expired",
             Self::StatementTooLong => "statement_too_long",
             Self::StatementOlder => "statement_older",
+            Self::OrgLinkChanged => "org_link_changed",
         }
     }
 }
@@ -11522,10 +11540,9 @@ impl ProductMethod {
             ProductMethod::ShareOfferRevoke => ProductParams::ShareOfferRevoke(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
-            ProductMethod::ShareOffers => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::ShareOffers,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::ShareOffers => ProductParams::ShareOffers(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::OrgLink => {
                 ProductParams::OrgLink(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
@@ -11790,7 +11807,7 @@ pub enum ProductParams {
     OrgAttestSession(OrgAttestSessionParams),
     ShareOffer(ShareOfferParams),
     ShareOfferRevoke(ShareOfferRevokeParams),
-    ShareOffers,
+    ShareOffers(ShareOffersParams),
     OrgLink(OrgLinkParams),
     OrgGatewayProof(OrgGatewayProofParams),
     OrgUnlink,
@@ -12056,7 +12073,7 @@ impl ProductParams {
             ProductParams::OrgAttestSession(_) => ProductMethod::OrgAttestSession,
             ProductParams::ShareOffer(_) => ProductMethod::ShareOffer,
             ProductParams::ShareOfferRevoke(_) => ProductMethod::ShareOfferRevoke,
-            ProductParams::ShareOffers => ProductMethod::ShareOffers,
+            ProductParams::ShareOffers(_) => ProductMethod::ShareOffers,
             ProductParams::OrgLink(_) => ProductMethod::OrgLink,
             ProductParams::OrgGatewayProof(_) => ProductMethod::OrgGatewayProof,
             ProductParams::OrgUnlink => ProductMethod::OrgUnlink,

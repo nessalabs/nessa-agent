@@ -1,7 +1,7 @@
 use crate::application::{
     DeploymentLease, Held, LeaderRoute, LeaseError, LeaseGrant, Published, Route,
 };
-use crate::{Epoch, Incarnation, RelayAddress, ReplicaId, SlotId};
+use crate::{Epoch, Incarnation, RelayAddress, ReplicaId, SlotId, StoreIncarnation};
 use async_trait::async_trait;
 use nessa_timer::clock;
 use std::{collections::HashMap, sync::Mutex, time::Duration};
@@ -12,9 +12,9 @@ pub struct MemoryLease {
     state: Mutex<State>,
 }
 
-#[derive(Default)]
 struct State {
     epoch: u64,
+    store: StoreIncarnation,
     holder: Option<(ReplicaId, Instant)>,
     incarnations: HashMap<SlotId, u64>,
     route: Option<Route>,
@@ -23,10 +23,25 @@ struct State {
 
 impl MemoryLease {
     pub fn new(ttl: Duration) -> Self {
+        let store = super::fresh_incarnation().expect("the system random source is readable");
         Self {
             ttl,
-            state: Mutex::default(),
+            state: Mutex::new(State {
+                epoch: 0,
+                store,
+                holder: None,
+                incarnations: HashMap::new(),
+                route: None,
+                unavailable: false,
+            }),
         }
+    }
+
+    pub fn adopt_restore(&self, store: StoreIncarnation) {
+        let mut state = self.state();
+        state.store = store;
+        state.holder = None;
+        state.route = None;
     }
 
     pub fn set_unavailable(&self, unavailable: bool) {
@@ -83,6 +98,7 @@ impl DeploymentLease for MemoryLease {
             replica: replica.clone(),
             epoch,
             ttl: self.ttl,
+            store: state.store,
         }))
     }
 

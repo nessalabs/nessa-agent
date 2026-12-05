@@ -557,6 +557,41 @@ fn reaching(
     })
 }
 
+fn sent(
+    registry: &Registry,
+    organization: &OrganizationId,
+    caller: &PrincipalId,
+    policy: &dyn OfferPolicyEvaluator,
+) -> Result<Vec<ShareOffer>, OfferRefusal> {
+    let (person, membership) = person(registry, organization, caller)?;
+    let groups: Vec<GroupId> = tree(registry, organization)
+        .map_err(|_| OfferRefusal::Unavailable)?
+        .closure(&membership);
+    let mut offers = Vec::new();
+    for offer in registry
+        .share_offers
+        .iter()
+        .filter(|stored| stored.organization_id == organization.as_str())
+        .filter_map(offer_of)
+    {
+        let own = allowed(
+            policy,
+            OfferPolicyFacts {
+                action: OfferAction::Withdraw,
+                person: &person,
+                groups: &groups,
+                registration_owner: None,
+                offer_from: Some(&offer.from),
+                subject: Some(&offer.subject),
+            },
+        )?;
+        if own {
+            offers.push(offer);
+        }
+    }
+    Ok(offers)
+}
+
 fn bounded_text(text: Option<&String>, most: usize) -> Result<(), OfferRefusal> {
     match text {
         Some(text) if text.is_empty() || text.len() > most => Err(OfferRefusal::Invalid),
@@ -840,6 +875,17 @@ impl OrgOffers for LocalCredentialStore {
     ) -> PortFuture<'a, Reaching, OfferRefusal> {
         Box::pin(async move {
             self.read_offers(|registry| reaching(registry, organization, caller, now_ms, policy))
+        })
+    }
+
+    fn sent<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        caller: &'a PrincipalId,
+        policy: &'a dyn OfferPolicyEvaluator,
+    ) -> PortFuture<'a, Vec<ShareOffer>, OfferRefusal> {
+        Box::pin(async move {
+            self.read_offers(|registry| sent(registry, organization, caller, policy))
         })
     }
 

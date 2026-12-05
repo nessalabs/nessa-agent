@@ -90,6 +90,7 @@ pub struct SnapshotRequest {
 
 #[derive(Clone, Eq, PartialEq)]
 pub struct PresignedUpload {
+    pub id: String,
     pub url: String,
     pub expires_at_ms: u64,
     pub max_bytes: u64,
@@ -99,6 +100,7 @@ impl fmt::Debug for PresignedUpload {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("PresignedUpload")
+            .field("id", &self.id)
             .field("url", &"<signed>")
             .field("expires_at_ms", &self.expires_at_ms)
             .field("max_bytes", &self.max_bytes)

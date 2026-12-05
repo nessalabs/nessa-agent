@@ -61,3 +61,27 @@ test("a second deposed comparison outside Epoch is refused", () => {
   ])
   assert.equal(storeOwnerFailures(sources).length, 2)
 })
+
+test("a store incarnation written outside its three writers is refused", () => {
+  const sources = new Map([
+    [
+      "crates/nessa-x/src/restore.rs",
+      "nessa_gateway::env::write_fresh_incarnation(namespace)?;",
+    ],
+    ["crates/nessa-y/src/lease.rs", "lease.adopt_restore(store);"],
+    ["crates/nessa-z/src/admin.rs", '"UPDATE lease SET store_incarnation = $1"'],
+    [
+      "crates/nessa-server/src/composition/restore_command.rs",
+      "write_fresh_incarnation(ns)",
+    ],
+    ["crates/nessa-deployment/tests/leadership.rs", "lease.adopt_restore(store)"],
+  ])
+  assert.deepEqual(
+    storeOwnerFailures(sources).map((failure) => failure.split(":")[0]),
+    [
+      "crates/nessa-x/src/restore.rs",
+      "crates/nessa-y/src/lease.rs",
+      "crates/nessa-z/src/admin.rs",
+    ],
+  )
+})

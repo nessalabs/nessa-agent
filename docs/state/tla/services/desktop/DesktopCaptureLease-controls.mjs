@@ -479,11 +479,9 @@ witnesses.push(
   ]),
 )
 
-await verifyControls(
-  new URL("./DesktopCaptureLease", import.meta.url),
-  controls,
-  describeCaptureState,
-)
+await verifyControls(new URL("./DesktopCaptureLease", import.meta.url), controls, {
+  describeState: describeCaptureState,
+})
 await verifyControls(
   new URL("./DesktopCaptureLease", import.meta.url),
   witnesses.map(([name, condition, lastState, priorStates = []], index) => {
@@ -497,5 +495,5 @@ await verifyControls(
       rule,
     ]
   }),
-  describeCaptureState,
+  { describeState: describeCaptureState },
 )

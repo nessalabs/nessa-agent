@@ -131,4 +131,84 @@ describe("sharing over the gateway client", () => {
     expect(lostAccess(new Error("other", { cause: refused("forbidden") }))).toBe(true)
     expect(lostAccess(new Error("socket closed"))).toBe(false)
   })
+
+  it("lists the linked organization's people and teams after the gateway's own, each with where it is", async () => {
+    const { value, shares } = client()
+    const own = {
+      people: [{ principalId: "owner", displayName: "Owner", you: true }],
+      teams: [{ id: "root", name: "Home", people: 1 }],
+      complete: true,
+    }
+    shares.candidates.mockResolvedValue(own)
+    const theirs = vi.fn(async () => ({
+      people: [{ principalId: "kai", displayName: "Kai", you: false }],
+      teams: [{ id: "design", name: "Design", people: 3 }],
+      complete: false,
+    }))
+    const gateway = sharesGateway({
+      connected: async () => value,
+      chats,
+      linked: async () => ({ organizationId: "acme", name: "Acme", candidates: theirs }),
+    })
+    const read = await gateway.candidates("k")
+    const acme = { organizationId: "acme", name: "Acme" }
+    expect(read.people.map((each) => [each.id, each.organization])).toEqual([
+      ["owner", undefined],
+      ["kai", acme],
+    ])
+    expect(read.teams.map((each) => [each.id, each.organization])).toEqual([
+      ["root", undefined],
+      ["design", acme],
+    ])
+    expect(read.complete).toBe(false)
+    expect(theirs).toHaveBeenCalledWith("k")
+    const alone = sharesGateway({
+      connected: async () => value,
+      chats,
+      linked: async () => {
+        throw new Error("organization away")
+      },
+    })
+    expect((await alone.candidates()).people.map((each) => each.id)).toEqual(["owner"])
+    const refused = sharesGateway({
+      connected: async () => value,
+      chats,
+      linked: async () => ({
+        organizationId: "acme",
+        name: "Acme",
+        candidates: async () => {
+          throw new Error("organization dropped")
+        },
+      }),
+    })
+    expect((await refused.candidates()).people.map((each) => each.id)).toEqual(["owner"])
+  })
+
+  it("shares with an organization's person by naming the organization, and tells the keeper after every answer", async () => {
+    const { value, shares } = client()
+    const changed = vi.fn()
+    const gateway = sharesGateway({
+      connected: async () => value,
+      chats,
+      changed,
+      newId: () => "r",
+    })
+    const work = { kind: "conversation", id: "c1" } as const
+    const subject = { kind: "person", id: "kai", organizationId: "acme" } as const
+    await gateway.change({ work, subject, access: "read" })
+    expect(shares.grant).toHaveBeenCalledWith({
+      requestId: "r",
+      resource: work,
+      subject,
+      access: "read",
+    })
+    shares.revoke.mockRejectedValueOnce(new NessaRpcError("share_changed", "x"))
+    await expect(gateway.change({ work, subject, access: null })).rejects.toThrow()
+    expect(changed).toHaveBeenCalledTimes(2)
+    shares.list.mockResolvedValue({
+      shares: [view({ subject })],
+      serverNowMs: 1,
+    })
+    expect((await gateway.list(work)).shares[0].subject).toEqual(subject)
+  })
 })

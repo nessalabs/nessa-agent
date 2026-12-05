@@ -5,18 +5,21 @@ use async_trait::async_trait;
 use nessa_deployment::application::{
     DeploymentLease, Held, LeaderRoute, LeaseError, LeaseGrant, Published, Route,
 };
-use nessa_deployment::{Epoch, Incarnation, RelayAddress, ReplicaId, SlotId};
+use nessa_deployment::{
+    Epoch, Incarnation, LeaseTerm, RelayAddress, ReplicaId, SlotId, StoreIncarnation,
+};
 use std::time::Duration;
 
 const LEASE: SchemaComponent = SchemaComponent {
     name: "deployment_lease",
-    version: 1,
+    version: 2,
     create: "CREATE TABLE {schema}.deployment_lease(
                singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
                epoch bigint NOT NULL CHECK (epoch >= 0),
                slot text,
                incarnation bigint,
-               deadline timestamptz NOT NULL);
+               deadline timestamptz NOT NULL,
+               store_incarnation uuid NOT NULL DEFAULT gen_random_uuid());
              INSERT INTO {schema}.deployment_lease(singleton,epoch,deadline)
                VALUES(true,0,'-infinity');
              CREATE TABLE {schema}.deployment_replicas(
@@ -47,6 +50,7 @@ struct Statements {
     release: String,
     publish: String,
     route: String,
+    term: String,
 }
 
 impl PostgresLease {
@@ -79,7 +83,8 @@ impl PostgresLease {
                 acquire: format!(
                     "UPDATE {table} SET epoch=epoch+1, slot=$1, incarnation=$2,
                        deadline=clock_timestamp()+make_interval(secs => $3)
-                     WHERE deadline < clock_timestamp() RETURNING epoch"
+                     WHERE deadline < clock_timestamp()
+                     RETURNING epoch, store_incarnation::text"
                 ),
                 keep_alive: format!(
                     "UPDATE {table} SET deadline=clock_timestamp()+make_interval(secs => $4)
@@ -102,6 +107,7 @@ impl PostgresLease {
                      RETURNING epoch"
                 ),
                 route: format!("SELECT slot,address,epoch FROM {route}"),
+                term: format!("SELECT epoch, store_incarnation::text FROM {table} WHERE epoch > 0"),
             },
         })
     }
@@ -109,6 +115,31 @@ impl PostgresLease {
     fn seconds(&self) -> f64 {
         self.ttl.as_secs_f64()
     }
+
+    pub async fn read_term(&self) -> Result<Option<LeaseTerm>, LeaseError> {
+        let client = self.pool.get().await.map_err(unavailable)?;
+        let Some(row) = client
+            .query_opt(&self.sql.term, &[])
+            .await
+            .map_err(unavailable)?
+        else {
+            return Ok(None);
+        };
+        term(&row).map(Some)
+    }
+}
+
+fn term(row: &tokio_postgres::Row) -> Result<LeaseTerm, LeaseError> {
+    let epoch: i64 = row.get(0);
+    let store: String = row.get(1);
+    Ok(LeaseTerm {
+        epoch: u64::try_from(epoch)
+            .ok()
+            .and_then(|value| Epoch::new(value).ok())
+            .ok_or_else(|| LeaseError::Corrupt("epoch".into()))?,
+        store: StoreIncarnation::parse(&store)
+            .map_err(|error| LeaseError::Corrupt(error.to_string()))?,
+    })
 }
 
 fn unavailable(error: impl std::fmt::Display) -> LeaseError {
@@ -159,15 +190,12 @@ impl DeploymentLease for PostgresLease {
         let Some(row) = row else {
             return Ok(None);
         };
-        let epoch: i64 = row.get(0);
-        let epoch = u64::try_from(epoch)
-            .ok()
-            .and_then(|value| Epoch::new(value).ok())
-            .ok_or_else(|| LeaseError::Corrupt("epoch".into()))?;
+        let term = term(&row)?;
         Ok(Some(LeaseGrant {
             replica: replica.clone(),
-            epoch,
+            epoch: term.epoch,
             ttl: self.ttl,
+            store: term.store,
         }))
     }
 

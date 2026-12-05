@@ -5,20 +5,12 @@ import { join } from "node:path"
 import { parseArgs } from "node:util"
 import { stressScenario } from "../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { startReplicaPair } from "./lib/replica-pair.mjs"
-import leaderKill from "./stress-steps/leaderKill.mjs"
-import leaderKillMidSave from "./stress-steps/leaderKillMidSave.mjs"
-import leaderRelay from "./stress-steps/leaderRelay.mjs"
-import leaderZombie from "./stress-steps/leaderZombie.mjs"
-import hostedFailover from "./stress-steps/hostedFailover.mjs"
-import { startFakeOidc } from "./lib/fake-oidc.mjs"
+import { neededBy, startFixtures } from "./lib/stress-fixtures.mjs"
+import { stepPairs, steps } from "./lib/stress-steps.mjs"
 
-export const STEPS = {
-  leaderKill,
-  leaderKillMidSave,
-  leaderRelay,
-  leaderZombie,
-  hostedFailover,
-}
+export const STEPS = Object.fromEntries(
+  Object.entries(steps).filter(([kind]) => stepPairs[kind]),
+)
 
 const { values } = parseArgs({
   options: {
@@ -33,7 +25,7 @@ const { values } = parseArgs({
 
 if (values.help) {
   console.error(
-    "node verification/desktop/scripts/two-replica.mjs --postgres <url> [--agent claude] [--rounds 1] [--only leaderKill,leaderKillMidSave,leaderRelay,leaderZombie,hostedFailover] [--out file]",
+    `node verification/desktop/scripts/two-replica.mjs --postgres <url> [--agent claude] [--rounds 1] [--only ${Object.keys(STEPS).join(",")}] [--out file]`,
   )
   process.exit(0)
 }
@@ -50,15 +42,27 @@ if (!values.postgres) {
   writeFileSync(scenario, JSON.stringify(stressScenario({ agent: values.agent })))
   const chosen = values.only ? values.only.split(",") : Object.keys(STEPS)
   let pair = null
-  const idp = chosen.includes("hostedFailover") ? await startFakeOidc({ ttl: 30 }) : null
+  let fixtureSet = null
   try {
+    const unknown = chosen.filter((name) => !Object.hasOwn(STEPS, name))
+    if (unknown.length) throw new Error(`no pair step ${unknown.join(", ")}`)
+    fixtureSet = await startFixtures(
+      neededBy(chosen.map((name) => ({ pair: stepPairs[name] }))),
+      {
+        directory,
+        postgres: values.postgres,
+        harness: "pair",
+        knobs: { oidcTtl: 30 },
+        agent: values.agent,
+      },
+    )
     pair = await startReplicaPair({
       postgres: values.postgres,
       agent: values.agent,
       scenario,
-      environment: idp?.environment() ?? {},
+      environment: fixtureSet.environment,
     })
-    pair.idp = idp
+    pair.fixtures = fixtureSet.handles
     await pair.start("b")
     for (let round = 0; round < Number(values.rounds); round += 1)
       for (const name of chosen) {
@@ -85,7 +89,7 @@ if (!values.postgres) {
     if (pair) log(pair.logs())
   } finally {
     await pair?.close().catch((error) => log(`cleanup: ${error.message}`))
-    await idp?.close()
+    await fixtureSet?.close().catch((error) => log(`cleanup: ${error.message}`))
     rmSync(directory, { recursive: true, force: true })
   }
 }

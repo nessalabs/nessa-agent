@@ -45,6 +45,7 @@ import { probes as tokenUsageLedger } from "./probes/token-usage-ledger.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
+import { probes as orgOfferKeeper } from "./probes/org-offer-keeper.mjs"
 import { probes as demoRun } from "./probes/demo-run.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
 import { probes as shareDialog } from "./probes/share-dialog.mjs"
@@ -61,6 +62,7 @@ import { probes as connectorRefresh } from "./probes/connector-refresh.mjs"
 import { probes as teamProfile } from "./probes/team-profile.mjs"
 import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
 import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
+import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as cellRouting } from "./probes/cell-routing.mjs"
@@ -110,6 +112,7 @@ const probes = [
   ...hostBundle,
   ...cloudBoxInstall,
   ...browserTabPreview,
+  ...orgOfferKeeper,
   ...demoRun,
   ...teamOwners,
   ...shareDialog,
@@ -126,6 +129,7 @@ const probes = [
   ...teamProfile,
   ...sandboxController,
   ...sandboxLifecycle,
+  ...sandboxProviderKey,
   ...hostedRestore,
   ...costLimits,
   ...cellRouting,

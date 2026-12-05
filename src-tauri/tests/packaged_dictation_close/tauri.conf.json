@@ -1,0 +1,19 @@
+{
+  "productName": "Nessa packaged Close fixture",
+  "version": "0.1.0",
+  "identifier": "so.nessa.tests.packaged-close",
+  "build": { "frontendDist": "assets" },
+  "app": {
+    "windows": [],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "packaged-close-no-ipc",
+          "windows": ["desktop", "fixture-talk-pill"],
+          "permissions": []
+        }
+      ]
+    }
+  },
+  "bundle": { "active": false, "icon": ["../../icons/icon.png"] }
+}

@@ -9,6 +9,7 @@ import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
 import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
 import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
+import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as teamProfile } from "./probes/team-profile.mjs"
 
@@ -20,6 +21,7 @@ const probes = [
   ...modelEgress,
   ...sandboxController,
   ...sandboxLifecycle,
+  ...sandboxProviderKey,
   ...sandboxTurn,
   ...teamProfile,
 ]
@@ -36,6 +38,7 @@ const pages = [
   "services/gateway/sandbox-controller-lost.md",
   "services/gateway/sandbox-lifecycle.md",
   "services/gateway/sandbox-lost-wake.md",
+  "services/gateway/sandbox-provider-key.md",
   "services/gateway/sandbox-turn.md",
   "services/gateway/sandbox-turn-defences.md",
   "services/gateway/team-profile.md",

@@ -13,7 +13,7 @@ Each fact has one writer. Everything else reads it and keeps no copy of its own.
 | Fact | Authority (the one writer) | Where | Readers |
 |---|---|---|---|
 | Lease term: epoch | `DeploymentLease` (P2-2). A restore writes the restored lease at `grant.epoch` through `adopt_restore` (§13) | `d_<D>.deployment_lease.epoch` | every fence, `LeaderRoute`, egress `EpochView` |
-| Lease term: store incarnation | Three writers, each making a fresh random value: (1) the column default at schema creation, which also covers `DeploymentAdministration::recreate` because it recreates the schema; (2) `DeploymentAdministration::adopt_restore` (P2-H); (3) the accept step of a local `BackupRestore` (`restore_command.rs`, edited by P2-5 thread 5.0). Locally, writer (1) is `LocalLease`, which writes a random value when the file is absent. P2-5 thread 5.0 adds the column and the file. Nothing else writes it. | `d_<D>.deployment_lease.store_incarnation`; locally the file `<namespace>/deployment.incarnation`, beside `deployment.epoch` (§1.1) | leader (`LeaseGrant.store`), token mint, egress `EpochView`, runner adopt, `InstanceKey`, `u_<D>` keys |
+| Lease term: store incarnation | Three writers, each making a fresh random value: (1) the column default at schema creation, which also covers `DeploymentAdministration::recreate` because it recreates the schema; (2) `DeploymentAdministration::adopt_restore` (P2-H); (3) the accept step of a local `BackupRestore` (`restore_command.rs`, edited by P2-5 thread 5.0). Locally, writer (1) is `LocalLease`, which writes a random value when the file is absent. P2-5 thread 5.0 adds the column and the file. Nothing else writes it: `scripts/architecture/store-owners.mjs` ("a new store incarnation") refuses any other file that calls `fresh_incarnation`, `write_fresh_incarnation` or `adopt_restore`, or writes the column. | `d_<D>.deployment_lease.store_incarnation`; locally the file `<namespace>/deployment.incarnation`, beside `deployment.epoch` (§1.1) | leader (`LeaseGrant.store`), token mint, egress `EpochView`, runner adopt, `InstanceKey`, `u_<D>` keys |
 | Who pays a turn; its budget accounts; initiator; owning group; origin kind | leader at turn admission, as `TeamTurnFacts` inside `HostTurnFacts` | turn record (`InvocationRecord.host_facts`, fenced event store) | token mint, successor turn (copied unchanged), audit. The egress reads them only through token claims |
 | Which providers a team or the org has a key for | leader, through `modelAccount.setKey/clearKey` | registry doc `model-accounts/<org>` | leader at turn admission |
 | Provider key material | leader, through `modelAccount.setKey` | `SecretStore` org scope, subject `model-key:<group>:<provider>` | egress `ModelKeys` (read-only) |
@@ -26,7 +26,7 @@ Each fact has one writer. Everything else reads it and keeps no copy of its own.
 | The egress's cached term for a deployment | that egress's `EpochView`, read from the lease row (hosted) or the term files (local). It drops the cached term on a `ChangeNotify` wake on the deployment's lease scope and reads it again before it forwards for that deployment (§2.1) | egress memory, at most one lease TTL old | the token check (§8) |
 | Prices | `protocol/defaults/model-prices.json` (P2-5), carrying `price_version`. Tests override it with `NESSA_EGRESS_PRICE_BOOK` | file in the image | egress `PriceTable`. Stress steps recompute from the same file, as a check, not a second authority |
 | Agent launch values | `nessa_agent_launch::spec::launch_spec` (pure) | code | leader (sends it), runner and local launcher (execute it unchanged) |
-| Codex config delivery | `nessa_agent_launch::spec::CODEX_DELIVERY`, set by the pinned Codex ACP 1.12.0 test. `launch_spec` copies it into `SessionSettings::Codex.codex_delivery`, and launchers read only that field | code | runner, local launcher, scripted agent |
+| Codex config delivery | `nessa_agent_launch::spec::CODEX_DELIVERY` (`ConfigFile`), settled by the pinned Codex ACP 1.12.0 test. `launch_spec` copies it into `SessionSettings::Codex.codex_delivery`; the file's text comes only from `nessa_agent_launch::spec::codex_config_file` | code | runner, local launcher, scripted agent |
 | Agent native state in a sandbox | runner | `/var/lib/nessa-runner/native/<agent>` (in the snapshot) | the next run's copy-in to `/var/lib/nessa/agents/<agent>` |
 | Agent profile; chat -> profile binding | leader | registry doc `agent-profiles/<org>`; `conversations.profile_id` | turn admission (re-read at every turn), relay admission |
 | Team connector (non-secret) | leader | registry doc `connectors/<org>` | relay, desktop, the sandbox egress allow set |
@@ -73,12 +73,12 @@ Both are re-exported from `nessa_deployment` beside `Epoch`. The name is `LeaseT
 P2-5 thread 5.0 then edits P2-2 files, which it may do because P2-5 consumes P2-2:
 - `crates/nessa-deployment/src/application/lease.rs`: `pub struct LeaseGrant { pub replica: ReplicaId, pub epoch: Epoch, pub ttl: Duration, pub store: StoreIncarnation }` and `fn term(&self) -> LeaseTerm`.
 - `crates/nessa-postgres/src/lease.rs`: the `LEASE` component goes to version 2. It adds the column `store_incarnation uuid NOT NULL DEFAULT gen_random_uuid()` and a read-only `read_term() -> Option<LeaseTerm>`, which the egress `EpochView` uses. The existing `incarnation bigint` column stays: it is the replica's incarnation.
-- Locally the term is two files in the serving namespace (`nessa_gateway::env::paths::namespace_directory`), both owned by `LocalLease` in `crates/nessa-gateway/src/env/namespace_lock.rs` (module `nessa_gateway::env::namespace_lock`, a P2-2 file that 5.0 edits under consumes): `deployment.epoch` (today's) and `deployment.incarnation` (new: the lowercase hyphenated UUID text, written with a random value, through a temporary file and a rename, when absent). `LocalLease`'s grant carries it as `store`. The local restore's accept step is the only other writer of `deployment.incarnation` (§13). The local `EpochView` (`nessa-model-egress::infrastructure::route_term`) reads both files. There is no `deployment_term` table.
+- Locally the term is two files in the serving namespace (`nessa_gateway::env::paths::namespace_directory`), both owned by `LocalLease` in `crates/nessa-gateway/src/env/namespace_lock.rs` (module `nessa_gateway::env::namespace_lock`, a P2-2 file that 5.0 edits under consumes): `deployment.epoch` (today's) and `deployment.incarnation` (new: the lowercase hyphenated UUID text, written with a random value, through a temporary file and a rename, when absent). `LocalLease`'s grant carries it as `store`. The local restore's accept step is the only other writer of `deployment.incarnation` (§13). `nessa_gateway::env::read_local_term(namespace) -> io::Result<Option<LeaseTerm>>` is the one reader of the two files (with `epoch_file` and `incarnation_file` naming them); the local `EpochView` (`nessa-model-egress::infrastructure::route_term`) calls it and parses nothing itself. There is no `deployment_term` table.
 - The memory adapter gets the same field. The contract suite checks that `acquire` returns the row's store incarnation, and that only the three writers of §0 change it.
 
 ### 1.2 Agent launch (`nessa-agent-launch`; stubbed by P2-0 in PR B, built by P2-5 thread 5.0)
 
-The crate depends only on `serde`. It is the neutral home of every type that the leader, the egress, the runner and the conversation core share about a turn (m6). The PR B files are `crates/nessa-agent-launch/{Cargo.toml, src/lib.rs, src/spec.rs, src/protocol.rs}`, exactly as below. Thread 5.0 adds the functions and constants marked "5.0", and every test.
+The crate depends only on `serde`, `serde_json` and `sha2` (the fingerprint). It is the neutral home of every type that the leader, the egress, the runner and the conversation core share about a turn (m6). The PR B files are `crates/nessa-agent-launch/{Cargo.toml, src/lib.rs, src/spec.rs, src/protocol.rs}`, exactly as below. Thread 5.0 adds the functions and constants marked "5.0", and every test.
 
 ```rust
 // src/spec.rs
@@ -93,7 +93,7 @@ pub enum LaunchPart { Literal(String), Placeholder(Placeholder) }
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct LaunchValue(pub Vec<LaunchPart>);
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)] #[serde(rename_all = "camelCase")]
-pub enum CodexDelivery { Environment, Arguments }
+pub enum CodexDelivery { ConfigFile }
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)] #[serde(tag = "agent", rename_all = "camelCase")]
 pub enum SessionSettings {
     #[serde(rename_all = "camelCase")] Claude { api_key_helper: LaunchValue },
@@ -118,8 +118,12 @@ pub struct AgentLaunchSpec {
     pub fingerprint: String,                    // sha256 hex of the canonical JSON of the spec with this field empty
 }
 // 5.0:
-pub const CODEX_DELIVERY: CodexDelivery;        // set once by the pinned Codex ACP 1.12.0 test (§7); read only by launch_spec
-pub const HELPER_TTL_MS: u64;                    // half the default lease TTL: 5_000
+pub const CODEX_DELIVERY: CodexDelivery;        // ConfigFile, settled by the pinned Codex ACP 1.12.0 test (§7); read only by launch_spec
+pub const CODEX_CONFIG_FILE: &str;               // "config.toml", inside native_home.path
+pub fn codex_config_file(spec: &AgentLaunchSpec, at: &dyn Fn(Placeholder) -> String) -> Option<String>; // the TOML, None for Claude
+pub fn environment(values: &BTreeMap<String, LaunchValue>, at: &dyn Fn(Placeholder) -> String) -> BTreeMap<String, String>; // the one resolver of an env map
+pub fn process_environment(spec: &AgentLaunchSpec, inherited: impl IntoIterator<Item = (String, String)>, native_home: &str, at: &dyn Fn(Placeholder) -> String) -> BTreeMap<String, String>; // the whole process env every launcher starts the agent with: inherited minus removed_credentials, both env maps, native home
+pub const HELPER_TTL_MS: u64;                    // nessa_deployment::application::DEFAULT_LEASE_TTL / 2 = 5_000, checked by a test
 pub fn launch_spec(agent: LaunchAgent) -> AgentLaunchSpec;   // takes no initiator, turn, person or URL
 pub fn resolve(value: &LaunchValue, at: &dyn Fn(Placeholder) -> String) -> String;
 ```
@@ -257,18 +261,18 @@ pub struct HostTurnFacts(Box<[u8]>);        // opaque to the SDK; written once a
 // InvocationRecord (crates/nessa-sdk/src/application/agent_execution/sessions/storage.rs:745) gains:
 //     pub host_facts: Option<HostTurnFacts>,
 
-// crates/nessa-conversation/src/domain/team_turn.rs (new)
+// crates/nessa-conversation/src/application/team_turn.rs (new); ProfileId in src/domain/profile_id.rs
 pub struct TeamTurnFacts {
     pub owning_team: GroupId, pub payer: Payer, pub accounts: TurnAccounts,
     pub initiator: PrincipalId, pub origin_kind: OriginKind,
-    pub profile: ProfileId, pub profile_revision: Revision, pub agent: AgentId, pub model: ModelId,
+    pub profile: ProfileId, pub profile_revision: Revision, pub agent: AgentId, pub model: ConversationModelId,
 }
-impl TeamTurnFacts { pub fn encode(&self) -> HostTurnFacts; pub fn decode(f: &HostTurnFacts) -> Result<Self, FactsError>; }
+impl TeamTurnFacts { pub fn encode(&self) -> Result<HostTurnFacts, FactsError>; pub fn decode(f: &HostTurnFacts) -> Result<Self, FactsError>; }
 // ConversationTurnOriginAuditRecord gains: pub attribution: Option<TeamTurnFacts>, pub steered_by: Option<PrincipalId>
 // Connector call audit record: (conversation, turn, run_epoch, connector, initiator, payer), through AuditSink
 ```
 
-`Payer`, `TurnAccounts` and `OriginKind` are the `nessa_agent_launch::protocol` types (§1.2). A successor turn keeps its predecessor's `origin_kind` (m4). When the ledger or audit needs "this turn was resumed", it derives it from the turn's `Resumption` link, never from the facts.
+`Payer`, `TurnAccounts` and `OriginKind` are the `nessa_agent_launch::protocol` types (§1.2). `ProfileId` is a domain value (`domain::ProfileId`, `domain/profile_id.rs`) that `agent_profiles` (5b) uses. The codec sits in `application` because the domain layer may not name serde or `nessa_deployment::application`; `Revision` is `nessa_deployment::application::Revision`. The encoding is versioned camelCase JSON with unknown fields refused; it checks the shape of each id (including the payer group and the three accounts) on encode and on decode, and refuses facts over `HostTurnFacts::MAX_BYTES` as `FactsError::TooLarge` and decides nothing about who pays (that is `model_accounts::payer`, §2.2). A successor turn keeps its predecessor's `origin_kind` (m4). When the ledger or audit needs "this turn was resumed", it derives it from the turn's `Resumption` link, never from the facts.
 
 ### 1.5 Sandbox ids and spec (P2-6; `nessa-sandbox::domain::{ids, spec}`)
 
@@ -529,7 +533,7 @@ Contract suite:
 
 ```rust
 pub const MAX_PROFILES: usize = 256;                         // profile.list is whole up to this (x-whole, §15)
-pub struct ProfileId(String);                                // pf_[a-z2-7]{10}
+pub use crate::domain::ProfileId;                           // pf_[a-z2-7]{10}; defined in domain/profile_id.rs (5.0)
 pub struct AgentProfile { pub id: ProfileId, pub owner: GroupId, pub name: ProfileName, pub agent: AgentId,
                           pub model: ModelId, pub approval_mode: ApprovalMode, pub connectors: BTreeSet<ConnectorId> }
 pub struct ProfileSet { pub revision: Revision, pub profiles: BTreeMap<ProfileId, AgentProfile> }
@@ -1013,29 +1017,31 @@ Methods: `budget.list/set/remove` (grant `budget.manage`) are implemented by P2-
 | leader -> client | `ConversationMessage.budgetExhausted: ConversationBudgetExhausted{scope, period, periodEndMs}` | the person resumes after an admin raises the limit or the period ends |
 | product errors | `ConversationErrorCode` adds `profile_required` (a team chat has no profile), `profile_not_usable`, `model_account_missing`, `owner_required` (hosted: a person cannot own a conversation, m8), and `sandbox_reset_denied` (P2-6); plus `BudgetErrorCode`, `ProfileErrorCode`, `ConnectorErrorCode`, `ModelAccountErrorCode`, each with its `*RevisionConflictDetails` | — |
 
-Neither agent retries a 403 (pinned-binary tests). `modelBudget` and `ConversationModelBudget` are deleted. The leader never parses the agent's failure text.
+Both agents retry a 403 (`scripts/agent-launch/pinned-agents.test.mjs` checks the retry; the attempt counts were observed while settling it and are not asserted): Claude ACP 0.76.0 runs its helper again before each retry and gave up after 11 attempts with `authentication_failed`; Codex ACP 1.12.0 retries without running its helper and ended the turn after 6 attempts. So nothing may rely on the agent stopping after one 403: the leader ends a budget-refused turn itself (row above), a key-removed turn is retried by the agent until it gives up, and every retry the egress refuses is one more zero-cost row. `modelBudget` and `ConversationModelBudget` are deleted. The leader never parses the agent's failure text.
 
 ## 7. AgentLaunchSpec and the delivery path for each agent
 
 | | Claude (ACP 0.76.0) | Codex (ACP 1.12.0) |
 |---|---|---|
-| credential and endpoint | `ANTHROPIC_BASE_URL = [ModelBaseUrl, "/anthropic"]` (identity env); `apiKeyHelper = [TokenHelper, " anthropic"]` merged into ACP `session/new` `_meta.claudeCode.options.settings` (built at `claude_acp/sessions/profile.rs:195-200`) | `model_provider=nessa`, `model_providers.nessa = {base_url=[ModelBaseUrl, "/openai/v1"], wire_api="responses", requires_openai_auth=false, auth={command=TokenHelper, args=["openai"], refresh_interval_ms=HELPER_TTL_MS}}`, delivered as `SessionSettings::Codex.codex_delivery` says: `Environment` (`CODEX_CONFIG` in the runtime env) or `Arguments` (`-c` pairs) |
+| credential and endpoint | `ANTHROPIC_BASE_URL = [ModelBaseUrl, "/anthropic"]` (identity env); `apiKeyHelper = [TokenHelper, " anthropic"]` merged into ACP `session/new` `_meta.claudeCode.options.settings` (built at `claude_acp/sessions/profile.rs:195-200`) | `model_provider=nessa`, `model_providers.nessa = {base_url=[ModelBaseUrl, "/openai/v1"], wire_api="responses", requires_openai_auth=false, auth={command=TokenHelper, args=["openai"], refresh_interval_ms=HELPER_TTL_MS}}`, written by the launcher as `<native_home.path>/config.toml` (`codex_config_file`), which `SessionSettings::Codex.codex_delivery = ConfigFile` names |
 | native home | `CLAUDE_CONFIG_DIR=/var/lib/nessa/agents/claude` | `CODEX_HOME=/var/lib/nessa/agents/codex` |
 | removed credentials | `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_AUTH_TOKEN` | `OPENAI_API_KEY`, `CODEX_API_KEY` |
 | copy-out | `projects/**/*.jsonl` | `sessions/**/*.jsonl` |
-| runtime env | `CLAUDE_CODE_API_KEY_HELPER_TTL_MS`, `DISABLE_TELEMETRY=1`, `DISABLE_ERROR_REPORTING=1`, `DISABLE_AUTOUPDATER=1`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` | `CODEX_CONFIG` when `Environment` |
+| runtime env | `CLAUDE_CODE_API_KEY_HELPER_TTL_MS`, `DISABLE_TELEMETRY=1`, `DISABLE_ERROR_REPORTING=1`. `DISABLE_AUTOUPDATER` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` stay the SDK binding's (`ClaudeAcpProvider::LAUNCH_VARIABLES`): a `HarnessLaunch` name the spec also set would be refused, and `harness_host.rs` checks the two sets never meet | none of its own: the binding's `CODEX_CONFIG` (model, hooks) is unchanged |
 | proxy env (both, runtime env) | `HTTPS_PROXY = HTTP_PROXY = [EgressProxy]`, `NO_PROXY = RUNNER_NO_PROXY`, `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=http.proxy`, `GIT_CONFIG_VALUE_0=[EgressProxy]` | same |
 
 How each launcher resolves the placeholders:
 - **Runner:** `ModelBaseUrl = RUNNER_MODEL_BASE_URL`, `TokenHelper = /opt/nessa/bin/nessa-token-helper`, `Workspace = /workspace`, `TurnHome = /run/nessa/turns/<run>/home`, `EgressProxy = RUNNER_EGRESS_PROXY`. The runner sets the same proxy variables for every background task it starts, not only for turns (R2-M9).
-- **Local launcher:** the persisted egress listen address, the gateway's helper, the conversation's workspace and the usual home. `EgressProxy` resolves to the empty string, and a variable whose whole value resolves to empty is not set.
+- **Local launcher:** the persisted egress listen address, the gateway's helper, the conversation's workspace and the usual home. `EgressProxy` resolves to the empty string, and a variable whose whole value resolves to empty is not set. The native home is `<namespace>/agents/<agent>`, passed to `process_environment`, never the person's own `CLAUDE_CONFIG_DIR` or `CODEX_HOME`: those hold the person's own sign-ins, which never enter a team chat, and the launcher writes `config.toml` there.
 
-`CODEX_DELIVERY` is held once (m5). The pinned test sets the const, `launch_spec` copies it into the field, and every launcher and the scripted agent read only the field. The pinned test runs before any P2-6 runner work lands. The default assumption is `Environment`.
+The spec's `fingerprint` names the launch the leader sent, so a runner can tell two specs apart. It does not replace the SDK's launch and restoration fingerprints, which decide whether a saved agent session can be resumed.
 
-`--settings` is never passed. The scripted agent (`scripted-agent.mjs` plus `scripted-model.mjs`, P2-5) reads `session/new._meta.claudeCode.options.settings.apiKeyHelper`, and for Codex `CODEX_CONFIG` or the `-c` arguments as the field says. It reads nothing else.
+`CODEX_DELIVERY` is held once (m5). The pinned test settled it as `ConfigFile`: Codex ACP 1.12.0 asks its app server whether sign-in is needed before `session/new`, and the app server reads only its own config, so a provider entry in `CODEX_CONFIG` alone is refused with "Authentication required"; the adapter reads no `-c` arguments. `launch_spec` copies the const into the field, and every launcher and the scripted agent read only the field and the file `codex_config_file` renders. The runner rebuilds the file from the template on every run (§1.5 native home).
+
+`--settings` is never passed. The scripted agent (`scripted-agent.mjs` plus `scripted-model.mjs`, P2-5) reads `ANTHROPIC_BASE_URL` and `session/new._meta.claudeCode.options.settings.apiKeyHelper`, and for Codex the provider in `$CODEX_HOME/config.toml`, which is where Codex ACP 1.12.0 takes it from. It reads nothing else. Like the pinned agents, it retries a 403: Claude runs its helper again each time and gives up after 11 attempts; Codex tries 6 times without the helper.
 
 Delivery tests:
-- Pinned-binary tests against `fake-model-provider.mjs`: the helper's token is seen; a 401 re-runs the helper once; a 403 is not retried.
+- Pinned-binary tests against `fake-model-provider.mjs` (`scripts/agent-launch/pinned-agents.test.mjs`, started with the arguments, `process_environment` and config file that `examples/launch.rs` prints from `launch_spec`, with a dead `EgressProxy` and the model on loopback; the test stands in for the SDK binding only for the Claude `_meta` model and Codex's `CODEX_CONFIG` model): the helper's token is seen; a 401 re-runs the helper once; a 403 is retried as above; Codex with the provider only in `CODEX_CONFIG` is refused at `session/new`.
 - The fingerprint is equal across two initiators.
 - No removed credential appears in the process env.
 
@@ -1080,6 +1086,8 @@ In Rust (P2-6.0) the channel is two enums, `RunnerFrame` (runner -> leader) and 
 ## 10. Successor turns
 
 On adoption, P2-6 kills runs below the new epoch, and `resume_owed` queues a successor turn (`resume_turn` and `resume_turn_at`, `nessa-sdk/src/application/agent_execution/agents/resumption.rs:672-768`). `resume_turn_at` copies the predecessor's `InvocationRecord.host_facts` into the successor's record unchanged. Admission never recomputes facts for a turn whose `Resumption` names a predecessor: payer, accounts, initiator and origin kind stay the same (m4). The successor mints a new token under the new term.
+
+A `Continued` turn (a usage-limit continuation, `scheduled_messages.rs`) is not a successor: it is a new turn, admitted afresh with facts of its own, so it pays whoever pays at its admission.
 
 This is the ModelEgress `SuccessorInheritsFacts` action. Its probe "Recompute the payer for the successor turn after a leader change" breaks `PayerFixedAtTurnStart`. After a restore, the successor's id is derived again from its predecessor and may repeat. Its `u_<D>` rows are told apart by `store_incarnation` (§5, HostedRestore `NoStaleRowApplies`).
 
@@ -1158,6 +1166,9 @@ R = required in a hosted cell, O = optional, — = must be unset in hosted. Owne
 | `NESSA_RESTORE_WINDOW_HOURS` | `composition::hosted` (P2-H); read by P2-3's collector | R | from the manifest |
 | `NESSA_LEDGER_DATABASE_URL` | P2-5 `nessa-model-egress` | R secret | `u_<D>`; never copied by a restore |
 | `NESSA_MODEL_EGRESS_URL` | P2-5 | R | `https://egress.A`, one per deployment origin; in P3 every deployment's `egress.A` reaches the cell's one egress process (§11) |
+| `NESSA_EGRESS_LISTEN` | P2-5 `nessa egress serve` | R | the egress listen address; the stress `egressProxy` fixture passes `127.0.0.1:<port>` |
+| `NESSA_EGRESS_PRICE_BOOK` | P2-5 `nessa egress serve` | O | a price book file in place of `protocol/defaults/model-prices.json`; tests only |
+| `NESSA_EGRESS_ANTHROPIC_URL`, `NESSA_EGRESS_OPENAI_URL` | P2-5 `nessa egress serve` | O | the upstream bases (`https://api.anthropic.com`, `https://api.openai.com/v1` when absent); the stress fixture points them at `fake-model-provider.mjs` |
 | `NESSA_SANDBOX_PROVIDER` | P2-6 | R `fly` (`local-process` only with `NESSA_STAGE=ci`) | |
 | `NESSA_FLY_APP`, `NESSA_FLY_API_TOKEN` | P2-6 Fly adapter | R (token secret) | |
 | `NESSA_TELEMETRY` | `composition::telemetry` (P2-H edit) | O `otel` | `config.json` telemetry is ignored in hosted |
@@ -1170,7 +1181,7 @@ The cell manifest `deploy/hosted/cells/<cell>.toml` is non-secret. `render.mjs` 
 
 | Deployment | What a restore does |
 |---|---|
-| Local (laptop, own Cloud Box) | The staged backup restore (`BackupRestore`). When accept names the serving namespace, it writes a fresh `<namespace>/deployment.incarnation` in the same step that writes `<namespace>/backup/accepted-restore.txt` (`restore_command.rs:376`), before the restored gateway starts (R2-M4). The local egress file `<namespace>/egress/ledger.sqlite` is outside the restore's live root and is kept (§3), so its rows written before the restore carry the old incarnation and never apply to the restored turns. An accept that names no namespace serves nothing and writes no term. |
+| Local (laptop, own Cloud Box) | The staged backup restore (`BackupRestore`). When accept names the serving namespace, it holds the namespace lock (refused as `NamespaceOccupied` while a gateway serves it), writes a fresh `<namespace>/deployment.incarnation`, then `<namespace>/backup/accepted-restore.txt` (`restore_command.rs`), before the restored gateway starts (R2-M4). An accept that finds the same pointer already written changes nothing, so repeating it keeps the incarnation. The local egress file `<namespace>/egress/ledger.sqlite` is outside the restore's live root and is kept (§3), so its rows written before the restore carry the old incarnation and never apply to the restored turns. An accept that names no namespace serves nothing and writes no term. |
 | Hosted cell of one (P2-H) | `nessa deployment adopt-restore --source-url <scratch> --confirm <D>` (§13.1) |
 | Piece-3 cell of N (P3-1) | The same command and code path with N > 1. Only `d_<D>`/`r_<D>` of the named deployment are copied, other deployments are untouched, and `u_<D>` is never restored. |
 
@@ -1387,6 +1398,14 @@ P2-4's row is not changed by PR A. The phone sign-in rows (`nativeHostedSignIn`,
 
 The step `payerFixed` asserts two things. The held turn's requests after Red's key is removed are `refused_key_removed` rows with payer Red. The next turn is paid by the org (`payerFallback: true`).
 
+Harness as built (P2-5.s):
+- **Fixtures.** `lib/stress-fixtures.mjs` loads `stress-fixtures/<name>.mjs` (default export `{ name, needs, start(context) }`). A step names what it needs in its `plan.needs` (single-gateway run) or `pair.needs` (two-replica run); a chaos action in its `needs`. `startFixtures` starts the closure of those names in dependency order, each seeing the handles and environment of those before it. A fixture registers each cleanup with `context.defer` the moment the resource exists, so a start that fails partway is still cleaned up; the registry is the one owner of closing. It throws on an unknown name, a cycle, or two fixtures setting one variable, and on any failure closes what started, newest first. A step reaches a fixture only as `run.stack.fixtures.<name>` or `pair.fixtures.<name>`. The lifecycle is checked by enumerating every acyclic needs graph on four fixtures with every start, conflict and close fault (`lib/stress-fixtures.test.mjs`).
+- **Pair steps.** `two-replica.mjs` runs every `stress-steps/*.mjs` file that exports `pair`; a file exports `plan` or `pair`, never both.
+- **Scripted model.** `scripted-model.mjs` reads Claude's `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` and the session's `_meta.claudeCode.options.settings.apiKeyHelper`, and Codex's `$CODEX_HOME/config.toml` (`model_provider`, `[model_providers.<id>]` `base_url`, `wire_api`, `[model_providers.<id>.auth]`). Nothing else gives it a credential: with no helper or auth command it has no endpoint, even when a removed credential such as `ANTHROPIC_API_KEY` leaked into its environment. A 401 runs the helper again once; a 403 is retried as §7 says. Concurrent calls share one helper run. The scenario step `model` makes the calls; a turn's ACP usage is the sum of its provider usage unless its `end` sets one.
+- **Fake provider.** `lib/fake-model-provider.mjs` answers `/anthropic/v1/messages`, `/v1/messages`, `/openai/v1/responses` and `/v1/responses`, only for keys it minted (`key(account)`), with `request-id`/`x-request-id` = `providerRequestId`. `priceBook(path)` writes the fake models' rows in the `usage-vectors.json` price shape; P2-5a aligns it with `model-prices.json` when it lands.
+- **Not run until their owners land.** The `egressProxy` fixture starts `nessa egress serve` and answers `CannotRun` while the binary has no such subcommand, so `enterpriseOrg` and the step `enterpriseSmoke` (knob `enterpriseSmokes`, default 0) do too; P2-5a's PR sets that default to 1. The `oidc` fixture starts P2-4's `lib/fake-oidc.mjs` (ID-token lifetime from the knob `oidcTtl`, 300 s by default, 30 s in the pair harness); the pair step `hostedFailover` needs it. `enterpriseOrg` seeds with `identity: "local"`; seeding through OIDC comes with the PR that first needs it after P2-4 merges, which adds `oidc` to `enterpriseOrg.needs`.
+- **Chaos.** `enterprise-chaos.mjs` plays `--waves` seeded waves of `chaos-actions/<kind>.mjs` (`{ kind, needs, weight, apply(world) }`) on a replica pair, checking after each that a leader answers, its epoch can be read, and it never falls. With zero waves it starts nothing and exits 0. Until P2-5a lands, a plan that picks `egressRestart` ends `CannotRun` (exit 2); `--only leaderKill` runs today.
+
 Harness facts: the enterprise org runs on one-replica Postgres, with the egress as its own process (`nessa egress serve`) in both harnesses. Seeding uses OIDC (P2-4), with `identity: "local"` as the fallback.
 
 ## 17. Recorded decisions
@@ -1398,7 +1417,7 @@ The lead adopted round1, round2 and round3 as written, plus the round-2 calls in
 3. GitHub: each org registers its own GitHub App (manifest flow). Its private key is in `SecretStore` org scope `github-app:<id>`.
 4. Keys, limits and usage are admin-only.
 5. `nessa egress serve` is the egress subcommand.
-6. Codex delivery is settled by the pinned test before any P2-6 runner work lands. The default assumption is `Environment`.
+6. Codex delivery is settled by the pinned test before any P2-6 runner work lands: `ConfigFile` (§7).
 7. If a team key is removed mid-turn, the rest of the turn is refused (`refused_key_removed`). The payer never switches.
 8. Consent attempts die with their leader. Verifiers and pending tokens are never stored.
 9. The ledger keeps refused requests as zero-cost rows. Requests with an invalid token are telemetry only.
@@ -1434,6 +1453,6 @@ These contracts change ports and files of phases that are being built now. Each 
 | 7 | P2-3 | `DeploymentSigner` signs Ed25519 over `SIGNING_DOMAIN \|\| body` and gives its public key to a process that is not the leader (the egress) | 5a (`TurnTokenMint`, `TurnTokenVerifier`) | §2.1, §8 |
 | 8 | P2-3 | `AuditSink` takes the events `deployment.restored`, `deployment.recreated`, the connector call record `(conversation, turn, run_epoch, connector, initiator, payer)`, the reconcile drift event and P2-6's `SandboxAuditEvent` and `EgressDecisionEvent` (through the `SandboxAudit` port, §2.6.1) | 5b, H-B, P3-3 | §1.4, §2.8, §2.11, §13.1 |
 | 9 | P2-3 | `BackupCut` leaves `<namespace>/egress/` out of a local backup, and the serving install never writes there | 5a | §3, §13 |
-| 10 | P2-3 | 5.0 edits `restore_command.rs` after P2-3's restore PR merges: the accept step writes `<namespace>/deployment.incarnation` where it writes `backup/accepted-restore.txt` (today `restore_command.rs:376`). P2-3 keeps one accept step that writes that pointer, or names where it moved | 5.0 | §0, §13, decision 10 |
+| 10 | P2-3 | 5.0 edited `restore_command.rs` before P2-3's restore PR (the accept step had not moved): under the namespace lock the accept step writes `<namespace>/deployment.incarnation`, then `backup/accepted-restore.txt`. P2-3 keeps one accept step that writes that pointer, or moves both writes together | 5.0 | §0, §13, decision 10 |
 | 11 | P2-3 | P3-3 adds `IssueStore::activity` and `ConversationStore::creations`, with every adapter, under consumes. P2-3 leaves the port shape open to them | P3-3 | §2.11 |
 | 12 | P2-4 | `DirectoryFeed` keeps its cursor in `d_<D>`, so a restore rolls it back to T, and tells the leader when it has caught up; the leader admits nobody before that | H-B (`NoRemovedMember`) | §13.1 step 5 |

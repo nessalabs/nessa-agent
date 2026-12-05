@@ -198,7 +198,7 @@
     "AgentLaunchSpec": {
       "type": "object",
       "additionalProperties": false,
-      "description": "nessa_agent_launch::spec::AgentLaunchSpec, built by launch_spec(agent, egress) on the leader and executed unchanged by the runner and by the local launcher. It takes no initiator, turn or person, so it is equal for every turn of a chat; fingerprint is sha256 of the canonical JSON with placeholders unresolved.",
+      "description": "nessa_agent_launch::spec::AgentLaunchSpec, built by launch_spec(agent) on the leader and executed unchanged by the runner and by the local launcher. It takes no initiator, turn or person, so it is equal for every turn of a chat; fingerprint is sha256 of the canonical JSON with placeholders unresolved.",
       "properties": {
         "agent": {
           "enum": ["claude", "codex"],
@@ -219,7 +219,7 @@
           "items": {
             "$ref": "#/$defs/LaunchValue"
           },
-          "description": "Fixed per agent. Empty for Claude. For Codex only when codexDelivery is arguments (the -c model_providers.nessa... pairs). Never --settings."
+          "description": "Empty for both agents. Never --settings."
         },
         "provider": {
           "$ref": "nessa:internal/turn-token/v1#/$defs/Provider"
@@ -238,7 +238,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/LaunchValue"
           },
-          "description": "AcpConfig.runtime_environment (launch fingerprint only): Claude CLAUDE_CODE_API_KEY_HELPER_TTL_MS, DISABLE_TELEMETRY, DISABLE_ERROR_REPORTING, DISABLE_AUTOUPDATER, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC; Codex CODEX_CONFIG when codexDelivery is environment."
+          "description": "AcpConfig.runtime_environment (launch fingerprint only): for both agents HTTPS_PROXY and HTTP_PROXY = [EgressProxy], NO_PROXY, and git's http.proxy as GIT_CONFIG_COUNT/KEY_0/VALUE_0; for Claude also CLAUDE_CODE_API_KEY_HELPER_TTL_MS, DISABLE_TELEMETRY, DISABLE_ERROR_REPORTING. Resolved by nessa_agent_launch::spec::environment: a variable that resolves empty is not set, and a GIT_CONFIG_KEY_n whose value is not set is dropped with its count."
         },
         "removedCredentials": {
           "type": "array",
@@ -272,8 +272,8 @@
                   "const": "codex"
                 },
                 "codexDelivery": {
-                  "enum": ["environment", "arguments"],
-                  "description": "Decided once by the pinned Codex ACP 1.12.0 test in the first P2-5 PR: environment = CODEX_CONFIG carries the provider entry; arguments = -c pairs in arguments."
+                  "enum": ["configFile"],
+                  "description": "Settled by the pinned Codex ACP 1.12.0 test: the adapter asks its app server whether sign-in is needed before session/new, and the app server reads only its own config, so CODEX_CONFIG alone is refused with 'Authentication required'; the adapter reads no -c arguments. The launcher writes <nativeHome.path>/config.toml from nessa_agent_launch::spec::codex_config_file."
                 },
                 "baseUrl": {
                   "$ref": "#/$defs/LaunchValue"
@@ -301,7 +301,7 @@
                 "authArgs",
                 "refreshIntervalMs"
               ],
-              "description": "Rendered as model_provider=nessa, model_providers.nessa={name,base_url=[ModelBaseUrl,'/openai/v1'],wire_api=responses,requires_openai_auth=false,auth={command,args=['openai'],refresh_interval_ms}}."
+              "description": "Rendered into <nativeHome.path>/config.toml as model_provider=nessa, [model_providers.nessa] name, base_url=[ModelBaseUrl,'/openai/v1'], wire_api=responses, requires_openai_auth=false, and [model_providers.nessa.auth] command=[TokenHelper], args=['openai'], refresh_interval_ms."
             }
           ]
         },
