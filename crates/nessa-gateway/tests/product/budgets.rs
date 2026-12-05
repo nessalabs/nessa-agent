@@ -1,15 +1,49 @@
 use std::sync::Arc;
 
-use super::super::groups::tests::{call, code, registry, session};
+use super::super::groups::tests::{code, registry, session};
 use super::BudgetRoutes;
 use nessa_agent_launch::protocol::{OriginKind, Payer, PayerKind, TurnAccounts};
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_auth::domain::MembershipRole;
 use nessa_deployment::{Epoch, StoreIncarnation};
 use nessa_model_egress::application::{AdmitRequest, Attribution, EgressStore, RowEnd};
-use nessa_model_egress::domain::{CostMicros, LedgerOutcome, RequestId, RunRef, TokenUsage};
+use nessa_model_egress::domain::{
+    CacheTtl, CostMicros, InputBucket, LedgerOutcome, RequestId, RunRef, TokenUsage,
+};
 use nessa_model_egress::infrastructure::{Ledger, SCHEMA};
 use serde_json::json;
+
+const RESULTS: [(&str, &str); 4] = [
+    ("budget.list", "BudgetListResult"),
+    ("budget.set", "BudgetChangeResult"),
+    ("budget.remove", "BudgetChangeResult"),
+    ("modelUsage.list", "ModelUsageListResult"),
+];
+
+async fn call(
+    state: &super::super::state::ProductRouteState,
+    session: &nessa_auth::application::session::AuthenticatedSession,
+    method: &str,
+    params: serde_json::Value,
+) -> Result<serde_json::Value, (String, Option<serde_json::Value>)> {
+    let answer = super::super::groups::tests::call(state, session, method, params).await;
+    let shape = RESULTS.iter().find(|(name, _)| *name == method);
+    if let (Ok(payload), Some((_, result))) = (&answer, shape) {
+        let wire: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+        let schema = json!({ "$defs": wire["$defs"], "$ref": format!("#/$defs/{result}") });
+        let validator = jsonschema::validator_for(&schema).unwrap();
+        let errors: Vec<String> = validator
+            .iter_errors(payload)
+            .map(|e| e.to_string())
+            .collect();
+        assert!(
+            errors.is_empty(),
+            "{method} answered off the wire shape: {errors:?}"
+        );
+    }
+    answer
+}
 
 const NOW: u64 = 1_764_979_200_000 + 3_600_000;
 const CONVERSATION: &str = "0b7e2c4a-5d3f-4e21-9a8b-6c1d2e3f4a5b";
@@ -30,6 +64,29 @@ async fn holding(ledger: &Ledger) {
 }
 
 async fn spend(ledger: &Ledger, n: u8, owning_group: &str, person: &str, cost: i64) {
+    spend_with(
+        ledger,
+        n,
+        owning_group,
+        person,
+        cost,
+        TokenUsage {
+            uncached_input: 10,
+            output: 5,
+            ..TokenUsage::default()
+        },
+    )
+    .await;
+}
+
+async fn spend_with(
+    ledger: &Ledger,
+    n: u8,
+    owning_group: &str,
+    person: &str,
+    cost: i64,
+    usage: TokenUsage,
+) {
     let run = RunRef {
         store: StoreIncarnation::from_bytes([1; 16]),
         conversation: CONVERSATION.into(),
@@ -72,11 +129,7 @@ async fn spend(ledger: &Ledger, n: u8, owning_group: &str, person: &str, cost: i
         &run,
         RowEnd {
             outcome: LedgerOutcome::Settled,
-            usage: Some(TokenUsage {
-                uncached_input: 10,
-                output: 5,
-                ..TokenUsage::default()
-            }),
+            usage: Some(usage),
             cost: CostMicros::new(cost).unwrap(),
             reserved: CostMicros::new(cost * 2).unwrap(),
             provider_request_id: Some(format!("req_{n}")),
@@ -252,6 +305,20 @@ async fn usage_pages_the_ledger_rows_and_filters_by_team() {
     for n in 1..=3 {
         spend(&ledger, n, "grp_other", "reader", 10).await;
     }
+    spend_with(
+        &ledger,
+        4,
+        "grp_other",
+        "reader",
+        10,
+        TokenUsage {
+            unsplit_input: 40,
+            unsplit_ceiling: Some(InputBucket::CacheWrite(CacheTtl::H1)),
+            output: 5,
+            ..TokenUsage::default()
+        },
+    )
+    .await;
     let first = call(&state, &session, "modelUsage.list", json!({"limit": 2}))
         .await
         .unwrap();
@@ -275,12 +342,14 @@ async fn usage_pages_the_ledger_rows_and_filters_by_team() {
     )
     .await
     .unwrap();
-    assert_eq!(next["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(next["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(next["rows"][1]["usage"]["unsplitInput"], 40);
+    assert_eq!(next["rows"][1]["usage"]["unsplitCeiling"], "cacheWrite1h");
     assert!(next.get("cursor").is_none());
     let from_start = call(&state, &session, "modelUsage.list", json!({"cursor": ""}))
         .await
         .unwrap();
-    assert_eq!(from_start["rows"].as_array().unwrap().len(), 3);
+    assert_eq!(from_start["rows"].as_array().unwrap().len(), 4);
     let everything = call(
         &state,
         &session,
@@ -289,7 +358,7 @@ async fn usage_pages_the_ledger_rows_and_filters_by_team() {
     )
     .await
     .unwrap();
-    assert_eq!(everything["rows"].as_array().unwrap().len(), 3);
+    assert_eq!(everything["rows"].as_array().unwrap().len(), 4);
     assert_eq!(
         code(
             call(

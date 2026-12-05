@@ -226,6 +226,12 @@ impl Place {
                     .into(),
             ));
         }
+        if variable("NESSA_LEDGER_DATABASE_URL").is_some() {
+            return Err(RunError::Agent(
+                "NESSA_LEDGER_DATABASE_URL names a shared deployment's ledger; a local egress keeps its ledger in the namespace"
+                    .into(),
+            ));
+        }
         let namespace = config.namespace().ok_or_else(|| {
             RunError::Agent("nessa egress serve: no local namespace is configured".into())
         })?;

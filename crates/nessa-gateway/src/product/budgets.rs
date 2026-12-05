@@ -10,7 +10,8 @@ use nessa_model_egress::application::{
     AccountsAt, CostLimitStore, EgressStoreError, LimitApplied, RowQuery, UsageRead,
 };
 use nessa_model_egress::domain::{
-    BudgetScope, CostLimit, CostMicros, InputBucket, LedgerOutcome, LedgerRow, LimitPeriod,
+    BudgetScope, CacheTtl, CostLimit, CostMicros, InputBucket, LedgerOutcome, LedgerRow,
+    LimitPeriod,
 };
 use nessa_protocol::product::generated::{
     BudgetChangeResult, BudgetLimitView, BudgetListResult, BudgetPeriod, BudgetRemoveParams,
@@ -353,10 +354,7 @@ fn usage_row(row: &LedgerRow) -> Option<ModelUsageRow> {
             cache_write1h: usage.cache_write[2],
             cache_write12h: usage.cache_write[3],
             unsplit_input: usage.unsplit_input,
-            unsplit_ceiling: usage
-                .unsplit_ceiling
-                .map(InputBucket::as_str)
-                .map(str::to_owned),
+            unsplit_ceiling: usage.unsplit_ceiling.map(ceiling_wire).map(str::to_owned),
             server_tool_uses: usage.server_tool_uses,
         }),
         _ => None,
@@ -387,6 +385,16 @@ fn usage_row(row: &LedgerRow) -> Option<ModelUsageRow> {
         admitted_at_ms: row.admitted_at_ms,
         settled_at_ms: row.settled_at_ms,
     })
+}
+
+fn ceiling_wire(bucket: InputBucket) -> &'static str {
+    match bucket {
+        InputBucket::Uncached => "uncached",
+        InputBucket::CacheWrite(CacheTtl::M5) => "cacheWrite5m",
+        InputBucket::CacheWrite(CacheTtl::M30) => "cacheWrite30m",
+        InputBucket::CacheWrite(CacheTtl::H1) => "cacheWrite1h",
+        InputBucket::CacheWrite(CacheTtl::H12) => "cacheWrite12h",
+    }
 }
 
 fn wire_text<T: serde::Serialize>(value: &T) -> Option<String> {
