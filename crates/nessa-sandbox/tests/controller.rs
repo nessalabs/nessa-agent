@@ -644,6 +644,7 @@ async fn a_deposed_controller_cannot_write() {
     let world = World::new();
     let old = world.controller(1, incarnation(1));
     let _new = world.controller(2, incarnation(1));
+    assert_eq!(old.acquire().unwrap_err(), ControllerError::NotLeading);
     assert_eq!(
         old.wake(CHAT).await.unwrap_err(),
         ControllerError::NotLeading

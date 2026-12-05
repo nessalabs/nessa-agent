@@ -696,7 +696,7 @@ There is one fence per store per org. It is raised on acquire, before any read. 
 
 ```rust
 pub trait SandboxStore: Send + Sync + 'static {
-    fn raise(&self, epoch: Epoch) -> Result<(), SandboxStoreError>;
+    fn raise(&self, epoch: Epoch) -> Result<Fenced, SandboxStoreError>;
     fn load(&self, sandbox: &SandboxId) -> Result<Option<Stored>, SandboxStoreError>;
     fn list(&self) -> Result<Vec<Stored>, SandboxStoreError>;
     fn apply(&self, epoch: Epoch, sandbox: &SandboxId, expected: Option<Revision>, record: &SandboxRecord)
@@ -725,7 +725,7 @@ A record whose `store` differs from the leader's incarnation was copied in by a 
 The contract suite is `sandbox_store_contract(first: &dyn SandboxStore, second: &dyn SandboxStore)`, two handles on one database:
 - CAS conflict, on `apply` and on `remove`.
 - `Deposed` below a raised fence, for both `apply` and `remove`.
-- Raising is monotone: a lower raise is a no-op.
+- Raising is monotone: a lower raise leaves the fence where it is and answers `Fenced::Deposed`; the controller's acquire then fails `NotLeading` instead of serving records it cannot write.
 - Two stores on one database with a deposed writer.
 - A revision is never reused, even after a `remove` and a new record under the same id, so a writer holding the old revision conflicts.
 - `apply` answers `Corrupt` for a record whose `sandbox` is not the id it is written under, or whose `conversation` is not that sandbox's conversation.

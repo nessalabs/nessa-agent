@@ -1,6 +1,6 @@
 use nessa_deployment::{
     application::{Applied, Revision},
-    Epoch, StoreIncarnation,
+    Epoch, Fenced, StoreIncarnation,
 };
 use nessa_sql::{params, SqlError, SqlSchema, SqlStore, Tx};
 use serde::{Deserialize, Serialize};
@@ -88,9 +88,10 @@ fn next_revision(tx: &mut dyn Tx) -> Result<Revision, SqlError> {
 }
 
 impl SandboxStore for SqlSandboxStore {
-    fn raise(&self, epoch: Epoch) -> Result<(), SandboxStoreError> {
+    fn raise(&self, epoch: Epoch) -> Result<Fenced, SandboxStoreError> {
         match self.store.raise(epoch) {
-            Ok(()) | Err(SqlError::Deposed) => Ok(()),
+            Ok(()) => Ok(Fenced::Holds),
+            Err(SqlError::Deposed) => Ok(Fenced::Deposed),
             Err(error) => Err(unavailable(error)),
         }
     }

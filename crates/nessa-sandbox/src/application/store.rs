@@ -2,14 +2,14 @@ use std::fmt;
 
 use nessa_deployment::{
     application::{Applied, Revision},
-    Epoch, StoreIncarnation,
+    Epoch, Fenced, StoreIncarnation,
 };
 
 use super::ProviderKind;
 use crate::domain::{Generation, InstanceKey, InstanceNonce, SandboxId, SnapshotRef};
 
 pub trait SandboxStore: Send + Sync + 'static {
-    fn raise(&self, epoch: Epoch) -> Result<(), SandboxStoreError>;
+    fn raise(&self, epoch: Epoch) -> Result<Fenced, SandboxStoreError>;
     fn load(&self, sandbox: &SandboxId) -> Result<Option<Stored>, SandboxStoreError>;
     fn list(&self) -> Result<Vec<Stored>, SandboxStoreError>;
     fn apply(

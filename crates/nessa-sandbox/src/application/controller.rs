@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, fmt, sync::Arc, time::Duration};
 use async_trait::async_trait;
 use nessa_deployment::{
     application::{Applied, Revision},
-    CellId, DeploymentId, Epoch, StoreIncarnation,
+    CellId, DeploymentId, Epoch, Fenced, StoreIncarnation,
 };
 
 use super::{
@@ -279,7 +279,9 @@ impl SandboxController {
     }
 
     pub fn acquire(&self) -> Result<Vec<SandboxId>, ControllerError> {
-        self.parts.store.raise(self.parts.term.epoch)?;
+        if self.parts.store.raise(self.parts.term.epoch)? == Fenced::Deposed {
+            return Err(ControllerError::NotLeading);
+        }
         let mut rolled = Vec::new();
         for stored in self.parts.store.list()? {
             if let Some(next) = lifecycle::roll_forward(&stored.record, self.decide()) {
