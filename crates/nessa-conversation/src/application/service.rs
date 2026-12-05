@@ -31,7 +31,7 @@ mod resource_shares;
 mod running;
 mod scheduled_messages;
 mod shared_use;
-pub use resource_shares::SharedWork;
+pub use resource_shares::{LinkOrgError, SharedWork};
 pub use shared_use::{CommandStanding, SharedRefusal, SharedUse};
 mod sign_in;
 mod terminals;

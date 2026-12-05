@@ -16,6 +16,12 @@ use nessa_protocol::conversation::domain::ConversationId;
 use std::future::Future;
 use std::sync::Arc;
 
+#[derive(Debug)]
+pub enum LinkOrgError<E> {
+    Refused(E),
+    Store(ConversationError),
+}
+
 impl ConversationService {
     pub fn bind_resource_shares(&self, shares: Arc<dyn ResourceShares>) {
         let _ = self.inner.resource_shares.set(shares);
@@ -36,15 +42,21 @@ impl ConversationService {
         self.org_links()?.org_link().await
     }
 
-    pub async fn link_org(
+    pub async fn link_org<E>(
         &self,
-        link: OrgLink,
+        decide: impl FnOnce(Option<&OrgLink>) -> Result<OrgLink, E>,
         by: &PrincipalId,
         at_ms: u64,
-    ) -> Result<(), ConversationError> {
-        let links = self.org_links()?;
+    ) -> Result<OrgLink, LinkOrgError<E>> {
+        let links = self.org_links().map_err(LinkOrgError::Store)?;
         let _writing = Arc::clone(&self.inner.share_guard).write_owned().await;
-        links.link_org(link, by, at_ms).await
+        let held = links.org_link().await.map_err(LinkOrgError::Store)?;
+        let link = decide(held.as_ref()).map_err(LinkOrgError::Refused)?;
+        links
+            .link_org(link.clone(), by, at_ms)
+            .await
+            .map_err(LinkOrgError::Store)?;
+        Ok(link)
     }
 
     pub async fn unlink_org(

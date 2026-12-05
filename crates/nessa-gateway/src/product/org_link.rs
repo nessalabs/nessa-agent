@@ -1,6 +1,6 @@
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
-use crate::conversation::application::ConversationError;
+use crate::conversation::application::{ConversationError, LinkOrgError};
 use nessa_auth::adapters::org_statement::open;
 use nessa_auth::application::org_link::{
     may_hold, HeldLink, LinkOrg, LinkRefusal, OrgLink, OrgLinks,
@@ -137,14 +137,21 @@ fn link_refusal(refusal: LinkRefusal) -> OrgLinkErrorCode {
 async fn held_link(
     service: &crate::conversation::application::ConversationService,
 ) -> Result<Option<(OrgLink, PrincipalId)>, OrgLinkErrorCode> {
-    let Some(link) = service.org_link().await.map_err(unavailable)? else {
-        return Ok(None);
-    };
+    service
+        .org_link()
+        .await
+        .map_err(unavailable)?
+        .as_ref()
+        .map(held_owner)
+        .transpose()
+}
+
+fn held_owner(link: &OrgLink) -> Result<(OrgLink, PrincipalId), OrgLinkErrorCode> {
     let owner = open(link.registration())
         .ok()
         .and_then(|registration| registration.registered_owner().cloned())
         .ok_or(OrgLinkErrorCode::OrgLinkUnavailable)?;
-    Ok(Some((link, owner)))
+    Ok((link.clone(), owner))
 }
 
 async fn link(
@@ -173,28 +180,38 @@ async fn link(
         .collect::<Option<Vec<_>>>()
         .ok_or(OrgLinkErrorCode::InvalidRequest)?;
     let registration = open(&params.registration).map_err(statement_code)?;
-    let held = held_link(service).await?;
     let now = state.clock.unix_milliseconds();
-    let link = LinkOrg {
-        this_gateway: &guests.this_gateway,
-        now_ms: now,
-    }
-    .execute(
-        organization,
-        params.organization_name,
-        keys,
-        &registration,
-        params.relay,
-        held.as_ref().map(|(link, owner)| HeldLink { link, owner }),
-    )
-    .map_err(link_refusal)?;
-    service
-        .link_org(link.clone(), session.context().principal_id(), now)
+    let link = service
+        .link_org(
+            |held| {
+                let held = held.map(held_owner).transpose()?;
+                LinkOrg {
+                    this_gateway: &guests.this_gateway,
+                    now_ms: now,
+                }
+                .execute(
+                    organization,
+                    params.organization_name,
+                    keys,
+                    &registration,
+                    params.relay,
+                    held.as_ref().map(|(link, owner)| HeldLink { link, owner }),
+                )
+                .map_err(link_refusal)
+            },
+            session.context().principal_id(),
+            now,
+        )
         .await
         .map_err(|error| match error {
-            ConversationError::IdempotencyConflict => OrgLinkErrorCode::OrgMismatch,
-            ConversationError::OrgLinkStale => OrgLinkErrorCode::StatementOlder,
-            other => unavailable(other),
+            LinkOrgError::Refused(code) => code,
+            LinkOrgError::Store(ConversationError::IdempotencyConflict) => {
+                OrgLinkErrorCode::OrgMismatch
+            }
+            LinkOrgError::Store(ConversationError::OrgLinkStale) => {
+                OrgLinkErrorCode::StatementOlder
+            }
+            LinkOrgError::Store(other) => unavailable(other),
         })?;
     if let Some(bridges) = state.accounts.bridges.as_ref() {
         bridges.follow_link(&ServiceLinks(service)).await;

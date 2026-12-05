@@ -339,7 +339,7 @@ pub use service::{
 };
 pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
 pub use service::{ChangesFailure, ConversationChanges};
-pub use service::{CommandStanding, SharedRefusal, SharedUse, SharedWork};
+pub use service::{CommandStanding, LinkOrgError, SharedRefusal, SharedUse, SharedWork};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use service::{
     DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
