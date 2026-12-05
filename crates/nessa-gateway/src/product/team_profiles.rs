@@ -563,7 +563,7 @@ async fn connector_credential(
         .authorize(
             organization,
             &connector,
-            &params.request_id,
+            &format!("{initiator}\u{1f}{}", params.request_id),
             ticket,
             &initiator,
         )

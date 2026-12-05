@@ -52,24 +52,26 @@ model:
     Issue: "The code exchange: the provider issues a live token, parked in the
       revocation queue (due at the attempt's deadline) before it is shown."
     ConfirmTake: "Confirm takes the attempt's token under the connector's lock."
-    ConfirmStore: "One write stores the token, releases it from the queue only if
-      it is not yet due, and queues the token it replaces."
+    ConfirmStore: "One write stores the token, releases it from the queue only if it
+      is not yet due, and queues the token it replaces."
+    ConfirmLost: "The store wrote the token but its answer was lost, and the
+      tokens were queued as if not stored."
     Expire: "An attempt ends or its deadline passes: its parked token comes due."
     Retire: "Revoke retires the row and queues its tokens in one write."
-    RevokeRemote: "The sweep revokes a queued token; a refusal leaves it queued."
+    RevokeRemote: "The sweep takes a queued token and revokes it, unless the row
+      holds it; a refusal leaves it queued."
     Crash: "The process loses its memory; the registry, the row and the queue
       survive."
-    RemoveCommit: "The registry removes the connector first; the open attempt is
-      forgotten."
+    RemoveCommit: "The registry removes the connector first; the open attempt is forgotten."
     SweepRemoved: "The removal, or after a crash the sweep, retires the row of a
       connector the registry no longer holds."
     RemovalDone: "The removal finishes once nothing is held."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T16:11:10.493Z
+  date: 2026-12-05T16:40:57.494Z
   config: tla/services/gateway/ConnectorRefresh.cfg
-  modelDigest: 1c61a5880a914ded21ec18ebe2c6adae24eec704b82cad641e36c1d89d0acaae
-  states: 1176
+  modelDigest: 606db6b825ea070badb6d37dc0ed86c503a96060044ffd2ade524aeaba2efe68
+  states: 1207
   held:
     - TypeOK
     - NoRefreshReuse
@@ -78,6 +80,7 @@ modelCheck:
     - LatestAttemptOnly
     - NothingDroppedStaysLive
     - RemovedHoldsNothing
+    - HeldIsLive
     - Witness
   broke: []
   unchecked: []
@@ -262,14 +265,18 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   redirect sends no referrer, so the browser holding the cookie is the
   admin's: that is the session the model binds to. The desktop app has no
   browser cookie of its own, which is why the binding is made here.
-- **Callback and first arrival.** The model's `Callback` is two steps. The
-  callback ends the attempt for every later callback (`OneDelivery`),
-  exchanges the code with the attempt's verifier, and redirects to the
-  confirm page. The first arrival there settles it: from the bound browser
-  the page shows the issuer and the account the provider named (a verified
-  email from the `id_token`, else its subject, or a warning that none was
-  named); from any other browser the attempt ends and
-  nothing is kept. The bound browser may reload the page it was shown.
+- **Callback and first arrival.** The callback is where the model's
+  `SessionBound` is checked: it exchanges the code only when the request
+  carries the attempt's browser cookie (the provider's redirect is a
+  top-level navigation, so the `SameSite=Lax` cookie comes with it). Any
+  other browser ends the attempt with nothing exchanged, so a victim lured
+  onto the starter's consent URL delivers a code that is never redeemed.
+  The first callback ends the attempt for every later one (`OneDelivery`).
+  The confirm page then shows, to the bound browser only, the issuer and the
+  account the provider named (a verified email from the `id_token`, else its
+  subject); any other browser arriving there ends the attempt. On an https
+  origin the cookie is `__Host-` (Secure, `Path=/`), so a sibling host
+  cannot plant one.
 - **Confirm.** Only a POST from the bound browser with the page's one-time
   confirm value writes the row. Cancel drops the result.
 - **One lock per connector for every row write.** Confirm, revoke, the
@@ -295,11 +302,18 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   core, and every step that holds a token or a claim runs as its own task,
   so a caller that goes away cannot drop it halfway.
 - **Nothing dropped is forgotten.** A token that leaves the row (revoke,
-  removal, a replacing consent, not-required) is queued for revocation in
-  the same transaction that changes the row. Exchanged tokens are parked in
+  removal, a replacing consent, not-required, and the access token a
+  rotation replaces) is queued for revocation in the same transaction that
+  changes the row. The spent refresh token of a rotation is never queued:
+  revoking it would end the new family at providers that revoke families. Exchanged tokens are parked in
   the queue, due at the attempt's deadline, before the confirm page shows
   them; confirm releases them in the write that stores them, and only while
-  they are not yet due, so a confirm and the sweep never both win. Tokens
+  they are unclaimed and not yet due. The sweep claims what it takes in a
+  write before it posts, so a confirm and the sweep never both win, whatever
+  each one's clock says. Before posting, the sweep reads the row and drops an
+  entry whose token the row holds (the model's `SweepChecksRow`, guarding
+  `HeldIsLive`), so a write whose answer was lost and whose tokens were then
+  queued cannot revoke what the row stores. Tokens
   that could not be stored are queued due now. The sweep (every 60 s from
   boot, and right after each write that queues) posts each due revocation:
   a 2xx or `unsupported_token_type` ends it, anything else retries with
@@ -317,7 +331,10 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   refuse an authorize already in flight. A retry of authorize with the same
   request id answers the attempt it already opened, in any stage.
 - **Ambiguous writes.** A write whose answer was lost is read back: if the
-  row is the one written, it counts as stored.
+  row is the one written, it counts as stored. A confirm whose outcome stays
+  unknown leaves its tokens parked: the write either released them or they
+  come due at the deadline. A queue entry that cannot be opened is dropped
+  with an audit record.
 - **The account must be named.** A provider that names no account (no
   verified email and no subject in an `id_token`) ends the attempt and its
   tokens are revoked: an admin cannot confirm an account they cannot see.

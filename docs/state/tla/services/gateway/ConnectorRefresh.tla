@@ -63,6 +63,7 @@ ConfirmStep == TRUE          \* a completed callback is pending until the sessio
 OneDelivery == TRUE          \* the first callback carrying an attempt's nonce ends the attempt, whatever its session
 DurableQueue == TRUE         \* FALSE: a dropped token is revoked by a POST the process holds in memory
 ParkIssued == TRUE           \* FALSE: exchanged tokens wait for confirm only in the attempt's memory
+SweepChecksRow == TRUE       \* FALSE: the sweep revokes a queued token even when the row holds it
 RetireOnRemove == TRUE       \* FALSE: removing a connector leaves its row and its open attempt
 
 Epochs == {1, 2}
@@ -327,6 +328,14 @@ ConfirmStore ==
   /\ hand' = 0 /\ task' = "idle"
   /\ UNCHANGED <<exists, removal, open, issued, live, shown>>
 
+\* The store wrote the token but its answer was lost, and the step queued the
+\* tokens it believed were not stored.
+ConfirmLost ==
+  /\ Lifecycle /\ task = "confirm" /\ (ParkIssued => hand \in parked)
+  /\ held' = hand /\ parked' = parked \ {hand} /\ queue' = Queue(queue, held) \cup {hand}
+  /\ hand' = 0 /\ task' = "idle"
+  /\ UNCHANGED <<exists, removal, open, issued, live, shown>>
+
 \* An attempt ends (cancel, another browser, expiry, supersession) or its
 \* deadline passes: its parked token comes due.
 Expire ==
@@ -346,7 +355,9 @@ Retire ==
 \* leaves it queued (a stutter).
 RevokeRemote ==
   /\ Lifecycle /\ queue # {}
-  /\ \E t \in queue : live' = live \ {t} /\ queue' = queue \ {t}
+  /\ \E t \in queue :
+       /\ queue' = queue \ {t}
+       /\ live' = IF SweepChecksRow /\ t = held THEN live ELSE live \ {t}
   /\ UNCHANGED <<exists, removal, open, issued, shown, held, hand, task, parked>>
 
 \* The process crashes: memory is lost. What survives is what the design
@@ -380,7 +391,7 @@ RemovalDone ==
   /\ UNCHANGED <<exists, open, issued, live, shown, held, hand, task, parked, queue>>
 
 LifecycleStep ==
-  \/ Begin \/ Issue \/ ConfirmTake \/ ConfirmStore \/ Expire \/ Retire \/ RevokeRemote
+  \/ Begin \/ Issue \/ ConfirmTake \/ ConfirmStore \/ ConfirmLost \/ Expire \/ Retire \/ RevokeRemote
   \/ Crash \/ RemoveCommit \/ SweepRemoved \/ RemovalDone
 
 RefreshStep ==
@@ -422,6 +433,9 @@ LatestAttemptOnly == \A p \in published : p.attempt = p.latestThen
 \* parked for a confirm, or queued for revocation. A crash loses nothing that
 \* would stay live.
 NothingDroppedStaysLive == \A t \in live : t = held \/ t \in parked \/ t \in queue
+
+\* The row never holds a token the provider no longer honours.
+HeldIsLive == held # 0 => held \in live
 
 \* Once a removal is done, the connector holds no token and nothing can store
 \* one: what is still live is queued or parked (NothingDroppedStaysLive).

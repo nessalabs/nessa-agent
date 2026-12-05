@@ -272,4 +272,16 @@ export const probes = [
         'scenario = "lifecycle"',
       ),
   },
+  {
+    document: "gateway-connector-refresh",
+    name: "Let the sweep revoke a queued token the row holds (a write whose answer was lost)",
+    expectedRules: ["HeldIsLive"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nSweepChecksRow == TRUE",
+        "\nSweepChecksRow == FALSE",
+        'scenario = "lifecycle"',
+      ),
+  },
 ]

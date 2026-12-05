@@ -67,12 +67,15 @@ pub(crate) fn compose(
     ));
     if let Some(service) = product.conversation.service.clone() {
         let (owner, presence) = (owner.clone(), Arc::new(RegistryPresence(service)));
-        tokio::spawn(async move {
-            loop {
-                owner.sweep(presence.clone()).await;
-                nessa_timer::clock::sleep(SWEEP_EVERY).await;
-            }
-        });
+        leader.scheduler().spawn(
+            "team_connector_sweep",
+            Box::pin(async move {
+                loop {
+                    owner.sweep(presence.clone()).await;
+                    nessa_timer::clock::sleep(SWEEP_EVERY).await;
+                }
+            }),
+        );
     }
     let host = Arc::new(RoutedCallbackHost::new(
         site.redirect_uri(),

@@ -33,6 +33,7 @@ const REVOKE_BATCH: usize = 64;
 pub const MAX_REVOKE_TRIES: u32 = 24;
 const REVOKE_RETRY_MS: u64 = 30_000;
 const REVOKE_RETRY_CAP_MS: u64 = 3_600_000;
+const REVOKE_CLAIM_MS: u64 = 120_000;
 const UNREADABLE_EXPIRY_S: u64 = 300;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -109,7 +110,7 @@ pub enum TeamAuthorizeRefusal {
     DiscoveryFailed,
     RegistrationUnsupported,
     StoreUnavailable,
-    Busy,
+    Capacity,
     Removed,
 }
 
@@ -119,7 +120,7 @@ impl TeamAuthorizeRefusal {
             Self::DiscoveryFailed => "connector_discovery_failed",
             Self::RegistrationUnsupported => "connector_registration_unsupported",
             Self::StoreUnavailable => "connector_store_unavailable",
-            Self::Busy => "connector_busy",
+            Self::Capacity => "connector_capacity",
             Self::Removed => "connector_not_found",
         }
     }
@@ -252,11 +253,13 @@ impl TeamConnectorOwner {
     pub async fn deliver(
         &self,
         nonce: AttemptNonce,
+        binder: Option<&str>,
         code: Option<String>,
         error: Option<String>,
     ) -> Result<Url, CallbackRefusal> {
         let core = self.core.clone();
-        tokio::spawn(async move { core.deliver(nonce, code, error).await })
+        let binder = binder.and_then(Secret32::parse);
+        tokio::spawn(async move { core.deliver(nonce, binder, code, error).await })
             .await
             .unwrap_or(Err(CallbackRefusal::LeaderUnreachable))
     }
@@ -456,7 +459,7 @@ impl OwnerCore {
                 )
             })
             .map_err(|refused| match refused {
-                StartRefused::Full => TeamAuthorizeRefusal::Busy,
+                StartRefused::Full => TeamAuthorizeRefusal::Capacity,
                 StartRefused::Retired => TeamAuthorizeRefusal::Removed,
             })?;
         Ok(TeamAuthorize::PendingConsent {
@@ -486,12 +489,14 @@ impl OwnerCore {
     pub async fn deliver(
         &self,
         nonce: AttemptNonce,
+        binder: Option<Secret32>,
         code: Option<String>,
         error: Option<String>,
     ) -> Result<Url, CallbackRefusal> {
         let denied = error.is_some() || code.is_none();
-        let delivery = self
-            .with_attempts(|attempts| attempts.deliver(&nonce, denied, self.wire.clock.now_ms()))?;
+        let delivery = self.with_attempts(|attempts| {
+            attempts.deliver(&nonce, binder.as_ref(), denied, self.wire.clock.now_ms())
+        })?;
         if let (Delivery::Exchange(plan), Some(code)) = (delivery, code) {
             let ExchangePlan {
                 key,
@@ -641,11 +646,20 @@ impl OwnerCore {
                     return (ConfirmAnswer::NoSuchAttempt, Some(ours));
                 }
                 Ok(SecretApplied::Deposed) => false,
-                Err(_) => self
-                    .wire
-                    .landed(organization, connector, &row)
-                    .await
-                    .is_some(),
+                Err(_) => {
+                    if self
+                        .wire
+                        .landed(organization, connector, &row)
+                        .await
+                        .is_none()
+                    {
+                        self.wire
+                            .audit_outcome(key, initiator, "consent", 0, "unknown")
+                            .await;
+                        return (ConfirmAnswer::StoreUnavailable, None);
+                    }
+                    true
+                }
             };
             if !stored {
                 break;
@@ -1056,11 +1070,31 @@ impl Wire {
         let Some(published) = claimed.publish(claim, outcome) else {
             return Err(AdmissionRefusal::Unauthorized);
         };
+        let replaced = match (&rotated, &row.material) {
+            (Some(_), Some(material)) => revocations(&Dropped {
+                key: key.clone(),
+                grant: grant.clone(),
+                access_token: material.access_token.clone(),
+                refresh_token: None,
+            }),
+            _ => Vec::new(),
+        };
         let mut stored = false;
         for _ in 0..CAS_ROUNDS {
+            let outbox = Outbox {
+                revoke: replaced.clone(),
+                release: Vec::new(),
+                now_ms: self.clock.now_ms(),
+            };
             match self
                 .credentials
-                .apply(organization, connector, claimed_at, Some(published.clone()))
+                .apply_with(
+                    organization,
+                    connector,
+                    claimed_at,
+                    Some(published.clone()),
+                    outbox,
+                )
                 .await
             {
                 Ok(SecretApplied::Applied(_)) => stored = true,
@@ -1090,6 +1124,9 @@ impl Wire {
                 self.drop_tokens(tokens).await;
             }
             return Err(AdmissionRefusal::Unauthorized);
+        }
+        if !replaced.is_empty() {
+            self.kick();
         }
         match (&published.state, &published.material) {
             (CredentialState::Ready, Some(material))
@@ -1231,22 +1268,17 @@ impl Wire {
         let _sweeping = self.sweeping.lock().await;
         let mut revoked = 0;
         loop {
-            let Ok(due) = self
+            let Ok(taken) = self
                 .credentials
-                .due(self.clock.now_ms(), REVOKE_BATCH)
+                .take(self.clock.now_ms(), REVOKE_BATCH, REVOKE_CLAIM_MS)
                 .await
             else {
                 return revoked;
             };
-            let full = due.len() == REVOKE_BATCH;
-            for queued in due {
+            let full = taken.len() == REVOKE_BATCH;
+            for queued in taken {
                 let next = self.revoke_queued(&queued).await;
-                if self
-                    .credentials
-                    .settle(&queued.revocation.id, next)
-                    .await
-                    .is_err()
-                {
+                if self.credentials.settle(&queued.id, next).await.is_err() {
                     return revoked;
                 }
                 revoked += usize::from(next.is_none());
@@ -1262,17 +1294,33 @@ impl Wire {
             organization: queued.organization.clone(),
             connector: queued.connector.clone(),
         };
-        let outcome = match self.post_revocation(&queued.revocation).await {
+        let retry = || {
+            Some(
+                self.clock
+                    .now_ms()
+                    .saturating_add(retry_after_ms(queued.tries)),
+            )
+        };
+        let Some(revocation) = &queued.revocation else {
+            self.audit_outcome(&key, SYSTEM, "provider_revoke", 0, "unreadable")
+                .await;
+            return None;
+        };
+        let (organization, connector) = ids(&key)?;
+        match self.credentials.load(&organization, &connector).await {
+            Ok((_, Some(row))) if holds(&row, &revocation.token) => {
+                self.audit_outcome(&key, SYSTEM, "provider_revoke", row.issued(), "still_held")
+                    .await;
+                return None;
+            }
+            Ok(_) => {}
+            Err(_) => return retry(),
+        }
+        let outcome = match self.post_revocation(revocation).await {
             Revoked::Done => "revoked",
             Revoked::Unrevocable => "unrevocable",
             Revoked::Failed if queued.tries.saturating_add(1) >= MAX_REVOKE_TRIES => "abandoned",
-            Revoked::Failed => {
-                return Some(
-                    self.clock
-                        .now_ms()
-                        .saturating_add(retry_after_ms(queued.tries)),
-                )
-            }
+            Revoked::Failed => return retry(),
         };
         self.audit_outcome(&key, SYSTEM, "provider_revoke", 0, outcome)
             .await;
@@ -1469,6 +1517,12 @@ fn revocation(tokens: &Dropped, token: &str, hint: TokenHint) -> Revocation {
         token: token.to_owned(),
         hint,
     }
+}
+
+fn holds(row: &ConnectorRow, token: &str) -> bool {
+    row.material.as_ref().is_some_and(|material| {
+        material.access_token == token || material.refresh_token.as_deref() == Some(token)
+    })
 }
 
 fn ids(key: &AttemptKey) -> Option<(OrganizationId, ConnectorId)> {

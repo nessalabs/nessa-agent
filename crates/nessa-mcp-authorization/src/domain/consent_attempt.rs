@@ -144,6 +144,7 @@ pub enum CallbackRefusal {
     Superseded,
     Expired,
     LeaderUnreachable,
+    OtherBrowser,
 }
 
 #[derive(Clone, Eq, PartialEq)]
@@ -359,6 +360,7 @@ impl ConsentAttempts {
     pub fn deliver(
         &mut self,
         nonce: &AttemptNonce,
+        arriving: Option<&Secret32>,
         denied: bool,
         now_ms: u64,
     ) -> Result<Delivery, CallbackRefusal> {
@@ -371,7 +373,15 @@ impl ConsentAttempts {
                 };
                 return Ok(Delivery::Denied);
             }
-            Stage::Bound { binder } => *binder,
+            Stage::Bound { binder }
+                if arriving.is_some_and(|arriving| binder.matches(arriving)) =>
+            {
+                *binder
+            }
+            Stage::Bound { .. } => {
+                self.discard(nonce);
+                return Err(CallbackRefusal::OtherBrowser);
+            }
             Stage::Delivered { .. } | Stage::Shown { .. } => {
                 return Err(CallbackRefusal::NoSuchAttempt)
             }

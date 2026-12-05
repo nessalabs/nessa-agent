@@ -19,7 +19,7 @@ the `ConnectorCredentials` store, the provider and the clock.
 
 - **CONN-001** [model]: No refresh token reaches the provider twice, a ready row holds the provider's current token, every kept token was consented to by the deployment's own admin, and only the latest attempt completes.
   Model rules: gateway-connector-refresh#NoRefreshReuse, gateway-connector-refresh#ReadyRowIsLive, gateway-connector-refresh#ConsentByOwnAdmin, gateway-connector-refresh#LatestAttemptOnly
-- **CONN-002**: A token is kept only after the admin confirms the account the provider returned, in the browser that pressed Continue on the attempt's one-time start page; any other browser is refused at the confirm page and nothing is kept. The start and confirm pages name the connector, its host and the issuer, Continue and Confirm must come from the gateway's own origin, the account shown is a verified email or the subject (a provider that names neither ends the attempt and its tokens are revoked), and consent and revoke are audited, with who started them, before they write.
+- **CONN-002**: A code is exchanged only when the callback comes from the browser that pressed Continue on the attempt's one-time start page, and a token is kept only after that browser confirms the account the provider returned; any other browser, at the callback or at the confirm page, ends the attempt and nothing is kept. The start and confirm pages name the connector, its host and the issuer, Continue and Confirm must come from the gateway's own origin, the account shown is a verified email or the subject (a provider that names neither ends the attempt and its tokens are revoked), and consent and revoke are audited, with who started them, before they write.
   Required scenarios: kept-after-confirm, other-session-refused, injected-account-shown
 - **CONN-003**: The first callback carrying an attempt's nonce ends the attempt for every later callback, and the first arrival at the confirm page settles it, so a callback refused for its browser burns the attempt. A callback for an attempt no browser has started is not exchanged. A retry of `connector.authorize` with the same request id answers the attempt it already opened.
   Required scenarios: lure-ends-attempt, one-delivery
@@ -119,6 +119,22 @@ it: a retried authorize answers its attempt in any stage, the attempt cap is
 checked before the old attempt is ended, publishing after a refresh is
 retried and lost answers are read back, refresh is audited before its claim,
 and `expires_in` is read when it is text.
+
+Review round 5 found one high-severity bug and one race, with a shared
+cause: a check made at a different step than the effect it guards. The
+callback exchanged a code for any browser and the binding was checked only
+later at the confirm page, so the starter could lure a victim's browser
+through the consent and win the race to the confirm page; the model checked
+the binding at the callback, the code did not. The callback now requires the
+attempt's cookie before it exchanges. And "due" compared two clocks read
+apart: the sweep now claims entries in a write before it posts and confirm
+releases only unclaimed entries, and the sweep never revokes a token the
+row holds (`HeldIsLive`, with a negative control). Fixed with them: an
+unknown confirm outcome leaves the tokens parked, the access token a
+rotation replaces is queued, unreadable queue entries are audited, cancel
+answers only for its own attempt, a full attempt table answers
+`connector_capacity`, request ids are scoped to the caller, and the sweep
+runs on the leader's term tasks.
 
 Accepted, with reason: whoever can manage a connector can hand its start link
 to someone else, who then consents with their own account. The start and

@@ -38,6 +38,7 @@ pub struct ConsentCallbackQuery {
     pub state: ConsentState,
     pub code: Option<String>,
     pub error: Option<String>,
+    pub binder: Option<String>,
 }
 
 impl std::fmt::Debug for ConsentCallbackQuery {
@@ -74,6 +75,7 @@ impl ConsentCallbackQuery {
             state: ConsentState::parse(&state?)?,
             code,
             error,
+            binder: None,
         })
     }
 }
@@ -83,6 +85,7 @@ pub trait ConsentLeader: Send + Sync {
     async fn deliver(
         &self,
         nonce: AttemptNonce,
+        binder: Option<String>,
         code: Option<String>,
         error: Option<String>,
     ) -> Result<Url, CallbackRefusal>;
@@ -93,10 +96,11 @@ impl ConsentLeader for TeamConnectorOwner {
     async fn deliver(
         &self,
         nonce: AttemptNonce,
+        binder: Option<String>,
         code: Option<String>,
         error: Option<String>,
     ) -> Result<Url, CallbackRefusal> {
-        TeamConnectorOwner::deliver(self, nonce, code, error).await
+        TeamConnectorOwner::deliver(self, nonce, binder.as_deref(), code, error).await
     }
 }
 
@@ -131,7 +135,7 @@ impl ConsentCallbackHost for RoutedCallbackHost {
     async fn deliver(&self, query: ConsentCallbackQuery) -> Result<Url, CallbackRefusal> {
         let leader = self.leaders.leader(&query.state.deployment)?;
         leader
-            .deliver(query.state.nonce, query.code, query.error)
+            .deliver(query.state.nonce, query.binder, query.code, query.error)
             .await
     }
 }

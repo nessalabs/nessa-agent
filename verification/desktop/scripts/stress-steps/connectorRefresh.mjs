@@ -4,7 +4,7 @@ export const plan = {
   knob: "connectorRefresh",
   default: 1,
   needs: ["teamOAuth"],
-  what: "a team connector's consent is kept only after the admin who opened its one-time link confirms the account in that browser: a callback finished in another browser ends the attempt and stores nothing, a foreign account shown on the confirm page is cancelled and stores nothing, a link preview of the start page binds nothing, a Continue posted from another site is refused, the start link opens once on Continue, every consent URL asks for a prompt and carries PKCE, the good path runs in a real browser (Origin and referrer policy as Chromium sends them), the confirmed connector lists ready at generation 1, and revoke deletes it and tells the provider",
+  what: "a team connector's consent is kept only after the admin who opened its one-time link confirms the account in that browser: a callback from another browser ends the attempt before any code is exchanged, a foreign account shown on the confirm page is cancelled and stores nothing, a link preview of the start page binds nothing, a Continue posted from another site is refused, the start link opens once on Continue, every consent URL asks for a prompt and carries PKCE, the good path runs in a real browser (Origin and referrer policy as Chromium sends them), the confirmed connector lists ready at generation 1, and revoke deletes it and tells the provider",
   after: 310,
 }
 
@@ -116,13 +116,16 @@ export default async function connectorRefreshStep(run, step, failures) {
     const lured = await open("victim@example.test", opener)
     if (!lured) return
     const delivered = await new Browser().get(lured.callback)
-    expect(failures, delivered.status, 303, "the callback from another browser")
-    const elsewhere = await new Browser().get(delivered.location)
-    expect(failures, elsewhere.status, 403, "the confirm page in another browser")
-    const late = await opener.get(delivered.location)
-    expect(failures, late.status, 404, "the confirm page after another browser ended it")
-    const replay = await opener.get(lured.callback)
-    expect(failures, replay.status, 404, "a second callback for an ended attempt")
+    expect(failures, delivered.status, 403, "the callback from another browser")
+    if (provider.codes().length)
+      failures.push("a code delivered by another browser was exchanged")
+    const late = await opener.get(lured.callback)
+    expect(
+      failures,
+      late.status,
+      404,
+      "the opener's callback after another browser ended it",
+    )
     expect(
       failures,
       await status(),

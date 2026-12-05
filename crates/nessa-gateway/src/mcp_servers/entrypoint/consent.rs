@@ -79,13 +79,11 @@ pub async fn start(
             None,
         );
     };
-    let secure = team.site().origin.scheme() == "https";
+    let (name, scope) = jar(secure(&state), &nonce);
     let cookie = format!(
-        "{COOKIE_PREFIX}{}={}; Path=/oauth; HttpOnly; SameSite=Lax; Max-Age={}{}",
-        nonce.text(),
+        "{name}={}; {scope}; HttpOnly; SameSite=Lax; Max-Age={}",
         binder.text(),
         ATTEMPT_TTL_MS / 1000,
-        if secure { "; Secure" } else { "" }
     );
     let mut response = StatusCode::SEE_OTHER.into_response();
     let headers = response.headers_mut();
@@ -99,6 +97,7 @@ pub async fn start(
 
 pub async fn callback(
     State(state): State<ProductRouteState>,
+    headers: HeaderMap,
     RawQuery(query): RawQuery,
 ) -> Response {
     let Some(host) = state.mcp.consent_host.as_ref() else {
@@ -109,7 +108,7 @@ pub async fn callback(
             None,
         );
     };
-    let Some(query) = query.as_deref().and_then(ConsentCallbackQuery::from_query) else {
+    let Some(mut query) = query.as_deref().and_then(ConsentCallbackQuery::from_query) else {
         return page(
             StatusCode::BAD_REQUEST,
             "Consent did not finish",
@@ -117,6 +116,8 @@ pub async fn callback(
             None,
         );
     };
+    query.binder = cookie(&headers, secure(&state), &query.state.nonce);
+    let nonce = query.state.nonce;
     match host.deliver(query).await {
         Ok(confirm) => match HeaderValue::from_str(confirm.as_str()) {
             Ok(location) => {
@@ -132,6 +133,7 @@ pub async fn callback(
                 None,
             ),
         },
+        Err(CallbackRefusal::OtherBrowser) => ended(&nonce, refused(CallbackRefusal::OtherBrowser)),
         Err(refusal) => refused(refusal),
     }
 }
@@ -152,7 +154,7 @@ pub async fn confirm_page(
     let Some(nonce) = attempt_of(query.as_deref().unwrap_or_default()) else {
         return refused(CallbackRefusal::NoSuchAttempt);
     };
-    let binder = cookie(&headers, &nonce);
+    let binder = cookie(&headers, secure(&state), &nonce);
     match team.arrive(&nonce, binder.as_deref()) {
                 Arrival::Show {
             account,
@@ -225,11 +227,13 @@ pub async fn confirm_submit(
     ) else {
         return refused(CallbackRefusal::NoSuchAttempt);
     };
-    let Some(binder) = cookie(&headers, &nonce) else {
+    let Some(binder) = cookie(&headers, secure(&state), &nonce) else {
         return refused(CallbackRefusal::NoSuchAttempt);
     };
     if action == "cancel" {
-        team.cancel(&nonce, &binder);
+        if !team.cancel(&nonce, &binder) {
+            return refused(CallbackRefusal::NoSuchAttempt);
+        }
         return ended(
             &nonce,
             page(
@@ -321,6 +325,7 @@ fn refused(refusal: CallbackRefusal) -> Response {
         CallbackRefusal::NoSuchAttempt | CallbackRefusal::Superseded => (StatusCode::NOT_FOUND, "This consent has ended", "It was finished, replaced by a newer one, or opened in another browser. Connect again from Nessa."),
         CallbackRefusal::Expired => (StatusCode::GONE, "This consent expired", "Connect again from Nessa."),
         CallbackRefusal::LeaderUnreachable => (StatusCode::SERVICE_UNAVAILABLE, "Try again", "The gateway that started this consent cannot be reached right now."),
+        CallbackRefusal::OtherBrowser => (StatusCode::FORBIDDEN, "This consent belongs to another browser", "Only the browser that pressed Continue can finish it. Nothing was kept, and the attempt has ended."),
     };
     page(status, title, text, None)
 }
@@ -335,8 +340,27 @@ fn attempt_of(query: &str) -> Option<AttemptNonce> {
     AttemptNonce::parse(&found?)
 }
 
-fn cookie(headers: &HeaderMap, nonce: &AttemptNonce) -> Option<String> {
-    let name = format!("{COOKIE_PREFIX}{}", nonce.text());
+fn secure(state: &ProductRouteState) -> bool {
+    state
+        .mcp
+        .team
+        .as_ref()
+        .is_some_and(|team| team.site().origin.scheme() == "https")
+}
+
+fn jar(secure: bool, nonce: &AttemptNonce) -> (String, &'static str) {
+    if secure {
+        (
+            format!("__Host-{COOKIE_PREFIX}{}", nonce.text()),
+            "Path=/; Secure",
+        )
+    } else {
+        (format!("{COOKIE_PREFIX}{}", nonce.text()), "Path=/oauth")
+    }
+}
+
+fn cookie(headers: &HeaderMap, secure: bool, nonce: &AttemptNonce) -> Option<String> {
+    let (name, _) = jar(secure, nonce);
     headers
         .get_all(header::COOKIE)
         .iter()
@@ -348,12 +372,12 @@ fn cookie(headers: &HeaderMap, nonce: &AttemptNonce) -> Option<String> {
 }
 
 fn ended(nonce: &AttemptNonce, mut response: Response) -> Response {
-    let expired = format!(
-        "{COOKIE_PREFIX}{}=; Path=/oauth; HttpOnly; SameSite=Lax; Max-Age=0",
-        nonce.text()
-    );
-    if let Ok(value) = HeaderValue::from_str(&expired) {
-        response.headers_mut().insert(header::SET_COOKIE, value);
+    for secure in [false, true] {
+        let (name, scope) = jar(secure, nonce);
+        let expired = format!("{name}=; {scope}; HttpOnly; SameSite=Lax; Max-Age=0");
+        if let Ok(value) = HeaderValue::from_str(&expired) {
+            response.headers_mut().append(header::SET_COOKIE, value);
+        }
     }
     response
 }

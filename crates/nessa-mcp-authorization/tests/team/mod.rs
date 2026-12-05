@@ -279,7 +279,12 @@ async fn ready_row_at(owner: &TeamConnectorOwner, memory: &MemoryAuthorization, 
         )
         .await;
     owner
-        .deliver(started.nonce, Some("code".into()), None)
+        .deliver(
+            started.nonce,
+            Some(&started.binder),
+            Some("code".into()),
+            None,
+        )
         .await
         .unwrap();
     let Arrival::Show { confirm, .. } = owner.arrive(&started.nonce, Some(&started.binder)) else {
@@ -315,7 +320,12 @@ async fn spec_conn_002_kept_after_confirm() {
         .push_route(TOKEN, tokens("access-1", "refresh-1", "admin@a"))
         .await;
     let confirm_url = owner
-        .deliver(started.nonce, Some("code".into()), None)
+        .deliver(
+            started.nonce,
+            Some(&started.binder),
+            Some("code".into()),
+            None,
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -366,7 +376,12 @@ async fn spec_conn_002_other_session_refused() {
         .push_route(TOKEN, tokens("access-1", "refresh-1", "admin@a"))
         .await;
     owner
-        .deliver(started.nonce, Some("code".into()), None)
+        .deliver(
+            started.nonce,
+            Some(&started.binder),
+            Some("code".into()),
+            None,
+        )
         .await
         .unwrap();
     let stranger = crate::domain::Secret32::new([9; 32]).text();
@@ -397,7 +412,12 @@ async fn spec_conn_002_injected_account_shown() {
         .push_route(TOKEN, tokens("access-m", "refresh-m", "mallory@b"))
         .await;
     owner
-        .deliver(started.nonce, Some("injected".into()), None)
+        .deliver(
+            started.nonce,
+            Some(&started.binder),
+            Some("injected".into()),
+            None,
+        )
         .await
         .unwrap();
     let Arrival::Show { account, .. } = owner.arrive(&started.nonce, Some(&started.binder)) else {
@@ -447,7 +467,12 @@ async fn spec_conn_004_other_deployment() {
     );
     assert_eq!(
         owner_b
-            .deliver(started.nonce, Some("stolen".into()), None)
+            .deliver(
+                started.nonce,
+                Some(&started.binder),
+                Some("stolen".into()),
+                None
+            )
             .await,
         Err(CallbackRefusal::NoSuchAttempt)
     );
@@ -466,14 +491,21 @@ async fn spec_conn_003_lure_ends_attempt() {
     memory
         .push_route(TOKEN, tokens("access-v", "refresh-v", "victim@a"))
         .await;
-    adversary
-        .deliver(started.nonce, Some("lured".into()), None)
-        .await
-        .unwrap();
-    assert_eq!(adversary.arrive(&started.nonce, None), Arrival::Refused);
     assert_eq!(
         adversary
-            .deliver(started.nonce, Some("lured".into()), None)
+            .deliver(started.nonce, None, Some("lured".into()), None)
+            .await,
+        Err(CallbackRefusal::OtherBrowser)
+    );
+    assert!(!memory.posts().await.iter().any(|(url, _, _)| url == TOKEN));
+    assert_eq!(
+        adversary
+            .deliver(
+                started.nonce,
+                Some(&started.binder),
+                Some("lured".into()),
+                None
+            )
             .await,
         Err(CallbackRefusal::NoSuchAttempt)
     );
@@ -496,12 +528,22 @@ async fn spec_conn_003_one_delivery() {
     let owner = owner(&memory, &credentials);
     let started = start(&owner, &memory).await;
     owner
-        .deliver(started.nonce, None, Some("access_denied".into()))
+        .deliver(
+            started.nonce,
+            Some(&started.binder),
+            None,
+            Some("access_denied".into()),
+        )
         .await
         .unwrap();
     assert_eq!(
         owner
-            .deliver(started.nonce, Some("code".into()), None)
+            .deliver(
+                started.nonce,
+                Some(&started.binder),
+                Some("code".into()),
+                None
+            )
             .await,
         Err(CallbackRefusal::NoSuchAttempt)
     );
@@ -521,12 +563,16 @@ async fn spec_conn_004_latest_only() {
     let second = start(&owner, &memory).await;
     assert_ne!(first.nonce, second.nonce);
     assert_eq!(
-        owner.deliver(first.nonce, Some("code".into()), None).await,
+        owner
+            .deliver(first.nonce, None, Some("code".into()), None)
+            .await,
         Err(CallbackRefusal::NoSuchAttempt)
     );
     memory.advance_to(1_000 + ATTEMPT_TTL_MS).await;
     assert_eq!(
-        owner.deliver(second.nonce, Some("code".into()), None).await,
+        owner
+            .deliver(second.nonce, None, Some("code".into()), None)
+            .await,
         Err(CallbackRefusal::Expired)
     );
 }
@@ -963,7 +1009,12 @@ async fn shown(owner: &TeamConnectorOwner, memory: &MemoryAuthorization) -> (Sta
         .push_route(TOKEN, tokens("access-1", "refresh-1", "admin@a"))
         .await;
     owner
-        .deliver(started.nonce, Some("code".into()), None)
+        .deliver(
+            started.nonce,
+            Some(&started.binder),
+            Some("code".into()),
+            None,
+        )
         .await
         .unwrap();
     let Arrival::Show { confirm, .. } = owner.arrive(&started.nonce, Some(&started.binder)) else {
@@ -1240,7 +1291,7 @@ async fn spec_conn_003_unbound_delivery() {
         .push_route(TOKEN, tokens("access-v", "refresh-v", "victim@a"))
         .await;
     owner
-        .deliver(nonce, Some("lured".into()), None)
+        .deliver(nonce, None, Some("lured".into()), None)
         .await
         .unwrap();
     assert!(!memory.posts().await.iter().any(|(url, _, _)| url == TOKEN));
@@ -1433,7 +1484,12 @@ async fn spec_conn_002_unverified_email_not_shown() {
         )
         .await;
     owner
-        .deliver(started.nonce, Some("code".into()), None)
+        .deliver(
+            started.nonce,
+            Some(&started.binder),
+            Some("code".into()),
+            None,
+        )
         .await
         .unwrap();
     let Arrival::Show {
@@ -1605,7 +1661,12 @@ async fn spec_conn_002_unnamed_account_refused() {
         )
         .await;
     owner
-        .deliver(started.nonce, Some("code".into()), None)
+        .deliver(
+            started.nonce,
+            Some(&started.binder),
+            Some("code".into()),
+            None,
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -1724,7 +1785,7 @@ async fn queued_tokens(credentials: &MemoryConnectorCredentials) -> Vec<(String,
         .queued()
         .await
         .into_iter()
-        .map(|(queued, due)| (queued.revocation.token, due))
+        .map(|(queued, due)| (queued.revocation.unwrap().token, due))
         .collect()
 }
 
@@ -1856,13 +1917,15 @@ async fn spec_conn_007_confirm_after_parked_tokens_came_due() {
     let credentials = MemoryConnectorCredentials::new();
     let owner = owner(&memory, &credentials);
     let (started, confirm) = shown(&owner, &memory).await;
-    let ids: Vec<String> = credentials
-        .queued()
+    let claimed = credentials
+        .take(1_000 + ATTEMPT_TTL_MS, 8, 60_000)
         .await
-        .into_iter()
-        .map(|(queued, _)| queued.revocation.id)
-        .collect();
-    credentials.hasten(ids, 1_000).await.unwrap();
+        .unwrap();
+    assert_eq!(
+        claimed.len(),
+        2,
+        "the sweep claims the parked pair once it is due"
+    );
     assert_eq!(
         owner
             .confirm(&started.nonce, &started.binder, &confirm)
@@ -1935,7 +1998,7 @@ async fn spec_conn_004_retried_authorize_after_continue_keeps_attempt() {
     else {
         panic!("expected consent");
     };
-    let (nonce, _, _) = owner
+    let (nonce, _, binder) = owner
         .open_start(start_url.rsplit('/').next().unwrap())
         .unwrap();
     let Ok(TeamAuthorize::PendingConsent {
@@ -1949,7 +2012,7 @@ async fn spec_conn_004_retried_authorize_after_continue_keeps_attempt() {
         .push_route(TOKEN, tokens("access-1", "refresh-1", "admin@a"))
         .await;
     assert!(owner
-        .deliver(nonce, Some("code".into()), None)
+        .deliver(nonce, Some(&binder.text()), Some("code".into()), None)
         .await
         .is_ok());
 }
@@ -1973,7 +2036,12 @@ async fn spec_conn_006_expiry_as_text() {
         )
         .await;
     owner
-        .deliver(started.nonce, Some("code".into()), None)
+        .deliver(
+            started.nonce,
+            Some(&started.binder),
+            Some("code".into()),
+            None,
+        )
         .await
         .unwrap();
     let Arrival::Show { confirm, .. } = owner.arrive(&started.nonce, Some(&started.binder)) else {
@@ -2015,7 +2083,7 @@ async fn spec_conn_007_sqlite_queue() {
         .park(&org, &id, vec![token("rv_parked", "parked")], 5_000)
         .await
         .unwrap();
-    assert!(store.due(4_999, 8).await.unwrap().is_empty());
+    assert!(store.take(4_999, 8, 1_000).await.unwrap().is_empty());
     let applied = store
         .apply_with(
             &org,
@@ -2031,16 +2099,22 @@ async fn spec_conn_007_sqlite_queue() {
         .await
         .unwrap();
     assert_eq!(applied, SecretApplied::Applied(SecretRevision::new(1)));
-    let due = store.due(4_000, 8).await.unwrap();
-    assert_eq!(due.len(), 1);
-    assert_eq!(due[0].revocation, token("rv_old", "old"));
+    let taken = store.take(4_000, 8, 1_000).await.unwrap();
+    assert_eq!(taken.len(), 1);
+    assert_eq!(taken[0].revocation, Some(token("rv_old", "old")));
+    assert!(
+        store.take(4_999, 8, 1_000).await.unwrap().is_empty(),
+        "a taken entry is claimed until its claim runs out"
+    );
     store.settle("rv_old", Some(9_000)).await.unwrap();
-    assert!(store.due(8_999, 8).await.unwrap().is_empty());
-    assert_eq!(store.due(9_000, 8).await.unwrap()[0].tries, 1);
+    assert!(store.take(8_999, 8, 1_000).await.unwrap().is_empty());
+    assert_eq!(store.take(9_000, 8, 1_000).await.unwrap()[0].tries, 1);
+    store.settle("rv_old", None).await.unwrap();
     store
-        .park(&org, &id, vec![token("rv_late", "late")], 5_000)
+        .park(&org, &id, vec![token("rv_late", "late")], 20_000)
         .await
         .unwrap();
+    assert_eq!(store.take(20_000, 8, 1_000).await.unwrap().len(), 1);
     assert_eq!(
         store
             .apply_with(
@@ -2049,23 +2123,105 @@ async fn spec_conn_007_sqlite_queue() {
                 SecretRevision::new(1),
                 None,
                 Outbox {
-                    revoke: Vec::new(),
+                    revoke: vec![token("rv_never", "never")],
                     release: vec!["rv_late".into()],
                     now_ms: 5_000,
                 },
             )
             .await
             .unwrap(),
-        SecretApplied::Released
+        SecretApplied::Released,
+        "a claimed entry is not released, whatever the caller's clock says"
     );
-    store.hasten(vec!["rv_late".into()], 100).await.unwrap();
-    assert_eq!(store.due(100, 8).await.unwrap().len(), 1);
+    assert!(
+        store
+            .take(30_000, 8, 1_000)
+            .await
+            .unwrap()
+            .iter()
+            .all(|queued| queued.id != "rv_never"),
+        "a refused release writes nothing"
+    );
     store.settle("rv_late", None).await.unwrap();
-    assert!(store
-        .due(u64::MAX >> 2, 8)
+    assert_eq!(store.rows().await.unwrap(), vec![(org, id)]);
+}
+
+#[tokio::test]
+async fn spec_conn_003_callback_needs_the_bound_browser() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    let started = start(&owner, &memory).await;
+    let other = crate::domain::Secret32::new([9; 32]).text();
+    assert_eq!(
+        owner
+            .deliver(started.nonce, Some(&other), Some("lured".into()), None)
+            .await,
+        Err(CallbackRefusal::OtherBrowser)
+    );
+    assert!(!memory.posts().await.iter().any(|(url, _, _)| url == TOKEN));
+    assert_eq!(
+        owner.arrive(&started.nonce, Some(&started.binder)),
+        Arrival::NoSuchAttempt
+    );
+}
+
+#[tokio::test]
+async fn spec_conn_007_sweep_keeps_a_held_token() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let audit = MemoryTeamAudit::new();
+    let owner = audited_on(
+        Arc::new(credentials.clone()),
+        memory.clone(),
+        memory.clone(),
+        "dep-a",
+        1,
+        audit.clone(),
+    );
+    ready_row(&owner, &memory).await;
+    let held = crate::application::team_credentials::Revocation {
+        id: "rv_held".into(),
+        endpoint: Some("https://as.example/revoke".into()),
+        client_id: "client".into(),
+        issuer: "https://as.example".into(),
+        token: "refresh-1".into(),
+        hint: crate::application::team_credentials::TokenHint::Refresh,
+    };
+    credentials
+        .park(&organization(), &connector().id, vec![held], 1_000)
+        .await
+        .unwrap();
+    assert_eq!(owner.sweep(Arc::new(Presence(true))).await.revoked, 1);
+    assert!(!revoked(&memory.posts().await, "refresh-1"));
+    assert!(credentials.queued().await.is_empty());
+    assert!(audit
+        .records()
+        .iter()
+        .any(|record| record.action == "provider_revoke" && record.outcome == "still_held"));
+}
+
+#[tokio::test]
+async fn spec_conn_007_rotation_queues_the_replaced_access_token() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    ready_row(&owner, &memory).await;
+    memory.advance_to(1_000 + 61_000).await;
+    memory
+        .push_route(TOKEN, tokens("access-2", "refresh-2", "admin@a"))
+        .await;
+    let admitted = owner
+        .bearer(&organization(), &connector().id, None)
         .await
         .unwrap()
-        .iter()
-        .all(|queued| queued.revocation.id != "rv_late"));
-    assert_eq!(store.rows().await.unwrap(), vec![(org, id)]);
+        .unwrap();
+    assert_eq!(admitted.access_token, "access-2");
+    settle().await;
+    let posts = memory.posts().await;
+    assert!(revoked(&posts, "access-1"));
+    assert!(
+        !revoked(&posts, "refresh-1"),
+        "the spent refresh token is never revoked: that would end the new family"
+    );
 }
