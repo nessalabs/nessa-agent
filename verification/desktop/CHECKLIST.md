@@ -1576,6 +1576,19 @@ publish, and refuses nothing the gateway would judge.
   engines, over the production control and an in-memory gateway
   (`fixtures/style-writer/`).
 
+## Visual coherence
+
+Every screen a branch changes looks like the rest of the window. Rule:
+[Visual coherence review](../../CODING_STANDARDS.md#visual-coherence-review).
+
+- [ ] **Rows in one column share their text and icon edges.** _Check:_ `coherence.mjs` (each screen, dark).
+- [ ] **A two-line row keeps its icon on the first line.** _Check:_
+  `coherence.mjs`.
+- [ ] **A row shows at most one action, its ⋯ menu, at rest and on hover.**
+  _Check:_ `coherence.mjs`.
+- [ ] **Each changed screen matches its nearest existing screen and its mock.**
+  _Manual:_ the `visual-coherence-review` agent reads the shots.
+
 ## Icon buttons (#632)
 
 One component, `ui/icon-button.tsx`, draws every icon-only control outside
