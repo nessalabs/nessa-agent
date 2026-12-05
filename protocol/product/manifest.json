@@ -1322,6 +1322,12 @@
       "lane": "requests",
       "result": "ShareReceivedResult"
     },
+    "share.chats": {
+      "params": "ShareChatsParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareChatsResult"
+    },
     "share.candidates": {
       "params": "ShareCandidatesParams",
       "grant": "conversation.write",

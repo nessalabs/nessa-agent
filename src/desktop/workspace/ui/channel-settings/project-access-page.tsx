@@ -5,6 +5,7 @@
  * (`owner.people`), and whether a move lands (`owner.transfer`). Moved, the
  * index is read again, so the owner shown is the one the gateway holds.
  */
+import { personName } from "../../../../conversation"
 import { useCallback } from "react"
 import {
   readOwnerChoices,
@@ -18,7 +19,6 @@ import { moveRefusal } from "../move-refusal"
 import { SharedWithSection } from "../../../shares"
 import { sharedHere } from "../share-people"
 import {
-  personName,
   ProjectAccess,
   sameOwner,
   ReadFailure,

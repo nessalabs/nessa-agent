@@ -15,6 +15,7 @@ pub use group_owners::{
     ChannelWork, ChannelWorkStore, ChannelWorkStores, OwnerTransferred, TransferredWork,
 };
 pub use list_feed::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
+pub use shared_chats::{SharedChats, MAX_SHARED_CHATS};
 mod model_changes;
 mod mutation;
 mod opening_resources;
@@ -30,6 +31,7 @@ mod reply_styles;
 mod resource_shares;
 mod running;
 mod scheduled_messages;
+mod shared_chats;
 mod shared_use;
 pub use resource_shares::{LinkOrgError, SharedWork};
 pub use shared_use::{CommandStanding, SharedRefusal, SharedUse};
