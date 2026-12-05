@@ -619,8 +619,13 @@ fn a_provider_answer_past_the_limit_is_refused_rather_than_cut_short() {
     let address = listener.local_addr().unwrap();
     let server = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
-        let mut request = [0u8; 1024];
-        let _ = std::io::Read::read(&mut stream, &mut request);
+        let mut request = Vec::new();
+        let mut byte = [0u8; 1];
+        while !request.ends_with(b"\r\n\r\n")
+            && std::io::Read::read(&mut stream, &mut byte).unwrap_or(0) == 1
+        {
+            request.push(byte[0]);
+        }
         let _ = stream.write_all(
             b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n",
         );
@@ -631,6 +636,8 @@ fn a_provider_answer_past_the_limit_is_refused_rather_than_cut_short() {
             let _ = stream.write_all(b"\r\n");
         }
         let _ = stream.write_all(b"0\r\n\r\n");
+        let _ = stream.shutdown(std::net::Shutdown::Write);
+        let _ = std::io::Read::read_to_end(&mut stream, &mut request);
     });
     let http = ReqwestHttp::new().unwrap();
     assert_eq!(

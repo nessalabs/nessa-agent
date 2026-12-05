@@ -260,13 +260,19 @@ impl HostedSignIn {
 #[cfg(test)]
 mod tests {
     use super::{bounded_body, Https};
-    use tokio::io::AsyncWriteExt;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     async fn served(head: &'static str, chunks: Vec<Vec<u8>>) -> reqwest::Response {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move {
             let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            let mut byte = [0u8; 1];
+            while !request.ends_with(b"\r\n\r\n") && stream.read(&mut byte).await.unwrap_or(0) == 1
+            {
+                request.push(byte[0]);
+            }
             let _ = stream.write_all(head.as_bytes()).await;
             for chunk in chunks {
                 let _ = stream
@@ -276,6 +282,8 @@ mod tests {
                 let _ = stream.write_all(b"\r\n").await;
             }
             let _ = stream.write_all(b"0\r\n\r\n").await;
+            let _ = stream.shutdown().await;
+            let _ = stream.read_to_end(&mut request).await;
         });
         Https::new()
             .unwrap()
