@@ -641,7 +641,6 @@ pub const SESSION_TOKEN_PREFIX: &str = "nss1";
 pub const BOOTSTRAP_SIGNING_DOMAIN: &[u8] = b"nessa-sandbox-bootstrap/v1";
 pub const SESSION_SIGNING_DOMAIN: &[u8] = b"nessa-sandbox-session/v1";
 
-/// The signed body of a bootstrap token (schema `BootstrapClaims`).
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BootstrapClaims {
@@ -653,7 +652,6 @@ pub struct BootstrapClaims {
     pub exp: u64,
 }
 
-/// The signed body of a session token (schema `SessionClaims`).
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionClaims {
@@ -687,9 +685,6 @@ impl RunnerTokenKind {
     }
 }
 
-/// A runner token taken apart: `<prefix>.<base64url claims>.<base64url signature>`.
-/// Splitting checks only the shape; whoever trusts the claims verifies
-/// [`RunnerToken::signed_bytes`] against [`RunnerToken::signature`].
 #[derive(Clone, Eq, PartialEq)]
 pub struct RunnerToken {
     pub kind: RunnerTokenKind,
@@ -767,7 +762,6 @@ impl RunnerToken {
         )
     }
 
-    /// What the signature covers: the kind's domain, then the claims bytes as sent.
     pub fn signed_bytes(&self) -> Vec<u8> {
         let mut bytes = self.kind.signing_domain().to_vec();
         bytes.extend_from_slice(&self.claims);
@@ -793,8 +787,6 @@ impl RunnerToken {
     }
 }
 
-/// The runner's read of its own bootstrap token: it trusts the environment it
-/// was started with and never verifies; the leader verifies on the first hello.
 pub fn read_bootstrap_claims_unverified(text: &str) -> Result<BootstrapClaims, RunnerTokenError> {
     RunnerToken::split(text)?.bootstrap_claims()
 }
