@@ -15,6 +15,7 @@ import {
   type ChatProfile,
 } from "../../model/team-chat-profile"
 import type { ModelRef } from "../../model/workspace-index"
+import type { AccessMode } from "../../model/access"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
@@ -65,10 +66,10 @@ export function profileToBindNow(
   )
 }
 
-export function startModelNow(
+export function profileStartNow(
   state: WorkspaceState,
   sessionId: string,
-): ModelRef | undefined {
+): { readonly model: ModelRef; readonly access: AccessMode } | undefined {
   if (!teamChat(state, sessionId)) return undefined
   const profile = profileForNextTurn(state, sessionId)
   if (!profile) return undefined
@@ -81,7 +82,9 @@ export function startModelNow(
     listed?.provider ??
     composerModels.find((model) => agentForProvider(model.provider) === profile.agent)
       ?.provider
-  return provider === undefined ? undefined : { provider, modelId: profile.model }
+  return provider === undefined
+    ? undefined
+    : { model: { provider, modelId: profile.model }, access: profile.access }
 }
 
 export function readChatProfiles(sessionId: string): WorkspaceCommand<Promise<void>> {

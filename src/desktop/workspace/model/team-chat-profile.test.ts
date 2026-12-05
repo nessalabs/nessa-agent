@@ -15,6 +15,7 @@ const profile = (id: string): ChatProfile => ({
   name: id,
   agent: "claude",
   model: "claude-model",
+  access: "ask",
 })
 
 function mulberry32(seed: number) {

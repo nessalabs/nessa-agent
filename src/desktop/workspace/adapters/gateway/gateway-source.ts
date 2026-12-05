@@ -2530,11 +2530,12 @@ function noop() {}
 
 function chatProfiles(listed: Awaited<ReturnType<TeamApi["profilesFor"]>>): ChatProfiles {
   return {
-    profiles: listed.profiles.map(({ profileId, name, agent, model }) => ({
+    profiles: listed.profiles.map(({ profileId, name, agent, model, approvalMode }) => ({
       id: profileId,
       name,
       agent,
       model,
+      access: approvalMode,
     })),
     ...(listed.conversationProfileId ? { bound: listed.conversationProfileId } : {}),
   }

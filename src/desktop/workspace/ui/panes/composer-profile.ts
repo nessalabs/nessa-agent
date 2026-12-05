@@ -96,7 +96,7 @@ export function useComposerProfile(sessionId: string): ComposerProfile | undefin
   return {
     profiles: read?.kind === "read" ? read.value.profiles : read?.kind,
     shown,
-    sendsUnshown: started && read?.kind === "failed",
+    sendsUnshown: read?.kind === "failed" || (started && read === undefined),
     open: asking !== undefined,
     onOpenChange,
     onAsk,

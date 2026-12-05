@@ -1,3 +1,5 @@
+import type { AccessMode } from "./access"
+
 export type ProfileAgent = "claude" | "codex"
 
 export interface ChatProfile {
@@ -5,6 +7,7 @@ export interface ChatProfile {
   readonly name: string
   readonly agent: ProfileAgent
   readonly model: string
+  readonly access: AccessMode
 }
 
 export interface ChatProfiles {

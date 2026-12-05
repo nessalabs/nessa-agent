@@ -102,15 +102,16 @@ an older read still shows would send with no bind and run on p2
 (`RunsOnShown`). A read of a chat the gateway has not yet spoken of goes by its
 channel and names no binding, so it keeps the binding the window holds.
 
-A new team chat starts on the agent and model of the profile it shows, and with
-no access of the composer's: the profile is what it runs on, so the composer's
-model and access, which the chip hides, never decide it. A chat the gateway
-already holds keeps its own model, and a chat whose read failed sends as it is
-once the gateway holds it, since the gateway's binding stands and a refusal
-opens the picker; a new chat whose read failed asks, as the model's Send with
-nothing shown does. (Found by the final review: the window had chosen a team
-chat's model; the profile's model as the launch default for every turn is the
-gateway's, per enterprise-contracts §2.3.)
+The profile, not the composer, owns a team chat's agent, model and access. A
+new team chat starts on the agent, model and access of the profile it shows,
+whichever way it is sent (a send from outside the composer reads the profiles
+first), and the composer of a team chat offers no model or access of its own. A
+chat whose read failed, or a started chat whose read has not answered, sends as
+it is and lets the gateway's refusal open the picker: a gateway without profiles
+takes the turn, and one with them holds the binding. Running every turn on the
+bound profile's agent and model is the gateway's (enterprise-contracts §2.3, m7;
+P2-5a), so a chat whose profile changes after it started follows once that
+lands. (Found by the final reviews.)
 
 The team's only profile is preselected only for a chat bound to none. A chat
 bound to a profile that has stopped being usable shows none and asks, as the

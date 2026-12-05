@@ -366,30 +366,33 @@ export function Composer({
               </>
             ) : (
               <>
-                <MoreMenu
-                  attach={attached}
-                  model={model ? shortModelName(model) : undefined}
-                  modelDisabled={modelDisabled}
-                  modelNote={
-                    modelNote ??
-                    (onModelChange
-                      ? undefined
-                      : {
-                          tone: "neutral",
-                          text: "Thinking. Start a new conversation to choose another model",
-                        })
-                  }
-                  onModel={() => setPickerOpen(true)}
-                  access={access}
-                />
+                {profile && !attached ? null : (
+                  <MoreMenu
+                    profiled={profile !== undefined}
+                    attach={attached}
+                    model={model ? shortModelName(model) : undefined}
+                    modelDisabled={modelDisabled}
+                    modelNote={
+                      modelNote ??
+                      (onModelChange
+                        ? undefined
+                        : {
+                            tone: "neutral",
+                            text: "Thinking. Start a new conversation to choose another model",
+                          })
+                    }
+                    onModel={() => setPickerOpen(true)}
+                    access={access}
+                  />
+                )}
                 {/* Opened from +; its chip is not shown, and focus goes back to +. */}
-                <span hidden>{picker}</span>
+                {profile ? null : <span hidden>{picker}</span>}
                 {profile ? <ComposerProfilePicker profile={profile} /> : null}
               </>
             )}
           </div>
           <div className="desktop-composer-controls">
-            {simplified || !settings ? null : (
+            {simplified || !settings || profile ? null : (
               <ComposerAccessMode
                 value={access?.value ?? "ask-approval"}
                 onValueChange={access?.onChange}
@@ -573,6 +576,7 @@ const accessModes = [
  * since the controls they belong to are not in the row.
  */
 function MoreMenu({
+  profiled,
   attach,
   model,
   modelDisabled,
@@ -580,6 +584,7 @@ function MoreMenu({
   onModel,
   access,
 }: {
+  profiled: boolean
   attach: ComposerImages | undefined
   /** The model's short name, where the catalogue lists it. */
   model: string | undefined
@@ -590,9 +595,9 @@ function MoreMenu({
   access: ComposerAccess | undefined
 }) {
   const files = useFilePicker(attach?.onPaste)
-  const notes = [attach?.note, modelNote, access?.note].filter(
-    (each) => each !== undefined,
-  )
+  const notes = (
+    profiled ? [attach?.note] : [attach?.note, modelNote, access?.note]
+  ).filter((each) => each !== undefined)
   const note: ComposerNote | undefined = notes.length
     ? {
         tone: notes.some((each) => each.tone === "warning") ? "warning" : "neutral",
@@ -612,7 +617,11 @@ function MoreMenu({
             {...said(note)}
             {...tooltip(
               note?.text ??
-                (attach ? "Attach files, model and access" : "Model and access"),
+                (profiled
+                  ? "Attach files"
+                  : attach
+                    ? "Attach files, model and access"
+                    : "Model and access"),
               {
                 side: "above",
               },
@@ -628,34 +637,38 @@ function MoreMenu({
               Attach files
             </MenuItem>
           ) : null}
-          <MenuItem disabled={modelDisabled} onSelect={onModel} {...said(modelNote)}>
-            <DesktopIcon name="thinking" />
-            Model
-            {model ? <MenuShortcut>{model}</MenuShortcut> : null}
-          </MenuItem>
-          <MenuSub>
-            <MenuSubTrigger disabled={!access} {...said(access?.note)}>
-              <ComposerAccessModeIcon value={accessShown} />
-              Access
-              <MenuShortcut>{composerAccessModeLabels[accessShown]}</MenuShortcut>
-            </MenuSubTrigger>
-            <MenuSubContent sideOffset={4}>
-              <MenuRadioGroup
-                value={accessShown}
-                onValueChange={(next) => {
-                  const mode = accessModes.find((each) => each === next)
-                  if (mode && mode !== accessShown) access?.onChange(mode)
-                }}
-              >
-                {accessModes.map((mode) => (
-                  <MenuRadioItem key={mode} value={mode} data-access={mode}>
-                    <ComposerAccessModeIcon value={mode} />
-                    {composerAccessModeLabels[mode]}
-                  </MenuRadioItem>
-                ))}
-              </MenuRadioGroup>
-            </MenuSubContent>
-          </MenuSub>
+          {profiled ? null : (
+            <>
+              <MenuItem disabled={modelDisabled} onSelect={onModel} {...said(modelNote)}>
+                <DesktopIcon name="thinking" />
+                Model
+                {model ? <MenuShortcut>{model}</MenuShortcut> : null}
+              </MenuItem>
+              <MenuSub>
+                <MenuSubTrigger disabled={!access} {...said(access?.note)}>
+                  <ComposerAccessModeIcon value={accessShown} />
+                  Access
+                  <MenuShortcut>{composerAccessModeLabels[accessShown]}</MenuShortcut>
+                </MenuSubTrigger>
+                <MenuSubContent sideOffset={4}>
+                  <MenuRadioGroup
+                    value={accessShown}
+                    onValueChange={(next) => {
+                      const mode = accessModes.find((each) => each === next)
+                      if (mode && mode !== accessShown) access?.onChange(mode)
+                    }}
+                  >
+                    {accessModes.map((mode) => (
+                      <MenuRadioItem key={mode} value={mode} data-access={mode}>
+                        <ComposerAccessModeIcon value={mode} />
+                        {composerAccessModeLabels[mode]}
+                      </MenuRadioItem>
+                    ))}
+                  </MenuRadioGroup>
+                </MenuSubContent>
+              </MenuSub>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </>

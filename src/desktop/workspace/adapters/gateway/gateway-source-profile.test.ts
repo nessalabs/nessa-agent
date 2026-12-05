@@ -104,8 +104,14 @@ describe("team chat profiles", () => {
     const fresh = await source.profiles?.(chat, team)
     expect(fresh).toEqual({
       profiles: [
-        { id: "pf_one", name: "Reviewer", agent: "claude", model: "claude-opus-5" },
-        { id: "pf_two", name: "Builder", agent: "codex", model: "gpt-5" },
+        {
+          id: "pf_one",
+          name: "Reviewer",
+          agent: "claude",
+          model: "claude-opus-5",
+          access: "ask",
+        },
+        { id: "pf_two", name: "Builder", agent: "codex", model: "gpt-5", access: "ask" },
       ],
     })
     const started = await source.profiles?.(chat)

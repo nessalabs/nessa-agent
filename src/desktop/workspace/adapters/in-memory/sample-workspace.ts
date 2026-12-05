@@ -50,8 +50,20 @@ const channels: Channel[] = [
 ]
 
 export const sampleProfiles: ChatProfile[] = [
-  { id: "pf_reviewer", name: "Reviewer", agent: "claude", model: "claude-opus-5" },
-  { id: "pf_builder", name: "Builder", agent: "codex", model: "gpt-5.6-terra" },
+  {
+    id: "pf_reviewer",
+    name: "Reviewer",
+    agent: "claude",
+    model: "claude-opus-5",
+    access: "ask",
+  },
+  {
+    id: "pf_builder",
+    name: "Builder",
+    agent: "codex",
+    model: "gpt-5.6-terra",
+    access: "auto",
+  },
 ]
 
 /** The sample workspace as it stands at `now`: its index, and every conversation. */

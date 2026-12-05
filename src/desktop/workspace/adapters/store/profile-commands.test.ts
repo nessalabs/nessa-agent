@@ -15,8 +15,15 @@ const reviewer = {
   name: "Reviewer",
   agent: "claude",
   model: "opus",
+  access: "ask",
 } as const
-const builder = { id: "pf_two", name: "Builder", agent: "codex", model: "gpt-5" } as const
+const builder = {
+  id: "pf_two",
+  name: "Builder",
+  agent: "codex",
+  model: "gpt-5",
+  access: "auto",
+} as const
 
 function teamSource(answers: (() => Promise<ChatProfiles>)[]) {
   const base = testIndex()
@@ -176,7 +183,6 @@ describe("team chat profiles in the store", () => {
     const { store } = await ready(source)
     const draftId = store.dispatch(newSession({ channelId: "team" }))
     if (!draftId) throw new Error("no draft")
-    await store.dispatch(readChatProfiles(draftId))
     await store.dispatch(
       sendMessage({ initiator: "person", sessionId: draftId, text: "Go" }),
     )
@@ -185,7 +191,7 @@ describe("team chat profiles in the store", () => {
     expect(sent).toMatchObject({
       profileId: "pf_two",
       model: { provider: "openai", modelId: "gpt-5" },
-      start: { channelId: "team" },
+      start: { channelId: "team", access: "auto" },
     })
   })
 

@@ -60,7 +60,9 @@ import type { WorkspaceCommand } from "./commands"
 import {
   profileBound,
   profileToBindNow,
-  startModelNow,
+  profileStartNow,
+  readChatProfiles,
+  teamChat,
   startsIn,
 } from "./profile-commands"
 import { workspaceActions } from "./slice"
@@ -101,6 +103,16 @@ function deliver(
     const session = sessionOf(state, sessionId)
     const stillHeld = () => holdsOutboxEntry(getState().workspace, sessionId, message)
     if (!session || !holdsOutboxEntry(state, sessionId, message)) return "not-asked"
+    if (
+      !knownToSource(session) &&
+      teamChat(state, sessionId) &&
+      entry(state.chatProfiles, sessionId) === undefined
+    )
+      await dispatch(readChatProfiles(sessionId))
+    const profileStart = knownToSource(session)
+      ? undefined
+      : profileStartNow(getState().workspace, sessionId)
+    const runsOn = profileStart?.model ?? model
     // The index may have removed a local session's channel while the model
     // step yielded. Check at the effect boundary, not only at command entry.
     if (!hasCurrentHome(state, sessionId)) {
@@ -109,19 +121,18 @@ function deliver(
           sessionId,
           messageId: message.id,
           reason: "unavailable",
-          model,
+          model: runsOn,
           diagnostic: { message: "This channel is no longer available." },
         }),
       )
       return "not-asked"
     }
-    const profileId = profileToBindNow(state, sessionId)
-    const profileStart = knownToSource(session)
+    const profileId = profileToBindNow(getState().workspace, sessionId)
+    const starting = knownToSource(session)
       ? undefined
-      : startModelNow(state, sessionId)
-    const runsOn = profileStart ?? model
-    const starting =
-      knownToSource(session) || profileStart ? undefined : accessToStart(state, sessionId)
+      : profileStart
+        ? { mode: profileStart.access, by: "profile" as const }
+        : accessToStart(state, sessionId)
     // Captured by this message: a pick after it is the newer word, not this one.
     if (starting?.by === "person")
       dispatch(accessCaptured({ sessionId, mode: starting.mode }))
