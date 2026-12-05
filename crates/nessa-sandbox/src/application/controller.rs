@@ -376,11 +376,11 @@ impl SandboxController {
         let revision = match self.write(&sandbox, expected, &next) {
             Ok(Write::Committed(revision)) => revision,
             Ok(Write::Raced) => {
-                self.forget_bootstrap(&key);
+                self.forget_unless_named(&key);
                 return Err(ControllerError::Raced);
             }
             Err(error) => {
-                self.forget_bootstrap(&key);
+                self.forget_unless_named(&key);
                 return Err(error);
             }
         };
@@ -400,6 +400,16 @@ impl SandboxController {
                 let _ = self.write(&sandbox, Some(revision), &abandoned)?;
                 self.forget_bootstrap(&key);
                 Err(ControllerError::Provider(refused))
+            }
+        }
+    }
+
+    fn forget_unless_named(&self, key: &InstanceKey) {
+        match self.parts.store.load(&key.sandbox) {
+            Ok(Some(stored)) if stored.record.instance_key() == *key => {}
+            Ok(_) => self.forget_bootstrap(key),
+            Err(error) => {
+                tracing::info!(%error, sandbox = %key, "bootstrap secret kept: the record could not be read");
             }
         }
     }

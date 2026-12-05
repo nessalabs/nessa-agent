@@ -708,3 +708,29 @@ async fn a_refreshed_allow_set_goes_out_at_a_higher_revision() {
     assert_eq!(policy.revision, 1);
     assert_eq!(policy.git_hosts, vec!["github.com"]);
 }
+
+#[tokio::test]
+async fn one_sleep_at_a_time_holds_a_connections_runs() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    let bound = || {
+        LeaderFrame::RunBound(sandbox_runner::RunBound {
+            run: "run-1".to_owned(),
+            cmd_epoch: 3,
+            execution_id: "execution-1".to_owned(),
+        })
+    };
+    assert!(world.hub.hold_runs(&key));
+    assert!(
+        !world.hub.hold_runs(&key),
+        "one sleep holds a connection's runs at a time"
+    );
+    assert_eq!(world.hub.send(&key, bound()), Err(NotSent::Snapshotting));
+    world.hub.release_runs(&key);
+    assert_eq!(world.hub.send(&key, bound()), Ok(()));
+    assert!(matches!(
+        next(&mut client).await,
+        Some(LeaderFrame::RunBound(_))
+    ));
+}

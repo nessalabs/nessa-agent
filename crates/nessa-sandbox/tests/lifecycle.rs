@@ -363,9 +363,7 @@ fn settle_sleeps_a_stopping_or_lost_record_only_at_rest() {
             let settled = lifecycle::settle(&record, state);
             let expected = match record.state {
                 SandboxState::Stopping { .. } => state.at_rest(),
-                SandboxState::Awake { .. } => {
-                    matches!(state, InstanceState::Absent | InstanceState::Gone)
-                }
+                SandboxState::Awake { .. } => state == InstanceState::Gone,
                 _ => false,
             };
             assert_eq!(settled.is_some(), expected);

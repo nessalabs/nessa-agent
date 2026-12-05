@@ -82,7 +82,10 @@ read. Two defences keep that snapshot from losing work:
 - `SnapshotHaltedDisk`: an instance the provider stopped (host maintenance, a
   reclaimed machine) still has its disk, so the sweep snapshots it like a
   running one; it puts a record to sleep without a snapshot only when the
-  provider reports the instance absent or gone.
+  provider reports the instance gone.
+- The model lets one snapshot ask be in flight at a time; the code's run hold
+  is taken by one sleep at a time (`hold_runs` refuses a second), so one
+  sleep giving up cannot release another's hold.
 
 | Probe | Expected to break |
 | --- | --- |

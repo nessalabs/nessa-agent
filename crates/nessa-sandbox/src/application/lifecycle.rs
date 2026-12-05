@@ -185,7 +185,7 @@ pub fn commit_snapshot(
 }
 
 pub fn settle(record: &SandboxRecord, state: InstanceState) -> Option<SandboxRecord> {
-    let disk_gone = matches!(state, InstanceState::Absent | InstanceState::Gone);
+    let disk_gone = state == InstanceState::Gone;
     let serving_lost = matches!(record.state, SandboxState::Awake { .. }) && disk_gone;
     let stopping = matches!(record.state, SandboxState::Stopping { .. }) && state.at_rest();
     (stopping || serving_lost).then(|| SandboxRecord {

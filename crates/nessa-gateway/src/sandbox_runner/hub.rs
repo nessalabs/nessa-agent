@@ -597,11 +597,11 @@ impl RunnerLink for RunnerHub {
             .get_mut(&key.sandbox)
             .filter(|live| &live.key == key)
         {
-            Some(live) => {
+            Some(live) if !live.held => {
                 live.held = true;
                 true
             }
-            None => false,
+            Some(_) | None => false,
         }
     }
 
