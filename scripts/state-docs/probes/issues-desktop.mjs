@@ -80,7 +80,7 @@ export const probes = [
     mutate: (spec) =>
       spec.replace(
         "/\\ phase' = \"Ended\" /\\ held' = Zero /\\ high' = Zero\n",
-        "/\\ phase' = \"Ended\"\n  /\\ UNCHANGED <<held, high>>\n",
+        '/\\ phase\' = "Ended"\n  /\\ UNCHANGED <<held, high>>\n',
       ),
   },
   {
