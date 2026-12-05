@@ -71,7 +71,7 @@ pub fn cgroup_base() -> Option<PathBuf> {
 pub type Channels = Arc<Mutex<HashMap<(String, String), UnboundedSender<Option<Vec<u8>>>>>>;
 
 enum Control {
-    Stop { grace: Duration },
+    Stop { grace: Duration, kill: Duration },
     Kill,
 }
 
@@ -334,6 +334,37 @@ async fn pump(
     let _ = inbox.send(Event::ChannelClosed { run, channel });
 }
 
+async fn wait_out(
+    exit: impl std::future::Future,
+    controls: &mut UnboundedReceiver<Control>,
+    grace: Duration,
+) {
+    let deadline = nessa_timer::clock::sleep(grace);
+    tokio::pin!(deadline, exit);
+    let mut listening = true;
+    loop {
+        tokio::select! {
+            _ = &mut exit => return,
+            _ = &mut deadline => return,
+            control = controls.recv(), if listening => match control {
+                Some(Control::Kill) => return,
+                Some(Control::Stop { .. }) => {}
+                None => listening = false,
+            },
+        }
+    }
+}
+
+async fn drained<T>(mut task: tokio::task::JoinHandle<T>, within: Duration) -> Option<T> {
+    tokio::select! {
+        done = &mut task => done.ok(),
+        _ = nessa_timer::clock::sleep(within) => {
+            task.abort();
+            None
+        }
+    }
+}
+
 async fn collect(mut reader: impl tokio::io::AsyncRead + Unpin) -> Vec<u8> {
     let mut kept = Vec::new();
     let mut buffer = vec![0; READ_CHUNK];
@@ -429,25 +460,27 @@ impl Processes for LocalProcesses {
                 }
                 drop(stdin);
             });
-            if let Some(stdout) = child.stdout.take() {
+            let output = child.stdout.take().map(|stdout| {
                 tokio::spawn(pump(
                     stdout,
                     run.clone(),
                     ACP_CHANNEL.to_owned(),
                     inbox.clone(),
-                ));
-            }
+                ))
+            });
             if let Some(stderr) = child.stderr.take() {
                 tokio::spawn(log_lines(stderr, run.clone()));
             }
             let _ = inbox.send(Event::RunStarted { run: run.clone() });
+            let mut drain = MAX_KILL_WAIT;
             tokio::select! {
                 _ = child.wait() => {}
                 control = controls.recv() => {
                     match control {
-                        Some(Control::Stop { grace }) => {
+                        Some(Control::Stop { grace, kill }) => {
+                            drain = kill;
                             close_channel(&channels, &run, ACP_CHANNEL);
-                            let _ = tokio::time::timeout(grace, child.wait()).await;
+                            wait_out(child.wait(), &mut controls, grace).await;
                         }
                         Some(Control::Kill) | None => {}
                     }
@@ -455,6 +488,14 @@ impl Processes for LocalProcesses {
             }
             let cleanup = group.kill_all().await;
             let _ = child.wait().await;
+            if let Some(output) = output {
+                if drained(output, drain).await.is_none() {
+                    let _ = inbox.send(Event::ChannelClosed {
+                        run: run.clone(),
+                        channel: ACP_CHANNEL.to_owned(),
+                    });
+                }
+            }
             stdin_task.abort();
             drop_channels(&channels, &run);
             let _ = native_store::copy_out(&paths, spec);
@@ -520,6 +561,7 @@ impl Processes for LocalProcesses {
             let stdout = child.stdout.take().map(|out| tokio::spawn(collect(out)));
             let stderr = child.stderr.take().map(|err| tokio::spawn(collect(err)));
             let timeout = Duration::from_millis(task.timeout_ms.max(1));
+            let mut drain = MAX_KILL_WAIT;
             let end = tokio::select! {
                 status = child.wait() => match status {
                     Ok(status) => match (status.code(), std::os::unix::process::ExitStatusExt::signal(&status)) {
@@ -531,22 +573,22 @@ impl Processes for LocalProcesses {
                 },
                 _ = nessa_timer::clock::sleep(timeout) => CommandEnd::TimedOut,
                 control = controls.recv() => {
-                    if let Some(Control::Stop { grace }) = control {
-                        let _ = tokio::time::timeout(grace, child.wait()).await;
+                    if let Some(Control::Stop { grace, kill }) = control {
+                        drain = kill;
+                        wait_out(child.wait(), &mut controls, grace).await;
                     }
                     CommandEnd::Stopped
                 }
             };
             let cleanup = group.kill_all().await;
             let _ = child.wait().await;
-            let stdout = match stdout {
-                Some(task) => task.await.unwrap_or_default(),
-                None => Vec::new(),
+            let output = |task: Option<tokio::task::JoinHandle<Vec<u8>>>| async move {
+                match task {
+                    Some(task) => drained(task, drain).await.unwrap_or_default(),
+                    None => Vec::new(),
+                }
             };
-            let stderr = match stderr {
-                Some(task) => task.await.unwrap_or_default(),
-                None => Vec::new(),
-            };
+            let (stdout, stderr) = tokio::join!(output(stdout), output(stderr));
             let _ = fs::remove_dir_all(paths.turn_directory(&run));
             let _ = inbox.send(Event::TaskGone {
                 run,
@@ -570,11 +612,13 @@ impl Processes for LocalProcesses {
         close_channel(&self.channels, run, channel);
     }
 
-    fn stop(&self, run: &str, grace_ms: u64, _kill_ms: u64) {
+    fn stop(&self, run: &str, grace_ms: u64, kill_ms: u64) {
+        let step = |ms| Duration::from_millis(ms).min(nessa_protocol::lease::MAX_STOP_WAIT);
         self.send_control(
             run,
             Control::Stop {
-                grace: Duration::from_millis(grace_ms).min(nessa_protocol::lease::MAX_STOP_WAIT),
+                grace: step(grace_ms),
+                kill: step(kill_ms),
             },
         );
     }
