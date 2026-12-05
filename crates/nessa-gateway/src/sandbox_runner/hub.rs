@@ -714,6 +714,7 @@ impl RunnerLink for RunnerHub {
     async fn snapshot(
         &self,
         key: &InstanceKey,
+        hold: RunHold,
         upload: Option<PresignedUpload>,
     ) -> Result<RunnerSnapshot, ControllerError> {
         let epoch = self.admission.controller().term().epoch.get();
@@ -725,7 +726,7 @@ impl RunnerLink for RunnerHub {
             let live = links
                 .live
                 .get_mut(&key.sandbox)
-                .filter(|live| &live.key == key)
+                .filter(|live| &live.key == key && live.held && live.connection == hold.0)
                 .ok_or(ControllerError::NotServing)?;
             live.snapshots.insert(request.clone(), sender);
             live.outbox

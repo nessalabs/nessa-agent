@@ -95,6 +95,7 @@ impl RunnerLink for Link {
     async fn snapshot(
         &self,
         _key: &InstanceKey,
+        _hold: RunHold,
         _upload: Option<nessa_sandbox::application::PresignedUpload>,
     ) -> Result<RunnerSnapshot, ControllerError> {
         Ok(self
@@ -413,13 +414,14 @@ async fn a_snapshot_answer_after_a_reset_is_dropped() {
         async fn snapshot(
             &self,
             key: &InstanceKey,
+            hold: RunHold,
             upload: Option<nessa_sandbox::application::PresignedUpload>,
         ) -> Result<RunnerSnapshot, ControllerError> {
             self.controller
                 .reset(CHAT, person(), &Link::default())
                 .await
                 .unwrap();
-            self.inner.snapshot(key, upload).await
+            self.inner.snapshot(key, hold, upload).await
         }
     }
     let link = ResettingLink {
@@ -722,6 +724,7 @@ async fn a_snapshot_asked_at_an_older_revision_is_dropped_and_deleted() {
         async fn snapshot(
             &self,
             key: &InstanceKey,
+            hold: RunHold,
             upload: Option<nessa_sandbox::application::PresignedUpload>,
         ) -> Result<RunnerSnapshot, ControllerError> {
             let stored = self.store.load(&key.sandbox).unwrap().unwrap();
@@ -733,7 +736,7 @@ async fn a_snapshot_asked_at_an_older_revision_is_dropped_and_deleted() {
                     &stored.record,
                 )
                 .unwrap();
-            self.inner.snapshot(key, upload).await
+            self.inner.snapshot(key, hold, upload).await
         }
     }
     let link = RacingLink {

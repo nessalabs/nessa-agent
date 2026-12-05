@@ -698,6 +698,7 @@ impl RunnerLink for Unheard {
     async fn snapshot(
         &self,
         _key: &InstanceKey,
+        _hold: RunHold,
         _upload: Option<nessa_sandbox::application::PresignedUpload>,
     ) -> Result<
         nessa_sandbox::application::RunnerSnapshot,
@@ -960,4 +961,24 @@ async fn run_events_are_handed_on_in_wire_order_even_when_the_runner_leaves() {
         })
         .collect();
     assert_eq!(handed, runs);
+}
+
+#[tokio::test]
+async fn a_snapshot_asked_under_a_replaced_connections_hold_is_refused() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let _first = world.adopted(&key).await;
+    let old = world.hub.hold_runs(&key).unwrap();
+    let mut second = world.adopted(&key).await;
+    assert_eq!(
+        world.hub.snapshot(&key, old, None).await.unwrap_err(),
+        nessa_sandbox::application::ControllerError::NotServing
+    );
+    assert_eq!(
+        tokio::time::timeout(Duration::from_millis(200), next(&mut second))
+            .await
+            .ok(),
+        None,
+        "the successor was not asked for a snapshot"
+    );
 }

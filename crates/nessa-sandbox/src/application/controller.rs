@@ -121,6 +121,7 @@ pub trait RunnerLink: Send + Sync {
     async fn snapshot(
         &self,
         key: &InstanceKey,
+        hold: RunHold,
         upload: Option<PresignedUpload>,
     ) -> Result<RunnerSnapshot, ControllerError>;
 }
@@ -605,7 +606,7 @@ impl SandboxController {
             hold,
         };
         let upload = self.parts.uploads.presign(&key).await?;
-        let taken = link.snapshot(&key, upload.clone()).await?;
+        let taken = link.snapshot(&key, hold, upload.clone()).await?;
         let snapshot = self
             .parts
             .provider
