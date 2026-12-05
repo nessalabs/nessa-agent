@@ -76,8 +76,6 @@ struct Pipe {
 struct SideState {
     table: RunTable,
     pipes: BTreeMap<String, Pipe>,
-    let_go: BTreeSet<String>,
-    sleeping: bool,
     idle_since_ms: u64,
 }
 
@@ -155,8 +153,6 @@ impl SandboxRuns {
                     state: Mutex::new(SideState {
                         table: RunTable::new(self.lost_after_ms()),
                         pipes: BTreeMap::new(),
-                        let_go: BTreeSet::new(),
-                        sleeping: false,
                         idle_since_ms: self.now_ms(),
                     }),
                     linked: watch::Sender::new(0),
@@ -179,8 +175,8 @@ impl SandboxRuns {
     }
 
     fn apply(&self, side: &Side, state: &mut SideState, effects: Vec<Effect>) {
-        let mut queue: std::collections::VecDeque<Effect> = effects.into();
-        while let Some(effect) = queue.pop_front() {
+        let mut settled = false;
+        for effect in effects {
             match effect {
                 Effect::Send(connection, frame) => {
                     let Some(key) = state.table.adopted_key().cloned() else {
@@ -193,9 +189,7 @@ impl SandboxRuns {
                     };
                     if let (Err(why), Some(run)) = (sent, launched) {
                         tracing::info!(sandbox = %key, %run, ?why, "a launch was not sent");
-                        let mut more = Vec::new();
-                        state.table.not_sent(&run, &mut more);
-                        queue.extend(more);
+                        state.table.not_sent(&run, self.now_ms());
                     }
                 }
                 Effect::Deliver { run, seq, data } => {
@@ -210,19 +204,16 @@ impl SandboxRuns {
                         pipe.output = None;
                     }
                 }
-                Effect::Ended { run } => {
-                    let ended = state
-                        .table
-                        .entry(&run)
-                        .and_then(|entry| entry.ended().cloned());
+                Effect::Ended { run, ended } => {
                     if let Some(pipe) = state.pipes.get(&run) {
-                        pipe.ended.send_replace(ended);
+                        pipe.ended.send_replace(Some(ended));
                         pipe.acked.send_modify(|version| *version += 1);
                     }
-                    if state.let_go.remove(&run) {
-                        state.table.forget(&run);
-                        state.pipes.remove(&run);
-                    }
+                    settled = true;
+                }
+                Effect::Forgot { run } => {
+                    state.pipes.remove(&run);
+                    settled = true;
                 }
                 Effect::Report { run, report } => {
                     if let Err(failure) = self.audit.connection(EgressConnectionEvent {
@@ -240,6 +231,9 @@ impl SandboxRuns {
         }
         if state.table.busy() {
             state.idle_since_ms = self.now_ms();
+        }
+        if settled {
+            side.bump();
         }
     }
 
@@ -269,16 +263,45 @@ impl SandboxRuns {
         }
     }
 
-    async fn not_sleeping(&self, side: &Side) {
+    async fn until_open(&self, side: &Side) {
         loop {
             let mut linked = side.linked.subscribe();
-            if !side.state().sleeping {
+            if !side.state().table.closing() {
                 return;
             }
             if linked.changed().await.is_err() {
                 return;
             }
         }
+    }
+
+    async fn close(&self, side: &Side) -> Result<(), Refused> {
+        loop {
+            let mut linked = side.linked.subscribe();
+            match side.state().table.close() {
+                Ok(()) => {
+                    side.bump();
+                    return Ok(());
+                }
+                Err(Refused::Closing | Refused::Draining) => {}
+                Err(refused) => return Err(refused),
+            }
+            if linked.changed().await.is_err() {
+                return Err(Refused::Closing);
+            }
+        }
+    }
+
+    fn reopen(&self, side: &Side, gone: bool) {
+        {
+            let mut state = side.state();
+            state.table.reopen();
+            if gone {
+                state.table.instance_gone();
+            }
+            state.idle_since_ms = self.now_ms();
+        }
+        side.bump();
     }
 
     fn note_failure(&self, conversation: &str) {
@@ -312,7 +335,8 @@ impl SandboxRuns {
             .map_err(|_| LeaseRefusal::EnvironmentNotGranted)?;
         let side = self.side(&sandbox);
         for _ in 0..3 {
-            self.not_sleeping(&side).await;
+            self.until_open(&side).await;
+            let closings = side.state().table.closings();
             let woken = self.controller.wake(conversation, initiator.clone()).await;
             self.publish(conversation);
             let key = match woken {
@@ -327,6 +351,10 @@ impl SandboxRuns {
                 .ready(&side, &key, self.controller.budgets().wake)
                 .await
             {
+                let table = &side.state().table;
+                if table.closing() || table.closings() != closings {
+                    continue;
+                }
                 self.note_failure(conversation);
                 return Err(LeaseRefusal::EnvironmentUnreachable);
             }
@@ -334,7 +362,7 @@ impl SandboxRuns {
             let (output, input) = mpsc::unbounded_channel();
             let opened = {
                 let mut state = side.state();
-                if state.sleeping {
+                if state.table.closing() {
                     None
                 } else {
                     Some(match state.table.open(run, kind, key.clone(), epoch) {
@@ -393,19 +421,13 @@ impl SandboxRuns {
     }
 
     fn let_go(&self, side: &Side, run: &str) {
-        let mut state = side.state();
-        match state.table.entry(run).map(|entry| entry.ended().is_some()) {
-            Some(true) => {
-                state.table.forget(run);
+        let now = self.now_ms();
+        self.with_side(side, |state, effects| {
+            if state.table.entry(run).is_none() {
                 state.pipes.remove(run);
             }
-            Some(false) => {
-                state.let_go.insert(run.to_owned());
-            }
-            None => {
-                state.pipes.remove(run);
-            }
-        }
+            state.table.let_go(run, now, effects);
+        });
     }
 
     fn view_of(&self, conversation: &str) -> Option<SandboxView> {
@@ -468,14 +490,9 @@ impl SandboxRuns {
         for side in self.all_sides() {
             let sleep = self.with_side(&side, |state, effects| {
                 state.table.tick(now, effects);
-                let idle = !state.table.busy()
-                    && !state.sleeping
-                    && state.table.adopted_key().is_some()
-                    && now.saturating_sub(state.idle_since_ms) >= idle_after;
-                if idle {
-                    state.sleeping = true;
-                }
-                idle
+                state.table.adopted_key().is_some()
+                    && now.saturating_sub(state.idle_since_ms) >= idle_after
+                    && state.table.close().is_ok()
             });
             if sleep {
                 side.bump();
@@ -483,6 +500,33 @@ impl SandboxRuns {
                 tokio::spawn(async move { runs.sleep(&side).await });
             }
         }
+        self.prune(now);
+    }
+
+    fn prune(&self, now: u64) {
+        let idle_after = u64::try_from(self.timing.idle_sleep.as_millis()).unwrap_or(u64::MAX);
+        let mut sides = self
+            .sides
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        sides.retain(|_, side| {
+            if Arc::strong_count(side) > 1 {
+                return true;
+            }
+            let state = side.state();
+            !(state.table.unused() && state.pipes.is_empty())
+        });
+        let kept: BTreeSet<String> = sides
+            .values()
+            .map(|side| side.conversation.clone())
+            .collect();
+        drop(sides);
+        self.failed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .retain(|conversation, at| {
+                kept.contains(conversation) || now.saturating_sub(*at) < idle_after
+            });
     }
 
     async fn sleep(&self, side: &Side) {
@@ -494,15 +538,10 @@ impl SandboxRuns {
             }
             None => Err(ControllerError::NotServing),
         };
-        if let Err(error) = slept {
+        if let Err(error) = &slept {
             tracing::info!(%error, conversation = %side.conversation, "an idle sandbox did not sleep");
         }
-        {
-            let mut state = side.state();
-            state.sleeping = false;
-            state.idle_since_ms = self.now_ms();
-        }
-        side.bump();
+        self.reopen(side, slept.is_ok());
         self.publish(&side.conversation);
     }
 }
@@ -560,9 +599,9 @@ fn close_outcome(ended: Option<&Ended>) -> Result<CloseOutcome, AgentError> {
         Some(Ended::Exited { cleanup, .. } | Ended::Lost(Lost::Killed(cleanup))) => {
             cleaned(*cleanup)
         }
-        Some(Ended::NeverLaunched | Ended::Refused(_) | Ended::Lost(Lost::NotSent)) => {
-            Ok(CloseOutcome { forced: false })
-        }
+        Some(
+            Ended::NeverLaunched | Ended::Refused(_) | Ended::Lost(Lost::NotSent | Lost::NotHeld),
+        ) => Ok(CloseOutcome { forced: false }),
         Some(Ended::Task(task)) => cleaned(task.cleanup),
         Some(Ended::Lost(_)) | None => Err(AgentError::CleanupUncertain),
     }
@@ -683,10 +722,6 @@ impl SandboxRun for SandboxLease {
 
 impl Drop for SandboxLease {
     fn drop(&mut self) {
-        self.0.ask_stop(StopAsk {
-            grace_ms: 0,
-            kill_ms: 0,
-        });
         self.0.runs.let_go(&self.0.opened.side, &self.0.run);
     }
 }
@@ -703,9 +738,6 @@ impl HarnessHost for SandboxHarnessHost {
 
     fn start(&self, launch: HarnessLaunch) -> Result<HarnessProcess, AgentError> {
         let lease = &self.lease;
-        if lease.started.swap(true, Ordering::SeqCst) {
-            return Err(AgentError::Closed);
-        }
         let mut binding = BTreeMap::new();
         for (name, value) in launch.environment {
             match (name.into_string(), value.into_string()) {
@@ -718,6 +750,9 @@ impl HarnessHost for SandboxHarnessHost {
                     ))
                 }
             }
+        }
+        if lease.started.swap(true, Ordering::SeqCst) {
+            return Err(AgentError::Closed);
         }
         let output = lease
             .opened
@@ -736,7 +771,9 @@ impl HarnessHost for SandboxHarnessHost {
         lease
             .runs
             .with_side(&lease.opened.side, |state, effects| {
-                state.table.launch(&lease.run, frame, effects)
+                state
+                    .table
+                    .launch(&lease.run, frame, lease.runs.now_ms(), effects)
             })
             .map_err(|_| AgentError::Closed)?;
         Ok(HarnessProcess {
@@ -975,14 +1012,11 @@ impl OrgSandboxes for OrgSandboxService {
             let sandbox = SandboxId::for_conversation(conversation)
                 .map_err(|_| SandboxResetError::Unavailable)?;
             let side = self.side(&sandbox);
-            {
-                let mut state = side.state();
-                if state.table.busy() || state.sleeping {
-                    return Err(SandboxResetError::TurnRunning);
-                }
-                state.sleeping = true;
+            match self.close(&side).await {
+                Ok(()) => {}
+                Err(Refused::Busy) => return Err(SandboxResetError::TurnRunning),
+                Err(_) => return Err(SandboxResetError::Unavailable),
             }
-            side.bump();
             let reset = match self.hub() {
                 Some(hub) => {
                     self.controller
@@ -995,8 +1029,7 @@ impl OrgSandboxes for OrgSandboxService {
                 }
                 None => Err(ControllerError::NotServing),
             };
-            side.state().sleeping = false;
-            side.bump();
+            self.reopen(&side, reset.is_ok());
             self.publish(conversation);
             match reset {
                 Ok(()) => {
@@ -1077,8 +1110,9 @@ impl OrgSandboxes for OrgSandboxService {
                 side: side.clone(),
                 run: run.clone(),
             };
+            let now = self.now_ms();
             let launched = self.with_side(&side, |state, effects| {
-                state.table.launch(&run, frame, effects)
+                state.table.launch(&run, frame, now, effects)
             });
             if launched.is_err() {
                 drop(guard);
@@ -1113,14 +1147,6 @@ struct TaskGuard<'a> {
 
 impl Drop for TaskGuard<'_> {
     fn drop(&mut self) {
-        self.runs.stop(
-            &self.side,
-            &self.run,
-            StopAsk {
-                grace_ms: 0,
-                kill_ms: 0,
-            },
-        );
         self.runs.let_go(&self.side, &self.run);
     }
 }

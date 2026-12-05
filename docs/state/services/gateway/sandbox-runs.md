@@ -12,7 +12,10 @@ summary: "The leader's run table is the one authority for the state of every
   exited, refused, superseded by another generation, not listed by the adopting
   runner, lost past the budget, or left unanswered past its stop's deadline.
   Every send names the connection the table adopted, and the hub refuses any
-  other."
+  other. A launch no adopted link can take waits queued for the next adopt; a
+  stop owed to a run the leader gave up on is sent on every adopt whose hello
+  still lists it. The table also gates opening runs while the sandbox sleeps or
+  resets, and forgets the runs their owners let go."
 sources:
   - docs/state/tla/services/gateway/SandboxRuns.tla
   - crates/nessa-sandbox/src/domain/runs.rs
@@ -30,11 +33,13 @@ model:
     Unanswered: "The table's tick ends a stopping run whose runner never answered
       past the stop's deadline; a stop is owed."
     Adopted: "The runner replays an end it owes and says adopted; the table resends
-      what the run still needs or ends it lost."
+      what the run still needs, sends a queued launch and the stops it owes, or
+      ends the run lost."
     Close: "The connection closes."
     Elapse: "The lost budget passes with no adopted link since the close."
     Tick: "The table's tick ends a run whose link is gone past the budget."
-    Launch: "A turn opens the run and the table launches it."
+    Launch: "A turn opens the run and the table launches it, or queues the launch
+      while no adopted link of its key can take it."
     Write: "The harness writes an input."
     Read: "The harness reads an output frame; the table acks it."
     Stop: "The leader stops the run."
@@ -45,10 +50,10 @@ model:
     Forged: "A frame of an older connection or of another epoch arrives."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T09:34:57.823Z
+  date: 2026-12-05T10:53:52.237Z
   config: tla/services/gateway/SandboxRuns.cfg
-  modelDigest: b1d00d8a651f946d0a0888ee7d15665e5198e2ce608cd225e57f0ca1402d86f8
-  states: 1910
+  modelDigest: bf213db6e0d4eff7d0a9be27ceb7fab80b21de3faf0e4dd79f2e283dce8a9563
+  states: 1986
   held:
     - TypeOK
     - DeliveredIsPrefix
@@ -59,6 +64,7 @@ modelCheck:
     - NoGhostRun
     - LostOnlyWhenUnheld
     - AbandonedIsOwed
+    - QueuedOnlyUnrouted
     - Witness
   broke: []
   unchecked: []
@@ -91,7 +97,11 @@ since the last ack, and the end it owes, every time it is adopted.
 stateDiagram-v2
     [*] --> Unlaunched: open (run, kind, key, cmd epoch)
     Unlaunched --> Launching: launch, sent on the adopted link of the key
-    Unlaunched --> Ended: launch with no adopted link of the key (lost, unsent)
+    Unlaunched --> Queued: launch with no adopted link of the key
+    Launching --> Queued: the hub refused the launch
+    Queued --> Launching: adopt of the key (the launch is sent)
+    Queued --> Ended: tick past the lost budget (lost, unsent)
+    Queued --> Ended: stop (never launched)
     Unlaunched --> Ended: stop (never launched)
     Launching --> Live: started
     Launching --> Stopping: stop
@@ -110,25 +120,40 @@ stateDiagram-v2
 `lost` is one of: the hello of another key (superseded), an adopt whose
 hello did not list the run and no end was replayed before it (not held),
 `adopted.killed` naming it, an output frame past the next expected one
-(gap), a launch the hub could not send, no adopted link of the key for
-the lost budget (unreachable), or a stop left unanswered past its deadline
+(gap), a queued launch no adopt took within the lost budget (unsent), no
+adopted link of the key for the lost budget (unreachable), or a stop left
+unanswered past its deadline
 (unanswered: grace plus kill plus the lost budget after the stop). An ended
 run takes no frame.
 
-A run that ended without its runner's word (unreachable, gap, unsent,
+A launched run that ended without its runner's word (unreachable, gap,
 superseded, unanswered) may still be running there. The table owes its
-runner a stop with no grace, sent on the next adopt of its key whose hello
-lists it (`AbandonedIsOwed`).
+runner a stop with no grace and sends it on every adopt of its key whose
+hello lists the run; the debt ends only when a hello of that key no longer
+lists it, or the instance is gone (slept or reset), so a stop the hub could
+not deliver is sent again (`AbandonedIsOwed`, `KeepOwed`). While a run is
+owed, the table answers "unknown" when asked whether the runner still holds
+it, never "released".
 
 A second stop on a stopping run is taken only when it is stricter (less
 grace or a sooner kill): the table sends it, and the deadline moves to the
 sooner of the two. A milder one is a no-op.
 
 A run leaves the table once it has ended and nobody waits on it. A lease or
-task that gives up waiting lets go of its run; an ended run is forgotten at
-once, a live one when its end arrives. Since every stopping run ends by its
+task that gives up waiting lets go of its run (`let_go`): an ended run is
+forgotten at once; an open one is stopped with no grace, marked, and
+forgotten when its end arrives. Since every stopping run ends by its
 deadline, no run stays in the table, and the sandbox is never held busy for
-good (an idle sleep and a reset both wait for no run to be open).
+good.
+
+The table also owns the gate an idle sleep and a reset pass through
+(`close`/`reopen`). `close` refuses while a run nobody let go is open
+(`Busy`: a reset answers that a turn is running), waits while only runs let
+go are still stopping (`Draining`), and refuses a second closer
+(`Closing`). While closed, `open` refuses every new run, and a lease that
+began waking before the close tries again after the reopen instead of
+failing. A sleep or reset that succeeded clears the stops owed to the
+instance it ended.
 
 A turn's lease starts one process. A harness that asks it for a second one
 is refused, and the lease's end (`ends`) has already resolved with the first
@@ -163,13 +188,17 @@ on an adopted link of the run's key, and every send names that connection.
 The hub routes a key's frames to the connection it registered last, which
 can already be a newer one: a runner that redials is registered before its
 hello reaches the table. The hub refuses a send naming any other connection
-(`NotSent::NotConnected`), and a refused launch ends the run lost, unsent.
-A launch routed to the newer connection instead would start a process its
-hello did not list, which the adopt would then end lost while it runs
-(`RouteByLink`).
+(`NotSent::NotConnected`). A refused launch goes back to the queue and is
+sent on the adopt of the newer connection. A launch routed to the newer
+connection instead would start a process its hello did not list, which the
+adopt would then end lost while it runs (`RouteByLink`). A launch made
+while the link is not adopted, as between a redial's hello and its adopt,
+waits in the same queue (`QueueLaunch`); giving it up at once would fail a
+turn whose runner is back within milliseconds.
 
-When the link closes, or a hello replaces it, the table notes when; an adopt
-clears it. A tick past the lost budget with no adopt since ends every open
+When the link closes, a hello replaces it, or a launch is queued, the table
+notes when, keeping the earliest time across redials that are never
+adopted; an adopt clears it. A tick past the lost budget with no adopt since ends every open
 run lost. A runner that says hello and is never adopted is not reachable.
 
 Whether the runner still holds a run is asked of the table first: a run the
@@ -195,7 +224,9 @@ Scenarios checked side by side:
 - `stale`: frames of an older connection and of another epoch arrive.
 - `redial`: the runner redials; the hub routes to the new connection before
   the table takes its hello.
-- `unanswered`: the run is stopped and its runner never answers.
+- `unanswered`: the run is stopped and its runner never answers; the runner
+  also redials, so an owed stop can be sent on a connection the hub already
+  replaced.
 
 | Rule | Meaning |
 | --- | --- |
@@ -205,14 +236,16 @@ Scenarios checked side by side:
 | `UnackedInputBounded` | The leader keeps no more unacked input than the bound. |
 | `SendsOnlyOnAdoptedLink` | Every frame the leader sends goes on an adopted link of the run's key. |
 | `NoGhostRun` | A launched run on an adopted link of its key is one its runner holds or owes an end for. |
-| `LostOnlyWhenUnheld` | A run is ended lost only when its runner no longer holds it, or past the lost budget. |
+| `LostOnlyWhenUnheld` | A run is ended lost, or its launch given up, only when its runner no longer holds it, or past the lost budget. |
 | `AbandonedIsOwed` | A run that ended while its runner still holds it is owed a stop. |
+| `QueuedOnlyUnrouted` | A launch waits queued only while no adopted, routed link of its key can take it. |
 
 The Rust reducer is checked against the same rules by
 `crates/nessa-sandbox/tests/run_table.rs`, which walks every sequence of
 leader and runner events from an adversarial alphabet (stale epochs, a
 foreign key, an old connection, replays, gaps, closes, restarts) to a fixed
-depth, over a million sequences.
+depth, over a million sequences. Its alphabet also lets the run go, passes
+the sleep and reset gate, and has the hub refuse a launch.
 
 ## Negative controls and witnesses
 
@@ -228,6 +261,8 @@ depth, over a million sequences.
 | `input`, at most two ends | A table that takes an end after the run ended | `EndAbsorbs` |
 | `redial` | A hub that routes a launch to the newest connection of the key | `LostOnlyWhenUnheld` |
 | any | A table that forgets the stop an abandoned run is owed | `AbandonedIsOwed` |
+| `unanswered` | A table that forgets an owed stop once it sent it | `AbandonedIsOwed` |
+| `redial` | A table that gives up a launch no adopted link can take | `LostOnlyWhenUnheld` |
 | `output` | Witness: every output frame is delivered | `Witness` |
 | any | Witness: a run ends with its process's exit | `Witness` |
 | `restart` | Witness: a run the restarted runner forgot ends lost | `Witness` |
@@ -236,7 +271,8 @@ depth, over a million sequences.
 | `input` | Witness: the process takes input | `Witness` |
 | `unanswered` | Witness: a stop left unanswered ends the run past its deadline | `Witness` |
 | `unanswered` | Witness: the owed stop reaches the runner on the next adopt | `Witness` |
-| `redial` | Witness: a launch meant for a replaced connection is not sent | `Witness` |
+| `redial` | Witness: a launch waits queued for the next adopt | `Witness` |
+| `unanswered` | Witness: an owed stop the hub did not route stays owed | `Witness` |
 
 ## Adversary actions
 
@@ -256,3 +292,5 @@ defence is in the model and that the control removes the defence.
 | `Adopted`: the runner replays an end it already sent | `AbsorbEnd` | A table that takes an end after the run ended | `EndAbsorbs` |
 | `Dial`: the runner redials and the hub routes to the new connection first | `RouteByLink` | A hub that routes a launch to the newest connection of the key | `LostOnlyWhenUnheld` |
 | `Unanswered`: the runner never answers a stop | `OweStop` | A table that forgets the stop an abandoned run is owed | `AbandonedIsOwed` |
+| `Dial`: the runner redials while a stop is owed | `KeepOwed` | A table that forgets an owed stop once it sent it | `AbandonedIsOwed` |
+| `Greet`: a launch comes between a redial's hello and its adopt | `QueueLaunch` | A table that gives up a launch no adopted link can take | `LostOnlyWhenUnheld` |

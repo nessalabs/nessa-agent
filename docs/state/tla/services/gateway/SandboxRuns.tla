@@ -13,9 +13,12 @@
 \* frames of a run of the same name at another epoch. Time passes while no
 \* adopted link exists. The hub routes a key's frames to the connection it
 \* registered last, which can be newer than the table's link: a runner that
-\* redials is registered before its hello reaches the table. A stop the
-\* runner leaves unanswered ends the run past its deadline, and the table
-\* owes the runner a stop for it on the next adopt that lists it.
+\* redials is registered before its hello reaches the table, so a send the
+\* table makes on its own link can be refused. A launch with no adopted link
+\* of its key, or one the hub refused, waits queued for the next adopt. A
+\* stop the runner leaves unanswered ends the run past its deadline, and the
+\* table owes the runner a stop for it on every adopt whose hello still lists
+\* it, until a hello no longer does.
 EXTENDS Naturals, Sequences, FiniteSets, TLC
 
 CONSTANTS
@@ -32,14 +35,15 @@ BoundInput == TRUE        \* a write past the unacked input bound is refused
 AbsorbEnd == TRUE         \* an ended run takes no frame
 RouteByLink == TRUE       \* a send names the table's connection; the hub refuses any other
 OweStop == TRUE           \* a launched run ended without its runner's word owes a stop
+KeepOwed == TRUE          \* an owed stop stays owed until a hello no longer lists the run
+QueueLaunch == TRUE       \* a launch with no adopted link waits for the next adopt
 
 Keys == {1, 2}
 Bound == 1
-MaxConns == 2
 
 VARIABLES
   scenario,  \* chosen at Init, never changes
-  phase,     \* unlaunched, launching, live, stopping, ended
+  phase,     \* unlaunched, queued, launching, live, stopping, ended
   cause,     \* why it ended: none, exited, refused, notheld, unreachable, superseded, gap, unsent
   ends,      \* how many times the run ended
   started,   \* the runner said started
@@ -84,6 +88,7 @@ Unanswers == scenario = "unanswered"
 RunnerKeys == IF Supersedes THEN Keys ELSE {1}
 MaxOut == CASE Outputs -> 2 [] Inputs -> 0 [] Redials -> 0 [] Unanswers -> 0 [] OTHER -> 1
 MaxIn == IF Inputs THEN 2 ELSE 0
+MaxConns == IF Unanswers THEN 3 ELSE 2
 
 NoLink == [conn |-> 0, key |-> 0, adopted |-> FALSE, listed |-> FALSE]
 NoPending == [conn |-> 0, key |-> 0, listed |-> FALSE]
@@ -95,12 +100,12 @@ MaySend == ~SendOnAdopted \/ Sendable
 Sent(ok) == sends' = sends \cup {[ok |-> ok]}
 
 TypeOK ==
-  /\ phase \in {"unlaunched", "launching", "live", "stopping", "ended"}
+  /\ phase \in {"unlaunched", "queued", "launching", "live", "stopping", "ended"}
   /\ ends \in Nat /\ started \in BOOLEAN
   /\ next \in Nat \ {0} /\ read \in Nat
   /\ inNext \in 0..2 /\ inAcked \in 0..2
-  /\ conns \in 0..MaxConns /\ unlinked \in BOOLEAN /\ long \in BOOLEAN
-  /\ misjudged \in BOOLEAN /\ hub \in 0..MaxConns /\ owe \in BOOLEAN
+  /\ conns \in 0..3 /\ unlinked \in BOOLEAN /\ long \in BOOLEAN
+  /\ misjudged \in BOOLEAN /\ hub \in 0..3 /\ owe \in BOOLEAN
 
 Init ==
   /\ scenario \in Scenarios
@@ -129,7 +134,7 @@ Apply(k, first) ==
 
 \* A runner instance of key k dials and says hello, listing what it holds.
 Hello(k) ==
-  /\ ~Redials
+  /\ ~Redials /\ pending.conn = 0
   /\ k \in RunnerKeys /\ conns < MaxConns
   /\ link' = [conn |-> conns + 1, key |-> k, adopted |-> FALSE, listed |-> runner[k].has]
   /\ conns' = conns + 1
@@ -144,7 +149,7 @@ Hello(k) ==
 \* Key 1's runner dials and the hub registers the connection, listing what
 \* the runner holds now; the table has not taken its hello yet.
 Dial ==
-  /\ Redials /\ conns < MaxConns /\ pending.conn = 0
+  /\ (Redials \/ Unanswers) /\ conns < MaxConns /\ pending.conn = 0
   /\ pending' = [conn |-> conns + 1, key |-> 1, listed |-> runner[1].has]
   /\ conns' = conns + 1
   /\ hub' = conns + 1
@@ -154,7 +159,7 @@ Dial ==
 
 \* The table takes the hello of the registered connection.
 Greet ==
-  /\ Redials /\ pending.conn # 0
+  /\ pending.conn # 0
   /\ link' = [conn |-> pending.conn, key |-> pending.key, adopted |-> FALSE,
                listed |-> pending.listed]
   /\ pending' = NoPending
@@ -162,38 +167,57 @@ Greet ==
                  conns, unlinked, long, runner, ran, applied, sends, misjudged, hub, owe>>
 
 \* The runner replays the end it owes, then says adopted; the table resends
-\* what the run still needs, or ends it lost when the hello did not list it.
+\* what the run still needs, sends a queued launch, ends the run lost when
+\* the hello did not list it, and sends the stop it owes while the hello
+\* lists the run. A send reaches the runner only while the hub still routes
+\* to this connection.
 Adopted ==
   /\ link.conn # 0 /\ ~link.adopted
   /\ LET k == link.key
+         routed == hub = link.conn
          replay == runner[k].owed /\ k = 1 /\ Launched
          notheld == ~replay /\ k = 1 /\ Launched /\ ~link.listed /\ LostByListing
+         queued == phase = "queued" /\ k = 1
          stops == owe /\ k = 1 /\ link.listed /\ ~Launched
+         settled == owe /\ k = 1 /\ ~link.listed
      IN /\ link' = [link EXCEPT !.adopted = TRUE]
         /\ unlinked' = FALSE /\ long' = FALSE
         /\ IF replay
              THEN /\ End("exited")
-                  /\ UNCHANGED <<runner, applied, sends, misjudged, owe>>
+                  /\ UNCHANGED <<runner, applied, sends, misjudged, owe, ran>>
              ELSE IF notheld
                THEN /\ End("notheld")
                     /\ misjudged' = (misjudged \/ runner[1].has \/ runner[1].owed)
-                    /\ UNCHANGED <<runner, applied, sends, owe>>
+                    /\ UNCHANGED <<runner, applied, sends, owe, ran>>
+               ELSE IF queued
+                 THEN /\ IF routed
+                           THEN /\ phase' = "launching"
+                                /\ Sent(TRUE)
+                                /\ runner' = [runner EXCEPT ![1].has = TRUE]
+                                /\ ran' = runner[1].inc
+                           ELSE UNCHANGED <<phase, sends, runner, ran>>
+                      /\ UNCHANGED <<cause, ends, applied, misjudged, owe>>
                ELSE IF stops
-                 THEN /\ runner' = [runner EXCEPT ![1].has = FALSE]
-                      /\ owe' = FALSE
-                      /\ Sent(TRUE)
-                      /\ UNCHANGED <<phase, cause, ends, applied, misjudged>>
-               ELSE IF k = 1 /\ Launched /\ started
+                 THEN /\ IF routed
+                           THEN /\ runner' = [runner EXCEPT ![1].has = FALSE]
+                                /\ Sent(TRUE)
+                           ELSE UNCHANGED <<runner, sends>>
+                      /\ owe' = (KeepOwed /\ owe)
+                      /\ UNCHANGED <<phase, cause, ends, applied, misjudged, ran>>
+               ELSE IF settled
+                 THEN /\ owe' = FALSE
+                      /\ UNCHANGED <<phase, cause, ends, runner, applied, sends, misjudged, ran>>
+               ELSE IF k = 1 /\ Launched /\ started /\ routed
                  THEN /\ Apply(1, inAcked + 1)
                       /\ Sent(TRUE)
-                      /\ UNCHANGED <<phase, cause, ends, misjudged, owe>>
-                 ELSE UNCHANGED <<phase, cause, ends, runner, applied, sends, misjudged, owe>>
-  /\ UNCHANGED <<scenario, started, next, delivered, read, inNext, inAcked, conns, ran, hub,
+                      /\ UNCHANGED <<phase, cause, ends, misjudged, owe, ran>>
+                 ELSE UNCHANGED <<phase, cause, ends, runner, applied, sends, misjudged, owe, ran>>
+  /\ UNCHANGED <<scenario, started, next, delivered, read, inNext, inAcked, conns, hub,
                  pending>>
 
 \* The connection closes.
 Close ==
-  /\ link.conn # 0 /\ ~Redials
+  /\ link.conn # 0 /\ ~Redials /\ pending.conn = 0
   /\ link' = NoLink
   /\ unlinked' = Budgets
   /\ UNCHANGED <<scenario, phase, cause, ends, started, next, delivered, read, inNext, inAcked,
@@ -209,7 +233,7 @@ Elapse ==
 \* The table's tick.
 Tick ==
   /\ Open /\ (BudgetBeforeLost => long) /\ unlinked
-  /\ Abandon("unreachable")
+  /\ Abandon(IF phase = "queued" THEN "unsent" ELSE "unreachable")
   /\ misjudged' = (misjudged \/ ~long)
   /\ UNCHANGED <<scenario, started, next, delivered, read, inNext, inAcked, link, conns,
                  unlinked, long, runner, ran, applied, sends, hub, pending>>
@@ -222,7 +246,8 @@ Unanswered ==
   /\ UNCHANGED <<scenario, started, next, delivered, read, inNext, inAcked, link, conns,
                  unlinked, long, runner, ran, applied, sends, misjudged, hub, pending>>
 
-\* A turn starts: the table opens the run and launches it.
+\* A turn starts: the table opens the run and launches it, or queues the
+\* launch while no adopted link of its key routes there.
 Launch ==
   /\ phase = "unlaunched"
   /\ IF MaySend /\ link.conn # 0 /\ (RouteByLink => hub = link.conn)
@@ -231,10 +256,15 @@ Launch ==
             /\ runner' = [runner EXCEPT ![link.key].has = TRUE]
             /\ ran' = IF link.key = 1 THEN runner[1].inc ELSE 0
             /\ UNCHANGED <<cause, ends, owe>>
-       ELSE /\ Abandon("unsent")
-            /\ UNCHANGED <<runner, ran, sends>>
+       ELSE IF QueueLaunch /\ (link.conn = 0 \/ link.key = 1)
+         THEN /\ phase' = "queued"
+              /\ UNCHANGED <<cause, ends, owe, runner, ran, sends>>
+         ELSE /\ Abandon("unsent")
+              /\ misjudged' = (misjudged \/ ~long)
+              /\ UNCHANGED <<runner, ran, sends>>
+  /\ (phase' # "ended" => UNCHANGED misjudged)
   /\ UNCHANGED <<scenario, started, next, delivered, read, inNext, inAcked, link, conns,
-                 unlinked, long, applied, misjudged, hub, pending>>
+                 unlinked, long, applied, hub, pending>>
 
 \* The harness writes an input.
 Write ==
@@ -400,11 +430,15 @@ SendsOnlyOnAdoptedLink == \A x \in sends : x.ok
 \* A launched run on an adopted link of its key is one its runner holds or owes an end for.
 NoGhostRun == (Launched /\ Sendable) => (runner[1].has \/ runner[1].owed)
 
-\* A run is ended lost only when its runner no longer holds it, or past the lost budget.
+\* A run is ended lost, or its launch given up, only when its runner no longer
+\* holds it, or past the lost budget.
 LostOnlyWhenUnheld == ~misjudged
 
 \* A run that ended while its runner still holds it is owed a stop.
 AbandonedIsOwed == (phase = "ended" /\ runner[1].has) => (owe \/ runner[1].owed)
+
+\* A launch waits queued only while nothing could take it, and is sent at the next adopt.
+QueuedOnlyUnrouted == phase = "queued" => ~(Sendable /\ hub = link.conn /\ link.adopted /\ pending.conn = 0)
 
 \* Witnesses: claims the model must be able to break, so the invariants above
 \* are not vacuous.
@@ -416,7 +450,8 @@ NoSupersede == cause # "superseded"
 NoInput == Len(applied) = 0
 NoUnanswered == cause # "unanswered"
 NoOwedStop == ~(cause = "unanswered" /\ ~owe /\ ~runner[1].has)
-NoUnsentRedial == ~(Redials /\ cause = "unsent")
+NoQueued == phase # "queued"
+NoLostStop == ~(owe /\ cause = "unanswered" /\ conns = 3 /\ link.adopted /\ runner[1].has)
 
 \* Witness slot. It holds in the design. A witness probe replaces it.
 Witness == TRUE

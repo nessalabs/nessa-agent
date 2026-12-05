@@ -4,7 +4,7 @@ use nessa_protocol::sandbox_runner::{
     RunnerFrame, Started, ACP_CHANNEL,
 };
 use nessa_sandbox::{
-    domain::runs::{Effect, Ended, EntryKind, Lost, Phase, RunTable, StopAsk},
+    domain::runs::{Effect, Ended, EntryKind, Lost, Phase, Refused, RunTable, StopAsk},
     Generation, InstanceKey, SandboxId,
 };
 
@@ -53,9 +53,12 @@ enum Step {
     OldConnection,
     OtherEpoch,
     Gap,
+    LetGo,
+    Gate,
+    LaunchRefused,
 }
 
-const STEPS: [Step; 18] = [
+const STEPS: [Step; 21] = [
     Step::Launch,
     Step::Write,
     Step::CloseInput,
@@ -74,6 +77,9 @@ const STEPS: [Step; 18] = [
     Step::OldConnection,
     Step::OtherEpoch,
     Step::Gap,
+    Step::LetGo,
+    Step::Gate,
+    Step::LaunchRefused,
 ];
 
 #[derive(Clone, Debug, Default)]
@@ -104,6 +110,8 @@ struct World {
     delivered_seqs: Vec<u64>,
     read_through: usize,
     ended_effects: usize,
+    ended: Option<Ended>,
+    forgot: bool,
     eof: bool,
     trace: Vec<Step>,
 }
@@ -125,6 +133,8 @@ impl World {
             delivered_seqs: Vec::new(),
             read_through: 0,
             ended_effects: 0,
+            ended: None,
+            forgot: false,
             eof: false,
             trace: Vec::new(),
         };
@@ -181,10 +191,7 @@ impl World {
         self.table
             .adopted(connection, &Vec::<Killed>::new(), &mut effects);
         self.apply(effects);
-        if self.generation == 1
-            && self.runner.holds
-            && self.table.entry(RUN).unwrap().ended().is_some()
-        {
+        if self.generation == 1 && self.runner.holds && self.ended.is_some() {
             assert!(self.runner.stop_seen, "NoAbandonedRun: {:?}", self.trace);
         }
     }
@@ -214,20 +221,16 @@ impl World {
             match effect {
                 Effect::Send(to, frame) => {
                     assert_eq!(Some(to), self.connected, "SendsOnTheTablesConnection");
-                    let entry = self.table.entry(RUN).unwrap();
                     assert_eq!(
                         self.table.adopted_key(),
-                        Some(entry.key()),
+                        Some(&key(1)),
                         "SendsOnlyOnAdoptedLink: {frame:?}"
                     );
                     assert!(self.connected.is_some());
                     self.send_to_runner(frame);
                 }
                 Effect::Deliver { seq, data, .. } => {
-                    assert!(
-                        self.table.entry(RUN).unwrap().ended().is_none(),
-                        "EndAbsorbs: delivered after the end"
-                    );
+                    assert!(self.ended.is_none(), "EndAbsorbs: delivered after the end");
                     self.delivered.extend_from_slice(&data);
                     self.delivered_seqs.push(seq);
                 }
@@ -235,9 +238,15 @@ impl World {
                     assert!(!self.eof, "one end of output");
                     self.eof = true;
                 }
-                Effect::Ended { .. } => {
+                Effect::Ended { ended, .. } => {
                     self.ended_effects += 1;
+                    self.ended = Some(ended);
                     self.check_end();
+                }
+                Effect::Forgot { .. } => {
+                    assert!(self.ended.is_some(), "only an ended run is forgotten");
+                    assert!(self.table.entry(RUN).is_none());
+                    self.forgot = true;
                 }
                 Effect::Report { .. } | Effect::Dropped(_) => {}
             }
@@ -280,7 +289,7 @@ impl World {
         let mut effects = Vec::new();
         match step {
             Step::Launch => {
-                let _ = self.table.launch(RUN, launch(), &mut effects);
+                let _ = self.table.launch(RUN, launch(), 0, &mut effects);
                 self.apply(effects);
             }
             Step::Write => {
@@ -437,6 +446,47 @@ impl World {
                     assert_eq!(before, self.table, "OutputEpochChecked");
                 }
             }
+            Step::LetGo => {
+                self.table.let_go(RUN, self.now, &mut effects);
+                self.apply(effects);
+                if self.ended.is_some() {
+                    assert!(
+                        self.table.entry(RUN).is_none(),
+                        "an ended run let go is forgotten"
+                    );
+                }
+            }
+            Step::Gate => {
+                let open = self
+                    .table
+                    .entry(RUN)
+                    .filter(|entry| entry.ended().is_none());
+                let expected = match open {
+                    None => Ok(()),
+                    Some(entry) if entry.let_go() => Err(Refused::Draining),
+                    Some(_) => Err(Refused::Busy),
+                };
+                let before = self.table.clone();
+                let closed = self.table.close();
+                assert_eq!(closed, expected, "the gate: {:?}", self.trace);
+                if closed.is_ok() {
+                    assert_eq!(
+                        self.table.open("other", EntryKind::Task, key(1), EPOCH),
+                        Err(Refused::Closing)
+                    );
+                    self.table.reopen();
+                    assert_eq!(self.table.closings(), before.closings() + 1);
+                } else {
+                    assert_eq!(before, self.table, "a refused close changes nothing");
+                }
+            }
+            Step::LaunchRefused => {
+                if self.runner.received_launch && !self.runner.started && self.generation == 1 {
+                    self.runner.received_launch = false;
+                    self.runner.holds = false;
+                    self.table.not_sent(RUN, self.now);
+                }
+            }
             Step::Gap => {
                 if self.runner.holds && self.runner.started && self.generation == 1 {
                     let seq = self.runner.out_next + 1;
@@ -454,8 +504,7 @@ impl World {
     }
 
     fn check_end(&self) {
-        let entry = self.table.entry(RUN).unwrap();
-        if let Phase::Ended(Ended::Lost(lost)) = entry.phase() {
+        if let Some(Ended::Lost(lost)) = &self.ended {
             match lost {
                 Lost::NotHeld => assert!(
                     !(self.runner.holds && self.generation == 1),
@@ -464,13 +513,13 @@ impl World {
                 ),
                 Lost::Unreachable => assert!(
                     self.table.unlinked_since().is_some()
-                        || self.table.adopted_key() != Some(entry.key()),
+                        || self.table.adopted_key() != Some(&key(1)),
                     "Unreachable only without the run's link: {:?}",
                     self.trace
                 ),
                 Lost::Superseded => assert_eq!(self.generation, 2),
                 Lost::Unanswered => assert!(
-                    self.trace.contains(&Step::Stop),
+                    self.trace.contains(&Step::Stop) || self.trace.contains(&Step::LetGo),
                     "Unanswered only after a stop: {:?}",
                     self.trace
                 ),
@@ -490,12 +539,23 @@ impl World {
             self.written.starts_with(&self.runner.applied) || self.runner.applied.is_empty(),
             "InputAppliedOnce after {step:?}"
         );
-        let entry = self.table.entry(RUN).unwrap();
+        assert!(self.ended_effects <= 1, "EndAbsorbs: one end");
+        assert_eq!(self.ended_effects == 1, self.ended.is_some());
+        let Some(entry) = self.table.entry(RUN) else {
+            assert!(self.forgot, "only a forgotten run leaves the table");
+            return;
+        };
         assert!(
             entry.unacked_input_bytes() <= nessa_sandbox::domain::runs::MAX_UNACKED_INPUT_BYTES
         );
-        assert!(self.ended_effects <= 1, "EndAbsorbs: one end");
-        assert_eq!(self.ended_effects == 1, entry.ended().is_some());
+        assert_eq!(self.ended.as_ref(), entry.ended());
+        if entry.let_go() {
+            assert!(
+                matches!(entry.phase(), Phase::Stopping),
+                "a run let go is being stopped: {:?}",
+                self.trace
+            );
+        }
     }
 }
 
@@ -620,7 +680,7 @@ fn every_send_names_the_connection_the_table_adopted() {
     let mut table = adopted_table(3, &[]);
     table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
     let mut effects = Vec::new();
-    table.launch(RUN, launch(), &mut effects).unwrap();
+    table.launch(RUN, launch(), 0, &mut effects).unwrap();
     assert!(matches!(sends(&effects)[..], [(3, LeaderFrame::Launch(_))]));
 }
 
@@ -629,7 +689,7 @@ fn a_stop_left_unanswered_ends_the_run_past_its_deadline_and_is_owed_on_the_next
     let mut table = adopted_table(1, &[]);
     table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
     let mut effects = Vec::new();
-    table.launch(RUN, launch(), &mut effects).unwrap();
+    table.launch(RUN, launch(), 0, &mut effects).unwrap();
     let ask = StopAsk {
         grace_ms: 10,
         kill_ms: 20,
@@ -659,7 +719,7 @@ fn a_stricter_stop_on_a_stopping_run_is_sent_and_a_milder_one_is_not() {
     let mut table = adopted_table(1, &[]);
     table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
     let mut effects = Vec::new();
-    table.launch(RUN, launch(), &mut effects).unwrap();
+    table.launch(RUN, launch(), 0, &mut effects).unwrap();
     let gentle = StopAsk {
         grace_ms: 2_000,
         kill_ms: 5_000,
@@ -694,7 +754,7 @@ fn a_hello_never_adopted_loses_the_runs_past_the_budget() {
     let mut table = adopted_table(1, &[]);
     table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
     let mut effects = Vec::new();
-    table.launch(RUN, launch(), &mut effects).unwrap();
+    table.launch(RUN, launch(), 0, &mut effects).unwrap();
     table.hello(2, &key(1), &listed(), 500, &mut effects);
     table.tick(500 + LOST_AFTER - 1, &mut effects);
     assert!(table.entry(RUN).unwrap().ended().is_none());
@@ -711,6 +771,136 @@ fn a_run_the_table_knows_is_not_judged_by_the_hello_listing() {
     assert_eq!(table.holds(&key(1), RUN), Some(false));
     table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
     let mut effects = Vec::new();
-    table.launch(RUN, launch(), &mut effects).unwrap();
+    table.launch(RUN, launch(), 0, &mut effects).unwrap();
     assert_eq!(table.holds(&key(1), RUN), None);
+}
+
+#[test]
+fn a_launch_while_the_runner_redials_waits_for_the_adopt_instead_of_failing() {
+    let mut table = adopted_table(1, &[]);
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    let mut effects = Vec::new();
+    table.hello(2, &key(1), &[], 10, &mut effects);
+    table.launch(RUN, launch(), 10, &mut effects).unwrap();
+    assert_eq!(table.entry(RUN).unwrap().phase(), &Phase::Queued);
+    assert!(sends(&effects).is_empty());
+    table.adopted(2, &[], &mut effects);
+    assert!(matches!(sends(&effects)[..], [(2, LeaderFrame::Launch(_))]));
+    assert_eq!(table.entry(RUN).unwrap().phase(), &Phase::Launching);
+}
+
+#[test]
+fn a_queued_launch_with_no_runner_past_the_budget_ends_unsent_and_owes_nothing() {
+    let mut table = adopted_table(1, &[]);
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    table.closed(1, 10);
+    let mut effects = Vec::new();
+    table.launch(RUN, launch(), 20, &mut effects).unwrap();
+    table.tick(10 + LOST_AFTER, &mut effects);
+    assert_eq!(
+        table.entry(RUN).unwrap().ended(),
+        Some(&Ended::Lost(Lost::NotSent))
+    );
+    effects.clear();
+    table.hello(2, &key(1), &listed(), 500, &mut effects);
+    table.adopted(2, &[], &mut effects);
+    assert!(sends(&effects).is_empty());
+}
+
+#[test]
+fn a_launch_the_hub_refused_is_sent_again_on_the_next_adopt() {
+    let mut table = adopted_table(1, &[]);
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    let mut effects = Vec::new();
+    table.launch(RUN, launch(), 0, &mut effects).unwrap();
+    table.not_sent(RUN, 5);
+    assert_eq!(table.entry(RUN).unwrap().phase(), &Phase::Queued);
+    effects.clear();
+    table.hello(2, &key(1), &[], 6, &mut effects);
+    table.adopted(2, &[], &mut effects);
+    assert!(matches!(sends(&effects)[..], [(2, LeaderFrame::Launch(_))]));
+}
+
+#[test]
+fn an_owed_stop_stays_owed_until_a_hello_no_longer_lists_the_run() {
+    let mut table = adopted_table(1, &[]);
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    let mut effects = Vec::new();
+    table.launch(RUN, launch(), 0, &mut effects).unwrap();
+    table.closed(1, 0);
+    table.tick(LOST_AFTER, &mut effects);
+    table.let_go(RUN, LOST_AFTER, &mut effects);
+    assert!(table.entry(RUN).is_none());
+    assert_eq!(table.holds(&key(1), RUN), None);
+    for connection in [2, 3] {
+        effects.clear();
+        table.hello(connection, &key(1), &listed(), 200, &mut effects);
+        table.adopted(connection, &[], &mut effects);
+        assert!(matches!(
+            sends(&effects)[..],
+            [(c, LeaderFrame::Stop(_))] if c == connection
+        ));
+        table.closed(connection, 300);
+    }
+    effects.clear();
+    table.hello(4, &key(1), &[], 400, &mut effects);
+    table.adopted(4, &[], &mut effects);
+    assert!(sends(&effects).is_empty());
+    assert_eq!(table.holds(&key(1), RUN), Some(false));
+}
+
+#[test]
+fn redials_that_are_never_adopted_do_not_restart_the_lost_clock() {
+    let mut table = adopted_table(1, &[]);
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    let mut effects = Vec::new();
+    table.launch(RUN, launch(), 0, &mut effects).unwrap();
+    table.closed(1, 0);
+    table.hello(2, &key(1), &listed(), 60, &mut effects);
+    table.closed(2, 80);
+    table.hello(3, &key(1), &listed(), 90, &mut effects);
+    table.tick(LOST_AFTER, &mut effects);
+    assert_eq!(
+        table.entry(RUN).unwrap().ended(),
+        Some(&Ended::Lost(Lost::Unreachable))
+    );
+}
+
+#[test]
+fn a_run_let_go_is_stopped_at_once_and_forgotten_when_it_ends() {
+    let mut table = adopted_table(1, &[]);
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    let mut effects = Vec::new();
+    table.launch(RUN, launch(), 0, &mut effects).unwrap();
+    effects.clear();
+    table.let_go(RUN, 0, &mut effects);
+    assert!(matches!(
+        sends(&effects)[..],
+        [(1, LeaderFrame::Stop(stop))] if stop.grace_ms == 0 && stop.kill_ms == 0
+    ));
+    assert_eq!(table.close(), Err(Refused::Draining));
+    effects.clear();
+    table.frame(
+        1,
+        &key(1),
+        &RunnerFrame::Exited(Exited {
+            run: RUN.to_owned(),
+            cmd_epoch: EPOCH,
+            cleanup: Cleanup {
+                confirmed: true,
+                forced: false,
+            },
+            workspace_changed: false,
+        }),
+        &mut effects,
+    );
+    assert!(effects
+        .iter()
+        .any(|effect| matches!(effect, Effect::Forgot { run } if run == RUN)));
+    assert!(table.is_empty());
+    assert_eq!(table.close(), Ok(()));
+    assert_eq!(
+        table.open(RUN, EntryKind::Turn, key(1), EPOCH),
+        Err(Refused::Closing)
+    );
 }

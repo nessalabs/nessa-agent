@@ -278,3 +278,127 @@ async fn an_agent_the_sandbox_cannot_launch_is_refused_before_waking() {
     assert_eq!(refused, Some(LeaseRefusal::AgentUnavailable));
     assert_eq!(world.service().view(CHAT), None);
 }
+
+#[tokio::test]
+async fn a_reset_waits_for_a_turn_let_go_to_end_and_then_resets() {
+    let world = World::with_runs(HubTiming::default(), RunTiming::default()).await;
+    let (run, _key, mut client) = opened(&world).await;
+    let process = run.host().start(launch()).unwrap();
+    let Some(LeaderFrame::Launch(_)) = run_frame(&mut client).await else {
+        panic!("expected the launch");
+    };
+    drop(process);
+    drop(run);
+    let service = world.service();
+    let mut reset = Box::pin(async move { service.reset(CHAT, "user:ana").await });
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), &mut reset)
+            .await
+            .is_err(),
+        "a reset waits while the let-go run is stopping"
+    );
+    let Some(LeaderFrame::Stop(stop)) = run_frame(&mut client).await else {
+        panic!("expected the stop of the run let go");
+    };
+    assert_eq!((stop.grace_ms, stop.kill_ms), (0, 0));
+    send(
+        &mut client,
+        RunnerFrame::Exited(Exited {
+            run: LEASE.to_owned(),
+            cmd_epoch: 3,
+            cleanup: Cleanup {
+                confirmed: true,
+                forced: true,
+            },
+            workspace_changed: false,
+        }),
+    )
+    .await;
+    let answered = tokio::time::timeout(Duration::from_secs(10), reset)
+        .await
+        .expect("the reset ends once the run ended");
+    assert_ne!(answered, Err(SandboxResetError::TurnRunning));
+}
+
+#[tokio::test]
+async fn a_lease_let_go_after_its_run_was_lost_is_not_accounted_as_released() {
+    let world = World::with_runs(HubTiming::default(), RunTiming::default()).await;
+    let service = world.service();
+    let opening = tokio::spawn(async move {
+        let lease = lease();
+        service
+            .open(SandboxOpen {
+                conversation: CHAT,
+                lease: &lease,
+                initiator: Some("user:ana"),
+                agent: "claude",
+            })
+            .await
+    });
+    let key = world.waking().await;
+    let mut client = world.dial(None).await.unwrap();
+    send(&mut client, RunnerFrame::Hello(world.hello(&key))).await;
+    let Some(LeaderFrame::Adopt(adopt)) = next(&mut client).await else {
+        panic!("expected adopt");
+    };
+    send(
+        &mut client,
+        RunnerFrame::Adopted(Adopted {
+            epoch: 3,
+            killed: Vec::new(),
+        }),
+    )
+    .await;
+    let run = opening.await.unwrap().unwrap();
+    let process = run.host().start(launch()).unwrap();
+    let Some(LeaderFrame::Launch(_)) = run_frame(&mut client).await else {
+        panic!("expected the launch");
+    };
+    drop(client);
+    let runs = world.runs.clone().unwrap();
+    for _ in 0..200 {
+        if !matches!(world.hub.presence(&key), Presence::Connected) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    world.clock.fetch_add(91_000, Ordering::SeqCst);
+    runs.tick_once().await;
+    drop(process);
+    drop(run);
+    let mut client = world.dial(None).await.unwrap();
+    let mut hello = world.hello(&key);
+    hello.credential = adopt.session.clone();
+    hello.adopted = Some(3);
+    hello.runs = vec![nessa_protocol::sandbox_runner::HelloRun {
+        run: LEASE.to_owned(),
+        cmd_epoch: 3,
+        kind: nessa_protocol::sandbox_runner::RunKind::Turn,
+    }];
+    send(&mut client, RunnerFrame::Hello(hello)).await;
+    let Some(LeaderFrame::Adopt(_)) = next(&mut client).await else {
+        panic!("expected the redial adopted");
+    };
+    send(
+        &mut client,
+        RunnerFrame::Adopted(Adopted {
+            epoch: 3,
+            killed: Vec::new(),
+        }),
+    )
+    .await;
+    for _ in 0..200 {
+        if matches!(world.hub.presence(&key), Presence::Connected) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let Some(LeaderFrame::Stop(stop)) = run_frame(&mut client).await else {
+        panic!("expected the owed stop");
+    };
+    assert_eq!(
+        (stop.run.as_str(), stop.grace_ms, stop.kill_ms),
+        (LEASE, 0, 0)
+    );
+    assert_eq!(world.service().account(CHAT, &lease()).await, None);
+}

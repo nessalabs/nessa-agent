@@ -75,6 +75,18 @@ export const probes = [
   },
   {
     document,
+    name: "A table that forgets an owed stop once it sent it",
+    expectedRules: ["AbandonedIsOwed"],
+    mutate: both(off("KeepOwed"), only("unanswered")),
+  },
+  {
+    document,
+    name: "A table that gives up a launch no adopted link can take",
+    expectedRules: ["LostOnlyWhenUnheld"],
+    mutate: both(off("QueueLaunch"), only("redial")),
+  },
+  {
+    document,
     name: "Witness: every output frame is delivered",
     expectedRules: ["Witness"],
     mutate: witness("NoFullDelivery"),
@@ -123,8 +135,14 @@ export const probes = [
   },
   {
     document,
-    name: "Witness: a launch meant for a replaced connection is not sent",
+    name: "Witness: a launch waits queued for the next adopt",
     expectedRules: ["Witness"],
-    mutate: witness("NoUnsentRedial"),
+    mutate: witness("NoQueued"),
+  },
+  {
+    document,
+    name: "Witness: an owed stop the hub did not route stays owed",
+    expectedRules: ["Witness"],
+    mutate: witness("NoLostStop"),
   },
 ]

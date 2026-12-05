@@ -43,6 +43,7 @@ pub enum Ended {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Phase {
     Unlaunched,
+    Queued,
     Launching,
     Live,
     Stopping,
@@ -79,6 +80,8 @@ pub struct Entry {
     started: bool,
     stop: Option<StopAsk>,
     stop_by_ms: Option<u64>,
+    launch: Option<LeaderFrame>,
+    let_go: bool,
     output: Outputs,
     input: Inputs,
     reports: Vec<EgressConnection>,
@@ -110,6 +113,10 @@ impl Entry {
 
     pub fn unacked_input_bytes(&self) -> u64 {
         self.input.bytes
+    }
+
+    pub fn let_go(&self) -> bool {
+        self.let_go
     }
 
     fn launched(&self) -> bool {
@@ -153,6 +160,10 @@ pub enum Effect {
     },
     Ended {
         run: String,
+        ended: Ended,
+    },
+    Forgot {
+        run: String,
     },
     Report {
         run: String,
@@ -168,6 +179,9 @@ pub enum Refused {
     NotOpen,
     Full,
     Closed,
+    Closing,
+    Busy,
+    Draining,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -177,6 +191,8 @@ pub struct RunTable {
     unlinked_since_ms: Option<u64>,
     entries: BTreeMap<String, Entry>,
     abandoned: Vec<(InstanceKey, String, u64)>,
+    closing: bool,
+    closings: u64,
 }
 
 impl RunTable {
@@ -187,7 +203,52 @@ impl RunTable {
             unlinked_since_ms: None,
             entries: BTreeMap::new(),
             abandoned: Vec::new(),
+            closing: false,
+            closings: 0,
         }
+    }
+
+    pub fn closing(&self) -> bool {
+        self.closing
+    }
+
+    pub fn closings(&self) -> u64 {
+        self.closings
+    }
+
+    pub fn close(&mut self) -> Result<(), Refused> {
+        if self.closing {
+            return Err(Refused::Closing);
+        }
+        let open = self
+            .entries
+            .values()
+            .filter(|entry| entry.ended().is_none());
+        let mut draining = false;
+        for entry in open {
+            if !entry.let_go {
+                return Err(Refused::Busy);
+            }
+            draining = true;
+        }
+        if draining {
+            return Err(Refused::Draining);
+        }
+        self.closing = true;
+        self.closings += 1;
+        Ok(())
+    }
+
+    pub fn reopen(&mut self) {
+        self.closing = false;
+    }
+
+    pub fn instance_gone(&mut self) {
+        self.abandoned.clear();
+    }
+
+    pub fn unused(&self) -> bool {
+        self.entries.is_empty() && self.link.is_none() && self.abandoned.is_empty() && !self.closing
     }
 
     pub fn entry(&self, run: &str) -> Option<&Entry> {
@@ -220,6 +281,9 @@ impl RunTable {
         key: InstanceKey,
         cmd_epoch: u64,
     ) -> Result<(), Refused> {
+        if self.closing {
+            return Err(Refused::Closing);
+        }
         if self.entries.contains_key(run) {
             return Err(Refused::Exists);
         }
@@ -233,6 +297,8 @@ impl RunTable {
                 started: false,
                 stop: None,
                 stop_by_ms: None,
+                launch: None,
+                let_go: false,
                 output: Outputs::default(),
                 input: Inputs::default(),
                 reports: Vec::new(),
@@ -241,8 +307,29 @@ impl RunTable {
         Ok(())
     }
 
-    pub fn forget(&mut self, run: &str) -> Option<Entry> {
-        self.entries.remove(run)
+    pub fn let_go(&mut self, run: &str, now_ms: u64, effects: &mut Vec<Effect>) {
+        let Some(entry) = self.entries.get(run) else {
+            return;
+        };
+        if entry.ended().is_some() {
+            self.entries.remove(run);
+            effects.push(Effect::Forgot {
+                run: run.to_owned(),
+            });
+            return;
+        }
+        if let Some(entry) = self.entries.get_mut(run) {
+            entry.let_go = true;
+        }
+        self.stop(
+            run,
+            StopAsk {
+                grace_ms: 0,
+                kill_ms: 0,
+            },
+            now_ms,
+            effects,
+        );
     }
 
     fn connection(&self) -> u64 {
@@ -259,6 +346,7 @@ impl RunTable {
         &mut self,
         run: &str,
         frame: LeaderFrame,
+        now_ms: u64,
         effects: &mut Vec<Effect>,
     ) -> Result<(), Refused> {
         let to = self.connection();
@@ -266,24 +354,34 @@ impl RunTable {
         if entry.phase != Phase::Unlaunched {
             return Err(Refused::NotOpen);
         }
-        if !self.sendable(entry) {
-            self.end(run, Ended::Lost(Lost::Unreachable), effects);
+        let sendable = self.sendable(entry);
+        let foreign = self.adopted_key().is_some_and(|key| *key != entry.key);
+        if foreign {
+            self.end(run, Ended::Lost(Lost::Superseded), effects);
             return Ok(());
         }
-        if let Some(entry) = self.entries.get_mut(run) {
-            entry.phase = Phase::Launching;
+        if !sendable {
+            self.unlinked_since_ms.get_or_insert(now_ms);
         }
-        effects.push(Effect::Send(to, frame));
+        if let Some(entry) = self.entries.get_mut(run) {
+            if sendable {
+                entry.phase = Phase::Launching;
+                effects.push(Effect::Send(to, frame.clone()));
+            } else {
+                entry.phase = Phase::Queued;
+            }
+            entry.launch = Some(frame);
+        }
         Ok(())
     }
 
-    pub fn not_sent(&mut self, run: &str, effects: &mut Vec<Effect>) {
-        if self
-            .entries
-            .get(run)
-            .is_some_and(|entry| entry.phase == Phase::Launching)
-        {
-            self.end(run, Ended::Lost(Lost::NotSent), effects);
+    pub fn not_sent(&mut self, run: &str, now_ms: u64) {
+        let Some(entry) = self.entries.get_mut(run) else {
+            return;
+        };
+        if entry.phase == Phase::Launching && !entry.started {
+            entry.phase = Phase::Queued;
+            self.unlinked_since_ms.get_or_insert(now_ms);
         }
     }
 
@@ -369,7 +467,7 @@ impl RunTable {
             (Phase::Stopping, Some(asked)) => {
                 ask.grace_ms < asked.grace_ms || ask.kill_ms < asked.kill_ms
             }
-            (Phase::Unlaunched, _) => {
+            (Phase::Unlaunched | Phase::Queued, _) => {
                 self.end(run, Ended::NeverLaunched, effects);
                 return;
             }
@@ -453,6 +551,20 @@ impl RunTable {
             .filter(|(_, entry)| entry.key == key && entry.launched())
             .map(|(run, _)| run.clone())
             .collect();
+        let queued: Vec<String> = self
+            .entries
+            .iter()
+            .filter(|(_, entry)| entry.key == key && entry.phase == Phase::Queued)
+            .map(|(run, _)| run.clone())
+            .collect();
+        for run in queued {
+            if let Some(entry) = self.entries.get_mut(&run) {
+                entry.phase = Phase::Launching;
+                if let Some(frame) = entry.launch.clone() {
+                    effects.push(Effect::Send(to, frame));
+                }
+            }
+        }
         for run in runs {
             let Some(entry) = self.entries.get(&run) else {
                 continue;
@@ -471,17 +583,15 @@ impl RunTable {
             }
             self.resend(&run, effects);
         }
-        let (owed, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.abandoned)
-            .into_iter()
-            .partition(|(owner, _, _)| *owner == key);
-        self.abandoned = kept;
-        for (_, run, epoch) in owed {
-            if listed.contains(&(run.clone(), epoch)) {
+        self.abandoned
+            .retain(|(owner, run, epoch)| *owner != key || listed.contains(&(run.clone(), *epoch)));
+        for (owner, run, epoch) in &self.abandoned {
+            if *owner == key {
                 effects.push(Effect::Send(
                     to,
                     stop_frame(
-                        &run,
-                        epoch,
+                        run,
+                        *epoch,
                         StopAsk {
                             grace_ms: 0,
                             kill_ms: 0,
@@ -527,7 +637,7 @@ impl RunTable {
             .is_some_and(|link| link.connection == connection)
         {
             self.link = None;
-            self.unlinked_since_ms = Some(now_ms);
+            self.unlinked_since_ms.get_or_insert(now_ms);
         }
     }
 
@@ -556,12 +666,21 @@ impl RunTable {
             .map(|(run, _)| run.clone())
             .collect();
         for run in open {
-            self.end(&run, Ended::Lost(Lost::Unreachable), effects);
+            let lost = match self.entries.get(&run).map(|entry| &entry.phase) {
+                Some(Phase::Queued) => Lost::NotSent,
+                _ => Lost::Unreachable,
+            };
+            self.end(&run, Ended::Lost(lost), effects);
         }
     }
 
     pub fn holds(&self, key: &InstanceKey, run: &str) -> Option<bool> {
-        if self.entries.contains_key(run) {
+        if self.entries.contains_key(run)
+            || self
+                .abandoned
+                .iter()
+                .any(|(owner, owed, _)| owner == key && owed == run)
+        {
             return None;
         }
         self.link
@@ -702,6 +821,7 @@ impl RunTable {
             return;
         };
         entry.started = true;
+        entry.launch = None;
         if entry.phase == Phase::Launching {
             entry.phase = Phase::Live;
         }
@@ -795,7 +915,7 @@ impl RunTable {
             self.abandoned
                 .push((entry.key.clone(), run.to_owned(), entry.cmd_epoch));
         }
-        entry.phase = Phase::Ended(ended);
+        entry.phase = Phase::Ended(ended.clone());
         entry.input.unacked.clear();
         entry.input.bytes = 0;
         if !entry.output.closed {
@@ -804,9 +924,18 @@ impl RunTable {
                 run: run.to_owned(),
             });
         }
+        entry.launch = None;
+        let forget = entry.let_go;
         effects.push(Effect::Ended {
             run: run.to_owned(),
+            ended,
         });
+        if forget {
+            self.entries.remove(run);
+            effects.push(Effect::Forgot {
+                run: run.to_owned(),
+            });
+        }
     }
 }
 

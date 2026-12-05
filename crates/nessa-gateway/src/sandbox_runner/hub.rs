@@ -187,8 +187,10 @@ impl RunnerHub {
                     && connection.is_none_or(|connection| live.connection == connection)
             })
             .ok_or(NotSent::NotConnected)?;
-        if matches!(frame, LeaderFrame::Launch(_) | LeaderFrame::RunBound(_))
-            && (links.holds.contains_key(&key.sandbox) || !live.snapshots.is_empty())
+        if matches!(
+            frame,
+            LeaderFrame::Launch(_) | LeaderFrame::StartTask(_) | LeaderFrame::RunBound(_)
+        ) && (links.holds.contains_key(&key.sandbox) || !live.snapshots.is_empty())
         {
             return Err(NotSent::Snapshotting);
         }
