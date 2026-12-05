@@ -353,5 +353,17 @@ async fn spec_tprof_005_replay_before_current_checks() {
         fresh.await,
         Err(TeamRegistryError::Refused("profile_model_unknown"))
     );
+    let taken = team.stored.service.change_profile(
+        who,
+        saved.revision,
+        "save-again",
+        ProfileChange::Save(AgentProfile {
+            name: ProfileName::new("renamed").unwrap(),
+            ..ours.clone()
+        }),
+        true,
+        Ok(()),
+    );
+    assert_eq!(taken.await, Err(TeamRegistryError::Reused));
     team.stored.service.shutdown().await.unwrap();
 }

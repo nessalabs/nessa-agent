@@ -224,6 +224,9 @@ impl ConversationService {
                     None,
                 )? =>
             {
+                if creates {
+                    return Err(TeamRegistryError::Reused);
+                }
                 kept.owner.clone()
             }
             (ProfileChange::Remove(_), None) => {
@@ -366,6 +369,9 @@ impl ConversationService {
             (_, Some(kept))
                 if self.connector_allowed(who, AccessAction::ConnectorRead, kept, &groups)? =>
             {
+                if matches!(change, ConnectorChange::Create(_)) {
+                    return Err(TeamRegistryError::Reused);
+                }
                 kept.clone()
             }
             (ConnectorChange::Remove(_), None) => {

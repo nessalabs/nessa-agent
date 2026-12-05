@@ -347,3 +347,75 @@ fn spec_tprof_005_profile_set_rules() {
         .unwrap();
     assert_eq!(resaved.profiles[&red.id].connectors.len(), 1);
 }
+
+async fn concurrent_saves_commit_once(store: TeamProfileStore) {
+    let store = Arc::new(store);
+    let org = organization();
+    AgentProfiles::apply(
+        &*store,
+        &org,
+        Revision::new(0),
+        "race-first",
+        ProfileChange::Save(profile(39, AgentId::Claude)),
+    )
+    .await
+    .unwrap();
+    let saves = (0..8u8).map(|seed| {
+        let store = store.clone();
+        let org = org.clone();
+        tokio::spawn(async move {
+            AgentProfiles::apply(
+                &*store,
+                &org,
+                Revision::new(1),
+                &format!("race-{seed}"),
+                ProfileChange::Save(profile(seed + 40, AgentId::Claude)),
+            )
+            .await
+            .unwrap()
+        })
+    });
+    let mut committed = 0;
+    for save in saves {
+        match save.await.unwrap() {
+            ProfileApplied::Committed(revision) => {
+                assert_eq!(revision, Revision::new(2));
+                committed += 1;
+            }
+            ProfileApplied::Stale(revision) => assert_eq!(revision, Revision::new(2)),
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(committed, 1);
+    assert_eq!(
+        AgentProfiles::read(&*store, &org)
+            .await
+            .unwrap()
+            .profiles
+            .len(),
+        2
+    );
+}
+
+#[tokio::test]
+async fn spec_tprof_005_concurrent_saves_sqlite() {
+    let directory = tempfile::tempdir().unwrap();
+    nessa_local_storage::create_directory(&directory.path().join("private")).unwrap();
+    concurrent_saves_commit_once(sqlite(&directory.path().join("private/race.sqlite3"), 1)).await;
+}
+
+#[tokio::test]
+async fn spec_tprof_005_concurrent_saves_postgres() {
+    let Ok(url) = std::env::var("NESSA_POSTGRES_URL") else {
+        return;
+    };
+    let target = nessa_sql::PostgresTarget {
+        database: nessa_sql::BlockingDatabase::open(&url, nessa_sql::PoolOptions::default())
+            .unwrap(),
+        schema: format!("team_profiles_race_{}", std::process::id()),
+    };
+    concurrent_saves_commit_once(TeamProfileStore::new(
+        SqlStore::postgres(&target, SCHEMA, Epoch::new(1).unwrap()).unwrap(),
+    ))
+    .await;
+}

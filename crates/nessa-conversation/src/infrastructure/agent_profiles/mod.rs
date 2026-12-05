@@ -14,7 +14,7 @@ use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId,
 };
-use nessa_sql::{params, SqlError, SqlSchema, SqlStore, Tx};
+use nessa_sql::{params, Dialect, SqlError, SqlSchema, SqlStore, Tx};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -308,6 +308,18 @@ fn read_connector(id: &str, stored: StoredConnector) -> Result<TeamConnector, Sq
     })
 }
 
+fn hold_organization(tx: &mut dyn Tx, organization: &str) -> Result<(), SqlError> {
+    match tx.dialect() {
+        Dialect::Sqlite => Ok(()),
+        Dialect::Postgres => tx
+            .query(
+                "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))::text",
+                params![format!("nessa-team-profiles:{organization}")],
+            )
+            .map(|_| ()),
+    }
+}
+
 fn profiles_in(tx: &mut dyn Tx, organization: &str) -> Result<ProfileSet, SqlError> {
     let Some((revision, stored)) =
         document::<BTreeMap<String, StoredProfile>>(tx, organization, PROFILES)?
@@ -442,6 +454,7 @@ impl AgentProfiles for TeamProfileStore {
         let request = request.to_owned();
         self.run(move |store| {
             store.write(|tx| {
+                hold_organization(tx, &organization)?;
                 let text = change_text(&change);
                 match kept_request(tx, &organization, PROFILES, &request, &text)? {
                     Kept::Repeated { revision, subject } => {
@@ -503,6 +516,7 @@ impl ProfileBindings for TeamProfileStore {
         let owner = owner.clone();
         self.run(move |store| {
             store.write(|tx| {
+                hold_organization(tx, &organization)?;
                 let profiles = profiles_in(tx, &organization)?;
                 if profiles.profiles.get(&profile).map(|kept| &kept.owner) != Some(&owner) {
                     return Ok(BindingApplied::ProfileGone);
@@ -575,6 +589,7 @@ impl TeamConnectors for TeamProfileStore {
         let request = request.to_owned();
         self.run(move |store| {
             store.write(|tx| {
+                hold_organization(tx, &organization)?;
                 let text = connector_change_text(&change);
                 match kept_request(tx, &organization, CONNECTORS, &request, &text)? {
                     Kept::Repeated { revision, subject } => {

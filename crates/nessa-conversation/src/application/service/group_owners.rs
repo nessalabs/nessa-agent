@@ -243,7 +243,14 @@ impl ConversationService {
                         owner: &from,
                     },
                 )?;
-                let inside = store.conversations_in(id).await?;
+                let mut inside = Vec::new();
+                for conversation in store.conversations_in(id).await? {
+                    if let Some(record) = self.inner.metadata.load(&conversation).await? {
+                        if record.deletion().is_none() {
+                            inside.push(conversation);
+                        }
+                    }
+                }
                 let profiles = self
                     .plan_profile_moves(caller, &inside, &to, profile)
                     .await?;

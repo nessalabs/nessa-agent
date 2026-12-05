@@ -269,6 +269,18 @@ impl ConversationService {
         caller: &ConversationCaller,
         moves: Option<&ProfileMoves>,
     ) -> Result<(), ChannelError> {
+        let applied = self.write_profile_moves(caller, moves).await;
+        if applied.is_err() {
+            self.undo_profile_moves(caller, moves).await;
+        }
+        applied
+    }
+
+    async fn write_profile_moves(
+        &self,
+        caller: &ConversationCaller,
+        moves: Option<&ProfileMoves>,
+    ) -> Result<(), ChannelError> {
         let (Some(team), Some(moves)) = (self.team_profiles(), moves) else {
             return Ok(());
         };
@@ -336,30 +348,77 @@ impl ConversationService {
         }
     }
 
-    pub(super) async fn copy_profile(
+    pub(super) async fn inherit_profile(
         &self,
+        caller: &ConversationCaller,
         source: &ConversationId,
-        fork: &ConversationId,
+        created: &ConversationId,
+    ) {
+        if let Err(error) = self.write_inherited_profile(caller, source, created).await {
+            tracing::warn!(
+                ?error,
+                "a new conversation did not take its source's profile"
+            );
+        }
+    }
+
+    async fn write_inherited_profile(
+        &self,
+        caller: &ConversationCaller,
+        source: &ConversationId,
+        created: &ConversationId,
     ) -> Result<(), ConversationError> {
         let Some(team) = self.team_profiles() else {
             return Ok(());
         };
-        let Some(record) = self.inner.metadata.load(fork).await? else {
+        let Some(record) = self.inner.metadata.load(created).await? else {
             return Ok(());
         };
+        let OwnerRef::Group(_) = record.owner().subject() else {
+            return Ok(());
+        };
+        if team
+            .bindings
+            .bound(created)
+            .await
+            .map_err(unavailable)?
+            .is_some()
+        {
+            return Ok(());
+        }
         let Some(bound) = team.bindings.bound(source).await.map_err(unavailable)? else {
             return Ok(());
         };
+        let organization = record.organization();
         let set = team
             .profiles
-            .read(record.organization())
+            .read(organization)
             .await
             .map_err(unavailable)?;
         let Some(profile) = set.profiles.get(&bound) else {
             return Ok(());
         };
+        let root = team
+            .roots
+            .groups(organization)
+            .await
+            .map_err(unavailable)?
+            .root;
+        let profile_owner = OwnerRef::Group(profile.owner.clone());
+        let fact = ProfileFact {
+            owner: &profile_owner,
+            owner_is_root: profile.owner == root,
+            connectors: &[],
+        };
+        match self.profile_ask(caller, record.owner(), false, fact) {
+            AccessDecision::Allow { .. } => {}
+            AccessDecision::Deny(AccessDenial::Unavailable) => {
+                return Err(ConversationError::Unavailable)
+            }
+            AccessDecision::Deny(_) => return Ok(()),
+        }
         team.bindings
-            .bind(record.organization(), fork, &bound, &profile.owner)
+            .bind(organization, created, &bound, &profile.owner)
             .await
             .map_err(unavailable)?;
         Ok(())

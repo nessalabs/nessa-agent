@@ -68,6 +68,18 @@ pub(super) async fn dispatch(
     let Some(service) = state.conversation.service.as_ref() else {
         return failure(&frame.id, registry.unavailable());
     };
+    let changes = !matches!(
+        method,
+        ProductMethod::ProfileList | ProductMethod::ConnectorList
+    );
+    let held = if changes {
+        match hold(state, session).await {
+            Ok(held) => held,
+            Err(_) => return failure(&frame.id, registry.unavailable()),
+        }
+    } else {
+        None
+    };
     let Ok(snapshot) = (ReadCurrentSession {
         access: state.access.as_ref(),
         clock: state.clock.as_ref(),
@@ -78,19 +90,24 @@ pub(super) async fn dispatch(
         return failure(&frame.id, registry.unavailable());
     };
     let caller = super::conversation::caller(session, frame.id.clone());
+    let role = held.as_ref().map_or_else(
+        || snapshot.membership.role(),
+        |held| held.snapshot.membership.role(),
+    );
     let who = RegistryCaller {
         caller: &caller,
-        role: snapshot.membership.role(),
+        role,
     };
     let id = frame.id.clone();
     let answer = match method {
         ProductMethod::ProfileList => list_profiles(service, who, frame.params).await,
         ProductMethod::ConnectorList => list_connectors(service, who, frame.params).await,
         ProductMethod::ConnectorCreate | ProductMethod::ConnectorRemove => {
-            change_connector(state, session, service, who, method, frame.params).await
+            change_connector(service, who, method, frame.params).await
         }
-        _ => change_profile(state, session, service, who, method, frame.params).await,
+        _ => change_profile(state, service, who, method, frame.params).await,
     };
+    drop(held);
     match answer {
         Ok(answer) => answer.into_message(&id),
         Err(Refusal::Invalid) => failure(&id, "invalid_request"),
@@ -215,18 +232,28 @@ fn wire_profile(listed: ListedProfile) -> WireProfile {
     }
 }
 
-fn model_known(state: &ProductRouteState, agent: AgentId, model: &str) -> bool {
-    state.agents.catalog.as_ref().is_some_and(|catalog| {
-        catalog.agents.iter().any(|option| {
-            option.agent == agent.name()
-                && option.models.iter().any(|listed| listed.model_id == model)
-        })
-    })
+fn model_known(
+    state: &ProductRouteState,
+    agent: AgentId,
+    model: &str,
+) -> Result<(), TeamRegistryError> {
+    let catalog = state
+        .agents
+        .catalog
+        .as_ref()
+        .ok_or(TeamRegistryError::Unavailable)?;
+    let known = catalog.agents.iter().any(|option| {
+        option.agent == agent.name() && option.models.iter().any(|listed| listed.model_id == model)
+    });
+    if known {
+        Ok(())
+    } else {
+        Err(TeamRegistryError::Refused("profile_model_unknown"))
+    }
 }
 
 async fn change_profile(
     state: &ProductRouteState,
-    session: &AuthenticatedSession,
     service: &Service,
     who: RegistryCaller<'_>,
     method: ProductMethod,
@@ -243,9 +270,7 @@ async fn change_profile(
             if !team_agent(agent) {
                 return Err(Refusal::Code("profile_agent_unsupported"));
             }
-            if !model_known(state, agent, &params.model) {
-                now = Err(TeamRegistryError::Refused("profile_model_unknown"));
-            }
+            now = model_known(state, agent, &params.model);
             creates = params.profile_id.is_none();
             let id = match params.profile_id {
                 Some(id) => profile_id(id)?,
@@ -295,7 +320,6 @@ async fn change_profile(
         _ => return Err(Refusal::Invalid),
     };
     let profile = change.profile().as_str().to_owned();
-    let _held = hold(state, session).await?;
     let applied = service
         .change_profile(who, Revision::new(revision), &request, change, creates, now)
         .await?;
@@ -367,8 +391,6 @@ fn wire_connector(listed: ListedConnector) -> WireConnector {
 }
 
 async fn change_connector(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
     service: &Service,
     who: RegistryCaller<'_>,
     method: ProductMethod,
@@ -414,7 +436,6 @@ async fn change_connector(
         _ => return Err(Refusal::Invalid),
     };
     let connector = change.connector().as_str().to_owned();
-    let _held = hold(state, session).await?;
     let applied = service
         .change_connector(who, Revision::new(revision), &request, change)
         .await?;
