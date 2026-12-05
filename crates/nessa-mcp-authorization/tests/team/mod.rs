@@ -1290,12 +1290,12 @@ async fn spec_conn_003_unbound_delivery() {
     memory
         .push_route(TOKEN, tokens("access-v", "refresh-v", "victim@a"))
         .await;
-    owner
-        .deliver(nonce, None, Some("lured".into()), None)
-        .await
-        .unwrap();
+    assert_eq!(
+        owner.deliver(nonce, None, Some("lured".into()), None).await,
+        Err(CallbackRefusal::NoSuchAttempt)
+    );
     assert!(!memory.posts().await.iter().any(|(url, _, _)| url == TOKEN));
-    assert_eq!(owner.arrive(&nonce, None), Arrival::Refused);
+    assert_eq!(owner.arrive(&nonce, None), Arrival::NoSuchAttempt);
 }
 
 #[tokio::test]
@@ -2270,4 +2270,119 @@ async fn spec_conn_002_foreign_browser_at_a_shown_page_ends_it() {
         .any(|record| record.action == "consent_ended"
             && record.outcome == "other_browser"
             && record.initiator == "principal:admin"));
+}
+
+#[tokio::test]
+async fn spec_conn_001_method_not_allowed_is_not_a_public_server() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    ready_row(&owner, &memory).await;
+    memory.push_route(RESOURCE, answer(405, "")).await;
+    memory
+        .push_route(
+            "https://mcp.example:443/.well-known/oauth-protected-resource/mcp",
+            answer(404, ""),
+        )
+        .await;
+    memory
+        .push_route(
+            "https://mcp.example:443/.well-known/oauth-protected-resource",
+            answer(200, r#"{"resource":"https://mcp.example/mcp","authorization_servers":["https://as.example"],"scopes_supported":["mcp"]}"#),
+        )
+        .await;
+    push_discovery(&memory).await;
+    let ticket = owner.ticket();
+    let answer = owner
+        .authorize(
+            &organization(),
+            &connector(),
+            "request-405",
+            ticket,
+            "principal:admin",
+        )
+        .await;
+    assert!(
+        matches!(answer, Ok(TeamAuthorize::PendingConsent { .. })),
+        "{answer:?}"
+    );
+    assert_eq!(
+        owner.status(&organization(), &connector()).await,
+        TeamConnectorStatus::Ready { generation: 1 }
+    );
+}
+
+#[tokio::test]
+async fn spec_conn_004_capacity_checked_before_registration() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    let removed = owner.ticket();
+    owner
+        .remove(&organization(), &connector().id, "principal:admin")
+        .await
+        .unwrap();
+    push_discovery(&memory).await;
+    assert_eq!(
+        owner
+            .authorize(
+                &organization(),
+                &connector(),
+                "request-removed",
+                removed,
+                "principal:admin",
+            )
+            .await,
+        Err(TeamAuthorizeRefusal::Removed)
+    );
+    assert!(
+        !memory
+            .posts()
+            .await
+            .iter()
+            .any(|(url, _, _)| url == "https://as.example/register"),
+        "a refused start registers no client"
+    );
+}
+
+#[tokio::test]
+async fn spec_conn_006_negative_expiry_as_text() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    let started = start(&owner, &memory).await;
+    memory
+        .push_route(
+            TOKEN,
+            answer(
+                200,
+                &format!(
+                    r#"{{"access_token":"a","refresh_token":"r","expires_in":"-5","id_token":"{}"}}"#,
+                    id_token("admin@a")
+                ),
+            ),
+        )
+        .await;
+    owner
+        .deliver(
+            started.nonce,
+            Some(&started.binder),
+            Some("code".into()),
+            None,
+        )
+        .await
+        .unwrap();
+    let Arrival::Show { confirm, .. } = owner.arrive(&started.nonce, Some(&started.binder)) else {
+        panic!("expected the confirm page");
+    };
+    owner
+        .confirm(&started.nonce, &started.binder, &confirm.text())
+        .await;
+    let row = credentials
+        .load(&organization(), &connector().id)
+        .await
+        .unwrap()
+        .1
+        .unwrap();
+    assert_eq!(row.expires_at_ms, Some(1_000));
 }

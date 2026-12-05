@@ -14,10 +14,11 @@ use nessa_mcp_authorization::infrastructure::{
 };
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
+use std::time::Duration;
 use url::Url;
 
 pub(crate) const LOCAL_DEPLOYMENT: &str = "local";
-const SWEEP_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
+const SWEEP_EVERY: Duration = Duration::from_secs(60);
 
 pub(crate) fn compose(
     product: ProductRouteState,

@@ -17,7 +17,16 @@ use crate::application::team_credentials::{
 use crate::application::{AuditFailure, RecordFailure, TokenMaterial};
 use crate::domain::{ConnectorGrant, ConnectorRow, CredentialState, RefreshClaim};
 
-const RELEASED: &str = "a released revocation was claimed or due";
+enum Written {
+    Sql(SqlError),
+    Released,
+}
+
+impl From<SqlError> for Written {
+    fn from(error: SqlError) -> Self {
+        Self::Sql(error)
+    }
+}
 
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "connector_credentials",
@@ -191,7 +200,7 @@ impl ConnectorCredentials for SqlConnectorCredentials {
         let (release, now_ms) = (outbox.release, outbox.now_ms);
         let answer = self
             .run(move |store| {
-                store.write(|tx| {
+                let written = store.write(|tx| -> Result<SecretApplied, Written> {
                     let current = tx
                         .query_opt(
                             "SELECT revision FROM credentials WHERE organization = ? AND connector = ?",
@@ -226,20 +235,24 @@ impl ConnectorCredentials for SqlConnectorCredentials {
                             params![id, organization, connector, now_ms],
                         )?;
                         if released != 1 {
-                            return Err(SqlError::Invalid(RELEASED.into()));
+                            return Err(Written::Released);
                         }
                     }
                     for (id, sealed) in &queued {
                         insert_revocation(tx, id, &organization, &connector, now_ms, sealed)?;
                     }
                     Ok(SecretApplied::Applied(SecretRevision::new(next)))
-                })
+                });
+                match written {
+                    Ok(applied) => Ok(applied),
+                    Err(Written::Released) => Ok(SecretApplied::Released),
+                    Err(Written::Sql(error)) => Err(error),
+                }
             })
             .await;
         match answer {
             Ok(applied) => Ok(applied),
             Err(SqlError::Deposed) => Ok(SecretApplied::Deposed),
-            Err(SqlError::Invalid(reason)) if reason == RELEASED => Ok(SecretApplied::Released),
             Err(_) => Err(RecordFailure::Unavailable),
         }
     }

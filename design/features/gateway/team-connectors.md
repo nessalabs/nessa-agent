@@ -143,9 +143,29 @@ queues nothing. The sweep's "the row still holds this token" check was not
 atomic with a token being queued again: queue entries now carry a version,
 and the sweep settles only the version it took. Fixed with them: a fallback
 revocation checks the row first, a foreign browser at an already shown
-confirm page ends the attempt, every attempt ending is audited, authorize
+confirm page ends the attempt, every attempt that ends holding tokens is audited, authorize
 answers `ready` for a kept sign-in, row writes carry their revision in the
 statement, and a negative `expires_in` means expired.
+
+Review round 7 (local reviews): the admission hold covered the provider calls
+of authorize, revoke and the removal retries, so a slow provider stalled
+every change to the organization's access. The hold now covers only the
+registry step; the provider steps rely on the retire ticket and the revision
+the registry checked. A probe answered 405 counted as "no sign-in needed" and
+wrote over a kept grant: only a 2xx does now, and a 405 goes on to discovery.
+The sweep still checks only the exact token string: a queued token never
+belongs to the sign-in the row holds, because a rotation queues nothing and a
+confirm whose parked tokens were already taken keeps nothing, while one
+client can hold several sign-ins, so a client-wide check would keep tokens
+that must go. Two authorize
+calls with the same request could each start an attempt, the second
+superseding the first: the attempt is now started under the same lock as the
+replay check. Capacity and removal are checked before a client is
+registered, so a refused start registers nothing. A callback for an attempt
+whose start page was never opened ends it as "unopened" instead of saying
+another browser holds it. A release that finds its revocation claimed is a
+typed outcome, not a sentinel message. A revoke whose answer was lost reads
+the row back. A negative `expires_in` given as text means expired.
 
 Accepted, with reason: whoever can manage a connector can hand its start link
 to someone else, who then consents with their own account. The start and

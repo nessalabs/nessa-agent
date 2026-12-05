@@ -118,7 +118,7 @@ enum Stage {
         binder: Secret32,
     },
     Delivered {
-        binder: Option<Secret32>,
+        binder: Secret32,
         result: Option<Exchanged>,
     },
     Shown {
@@ -290,19 +290,8 @@ impl ConsentAttempts {
         ticket: RetireTicket,
         now_ms: u64,
     ) -> Result<u64, StartRefused> {
-        self.expire(now_ms);
-        if self.retired(&key, ticket) {
-            return Err(StartRefused::Retired);
-        }
-        let others = self.attempts.values().filter(|attempt| attempt.key != key);
-        let (total, in_organization) = others.fold((0, 0), |(total, mine), attempt| {
-            let same = attempt.key.organization == key.organization;
-            (total + 1, mine + usize::from(same))
-        });
-        if total >= MAX_ATTEMPTS
-            || in_organization >= MAX_ATTEMPTS_PER_ORGANIZATION
-            || self.attempts.contains_key(&nonce)
-        {
+        self.admits(&key, ticket, now_ms)?;
+        if self.attempts.contains_key(&nonce) {
             return Err(StartRefused::Full);
         }
         self.remove_where("superseded", |attempt| attempt.key == key);
@@ -318,6 +307,27 @@ impl ConsentAttempts {
             },
         );
         Ok(deadline_ms)
+    }
+
+    pub fn admits(
+        &mut self,
+        key: &AttemptKey,
+        ticket: RetireTicket,
+        now_ms: u64,
+    ) -> Result<(), StartRefused> {
+        self.expire(now_ms);
+        if self.retired(key, ticket) {
+            return Err(StartRefused::Retired);
+        }
+        let others = self.attempts.values().filter(|attempt| &attempt.key != key);
+        let (total, in_organization) = others.fold((0, 0), |(total, mine), attempt| {
+            let same = attempt.key.organization == key.organization;
+            (total + 1, mine + usize::from(same))
+        });
+        if total >= MAX_ATTEMPTS || in_organization >= MAX_ATTEMPTS_PER_ORGANIZATION {
+            return Err(StartRefused::Full);
+        }
+        Ok(())
     }
 
     pub fn starting(&mut self, start: &Secret32, now_ms: u64) -> Option<Starting> {
@@ -371,11 +381,8 @@ impl ConsentAttempts {
         let attempt = self.live(nonce, now_ms)?;
         let binder = match &attempt.stage {
             Stage::Open { .. } => {
-                attempt.stage = Stage::Delivered {
-                    binder: None,
-                    result: Some(Exchanged::Failed),
-                };
-                return Ok(Delivery::Denied);
+                self.discard(nonce, "unopened");
+                return Err(CallbackRefusal::NoSuchAttempt);
             }
             Stage::Bound { binder }
                 if arriving.is_some_and(|arriving| binder.matches(arriving)) =>
@@ -391,7 +398,7 @@ impl ConsentAttempts {
             }
         };
         attempt.stage = Stage::Delivered {
-            binder: Some(binder),
+            binder,
             result: denied.then_some(Exchanged::Failed),
         };
         if denied {
@@ -482,7 +489,7 @@ impl ConsentAttempts {
                 _ => Arrival::NoSuchAttempt,
             },
             Stage::Delivered {
-                binder: Some(held),
+                binder: held,
                 result,
             } if same(held) => match result.clone() {
                 None => Arrival::Exchanging,

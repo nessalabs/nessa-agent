@@ -397,7 +397,8 @@ impl OwnerCore {
         let resource = url.as_str().to_owned();
         let challenge = match self.wire.http.get(&resource).await {
             Ok(response) if response.status == 401 => response.www_authenticate,
-            Ok(response) if (200..300).contains(&response.status) || response.status == 405 => {
+            Ok(response) if response.status == 405 => None,
+            Ok(response) if (200..300).contains(&response.status) => {
                 return Ok(
                     match self
                         .store_not_required(organization, &connector.id, ticket, initiator)
@@ -410,6 +411,11 @@ impl OwnerCore {
             }
             Ok(_) | Err(_) => return Err(TeamAuthorizeRefusal::DiscoveryFailed),
         };
+        let attempt_key = key(organization, &connector.id);
+        self.with_attempts(|attempts| {
+            attempts.admits(&attempt_key, ticket, self.wire.clock.now_ms())
+        })
+        .map_err(refused)?;
         let discovered = discovery::discover(&self.wire.http, &resource, challenge.as_deref())
             .await
             .map_err(|failure| match failure {
@@ -460,21 +466,17 @@ impl OwnerCore {
                 account: None,
             },
         };
-        let deadline_ms = self
+        let (nonce, start, deadline_ms) = self
             .with_attempts(|attempts| {
-                attempts.start(
-                    key(organization, &connector.id),
-                    plan,
-                    nonce,
-                    start,
-                    ticket,
-                    self.wire.clock.now_ms(),
-                )
+                let now_ms = self.wire.clock.now_ms();
+                if let Some(running) = attempts.replay(&attempt_key, request, now_ms) {
+                    return Ok(running);
+                }
+                attempts
+                    .start(attempt_key.clone(), plan, nonce, start, ticket, now_ms)
+                    .map(|deadline_ms| (nonce, start, deadline_ms))
             })
-            .map_err(|refused| match refused {
-                StartRefused::Full => TeamAuthorizeRefusal::Capacity,
-                StartRefused::Retired => TeamAuthorizeRefusal::Removed,
-            })?;
+            .map_err(refused)?;
         Ok(TeamAuthorize::PendingConsent {
             attempt_id: nonce.text(),
             start_url: self.site.start_url(&start).to_string(),
@@ -1205,11 +1207,25 @@ impl Wire {
                 now_ms: self.clock.now_ms(),
             };
             let next = (!removed).then(|| row.retired());
-            match self
+            let applied = self
                 .credentials
-                .apply_with(organization, connector, revision, next, outbox)
-                .await?
-            {
+                .apply_with(organization, connector, revision, next.clone(), outbox)
+                .await;
+            let applied = match (applied, &next) {
+                (Ok(applied), _) => applied,
+                (Err(failure), None) => {
+                    match self.credentials.load(organization, connector).await {
+                        Ok((_, None)) => SecretApplied::Applied(revision),
+                        _ => return Err(failure),
+                    }
+                }
+                (Err(failure), Some(retired)) => self
+                    .landed(organization, connector, retired)
+                    .await
+                    .map(SecretApplied::Applied)
+                    .ok_or(failure)?,
+            };
+            match applied {
                 SecretApplied::Applied(_) => {
                     self.audit_outcome(key, initiator, "revoke", row.issued(), "removed")
                         .await;
@@ -1388,10 +1404,7 @@ impl Wire {
         let expires_at_ms = value
             .get("expires_in")
             .filter(|seconds| !seconds.is_null())
-            .map(|seconds| match seconds.as_f64() {
-                Some(negative) if negative < 0.0 => 0,
-                _ => seconds_of(seconds).unwrap_or(UNREADABLE_EXPIRY_S),
-            })
+            .map(|seconds| seconds_of(seconds).unwrap_or(UNREADABLE_EXPIRY_S))
             .map(|seconds| {
                 self.clock
                     .now_ms()
@@ -1504,15 +1517,26 @@ fn unsupported_type(body: &str) -> bool {
 }
 
 fn seconds_of(value: &Value) -> Option<u64> {
-    match value {
-        Value::Number(number) => number.as_u64().or_else(|| {
-            number
-                .as_f64()
-                .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
-                .map(|seconds| seconds as u64)
-        }),
-        Value::String(text) => text.trim().parse().ok(),
-        _ => None,
+    let seconds = match value {
+        Value::Number(number) => {
+            return number.as_u64().or_else(|| {
+                number
+                    .as_f64()
+                    .filter(|seconds| seconds.is_finite())
+                    .map(whole)
+            });
+        }
+        Value::String(text) => text.trim().parse::<f64>().ok()?,
+        _ => return None,
+    };
+    seconds.is_finite().then(|| whole(seconds))
+}
+
+fn whole(seconds: f64) -> u64 {
+    if seconds <= 0.0 {
+        0
+    } else {
+        seconds as u64
     }
 }
 
@@ -1547,6 +1571,13 @@ fn revocation(tokens: &Dropped, token: &str, hint: TokenHint) -> Revocation {
         issuer: tokens.grant.issuer.clone(),
         token: token.to_owned(),
         hint,
+    }
+}
+
+fn refused(refused: StartRefused) -> TeamAuthorizeRefusal {
+    match refused {
+        StartRefused::Full => TeamAuthorizeRefusal::Capacity,
+        StartRefused::Retired => TeamAuthorizeRefusal::Removed,
     }
 }
 

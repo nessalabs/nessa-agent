@@ -7,6 +7,7 @@ use crate::conversation::application::{
     ConversationCaller, ListedConnector, ListedProfile, RegistryCaller, TeamRegistryError,
 };
 use crate::conversation::domain::ProfileId;
+use nessa_auth::application::ports::AccessHold;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::GroupId;
 use nessa_deployment::application::Revision;
@@ -29,12 +30,13 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use std::sync::Arc;
 use std::time::Duration;
 
 const REVOKE_ATTEMPTS: u32 = 4;
 const REVOKE_BACKOFF: Duration = Duration::from_millis(250);
 
-pub struct RegistryPresence(pub std::sync::Arc<Service>);
+pub struct RegistryPresence(pub Arc<Service>);
 
 #[async_trait::async_trait]
 impl nessa_mcp_authorization::application::team_credentials::ConnectorPresence
@@ -135,14 +137,17 @@ pub(super) async fn dispatch(
         ProductMethod::ProfileList => list_profiles(service, who, frame.params).await,
         ProductMethod::ConnectorList => list_connectors(state, service, who, frame.params).await,
         ProductMethod::ConnectorCreate | ProductMethod::ConnectorRemove => {
-            change_connector(state, service, who, method, frame.params).await
+            change_connector(state, service, who, method, frame.params, held).await
         }
         ProductMethod::ConnectorAuthorize | ProductMethod::ConnectorRevoke => {
-            connector_credential(state, service, who, method, frame.params).await
+            connector_credential(state, service, who, method, frame.params, held).await
         }
-        _ => change_profile(state, service, who, method, frame.params).await,
+        _ => {
+            let answer = change_profile(state, service, who, method, frame.params).await;
+            drop(held);
+            answer
+        }
     };
-    drop(held);
     match answer {
         Ok(answer) => answer.into_message(&id),
         Err(Refusal::Invalid) => failure(&id, "invalid_request"),
@@ -375,7 +380,7 @@ async fn change_profile(
 async fn hold(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-) -> Result<Option<nessa_auth::application::ports::AccessHold>, Refusal> {
+) -> Result<Option<AccessHold>, Refusal> {
     state
         .admission_hold(session.context().credential_id())
         .await
@@ -453,6 +458,7 @@ async fn change_connector(
     who: RegistryCaller<'_>,
     method: ProductMethod,
     params: serde_json::Value,
+    held: Option<AccessHold>,
 ) -> Answered {
     let (request, revision, change) = match method {
         ProductMethod::ConnectorCreate => {
@@ -501,7 +507,9 @@ async fn change_connector(
     let team = state.mcp.team.as_ref();
     let applied = service
         .change_connector(who, Revision::new(revision), &request, change)
-        .await?;
+        .await;
+    drop(held);
+    let applied = applied?;
     if let (Some(id), Some(team)) = (removed, team) {
         let initiator = initiator(who);
         let mut attempts = 0;
@@ -534,6 +542,7 @@ async fn connector_credential(
     who: RegistryCaller<'_>,
     method: ProductMethod,
     params: serde_json::Value,
+    held: Option<AccessHold>,
 ) -> Answered {
     let params: ConnectorRefParams = read(params)?;
     let id = ConnectorId::new(params.connector_id.clone()).ok_or(Refusal::Invalid)?;
@@ -546,7 +555,9 @@ async fn connector_credential(
     let organization = &who.caller.organization_id;
     let initiator = initiator(who);
     let ticket = team.ticket();
-    let connector = service.connector_to_manage(who, revision, &id).await?;
+    let connector = service.connector_to_manage(who, revision, &id).await;
+    drop(held);
+    let connector = connector?;
     if method == ProductMethod::ConnectorRevoke {
         let revoked = team
             .revoke(organization, &id, &initiator)
