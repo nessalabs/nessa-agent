@@ -461,7 +461,9 @@ impl ConversationService {
         let created = self
             .fork_conversation(storage, id.clone(), caller, source.clone())
             .await?;
-        self.inherit_profile(&asking, &source, &id).await;
+        self.inherit_profile(&asking, &source, &id)
+            .await
+            .map_err(CreationFailure::Target)?;
         Ok(created)
     }
 

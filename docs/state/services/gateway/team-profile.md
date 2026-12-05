@@ -108,9 +108,10 @@ call-time connector check is not yet.
 - `Transfer` re-checks the profile in `plan_profile_moves`
   (`TransferChecksProfile`): a move to a team needs a profile that team may
   use, and a move to a person unbinds. The binding and the owner are two
-  stores, so a transfer whose bind or move fails restores the bindings it
-  wrote; it plans only over the chats it moves. A fork or an agent-made
-  thread takes its source's profile when Cedar lets its owner use it.
+  stores: a transfer checks before it writes, moves first and binds after,
+  and a repeat of a cut-short transfer finishes it. It plans only over the
+  chats it moves. A fork or an agent-made thread takes its source's profile
+  under the owner lock when Cedar lets its owner use it.
 - `StartTurn` reads the binding and the profile set in `turn_profile` before
   any agent opens (`StartChecksProfile`), refusing `profile_required` or
   `profile_not_usable`. It returns `(profile, revision)`; P2-5a's turn record

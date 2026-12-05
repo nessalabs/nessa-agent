@@ -5,10 +5,6 @@
  * client, and puts both in it. The owner is never in it: an admin cannot put
  * themselves in a group.
  *
- * The group's agent profile is made by the owner when first asked for;
- * every conversation the group owns must be bound to one (`bind`) before it
- * runs a turn.
- *
  * `close()` gives every channel the group still owns to the first person, so
  * the group owns nothing, removes its profile, deletes the group and closes
  * every client.

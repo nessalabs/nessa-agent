@@ -22,7 +22,6 @@ pub struct TurnProfile {
 pub(super) struct ProfileMoves {
     unbind: Vec<ConversationId>,
     bind: Vec<(ConversationId, ProfileId, GroupId)>,
-    before: Vec<(ConversationId, Option<(ProfileId, GroupId)>)>,
 }
 
 fn unavailable(error: TeamStoreError) -> ConversationError {
@@ -109,6 +108,9 @@ impl ConversationService {
         self.access()
             .admit(&record, &caller)
             .map_err(ConversationError::from)?;
+        if record.deletion().is_some() {
+            return Err(ConversationError::Deleted);
+        }
         let set = team
             .profiles
             .read(&caller.organization_id)
@@ -204,7 +206,6 @@ impl ConversationService {
         let mut moves = ProfileMoves {
             unbind: Vec::new(),
             bind: Vec::new(),
-            before: Vec::new(),
         };
         let set = team
             .profiles
@@ -221,21 +222,6 @@ impl ConversationService {
             self.may_bind(caller, to, false, profile, &root)
                 .ok_or(ChannelError::Unavailable)
         };
-        if chosen.is_some() || !matches!(to.subject(), OwnerRef::Group(_)) {
-            for id in moving {
-                let bound = team
-                    .bindings
-                    .bound(id)
-                    .await
-                    .map_err(|_| ChannelError::Unavailable)?;
-                let kept = bound.and_then(|bound| {
-                    set.profiles
-                        .get(&bound)
-                        .map(|profile| (bound, profile.owner.clone()))
-                });
-                moves.before.push((id.clone(), kept));
-            }
-        }
         if let Some(chosen) = chosen {
             let profile = set
                 .profiles
@@ -279,18 +265,6 @@ impl ConversationService {
         caller: &ConversationCaller,
         moves: Option<&ProfileMoves>,
     ) -> Result<(), ChannelError> {
-        let applied = self.write_profile_moves(caller, moves).await;
-        if applied.is_err() {
-            self.undo_profile_moves(caller, moves).await;
-        }
-        applied
-    }
-
-    async fn write_profile_moves(
-        &self,
-        caller: &ConversationCaller,
-        moves: Option<&ProfileMoves>,
-    ) -> Result<(), ChannelError> {
         let (Some(team), Some(moves)) = (self.team_profiles(), moves) else {
             return Ok(());
         };
@@ -314,29 +288,6 @@ impl ConversationService {
         Ok(())
     }
 
-    pub(super) async fn undo_profile_moves(
-        &self,
-        caller: &ConversationCaller,
-        moves: Option<&ProfileMoves>,
-    ) {
-        let (Some(team), Some(moves)) = (self.team_profiles(), moves) else {
-            return;
-        };
-        for (id, before) in &moves.before {
-            let restored = match before {
-                Some((profile, owner)) => team
-                    .bindings
-                    .bind(&caller.organization_id, id, profile, owner)
-                    .await
-                    .map(|_| ()),
-                None => team.bindings.unbind(id).await,
-            };
-            if let Err(error) = restored {
-                tracing::warn!(%error, "a profile binding was not restored after a transfer failed");
-            }
-        }
-    }
-
     pub(super) fn refuse_hosted_person_work(
         &self,
         proposed: &Conversation,
@@ -358,21 +309,7 @@ impl ConversationService {
         }
     }
 
-    pub(super) async fn inherit_profile(
-        &self,
-        caller: &ConversationCaller,
-        source: &ConversationId,
-        created: &ConversationId,
-    ) {
-        if let Err(error) = self.write_inherited_profile(caller, source, created).await {
-            tracing::warn!(
-                ?error,
-                "a new conversation did not take its source's profile"
-            );
-        }
-    }
-
-    async fn write_inherited_profile(
+    pub(crate) async fn inherit_profile(
         &self,
         caller: &ConversationCaller,
         source: &ConversationId,
@@ -381,6 +318,7 @@ impl ConversationService {
         let Some(team) = self.team_profiles() else {
             return Ok(());
         };
+        let _steady = self.inner.owner_moves.steady().await;
         let Some(record) = self.inner.metadata.load(created).await? else {
             return Ok(());
         };

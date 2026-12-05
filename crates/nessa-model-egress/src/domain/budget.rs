@@ -1,0 +1,191 @@
+pub const MAX_COST_LIMITS: usize = 1024;
+
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct CostMicros(i64);
+
+impl CostMicros {
+    pub const ZERO: Self = Self(0);
+
+    pub fn new(value: i64) -> Option<Self> {
+        (value >= 0).then_some(Self(value))
+    }
+
+    pub fn get(self) -> i64 {
+        self.0
+    }
+
+    pub fn checked_add(self, other: Self) -> Option<Self> {
+        self.0.checked_add(other.0).map(Self)
+    }
+}
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum BudgetScope {
+    Organization,
+    Team(String),
+    Person(String),
+}
+
+impl BudgetScope {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Organization => "organization",
+            Self::Team(_) => "team",
+            Self::Person(_) => "person",
+        }
+    }
+
+    pub fn id<'a>(&'a self, organization: &'a str) -> &'a str {
+        match self {
+            Self::Organization => organization,
+            Self::Team(id) | Self::Person(id) => id,
+        }
+    }
+
+    pub fn from_parts(kind: &str, id: String) -> Option<Self> {
+        match kind {
+            "organization" => Some(Self::Organization),
+            "team" => Some(Self::Team(id)),
+            "person" => Some(Self::Person(id)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum LimitPeriod {
+    Day,
+    Month,
+}
+
+impl LimitPeriod {
+    pub const ALL: [Self; 2] = [Self::Day, Self::Month];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Day => "day",
+            Self::Month => "month",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|each| each.as_str() == text)
+    }
+
+    pub fn key(self, at_ms: u64) -> PeriodKey {
+        let day = at_ms / DAY_MS;
+        let start_ms = match self {
+            Self::Day => day * DAY_MS,
+            Self::Month => {
+                let (year, month, _) = civil_from_days(day as i64);
+                days_from_civil(year, month, 1) as u64 * DAY_MS
+            }
+        };
+        PeriodKey {
+            period: self,
+            start_ms,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct PeriodKey {
+    pub period: LimitPeriod,
+    pub start_ms: u64,
+}
+
+impl PeriodKey {
+    pub fn end_ms(self) -> u64 {
+        match self.period {
+            LimitPeriod::Day => self.start_ms + DAY_MS,
+            LimitPeriod::Month => {
+                let (year, month, _) = civil_from_days((self.start_ms / DAY_MS) as i64);
+                let (year, month) = if month == 12 {
+                    (year + 1, 1)
+                } else {
+                    (year, month + 1)
+                };
+                days_from_civil(year, month, 1) as u64 * DAY_MS
+            }
+        }
+    }
+}
+
+const DAY_MS: u64 = 86_400_000;
+
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    (year, month, day)
+}
+
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let yoe = year.rem_euclid(400);
+    let month = i64::from(month);
+    let doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + i64::from(day) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CostLimit {
+    pub scope: BudgetScope,
+    pub period: LimitPeriod,
+    pub limit: CostMicros,
+    pub set_by: String,
+    pub set_at_ms: u64,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct LimitsAt {
+    pub revision: u64,
+    pub limits: Vec<CostLimit>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Admission {
+    Admitted {
+        periods: Vec<(BudgetScope, PeriodKey)>,
+    },
+    Refused {
+        scope: BudgetScope,
+        period: LimitPeriod,
+        period_end_ms: u64,
+    },
+    Revoked,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn periods_start_and_end_on_utc_boundaries() {
+        let at = 1_764_979_200_000 + 12 * 3_600_000;
+        assert_eq!(LimitPeriod::Day.key(at).start_ms, 1_764_979_200_000);
+        assert_eq!(LimitPeriod::Day.key(at).end_ms(), 1_765_065_600_000);
+        let month = LimitPeriod::Month.key(at);
+        assert_eq!(month.start_ms, 1_764_547_200_000);
+        assert_eq!(month.end_ms(), 1_767_225_600_000);
+        let february = LimitPeriod::Month.key(1_709_164_800_000);
+        assert_eq!(february.start_ms, 1_706_745_600_000);
+        assert_eq!(february.end_ms(), 1_709_251_200_000);
+    }
+
+    #[test]
+    fn every_day_of_four_centuries_round_trips() {
+        for day in -146_097_i64..146_097 * 2 {
+            let (year, month, date) = civil_from_days(day);
+            assert_eq!(days_from_civil(year, month, date), day);
+        }
+    }
+}

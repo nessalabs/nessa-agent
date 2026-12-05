@@ -210,14 +210,11 @@ impl ConversationService {
                 let profiles = self
                     .plan_profile_moves(caller, std::slice::from_ref(id), &to, profile)
                     .await?;
+                let moved = usize::from(
+                    self.move_conversation(caller, &record, &to, &moving)
+                        .await?,
+                );
                 self.apply_profile_moves(caller, profiles.as_ref()).await?;
-                let moved = match self.move_conversation(caller, &record, &to, &moving).await {
-                    Ok(moved) => usize::from(moved),
-                    Err(error) => {
-                        self.undo_profile_moves(caller, profiles.as_ref()).await;
-                        return Err(error.into());
-                    }
-                };
                 Ok(OwnerTransferred {
                     from,
                     to,
@@ -243,6 +240,16 @@ impl ConversationService {
                         owner: &from,
                     },
                 )?;
+                if from != to {
+                    self.admit_channel(
+                        caller,
+                        AccessAction::OwnerTransfer,
+                        AccessResource::Catalogue {
+                            owner: &to,
+                            app_namespace: &AppNamespace::DEFAULT,
+                        },
+                    )?;
+                }
                 let mut inside = Vec::new();
                 for conversation in store.conversations_in(id).await? {
                     if let Some(record) = self.inner.metadata.load(&conversation).await? {
@@ -255,14 +262,6 @@ impl ConversationService {
                     .plan_profile_moves(caller, &inside, &to, profile)
                     .await?;
                 if from != to {
-                    self.admit_channel(
-                        caller,
-                        AccessAction::OwnerTransfer,
-                        AccessResource::Catalogue {
-                            owner: &to,
-                            app_namespace: &AppNamespace::DEFAULT,
-                        },
-                    )?;
                     let work = self
                         .inner
                         .channel_work
@@ -271,7 +270,6 @@ impl ConversationService {
                     if work.holds(&from, id)? {
                         return Err(ChannelError::HoldsIssues);
                     }
-                    self.apply_profile_moves(caller, profiles.as_ref()).await?;
                     let transfer = OwnerTransfer {
                         from: from.clone(),
                         to: to.clone(),
@@ -280,17 +278,9 @@ impl ConversationService {
                         action: caller.action_id.clone(),
                         at_ms: self.inner.clock.unix_milliseconds(),
                     };
-                    let transferred = match store.transfer(id, &transfer, &moving).await {
-                        Ok(true) => Ok(()),
-                        Ok(false) => Err(ChannelError::RequestConflict),
-                        Err(error) => Err(error.into()),
-                    };
-                    if let Err(error) = transferred {
-                        self.undo_profile_moves(caller, profiles.as_ref()).await;
-                        return Err(error);
+                    if !store.transfer(id, &transfer, &moving).await? {
+                        return Err(ChannelError::RequestConflict);
                     }
-                } else {
-                    self.apply_profile_moves(caller, profiles.as_ref()).await?;
                 }
                 // After the channel row, under `OwnerMoving`: a conversation
                 // being made in it holds `OwnersSteady` until it is written,
@@ -310,6 +300,7 @@ impl ConversationService {
                         moved += 1;
                     }
                 }
+                self.apply_profile_moves(caller, profiles.as_ref()).await?;
                 Ok(OwnerTransferred {
                     from,
                     to,

@@ -4044,6 +4044,25 @@ impl ConversationService {
 
     /// Metadata-only creation and an admitted cold preset may precede the
     /// first SDK record. Missing history is distinct from unreadable history.
+    async fn has_submission(
+        &self,
+        id: &ConversationId,
+        execution: &ExecutionId,
+    ) -> Result<bool, ConversationError> {
+        Ok(self
+            .committed_if_present_with_order(id)
+            .await?
+            .and_then(|(committed, _)| {
+                committed.snapshot().map(|snapshot| {
+                    snapshot
+                        .invocations
+                        .iter()
+                        .any(|record| &record.request.execution_id == execution)
+                })
+            })
+            .unwrap_or(false))
+    }
+
     async fn committed_if_present_with_order(
         &self,
         id: &ConversationId,
@@ -4655,7 +4674,11 @@ impl ConversationService {
             service.prepare_restored_history(&id).await?;
             if service.team_profiles().is_some() {
                 if let Some(record) = service.inner.metadata.load(&id).await? {
-                    service.turn_profile(&record).await?;
+                    if let Err(refused) = service.turn_profile(&record).await {
+                        if !service.has_submission(&id, &execution).await? {
+                            return Err(refused.into());
+                        }
+                    }
                 }
             }
             // An app's message is for a live opening, and opens none: one

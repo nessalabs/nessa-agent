@@ -276,21 +276,19 @@ impl ConversationService {
     ) -> Result<RegistryApplied, TeamRegistryError> {
         let team = self.team()?;
         let organization = &who.caller.organization_id;
-        if let Err(refusal) = now {
-            return match self
-                .profile_settled(organization, unseen(), request, change)
-                .await
-            {
-                Err(TeamRegistryError::Stale(_)) => Err(refusal),
-                settled => settled,
-            };
+        let request = &kept_request(who.caller, request);
+        match self
+            .profile_settled(organization, unseen(), request, change.clone())
+            .await
+        {
+            Err(TeamRegistryError::Stale(_)) => {}
+            settled => return settled,
         }
+        now?;
         let groups = self.organization_groups(who.caller).await?;
         let set = team.profiles.read(organization).await.map_err(store)?;
         if set.revision != expected {
-            return self
-                .profile_settled(organization, unseen(), request, change)
-                .await;
+            return Err(TeamRegistryError::Stale(set.revision));
         }
         let owner = match (&change, set.profiles.get(change.profile())) {
             (ProfileChange::Save(profile), None) if creates => {
@@ -326,6 +324,9 @@ impl ConversationService {
                 let Some(attached) = connectors.connectors.get(connector) else {
                     return Err(TeamRegistryError::Refused("connector_not_found"));
                 };
+                if !self.connector_allowed(who, AccessAction::ConnectorRead, attached, &groups)? {
+                    return Err(TeamRegistryError::Refused("connector_not_found"));
+                }
                 let connector_owner = OwnerRef::Group(attached.owner.clone());
                 let fact = ConnectorFact {
                     id: attached.id.as_str(),
@@ -436,12 +437,18 @@ impl ConversationService {
     ) -> Result<RegistryApplied, TeamRegistryError> {
         let team = self.team()?;
         let organization = &who.caller.organization_id;
+        let request = &kept_request(who.caller, request);
+        match self
+            .connector_settled(organization, unseen(), request, change.clone())
+            .await
+        {
+            Err(TeamRegistryError::Stale(_)) => {}
+            settled => return settled,
+        }
         let groups = self.organization_groups(who.caller).await?;
         let set = team.connectors.read(organization).await.map_err(store)?;
         if set.revision != expected {
-            return self
-                .connector_settled(organization, unseen(), request, change)
-                .await;
+            return Err(TeamRegistryError::Stale(set.revision));
         }
         let subject = match (&change, set.connectors.get(change.connector())) {
             (ConnectorChange::Create(connector), None) => {
@@ -508,4 +515,8 @@ fn listing_refusal(error: ConversationError) -> TeamRegistryError {
         | ConversationError::Storage(_) => TeamRegistryError::Unavailable,
         _ => TeamRegistryError::Refused("invalid_request"),
     }
+}
+
+fn kept_request(caller: &ConversationCaller, request: &str) -> String {
+    format!("{}\u{1f}{request}", caller.principal_id.as_str())
 }
