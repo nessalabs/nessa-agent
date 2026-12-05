@@ -142,3 +142,39 @@ it("a page's keys hear a chord first and the window's never see one it took", as
     }
   }
 })
+
+it("a page whose key throws still keeps the event from the window's keys", async () => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  const chord = [{ chord: { code: "KeyW", command: true }, command: "close" }] as const
+  const heard: string[] = []
+  const onError = (event: ErrorEvent) => event.preventDefault()
+  window.addEventListener("error", onError)
+  function Both() {
+    useKeyBindings(chord, () => {
+      heard.push("window")
+    })
+    useKeyBindings(
+      chord,
+      () => {
+        heard.push("page")
+        throw new Error("page key failed")
+      },
+      { over: true },
+    )
+    return null
+  }
+  const host = document.createElement("div")
+  document.body.append(host)
+  const root = createRoot(host)
+  await React.act(async () => root.render(React.createElement(Both)))
+  try {
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { code: "KeyW", metaKey: true, cancelable: true }),
+    )
+    expect(heard).toEqual(["page"])
+  } finally {
+    window.removeEventListener("error", onError)
+    await React.act(async () => root.unmount())
+    host.remove()
+  }
+})

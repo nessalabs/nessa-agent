@@ -257,14 +257,19 @@ function tasksOf(next, count) {
   return Array.from({ length: count }, () => {
     const title = named()
     const subs = next() < 0.25 ? 1 + Math.floor(next() * 3) : 0
+    const state = pick(next, TASK_STATES)
+    const closed = state === "done" || state === "canceled"
     return {
       title,
-      state: pick(next, TASK_STATES),
+      state,
       priority: pick(next, PRIORITIES),
-      subs: Array.from({ length: subs }, (_, index) => ({
-        title: `${title}: step ${index + 1}`,
-        state: next() < 0.5 ? "done" : "todo",
-      })),
+      subs: Array.from({ length: subs }, (_, index) => {
+        const done = next() < 0.5
+        return {
+          title: `${title}: step ${index + 1}`,
+          state: closed || done ? "done" : "todo",
+        }
+      }),
     }
   })
 }

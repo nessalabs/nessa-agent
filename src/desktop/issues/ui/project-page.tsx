@@ -28,7 +28,12 @@ import { useCloudBrowserSource } from "../../workspace/ui/chrome/cloud-browser-s
 import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
+  useWorkspaceStore,
 } from "../../workspace/adapters/store/hooks"
+import {
+  selectWindowWidget,
+  selectWorkspaceKeysSuspended,
+} from "../../workspace/adapters/store/selectors"
 import { shownStatus } from "../model/issue-copy"
 import { leadTab, type ProjectTab } from "../model/project-tabs"
 import { leadOf } from "../adapters/store/project-tabs-root"
@@ -122,20 +127,26 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   const [tabSurface, setTabSurface] = useState<TabSurface>("window")
   useLayoutEffect(() => setTabSurface(surfaceOf(page.current)), [])
   const workspaceDispatch = useWorkspaceDispatch()
+  const store = useWorkspaceStore()
   useKeyBindings(
     keysFor(front?.kind ?? "lead", tabSurface),
-    (command: TabCommand) => {
+    (command: TabCommand, event: globalThis.KeyboardEvent) => {
       const root = page.current
+      const now = store.getState()
       if (
         !root ||
         root.closest("[inert]") ||
-        document.querySelector('[aria-modal="true"]')
+        document.querySelector('[aria-modal="true"]') ||
+        selectWorkspaceKeysSuspended(now) ||
+        selectWindowWidget(now) !== null
       )
         return false
       if (command === "newTab") dispatch(issuesActions.newTabAdded({ project }))
       else if (command === "closeTab") {
-        if (front === null) return false
-        workspaceDispatch(closeTab(project, front.id))
+        if (event.repeat) return
+        const live = selectProjectTabs(now as unknown as WithIssues, project)
+        if (live.front === leadTab) return false
+        workspaceDispatch(closeTab(project, live.front))
       } else addresses.current.get(state.front)?.focusAddress()
     },
     { over: true },

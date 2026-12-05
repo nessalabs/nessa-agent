@@ -39,7 +39,7 @@ describe("each tab type's keys", () => {
         for (const kind of kinds)
           for (const chord of chords) {
             const event = chordEvent(chord, mac)
-            const own = [...tabKeys[kind], ...(kind === "lead" ? [] : closeKeys[surface])]
+            const own = [...tabKeys[kind], ...closeKeys[surface]]
               .filter((each) => matchesChord(event, each.chord, mac))
               .map((each) => each.command)
             const page = pageKeys
@@ -66,12 +66,12 @@ describe("each tab type's keys", () => {
           }
       })
 
-      it(`closes every tab but the lead, and the lead's ⌘W stays the window's (${where})`, () => {
+      it(`binds the close chords on every tab, the lead's too (${where})`, () => {
         const w = chordEvent({ code: "KeyW", command: true }, mac)
         const altW = chordEvent({ code: "KeyW", command: true, alt: true }, mac)
         const shiftW = chordEvent({ code: "KeyW", command: true, shift: true }, mac)
         for (const kind of kinds) {
-          const closes = kind === "lead" ? [] : ["closeTab"]
+          const closes = ["closeTab"]
           expect(answer(kind, surface, w, mac)).toEqual(
             surface === "window" ? closes : [],
           )

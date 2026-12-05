@@ -67,7 +67,12 @@ export function useKeyBindings<Command extends string>(
       )
       if (!binding) return
       event.preventDefault()
-      if (run(binding.command, event) !== false && over) taken.add(event)
+      let answer: boolean | void = undefined
+      try {
+        answer = run(binding.command, event)
+      } finally {
+        if (over && answer !== false) taken.add(event)
+      }
     }
     window.addEventListener("keydown", onKeyDown, over)
     return () => window.removeEventListener("keydown", onKeyDown, over)

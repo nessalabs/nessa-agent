@@ -84,20 +84,79 @@ pub fn stage_keeps_passphrases(stage: &str) -> bool {
     stage != "ci"
 }
 
-/// The kept copy, with one ordering boundary for every write to it. A change
-/// replacing the copy checks "is one kept?" and saves under the same lock a
-/// Settings "turn off" takes, so a forget that lands between them cannot be
-/// undone by the save that follows. A status read takes it too, so it never
-/// answers from before a save that was already under way.
+/// One write to the kept copy, run by the writer in the order it was asked.
+enum Write {
+    /// `only_if_kept` replaces a copy and never creates one.
+    Save {
+        passphrase: Zeroizing<String>,
+        only_if_kept: bool,
+    },
+    Forget,
+    #[cfg(test)]
+    Flush(std::sync::mpsc::SyncSender<()>),
+}
+
+/// What the queued writes will leave, while any is queued or running.
+#[derive(Default)]
+struct Queued {
+    count: usize,
+    /// Kept or not once they all run; `None` when they leave it as it is.
+    kept: Option<bool>,
+}
+
+/// The kept copy. One writer thread owns every write to the OS store and
+/// runs them in the order they were asked, so a Settings "turn off" asked
+/// after a change cannot be undone by that change's save, and the "is one
+/// kept?" check of a replacement runs in that order too. The OS store can stop
+/// on a dialog of its own (a locked login keychain, an item another build of
+/// the app saved, no keychain at all) for as long as the person leaves it, so
+/// nothing waits for the writer: asking for a write returns at once, and a
+/// status read answers from what the queued writes will leave. A save that
+/// then fails reads as not kept once the writer is done.
 pub struct KeptPassphrase {
     store: Arc<dyn BiometricStore>,
-    writes: Arc<tokio::sync::Mutex<()>>,
+    writes: std::sync::mpsc::Sender<Write>,
+    queued: Arc<std::sync::Mutex<Queued>>,
 }
 impl KeptPassphrase {
     pub fn new(store: Arc<dyn BiometricStore>) -> Self {
+        let (writes, asked) = std::sync::mpsc::channel::<Write>();
+        let queued = Arc::new(std::sync::Mutex::new(Queued::default()));
+        let writer = (store.clone(), queued.clone());
+        let _ = std::thread::Builder::new()
+            .name("kept-passphrase".into())
+            .spawn(move || {
+                let (store, queued) = writer;
+                for write in asked {
+                    match write {
+                        Write::Save {
+                            passphrase,
+                            only_if_kept,
+                        } => {
+                            if store.available() && (!only_if_kept || store.saved()) {
+                                let _ = store.save(&passphrase);
+                            }
+                        }
+                        Write::Forget => store.forget(),
+                        #[cfg(test)]
+                        Write::Flush(done) => {
+                            let _ = done.send(());
+                            continue;
+                        }
+                    }
+                    let mut now = queued
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    now.count = now.count.saturating_sub(1);
+                    if now.count == 0 {
+                        now.kept = None;
+                    }
+                }
+            });
         Self {
             store,
-            writes: Arc::new(tokio::sync::Mutex::new(())),
+            writes,
+            queued,
         }
     }
     fn available(&self) -> bool {
@@ -106,23 +165,53 @@ impl KeptPassphrase {
     fn release(&self) -> Result<Zeroizing<String>, BiometricFailure> {
         self.store.release()
     }
-    /// Blocking: call from a blocking task only.
-    fn forget(&self) {
-        let _order = self.writes.blocking_lock();
-        self.store.forget();
-    }
-    /// Save where a reader can guard it; `only_if_kept` replaces and never
-    /// creates. The caller already holds the write order.
-    fn save_ordered(&self, passphrase: &str, only_if_kept: bool) {
-        if self.store.available() && (!only_if_kept || self.store.saved()) {
-            let _ = self.store.save(passphrase);
+    fn ask(&self, write: Write, leaves: Option<bool>) {
+        let mut now = self
+            .queued
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if self.writes.send(write).is_ok() {
+            now.count += 1;
+            if leaves.is_some() {
+                now.kept = leaves;
+            }
         }
     }
-    /// Blocking: call from a blocking task only.
+    /// Returns at once; the writer drops the copy in its turn.
+    fn forget(&self) {
+        self.ask(Write::Forget, Some(false));
+    }
+    /// Returns at once; the writer saves in its turn, where a reader can
+    /// guard it. A replacement leaves "kept" as the writes before it leave it.
+    fn save(&self, passphrase: Zeroizing<String>, only_if_kept: bool) {
+        let leaves = (!only_if_kept && self.store.available()).then_some(true);
+        self.ask(
+            Write::Save {
+                passphrase,
+                only_if_kept,
+            },
+            leaves,
+        );
+    }
+    /// Never waits for the writer: while writes are queued it answers what
+    /// they will leave, else what the store holds.
     fn status(&self) -> serde_json::Value {
-        let _order = self.writes.blocking_lock();
         let available = self.store.available();
-        serde_json::json!({ "available": available, "saved": available && self.store.saved() })
+        let queued = self
+            .queued
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .kept;
+        let saved = available && queued.unwrap_or_else(|| self.store.saved());
+        serde_json::json!({ "available": available, "saved": saved })
+    }
+    /// Waits until every write asked so far has run.
+    #[cfg(test)]
+    pub fn flush(&self) {
+        let (done, flushed) = std::sync::mpsc::sync_channel(1);
+        if self.writes.send(Write::Flush(done)).is_ok() {
+            let _ = flushed.recv();
+        }
     }
 }
 
@@ -163,13 +252,11 @@ pub async fn execute_biometric(
                 .map_err(|_| BiometricRefusal::Vault(Failure::VaultUnavailable))
         }
         BiometricOperation::Forget => {
+            store.forget();
             let pending = store.clone();
-            tokio::task::spawn_blocking(move || {
-                pending.forget();
-                pending.status()
-            })
-            .await
-            .map_err(|_| BiometricRefusal::Vault(Failure::VaultUnavailable))
+            tokio::task::spawn_blocking(move || pending.status())
+                .await
+                .map_err(|_| BiometricRefusal::Vault(Failure::VaultUnavailable))
         }
         BiometricOperation::Unlock => {
             if !store.available() {
@@ -196,8 +283,7 @@ pub async fn execute_biometric(
             if refusal_code(&reply) == Some("vault_wrong_passphrase") {
                 // Changed elsewhere (another app session, a lost change
                 // reply): the copy can never unlock again.
-                let pending = store.clone();
-                let _ = tokio::task::spawn_blocking(move || pending.forget()).await;
+                store.forget();
             }
             Ok(reply)
         }
@@ -205,46 +291,18 @@ pub async fn execute_biometric(
 }
 
 /// After a typed-passphrase command: save on a requested, accepted unlock or
-/// setup; replace on a change the gateway made while a copy is saved. A store
-/// failure never turns the vault's answer into a failure; the next status
-/// read simply says nothing is saved. Begins and finishes in one go, as a
-/// test reads it; the command splits the two around its reply.
-#[cfg(test)]
-pub async fn settle_biometric(
-    store: Arc<KeptPassphrase>,
+/// setup; replace on a change the gateway made while a copy is saved. Only
+/// asks the writer, so the window's answer never waits for the OS store. A
+/// store failure never turns the vault's answer into a failure; the next
+/// status read after the writer is done simply says nothing is saved.
+pub fn settle_biometric(
+    store: &KeptPassphrase,
     operation: &Operation,
     remember: bool,
     passphrase: Option<Zeroizing<String>>,
     reply: &serde_json::Value,
 ) {
-    if let Some(settling) = begin_settle(store, operation, remember, passphrase, reply).await {
-        settling.finish().await
-    }
-}
-
-/// A save the vault's answer asked for, its place in the write order already
-/// taken. The OS store can stop on a dialog of its own (a locked login
-/// keychain, an item another build of the app saved, no keychain at all), so
-/// the window's answer never waits for [`Settling::finish`]: the caller takes
-/// the place, replies, and finishes after (`infrastructure/command.rs`). Any
-/// status read or turn-off that comes after the reply queues behind it.
-pub struct Settling {
-    store: Arc<KeptPassphrase>,
-    order: tokio::sync::OwnedMutexGuard<()>,
-    passphrase: Zeroizing<String>,
-    replace_only: bool,
-}
-
-/// Decides whether the reply calls for a save and, when it does, takes its
-/// place in the write order. Waits only for a write already under way.
-pub async fn begin_settle(
-    store: Arc<KeptPassphrase>,
-    operation: &Operation,
-    remember: bool,
-    passphrase: Option<Zeroizing<String>>,
-    reply: &serde_json::Value,
-) -> Option<Settling> {
-    let passphrase = passphrase?;
+    let Some(passphrase) = passphrase else { return };
     let accepted = reply["ok"] == true && reply["status"]["state"] == "unlocked";
     let changed =
         reply["ok"] == true || refusal_code(reply) == Some("vault_changed_audit_unavailable");
@@ -253,32 +311,8 @@ pub async fn begin_settle(
         Operation::ChangePassphrase => changed,
         Operation::Status | Operation::Lock => false,
     };
-    if !save {
-        return None;
-    }
-    let order = store.writes.clone().lock_owned().await;
-    Some(Settling {
-        store,
-        order,
-        passphrase,
-        replace_only: matches!(operation, Operation::ChangePassphrase),
-    })
-}
-
-impl Settling {
-    /// Runs the save, however long the OS store takes, then gives up the place.
-    pub async fn finish(self) {
-        let Self {
-            store,
-            order,
-            passphrase,
-            replace_only,
-        } = self;
-        let _ = tokio::task::spawn_blocking(move || {
-            store.save_ordered(&passphrase, replace_only);
-            drop(order);
-        })
-        .await;
+    if save {
+        store.save(passphrase, matches!(operation, Operation::ChangePassphrase));
     }
 }
 

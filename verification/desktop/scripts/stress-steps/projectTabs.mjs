@@ -511,6 +511,37 @@ async function closeTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
     if ((await panes()) !== paneCount)
       failures.push(`${name} on a project tab closed a pane under the page as well`)
   }
+  const [held] = await fresh()
+  if (held) {
+    await tab(held).click()
+    await frontIs(held)
+    const before = await tabIds()
+    await page.evaluate(
+      ({ code, alt, shift }) =>
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            code,
+            key: "w",
+            metaKey: true,
+            altKey: alt,
+            shiftKey: shift,
+            repeat: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        ),
+      {
+        code: "KeyW",
+        alt: surface === "browser",
+        shift: false,
+      },
+    )
+    await page.waitForTimeout(200)
+    if (JSON.stringify(await tabIds()) !== JSON.stringify(before))
+      failures.push(
+        `a repeat of ${closeName} closed a tab: ${JSON.stringify(await tabIds())}`,
+      )
+  }
   await tab("lead").click()
   await frontIs("lead")
   const kept = await tabIds()

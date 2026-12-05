@@ -54,6 +54,11 @@ test("every size, seed and agent set gives one plan, the same each time, inside 
       for (const task of project.tasks) {
         assert.ok(["todo", "backlog", "done", "canceled"].includes(task.state))
         assert.ok(task.subs.length <= 3)
+        if (task.state === "done" || task.state === "canceled")
+          assert.ok(
+            task.subs.every((sub) => sub.state === "done"),
+            "a closed task has no open steps",
+          )
       }
     }
     assert.equal(plan.loose.length, spec.loose)

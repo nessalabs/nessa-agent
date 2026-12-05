@@ -53,7 +53,7 @@ export function keysFor(
   const key = `${surface}:${kind}`
   const known = resolved.get(key)
   if (known) return known
-  const own = [...tabKeys[kind], ...(kind === "lead" ? [] : closeKeys[surface])]
+  const own = [...tabKeys[kind], ...closeKeys[surface]]
   const keys = [
     ...own,
     ...pageKeys.filter((page) => !own.some((each) => sameChord(each.chord, page.chord))),
