@@ -1622,13 +1622,15 @@ impl Supervisor {
                 };
                 if let Some(waiter) = waiter {
                     waiter.wait.finish(Ok(()));
-                } else if let Some(events) = self
-                    .lock()
-                    .sessions
-                    .get(&id)
-                    .map(|session| Arc::clone(&session.events))
-                {
-                    events.resume(&id, change);
+                } else {
+                    let events = self
+                        .lock()
+                        .sessions
+                        .get(&id)
+                        .map(|session| Arc::clone(&session.events));
+                    if let Some(events) = events {
+                        events.resume(&id, change);
+                    }
                 }
             }
             HelperMessage::Closed { id, token } => {
@@ -1942,7 +1944,7 @@ mod input_queue {
 mod delivery {
     use super::{
         EngineCommand, EngineEvents, HelperMessage, LiveSession, Mailbox, Phase, RemoteTerminal,
-        RunningTerminal, SupervisedEngine, SystemHelper, TerminalEngine, TerminalError,
+        RunningTerminal, SupervisedEngine, Supervisor, SystemHelper, TerminalEngine, TerminalError,
         TerminalSignal, ViewKey, DATA_QUEUE,
     };
     use crate::terminal::ProgramStatus;
@@ -1955,6 +1957,17 @@ mod delivery {
     use tokio::sync::mpsc;
 
     struct Idle;
+
+    struct RelockingEvents(Arc<Supervisor>);
+
+    impl EngineEvents for RelockingEvents {
+        fn exited(&self, _: &str, _: Option<i32>, _: Option<ProgramStatus>) {}
+        fn thread_ended(&self, _: &str) {}
+        fn program_status(&self, _: &str, _: Option<ProgramStatus>) {}
+        fn resume(&self, _: &str, _: crate::terminal::ResumeChange) {
+            let _held = self.0.lock();
+        }
+    }
 
     struct CountingEvents(Arc<AtomicU32>);
 
@@ -2624,5 +2637,37 @@ mod delivery {
             },
         );
         assert_eq!(reports.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_resume_report_does_not_hold_the_supervisor_lock() {
+        let (engine, _mailbox) = ready_session();
+        engine
+            .supervisor
+            .lock()
+            .sessions
+            .get_mut("t")
+            .unwrap()
+            .events = Arc::new(RelockingEvents(Arc::clone(&engine.supervisor)));
+        let reporting = Arc::clone(&engine);
+        let call = std::thread::spawn(move || {
+            reporting.supervisor.on_message(
+                0,
+                HelperMessage::Resume {
+                    id: "t".into(),
+                    change: crate::terminal::ResumeChange::Forget,
+                    token: 0,
+                },
+            );
+        });
+        let deadline = clock::os::now() + Duration::from_secs(2);
+        while !call.is_finished() {
+            assert!(
+                clock::os::now() < deadline,
+                "resume report held the supervisor lock"
+            );
+            std::thread::yield_now();
+        }
+        call.join().unwrap();
     }
 }
