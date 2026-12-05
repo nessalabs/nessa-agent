@@ -62,6 +62,7 @@ async fn issue_then_redeem_serves_exactly_the_held_bytes_with_the_contracts_head
     let ticket = issue(&fixture);
     let response = handle_resource(
         route(&fixture),
+        State(ServedOrigin::Loopback),
         headers(Some("tauri://localhost"), &[ticket.as_bytes()]),
     )
     .await;
@@ -98,6 +99,7 @@ async fn a_redemption_that_cannot_be_recorded_serves_nothing_and_spends_the_tick
     fixture.audit.fail(true);
     let response = handle_resource(
         route(&fixture),
+        State(ServedOrigin::Loopback),
         headers(Some("tauri://localhost"), &[ticket.as_bytes()]),
     )
     .await;
@@ -108,7 +110,12 @@ async fn a_redemption_that_cannot_be_recorded_serves_nothing_and_spends_the_tick
     // Spent: with the audit back, the ticket buys nothing, and its bytes are
     // let go of.
     fixture.audit.fail(false);
-    let again = handle_resource(route(&fixture), headers(None, &[ticket.as_bytes()])).await;
+    let again = handle_resource(
+        route(&fixture),
+        State(ServedOrigin::Loopback),
+        headers(None, &[ticket.as_bytes()]),
+    )
+    .await;
     assert_eq!(again.status(), StatusCode::NOT_FOUND);
     assert!(fixture.audit.take().is_empty());
     assert_eq!(fixture.store.held_bytes(&conversation(CONVERSATION)), 0);
@@ -122,9 +129,19 @@ async fn a_redemption_that_cannot_be_recorded_serves_nothing_and_spends_the_tick
 async fn a_second_redemption_of_one_ticket_is_404() {
     let fixture = Fixture::new();
     let ticket = issue(&fixture);
-    let first = handle_resource(route(&fixture), headers(None, &[ticket.as_bytes()])).await;
+    let first = handle_resource(
+        route(&fixture),
+        State(ServedOrigin::Loopback),
+        headers(None, &[ticket.as_bytes()]),
+    )
+    .await;
     assert_eq!(first.status(), StatusCode::OK);
-    let second = handle_resource(route(&fixture), headers(None, &[ticket.as_bytes()])).await;
+    let second = handle_resource(
+        route(&fixture),
+        State(ServedOrigin::Loopback),
+        headers(None, &[ticket.as_bytes()]),
+    )
+    .await;
     assert_eq!(second.status(), StatusCode::NOT_FOUND);
     assert!(body(second).await.is_empty());
 }
@@ -135,7 +152,12 @@ async fn every_refused_ticket_is_the_same_empty_404() {
     let us = conversation(CONVERSATION);
 
     let spent = issue(&fixture);
-    handle_resource(route(&fixture), headers(None, &[spent.as_bytes()])).await;
+    handle_resource(
+        route(&fixture),
+        State(ServedOrigin::Loopback),
+        headers(None, &[spent.as_bytes()]),
+    )
+    .await;
     let expired = issue(&fixture);
     fixture.clock.advance(RESOURCE_TICKET_LIFETIME_MS);
     let app_released = issue(&fixture);
@@ -171,7 +193,12 @@ async fn every_refused_ticket_is_the_same_empty_404() {
     ] {
         cases.push((
             name,
-            handle_resource(route(&fixture), headers(None, &presented)).await,
+            handle_resource(
+                route(&fixture),
+                State(ServedOrigin::Loopback),
+                headers(None, &presented),
+            )
+            .await,
         ));
     }
     // And a gateway with no MCP server composed, which issued nothing.
@@ -179,6 +206,7 @@ async fn every_refused_ticket_is_the_same_empty_404() {
         "no store",
         handle_resource(
             State(ResourceRoute::new(None)),
+            State(ServedOrigin::Loopback),
             headers(None, &[doubled.as_bytes()]),
         )
         .await,
@@ -205,11 +233,21 @@ async fn a_doubled_or_missing_header_redeems_nothing_and_leaves_the_ticket_good(
     let fixture = Fixture::new();
     let ticket = issue(&fixture);
     for presented in [vec![], vec![ticket.as_bytes(), ticket.as_bytes()]] {
-        let response = handle_resource(route(&fixture), headers(None, &presented)).await;
+        let response = handle_resource(
+            route(&fixture),
+            State(ServedOrigin::Loopback),
+            headers(None, &presented),
+        )
+        .await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
     assert!(fixture.ends.take().is_empty());
-    let response = handle_resource(route(&fixture), headers(None, &[ticket.as_bytes()])).await;
+    let response = handle_resource(
+        route(&fixture),
+        State(ServedOrigin::Loopback),
+        headers(None, &[ticket.as_bytes()]),
+    )
+    .await;
     assert_eq!(response.status(), StatusCode::OK);
 }
 
@@ -217,15 +255,27 @@ async fn a_doubled_or_missing_header_redeems_nothing_and_leaves_the_ticket_good(
 async fn a_head_request_is_refused_and_does_not_spend_the_ticket() {
     let fixture = Fixture::new();
     let ticket = issue(&fixture);
-    let response = handle_head(headers(None, &[ticket.as_bytes()])).await;
+    let response = handle_head(
+        State(ServedOrigin::Loopback),
+        headers(None, &[ticket.as_bytes()]),
+    )
+    .await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     assert_eq!(
-        handle_head(headers(Some("https://evil.example"), &[]))
-            .await
-            .status(),
+        handle_head(
+            State(ServedOrigin::Loopback),
+            headers(Some("https://evil.example"), &[])
+        )
+        .await
+        .status(),
         StatusCode::FORBIDDEN
     );
-    let response = handle_resource(route(&fixture), headers(None, &[ticket.as_bytes()])).await;
+    let response = handle_resource(
+        route(&fixture),
+        State(ServedOrigin::Loopback),
+        headers(None, &[ticket.as_bytes()]),
+    )
+    .await;
     assert_eq!(response.status(), StatusCode::OK);
 }
 
@@ -239,8 +289,14 @@ async fn origins_and_preflight_are_answered_as_at_attachments() {
         Some("http://127.0.0.1:5173/x"),
         None,
     ] {
-        let ours = refusal(handle_preflight(headers(origin, &[])).await).await;
-        let theirs = refusal(attachments::handle_preflight(headers(origin, &[])).await).await;
+        let ours =
+            refusal(handle_preflight(State(ServedOrigin::Loopback), headers(origin, &[])).await)
+                .await;
+        let theirs = refusal(
+            attachments::handle_preflight(State(ServedOrigin::Loopback), headers(origin, &[]))
+                .await,
+        )
+        .await;
         // Everything alike but what each route lets a page send.
         let differing = |answer: &(StatusCode, Vec<(String, String)>, Vec<u8>)| {
             answer
@@ -281,6 +337,7 @@ async fn a_page_this_server_does_not_trust_cannot_spend_a_ticket() {
     let ticket = issue(&fixture);
     let response = handle_resource(
         route(&fixture),
+        State(ServedOrigin::Loopback),
         headers(Some("https://evil.example"), &[ticket.as_bytes()]),
     )
     .await;
@@ -292,6 +349,7 @@ async fn a_page_this_server_does_not_trust_cannot_spend_a_ticket() {
     // Refused before the ticket was looked at, so it still works.
     let response = handle_resource(
         route(&fixture),
+        State(ServedOrigin::Loopback),
         headers(Some("http://127.0.0.1:5173"), &[ticket.as_bytes()]),
     )
     .await;

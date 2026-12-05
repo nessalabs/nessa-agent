@@ -1,10 +1,10 @@
-use super::page_origin::PageOrigin;
 use crate::browser_session::{
     application::{
         invalidation_reason, BrowserSessionVerifier, ClaimLoginCode, ReadBrowserSession, SignIn,
     },
     domain::value_objects::{LoginCode, RemovalReason},
 };
+use crate::core::served_origin::{PageOrigin, ServedOrigin};
 use crate::product::ProductRouteState;
 use axum::{
     extract::State,
@@ -38,8 +38,10 @@ pub fn new_login_code() -> Result<LoginCode, AccessError> {
     LoginCode::new(&new_session_id()?).ok_or(AccessError::Unavailable)
 }
 
-fn allowed(headers: &HeaderMap) -> Option<PageOrigin> {
-    PageOrigin::of(headers).filter(|_| headers.get("x-nessa-browser").is_some_and(|v| v == "1"))
+fn allowed(served: &ServedOrigin, headers: &HeaderMap) -> Option<PageOrigin> {
+    served
+        .page_origin(headers)
+        .filter(|_| headers.get("x-nessa-browser").is_some_and(|v| v == "1"))
 }
 fn response(status: StatusCode, value: Option<String>) -> Response {
     let mut response = status.into_response();
@@ -112,7 +114,7 @@ where
     F: FnOnce(ProductRouteState) -> T + Send + 'static,
     T: std::future::Future<Output = Result<String, AccessError>> + Send,
 {
-    let Some(page) = allowed(&headers) else {
+    let Some(page) = allowed(&state.browser.served, &headers) else {
         return response(StatusCode::FORBIDDEN, None);
     };
     let Ok(permit) = state.admission.requests().clone().try_acquire_owned() else {
@@ -154,6 +156,7 @@ where
                 },
                 store: operation_store.as_ref(),
                 audience: &operation_state.audience,
+                served: &operation_state.browser.served,
             }
             .execute(
                 token,
@@ -203,7 +206,7 @@ where
     response(StatusCode::NO_CONTENT, Some(page.set_cookie(&id, lifetime)))
 }
 pub async fn check(State(state): State<ProductRouteState>, headers: HeaderMap) -> Response {
-    let Some(page) = allowed(&headers) else {
+    let Some(page) = allowed(&state.browser.served, &headers) else {
         return response(StatusCode::FORBIDDEN, None);
     };
     let Some(store) = &state.browser.sessions else {
@@ -237,6 +240,7 @@ pub async fn check(State(state): State<ProductRouteState>, headers: HeaderMap) -
             let verifier = BrowserSessionVerifier {
                 store: operation_store.as_ref(),
                 expected_origin: &request_origin,
+                served: &operation_state.browser.served,
                 now,
             };
             let identity = match (ResumeSession {
@@ -291,7 +295,7 @@ pub async fn check(State(state): State<ProductRouteState>, headers: HeaderMap) -
     }
 }
 pub async fn logout(State(state): State<ProductRouteState>, headers: HeaderMap) -> Response {
-    let Some(page) = allowed(&headers) else {
+    let Some(page) = allowed(&state.browser.served, &headers) else {
         return response(StatusCode::FORBIDDEN, None);
     };
     let Ok(permit) = state.admission.requests().clone().try_acquire_owned() else {
@@ -317,6 +321,7 @@ pub async fn logout(State(state): State<ProductRouteState>, headers: HeaderMap) 
                     let verifier = BrowserSessionVerifier {
                         store: store.as_ref(),
                         expected_origin: &request_origin,
+                        served: &operation_state.browser.served,
                         now: operation_state.clock.unix_seconds(),
                     };
                     let (reason, initiator) = match (ResumeSession {

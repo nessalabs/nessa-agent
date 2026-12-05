@@ -4,7 +4,7 @@ use nessa_auth::application::{
     ports::{AccessError, Clock, PortFuture},
     session::{SessionJournal, SessionRecord},
 };
-use nessa_auth::domain::{CredentialId, GroupId, OrganizationId, PrincipalId};
+use nessa_auth::domain::{pairing::DeviceKey, CredentialId, GroupId, OrganizationId, PrincipalId};
 use nessa_local_storage::create_directory;
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc};
@@ -40,6 +40,7 @@ pub fn stored(record: &SessionRecord) -> Value {
             "registryRevision": guest.registry_revision,
             "untilMs": guest.until_ms,
         })),
+        "bridgeGatewayKey": record.bridge.as_ref().map(DeviceKey::hex),
     })
 }
 
@@ -69,7 +70,7 @@ mod tests {
     use nessa_auth::application::session::{
         GuestRecordFacts, SessionEnd, SessionEvent, SessionKind,
     };
-    use nessa_auth::domain::{org_statement::StatementRefusal, pairing::DeviceKey};
+    use nessa_auth::domain::org_statement::StatementRefusal;
 
     struct ClockAt(u64);
     impl Clock for ClockAt {
@@ -95,6 +96,7 @@ mod tests {
                 registry_revision: 3,
                 until_ms: 60_000,
             }),
+            bridge: None,
         }
     }
 
@@ -124,6 +126,7 @@ mod tests {
                 initiator: None,
                 method: Some("credential.issue".to_owned()),
                 guest: None,
+                bridge: None,
             })
             .await
             .unwrap();

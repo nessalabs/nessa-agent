@@ -9,15 +9,15 @@ summary: One nessa host add or update run over ssh probes, waits for a call
   reply, and registers the gateway under its id. A dropped connection ends the
   run; running it again starts over and converges.
 parent: host-remote
-sourceRevision: "fd9499461240f7ab3282027fa209dec0275f3b58"
+sourceRevision: "ab964204686557dd3df41676e1fe45e08c6927dd"
 sources:
-  - crates/nessa-gateway/src/host_client/domain/operation.rs
+  - crates/nessa-host-core/src/client/operation.rs
   - crates/nessa-gateway/src/host_client/application/run.rs
   - crates/nessa-gateway/src/host_client/application/commands.rs
   - crates/nessa-gateway/src/host_client/infrastructure/ssh_link.rs
   - crates/nessa-gateway/src/remote_gateways/application/service.rs
   - crates/nessa-ssh-forward/src/infrastructure/master.rs
-  - crates/nessa-gateway/tests/host_client/operation.rs
+  - crates/nessa-host-core/tests/client/operation.rs
   - verification/host-service/remote-host.mjs
   - verification/desktop/scripts/stress-steps/remoteHost.mjs
 diagramLinks:
@@ -276,16 +276,27 @@ run updates the registration to v2, and says Done.
 
 ## As built
 
-The reducer is `host_client::domain::Operation`: `next()` names the one step
+The reducer is `nessa_host_core::client::Operation`, in a crate with no I/O
+dependencies: `next()` names the one step
 to take and `apply(event)` moves the run, refusing an event its phase does not
 expect. `host_client::application::install` takes each step through a port
 (`HostLink`, `Bundles`, `GatewayCheck`, `Registry`, `Waits`), so the tests
-replace every one. `tests/host_client/operation.rs` replays the model's host
+replace every one. `crates/nessa-host-core/tests/client/operation.rs` replays the model's host
 against the reducer with 20,000 seeded random runs (drops, locks, finishes
 after a drop, reinstalls, rollbacks by another client) and checks the
 invariants after every step, including another name of this laptop adding
 the same host; its negative controls, a reducer that probes on while the
 flock is held and one that never claims, break it.
+
+What a gateway minted, the build it was expected to run and its ready reply
+live inside that gateway's pin, and the ready reply inside the build it
+confirmed, so a probe that pins another gateway, or a status read that names
+another build, drops them. Without that, a host reinstalled while the run waited on
+its flock to register got the old gateway's credential registered under the
+new id. The model cannot reach that sequence, since only this run's own lost
+call holds the flock there; the exhaustive check of one step from every
+consistent state does
+([design/features/host/update-run.md](../../../../../design/features/host/update-run.md)).
 
 - The probe is one `sh -s` script: it prints the host's `uname` and glibc, then
   runs the installed `nessa service status` (or any staged version's, when

@@ -27,6 +27,8 @@ pub enum SessionEnd {
     Expired,
     Replaced,
     Unlinked,
+    HungUp,
+    RefreshRefused,
 }
 
 impl SessionEnd {
@@ -36,6 +38,8 @@ impl SessionEnd {
             Self::Expired => "expired",
             Self::Replaced => "replaced",
             Self::Unlinked => "unlinked",
+            Self::HungUp => "hung_up",
+            Self::RefreshRefused => "refresh_refused",
         }
     }
 }
@@ -89,6 +93,7 @@ pub struct SessionRecord {
     pub initiator: Option<PrincipalId>,
     pub method: Option<String>,
     pub guest: Option<GuestRecordFacts>,
+    pub bridge: Option<DeviceKey>,
 }
 
 impl SessionRecord {
@@ -109,6 +114,7 @@ impl SessionRecord {
             initiator: None,
             method: None,
             guest: None,
+            bridge: None,
         }
     }
 

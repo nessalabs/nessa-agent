@@ -17,7 +17,7 @@ use nessa_protocol::{
         },
         EnrollmentChannel, NativeFrameError,
     },
-    relay::{read_frame, write_frame, GatewayKey, RelayFrame, RelayRefusal},
+    relay::{join_blocking, GatewayKey},
 };
 #[cfg(feature = "test-support")]
 use nessa_sync::replication::domain::Page;
@@ -211,14 +211,7 @@ impl JoinedStatusRoute {
             DeadlineStream::new_absolute(socket, episode.clock.clone(), wake, episode.expires_ms)
                 .map_err(deadline_io)?;
         if let Some(key) = self.relay_key {
-            write_frame(&mut io, &RelayFrame::Connect { key })?;
-            match read_frame(&mut io)? {
-                RelayFrame::Joined => {}
-                other => {
-                    return Err(RelayRefusal::of(other)
-                        .map_or_else(|| Error::from(ErrorKind::InvalidData), Error::from));
-                }
-            }
+            join_blocking(&mut io, key)?;
         }
         check_deadline(&deadline).map_err(deadline_io)?;
         Ok((io, deadline, interrupt))
@@ -514,6 +507,7 @@ fn deadline_io(error: nessa_protocol::pairing::socket::DeadlineError) -> Error {
 mod tests {
     use super::*;
     use nessa_auth::adapters::pairing::{NativeIdentity, OsEntropy};
+    use nessa_protocol::relay::{read_frame, write_frame, RelayFrame};
     use std::{net::TcpListener, thread};
 
     #[test]

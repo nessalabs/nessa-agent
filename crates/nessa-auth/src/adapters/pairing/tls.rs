@@ -54,6 +54,13 @@ fn parse_spki(bytes: &[u8]) -> Result<[u8; 44], Error> {
     result.copy_from_slice(bytes);
     Ok(result)
 }
+/// The native SPKI that pins `key`.
+pub fn spki_of(key: &DeviceKey) -> [u8; 44] {
+    let mut spki = [0; 44];
+    spki[..SPKI_PREFIX.len()].copy_from_slice(&SPKI_PREFIX);
+    spki[SPKI_PREFIX.len()..].copy_from_slice(key.bytes());
+    spki
+}
 // Callers supply a locally constructed or already authenticated native SPKI.
 // `local_device_key_matches_independent_ed25519_public_bytes` checks the extraction.
 pub(super) fn device_key(spki: &[u8; 44]) -> DeviceKey {

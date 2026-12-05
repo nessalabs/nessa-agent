@@ -201,7 +201,7 @@ pub async fn provider_contract(
     assert_ne!(moved_on, digest);
 
     let a2 = a1.next_generation().unwrap();
-    provider.restore(&a2, &spec(&a2), &snapshot).await.unwrap();
+    let restored = provider.restore(&a2, &spec(&a2), &snapshot).await.unwrap();
     assert_eq!(settled(provider, &a2).await, InstanceState::Running);
     assert_eq!(
         harness.workspace_digest(&a2).await,
@@ -364,6 +364,11 @@ pub async fn provider_contract(
     assert_eq!(
         provider.delete_snapshot(&snapshot).await.unwrap(),
         Asked::Asked
+    );
+    let again = provider.restore(&a2, &spec(&a2), &snapshot).await;
+    assert!(
+        matches!(&again, Ok(created) if created.instance == restored.instance),
+        "case 1: a repeated restore answers its instance after the snapshot is gone, not {again:?}"
     );
     let a3 = a2.next_generation().unwrap();
     assert_eq!(

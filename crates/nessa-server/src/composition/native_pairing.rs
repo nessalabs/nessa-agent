@@ -135,9 +135,14 @@ pub(super) struct PreparedNative {
     #[cfg(unix)]
     tunnel: Option<super::tunnel::PreparedTunnel>,
     org_relay: Option<Arc<dyn OrgRelayCredential>>,
+    guest_key: Arc<nessa_auth::adapters::pairing::NativeIdentity>,
 }
 
 impl PreparedNative {
+    pub(super) fn guest_key(&self) -> Arc<nessa_auth::adapters::pairing::NativeIdentity> {
+        self.guest_key.clone()
+    }
+
     pub(super) fn statement_signer(&self) -> Arc<dyn StatementSigner> {
         Arc::new(GatewaySigner(self.gateway.clone()))
     }
@@ -159,6 +164,10 @@ impl PreparedNative {
     /// Record a pairing cancellation in the deletion inventory. The inventory
     /// is opened before `prepare`, and a cancellation commits inside Auth,
     /// which does not call the credential admin.
+    pub(super) fn gateway_prover(&self) -> Arc<dyn crate::product::GatewayProver> {
+        Arc::new(GatewayProof(self.gateway.clone()))
+    }
+
     pub(super) fn gateway_key(&self) -> nessa_auth::domain::pairing::DeviceKey {
         self.gateway.identity().device_key()
     }
@@ -202,7 +211,12 @@ pub(super) async fn prepare(
         .map_err(|error| RunError::Native(NativeFailure::Directory(error)))?;
     #[cfg(not(unix))]
     let root = inputs.namespace.clone();
-    for directory in [PRIVATE_DIRECTORY, PEER_DIRECTORY, PEER_AUDIT_DIRECTORY] {
+    for directory in [
+        PRIVATE_DIRECTORY,
+        PEER_DIRECTORY,
+        PEER_AUDIT_DIRECTORY,
+        crate::guest_bridge::infrastructure::GUEST_KEY_DIRECTORY,
+    ] {
         nessa_local_storage::create_directory_beneath(&root, Path::new(directory))
             .map_err(|error| RunError::Native(NativeFailure::Directory(error)))?;
     }
@@ -218,6 +232,12 @@ pub(super) async fn prepare(
     )
     .await
     .map_err(|error| RunError::Native(NativeFailure::Identity(error)))?;
+    let guest_key = crate::guest_bridge::infrastructure::restore_guest_key(
+        &root,
+        &inputs.audience,
+        inputs.clock.as_ref(),
+    )
+    .map_err(RunError::Native)?;
     let registry = inputs.registry;
     let audience_id = inputs.audience.clone();
     let audience = inputs.audience.as_str().to_owned();
@@ -290,10 +310,27 @@ pub(super) async fn prepare(
             #[cfg(unix)]
             tunnel: None,
             org_relay: inputs.org_relay,
+            guest_key,
         },
         commands,
         peers,
     ))
+}
+
+struct GatewayProof(Arc<GatewayPairing>);
+
+impl crate::product::GatewayProver for GatewayProof {
+    fn prove(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        person: &nessa_auth::domain::PrincipalId,
+        proved_at_ms: u64,
+    ) -> Option<[u8; 64]> {
+        self.0
+            .identity()
+            .sign_gateway_proof(organization, person, proved_at_ms)
+            .ok()
+    }
 }
 
 struct GatewaySigner(Arc<GatewayPairing>);
@@ -404,6 +441,7 @@ pub(super) async fn bind(
         #[cfg(unix)]
         tunnel,
         org_relay,
+        guest_key: _,
     } = prepared;
     let bind_failed = |source| RunError::Native(NativeFailure::Bind { address, source });
     let listener = match bound_socket {

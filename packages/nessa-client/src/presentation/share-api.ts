@@ -5,6 +5,7 @@ import {
   ShareErrorCode,
   type ShareCandidatesResult,
   type ShareChangeResult,
+  type ShareChatsResult,
   type ShareGrantParams,
   type ShareListResult,
   type ShareOfferParams,
@@ -33,6 +34,8 @@ export type ShareApi = {
   received(cursor?: ShareReceivedCursor): Promise<ShareReceivedResult>
   /** The people and teams of the caller's organization, to pick who to share with; with `query`, only those it matches. */
   candidates(query?: string): Promise<ShareCandidatesResult>
+  /** The chats of one shared project the caller may read now, newest first. */
+  chats(channelId: string): Promise<ShareChatsResult>
   /** Point a person or team at work on the caller's own registered gateway. */
   offer(params: ShareOfferParams): Promise<ShareOfferResult>
   offerRevoke(offerId: string): Promise<void>
@@ -59,6 +62,10 @@ export function createShareApi(port: RpcRequester): ShareApi {
         ProductMethod.ShareCandidates,
         query ? { query } : {},
       )) as ShareCandidatesResult,
+    chats: async (channelId) =>
+      (await session.request(ProductMethod.ShareChats, {
+        channelId,
+      })) as ShareChatsResult,
     offer: async (params) =>
       (await session.request(ProductMethod.ShareOffer, params)) as ShareOfferResult,
     offerRevoke: async (offerId) => {
