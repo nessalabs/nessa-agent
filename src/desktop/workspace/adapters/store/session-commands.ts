@@ -57,7 +57,12 @@ import {
 import { accessToStart } from "../../application/usecases/access"
 import type { AccessMode } from "../../model/access"
 import type { WorkspaceCommand } from "./commands"
-import { profileBound, profileToBindNow, startsIn } from "./profile-commands"
+import {
+  profileBound,
+  profileToBindNow,
+  startModelNow,
+  startsIn,
+} from "./profile-commands"
 import { workspaceActions } from "./slice"
 
 const {
@@ -111,6 +116,9 @@ function deliver(
       return "not-asked"
     }
     const profileId = profileToBindNow(state, sessionId)
+    const runsOn =
+      (knownToSource(session) ? undefined : startModelNow(state, sessionId, profileId)) ??
+      model
     const starting = knownToSource(session) ? undefined : accessToStart(state, sessionId)
     // Captured by this message: a pick after it is the newer word, not this one.
     if (starting?.by === "person")
@@ -124,7 +132,7 @@ function deliver(
         text: messageText(message),
         ...(message.localImages?.length ? { images: message.localImages } : {}),
         ...(message.spoken ? { spoken: true as const } : {}),
-        model,
+        model: runsOn,
         ...(profileId
           ? {
               profileId,

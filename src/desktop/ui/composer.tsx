@@ -199,10 +199,15 @@ export function Composer({
   const images = attached?.images ?? noImages
   // Images alone are a message too: its text may be empty beside them.
   const empty = draft.trim() === "" && images.length === 0
+  const latest = useRef({ onSend, empty, draft })
+  latest.current = { onSend, empty, draft }
   const send = () => {
     if (!onSend || empty) return
-    if (profile && !profile.shown) {
-      profile.onAsk()
+    if (profile && !profile.shown && profile.profiles !== "failed") {
+      profile.onAsk(() => {
+        const now = latest.current
+        if (now.onSend && !now.empty) now.onSend(now.draft.trim())
+      })
       return
     }
     onSend(draft.trim())

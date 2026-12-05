@@ -9,10 +9,12 @@ import { knownToSource } from "../../model/revision"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { channelOnGateway } from "../../model/project-join"
 import {
+  profileModel,
   profileToBind,
   shownProfile,
   type ChatProfile,
 } from "../../model/team-chat-profile"
+import type { ModelRef } from "../../model/workspace-index"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
@@ -61,6 +63,19 @@ export function profileToBindNow(
     read?.kind === "read" ? read.value : undefined,
     entry(state.profilePicks, sessionId),
   )
+}
+
+export function startModelNow(
+  state: WorkspaceState,
+  sessionId: string,
+  profileId: string | undefined,
+): ModelRef | undefined {
+  const read = entry(state.chatProfiles, sessionId)
+  const profile =
+    read?.kind === "read"
+      ? read.value.profiles.find((each) => each.id === profileId)
+      : undefined
+  return profile && profileModel(profile)
 }
 
 export function readChatProfiles(sessionId: string): WorkspaceCommand<Promise<void>> {

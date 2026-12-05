@@ -1,3 +1,5 @@
+import type { ModelRef } from "./workspace-index"
+
 export type ProfileAgent = "claude" | "codex"
 
 export interface ChatProfile {
@@ -65,4 +67,13 @@ export function readByChannel(
 
 export function boundBySend(read: ChatProfiles, profileId: string): ChatProfiles {
   return { ...read, bound: profileId }
+}
+
+const profileProviders: Record<ProfileAgent, string> = {
+  claude: "anthropic",
+  codex: "openai",
+}
+
+export function profileModel(profile: ChatProfile): ModelRef {
+  return { provider: profileProviders[profile.agent], modelId: profile.model }
 }

@@ -127,7 +127,7 @@ export const PaneHome = memo(function PaneHome({
   const voice = useComposerVoice(sessionId)
   const sendHome = () =>
     onSend(sessionId, { draft, imageIds: images.images.map((image) => image.id) })
-  const profile = useComposerProfile(sessionId, sendHome)
+  const profile = useComposerProfile(sessionId)
 
   return (
     <Home
@@ -247,7 +247,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   const modelNote = modelPickerNote(modelChoice, modelControl, modelBusy)
   const sendDraft = () =>
     send({ draft, imageIds: images.images.map((image) => image.id) })
-  const profile = useComposerProfile(sessionId, sendDraft)
+  const profile = useComposerProfile(sessionId)
   return (
     <>
       <WorkspaceSendRecovery sessionId={sessionId} />

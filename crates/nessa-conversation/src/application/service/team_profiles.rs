@@ -1,6 +1,4 @@
-use super::{
-    ChannelError, ConversationCaller, ConversationError, ConversationService, TeamRegistryError,
-};
+use super::{ChannelError, ConversationCaller, ConversationError, ConversationService};
 use crate::application::agent_profiles::{
     profile_for_turn, AgentProfile, BindingApplied, TeamProfiles, TurnProfileRefusal,
 };
@@ -80,7 +78,7 @@ impl ConversationService {
         deleted: bool,
         profile: &AgentProfile,
         root: &GroupId,
-    ) -> Result<bool, TeamRegistryError> {
+    ) -> Option<bool> {
         let profile_owner = OwnerRef::Group(profile.owner.clone());
         let fact = ProfileFact {
             owner: &profile_owner,
@@ -88,9 +86,9 @@ impl ConversationService {
             connectors: &[],
         };
         match self.profile_ask(caller, owner, deleted, fact) {
-            AccessDecision::Allow { .. } => Ok(true),
-            AccessDecision::Deny(AccessDenial::Unavailable) => Err(TeamRegistryError::Unavailable),
-            AccessDecision::Deny(_) => Ok(false),
+            AccessDecision::Allow { .. } => Some(true),
+            AccessDecision::Deny(AccessDenial::Unavailable) => None,
+            AccessDecision::Deny(_) => Some(false),
         }
     }
 
@@ -126,18 +124,16 @@ impl ConversationService {
             .await
             .map_err(unavailable)?
             .root;
-        let profile_owner = OwnerRef::Group(chosen.owner.clone());
-        let fact = ProfileFact {
-            owner: &profile_owner,
-            owner_is_root: chosen.owner == root,
-            connectors: &[],
-        };
-        match self.profile_ask(&caller, record.owner(), record.deletion().is_some(), fact) {
-            AccessDecision::Allow { .. } => {}
-            AccessDecision::Deny(AccessDenial::Unavailable) => {
-                return Err(ConversationError::Unavailable)
-            }
-            AccessDecision::Deny(_) => return Err(ConversationError::ProfileNotUsable),
+        match self.may_bind(
+            &caller,
+            record.owner(),
+            record.deletion().is_some(),
+            chosen,
+            &root,
+        ) {
+            Some(true) => {}
+            Some(false) => return Err(ConversationError::ProfileNotUsable),
+            None => return Err(ConversationError::Unavailable),
         }
         let before = team.bindings.bound(&id).await.map_err(unavailable)?;
         if before.as_ref() == Some(&profile) {
@@ -222,17 +218,8 @@ impl ConversationService {
             .map_err(|_| ChannelError::Unavailable)?
             .root;
         let may_use = |profile: &AgentProfile| {
-            let profile_owner = OwnerRef::Group(profile.owner.clone());
-            let fact = ProfileFact {
-                owner: &profile_owner,
-                owner_is_root: profile.owner == root,
-                connectors: &[],
-            };
-            match self.profile_ask(caller, to, false, fact) {
-                AccessDecision::Allow { .. } => Ok(true),
-                AccessDecision::Deny(AccessDenial::Unavailable) => Err(ChannelError::Unavailable),
-                AccessDecision::Deny(_) => Ok(false),
-            }
+            self.may_bind(caller, to, false, profile, &root)
+                .ok_or(ChannelError::Unavailable)
         };
         if chosen.is_some() || !matches!(to.subject(), OwnerRef::Group(_)) {
             for id in moving {

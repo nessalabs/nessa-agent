@@ -4,7 +4,7 @@ use crate::application::agent_profiles::{
 };
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    ConnectorFact, RequestShape,
+    ConnectorFact, ConversationError, RequestShape,
 };
 use crate::domain::ChannelId;
 use crate::domain::ProfileId;
@@ -214,7 +214,7 @@ impl ConversationService {
                         .ok_or(TeamRegistryError::Refused("invalid_request"))?;
                 self.access()
                     .admit(&record, caller)
-                    .map_err(|_| TeamRegistryError::Refused("invalid_request"))?;
+                    .map_err(|refusal| listing_refusal(ConversationError::from(refusal)))?;
                 (
                     record.owner().clone(),
                     record.deletion().is_some(),
@@ -224,7 +224,7 @@ impl ConversationService {
             ProfileTarget::Channel(id) => match self
                 .channel_use_owner(caller, id)
                 .await
-                .map_err(|_| TeamRegistryError::Refused("invalid_request"))?
+                .map_err(listing_refusal)?
             {
                 Some(owner) => (owner, false, None),
                 None => {
@@ -246,7 +246,10 @@ impl ConversationService {
         let root = self.organization_groups(caller).await?.root;
         let mut listed = Vec::new();
         for profile in set.profiles.into_values() {
-            if self.may_bind(caller, &owner, deleted, &profile, &root)? {
+            if self
+                .may_bind(caller, &owner, deleted, &profile, &root)
+                .ok_or(TeamRegistryError::Unavailable)?
+            {
                 let bound = counts.get(&profile.id).copied().unwrap_or(0);
                 listed.push(ListedProfile { profile, bound });
             }
@@ -495,5 +498,14 @@ impl ConversationService {
             ConnectorApplied::Reused => Err(TeamRegistryError::Reused),
             ConnectorApplied::Refused(refusal) => Err(TeamRegistryError::Refused(refusal.code())),
         }
+    }
+}
+
+fn listing_refusal(error: ConversationError) -> TeamRegistryError {
+    match error {
+        ConversationError::Unavailable
+        | ConversationError::Metadata
+        | ConversationError::Storage(_) => TeamRegistryError::Unavailable,
+        _ => TeamRegistryError::Refused("invalid_request"),
     }
 }

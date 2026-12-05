@@ -1,4 +1,5 @@
 import { AgentMark } from "../../onboarding/ui/agent-mark"
+import { agentName } from "../workspace/model/workspace-index"
 import type { ChatProfile } from "../workspace/model/team-chat-profile"
 import { DesktopIcon } from "./icons"
 import {
@@ -17,17 +18,15 @@ export interface ComposerProfile {
   readonly shown: ChatProfile | undefined
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
-  readonly onAsk: () => void
+  readonly onAsk: (resume: () => void) => void
   readonly onPick: (profileId: string) => void
   readonly onManage?: () => void
 }
 
-const agentNames = { claude: "Claude", codex: "Codex" } as const
-
 function ProfileMark({ profile }: { profile: ChatProfile }) {
   return (
     <span className="desktop-provider-mark">
-      <AgentMark id={profile.agent} name={agentNames[profile.agent]} />
+      <AgentMark id={profile.agent} name={agentName(profile.agent)} />
     </span>
   )
 }

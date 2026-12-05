@@ -5,7 +5,9 @@ import {
   type ComposerModel,
 } from "../../model/composer-options"
 
-export type ProfileAgent = "claude" | "codex"
+import type { ProfileAgent } from "../../workspace/model/team-chat-profile"
+
+export type { ProfileAgent }
 export type ProfileAccess = "ask" | "auto" | "full"
 
 export const profileAgents: readonly ProfileAgent[] = ["claude", "codex"]

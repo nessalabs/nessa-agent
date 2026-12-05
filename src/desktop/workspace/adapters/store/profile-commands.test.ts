@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest"
 import type { ChatProfiles } from "../../model/team-chat-profile"
 import { fakeSource, ready, settle, summary, testIndex } from "../../testing"
-import { openSession, pickProfile, readChatProfiles, sendMessage } from "./commands"
+import {
+  newSession,
+  openSession,
+  pickProfile,
+  readChatProfiles,
+  sendMessage,
+} from "./commands"
 import { workspaceActions } from "./slice"
 
 const reviewer = {
@@ -163,6 +169,24 @@ describe("team chat profiles in the store", () => {
     await store.dispatch(sendMessage({ initiator: "person", sessionId: "t", text: "Go" }))
     await settle()
     expect(sentWith(source)).toEqual(["pf_two"])
+  })
+
+  it("starts a new team chat on its profile's agent and model", async () => {
+    const source = teamSource([async () => ({ profiles: [builder] })])
+    const { store } = await ready(source)
+    const draftId = store.dispatch(newSession({ channelId: "team" }))
+    if (!draftId) throw new Error("no draft")
+    await store.dispatch(readChatProfiles(draftId))
+    await store.dispatch(
+      sendMessage({ initiator: "person", sessionId: draftId, text: "Go" }),
+    )
+    await settle()
+    const sent = source.calls.find((call) => call[0] === "send")?.[1]
+    expect(sent).toMatchObject({
+      profileId: "pf_two",
+      model: { provider: "openai", modelId: "gpt-5" },
+      start: { channelId: "team" },
+    })
   })
 
   it("keeps a binding the window made when a later read goes by channel", async () => {

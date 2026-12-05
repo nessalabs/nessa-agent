@@ -15,13 +15,10 @@ import { isProfileRefusal } from "../../model/team-chat-profile"
 
 type Asking =
   | { readonly kind: "browse" }
-  | { readonly kind: "send" }
+  | { readonly kind: "send"; readonly resume: () => void }
   | { readonly kind: "resend"; readonly messageId: string }
 
-export function useComposerProfile(
-  sessionId: string,
-  send: () => void,
-): ComposerProfile | undefined {
+export function useComposerProfile(sessionId: string): ComposerProfile | undefined {
   const dispatch = useWorkspaceDispatch()
   const team = useWorkspaceSelector((state) => teamChat(state.workspace, sessionId))
   const read = useWorkspaceSelector((state) =>
@@ -39,8 +36,6 @@ export function useComposerProfile(
   })
   const manage = useFeature("teams")
   const [asking, setAsking] = useState<Asking | undefined>()
-  const sendRef = useRef(send)
-  sendRef.current = send
 
   useEffect(() => {
     if (team) void dispatch(readChatProfiles(sessionId))
@@ -62,10 +57,13 @@ export function useComposerProfile(
     [dispatch, sessionId],
   )
 
-  const onAsk = useCallback(() => {
-    void dispatch(readChatProfiles(sessionId))
-    setAsking({ kind: "send" })
-  }, [dispatch, sessionId])
+  const onAsk = useCallback(
+    (resume: () => void) => {
+      void dispatch(readChatProfiles(sessionId))
+      setAsking({ kind: "send", resume })
+    },
+    [dispatch, sessionId],
+  )
 
   const pendingRef = useRef(asking)
   pendingRef.current = asking
@@ -75,7 +73,7 @@ export function useComposerProfile(
       const pending = pendingRef.current
       dispatch(pickProfile({ sessionId, profileId }))
       setAsking(undefined)
-      if (pending?.kind === "send") sendRef.current()
+      if (pending?.kind === "send") pending.resume()
       if (pending?.kind === "resend")
         void dispatch(
           resendMessage({ sessionId, messageId: pending.messageId, initiator: "person" }),
