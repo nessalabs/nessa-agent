@@ -51,8 +51,12 @@ describe("team profiles section", () => {
       kind: "sending",
       change: { kind: "save", draft: { name: "Reviewer" } },
     })
-    expect(profilesReducer(sending, { type: "settled", seq: sending.seq - 1 })).toBe(sending)
-    expect(profilesReducer(sending, { type: "settled", seq: sending.seq }).kind).toBe("idle")
+    expect(profilesReducer(sending, { type: "settled", seq: sending.seq - 1 })).toBe(
+      sending,
+    )
+    expect(profilesReducer(sending, { type: "settled", seq: sending.seq }).kind).toBe(
+      "idle",
+    )
   })
 
   it("keeps the sheet open with the draft when a save is refused", () => {
@@ -74,7 +78,14 @@ describe("team profiles section", () => {
     expect(profilesReducer(sending, { type: "add" })).toBe(sending)
     expect(profilesReducer(sending, { type: "remove", id: "pf_two" })).toBe(sending)
     expect(
-      profilesReducer(sending, { type: "refused", seq: sending.seq, code: "profile_in_use" }),
-    ).toMatchObject({ kind: "idle", refusal: { code: "profile_in_use", change: "remove" } })
+      profilesReducer(sending, {
+        type: "refused",
+        seq: sending.seq,
+        code: "profile_in_use",
+      }),
+    ).toMatchObject({
+      kind: "idle",
+      refusal: { code: "profile_in_use", change: "remove" },
+    })
   })
 })

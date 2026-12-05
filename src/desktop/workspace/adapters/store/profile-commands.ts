@@ -32,9 +32,7 @@ export function startsIn(
 
 export function teamChat(state: WorkspaceState, sessionId: string): boolean {
   const channelId = channelIdOf(state, sessionId)
-  return (
-    channelId !== undefined && channelOf(state, channelId)?.owner?.kind === "group"
-  )
+  return channelId !== undefined && channelOf(state, channelId)?.owner?.kind === "group"
 }
 
 export function profileForNextTurn(

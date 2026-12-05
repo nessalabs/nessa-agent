@@ -51,9 +51,7 @@ describe("team chat profiles", () => {
     const { gateway, source } = ready()
     await source.send({ ...first, profileId: "pf_two" })
     expect(
-      gateway.calls
-        .map((call) => call.method)
-        .filter((method) => method !== "subscribe"),
+      gateway.calls.map((call) => call.method).filter((method) => method !== "subscribe"),
     ).toEqual(["create", "setProfile", "send"])
     expect(gateway.calls.find((call) => call.method === "setProfile")?.args).toEqual([
       chat,
@@ -92,7 +90,9 @@ describe("team chat profiles", () => {
     const started = await source.profiles?.(chat)
     expect(started?.bound).toBe("pf_one")
     expect(
-      gateway.calls.filter((call) => call.method === "profilesFor").map((call) => call.args),
+      gateway.calls
+        .filter((call) => call.method === "profilesFor")
+        .map((call) => call.args),
     ).toEqual([[{ channelId: team }], [{ conversationId: chat }]])
     source.dispose()
   })

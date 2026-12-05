@@ -1,4 +1,8 @@
-import { agentForProvider, composerModels, type ComposerModel } from "../../model/composer-options"
+import {
+  agentForProvider,
+  composerModels,
+  type ComposerModel,
+} from "../../model/composer-options"
 
 export type ProfileAgent = "claude" | "codex"
 export type ProfileAccess = "ask" | "auto" | "full"
@@ -90,17 +94,24 @@ function send(state: ProfilesState, change: ProfileChange): ProfilesState {
   return { kind: "sending", change, seq: state.seq + 1 }
 }
 
-export function profilesReducer(state: ProfilesState, event: ProfilesEvent): ProfilesState {
+export function profilesReducer(
+  state: ProfilesState,
+  event: ProfilesEvent,
+): ProfilesState {
   const { seq } = state
   switch (event.type) {
     case "add":
-      return state.kind === "sending" ? state : { kind: "editing", draft: newDraft(), seq }
+      return state.kind === "sending"
+        ? state
+        : { kind: "editing", draft: newDraft(), seq }
     case "edit":
       return state.kind === "sending"
         ? state
         : { kind: "editing", draft: draftOf(event.profile), seq }
     case "draft":
-      return state.kind === "editing" ? { kind: "editing", draft: event.draft, seq } : state
+      return state.kind === "editing"
+        ? { kind: "editing", draft: event.draft, seq }
+        : state
     case "cancel":
       return state.kind === "editing" ? { kind: "idle", seq } : state
     case "save":
@@ -111,7 +122,9 @@ export function profilesReducer(state: ProfilesState, event: ProfilesEvent): Pro
           })
         : state
     case "remove":
-      return state.kind === "sending" ? state : send(state, { kind: "remove", id: event.id })
+      return state.kind === "sending"
+        ? state
+        : send(state, { kind: "remove", id: event.id })
     case "settled":
       return state.kind === "sending" && seq === event.seq ? { kind: "idle", seq } : state
     case "refused": {

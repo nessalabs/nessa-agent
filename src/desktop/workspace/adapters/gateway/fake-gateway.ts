@@ -1069,8 +1069,7 @@ export function fakeGateway(
         answer("profilesFor", [target], () => ({
           revision: 1,
           profiles: [...profiles],
-          ...("conversationId" in target &&
-          profileBindings.has(target.conversationId)
+          ...("conversationId" in target && profileBindings.has(target.conversationId)
             ? { conversationProfileId: profileBindings.get(target.conversationId) }
             : {}),
         })) as never,

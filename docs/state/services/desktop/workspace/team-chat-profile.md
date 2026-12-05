@@ -16,8 +16,10 @@ sources:
   - crates/nessa-conversation/src/application/service/team_profiles.rs
   - src/desktop/workspace/model/team-chat-profile.ts
   - src/desktop/workspace/adapters/store/session-commands.ts
+  - src/desktop/workspace/adapters/store/profile-commands.ts
   - src/desktop/workspace/adapters/gateway/gateway-source.ts
   - src/desktop/workspace/ui/panes/composer-profile.ts
+  - src/desktop/teams/model/team-profiles.ts
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/TeamChatProfile.tla
@@ -57,6 +59,7 @@ team chat shows a profile in the place of the model.
 | Whether a turn may start | the gateway, at turn start | shows the refusal by opening the picker |
 | The profile the next message goes with | the person's pick, held in the window until a read shows the chat bound to it | shows it |
 | The team's default | none is stored: the only usable profile, when there is exactly one | preselects it |
+| A team's profiles themselves | the gateway's profile registry, changed at the revision Settings › Teams last read (`profile.save`, `profile.remove`) | Settings › Teams lists the team's own on its page; a refused change keeps the sheet open with the gateway's reason and reads again |
 
 ## The composer
 

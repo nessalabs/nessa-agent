@@ -134,7 +134,11 @@ export const screens = [
     ],
   },
   teams("list", ["teams-list.tsx"]),
-  teams("team", ["team-page.tsx", "people-section.tsx"], "&team=design"),
+  teams(
+    "team",
+    ["team-page.tsx", "people-section.tsx", "profiles-section.tsx"],
+    "&team=design",
+  ),
   teams("access", ["project-access.tsx"]),
   teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
 ]

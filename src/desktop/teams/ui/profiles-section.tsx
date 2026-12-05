@@ -129,7 +129,9 @@ export function ProfilesSection({
         />
       </div>
       <p className="teams-refusal" role="status">
-        {state.kind === "idle" && state.refusal ? profileRefusalText(state.refusal) : null}
+        {state.kind === "idle" && state.refusal
+          ? profileRefusalText(state.refusal)
+          : null}
       </p>
       <div className="teams-card">
         {profiles.kind === "failed" ? (

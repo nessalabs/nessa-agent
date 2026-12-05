@@ -50,7 +50,9 @@ function shown(
 }
 
 const typeName = (value: string) => {
-  const field = document.querySelector<HTMLInputElement>('input[aria-label="Profile name"]')
+  const field = document.querySelector<HTMLInputElement>(
+    'input[aria-label="Profile name"]',
+  )
   if (!field) throw new Error("no name field")
   act(() => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
@@ -106,8 +108,8 @@ describe("team profiles section", () => {
     press("Save")
     await flush()
     expect(document.querySelector(".teams-profile-sheet")).not.toBeNull()
-    expect(document.querySelector(".teams-profile-sheet .teams-refusal")?.textContent).toBe(
-      "Only an admin manages this team’s profiles.",
-    )
+    expect(
+      document.querySelector(".teams-profile-sheet .teams-refusal")?.textContent,
+    ).toBe("Only an admin manages this team’s profiles.")
   })
 })

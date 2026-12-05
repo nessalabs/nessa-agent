@@ -3,7 +3,12 @@ import type { ChatProfiles } from "../../model/team-chat-profile"
 import { fakeSource, ready, settle, summary, testIndex } from "../../testing"
 import { openSession, pickProfile, readChatProfiles, sendMessage } from "./commands"
 
-const reviewer = { id: "pf_one", name: "Reviewer", agent: "claude", model: "opus" } as const
+const reviewer = {
+  id: "pf_one",
+  name: "Reviewer",
+  agent: "claude",
+  model: "opus",
+} as const
 const builder = { id: "pf_two", name: "Builder", agent: "codex", model: "gpt-5" } as const
 
 function teamSource(answers: (() => Promise<ChatProfiles>)[]) {
