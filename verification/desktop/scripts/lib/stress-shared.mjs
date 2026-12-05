@@ -1872,9 +1872,14 @@ export function escapeRegExp(text) {
  * Turn this window's gateway linking on or off, and reconnect the client.
  * The restart is owned by the window: the browser's next conversation read
  * is what says it came back, and that read is what keeps the connection
- * refusal off the console check.
+ * refusal off the console check. Background turns are held for it, as for
+ * every other restart, and `run.restarts` counts it.
  */
 export async function setWindowLinking(run, enabled) {
+  await run.exclusive(() => linkingRestart(run, enabled))
+}
+
+async function linkingRestart(run, enabled) {
   let held = false
   await run.restartConsole.during(run.opened, async () => {
     let result
@@ -1891,6 +1896,7 @@ export async function setWindowLinking(run, enabled) {
       held = true
       return true
     }
+    run.restarts += 1
     run.client.close()
     if (!(await run.restartConsole.readable(60_000))) return false
     run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
