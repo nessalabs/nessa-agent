@@ -1114,3 +1114,29 @@ async fn a_runner_that_only_reads_is_closed_at_the_silence_limit_despite_a_backl
         "the silence limit closed the connection before the backlog drained ({read} read)"
     );
 }
+
+#[tokio::test]
+async fn a_run_queued_before_a_reset_is_never_sent() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    let bound = LeaderFrame::RunBound(sandbox_runner::RunBound {
+        run: "run-1".to_owned(),
+        cmd_epoch: 3,
+        execution_id: "execution-1".to_owned(),
+    });
+    assert_eq!(world.hub.send(&key, bound.clone()), Ok(()));
+    RunnerLink::close(
+        world.hub.as_ref(),
+        &key,
+        nessa_sandbox::application::Closing::Reset,
+    );
+    assert_eq!(world.hub.send(&key, bound), Err(NotSent::NotConnected));
+    match next(&mut client).await {
+        Some(LeaderFrame::Refused(refused)) => {
+            assert_eq!(refused.reason, RefusedReason::Superseded)
+        }
+        None => {}
+        other => panic!("the queued run was sent after the reset: {other:?}"),
+    }
+}

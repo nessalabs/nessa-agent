@@ -75,6 +75,8 @@ enum Outgoing {
 
 type SnapshotAnswer = Result<Snapshotted, SnapshotFailure>;
 
+type Closer = Arc<std::sync::OnceLock<Option<RefusedReason>>>;
+
 struct Live {
     key: InstanceKey,
     admitted: Admitted,
@@ -83,6 +85,7 @@ struct Live {
     retired: bool,
     connection: u64,
     outbox: mpsc::UnboundedSender<Outgoing>,
+    closing: Closer,
     snapshots: BTreeMap<String, oneshot::Sender<SnapshotAnswer>>,
     egress_revision: u64,
 }
@@ -155,7 +158,7 @@ impl RunnerHub {
         let live = links
             .live
             .get(&key.sandbox)
-            .filter(|live| &live.key == key)
+            .filter(|live| &live.key == key && live.closing.get().is_none())
             .ok_or(NotSent::NotConnected)?;
         if matches!(frame, LeaderFrame::Launch(_) | LeaderFrame::RunBound(_))
             && (links.holds.contains_key(&key.sandbox) || !live.snapshots.is_empty())
@@ -247,7 +250,9 @@ impl RunnerHub {
         let mut adoption = adoption;
         let admitted = adoption.admitted.clone();
         let (outbox, inbox) = mpsc::unbounded_channel();
-        let Some((connection, stale)) = self.register(&admitted, &adoption.allow, ticket, outbox)
+        let closing = Closer::default();
+        let Some((connection, stale)) =
+            self.register(&admitted, &adoption.allow, ticket, outbox, closing.clone())
         else {
             refuse(&mut socket, RefusedReason::Superseded, self.timing.write).await;
             return;
@@ -275,7 +280,8 @@ impl RunnerHub {
                 }
             });
         }
-        self.run(socket, admitted.clone(), connection, inbox).await;
+        self.run(socket, admitted.clone(), connection, inbox, closing)
+            .await;
         self.unregister(&admitted.key, connection);
     }
 
@@ -299,6 +305,7 @@ impl RunnerHub {
         allow: &AllowSet,
         ticket: u64,
         outbox: mpsc::UnboundedSender<Outgoing>,
+        closing: Closer,
     ) -> Option<(u64, bool)> {
         let key = &admitted.key;
         let mut links = self.links();
@@ -333,13 +340,14 @@ impl RunnerHub {
                 retired: false,
                 connection,
                 outbox,
+                closing,
                 snapshots: BTreeMap::new(),
                 egress_revision: 0,
             },
         );
         if let Some(replaced) = replaced {
             let reason = (replaced.key != *key).then_some(RefusedReason::Superseded);
-            let _ = replaced.outbox.send(Outgoing::Close(reason));
+            shut(&replaced, reason);
         }
         Some((connection, stale))
     }
@@ -368,6 +376,7 @@ impl RunnerHub {
         mut admitted: Admitted,
         connection: u64,
         mut inbox: mpsc::UnboundedReceiver<Outgoing>,
+        closing: Closer,
     ) {
         let mut keepalive = tokio::time::interval(self.timing.keepalive);
         keepalive.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -377,6 +386,13 @@ impl RunnerHub {
         let mut work: JoinSet<Done> = JoinSet::new();
         let mut renewing = false;
         loop {
+            if let Some(reason) = closing.get() {
+                match reason {
+                    Some(reason) => refuse(&mut socket, *reason, self.timing.write).await,
+                    None => close(&mut socket, self.timing.write).await,
+                }
+                return;
+            }
             if nessa_timer::clock::now() >= heard + self.timing.silence {
                 tracing::info!(sandbox = %admitted.key, "the runner went silent; closing");
                 close(&mut socket, self.timing.write).await;
@@ -385,6 +401,7 @@ impl RunnerHub {
             let silence = nessa_timer::clock::sleep_until(heard + self.timing.silence);
             tokio::select! {
                 outgoing = inbox.recv() => match outgoing {
+                    Some(Outgoing::Frame(_)) if closing.get().is_some() => {}
                     Some(Outgoing::Frame(frame)) => {
                         if send(&mut socket, &frame, self.timing.write).await.is_err() {
                             return;
@@ -669,6 +686,11 @@ async fn next_frame(socket: &mut WebSocket) -> Option<RunnerFrame> {
     }
 }
 
+fn shut(live: &Live, reason: Option<RefusedReason>) {
+    let _ = live.closing.set(reason);
+    let _ = live.outbox.send(Outgoing::Close(reason));
+}
+
 async fn send(socket: &mut WebSocket, frame: &LeaderFrame, limit: Duration) -> Result<(), ()> {
     let bytes = frame.encode().map_err(|error| {
         tracing::warn!(%error, "a leader frame did not encode");
@@ -729,7 +751,7 @@ impl RunnerLink for RunnerHub {
                 Closing::Reset | Closing::Superseded => Some(RefusedReason::Superseded),
                 Closing::Destroyed => Some(RefusedReason::Destroyed),
             };
-            let _ = live.outbox.send(Outgoing::Close(reason));
+            shut(live, reason);
         }
     }
 
