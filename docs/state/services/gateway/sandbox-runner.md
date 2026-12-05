@@ -198,6 +198,13 @@ frame, so the runner replays it on every same-epoch adopt, and the leader
 takes a repeat as already known. An adopt at a higher epoch drops them: the
 new term resumes such turns as successors (contract §10).
 
+Two rules keep the adapters honest about the physical world. Every wait on a
+process (its stop grace, its reaping, the end of its output) is bounded, and
+when the bound passes the run is reported gone with `cleanup.confirmed:
+false` instead of waiting for an event that may never come. The firewall is
+default-deny for turn uids and for the runner uid: it names what may pass,
+and drops every other packet whatever its protocol.
+
 ## Negative controls and witnesses
 
 | Scenario | Probe | Expected to break |

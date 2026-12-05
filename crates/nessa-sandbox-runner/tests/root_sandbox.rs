@@ -285,6 +285,18 @@ async fn case_8() {
     assert_ne!(direct.end, CommandEnd::Exited { code: 0 });
     assert_eq!(text(&direct.stdout), "");
 
+    let lite = leader
+        .task(
+            "lite",
+            "python3 -c \"import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, 136); s.sendto(b'x', ('10.99.0.1', 9))\"",
+        )
+        .await;
+    assert_ne!(
+        lite.end,
+        CommandEnd::Exited { code: 0 },
+        "a turn uid sent UDP-Lite past the firewall"
+    );
+
     let runner_direct = tokio::process::Command::new("curl")
         .args(["-sS", "-m", "5", "--noproxy", "*", "http://10.99.0.1:8081/"])
         .output()

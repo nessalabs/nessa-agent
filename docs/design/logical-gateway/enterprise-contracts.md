@@ -1060,7 +1060,7 @@ The schema is `protocol/internal/sandbox-runner.schema.json`. The Rust mirror is
 - `gitCredential.mint`, `gitCredential.issued` and `gitCredential.refused` serve the git credential helper `/opt/nessa/bin/nessa-git-credential` over `GIT_CREDENTIAL_SOCKET`, answered from `GithubInstallationTokens`.
 - `launch.agent` is §1.2's `AgentLaunchSpec`.
 - The native home is fixed (§7). Copy-in and copy-out go through `/var/lib/nessa-runner/native/<agent>`.
-- Turn and task uids reach only `127.0.0.1:7480` and `127.0.0.1:7481`. An nftables owner match drops every other TCP connection of those uids.
+- Turn and task uids reach only `127.0.0.1:7480` and `127.0.0.1:7481`. An nftables owner match drops every other packet of those uids, whatever its protocol (TCP is reset). The runner uid is default-deny too.
 - `InstanceKey` and `WorkloadName` carry `inc8`.
 
 The turn-token frames (`turnToken.mint`, `.issued`, `.refused`) ride this channel unchanged, with a `request` correlation id.

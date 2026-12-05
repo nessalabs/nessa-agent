@@ -355,6 +355,13 @@ async fn wait_out(
     }
 }
 
+async fn reaped(exit: impl std::future::Future, within: Duration) {
+    tokio::select! {
+        _ = exit => {}
+        _ = nessa_timer::clock::sleep(within) => {}
+    }
+}
+
 async fn drained<T>(mut task: tokio::task::JoinHandle<T>, within: Duration) -> Option<T> {
     tokio::select! {
         done = &mut task => done.ok(),
@@ -487,7 +494,7 @@ impl Processes for LocalProcesses {
                 }
             }
             let cleanup = group.kill_all().await;
-            let _ = child.wait().await;
+            reaped(child.wait(), drain).await;
             if let Some(output) = output {
                 if drained(output, drain).await.is_none() {
                     let _ = inbox.send(Event::ChannelClosed {
@@ -581,7 +588,7 @@ impl Processes for LocalProcesses {
                 }
             };
             let cleanup = group.kill_all().await;
-            let _ = child.wait().await;
+            reaped(child.wait(), drain).await;
             let output = |task: Option<tokio::task::JoinHandle<Vec<u8>>>| async move {
                 match task {
                     Some(task) => drained(task, drain).await.unwrap_or_default(),

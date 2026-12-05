@@ -43,7 +43,7 @@ impl Ruleset {
              \x20   type filter hook output priority 0; policy accept;\n\
              \x20   meta skuid {first}-{last} oif lo ip daddr 127.0.0.1 tcp dport {{ {MODEL_PORT}, {PROXY_PORT} }} accept\n\
              \x20   meta skuid {first}-{last} meta l4proto tcp reject with tcp reset\n\
-             \x20   meta skuid {first}-{last} meta l4proto udp drop\n",
+             \x20   meta skuid {first}-{last} drop\n",
             v4 = elements(self.runner_targets.as_deref().unwrap_or(&[]), true),
             v6 = elements(self.runner_targets.as_deref().unwrap_or(&[]), false),
         );
@@ -56,7 +56,8 @@ impl Ruleset {
                  \x20   meta skuid {runner} meta l4proto {{ tcp, udp }} th dport 53 accept\n\
                  \x20   meta skuid {runner} ip daddr . tcp dport @runner_v4 accept\n\
                  \x20   meta skuid {runner} ip6 daddr . tcp dport @runner_v6 accept\n\
-                 \x20   meta skuid {runner} meta l4proto tcp reject with tcp reset\n"
+                 \x20   meta skuid {runner} meta l4proto tcp reject with tcp reset\n\
+                 \x20   meta skuid {runner} drop\n"
             ));
         }
         text.push_str("  }\n}\n");
@@ -80,6 +81,9 @@ mod tests {
             "meta skuid 20000-20999 oif lo ip daddr 127.0.0.1 tcp dport { 7480, 7481 } accept"
         ));
         assert!(text.contains("meta skuid 20000-20999 meta l4proto tcp reject with tcp reset"));
+        assert!(text
+            .trim_end()
+            .ends_with("meta skuid 20000-20999 drop\n  }\n}"));
         assert!(!text.contains("meta skuid 0 "));
     }
 
@@ -100,8 +104,6 @@ mod tests {
         ));
         assert!(text.contains("elements = { 2001:db8::1 . 443 };"));
         assert!(text.contains("meta skuid 0 meta mark 0x7481 accept"));
-        assert!(text
-            .trim_end()
-            .ends_with("meta skuid 0 meta l4proto tcp reject with tcp reset\n  }\n}"));
+        assert!(text.trim_end().ends_with("meta skuid 0 drop\n  }\n}"));
     }
 }
