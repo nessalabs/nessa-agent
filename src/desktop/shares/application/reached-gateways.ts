@@ -1,0 +1,313 @@
+/**
+ * The window's reaches of other people's personal gateways, through its own
+ * gateway (`docs/state/services/desktop/workspace/teammate-reach.md`): the
+ * one owner of which gateways the window reaches, what each shows, what each
+ * last said it shares with the person, and the guest-only conversation source
+ * each gateway's chats open in. `guestReaches` (`@nessa/client`) owns every
+ * reach's own loop; this keeps the window's side of it.
+ */
+import type { ShareApi } from "@nessa/client"
+import type { GuestChat } from "../../workspace"
+import {
+  offeredGateways,
+  reachedAnswered,
+  reachedAway,
+  reachedOffers,
+  reachedShown,
+  type Reached,
+  type ReachedGateway,
+  type ReachShown,
+} from "../model/reached"
+import { RECEIVED_PAGES, type SharesRead } from "../model/shares"
+
+type ShareOffersResult = Awaited<ReturnType<ShareApi["offers"]>>
+
+/** One reach's view, as `guestReaches` tells it. */
+export interface ReachView<S> {
+  readonly shown: ReachShown
+  readonly session?: S
+}
+
+/** The reaches the window runs, over one organization. */
+export interface Reaches {
+  read(offers: ShareOffersResult): void
+  stop(): Promise<void>
+}
+
+/** The organization the window reaches gateways through, as the person there. */
+export interface ReachOrganization<S> {
+  /**
+   * Which organization, over which clients: reaches over another one, or
+   * over a client since replaced, are not this one's.
+   */
+  readonly id: string
+  offers(): Promise<ShareOffersResult>
+  /** Starts the reaches, each told as it changes. */
+  reaches(changed: (gatewayKey: string, view: ReachView<S> | undefined) => void): Reaches
+}
+
+/** The conversations of one reached gateway, which only its guest chats open in. */
+export interface GuestSource {
+  guests(chats: readonly GuestChat[]): void
+  onGuestRefused(listener: (conversationId: string, refusal: unknown) => void): () => void
+  dispose(): void
+}
+
+export interface ReachedPorts<S, W extends GuestSource> {
+  /**
+   * The organization the window reaches through now; `unlinked` when the Mac
+   * is linked to none, `unreachable` when it is linked but the window can't
+   * reach that organization now.
+   */
+  organization(): Promise<ReachOrganization<S> | "unlinked" | "unreachable">
+  /** What a gateway shares with the person, read over its live session, at most `pages` pages. */
+  received(session: S, pages: number): Promise<SharesRead>
+  /** A guest-only source for one gateway, connecting to its live session. */
+  source(gatewayKey: string, connect: () => Promise<S>): W
+  /**
+   * The reach's session as a source may hold it: the reach alone ends it, so
+   * the source closing its handle leaves the session open.
+   */
+  lend(session: S): S
+}
+
+/** A reached gateway's guest-only source, as the window's conversations route to it. */
+export interface ReachedEntry<W> {
+  readonly gatewayKey: string
+  readonly gatewayId: string
+  readonly title: string
+  readonly live: boolean
+  readonly source: W
+}
+
+export interface ReachedGateways<W> {
+  /** Reads the offers again, and what each live gateway shares, at most `pages` pages each from now on. */
+  read(pages?: number): void
+  /** What the window holds of each reached gateway. */
+  reached(): Reached
+  entries(): readonly ReachedEntry<W>[]
+  /** Hears each change of `reached` or `entries`. */
+  subscribe(listener: () => void): () => void
+  /** Ends every reach and holds nothing; a later read starts again. */
+  stop(): Promise<void>
+}
+
+/**
+ * The window's own id for one reach of a gateway: never one the registry
+ * holds, and another for each reach, so a new source's chats never meet
+ * what the window kept of an earlier one.
+ */
+export function reachedGatewayId(gatewayKey: string, generation: number): string {
+  return `guest:${gatewayKey}.${generation}`
+}
+
+/** A gateway's guest chats as its source is told them: each says the gateway is away while it is. */
+export function reachedGuests(gateway: ReachedGateway): readonly GuestChat[] {
+  const away = reachedAway(gateway) ? gateway.title : undefined
+  return gateway.chats.map((chat) => ({
+    conversationId: chat.conversationId,
+    access: chat.access,
+    ...(chat.title === undefined ? {} : { title: chat.title }),
+    ...(away === undefined ? {} : { away }),
+  }))
+}
+
+class Unavailable extends Error {
+  constructor(gatewayKey: string, shown: string) {
+    super(`The personal gateway ${gatewayKey} is ${shown}`)
+    this.name = "ReachUnavailable"
+  }
+}
+
+export function reachedGateways<S, W extends GuestSource>(
+  ports: ReachedPorts<S, W>,
+): ReachedGateways<W> {
+  let held: Reached = new Map()
+  let generations = 0
+  let asked = 0
+  let offersAsked = 0
+  let ending = false
+  let pages = RECEIVED_PAGES
+  let running: { id: string; reaches: Reaches } | undefined
+  const sessions = new Map<string, S>()
+  const sources = new Map<
+    string,
+    { generation: number; source: W; off: () => void; entry: ReachedEntry<W> }
+  >()
+  const waiting = new Map<
+    string,
+    Set<{ resolve: (s: S) => void; reject: (e: unknown) => void }>
+  >()
+  const listeners = new Set<() => void>()
+
+  const settleWaiting = (gatewayKey: string) => {
+    const waiters = waiting.get(gatewayKey)
+    if (!waiters) return
+    const gateway = held.get(gatewayKey)
+    const session = sessions.get(gatewayKey)
+    if (gateway?.shown === "opening") return
+    waiting.delete(gatewayKey)
+    for (const waiter of waiters)
+      if (session !== undefined && gateway?.shown === "live")
+        waiter.resolve(ports.lend(session))
+      else waiter.reject(new Unavailable(gatewayKey, gateway?.shown ?? "gone"))
+  }
+
+  const connect = (gatewayKey: string, generation: number) => (): Promise<S> => {
+    const gateway = held.get(gatewayKey)
+    const session = sessions.get(gatewayKey)
+    if (!gateway || gateway.generation !== generation)
+      return Promise.reject(new Unavailable(gatewayKey, "gone"))
+    if (gateway.shown === "live" && session !== undefined)
+      return Promise.resolve(ports.lend(session))
+    if (gateway.shown !== "opening")
+      return Promise.reject(new Unavailable(gatewayKey, gateway.shown))
+    return new Promise<S>((resolve, reject) => {
+      const waiters = waiting.get(gatewayKey) ?? new Set()
+      waiters.add({ resolve, reject })
+      waiting.set(gatewayKey, waiters)
+    })
+  }
+
+  /** The sources follow what is held: one per gateway held and not ended, told its chats. */
+  const sync = () => {
+    for (const [gatewayKey, kept] of sources) {
+      const gateway = held.get(gatewayKey)
+      if (gateway && gateway.generation === kept.generation && gateway.shown !== "ended")
+        continue
+      sources.delete(gatewayKey)
+      kept.off()
+      kept.source.guests([])
+      kept.source.dispose()
+    }
+    for (const gateway of held.values()) {
+      if (gateway.shown === "ended") continue
+      let kept = sources.get(gateway.gatewayKey)
+      if (!kept) {
+        const source = ports.source(
+          gateway.gatewayKey,
+          connect(gateway.gatewayKey, gateway.generation),
+        )
+        const off = source.onGuestRefused(() => ask(gateway.gatewayKey))
+        kept = {
+          generation: gateway.generation,
+          source,
+          off,
+          entry: entryOf(gateway, source),
+        }
+        sources.set(gateway.gatewayKey, kept)
+      } else if (
+        kept.entry.title !== gateway.title ||
+        kept.entry.live !== (gateway.shown === "live")
+      )
+        kept.entry = entryOf(gateway, kept.source)
+      kept.source.guests(reachedGuests(gateway))
+    }
+  }
+
+  const entryOf = (gateway: ReachedGateway, source: W): ReachedEntry<W> => ({
+    gatewayKey: gateway.gatewayKey,
+    gatewayId: reachedGatewayId(gateway.gatewayKey, gateway.generation),
+    title: gateway.title,
+    live: gateway.shown === "live",
+    source,
+  })
+
+  const set = (next: Reached) => {
+    if (next === held || (ending && next.size > 0)) return
+    held = next
+    sync()
+    for (const gatewayKey of [...waiting.keys()]) settleWaiting(gatewayKey)
+    for (const listener of [...listeners]) listener()
+  }
+
+  /** Asks a live gateway what it shares; the answer is taken as `reachedAnswered` says. */
+  const ask = (gatewayKey: string) => {
+    const gateway = held.get(gatewayKey)
+    const session = sessions.get(gatewayKey)
+    if (ending || gateway?.shown !== "live" || session === undefined) return
+    asked += 1
+    const seq = asked
+    const { generation } = gateway
+    ports.received(session, pages).then(
+      (value) => set(reachedAnswered(held, gatewayKey, generation, seq, value)),
+      (error: unknown) =>
+        console.warn("A personal gateway's shares were not read", gatewayKey, error),
+    )
+  }
+
+  const changed =
+    (id: string) => (gatewayKey: string, view: ReachView<S> | undefined) => {
+      if (running?.id !== id) return
+      if (view?.session === undefined) sessions.delete(gatewayKey)
+      else sessions.set(gatewayKey, view.session)
+      if (view === undefined) return
+      set(reachedShown(held, gatewayKey, view.shown))
+      if (view.shown === "live") ask(gatewayKey)
+      settleWaiting(gatewayKey)
+    }
+
+  const letGo = async () => {
+    const was = running
+    running = undefined
+    sessions.clear()
+    set(new Map())
+    await was?.reaches.stop()
+  }
+
+  let turn: Promise<void> = Promise.resolve()
+  /** Reads and endings run one at a time: a new reach starts only once the one before has hung up. */
+  const inTurn = (step: () => Promise<void>): Promise<void> => {
+    const next = turn.then(step)
+    turn = next.catch(() => {})
+    return next
+  }
+
+  const read = async (mine: number) => {
+    if (ending || mine !== offersAsked) return
+    const organization = await ports.organization()
+    if (ending || mine !== offersAsked) return
+    if (organization === "unreachable") return
+    if (organization === "unlinked" || (running && running.id !== organization.id))
+      await letGo()
+    if (organization === "unlinked") return
+    const offers = await organization.offers()
+    if (ending || mine !== offersAsked) return
+    if (!running)
+      running = {
+        id: organization.id,
+        reaches: organization.reaches(changed(organization.id)),
+      }
+    running.reaches.read(offers)
+    set(reachedOffers(held, offeredGateways(offers.offers), () => ++generations))
+    for (const gatewayKey of held.keys()) ask(gatewayKey)
+  }
+
+  return {
+    read(more) {
+      if (more !== undefined) pages = more
+      offersAsked += 1
+      const mine = offersAsked
+      inTurn(() => read(mine)).catch((error: unknown) =>
+        console.warn("The organization's offers were not read", error),
+      )
+    },
+    reached: () => held,
+    entries: () => [...sources.values()].map((kept) => kept.entry),
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    async stop() {
+      offersAsked += 1
+      await inTurn(async () => {
+        ending = true
+        try {
+          await letGo()
+        } finally {
+          ending = false
+        }
+      })
+    },
+  }
+}

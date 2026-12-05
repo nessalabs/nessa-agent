@@ -26,8 +26,10 @@ export interface SignedInOrganization {
 
 export interface OrgLinkPorts {
   readonly mac: () => Promise<MacClient>
-  /** The organizations the window is signed in to now. */
+  /** The organizations the window is signed in to and connected to now. */
   readonly organizations: () => readonly SignedInOrganization[]
+  /** Whether the window is signed in to an organization it is not connected to now, and may be again. */
+  readonly organizationsWaiting: () => boolean
   readonly organization: (gatewayId: string) => Promise<OrganizationClient>
   /** Hears each change of which organizations the window is signed in to. */
   readonly onOrganizations: (listener: () => void) => () => void
@@ -84,6 +86,44 @@ export async function linkMac(
 
 /**
  * The organization the Mac is linked to, when the window is signed in to it:
+ * the registry's entry for it, and the window's client there. `unlinked`
+ * when the Mac is linked to none, or the window is signed in to none it is
+ * linked to; `unreachable` when the one it is linked to may be among those
+ * the window can't reach now.
+ */
+export async function linkedGateway(ports: OrgLinkPorts): Promise<
+  | {
+      readonly gatewayId: string
+      readonly organization: OrganizationClient
+      readonly organizationId: string
+      readonly name: string
+    }
+  | "unlinked"
+  | "unreachable"
+> {
+  const { link } = await (await ports.mac()).org.linkStatus()
+  if (!link) return "unlinked"
+  let unanswered = ports.organizationsWaiting()
+  for (const { gatewayId } of ports.organizations()) {
+    try {
+      const organization = await ports.organization(gatewayId)
+      const keys = await organization.org.keys()
+      if (keys.organizationId !== link.organizationId) continue
+      return {
+        gatewayId,
+        organization,
+        organizationId: link.organizationId,
+        name: link.organizationName,
+      }
+    } catch {
+      unanswered = true
+    }
+  }
+  return unanswered ? "unreachable" : "unlinked"
+}
+
+/**
+ * The organization the Mac is linked to, when the window is signed in to it:
  * the Mac names the organization, and its own gateway answers who is in it.
  */
 export async function linkedOrganization(ports: OrgLinkPorts): Promise<
@@ -94,21 +134,11 @@ export async function linkedOrganization(ports: OrgLinkPorts): Promise<
     }
   | undefined
 > {
-  const { link } = await (await ports.mac()).org.linkStatus()
-  if (!link) return undefined
-  for (const { gatewayId } of ports.organizations()) {
-    try {
-      const organization = await ports.organization(gatewayId)
-      const keys = await organization.org.keys()
-      if (keys.organizationId !== link.organizationId) continue
-      return {
-        organizationId: link.organizationId,
-        name: link.organizationName,
-        candidates: (query) => organization.shares.candidates(query),
-      }
-    } catch {
-      continue
-    }
+  const found = await linkedGateway(ports)
+  if (typeof found === "string") return undefined
+  return {
+    organizationId: found.organizationId,
+    name: found.name,
+    candidates: (query) => found.organization.shares.candidates(query),
   }
-  return undefined
 }

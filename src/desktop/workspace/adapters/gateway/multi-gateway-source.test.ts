@@ -156,6 +156,33 @@ describe("multiGatewaySource (ADR 1417 G1, G2, G6, G9, G10, G11)", () => {
     expect(idx.sessions[1].id).toBe(qualifyEntityId("cloud-1", "sess-1"))
   })
 
+  it("never lists a guest-only gateway, and routes its chats to it", async () => {
+    const local = fakeWorkspaceSource("Local")
+    const guest = fakeWorkspaceSource("Guest")
+    const { backing } = makeBacking([
+      {
+        gatewayId: LOCAL_GATEWAY_ID,
+        label: "This Mac",
+        status: "connected",
+        workspace: local.source,
+      },
+      {
+        gatewayId: "guest:k",
+        label: "Saurav's Mac",
+        status: "connected",
+        workspace: guest.source,
+        listed: false,
+      },
+    ])
+    const composite = multiGatewaySource(backing)
+    const idx = await composite.index()
+    expect(guest.source.index).not.toHaveBeenCalled()
+    expect(idx.sections.map((s) => s.name)).toEqual(["Nessa"])
+    const read = await composite.transcript(qualifyEntityId("guest:k", "c1"))
+    expect(guest.source.transcript).toHaveBeenCalledWith("c1")
+    expect(read.sessionId).toBe(qualifyEntityId("guest:k", "c1"))
+  })
+
   it("isolates gateway B failure while gateway A stays live (G1)", async () => {
     const local = fakeWorkspaceSource("Local")
     const cloud = fakeWorkspaceSource("Cloud", { failIndex: true })

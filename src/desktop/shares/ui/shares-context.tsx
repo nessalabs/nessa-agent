@@ -5,6 +5,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react"
 import { useFeature } from "../../app-mode"
@@ -14,6 +15,8 @@ import {
   type SharedChatSummary,
   type SharesGateway,
 } from "../adapters/shares-gateway"
+import type { ReachedGateways } from "../application/reached-gateways"
+import type { Reached } from "../model/reached"
 import {
   guestChats,
   projectChatsKept,
@@ -57,6 +60,9 @@ interface CandidatesRead {
 
 const ProjectChatsContext = createContext<ProjectChats<SharedChatSummary>>(new Map())
 
+const nothingReached: Reached = new Map()
+const ReachedContext = createContext<Reached>(nothingReached)
+
 const CandidatesContext = createContext<CandidatesRead>({
   read: { kind: "reading" },
   reread: () => {},
@@ -71,16 +77,28 @@ const CandidatesContext = createContext<CandidatesRead>({
  * newer read asks `share.chats` for every project it shares, numbered the
  * same way (`projectChatsAnswered`), and hands the chats the shares reach to
  * the window's conversations as guest chats (`guestChats`); a refused step
- * in one reads again.
+ * in one reads again. Other people's own gateways that offer the person
+ * something (`reached`) are read on the same occasions.
  */
 export function SharesProvider({
   gateway: given,
+  reached: givenReached,
   children,
 }: {
   gateway: SharesGateway | undefined
+  reached?: ReachedGateways<unknown>
   children: ReactNode
 }) {
-  const gateway = useFeature("teams") ? given : undefined
+  const teams = useFeature("teams")
+  const gateway = teams ? given : undefined
+  const reached = teams ? givenReached : undefined
+  const reachedNow = useSyncExternalStore(
+    useCallback(
+      (listener: () => void) => reached?.subscribe(listener) ?? noop,
+      [reached],
+    ),
+    () => reached?.reached() ?? nothingReached,
+  )
   const [pages, setPages] = useState(RECEIVED_PAGES)
   const showMore = useCallback(() => setPages((count) => count + RECEIVED_PAGES), [])
   const count = useRef({ asked: 0, at: new WeakMap<SharesRead, number>() })
@@ -148,6 +166,21 @@ export function SharesProvider({
       window.removeEventListener("focus", reread)
     }
   }, [gateway, reread, rereadCandidates])
+  useEffect(() => {
+    if (!reached) return
+    return () => void reached.stop()
+  }, [reached])
+  useEffect(() => {
+    if (!reached) return
+    const read = () => reached.read(pages)
+    read()
+    const timer = window.setInterval(read, RECEIVED_EVERY_MS)
+    window.addEventListener("focus", read)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener("focus", read)
+    }
+  }, [reached, pages])
   return (
     <SharesContext.Provider value={gateway}>
       <ReceivedContext.Provider
@@ -157,13 +190,22 @@ export function SharesProvider({
           value={{ read: shown(candidates), reread: rereadCandidates }}
         >
           <ProjectChatsContext.Provider value={projects}>
-            {children}
+            <ReachedContext.Provider value={reachedNow}>
+              {children}
+            </ReachedContext.Provider>
           </ProjectChatsContext.Provider>
         </CandidatesContext.Provider>
       </ReceivedContext.Provider>
     </SharesContext.Provider>
   )
 }
+
+/** Other people's own gateways the window reaches, and what each last said it shares with the person. */
+export function useReachedShares(): Reached {
+  return useContext(ReachedContext)
+}
+
+function noop() {}
 
 export function useSharesGateway(): SharesGateway | undefined {
   return useContext(SharesContext)

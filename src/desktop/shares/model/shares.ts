@@ -9,6 +9,9 @@ import type { SessionSummary } from "../../workspace/model/workspace-index"
  * gateway's clock, sent beside the shares (`nowMs`), never this window's.
  */
 
+/** The most pages of `share.received` one read walks (32 shares each). */
+export const RECEIVED_PAGES = 8
+
 /** What a share lets its person do; each allows what the ones before it do. */
 export type ShareAccess = "read" | "comment" | "use"
 
