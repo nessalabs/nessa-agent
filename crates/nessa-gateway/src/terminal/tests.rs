@@ -1792,6 +1792,73 @@ fn a_save_while_the_helper_was_not_told_is_forgotten_on_the_next_connection() {
 }
 
 #[test]
+fn an_enabled_settings_update_cannot_outrun_a_disable() {
+    let store = Arc::new(MemoryResumeStore::default());
+    store
+        .save_settings(&ResumeSettings {
+            enabled: true,
+            rules: Vec::new(),
+        })
+        .unwrap();
+    let engine = Arc::new(SnapshotEngine {
+        sessions: Mutex::new(Vec::new()),
+        omitted: Mutex::new(Vec::new()),
+        starts: std::sync::atomic::AtomicUsize::new(0),
+        hook: Mutex::new(None),
+        bound: Mutex::new(Vec::new()),
+        refuse_rename: std::sync::atomic::AtomicBool::new(false),
+        refuse_forget: std::sync::atomic::AtomicBool::new(false),
+        retain: std::sync::atomic::AtomicBool::new(true),
+        refuse_retention: std::sync::atomic::AtomicBool::new(false),
+    });
+    let hub = TerminalHub::with_resume(
+        Some(engine.clone()),
+        Arc::new(Fixed),
+        Some(ResumeParts {
+            store: store.clone(),
+            processes: Arc::new(OneAccount),
+        }),
+    );
+    let hold = hub.arm_settings_hold();
+    let keeping = Arc::clone(&hub);
+    let keep = std::thread::spawn(move || {
+        keeping
+            .set_resume_settings(ResumeSettings {
+                enabled: true,
+                rules: Vec::new(),
+            })
+            .unwrap();
+    });
+    hold.wait_entered();
+    let disabling = Arc::clone(&hub);
+    let turn_off = std::thread::spawn(move || {
+        disabling
+            .set_resume_settings(ResumeSettings {
+                enabled: false,
+                rules: Vec::new(),
+            })
+            .unwrap();
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while hold.arrivals() < 2 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the disable did not reach the settings lock"
+        );
+        std::thread::yield_now();
+    }
+    assert!(hub.resume_settings().unwrap().enabled);
+    assert!(engine.retain.load(std::sync::atomic::Ordering::SeqCst));
+    hold.release();
+    keep.join().unwrap();
+    turn_off.join().unwrap();
+    assert_eq!(
+        hub.resume_settings().unwrap().enabled,
+        engine.retain.load(std::sync::atomic::Ordering::SeqCst)
+    );
+}
+
+#[test]
 fn closing_while_the_gateway_is_frozen_still_forgets_the_record() {
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, _) = kept_and_reported(store.clone());

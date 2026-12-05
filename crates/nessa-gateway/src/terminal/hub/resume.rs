@@ -138,6 +138,51 @@ impl TerminalHub {
         }
     }
 
+    /// For tests: the next settings update waits after it holds the settings
+    /// lock and has read whether resume was on.
+    #[cfg(test)]
+    pub(crate) fn arm_settings_hold(&self) -> Arc<SettingsHold> {
+        let hold = SettingsHold::new();
+        *self
+            .resume
+            .as_ref()
+            .expect("resume is set")
+            .settings_hold
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Arc::clone(&hold));
+        hold
+    }
+
+    #[cfg(test)]
+    fn pause_settings_update(&self, resume: &Resume) {
+        let hold = resume
+            .settings_hold
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        let Some(hold) = hold else {
+            return;
+        };
+        {
+            let mut entered = hold
+                .entered
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            *entered = true;
+            hold.entered_wake.notify_all();
+        }
+        let mut release = hold
+            .release
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        while !*release {
+            release = hold
+                .release_wake
+                .wait(release)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+    }
+
     /// For tests: hold the write lock `freeze` takes, so a change can be made
     /// to wait on it while the freeze lands.
     #[cfg(test)]
@@ -170,7 +215,13 @@ impl TerminalHub {
             .as_ref()
             .ok_or(ResumeSettingsError::Unavailable)?;
         let settings = settings.checked().map_err(ResumeSettingsError::Invalid)?;
+        // The enabled bit, the helper tell, and the store are one section.
+        // An update that leaves resume on holds it too, so a disable cannot
+        // turn the helper off between the read and the store.
+        let _syncing = resume.syncing();
         let was_enabled = resume.settings().enabled;
+        #[cfg(test)]
+        self.pause_settings_update(resume);
         tracing::info!(
             target: "nessa::terminal",
             enabled = settings.enabled,
@@ -179,16 +230,12 @@ impl TerminalHub {
         );
         if settings.enabled {
             if !was_enabled {
-                let _syncing = resume.syncing();
                 self.tell_retention_on(resume)?;
-                self.store_resume_settings(resume, &settings)?;
-            } else {
-                self.store_resume_settings(resume, &settings)?;
             }
+            self.store_resume_settings(resume, &settings)?;
             return Ok(settings);
         }
         if was_enabled {
-            let _syncing = resume.syncing();
             self.store_resume_settings(resume, &settings)?;
             resume.suppress.store(true, Ordering::Release);
             let told = match &self.engine {

@@ -180,7 +180,10 @@ is on. Turning resume off writes that, and while it is off a new save
 does not become `Saved`. Turning resume on tells the helper before the
 settings are stored as on. A tell that does not land leaves the settings
 off, so a later snapshot is not allowed to restore a save from that
-period. On the next connection, while resume is still off, that state is
+period. The enabled bit is read under the same lock that covers that
+tell and the store, including an update that leaves resume on. A
+disable cannot land between the read and the store, so Settings cannot
+stay on while the helper has already been told to stop keeping saves. On the next connection, while resume is still off, that state is
 written on the helper before a `Saved` row is kept. A save the helper
 recorded before it was told is forgotten by that write. The record is inserted before the session thread can
 report, and storing the pump afterwards does not mark the session
@@ -393,6 +396,7 @@ does not adopt it. A server exit is not that loss.
 | H37 | Running, a save is on the record and its notification is not yet queued | Forget, or retention is turned off | Forgotten. The queued notifications follow the record | The save is queued before the records lock is released, so the forget cannot be queued ahead of it. The next inventory says Forgotten. A `Saved` notification is not delivered after that forget |
 | H38 | Starting, the hook has registered the snapshot, and the call waiting for ready has not continued | The pump thread ends | The row stays gone | `ThreadEnded` drops the cached id and the hub row before that call continues. The call does not adopt the snapshot again, so `bind` does not register the id. The row is not open. The next inventory does not describe it. An engine that never called the hook is adopted by that call, once |
 | H39 | Running, a close, a forget, or a rename is queued | The acknowledgement for that token arrives, or it does not | That call returns, or it times out | See the control-request table. One acknowledgement finishes exactly the request it names. A later request cannot take an earlier waiter. The hub title and the saved title change only to the title the helper recorded for that token. An older token does not roll them back. A snapshot is not applied again after a later lifecycle event |
+| H40 | Ready, resume on | Two settings updates overlap, and one of them leaves resume on | The stored enabled bit matches the helper | The enabled bit is read under the same lock that covers the helper tell and the store. The update that leaves resume on holds that lock too. A disable cannot land between the read and the store |
 
 A control request is queued, acknowledged, failed, or timed out.
 
@@ -414,7 +418,7 @@ A control request is queued, acknowledged, failed, or timed out.
 | Resume notifications for a session follow that session's record, including the resume state in a snapshot. | The records lock is held from the resume change through the enqueue of the matching notification. A snapshot takes the records lock before the link-slot lock and enqueues its pages before releasing the records lock. The link slot is never taken before the records lock. The records lock is not held across a socket write. |
 | A close or a forget the helper record did not take is not success. | The server drops a row only after the record drops the session, or when the snapshot no longer has that id. The server removes a saved file for a live session only after the record says `Forgotten`, including when resume is turned off for every retained session. A saved program that is not a helper session has no record to update. The record exists before the session thread can report, and a later pump store does not mark it running. |
 | A paste is delivered in order or it is not success. | Input frames are queued together when they fit in the data queue. A later frame is not queued after an earlier one was dropped. The call fails when the writer is closed or the frames were not queued. A multi-thread runtime waits off the worker, bounded by the open wait. A current-thread runtime worker rejects instead of waiting. |
-| A save while retention is off does not come back. | The helper stores whether retention is on. While it is off, a save does not become `Saved`, and turning it off forgets the `Saved` records it already has. The server stores settings as on only after the helper has been told. Until that tell lands, a snapshot's `Saved` row is not kept. On the next connection, resume still off is written to the helper before that row is kept. |
+| A save while retention is off does not come back. | The helper stores whether retention is on. While it is off, a save does not become `Saved`, and turning it off forgets the `Saved` records it already has. The server stores settings as on only after the helper has been told. Until that tell lands, a snapshot's `Saved` row is not kept. On the next connection, resume still off is written to the helper before that row is kept. The enabled bit is read under the same lock that covers the tell and the store, including an update that leaves resume on, so a disable cannot leave Settings on after the helper was told to stop. |
 | A described session's program status is the helper record's, including when it is empty. | Reconciling a running row copies `program_status` whether or not it is present. An empty value clears the status the hub was showing. |
 | A data-queue frame the caller treats as done is queued, or the call fails. | Attach, detach, resize, history, and input wait for a slot on the data queue, bounded by the open wait, off a multi-thread worker. A current-thread worker rejects instead of waiting. The output destination is registered before `Attach` can be taken by the writer, and removed if the frame is not queued. The hub's view and the cached size change only after the call succeeds. A rejected resize leaves the cached size, so the same fit is sent again. Those frames stay behind input already queued. The supervisor lock is not held while waiting for room. |
 | A redraw request is kept until the helper can receive it. | When a view cannot take a frame, `Saturated` is sent on the control queue. A full data queue does not drop it. If the writer is gone, the request stays on the session until a writer can take it. |
@@ -653,6 +657,7 @@ owner.
   that title and then the earlier token's title. The hub treats the
   higher token as newer and keeps the title the helper has already
   replaced. The next server adopts the other title.
+- **Read whether resume was on, then take the lock only on the path that changes it.** An update that leaves resume on stores the settings after a concurrent disable has told the helper to stop. Settings stay on. The next connection sees them on and does not write retention off, so a later save is discarded. The lock is taken before the read and held across the tell and the store on every path.
 - **Have the helper assign a revision when it applies the rename.**
   The helper already applies one control frame at a time, in the order
   the server pushed. A revision on the way back is a second order. The
@@ -736,9 +741,10 @@ renames of one session in flight, where the first acknowledgement
 completes the second call, or the earlier caller writes its title
 after the later one and rolls the row back, or a token taken before
 the push so the helper applies the higher token first and the hub
-keeps that title while the record has the later one. A close and a
-forget use
-the same waiter. A rename the helper does not acknowledge, because
+keeps that title while the record has the later one. Also try to
+falsify two settings updates in flight, one of them leaving resume on,
+where the stored enabled bit is on and the helper has already been told
+to stop keeping saves. A close and a forget use the same waiter. A rename the helper does not acknowledge, because
 the session has no identity, must not finish another request. The
 state model does not check that token. `Open` still has one waiter.
 A second start of the same id would replace it. The hub does not

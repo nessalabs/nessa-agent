@@ -3,8 +3,8 @@
 use super::*;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use tokio::sync::{mpsc, watch};
 
 mod resume;
@@ -78,6 +78,60 @@ struct Resume {
     /// terminal closed meanwhile never has a record written after its
     /// close forgot it.
     writing: Mutex<()>,
+    /// Set by a test that needs one settings update to wait inside the
+    /// critical section, after the lock is held and before the store.
+    #[cfg(test)]
+    settings_hold: Mutex<Option<Arc<SettingsHold>>>,
+}
+
+/// A test pause inside `set_resume_settings`, after the settings lock is
+/// held. `arrivals` counts callers that have reached that lock.
+#[cfg(test)]
+pub(crate) struct SettingsHold {
+    entered: Mutex<bool>,
+    entered_wake: Condvar,
+    release: Mutex<bool>,
+    release_wake: Condvar,
+    arrivals: AtomicUsize,
+}
+
+#[cfg(test)]
+impl SettingsHold {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            entered: Mutex::new(false),
+            entered_wake: Condvar::new(),
+            release: Mutex::new(false),
+            release_wake: Condvar::new(),
+            arrivals: AtomicUsize::new(0),
+        })
+    }
+
+    pub(crate) fn wait_entered(&self) {
+        let mut entered = self
+            .entered
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        while !*entered {
+            entered = self
+                .entered_wake
+                .wait(entered)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+    }
+
+    pub(crate) fn arrivals(&self) -> usize {
+        self.arrivals.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn release(&self) {
+        let mut release = self
+            .release
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *release = true;
+        self.release_wake.notify_all();
+    }
 }
 
 impl Resume {
@@ -95,6 +149,15 @@ impl Resume {
     }
 
     fn syncing(&self) -> std::sync::MutexGuard<'_, ()> {
+        #[cfg(test)]
+        if let Some(hold) = self
+            .settings_hold
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .as_ref()
+        {
+            hold.arrivals.fetch_add(1, Ordering::SeqCst);
+        }
         self.syncing
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -228,6 +291,8 @@ impl TerminalHub {
                 suppress: AtomicBool::new(suppress),
                 syncing: Mutex::new(()),
                 writing: Mutex::new(()),
+                #[cfg(test)]
+                settings_hold: Mutex::new(None),
             }
         });
         let hooked = engine.clone();
