@@ -250,7 +250,7 @@ pub fn codex_config_file(
     };
     let args: Vec<String> = auth_args.iter().map(|arg| toml_string(arg)).collect();
     Some(format!(
-        "model_provider = {provider}\n\n[model_providers.{PROVIDER_ID}]\nname = {provider}\nbase_url = {base_url}\nwire_api = \"responses\"\nrequires_openai_auth = false\n\n[model_providers.{PROVIDER_ID}.auth]\ncommand = {command}\nargs = [{args}]\nrefresh_interval_ms = {refresh_interval_ms}\n",
+        "model_provider = {provider}\nweb_search = \"disabled\"\n\n[model_providers.{PROVIDER_ID}]\nname = {provider}\nbase_url = {base_url}\nwire_api = \"responses\"\nrequires_openai_auth = false\n\n[model_providers.{PROVIDER_ID}.auth]\ncommand = {command}\nargs = [{args}]\nrefresh_interval_ms = {refresh_interval_ms}\n",
         provider = toml_string(PROVIDER_ID),
         base_url = toml_string(&resolve(base_url, at)),
         command = toml_string(&resolve(auth_command, at)),

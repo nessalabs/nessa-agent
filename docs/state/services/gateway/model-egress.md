@@ -92,7 +92,7 @@ Take a turn Ana started in a team chat whose team has no key of its own.
 ```mermaid
 stateDiagram-v2
     [*] --> Checking: request with turn token
-    Checking --> Refused: wrong workload, revoked, epoch below cached epoch
+    Checking --> Refused: wrong workload, revoked, epoch below cached epoch, epoch above the refreshed term
     Checking --> Admitting: token valid
     Admitting --> Refused: settled + reserved + W over limit
     Admitting --> InFlight: permit W written (version-checked) / forward under the proxy's id

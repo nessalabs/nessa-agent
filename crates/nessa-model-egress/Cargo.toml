@@ -1,0 +1,40 @@
+[package]
+name = "nessa-model-egress"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "A team turn's model egress: prices, disjoint usage buckets, the ledger and budget stores, the turn token check, and the provider adapters behind `nessa egress serve` (ADR 1705, P2-5)."
+
+[features]
+contract-tests = []
+
+[dependencies]
+async-trait = "0.1"
+axum = "0.8"
+base64 = "0.22"
+bytes = "1"
+futures-util = "0.3"
+getrandom = "0.3"
+nessa-agent-launch = { path = "../nessa-agent-launch" }
+nessa-deployment = { path = "../nessa-deployment" }
+nessa-postgres = { path = "../nessa-postgres" }
+nessa-sql = { path = "../nessa-sql" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "stream"] }
+ring = "=0.17.14"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["net", "rt", "sync", "time"] }
+tracing = "0.1"
+zeroize = "=1.9.0"
+
+[dev-dependencies]
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-model-egress = { path = ".", features = ["contract-tests"] }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "net", "rt", "rt-multi-thread", "time"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,970 @@
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use nessa_agent_launch::protocol::{OriginKind, Payer, PayerKind};
+use nessa_agent_launch::spec::EgressProvider;
+use nessa_deployment::{Epoch, StoreIncarnation};
+use nessa_sql::{params, Dialect, Row, SqlError, SqlSchema, SqlStore, Tx};
+
+use crate::application::{
+    AccountSpend, AccountsAt, AdmitRequest, Attribution, BudgetRefusal, CostLimitStore,
+    EgressStore, EgressStoreError, Held, LimitApplied, RowEnd, RowPage, RowQuery, TurnRevocations,
+};
+use crate::domain::{
+    Admission, BudgetScope, CacheTtl, CostLimit, CostMicros, InputBucket, LedgerOutcome, LedgerRow,
+    LimitPeriod, LimitsAt, PeriodKey, RequestId, RunRef, TokenUsage, MAX_COST_LIMITS,
+};
+
+pub const SCHEMA: SqlSchema = SqlSchema {
+    name: "model_egress_ledger",
+    sqlite: concat!("PRAGMA user_version = 1;\n", include_str!("ledger.sql")),
+    postgres: include_str!("ledger.sql"),
+};
+
+const COLUMNS: &str = "request_id, seq, store_incarnation, conversation_id, turn_id, run_epoch, provider_request_id,
+  organization_id, owning_group_id, initiator_id, origin_kind, payer_kind, payer_id, payer_fallback, provider, model,
+  uncached_input, output, reasoning, cache_read, cache_write_5m, cache_write_30m, cache_write_1h, cache_write_12h,
+  unsplit_input, unsplit_ceiling, server_tool_uses, cost_micros, reserved_micros, price_version, outcome,
+  admitted_at_ms, settled_at_ms";
+
+pub struct SqlLedger {
+    store: SqlStore,
+    holder: String,
+    #[cfg(feature = "contract-tests")]
+    clock: std::sync::Mutex<Option<u64>>,
+}
+
+impl SqlLedger {
+    pub(crate) fn new(store: SqlStore) -> Self {
+        let mut random = [0u8; 16];
+        getrandom::fill(&mut random).expect("the operating system gives random bytes");
+        Self {
+            store,
+            holder: random.iter().map(|byte| format!("{byte:02x}")).collect(),
+            #[cfg(feature = "contract-tests")]
+            clock: std::sync::Mutex::new(None),
+        }
+    }
+
+    #[cfg(feature = "contract-tests")]
+    pub fn set_store_clock(&self, at_ms: Option<u64>) {
+        *self
+            .clock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = at_ms;
+    }
+
+    fn now(&self, tx: &mut dyn Tx) -> Result<u64, SqlError> {
+        #[cfg(feature = "contract-tests")]
+        if let Some(at) = *self
+            .clock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        {
+            return Ok(at);
+        }
+        let sql = match tx.dialect() {
+            Dialect::Sqlite => "SELECT CAST(unixepoch('subsec') * 1000 AS INTEGER)",
+            Dialect::Postgres => "SELECT (extract(epoch FROM clock_timestamp()) * 1000)::bigint",
+        };
+        tx.query_one(sql, params![])?.get(0)
+    }
+
+    async fn blocking<T: Send + 'static>(
+        self: &Arc<Self>,
+        work: impl FnOnce(&Self) -> Result<T, EgressStoreError> + Send + 'static,
+    ) -> Result<T, EgressStoreError> {
+        let ledger = Arc::clone(self);
+        tokio::task::spawn_blocking(move || work(&ledger))
+            .await
+            .map_err(|error| EgressStoreError::Unavailable(error.to_string()))?
+    }
+}
+
+#[derive(Clone)]
+pub struct Ledger(pub(crate) Arc<SqlLedger>);
+
+impl Ledger {
+    pub fn over(store: SqlStore) -> Self {
+        Self(Arc::new(SqlLedger::new(store)))
+    }
+}
+
+impl Ledger {
+    #[cfg(feature = "contract-tests")]
+    pub fn set_store_clock(&self, at_ms: Option<u64>) {
+        self.0.set_store_clock(at_ms);
+    }
+}
+
+fn failed(error: SqlError) -> EgressStoreError {
+    match error {
+        SqlError::Conversion(detail) | SqlError::Invalid(detail) | SqlError::Constraint(detail) => {
+            EgressStoreError::Corrupt(detail)
+        }
+        other => EgressStoreError::Unavailable(other.to_string()),
+    }
+}
+
+impl From<SqlError> for EgressStoreError {
+    fn from(error: SqlError) -> Self {
+        failed(error)
+    }
+}
+
+fn corrupt(what: &str) -> EgressStoreError {
+    EgressStoreError::Corrupt(what.to_owned())
+}
+
+fn provider_text(provider: EgressProvider) -> &'static str {
+    match provider {
+        EgressProvider::Anthropic => "anthropic",
+        EgressProvider::Openai => "openai",
+    }
+}
+
+fn provider_of(text: &str) -> Option<EgressProvider> {
+    match text {
+        "anthropic" => Some(EgressProvider::Anthropic),
+        "openai" => Some(EgressProvider::Openai),
+        _ => None,
+    }
+}
+
+fn origin_text(kind: OriginKind) -> String {
+    serde_json::to_value(kind)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+fn origin_of(text: &str) -> Option<OriginKind> {
+    serde_json::from_value(serde_json::Value::String(text.to_owned())).ok()
+}
+
+fn payer_kind_text(kind: PayerKind) -> &'static str {
+    match kind {
+        PayerKind::Team => "team",
+        PayerKind::Organization => "organization",
+    }
+}
+
+fn payer_kind_of(text: &str) -> Option<PayerKind> {
+    match text {
+        "team" => Some(PayerKind::Team),
+        "organization" => Some(PayerKind::Organization),
+        _ => None,
+    }
+}
+
+fn scope_id<'a>(scope: &'a BudgetScope, organization: &'a str) -> &'a str {
+    scope.id(organization)
+}
+
+fn limit_id(scope: &BudgetScope) -> &str {
+    match scope {
+        BudgetScope::Organization => "",
+        BudgetScope::Team(id) | BudgetScope::Person(id) => id,
+    }
+}
+
+fn micros(value: i64) -> Result<CostMicros, EgressStoreError> {
+    CostMicros::new(value).ok_or_else(|| corrupt("a negative cost"))
+}
+
+fn as_i64(value: u64) -> Result<i64, EgressStoreError> {
+    i64::try_from(value).map_err(|_| corrupt("a count above i64"))
+}
+
+fn optional(value: Option<u64>) -> Result<Option<i64>, EgressStoreError> {
+    value.map(as_i64).transpose()
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PermitClaim {
+    store: String,
+    conversation: String,
+    turn: String,
+    run_epoch: u64,
+    organization: String,
+    owning_group: String,
+    initiator: String,
+    origin_kind: OriginKind,
+    payer: Payer,
+    provider: EgressProvider,
+    model: String,
+    price_version: String,
+}
+
+impl PermitClaim {
+    fn of(request: &AdmitRequest) -> Self {
+        let attribution = &request.attribution;
+        Self {
+            store: request.run.store.to_string(),
+            conversation: request.run.conversation.clone(),
+            turn: request.run.turn.clone(),
+            run_epoch: request.run.run_epoch.get(),
+            organization: attribution.organization.clone(),
+            owning_group: attribution.owning_group.clone(),
+            initiator: attribution.initiator.clone(),
+            origin_kind: attribution.origin_kind,
+            payer: attribution.payer.clone(),
+            provider: attribution.provider,
+            model: attribution.model.clone(),
+            price_version: attribution.price_version.clone(),
+        }
+    }
+
+    fn forfeit(
+        self,
+        request: RequestId,
+        reserved: CostMicros,
+    ) -> Result<LedgerRow, EgressStoreError> {
+        let run = RunRef {
+            store: StoreIncarnation::parse(&self.store).map_err(|_| corrupt("a permit's store"))?,
+            conversation: self.conversation,
+            turn: self.turn,
+            run_epoch: Epoch::new(self.run_epoch).map_err(|_| corrupt("a permit's epoch"))?,
+        };
+        let attribution = Attribution {
+            organization: self.organization,
+            owning_group: self.owning_group,
+            initiator: self.initiator,
+            origin_kind: self.origin_kind,
+            payer: self.payer,
+            provider: self.provider,
+            model: self.model,
+            price_version: self.price_version,
+        };
+        Ok(attribution.row(
+            request,
+            &run,
+            RowEnd {
+                outcome: LedgerOutcome::Forfeit,
+                usage: None,
+                cost: reserved,
+                reserved,
+                provider_request_id: None,
+            },
+        ))
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PermitAccount {
+    kind: String,
+    id: String,
+    period: String,
+    start: u64,
+}
+
+fn account_keys(request: &AdmitRequest, now: u64) -> Vec<(BudgetScope, String, PeriodKey)> {
+    let mut keys = Vec::new();
+    for scope in request.scopes() {
+        for period in LimitPeriod::ALL {
+            let id = scope_id(&scope, &request.accounts.organization).to_owned();
+            keys.push((scope.clone(), id, period.key(now)));
+        }
+    }
+    keys.sort_by(|left, right| {
+        (
+            left.0.kind(),
+            &left.1,
+            left.2.period.as_str(),
+            left.2.start_ms,
+        )
+            .cmp(&(
+                right.0.kind(),
+                &right.1,
+                right.2.period.as_str(),
+                right.2.start_ms,
+            ))
+    });
+    keys
+}
+
+impl SqlLedger {
+    fn next_seq(tx: &mut dyn Tx) -> Result<i64, SqlError> {
+        tx.query_one(
+            "UPDATE ledger_sequence SET seq = seq + 1 WHERE singleton RETURNING seq",
+            params![],
+        )?
+        .get(0)
+    }
+
+    fn insert_row(
+        tx: &mut dyn Tx,
+        row: &LedgerRow,
+        admitted_at: u64,
+        settled_at: u64,
+    ) -> Result<(), EgressStoreError> {
+        let seq = Self::next_seq(tx)?;
+        let usage = row.usage;
+        let count = |pick: fn(&TokenUsage) -> u64| optional(usage.as_ref().map(pick));
+        tx.execute(
+            &format!(
+                "INSERT INTO model_usage({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,
+                 ?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33)"
+            ),
+            params![
+                row.request_id.to_string(),
+                seq,
+                row.run.store.to_string(),
+                row.run.conversation,
+                row.run.turn,
+                as_i64(row.run.run_epoch.get())?,
+                row.provider_request_id,
+                row.organization,
+                row.owning_group,
+                row.initiator,
+                origin_text(row.origin_kind),
+                payer_kind_text(row.payer.kind),
+                row.payer.group,
+                row.payer.fallback,
+                provider_text(row.provider),
+                row.model,
+                count(|usage| usage.uncached_input)?,
+                count(|usage| usage.output)?,
+                count(|usage| usage.reasoning)?,
+                count(|usage| usage.cache_read)?,
+                count(|usage| usage.cache_write[CacheTtl::M5.index()])?,
+                count(|usage| usage.cache_write[CacheTtl::M30.index()])?,
+                count(|usage| usage.cache_write[CacheTtl::H1.index()])?,
+                count(|usage| usage.cache_write[CacheTtl::H12.index()])?,
+                count(|usage| usage.unsplit_input)?,
+                usage.and_then(|usage| usage.unsplit_ceiling).map(|bucket| bucket.as_str().to_owned()),
+                count(|usage| usage.server_tool_uses)?,
+                row.cost.get(),
+                row.reserved.get(),
+                row.price_version,
+                row.outcome.as_str().to_owned(),
+                as_i64(admitted_at)?,
+                as_i64(settled_at)?,
+            ],
+        )?;
+        Ok(())
+    }
+
+    fn read_row(found: &Row) -> Result<LedgerRow, EgressStoreError> {
+        let text = |index| found.get::<String>(index).map_err(failed);
+        let count = |index| -> Result<Option<u64>, EgressStoreError> {
+            found
+                .get::<Option<i64>>(index)?
+                .map(|value| u64::try_from(value).map_err(|_| corrupt("a negative count")))
+                .transpose()
+        };
+        let usage = match count(16)? {
+            None => None,
+            Some(uncached_input) => Some(TokenUsage {
+                uncached_input,
+                output: count(17)?.unwrap_or(0),
+                reasoning: count(18)?.unwrap_or(0),
+                cache_read: count(19)?.unwrap_or(0),
+                cache_write: [
+                    count(20)?.unwrap_or(0),
+                    count(21)?.unwrap_or(0),
+                    count(22)?.unwrap_or(0),
+                    count(23)?.unwrap_or(0),
+                ],
+                unsplit_input: count(24)?.unwrap_or(0),
+                unsplit_ceiling: found
+                    .get::<Option<String>>(25)?
+                    .map(|text| {
+                        InputBucket::parse(&text).ok_or_else(|| corrupt("an unsplit ceiling"))
+                    })
+                    .transpose()?,
+                server_tool_uses: count(26)?.unwrap_or(0),
+            }),
+        };
+        let epoch: i64 = found.get(5)?;
+        Ok(LedgerRow {
+            request_id: RequestId::parse(&text(0)?).ok_or_else(|| corrupt("a request id"))?,
+            run: RunRef {
+                store: StoreIncarnation::parse(&text(2)?)
+                    .map_err(|_| corrupt("a store incarnation"))?,
+                conversation: text(3)?,
+                turn: text(4)?,
+                run_epoch: u64::try_from(epoch)
+                    .ok()
+                    .and_then(|epoch| Epoch::new(epoch).ok())
+                    .ok_or_else(|| corrupt("a run epoch"))?,
+            },
+            provider_request_id: found.get(6)?,
+            organization: text(7)?,
+            owning_group: text(8)?,
+            initiator: text(9)?,
+            origin_kind: origin_of(&text(10)?).ok_or_else(|| corrupt("an origin kind"))?,
+            payer: Payer {
+                kind: payer_kind_of(&text(11)?).ok_or_else(|| corrupt("a payer kind"))?,
+                group: text(12)?,
+                fallback: found.get(13)?,
+            },
+            provider: provider_of(&text(14)?).ok_or_else(|| corrupt("a provider"))?,
+            model: text(15)?,
+            usage,
+            cost: micros(found.get(27)?)?,
+            reserved: micros(found.get(28)?)?,
+            price_version: text(29)?,
+            outcome: LedgerOutcome::parse(&text(30)?).ok_or_else(|| corrupt("an outcome"))?,
+            admitted_at_ms: u64::try_from(found.get::<i64>(31)?).map_err(|_| corrupt("a time"))?,
+            settled_at_ms: found
+                .get::<Option<i64>>(32)?
+                .map(|at| u64::try_from(at).map_err(|_| corrupt("a time")))
+                .transpose()?,
+        })
+    }
+
+    fn holding(&self, tx: &mut dyn Tx, now: u64) -> Result<(), EgressStoreError> {
+        let sql = match tx.dialect() {
+            Dialect::Sqlite => "SELECT holder, until_ms FROM egress_holder WHERE singleton",
+            Dialect::Postgres => {
+                "SELECT holder, until_ms FROM egress_holder WHERE singleton FOR SHARE"
+            }
+        };
+        let found = tx.query_one(sql, params![])?;
+        let holder: String = found.get(0)?;
+        let until: i64 = found.get(1)?;
+        if holder == self.holder && until > as_i64(now)? {
+            Ok(())
+        } else {
+            Err(EgressStoreError::NotHolder)
+        }
+    }
+
+    fn hold_now(&self, ttl_ms: u64) -> Result<Held, EgressStoreError> {
+        self.store.write(|tx| {
+            let now = self.now(tx)?;
+            let sql = match tx.dialect() {
+                Dialect::Sqlite => "SELECT holder, until_ms FROM egress_holder WHERE singleton",
+                Dialect::Postgres => {
+                    "SELECT holder, until_ms FROM egress_holder WHERE singleton FOR UPDATE"
+                }
+            };
+            let found = tx.query_one(sql, params![])?;
+            let holder: String = found.get(0)?;
+            let until = u64::try_from(found.get::<i64>(1)?).map_err(|_| corrupt("a hold"))?;
+            match (holder == self.holder, until > now) {
+                (false, true) => return Ok(Held::Busy { until_ms: until }),
+                (true, false) => return Ok(Held::Lapsed),
+                _ => {}
+            }
+            let until = now.saturating_add(ttl_ms);
+            tx.execute(
+                "UPDATE egress_holder SET holder = ?1, until_ms = ?2 WHERE singleton",
+                params![self.holder.clone(), as_i64(until)?],
+            )?;
+            Ok(Held::Holding { until_ms: until })
+        })
+    }
+
+    fn admit_now(&self, request: &AdmitRequest) -> Result<Admission, EgressStoreError> {
+        self.store.write(|tx| {
+            let now = self.now(tx)?;
+            self.holding(tx, now)?;
+            let run = &request.run;
+            if revoked(tx, &request.run)? {
+                return Ok(Admission::Revoked);
+            }
+            let lock = match tx.dialect() {
+                Dialect::Sqlite => "",
+                Dialect::Postgres => " FOR UPDATE",
+            };
+            let keys = account_keys(request, now);
+            let mut held = Vec::new();
+            for (scope, id, key) in &keys {
+                tx.execute(
+                    "INSERT INTO budget_accounts(scope_kind, scope_id, period_kind, period_start, settled_micros, reserved_micros, version)
+                     VALUES (?1, ?2, ?3, ?4, 0, 0, 0) ON CONFLICT DO NOTHING",
+                    params![scope.kind(), id, key.period.as_str(), as_i64(key.start_ms)?],
+                )?;
+                let found = tx.query_one(
+                    &format!(
+                        "SELECT settled_micros, reserved_micros FROM budget_accounts
+                         WHERE scope_kind = ?1 AND scope_id = ?2 AND period_kind = ?3 AND period_start = ?4{lock}"
+                    ),
+                    params![scope.kind(), id, key.period.as_str(), as_i64(key.start_ms)?],
+                )?;
+                held.push((scope.clone(), id.clone(), *key, found.get::<i64>(0)?, found.get::<i64>(1)?));
+            }
+            for (scope, _, key, settled, reserved) in &held {
+                let limit = tx.query_opt(
+                    "SELECT limit_micros FROM cost_limits WHERE scope_kind = ?1 AND scope_id = ?2 AND period_kind = ?3",
+                    params![scope.kind(), limit_id(scope), key.period.as_str()],
+                )?;
+                let Some(limit) = limit else { continue };
+                let limit: i64 = limit.get(0)?;
+                let wanted = settled
+                    .checked_add(*reserved)
+                    .and_then(|sum| sum.checked_add(request.reserve.get()));
+                if wanted.is_some_and(|wanted| wanted <= limit) {
+                    continue;
+                }
+                let end = key.end_ms();
+                tx.execute(
+                    "INSERT INTO budget_refusals(store_incarnation, conversation_id, turn_id, scope_kind, scope_id,
+                       period_kind, period_end_ms, at_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                     ON CONFLICT (store_incarnation, conversation_id, turn_id) DO UPDATE SET
+                       scope_kind = excluded.scope_kind, scope_id = excluded.scope_id,
+                       period_kind = excluded.period_kind, period_end_ms = excluded.period_end_ms, at_ms = excluded.at_ms",
+                    params![
+                        run.store.to_string(),
+                        run.conversation,
+                        run.turn,
+                        scope.kind(),
+                        limit_id(scope),
+                        key.period.as_str(),
+                        as_i64(end)?,
+                        as_i64(now)?,
+                    ],
+                )?;
+                let row = request.attribution.row(
+                    request.request,
+                    run,
+                    RowEnd {
+                        outcome: LedgerOutcome::RefusedBudget,
+                        usage: None,
+                        cost: CostMicros::ZERO,
+                        reserved: request.reserve,
+                        provider_request_id: None,
+                    },
+                );
+                if tx
+                    .query_opt("SELECT 1 FROM model_usage WHERE request_id = ?1", params![request.request.to_string()])?
+                    .is_none()
+                {
+                    Self::insert_row(tx, &row, now, now)?;
+                }
+                return Ok(Admission::Refused {
+                    scope: scope.clone(),
+                    period: key.period,
+                    period_end_ms: end,
+                });
+            }
+            let accounts: Vec<PermitAccount> = held
+                .iter()
+                .map(|(scope, id, key, _, _)| PermitAccount {
+                    kind: scope.kind().to_owned(),
+                    id: id.clone(),
+                    period: key.period.as_str().to_owned(),
+                    start: key.start_ms,
+                })
+                .collect();
+            let inserted = tx.execute(
+                "INSERT INTO budget_permits(request_id, accounts, reserved_micros, admitted_at_ms, holder, claim)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT DO NOTHING",
+                params![
+                    request.request.to_string(),
+                    serde_json::to_string(&accounts).map_err(|_| corrupt("a permit"))?,
+                    request.reserve.get(),
+                    as_i64(now)?,
+                    self.holder.clone(),
+                    serde_json::to_string(&PermitClaim::of(request)).map_err(|_| corrupt("a permit"))?,
+                ],
+            )?;
+            if inserted == 1 {
+                for (scope, id, key, _, _) in &held {
+                    tx.execute(
+                        "UPDATE budget_accounts SET reserved_micros = reserved_micros + ?5
+                         WHERE scope_kind = ?1 AND scope_id = ?2 AND period_kind = ?3 AND period_start = ?4",
+                        params![scope.kind(), id, key.period.as_str(), as_i64(key.start_ms)?, request.reserve.get()],
+                    )?;
+                }
+            }
+            Ok(Admission::Admitted {
+                periods: held
+                    .into_iter()
+                    .map(|(scope, _, key, _, _)| (scope, key))
+                    .collect(),
+            })
+        })
+    }
+
+    fn settle_now(&self, row: &LedgerRow) -> Result<(), EgressStoreError> {
+        self.store.write(|tx| {
+            let now = self.now(tx)?;
+            self.holding(tx, now)?;
+            let request = row.request_id.to_string();
+            if tx
+                .query_opt("SELECT 1 FROM model_usage WHERE request_id = ?1", params![request])?
+                .is_some()
+            {
+                return Ok(());
+            }
+            let permit = tx.query_opt(
+                "SELECT accounts, reserved_micros, admitted_at_ms FROM budget_permits WHERE request_id = ?1",
+                params![request],
+            )?;
+            let admitted_at = match permit {
+                None if row.cost != CostMicros::ZERO => {
+                    return Err(corrupt("a ledger row with a cost and no permit"));
+                }
+                None => now,
+                Some(permit) => {
+                    let accounts: Vec<PermitAccount> =
+                        serde_json::from_str(&permit.get::<String>(0)?).map_err(|_| corrupt("a permit"))?;
+                    let reserved: i64 = permit.get(1)?;
+                    for account in accounts {
+                        tx.execute(
+                            "UPDATE budget_accounts SET reserved_micros = reserved_micros - ?5, settled_micros = settled_micros + ?6
+                             WHERE scope_kind = ?1 AND scope_id = ?2 AND period_kind = ?3 AND period_start = ?4",
+                            params![account.kind, account.id, account.period, as_i64(account.start)?, reserved, row.cost.get()],
+                        )?;
+                    }
+                    tx.execute("DELETE FROM budget_permits WHERE request_id = ?1", params![request])?;
+                    u64::try_from(permit.get::<i64>(2)?).map_err(|_| corrupt("a time"))?
+                }
+            };
+            Self::insert_row(tx, row, admitted_at, now)
+        })
+    }
+
+    fn reconcile_now(&self) -> Result<u64, EgressStoreError> {
+        self.store.write(|tx| {
+            let now = self.now(tx)?;
+            self.holding(tx, now)
+        })?;
+        let left = self.store.read(|tx| {
+            let mut left = Vec::new();
+            for found in tx.query(
+                "SELECT request_id, reserved_micros, claim FROM budget_permits WHERE holder <> ?1 ORDER BY request_id",
+                params![self.holder.clone()],
+            )? {
+                left.push((found.get::<String>(0)?, found.get::<i64>(1)?, found.get::<String>(2)?));
+            }
+            Ok::<_, EgressStoreError>(left)
+        })?;
+        let mut forfeited = 0;
+        for (request, reserved, claim) in left {
+            let request =
+                RequestId::parse(&request).ok_or_else(|| corrupt("a permit's request id"))?;
+            let claim: PermitClaim =
+                serde_json::from_str(&claim).map_err(|_| corrupt("a permit's claim"))?;
+            self.settle_now(&claim.forfeit(request, micros(reserved)?)?)?;
+            forfeited += 1;
+        }
+        Ok(forfeited)
+    }
+
+    fn rows_now(&self, query: &RowQuery) -> Result<RowPage, EgressStoreError> {
+        let after: i64 = match &query.cursor {
+            None => 0,
+            Some(cursor) => cursor.parse().map_err(|_| corrupt("a cursor"))?,
+        };
+        let limit = i64::from(query.limit.clamp(1, 500));
+        self.store.read(|tx| {
+            let found = tx.query(
+                &format!(
+                    "SELECT {COLUMNS} FROM model_usage WHERE seq > ?1 AND admitted_at_ms >= ?2 AND admitted_at_ms < ?3
+                       AND (CAST(?4 AS TEXT) IS NULL OR conversation_id = CAST(?4 AS TEXT)) ORDER BY seq LIMIT ?5"
+                ),
+                params![after, as_i64(query.from_ms)?, as_i64(query.to_ms)?, query.conversation, limit + 1],
+            )?;
+            let more = found.len() as i64 > limit;
+            let mut rows = Vec::new();
+            let mut last = after;
+            for each in found.iter().take(limit as usize) {
+                last = each.get(1)?;
+                rows.push(Self::read_row(each)?);
+            }
+            Ok(RowPage {
+                rows,
+                next: more.then(|| last.to_string()),
+            })
+        })
+    }
+
+    fn accounts_now(&self) -> Result<AccountsAt, EgressStoreError> {
+        self.store.read(|tx| {
+            let now = self.now(tx)?;
+            let mut accounts = Vec::new();
+            for found in tx.query(
+                "SELECT scope_kind, scope_id, period_kind, period_start, settled_micros, reserved_micros
+                 FROM budget_accounts ORDER BY scope_kind, scope_id, period_kind, period_start",
+                params![],
+            )? {
+                let kind: String = found.get(0)?;
+                let period = LimitPeriod::parse(&found.get::<String>(2)?).ok_or_else(|| corrupt("a period"))?;
+                accounts.push(AccountSpend {
+                    scope: BudgetScope::from_parts(&kind, found.get(1)?).ok_or_else(|| corrupt("a scope"))?,
+                    period: PeriodKey {
+                        period,
+                        start_ms: u64::try_from(found.get::<i64>(3)?).map_err(|_| corrupt("a period start"))?,
+                    },
+                    settled: micros(found.get(4)?)?,
+                    reserved: micros(found.get(5)?)?,
+                });
+            }
+            Ok(AccountsAt { now_ms: now, accounts })
+        })
+    }
+
+    fn revision(tx: &mut dyn Tx) -> Result<u64, EgressStoreError> {
+        let revision: i64 = tx
+            .query_one(
+                "SELECT revision FROM limits_revision WHERE singleton",
+                params![],
+            )?
+            .get(0)?;
+        u64::try_from(revision).map_err(|_| corrupt("a limits revision"))
+    }
+
+    fn locked_revision(tx: &mut dyn Tx) -> Result<u64, EgressStoreError> {
+        let sql = match tx.dialect() {
+            Dialect::Sqlite => "SELECT revision FROM limits_revision WHERE singleton",
+            Dialect::Postgres => "SELECT revision FROM limits_revision WHERE singleton FOR UPDATE",
+        };
+        let revision: i64 = tx.query_one(sql, params![])?.get(0)?;
+        u64::try_from(revision).map_err(|_| corrupt("a limits revision"))
+    }
+
+    fn change_limit(
+        &self,
+        request: &str,
+        expected: u64,
+        change: impl FnOnce(
+            &mut dyn Tx,
+            u64,
+        ) -> Result<Option<(BudgetScope, LimitPeriod)>, EgressStoreError>,
+    ) -> Result<LimitApplied, EgressStoreError> {
+        self.store.write(|tx| {
+            let revision = Self::locked_revision(tx)?;
+            if let Some(done) =
+                tx.query_opt("SELECT revision FROM limit_requests WHERE request_id = ?1", params![request])?
+            {
+                let revision: i64 = done.get(0)?;
+                return Ok(LimitApplied::Applied {
+                    revision: u64::try_from(revision).map_err(|_| corrupt("a limits revision"))?,
+                });
+            }
+            if revision != expected {
+                return Ok(LimitApplied::Stale { revision });
+            }
+            let now = self.now(tx)?;
+            let Some((scope, period)) = change(tx, now)? else {
+                return Ok(LimitApplied::Full);
+            };
+            let next = revision + 1;
+            tx.execute(
+                "UPDATE limits_revision SET revision = ?1 WHERE singleton",
+                params![as_i64(next)?],
+            )?;
+            let bump = match scope {
+                BudgetScope::Organization => {
+                    "UPDATE budget_accounts SET version = version + 1 WHERE scope_kind = ?1 AND period_kind = ?3 AND ?2 = ''"
+                }
+                _ => {
+                    "UPDATE budget_accounts SET version = version + 1 WHERE scope_kind = ?1 AND scope_id = ?2 AND period_kind = ?3"
+                }
+            };
+            tx.execute(bump, params![scope.kind(), limit_id(&scope), period.as_str()])?;
+            tx.execute(
+                "INSERT INTO limit_requests(request_id, revision) VALUES (?1, ?2)",
+                params![request, as_i64(next)?],
+            )?;
+            Ok(LimitApplied::Applied { revision: next })
+        })
+    }
+}
+
+#[async_trait]
+impl EgressStore for Ledger {
+    async fn admit(&self, request: &AdmitRequest) -> Result<Admission, EgressStoreError> {
+        let request = request.clone();
+        self.0
+            .blocking(move |ledger| ledger.admit_now(&request))
+            .await
+    }
+
+    async fn settle(&self, row: &LedgerRow) -> Result<(), EgressStoreError> {
+        let row = row.clone();
+        self.0.blocking(move |ledger| ledger.settle_now(&row)).await
+    }
+
+    async fn rows(&self, query: &RowQuery) -> Result<RowPage, EgressStoreError> {
+        let query = query.clone();
+        self.0.blocking(move |ledger| ledger.rows_now(&query)).await
+    }
+
+    async fn accounts(&self) -> Result<AccountsAt, EgressStoreError> {
+        self.0.blocking(|ledger| ledger.accounts_now()).await
+    }
+
+    async fn hold(&self, ttl_ms: u64) -> Result<Held, EgressStoreError> {
+        self.0.blocking(move |ledger| ledger.hold_now(ttl_ms)).await
+    }
+
+    async fn revoked(&self, run: &RunRef) -> Result<bool, EgressStoreError> {
+        let run = run.clone();
+        self.0
+            .blocking(move |ledger| ledger.store.read(|tx| revoked(tx, &run)))
+            .await
+    }
+
+    async fn reconcile(&self) -> Result<u64, EgressStoreError> {
+        self.0.blocking(|ledger| ledger.reconcile_now()).await
+    }
+}
+
+fn revoked(tx: &mut dyn Tx, run: &RunRef) -> Result<bool, EgressStoreError> {
+    Ok(tx
+        .query_opt(
+            "SELECT 1 FROM turn_revocations WHERE store_incarnation = ?1 AND conversation_id = ?2
+               AND turn_id = ?3 AND run_epoch = ?4",
+            params![
+                run.store.to_string(),
+                run.conversation.clone(),
+                run.turn.clone(),
+                as_i64(run.run_epoch.get())?
+            ],
+        )?
+        .is_some())
+}
+
+#[async_trait]
+impl TurnRevocations for Ledger {
+    async fn revoke(&self, run: &RunRef) -> Result<(), EgressStoreError> {
+        let run = run.clone();
+        self.0
+            .blocking(move |ledger| {
+                ledger.store.write(|tx| {
+                    let now = ledger.now(tx)?;
+                    tx.execute(
+                        "INSERT INTO turn_revocations(store_incarnation, conversation_id, turn_id, run_epoch, at_ms)
+                         VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING",
+                        params![
+                            run.store.to_string(),
+                            run.conversation,
+                            run.turn,
+                            as_i64(run.run_epoch.get())?,
+                            as_i64(now)?,
+                        ],
+                    )?;
+                    Ok(())
+                })
+            })
+            .await
+    }
+
+    async fn refusal(
+        &self,
+        store: &StoreIncarnation,
+        conversation: &str,
+        turn: &str,
+    ) -> Result<Option<BudgetRefusal>, EgressStoreError> {
+        let (store, conversation, turn) =
+            (store.to_string(), conversation.to_owned(), turn.to_owned());
+        self.0
+            .blocking(move |ledger| {
+                ledger.store.read(|tx| {
+                    let Some(found) = tx.query_opt(
+                        "SELECT scope_kind, scope_id, period_kind, period_end_ms FROM budget_refusals
+                         WHERE store_incarnation = ?1 AND conversation_id = ?2 AND turn_id = ?3",
+                        params![store, conversation, turn],
+                    )?
+                    else {
+                        return Ok(None);
+                    };
+                    let kind: String = found.get(0)?;
+                    Ok(Some(BudgetRefusal {
+                        scope: BudgetScope::from_parts(&kind, found.get(1)?).ok_or_else(|| corrupt("a scope"))?,
+                        period: LimitPeriod::parse(&found.get::<String>(2)?).ok_or_else(|| corrupt("a period"))?,
+                        period_end_ms: u64::try_from(found.get::<i64>(3)?).map_err(|_| corrupt("a time"))?,
+                    }))
+                })
+            })
+            .await
+    }
+}
+
+#[async_trait]
+impl CostLimitStore for Ledger {
+    async fn list(&self) -> Result<LimitsAt, EgressStoreError> {
+        self.0
+            .blocking(|ledger| {
+                ledger.store.read(|tx| {
+                    let revision = SqlLedger::revision(tx)?;
+                    let mut limits = Vec::new();
+                    for found in tx.query(
+                        "SELECT scope_kind, scope_id, period_kind, limit_micros, set_by, set_at_ms FROM cost_limits
+                         ORDER BY scope_kind, scope_id, period_kind",
+                        params![],
+                    )? {
+                        let kind: String = found.get(0)?;
+                        limits.push(CostLimit {
+                            scope: BudgetScope::from_parts(&kind, found.get(1)?).ok_or_else(|| corrupt("a scope"))?,
+                            period: LimitPeriod::parse(&found.get::<String>(2)?).ok_or_else(|| corrupt("a period"))?,
+                            limit: micros(found.get(3)?)?,
+                            set_by: found.get(4)?,
+                            set_at_ms: u64::try_from(found.get::<i64>(5)?).map_err(|_| corrupt("a time"))?,
+                        });
+                    }
+                    Ok(LimitsAt { revision, limits })
+                })
+            })
+            .await
+    }
+
+    async fn put(
+        &self,
+        request: &str,
+        expected: u64,
+        limit: &CostLimit,
+    ) -> Result<LimitApplied, EgressStoreError> {
+        let (request, limit) = (request.to_owned(), limit.clone());
+        self.0
+            .blocking(move |ledger| {
+                ledger.change_limit(&request, expected, |tx, now| {
+                    let key = params![limit.scope.kind(), limit_id(&limit.scope), limit.period.as_str()];
+                    let exists = tx
+                        .query_opt(
+                            "SELECT 1 FROM cost_limits WHERE scope_kind = ?1 AND scope_id = ?2 AND period_kind = ?3",
+                            key,
+                        )?
+                        .is_some();
+                    if !exists {
+                        let count: i64 = tx.query_one("SELECT count(*) FROM cost_limits", params![])?.get(0)?;
+                        if count as usize >= MAX_COST_LIMITS {
+                            return Ok(None);
+                        }
+                    }
+                    tx.execute(
+                        "INSERT INTO cost_limits(scope_kind, scope_id, period_kind, limit_micros, set_by, set_at_ms)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                         ON CONFLICT (scope_kind, scope_id, period_kind) DO UPDATE SET
+                           limit_micros = excluded.limit_micros, set_by = excluded.set_by, set_at_ms = excluded.set_at_ms",
+                        params![
+                            limit.scope.kind(),
+                            limit_id(&limit.scope),
+                            limit.period.as_str(),
+                            limit.limit.get(),
+                            limit.set_by,
+                            as_i64(now)?,
+                        ],
+                    )?;
+                    Ok(Some((limit.scope.clone(), limit.period)))
+                })
+            })
+            .await
+    }
+
+    async fn remove(
+        &self,
+        request: &str,
+        expected: u64,
+        scope: &BudgetScope,
+        period: LimitPeriod,
+    ) -> Result<LimitApplied, EgressStoreError> {
+        let (request, scope) = (request.to_owned(), scope.clone());
+        self.0
+            .blocking(move |ledger| {
+                ledger.change_limit(&request, expected, |tx, _| {
+                    tx.execute(
+                        "DELETE FROM cost_limits WHERE scope_kind = ?1 AND scope_id = ?2 AND period_kind = ?3",
+                        params![scope.kind(), limit_id(&scope), period.as_str()],
+                    )?;
+                    Ok(Some((scope.clone(), period)))
+                })
+            })
+            .await
+    }
+}
