@@ -29,9 +29,9 @@ model:
   config: tla/services/desktop/workspace/TeamChatProfile.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T10:15:53.060Z
+  date: 2026-12-05T10:32:18.452Z
   config: tla/services/desktop/workspace/TeamChatProfile.cfg
-  modelDigest: 59e16d54508b11d715f8f425e9e11ef9b8de04e3d7c6ce2f7164619b518e6034
+  modelDigest: 5fd5e3286223ba00af0eb1e6c613eca3fa45194aa3e9fba1e38576dec50c2cca
   states: 993
   held:
     - TypeOK
@@ -86,7 +86,10 @@ stateDiagram-v2
 Send binds only when the person picked a profile or the last read shows the
 chat bound to none. A pick is always bound, even one the last read shows the
 chat bound to: that read may be stale, and a bind whose answer was lost may
-have changed the binding without the window learning it. The pick, not a
+have changed the binding without the window learning it. A pick is bound whether or not
+a read is at hand, and a read that fails keeps the last good one in place, so a
+failed read never turns a held pick into a send with no bind (found in review
+round 4). The pick, not a
 read, says what the turn runs on (found in review round 3; the model now
 delivers reads late and loses bind answers, and the controls below break
 `RunsOnShown` when a pick is let go early). A chat the read shows bound is sent as it is: binding it

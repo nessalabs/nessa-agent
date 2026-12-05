@@ -18,7 +18,7 @@
 \* stay inside the checker's bound), a profile may stop being usable (removed,
 \* or the chat moved to another team), a read (profile.list for the chat: the
 \* binding at the moment it was asked) answers later, and a bind can be taken
-\* with its answer lost. A taken bind drops a read asked before it. Fields of
+\* with its answer lost. A read that fails changes nothing the window holds. A taken bind drops a read asked before it. Fields of
 \* one send (sentWith, chose) are cleared when it settles.
 EXTENDS Naturals, FiniteSets
 CONSTANT None
@@ -53,6 +53,9 @@ ReadAnswer == asked /\ list' = usable /\ feed' = askedBound
   /\ picked' = (IF picked \in usable THEN picked ELSE None)
   /\ asked' = FALSE /\ askedBound' = None
   /\ UNCHANGED <<usable, bound, phase, draft, refusedOpen, others, sentWith, mismatch, reverted, chose>>
+
+ReadFails == asked /\ asked' = FALSE /\ askedBound' = None
+  /\ UNCHANGED <<usable, bound, feed, list, picked, phase, draft, refusedOpen, others, sentWith, mismatch, reverted, chose>>
 
 OtherBinds(p) == ~others /\ p \in usable /\ p # bound /\ bound' = p /\ others' = TRUE
   /\ UNCHANGED <<usable, feed, list, picked, phase, draft, refusedOpen, sentWith, mismatch, reverted, chose>>
@@ -116,7 +119,7 @@ SubmitAnswer == phase = "submitting"
   /\ UNCHANGED <<usable, bound, feed, others, reverted>>
   /\ UNCHANGED reads
 
-Next == Type \/ ReadAsk \/ ReadAnswer \/ Unusable \/ Send \/ Cancel \/ BindAnswer
+Next == Type \/ ReadAsk \/ ReadAnswer \/ ReadFails \/ Unusable \/ Send \/ Cancel \/ BindAnswer
   \/ BindLost \/ SubmitAnswer
   \/ \E p \in Profiles : OtherBinds(p) \/ Pick(p)
 Spec == Init /\ [][Next]_vars

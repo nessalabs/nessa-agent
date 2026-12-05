@@ -48,7 +48,7 @@ interface World {
 const all = ["p1", "p2"]
 
 function step(world: World, next: () => number): void {
-  const choice = Math.floor(next() * 11)
+  const choice = Math.floor(next() * 12)
   const any = all[Math.floor(next() * all.length)]
   const shown = () => shownProfile(world.read, world.picked)?.id
   const listed = () => [...world.usable].map(profile)
@@ -61,7 +61,8 @@ function step(world: World, next: () => number): void {
   const refused = () => {
     world.phase = "picking"
     world.refusedOpen = true
-    world.read = { profiles: listed(), ...(world.bound ? { bound: world.bound } : {}) }
+    const stale = world.read?.bound
+    world.read = { profiles: listed(), ...(stale ? { bound: stale } : {}) }
     world.picked = undefined
   }
   switch (choice) {
@@ -93,10 +94,10 @@ function step(world: World, next: () => number): void {
       return
     case 5:
       if (world.phase !== "idle" || !world.draft) return
+      world.chose = world.picked !== undefined || world.read?.bound === undefined
       if (shown() === undefined) world.phase = "picking"
       else {
         world.sentWith = shown()
-        world.chose = world.picked !== undefined || world.read?.bound === undefined
         world.phase =
           profileToBind(world.read, world.picked) === undefined ? "submitting" : "binding"
       }
@@ -138,6 +139,9 @@ function step(world: World, next: () => number): void {
       world.bound = world.sentWith
       world.phase = "idle"
       settle()
+      return
+    case 11:
+      world.asked = undefined
       return
     case 10:
       if (world.phase !== "submitting") return
@@ -218,6 +222,7 @@ describe("team chat profile (TeamChatProfile.tla)", () => {
     expect(profileToBind(read, undefined)).toBe(undefined)
     expect(profileToBind(read, "p2")).toBe("p2")
     expect(profileToBind(read, "p1")).toBe("p1")
+    expect(profileToBind(undefined, "p2")).toBe("p2")
     expect(profileToBind({ profiles: [profile("p1")] }, undefined)).toBe("p1")
     expect(profileToBind({ profiles: [profile("p1")], bound: "gone" }, undefined)).toBe(
       undefined,

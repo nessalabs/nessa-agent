@@ -146,6 +146,25 @@ describe("team chat profiles in the store", () => {
     expect(sentWith(source).at(-1)).toBe("pf_one")
   })
 
+  it("keeps the last good read and the pick when a read fails", async () => {
+    const source = teamSource([
+      async () => ({ profiles: [reviewer, builder], bound: "pf_one" }),
+      () => Promise.reject(new Error("down")),
+    ])
+    const { store } = await ready(source)
+    store.dispatch(openSession({ sessionId: "t" }))
+    await store.dispatch(readChatProfiles("t"))
+    store.dispatch(pickProfile({ sessionId: "t", profileId: "pf_two" }))
+    await store.dispatch(readChatProfiles("t"))
+    expect(store.getState().workspace.chatProfiles.t).toMatchObject({
+      kind: "read",
+      value: { bound: "pf_one" },
+    })
+    await store.dispatch(sendMessage({ initiator: "person", sessionId: "t", text: "Go" }))
+    await settle()
+    expect(sentWith(source)).toEqual(["pf_two"])
+  })
+
   it("keeps a binding the window made when a later read goes by channel", async () => {
     const source = teamSource([
       async () => ({ profiles: [reviewer, builder] }),

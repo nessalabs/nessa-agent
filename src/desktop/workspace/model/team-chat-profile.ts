@@ -49,9 +49,9 @@ export function profileToBind(
   read: ChatProfiles | undefined,
   picked: string | undefined,
 ): string | undefined {
-  const shown = shownProfile(read, picked)
-  if (!shown) return undefined
-  return picked === shown.id || shown.id !== read?.bound ? shown.id : undefined
+  if (picked !== undefined) return picked
+  const shown = shownProfile(read, undefined)
+  return shown && shown.id !== read?.bound ? shown.id : undefined
 }
 
 export function readByChannel(

@@ -418,6 +418,7 @@ const workspaceSlice = createSlice({
       if (state.chatProfileReads[sessionId] !== token) return
       delete state.chatProfileReads[sessionId]
       const prior = state.chatProfiles[sessionId]
+      if (payload.read.kind === "failed" && prior?.kind === "read") return
       const read: ChatProfilesRead =
         byChannel && payload.read.kind === "read"
           ? {
