@@ -66,6 +66,7 @@ fn a_registration_for_this_gateway_and_owner_links() {
     assert_eq!(linked.organization().as_str(), "acme");
     assert_eq!(linked.registration(), "sealed-1000");
     assert_eq!(linked.registered_until_ms(), 61_000);
+    assert_eq!(linked.renew_from_ms(), 31_000);
     assert_eq!(linked.relay(), Some("wss://relay.acme.test"));
     assert_eq!(OrgLink::restore(linked.parts()), Some(linked));
 }

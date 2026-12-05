@@ -108,6 +108,11 @@ impl OrgLink {
         self.registered_until_ms
     }
 
+    pub const fn renew_from_ms(&self) -> u64 {
+        self.registration_issued_at_ms
+            + (self.registered_until_ms - self.registration_issued_at_ms) / 2
+    }
+
     pub fn trust(&self) -> OrgTrust<'_> {
         OrgTrust {
             organization: &self.organization,

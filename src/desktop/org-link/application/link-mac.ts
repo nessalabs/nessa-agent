@@ -5,7 +5,7 @@
  * in to (Add device › Organization) for `org.*` and `share.offer*` there.
  * Nothing here decides who may link, offer or read: each gateway does.
  */
-import type { OrgApi, ShareApi } from "@nessa/client"
+import { productBounds, type OrgApi, type ShareApi } from "@nessa/client"
 
 export interface MacClient {
   readonly org: Pick<OrgApi, "linkStatus" | "link" | "unlink" | "gatewayProof">
@@ -37,15 +37,12 @@ export interface OrgLinkPorts {
   readonly newId: () => string
 }
 
-/** The longest organization name a link keeps, in characters. */
-export const LINKED_NAME_MOST = 120
-
 /** `name`, cut to what a link keeps. */
 export function linkedName(name: string): string {
   const characters = [...name]
-  return characters.length <= LINKED_NAME_MOST
+  return characters.length <= productBounds.maxOrgNameCharacters
     ? name
-    : characters.slice(0, LINKED_NAME_MOST).join("")
+    : characters.slice(0, productBounds.maxOrgNameCharacters).join("")
 }
 
 /**

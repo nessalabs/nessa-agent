@@ -6495,6 +6495,8 @@ export interface OrgLinkView {
   keys: string[]
   /** When the registration ends, in Unix milliseconds. Link again before it does. */
   registeredUntilMs: number
+  /** From when the registration is due for renewal, in Unix milliseconds: half its life gone. */
+  renewFromMs: number
   /** The organization's relay, if it has one. */
   relay?: string
 }
@@ -7250,6 +7252,9 @@ export const bounds = {
   maxToolPolicyPatterns: 16,
   maxToolPatternBytes: 48,
   maxShareGrants: 64,
+  maxOfferTitleBytes: 200,
+  maxOfferRelayBytes: 255,
+  maxOrgNameCharacters: 120,
   maxSharePage: 8,
   maxAgentInstallVersionBytes: 128,
   maxImageBytes: 5242880,

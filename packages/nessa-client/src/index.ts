@@ -629,6 +629,7 @@ export {
   type GuestReachView,
 } from "./application/guest-reach.js"
 export { OrgErrorCode, OrgLinkErrorCode, ShareErrorCode } from "./generated/product.js"
+export { bounds as productBounds } from "./generated/product.js"
 export type {
   ShareAccessLevel,
   ShareCandidatesResult,

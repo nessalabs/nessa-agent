@@ -9,12 +9,15 @@
  * goes runs after it. A link with less than half its registration left is
  * renewed in the same run.
  */
-import { NessaRpcError, OrgErrorCode, OrgLinkErrorCode, type OrgApi } from "@nessa/client"
+import {
+  NessaRpcError,
+  OrgErrorCode,
+  OrgLinkErrorCode,
+  productBounds,
+  type OrgApi,
+} from "@nessa/client"
 import { linkMac, type OrgLinkPorts } from "./link-mac"
 import { nothingToDo, offerPlan, type OfferSubject } from "../model/offer-plan"
-
-/** How long the organization registers a gateway for. */
-export const REGISTRATION_LIFE_MS = 30 * 24 * 60 * 60 * 1000
 
 /** Runs in a row a keeper makes again because the one before changed something. */
 export const MOST_RUNS = 4
@@ -39,15 +42,12 @@ function subjects(status: OrgLinkStatusResult): readonly OfferSubject[] {
 const gone = (error: unknown) =>
   error instanceof NessaRpcError && error.code === OrgErrorCode.OfferNotFound
 
-/** The most bytes an offer's title holds. */
-const TITLE_MOST_BYTES = 200
-
 /** `name` cut to what an offer's title holds, whole characters only. */
 export function offerTitle(name: string): string {
   const encoder = new TextEncoder()
   let title = ""
   for (const character of name.trim()) {
-    if (encoder.encode(title + character).length > TITLE_MOST_BYTES) break
+    if (encoder.encode(title + character).length > productBounds.maxOfferTitleBytes) break
     title += character
   }
   return title
@@ -68,7 +68,7 @@ async function run(ports: OrgLinkPorts): Promise<boolean> {
       const keys = await organization.org.keys()
       const link = status.link
       const here = link?.organizationId === keys.organizationId
-      if (here && link.registeredUntilMs - ports.now() < REGISTRATION_LIFE_MS / 2) {
+      if (here && ports.now() >= link.renewFromMs) {
         await linkMac(ports, gatewayId, link.registeredUntilMs).then(
           () => {
             changed = true
@@ -78,7 +78,7 @@ async function run(ports: OrgLinkPorts): Promise<boolean> {
               error instanceof NessaRpcError &&
               error.code === OrgLinkErrorCode.OrgLinkChanged
             ))
-              throw error
+              console.warn("The Mac's link was not renewed", gatewayId, error)
           },
         )
         status = await mac.org.linkStatus()
@@ -102,7 +102,10 @@ async function run(ports: OrgLinkPorts): Promise<boolean> {
             gatewayKey,
             subject,
             ...(name === "" ? {} : { title: name }),
-            ...(relay !== undefined && relay.length <= 255 ? { relay } : {}),
+            ...(relay !== undefined &&
+            new TextEncoder().encode(relay).length <= productBounds.maxOfferRelayBytes
+              ? { relay }
+              : {}),
           })
           .then(
             () => {

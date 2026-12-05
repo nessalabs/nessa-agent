@@ -120,6 +120,7 @@ fn view(link: &OrgLink) -> OrgLinkView {
         organization_name: link.organization_name().to_owned(),
         keys: link.keys().iter().map(DeviceKey::hex).collect(),
         registered_until_ms: link.registered_until_ms(),
+        renew_from_ms: link.renew_from_ms(),
         relay: link.relay().map(str::to_owned),
     }
 }

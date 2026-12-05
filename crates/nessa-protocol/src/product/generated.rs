@@ -7140,6 +7140,7 @@ pub struct OrgLinkView {
     pub organization_name: String,
     pub keys: Vec<String>,
     pub registered_until_ms: u64,
+    pub renew_from_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay: Option<String>,
 }

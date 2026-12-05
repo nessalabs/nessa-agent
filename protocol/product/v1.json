@@ -16574,6 +16574,12 @@
           "maximum": 9007199254740991,
           "description": "When the registration ends, in Unix milliseconds. Link again before it does."
         },
+        "renewFromMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "From when the registration is due for renewal, in Unix milliseconds: half its life gone."
+        },
         "relay": {
           "type": "string",
           "minLength": 1,
@@ -16582,7 +16588,7 @@
           "description": "The organization's relay, if it has one."
         }
       },
-      "required": ["organizationId", "organizationName", "keys", "registeredUntilMs"]
+      "required": ["organizationId", "organizationName", "keys", "registeredUntilMs", "renewFromMs"]
     },
     "OrgLinkStatusResult": {
       "type": "object",

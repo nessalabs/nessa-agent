@@ -77,9 +77,11 @@ the Mac to them (`org.attestGateway`), and gives the Mac that registration
 with the organization's people and teams. After either, the section reads the
 Mac again, whatever the answer, and asks the keeper to run.
 
-A registration lasts 30 days. A keeper run that finds the Mac linked to an
-organization the window is signed in to, with less than half of that left,
-links again with a fresh proof. The renewal names the link it renews
+A registration lasts 30 days. The Mac says from when its link is due for
+renewal (`renewFromMs`, half its life gone). A keeper run that finds the Mac
+linked to an organization the window is signed in to, past that point, links
+again with a fresh proof. A renewal that fails is logged and the run still
+keeps the offers in step. The renewal names the link it renews
 (`renews`, that link's `registeredUntilMs`), and the Mac takes it only while
 that same link is held, deciding under the same lock as every other link
 change. A person who unlinks while a renewal is on its way stays unlinked:

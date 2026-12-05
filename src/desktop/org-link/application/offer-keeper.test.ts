@@ -1,18 +1,20 @@
 import { describe, expect, it } from "vitest"
 import { NessaRpcError, type OrgApi, type ShareApi } from "@nessa/client"
 import type { OrgLinkPorts } from "./link-mac"
-import { offerKeeper, offerTitle, REGISTRATION_LIFE_MS } from "./offer-keeper"
+import { offerKeeper, offerTitle } from "./offer-keeper"
 
 type OrgLinkStatusResult = Awaited<ReturnType<OrgApi["linkStatus"]>>
 type ShareOfferView = Awaited<ReturnType<ShareApi["sentOffers"]>>["offers"][number]
 
 const MAC_KEY = "a".repeat(64)
 const DAY = 24 * 60 * 60 * 1000
+const LIFE = 30 * DAY
 
 function world() {
   const mac = {
     linked: true as boolean,
     until: 20 * DAY,
+    attest: async () => ({ statement: "sealed", untilMs: 1, serverNowMs: 0 }),
     sharedWith: [] as { kind: "person" | "group"; id: string }[],
     complete: true,
     links: 0,
@@ -35,6 +37,7 @@ function world() {
             organizationName: "Acme",
             keys: ["c".repeat(64)],
             registeredUntilMs: mac.until,
+            renewFromMs: mac.until - LIFE / 2,
             relay: "relay.acme.test:7443",
           },
           sharedWith: mac.sharedWith,
@@ -56,7 +59,7 @@ function world() {
           if (params.renews !== undefined && (!mac.linked || params.renews !== mac.until))
             throw new NessaRpcError("org_link_changed", "changed")
           mac.links += 1
-          mac.until = now + REGISTRATION_LIFE_MS
+          mac.until = now + LIFE
           return status()
         },
         unlink: async () => ({ removedShares: 0 }),
@@ -72,7 +75,7 @@ function world() {
           keys: ["c".repeat(64)],
           relay: "relay.acme.test:7443",
         }),
-        attestGateway: async () => ({ statement: "sealed", untilMs: 1, serverNowMs: 0 }),
+        attestGateway: () => mac.attest(),
       },
       shares: {
         sentOffers: async () => ({ offers: [...org.offers] }),
@@ -178,7 +181,7 @@ describe("offerKeeper", () => {
     keeper.ask()
     await keeper.settled()
     expect(mac.links).toBe(1)
-    tick(REGISTRATION_LIFE_MS / 2 + DAY)
+    tick(LIFE / 2 + DAY)
     keeper.ask()
     await keeper.settled()
     expect(mac.links).toBe(2)
@@ -202,6 +205,26 @@ describe("offerKeeper", () => {
     keeper.ask()
     await keeper.settled()
     expect(mac.linked).toBe(false)
+    expect(mac.links).toBe(0)
+    expect(org.offers).toEqual([])
+  })
+
+  it("a renewal the organization refuses still leaves the offers kept in step", async () => {
+    const { mac, org, ports } = world()
+    mac.until = 10 * DAY
+    mac.attest = async () => {
+      throw new NessaRpcError("gateway_proof_invalid", "skew")
+    }
+    org.offers.push({
+      offerId: "offer-0",
+      gatewayKey: MAC_KEY,
+      from: "owner",
+      subject: { kind: "person", id: "kai" },
+      offeredAtMs: 0,
+    })
+    const keeper = offerKeeper(ports())
+    keeper.ask()
+    await keeper.settled()
     expect(mac.links).toBe(0)
     expect(org.offers).toEqual([])
   })
