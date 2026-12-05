@@ -635,3 +635,158 @@ frames!(LeaderFrame {
     GitCredential(GitCredentialAnswer) = ["gitCredential.issued", "gitCredential.refused"],
     TurnToken(MintAnswer) = ["turnToken.issued", "turnToken.refused"],
 });
+
+pub const BOOTSTRAP_TOKEN_PREFIX: &str = "nsb1";
+pub const SESSION_TOKEN_PREFIX: &str = "nss1";
+pub const BOOTSTRAP_SIGNING_DOMAIN: &[u8] = b"nessa-sandbox-bootstrap/v1";
+pub const SESSION_SIGNING_DOMAIN: &[u8] = b"nessa-sandbox-session/v1";
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BootstrapClaims {
+    pub deployment: String,
+    pub cell: String,
+    pub sandbox: String,
+    pub store_incarnation: String,
+    pub generation: u64,
+    pub exp: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionClaims {
+    pub deployment: String,
+    pub sandbox: String,
+    pub store_incarnation: String,
+    pub generation: u64,
+    pub instance: String,
+    pub exp: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RunnerTokenKind {
+    Bootstrap,
+    Session,
+}
+
+impl RunnerTokenKind {
+    pub fn prefix(self) -> &'static str {
+        match self {
+            Self::Bootstrap => BOOTSTRAP_TOKEN_PREFIX,
+            Self::Session => SESSION_TOKEN_PREFIX,
+        }
+    }
+
+    pub fn signing_domain(self) -> &'static [u8] {
+        match self {
+            Self::Bootstrap => BOOTSTRAP_SIGNING_DOMAIN,
+            Self::Session => SESSION_SIGNING_DOMAIN,
+        }
+    }
+}
+
+#[derive(Clone, Eq, PartialEq)]
+pub struct RunnerToken {
+    pub kind: RunnerTokenKind,
+    pub claims: Vec<u8>,
+    pub signature: Vec<u8>,
+}
+
+impl fmt::Debug for RunnerToken {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("RunnerToken")
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug)]
+pub enum RunnerTokenError {
+    Shape,
+    UnknownPrefix,
+    Encoding,
+    Claims(serde_json::Error),
+    WrongKind { expected: RunnerTokenKind },
+}
+
+impl fmt::Display for RunnerTokenError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Shape => formatter.write_str("a runner token is prefix.claims.signature"),
+            Self::UnknownPrefix => formatter.write_str("a runner token starts nsb1 or nss1"),
+            Self::Encoding => formatter.write_str("a runner token part is not base64url"),
+            Self::Claims(error) => write!(formatter, "runner token claims: {error}"),
+            Self::WrongKind { expected } => {
+                write!(formatter, "expected a {} token", expected.prefix())
+            }
+        }
+    }
+}
+
+impl std::error::Error for RunnerTokenError {}
+
+impl RunnerToken {
+    pub fn split(text: &str) -> Result<Self, RunnerTokenError> {
+        use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+        let mut parts = text.split('.');
+        let (Some(prefix), Some(claims), Some(signature), None) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
+            return Err(RunnerTokenError::Shape);
+        };
+        let kind = match prefix {
+            BOOTSTRAP_TOKEN_PREFIX => RunnerTokenKind::Bootstrap,
+            SESSION_TOKEN_PREFIX => RunnerTokenKind::Session,
+            _ => return Err(RunnerTokenError::UnknownPrefix),
+        };
+        let decode = |part: &str| {
+            URL_SAFE_NO_PAD
+                .decode(part)
+                .map_err(|_| RunnerTokenError::Encoding)
+        };
+        Ok(Self {
+            kind,
+            claims: decode(claims)?,
+            signature: decode(signature)?,
+        })
+    }
+
+    pub fn encode(&self) -> String {
+        use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+        format!(
+            "{}.{}.{}",
+            self.kind.prefix(),
+            URL_SAFE_NO_PAD.encode(&self.claims),
+            URL_SAFE_NO_PAD.encode(&self.signature)
+        )
+    }
+
+    pub fn signed_bytes(&self) -> Vec<u8> {
+        let mut bytes = self.kind.signing_domain().to_vec();
+        bytes.extend_from_slice(&self.claims);
+        bytes
+    }
+
+    pub fn bootstrap_claims(&self) -> Result<BootstrapClaims, RunnerTokenError> {
+        self.claims_of(RunnerTokenKind::Bootstrap)
+    }
+
+    pub fn session_claims(&self) -> Result<SessionClaims, RunnerTokenError> {
+        self.claims_of(RunnerTokenKind::Session)
+    }
+
+    fn claims_of<T: for<'de> Deserialize<'de>>(
+        &self,
+        expected: RunnerTokenKind,
+    ) -> Result<T, RunnerTokenError> {
+        if self.kind != expected {
+            return Err(RunnerTokenError::WrongKind { expected });
+        }
+        serde_json::from_slice(&self.claims).map_err(RunnerTokenError::Claims)
+    }
+}
+
+pub fn read_bootstrap_claims_unverified(text: &str) -> Result<BootstrapClaims, RunnerTokenError> {
+    RunnerToken::split(text)?.bootstrap_claims()
+}

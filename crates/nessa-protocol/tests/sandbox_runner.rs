@@ -10,13 +10,15 @@ use nessa_agent_launch::{
 use nessa_protocol::{
     lease::CommandEnd,
     sandbox_runner::{
-        fingerprint, Account, Accounted, Ack, Activity, Adopt, Adopted, Cleanup, Data, Draining,
-        EgressConnection, EgressHost, EgressPolicy, Exited, FrameError, GitCredentialAnswer,
-        GitCredentialMint, GitCredentialRefusal, Hello, HelloRun, Input, InputClosed, Keepalive,
-        Killed, Launch, LaunchRefusal, LaunchRefused, LeaderFrame, McpOpened, Output, OutputClosed,
-        Refused, RefusedReason, RunBound, RunKind, RunnerFrame, Secret, Snapshot, SnapshotFailed,
-        SnapshotFailure, SnapshotUpload, Snapshotted, StartTask, Started, Stop, TaskEnded,
-        MAX_DATA_BYTES, MAX_FRAME_BYTES, SCHEMA, SCHEMA_ID,
+        fingerprint, read_bootstrap_claims_unverified, Account, Accounted, Ack, Activity, Adopt,
+        Adopted, BootstrapClaims, Cleanup, Data, Draining, EgressConnection, EgressHost,
+        EgressPolicy, Exited, FrameError, GitCredentialAnswer, GitCredentialMint,
+        GitCredentialRefusal, Hello, HelloRun, Input, InputClosed, Keepalive, Killed, Launch,
+        LaunchRefusal, LaunchRefused, LeaderFrame, McpOpened, Output, OutputClosed, Refused,
+        RefusedReason, RunBound, RunKind, RunnerFrame, RunnerToken, RunnerTokenError,
+        RunnerTokenKind, Secret, SessionClaims, Snapshot, SnapshotFailed, SnapshotFailure,
+        SnapshotUpload, Snapshotted, StartTask, Started, Stop, TaskEnded, MAX_DATA_BYTES,
+        MAX_FRAME_BYTES, SCHEMA, SCHEMA_ID,
     },
 };
 use serde_json::{json, Value};
@@ -772,4 +774,148 @@ fn every_data_field_encodes_only_what_its_decoder_accepts() {
             "{field:?} over the limit encoded"
         );
     }
+}
+
+fn bootstrap_claims() -> BootstrapClaims {
+    BootstrapClaims {
+        deployment: "d-1".to_owned(),
+        cell: "cell-1".to_owned(),
+        sandbox: "sbx-00000000-0000-4000-8000-000000000001".to_owned(),
+        store_incarnation: "0f1e2d3c-4b5a-4968-8776-655443322110".to_owned(),
+        generation: 3,
+        exp: 1_800_000_000_000,
+    }
+}
+
+fn session_claims() -> SessionClaims {
+    SessionClaims {
+        deployment: "d-1".to_owned(),
+        sandbox: "sbx-00000000-0000-4000-8000-000000000001".to_owned(),
+        store_incarnation: "0f1e2d3c-4b5a-4968-8776-655443322110".to_owned(),
+        generation: 3,
+        instance: "00112233445566778899aabbccddeeff".to_owned(),
+        exp: 1_800_000_000_000,
+    }
+}
+
+fn token_errors(def: &str, value: &Value) -> Vec<String> {
+    let runner: Value = serde_json::from_str(SCHEMA).unwrap();
+    let token: Value = serde_json::from_str(TURN_TOKEN).unwrap();
+    let registry = jsonschema::Registry::new()
+        .add(SCHEMA_ID, jsonschema::Resource::from_contents(runner))
+        .unwrap()
+        .add(TURN_TOKEN_ID, jsonschema::Resource::from_contents(token))
+        .unwrap()
+        .prepare()
+        .unwrap();
+    let validator = jsonschema::options()
+        .with_registry(&registry)
+        .build(&json!({ "$ref": format!("{SCHEMA_ID}#/$defs/{def}") }))
+        .unwrap();
+    validator
+        .iter_errors(value)
+        .map(|e| e.to_string())
+        .collect()
+}
+
+#[test]
+fn runner_token_claims_match_the_schema_and_refuse_what_it_refuses() {
+    let cases = [
+        (
+            "BootstrapClaims",
+            serde_json::to_value(bootstrap_claims()).unwrap(),
+        ),
+        (
+            "SessionClaims",
+            serde_json::to_value(session_claims()).unwrap(),
+        ),
+    ];
+    for (def, value) in cases {
+        assert!(token_errors(def, &value).is_empty(), "{def}: {value}");
+        let keys: Vec<String> = value.as_object().unwrap().keys().cloned().collect();
+        for key in keys {
+            let mut missing = value.clone();
+            missing.as_object_mut().unwrap().remove(&key);
+            assert!(
+                !token_errors(def, &missing).is_empty(),
+                "{def} without {key}"
+            );
+            let decoded = match def {
+                "BootstrapClaims" => serde_json::from_value::<BootstrapClaims>(missing).is_err(),
+                _ => serde_json::from_value::<SessionClaims>(missing).is_err(),
+            };
+            assert!(decoded, "{def} decodes without {key}");
+        }
+        let mut extra = value.clone();
+        extra
+            .as_object_mut()
+            .unwrap()
+            .insert("extra".to_owned(), json!(1));
+        assert!(!token_errors(def, &extra).is_empty());
+    }
+}
+
+#[test]
+fn a_runner_token_splits_back_into_what_was_encoded() {
+    let claims = serde_json::to_vec(&bootstrap_claims()).unwrap();
+    let token = RunnerToken {
+        kind: RunnerTokenKind::Bootstrap,
+        claims: claims.clone(),
+        signature: vec![7; 64],
+    };
+    let text = token.encode();
+    assert!(text.starts_with("nsb1."));
+    let split = RunnerToken::split(&text).unwrap();
+    assert_eq!(split, token);
+    assert_eq!(
+        read_bootstrap_claims_unverified(&text).unwrap(),
+        bootstrap_claims()
+    );
+    let mut signed = b"nessa-sandbox-bootstrap/v1".to_vec();
+    signed.extend_from_slice(&claims);
+    assert_eq!(split.signed_bytes(), signed);
+    assert!(!format!("{split:?}").contains("sbx-"));
+
+    let session = RunnerToken {
+        kind: RunnerTokenKind::Session,
+        claims: serde_json::to_vec(&session_claims()).unwrap(),
+        signature: vec![1; 64],
+    };
+    assert_eq!(
+        RunnerToken::split(&session.encode())
+            .unwrap()
+            .session_claims()
+            .unwrap(),
+        session_claims()
+    );
+    assert!(matches!(
+        read_bootstrap_claims_unverified(&session.encode()),
+        Err(RunnerTokenError::WrongKind {
+            expected: RunnerTokenKind::Bootstrap
+        })
+    ));
+}
+
+#[test]
+fn a_malformed_runner_token_is_refused_by_kind() {
+    assert!(matches!(
+        RunnerToken::split("nsb1.abc"),
+        Err(RunnerTokenError::Shape)
+    ));
+    assert!(matches!(
+        RunnerToken::split("nsb1.a.b.c"),
+        Err(RunnerTokenError::Shape)
+    ));
+    assert!(matches!(
+        RunnerToken::split("nt1.YQ.YQ"),
+        Err(RunnerTokenError::UnknownPrefix)
+    ));
+    assert!(matches!(
+        RunnerToken::split("nsb1.!!.YQ"),
+        Err(RunnerTokenError::Encoding)
+    ));
+    assert!(matches!(
+        read_bootstrap_claims_unverified("nsb1.YQ.YQ"),
+        Err(RunnerTokenError::Claims(_))
+    ));
 }

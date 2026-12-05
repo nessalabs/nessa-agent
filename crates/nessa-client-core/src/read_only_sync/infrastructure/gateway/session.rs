@@ -12,7 +12,7 @@
 //! response never counts them as unexpected events. That includes a view that
 //! arrives in the same turn as the subscribe reply, before that reply has
 //! named the subscription.
-use crate::protected::{io_cause, Channel, DeadlineStream};
+use crate::protected::{io_cause, Channel, DeadlineStream, Link};
 use crate::read_only_sync::application::{
     follow::{Ended, SubscriptionEnd, ViewCursor, Wait},
     held_file::busy,
@@ -100,6 +100,44 @@ pub(crate) struct DeviceEvidence<'a> {
     pub(crate) credential: &'a str,
 }
 
+/// The absolute time one handshake must finish by.
+fn handshake_deadline(clock: &dyn Clock, handshake_ms: u64) -> Result<u64, GatewayError> {
+    clock
+        .elapsed_ms()
+        .checked_add(handshake_ms)
+        .ok_or(GatewayError::TimedOut)
+}
+
+/// Connect with what is left of `deadline`, cut short by the run's own
+/// cancellation time, whichever link `connect` opens.
+fn dial_within(
+    connect: &dyn Fn(Duration) -> IoResult<Box<dyn GatewayStream>>,
+    clock: &dyn Clock,
+    cancellation: &dyn Cancellation,
+    deadline: u64,
+) -> Result<Box<dyn GatewayStream>, GatewayError> {
+    if cancellation.cancelled() {
+        return Err(GatewayError::Cancelled);
+    }
+    let remaining = deadline
+        .checked_sub(clock.elapsed_ms())
+        .filter(|ms| *ms > 0)
+        .ok_or(GatewayError::TimedOut)?;
+    let cut = cancellation
+        .until_ms()
+        .map(|until| until.saturating_sub(clock.elapsed_ms()))
+        .filter(|left| *left < remaining);
+    if cut == Some(0) {
+        return Err(GatewayError::Cancelled);
+    }
+    connect(Duration::from_millis(cut.unwrap_or(remaining))).map_err(|error| {
+        match io_cause(&error) {
+            GatewayError::TimedOut if cut.is_some() => GatewayError::Cancelled,
+            cause => cause,
+        }
+    })
+}
+
 /// Dial, prove possession on the pinned TLS channel, and send exactly one
 /// first native selector. The named protocol owns the next reply on that same
 /// connection; only its caller may promote this channel to that protocol.
@@ -112,31 +150,13 @@ pub(crate) fn select_native(
     handshake_ms: u64,
     request: &NativePairingRequest,
 ) -> Result<EnrollmentChannel<DeadlineStream>, GatewayError> {
-    let deadline = clock
-        .elapsed_ms()
-        .checked_add(handshake_ms)
-        .ok_or(GatewayError::TimedOut)?;
-    if cancellation.cancelled() {
-        return Err(GatewayError::Cancelled);
-    }
-    let remaining = deadline
-        .checked_sub(clock.elapsed_ms())
-        .filter(|ms| *ms > 0)
-        .ok_or(GatewayError::TimedOut)?;
-    // The run's own cancellation time bounds the connect too.
-    let cut = cancellation
-        .until_ms()
-        .map(|until| until.saturating_sub(clock.elapsed_ms()))
-        .filter(|left| *left < remaining);
-    if cut == Some(0) {
-        return Err(GatewayError::Cancelled);
-    }
-    let stream = connector
-        .connect(address, Duration::from_millis(cut.unwrap_or(remaining)))
-        .map_err(|error| match io_cause(&error) {
-            GatewayError::TimedOut if cut.is_some() => GatewayError::Cancelled,
-            cause => cause,
-        })?;
+    let deadline = handshake_deadline(clock.as_ref(), handshake_ms)?;
+    let stream = dial_within(
+        &|timeout| connector.connect(address, timeout),
+        clock.as_ref(),
+        cancellation.as_ref(),
+        deadline,
+    )?;
     let observer = cancellation.clone();
     let stream = DeadlineStream::new(stream, clock.clone(), cancellation, deadline);
     stream.remaining()?;
@@ -466,6 +486,29 @@ enum CommandInner {
     Protocol,
 }
 
+/// Who a session opens as and from where, checked against the wire's
+/// ceilings before anything owned is built from it.
+struct Surface<'a> {
+    credential: &'a str,
+    client_id: &'a str,
+    kind: ProductSurfaceKind,
+    instance: &'a str,
+}
+impl Surface<'_> {
+    fn fits(&self) -> Result<(), GatewayError> {
+        for (value, ceiling) in [
+            (self.credential, MAX_AUTH_CREDENTIAL_CHARACTERS),
+            (self.client_id, MAX_PRODUCT_CLIENT_ID_CHARACTERS),
+            (self.instance, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS),
+        ] {
+            if value.chars().take(ceiling + 1).count() > ceiling {
+                return Err(GatewayError::InvalidCredential);
+            }
+        }
+        Ok(())
+    }
+}
+
 pub(crate) struct Session {
     socket: Option<Channel>,
     clock: Arc<dyn Clock>,
@@ -514,16 +557,13 @@ impl Session {
         cancellation: Arc<dyn Cancellation>,
         policy: GatewayPolicy,
     ) -> Result<Self, GatewayError> {
-        // Refuse oversized borrowed fields before allocating owned DTO copies.
-        for (value, ceiling) in [
-            (device.credential, MAX_AUTH_CREDENTIAL_CHARACTERS),
-            (client_id, MAX_PRODUCT_CLIENT_ID_CHARACTERS),
-            (instance, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS),
-        ] {
-            if value.chars().take(ceiling + 1).count() > ceiling {
-                return Err(GatewayError::InvalidCredential);
-            }
-        }
+        let surface = Surface {
+            credential: device.credential,
+            client_id,
+            kind: surface_kind,
+            instance,
+        };
+        surface.fits()?;
         let selector = select_native(
             address,
             &device,
@@ -533,10 +573,53 @@ impl Session {
             policy.handshake_ms(),
             &NativePairingRequest::OpenProduct,
         )?;
-        let mut socket = Channel {
-            transport: selector.into_transport(),
+        let socket = Channel {
+            transport: Link::Native(Box::new(selector.into_transport())),
             frames: FrameReader::new(MAX_PROTECTED_RESPONSE_BYTES),
         };
+        Self::open(socket, &surface, Some(device.credential), clock, policy)
+    }
+    /// The same handshake with a hosted organization gateway, over the link
+    /// `dial` opens (`hosted_link`). The credential is the identity
+    /// provider's ID token; the gateway answers with the credential id of the
+    /// person it signed in, which is not the token, so it is not compared.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn connect_hosted_surface(
+        dial: &dyn Fn(Duration) -> IoResult<Box<dyn GatewayStream>>,
+        id_token: &str,
+        client_id: &str,
+        surface_kind: ProductSurfaceKind,
+        instance: &str,
+        clock: Arc<dyn Clock>,
+        cancellation: Arc<dyn Cancellation>,
+        policy: GatewayPolicy,
+    ) -> Result<Self, GatewayError> {
+        let surface = Surface {
+            credential: id_token,
+            client_id,
+            kind: surface_kind,
+            instance,
+        };
+        surface.fits()?;
+        let deadline = handshake_deadline(clock.as_ref(), policy.handshake_ms())?;
+        let stream = dial_within(dial, clock.as_ref(), cancellation.as_ref(), deadline)?;
+        let stream = DeadlineStream::new(stream, clock.clone(), cancellation, deadline);
+        stream.remaining()?;
+        let socket = Channel {
+            transport: Link::Hosted(stream),
+            frames: FrameReader::new(MAX_PROTECTED_RESPONSE_BYTES),
+        };
+        Self::open(socket, &surface, None, clock, policy)
+    }
+    /// Challenge, authenticate, ready on an open channel. `expected` is the
+    /// credential id ready must name, when the credential is one.
+    fn open(
+        mut socket: Channel,
+        surface: &Surface<'_>,
+        expected: Option<&str>,
+        clock: Arc<dyn Clock>,
+        policy: GatewayPolicy,
+    ) -> Result<Self, GatewayError> {
         // Keep the physical channel outside the result/panic scope. Publish a
         // known typed opening refusal before its socket cleanup can block.
         let opened = catch_unwind(AssertUnwindSafe(|| {
@@ -564,13 +647,13 @@ impl Session {
                 min_version: PRODUCT_VERSION,
                 max_version: PRODUCT_VERSION,
                 nonce: challenge.nonce,
-                credential: device.credential.to_owned(),
+                credential: surface.credential.to_owned(),
                 client: ProductClientMetadata {
-                    id: client_id.to_owned(),
+                    id: surface.client_id.to_owned(),
                 },
                 surface: ProductSurface {
-                    kind: surface_kind,
-                    instance: instance.to_owned(),
+                    kind: surface.kind,
+                    instance: surface.instance.to_owned(),
                 },
             };
             if !wire_shape_session_authenticate_params(
@@ -585,7 +668,9 @@ impl Session {
                 response_payload(response, RpcKind::Authentication)?,
                 wire_shape_product_session_ready,
             )?;
-            if ready.credential_id.as_bytes() != device.credential.as_bytes() {
+            if expected
+                .is_some_and(|credential| ready.credential_id.as_bytes() != credential.as_bytes())
+            {
                 return Err(GatewayError::Correlation);
             }
             Ok(ready)

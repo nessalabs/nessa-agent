@@ -53,7 +53,7 @@ pub fn tree_digest(tree: &Tree) -> [u8; 32] {
     nessa_sandbox::infrastructure::runner_cli::tree_digest(
         tree.iter()
             .map(|(path, bytes)| TreeEntry {
-                path: path.clone(),
+                path: path.clone().into_bytes(),
                 kind: EntryKind::File,
                 mode: 0o100644,
                 content: Some(Sha256::digest(bytes).into()),

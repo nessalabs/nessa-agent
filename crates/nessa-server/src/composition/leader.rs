@@ -42,21 +42,31 @@ pub(crate) const BROWSER_SESSIONS: SqlStoreSpec = SqlStoreSpec {
     opening: |path, error| RunError::opening_browser_sessions(path, error.into()),
 };
 
+pub(crate) const SANDBOXES: SqlStoreSpec = SqlStoreSpec {
+    name: "sandboxes",
+    file: "sandboxes.sqlite3",
+    schema: nessa_sandbox::infrastructure::SQL_SCHEMA,
+    opening: |path, error| opening_sql(crate::core::Dataset::Sandboxes, path, error),
+};
+
 pub(crate) const TEAM_PROFILES: SqlStoreSpec = SqlStoreSpec {
     name: "teamprofiles",
     file: "team-profiles.sqlite3",
     schema: nessa_gateway::conversation::infrastructure::agent_profiles::SCHEMA,
-    opening: |path, error| match error {
-        nessa_sql::SqlError::Open(error) => RunError::opening(
-            nessa_gateway::core::error::Dataset::TeamProfiles,
-            path,
-            error,
-        ),
-        other => RunError::Authentication(format!("team profiles at {}: {other}", path.display())),
-    },
+    opening: |path, error| opening_sql(crate::core::Dataset::TeamProfiles, path, error),
 };
 
-const SQL_STORES: [SqlStoreSpec; 2] = [BROWSER_SESSIONS, TEAM_PROFILES];
+fn opening_sql(dataset: crate::core::Dataset, path: &Path, error: nessa_sql::SqlError) -> RunError {
+    match error {
+        nessa_sql::SqlError::Open(error) => RunError::opening(dataset, path, error),
+        nessa_sql::SqlError::SchemaMismatch { .. } | nessa_sql::SqlError::Conversion(_) => {
+            RunError::dataset_refused(dataset, path, error)
+        }
+        other => RunError::Authentication(format!("{dataset} at {}: {other}", path.display())),
+    }
+}
+
+const SQL_STORES: [SqlStoreSpec; 3] = [BROWSER_SESSIONS, SANDBOXES, TEAM_PROFILES];
 
 struct Relay {
     product: std::sync::Mutex<Option<tokio::net::TcpListener>>,
@@ -526,9 +536,17 @@ mod tests {
             )
             .unwrap(),
         );
+        drop(
+            nessa_sql::SqlStore::sqlite(
+                &auth.join(SANDBOXES.file),
+                SANDBOXES.schema,
+                Epoch::new(9).unwrap(),
+            )
+            .unwrap(),
+        );
         std::fs::write(auth.join("browser-sessions.jsonl"), b"{}\n").unwrap();
         let leader = lead_locally(Some(&namespace), Some(&auth)).await.unwrap();
-        assert_eq!(leader.epoch().get(), 8);
+        assert_eq!(leader.epoch().get(), 10);
         assert_eq!(
             leader.sql(&BROWSER_SESSIONS).unwrap().place,
             auth.join(BROWSER_SESSIONS.file)
@@ -548,6 +566,11 @@ mod tests {
             auth.join(BROWSER_SESSIONS.file)
         );
         assert!(auth.join(BROWSER_SESSIONS.file).exists());
+        assert_eq!(
+            leader.sql(&SANDBOXES).unwrap().place,
+            auth.join(SANDBOXES.file)
+        );
+        assert!(auth.join(SANDBOXES.file).exists());
     }
 
     #[tokio::test]

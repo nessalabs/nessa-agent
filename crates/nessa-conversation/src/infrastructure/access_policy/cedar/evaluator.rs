@@ -2,7 +2,8 @@
 //! question decided by it.
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    AgentBillings, ConversationAccessPolicyEvaluator, RequestShape, ShareTarget,
+    AgentBillings, ConversationAccessPolicyEvaluator, EgressAsk, RequestShape,
+    SandboxEgressPolicyEvaluator, ShareTarget,
 };
 use crate::domain::Capabilities;
 use cedar_policy::{
@@ -23,11 +24,12 @@ use std::{
 
 const SCHEMA: &str = include_str!("schema.json");
 /// The bundle, one file per kind of party: owners, sharing, paired readers.
-const POLICIES: [&str; 4] = [
+const POLICIES: [&str; 5] = [
     include_str!("ownership.cedar"),
     include_str!("shares.cedar"),
     include_str!("readers.cedar"),
     include_str!("profiles.cedar"),
+    include_str!("sandboxes.cedar"),
 ];
 
 /// The checked-in conversation access policy, strictly validated.
@@ -56,8 +58,8 @@ impl CedarConversationAccessPolicy {
     /// Immutable inputs to the composed receiver read-policy fingerprint.
     /// The receiver profile owner hashes these exact enforcing sources; no
     /// caller copies this bundle or derives authorization from the digest.
-    pub fn profile_sources() -> [&'static str; 5] {
-        [SCHEMA, POLICIES[0], POLICIES[1], POLICIES[2], POLICIES[3]]
+    pub fn profile_sources() -> [&'static str; 6] {
+        [SCHEMA, POLICIES[0], POLICIES[1], POLICIES[2], POLICIES[3], POLICIES[4]]
     }
 
     /// Load and strictly validate the checked-in bundle.
@@ -279,6 +281,35 @@ impl CedarConversationAccessPolicy {
         Ok(first)
     }
 
+    fn decide_egress(&self, ask: &EgressAsk<'_>) -> Result<AccessDecision, Unavailable> {
+        let mut attributes = owned(ask.owner)?.to_vec();
+        attributes.extend([
+            ("appNamespace", string(ask.app_namespace.as_str())),
+            ("deleted", RestrictedExpression::new_bool(ask.deleted)),
+        ]);
+        let principal = entity(
+            "NessaConversation::Conversation",
+            "conversation",
+            attributes,
+        )?;
+        let resource = entity(
+            "NessaConversation::EgressHost",
+            "host",
+            [
+                ("organization", string(ask.organization.as_str())),
+                ("host", string(ask.host)),
+                ("port", RestrictedExpression::new_long(i64::from(ask.port))),
+                ("origin", string(ask.origin)),
+            ],
+        )?;
+        self.authorize(
+            principal,
+            uid("NessaConversation::Action", "sandbox.egress")?,
+            resource,
+            Context::empty(),
+        )
+    }
+
     fn decide_with(
         &self,
         ask: &AccessAsk<'_>,
@@ -308,6 +339,16 @@ impl CedarConversationAccessPolicy {
         let action = uid("NessaConversation::Action", ask.action.name())?;
         let context = Context::from_pairs(context(ask, share, self.hosted)?)
             .map_err(|error| Unavailable::at("the context", error))?;
+        self.authorize(principal, action, resource, context)
+    }
+
+    fn authorize(
+        &self,
+        principal: Entity,
+        action: EntityUid,
+        resource: Entity,
+        context: Context,
+    ) -> Result<AccessDecision, Unavailable> {
         let request = Request::new(
             principal.uid(),
             action,
@@ -351,6 +392,20 @@ impl ConversationAccessPolicyEvaluator for CedarConversationAccessPolicy {
             );
             AccessDecision::Deny(AccessDenial::Unavailable)
         })
+    }
+}
+
+impl SandboxEgressPolicyEvaluator for CedarConversationAccessPolicy {
+    fn evaluate_egress(&self, ask: &EgressAsk<'_>) -> AccessDecision {
+        self.decide_egress(ask)
+            .unwrap_or_else(|Unavailable(error)| {
+                tracing::error!(
+                    %error,
+                    host = ask.host,
+                    "the sandbox egress policy could not decide; the host is left out"
+                );
+                AccessDecision::Deny(AccessDenial::Unavailable)
+            })
     }
 }
 

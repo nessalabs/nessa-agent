@@ -511,6 +511,30 @@
           },
           "additionalAttributes": false
         }
+      },
+      "EgressHost": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "organization": {
+              "type": "String",
+              "required": true
+            },
+            "host": {
+              "type": "String",
+              "required": true
+            },
+            "port": {
+              "type": "Long",
+              "required": true
+            },
+            "origin": {
+              "type": "String",
+              "required": true
+            }
+          },
+          "additionalAttributes": false
+        }
       }
     },
     "actions": {
@@ -917,6 +941,12 @@
           "context": {
             "type": "Ask"
           }
+        }
+      },
+      "sandbox.egress": {
+        "appliesTo": {
+          "principalTypes": ["Conversation"],
+          "resourceTypes": ["EgressHost"]
         }
       }
     }

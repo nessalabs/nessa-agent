@@ -189,7 +189,7 @@ impl EntryKind {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TreeEntry {
-    pub path: String,
+    pub path: Vec<u8>,
     pub kind: EntryKind,
     pub mode: u32,
     pub content: Option<[u8; 32]>,
@@ -198,7 +198,7 @@ pub struct TreeEntry {
 impl TreeEntry {
     pub fn line(&self) -> Vec<u8> {
         let mut line = Vec::with_capacity(self.path.len() + 80);
-        line.extend_from_slice(self.path.as_bytes());
+        line.extend_from_slice(&self.path);
         line.push(0);
         line.extend_from_slice(self.kind.word().as_bytes());
         line.push(0);
@@ -213,7 +213,7 @@ impl TreeEntry {
 }
 
 pub fn tree_digest(mut entries: Vec<TreeEntry>) -> [u8; 32] {
-    entries.sort_by(|left, right| left.path.as_bytes().cmp(right.path.as_bytes()));
+    entries.sort_by(|left, right| left.path.cmp(&right.path));
     let mut hasher = Sha256::new();
     for entry in &entries {
         hasher.update(entry.line());
@@ -259,7 +259,7 @@ mod tests {
     #[test]
     fn the_tree_digest_ignores_entry_order() {
         let entry = |path: &str| TreeEntry {
-            path: path.to_owned(),
+            path: path.as_bytes().to_vec(),
             kind: EntryKind::File,
             mode: 0o100644,
             content: Some([3; 32]),

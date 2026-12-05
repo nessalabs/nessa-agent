@@ -38,7 +38,7 @@ Each fact has one writer. Everything else reads it and keeps no copy of its own.
 | Runner's adopted term; its live runs | runner | runner memory | leader, via `adopted`/`started`/`exited` |
 | Sandbox egress allow set | leader, derived per conversation: `nessa_sandbox::egress::DEFAULT_HOSTS` plus the host of each GitHub App connector attached to the bound profile, each candidate passing Cedar `sandbox.egress` (§14). No one edits it (recorded decision 15) | derived, not stored | runner CONNECT proxy (receives `egressPolicy`) |
 | Sandbox root CA key | `nessa deployment import-sandbox-ca` (P2-H thread H-B) is the only writer | `SecretStore` cell scope, subject `sandbox-root-ca`, sealed with the cell KMS key that the cell manifest names (`[kms] cell_key_id`), through the cell-scope `KeyWrap` that P2-3 is asked for (§18) | `WorkloadIssuer` (signs); egress trust store (public certificate only) |
-| Sandbox workload certificate | `WorkloadIssuer` (P2-6) | issued per `InstanceKey`, delivered at create and on adopt | egress mTLS check |
+| Sandbox workload certificate | `WorkloadIssuer` (P2-6) | issued per `InstanceKey`, delivered only in `adopt` | egress mTLS check |
 | The origin this deployment answers to | `ServedOrigin`, from `NESSA_PUBLIC_ORIGIN` | env, rendered from the cell manifest | every route, CSP, cookies, bearer rule, `deployment check` |
 | Which deployments a cell serves | `TenancyStore::put` (P3-1) | `c_<cell>.org_tenancy` | `DeploymentHost` |
 | Which cell serves a deployment | `PlacementStore` (P3-2) | control plane `cp.*` | router (cache through `PlacementFeed`), cell (421) |
@@ -703,7 +703,7 @@ There is one fence per store per org. It is raised on acquire, before any read. 
 
 ```rust
 pub trait SandboxStore: Send + Sync + 'static {
-    fn raise(&self, epoch: Epoch) -> Result<(), SandboxStoreError>;
+    fn raise(&self, epoch: Epoch) -> Result<Fenced, SandboxStoreError>;
     fn load(&self, sandbox: &SandboxId) -> Result<Option<Stored>, SandboxStoreError>;
     fn list(&self) -> Result<Vec<Stored>, SandboxStoreError>;
     fn apply(&self, epoch: Epoch, sandbox: &SandboxId, expected: Option<Revision>, record: &SandboxRecord)
@@ -732,15 +732,32 @@ A record whose `store` differs from the leader's incarnation was copied in by a 
 The contract suite is `sandbox_store_contract(first: &dyn SandboxStore, second: &dyn SandboxStore)`, two handles on one database:
 - CAS conflict, on `apply` and on `remove`.
 - `Deposed` below a raised fence, for both `apply` and `remove`.
-- Raising is monotone: a lower raise is a no-op.
+- Raising is monotone: a lower raise leaves the fence where it is and answers `Fenced::Deposed`; the controller's acquire then fails `NotLeading` instead of serving records it cannot write.
 - Two stores on one database with a deposed writer.
 - A revision is never reused, even after a `remove` and a new record under the same id, so a writer holding the old revision conflicts.
 - `apply` answers `Corrupt` for a record whose `sandbox` is not the id it is written under, or whose `conversation` is not that sandbox's conversation.
 
 Adapters:
 - memory: `nessa-sandbox/src/infrastructure/memory_store.rs`;
-- SQLite: `nessa-sandbox/src/infrastructure/sqlite_store.rs`;
-- Postgres: `crates/nessa-postgres/src/sandboxes.rs`, with tables `sandbox_fence(singleton, epoch)` and `sandbox_records(sandbox text pk, revision bigint, body bytea)`, schema component `sandboxes` v1.
+- SQLite and Postgres: one adapter, `SqlSandboxStore` in `nessa-sandbox/src/infrastructure/sql_store.rs`, over the fenced `nessa_sql::SqlStore` (P2-3). Its schema `nessa_sandbox::infrastructure::SQL_SCHEMA` (store name `sandboxes`, v1) has tables `sandbox_revision(singleton, last)` and `sandbox_records(sandbox pk, revision, body)`; the body is the record as JSON. The fence is the SQL store's own. The leader opens it with its other SQL stores while it acquires (`SANDBOXES` in `composition/leader.rs` `SQL_STORES`), so the fence is raised before any read. There is no `nessa-postgres/src/sandboxes.rs`.
+
+#### 2.6.1 Controller, admission and runner hub (P2-6c, as built)
+
+The lifecycle is modelled in `docs/state/tla/services/gateway/SandboxController.tla` (pages `gateway-sandbox-controller`, `gateway-sandbox-controller-restore` and `gateway-sandbox-controller-lost`, probes in `scripts/state-docs/probes/sandbox-controller.mjs`). The pure decisions are `nessa_sandbox::domain::lifecycle`; `SandboxController` only reads, decides, writes and then calls the provider.
+- **Wake** signs and writes the bootstrap secret for the planned key, then writes `Waking` at the next generation (if that write loses, it forgets the secret only when the record does not name the key, since a racing wake of the same key owns it), then asks `create` (or `restore` from the record's snapshot). The runner's environment is only `NESSA_RUNNER_URL` (literal) and `NESSA_BOOTSTRAP_TOKEN` (`EnvValue::Secret`, subject `sandbox-bootstrap:<instance name>`). The leader puts nothing else in `spec.environment`; the provider adds its own reserved variables (6b: `NESSA_RUNNER_EGRESS`, and `NESSA_RESTORE_URL`/`NESSA_RESTORE_SHA256` on a restore).
+- **Admit** verifies the `nsb1`/`nss1` credential, accepts a `hello` only for the record's own key (`ForeignIncarnation`, `ForeignGeneration`, `Superseded`, `Destroyed` otherwise), writes the record on every accepted hello (`Awake` from `Waking`, otherwise only `last_active_ms`, so a snapshot asked before a re-dial cannot commit: `HelloTouches`), deletes the bootstrap secret, and answers `adopt` with a session token, the workload certificate and `egressPolicy`.
+- **Sleep** asks the runner to snapshot, asks the provider, and commits `Stopping` with the snapshot only at the revision it read (`SnapshotAtRevision`): an answer that arrives after a reset or any other write is dropped and its snapshot deleted.
+- **Reset** writes `Asleep` with no snapshot, keeping the generation (the next wake moves to a new one); **destroy** keeps a `Destroying` tombstone, written even when the sandbox has no record yet, so no key of that sandbox is ever asked again (`TombstoneOnDestroy`). A record of another store incarnation is rolled forward to `Asleep` under the leader's incarnation before any decision (`RollForwardStore`).
+- **Sweep** settles `Stopping`, times out a lost wake, and for an `Awake` record whose runner has been absent past the budget and whose `last_active_ms` is older than it, asks the provider for a snapshot of the disk (running or stopped: a stopped instance keeps its disk) and commits `Stopping` with it at the revision it read, then stops the instance; it settles such a record without a snapshot only when the provider reports the instance gone (an absent answer waits for the next sweep), and destroys provider instances no record serves. A failure local to one sandbox (an oversized snapshot, a provider or store error) goes in `Swept.failed` and the sweep goes on; only `NotLeading` stops it. It lists the provider first and reads each listed sandbox's record afresh before destroying, so an instance created after the record was written is never taken for an orphan.
+- The hub registers an adopted runner, then checks again that the record still names it (`serving`), and does the same after each renewal: a reset or destroy that lands while a certificate is being issued is caught by either its close or that check.
+- **Audit.** Every committed record write goes to the `SandboxAudit` port as one `SandboxAuditEvent {sandbox, action, initiator, epoch, before, after, revision, instance, effect: None}`. Every provider cleanup it then asks for (destroying an instance, including the sweep's orphans, and deleting a snapshot) is its own event with `effect: Some({kind, outcome})`, where the outcome keeps what the provider said apart: `Asked` (accepted, not confirmed), `Confirmed`, `Uncertain` or `Failed`; `Swept.destroyed` lists only confirmed destroys. `wake`, `sleep`, `reset` and `destroy` take the caller's `Initiator::Person`; a hello is `Initiator::Runner(key)`; acquire and the sweep are `Initiator::Leader` (no person is invented for a timeout or a lost runner). An audit that fails does not stop the operation's cleanup (the instance is still destroyed, the snapshot still deleted); the operation then answers `ControllerError::Audit`, carrying any other error it also met. `MemorySandboxAudit` serves tests; the durable adapter is P2-3's `AuditSink` (row 8 of the handoff table).
+
+Ports that stand in until their owners land:
+- `SandboxSecrets` (read, write, delete by scope and subject) stands in for P2-3's `SecretStore`; the root CA is cell scope `sandbox-root-ca`, stored as JSON `{certPem, keyPem}`. `MemorySandboxSecrets` and `write_test_root` serve tests until the cell-scope `KeyWrap` lands.
+- `RunnerTokenSigner` (Ed25519 sign and verify) stands in for the deployment signer; `MemoryRunnerTokenSigner` until then.
+- `TurnTokenMinter` (`NoModelAccounts`, refuses `model_account_missing`) until 5a; `GitCredentialSource` (`NoGithubInstallations`, refuses `github_unavailable`) until 5b. The hub checks incarnation, epoch, conversation and (for git) the allow set's git hosts before either is asked.
+
+`RunnerHub` (`nessa-gateway::sandbox_runner`) serves `GET /v1/sandbox-runner` (`router(hub)`): an `Origin` other than a trusted one is refused 403 before the upgrade, frames are capped at `MAX_FRAME_BYTES`, the first frame must be `hello` within the handshake time, one connection per sandbox (a newer one replaces the older), keepalives both ways, silence past `SILENCE_LIMIT` closes, and the session is renewed with a fresh `adopt` every `SESSION_RENEWAL`. It is the controller's `RunnerLink`. It refuses to send `launch` or `runBound` while the controller holds the sandbox's runs (`RunnerLink::hold_runs`, on whichever connection is current, a reconnect included, held by one sleep at a time, taken before it asks for the snapshot and released only when the stop commits and closes the connection or the sleep gives up: `RunsWaitForSnapshot`), checks `serving` again before any mint, and holds each connection's allow set with its revision as the one copy the git check reads. `egressPolicy.revision` counts per connection from the `adopt` that opened it; a revision is taken before the set is derived, an older derivation never replaces a newer one, and a derivation started on a connection is published only to that connection (a replacement starts its own count). A refresh whose derivation fails (connectors, Cedar or the audit unavailable) publishes an empty set at its revision and answers `NotSent::PolicyUnavailable`, so a failure never leaves an older, wider set in force. A refresh counts as a newer derivation even when no connection is registered. An adoption whose allow set was derived before a newer derivation for the same sandbox is adopted with nothing allowed and refreshed at once, so a reconnect never brings back a host a refresh removed. A snapshot ask that its caller drops is removed from the connection with it, so a cancelled sleep never leaves runs refused. Everything else the hub holds belongs to one connection. The run hold is the exception, because what it protects (no run starts until the sleep's stop commits) is about the sandbox: a `RunHold` is a numbered hold on the sandbox, only that number releases it, and `snapshot` takes the hold and is refused once its number is no longer the sandbox's hold. The connection loop never awaits a mint, a certificate or a lookup itself: each mint request and each renewal runs as a task of the connection (dropped with it), while every other frame (run events, snapshot answers) is handed on in the loop itself, in the order it arrived, before the next frame is read, so keepalives, silence and close keep working while one stalls. At most `HubTiming.in_flight` (32) such tasks run per connection; while they are all busy the hub reads no further frames, so a runner that keeps asking is held back and, if nothing finishes within the silence limit, closed. Closing a connection (sleep, reset, destroy, a replacement) marks it closing at once: `send` refuses it from then on, and frames already queued for it are dropped, never sent behind the close. The silence limit is checked before every step of the loop, which picks fairly among its sources, so a backlog of outgoing frames never keeps a runner that stopped sending registered. Every await on the connection itself is bounded too: each socket write (frames, keepalives, the close) gives up after `HubTiming.write` (the silence limit) and ends the connection, and admitting a `hello` gives up after the silence limit, so a runner that stops reading is unregistered and shows as absent. Composition mounts the route on the leader's router when a provider is configured (6d).
 
 ### 2.7 `WorkloadIssuer` (P2-6; `nessa-sandbox::application::workload`)
 
@@ -752,7 +769,7 @@ pub trait WorkloadIssuer: Send + Sync + 'static {
 }
 ```
 
-It signs with the sandbox root CA key (§11), read through `SecretStore` cell scope `sandbox-root-ca`. The certificate is delivered as `EnvValue::Secret` at create, with a 24 h TTL, and re-issued in every `adopt`.
+It signs with the sandbox root CA key (§11), read through `SecretStore` cell scope `sandbox-root-ca` (the `SandboxSecrets` port until P2-3's lands, §2.6.1). The certificate is delivered only in `adopt`, with a 24 h TTL, and re-issued in every `adopt`; the runner has none before it is admitted.
 
 The contract suite is `workload_contract(issuer: &dyn WorkloadIssuer, root_pem: &str)`; the memory adapter (`MemoryWorkloadIssuer`, its own in-memory root) runs it in P2-6.0, and 6c's `SecretStore`-backed issuer runs it too. A TTL above 24 h is `IssueError::TtlTooLong`. The relay and egress cases need the relay and the egress, so they run in 6c (and 5a for the egress).
 
@@ -1015,7 +1032,7 @@ Both agents retry a 403 (`scripts/agent-launch/pinned-agents.test.mjs` checks th
 | removed credentials | `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_AUTH_TOKEN` | `OPENAI_API_KEY`, `CODEX_API_KEY` |
 | copy-out | `projects/**/*.jsonl` | `sessions/**/*.jsonl` |
 | runtime env | `CLAUDE_CODE_API_KEY_HELPER_TTL_MS`, `DISABLE_TELEMETRY=1`, `DISABLE_ERROR_REPORTING=1`. `DISABLE_AUTOUPDATER` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` stay the SDK binding's (`ClaudeAcpProvider::LAUNCH_VARIABLES`): a `HarnessLaunch` name the spec also set would be refused, and `harness_host.rs` checks the two sets never meet | none of its own: the binding's `CODEX_CONFIG` (model, hooks) is unchanged |
-| proxy env (both, runtime env) | `HTTPS_PROXY = HTTP_PROXY = [EgressProxy]`, `NO_PROXY = RUNNER_NO_PROXY`, `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=http.proxy`, `GIT_CONFIG_VALUE_0=[EgressProxy]` | same |
+| proxy env (both, runtime env) | `HTTPS_PROXY = HTTP_PROXY = [EgressProxy]` and the lowercase `https_proxy`, `http_proxy` (curl reads only the lowercase `http_proxy`), `NO_PROXY = no_proxy = RUNNER_NO_PROXY`, `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=http.proxy`, `GIT_CONFIG_VALUE_0=[EgressProxy]` | same |
 
 How each launcher resolves the placeholders:
 - **Runner:** `ModelBaseUrl = RUNNER_MODEL_BASE_URL`, `TokenHelper = /opt/nessa/bin/nessa-token-helper`, `Workspace = /workspace`, `TurnHome = /run/nessa/turns/<run>/home`, `EgressProxy = RUNNER_EGRESS_PROXY`. The runner sets the same proxy variables for every background task it starts, not only for turns (R2-M9).
@@ -1063,7 +1080,7 @@ The schema is `protocol/internal/sandbox-runner.schema.json`. The Rust mirror is
 - `gitCredential.mint`, `gitCredential.issued` and `gitCredential.refused` serve the git credential helper `/opt/nessa/bin/nessa-git-credential` over `GIT_CREDENTIAL_SOCKET`, answered from `GithubInstallationTokens`.
 - `launch.agent` is §1.2's `AgentLaunchSpec`.
 - The native home is fixed (§7). Copy-in and copy-out go through `/var/lib/nessa-runner/native/<agent>`.
-- Turn and task uids reach only `127.0.0.1:7480` and `127.0.0.1:7481`. An nftables owner match drops every other TCP connection of those uids.
+- Turn and task uids reach only `127.0.0.1:7480` and `127.0.0.1:7481`. An nftables owner match drops every other packet of those uids, whatever its protocol (TCP is reset). The runner uid is default-deny too.
 - `InstanceKey` and `WorkloadName` carry `inc8`.
 
 The turn-token frames (`turnToken.mint`, `.issued`, `.refused`) ride this channel unchanged, with a `request` correlation id.
@@ -1111,7 +1128,7 @@ For each conversation, the leader derives:
 - `nessa_sandbox::egress::DEFAULT_HOSTS`, a fixed list in code of public package registries on 443: the npm registry, PyPI and its file host, crates.io with its sparse index (`index.crates.io`, which cargo reads by default) and its static host, and the Go module proxy and checksum database;
 - plus the `host` of each `ConnectorKind::GithubApp` connector attached to the conversation's bound profile.
 
-Each candidate passes Cedar `sandbox.egress` (§14) before it goes into `egressPolicy`. The leader sends a new `egressPolicy` when the binding or the profile's connectors change. No method edits the set. Admin-managed hosts get rows only when triggered (recorded decision 15).
+Each candidate passes Cedar `sandbox.egress` (§14) before it goes into `egressPolicy`. `EgressHostPolicy::decide` answers an `EgressVerdict` (`Allowed{policies}`, `Forbidden{policies}`, `NotPermitted`, `NoConversation` or `Unavailable`), and `EgressAllowSet::derive` records each one through `SandboxAudit::egress` as an `EgressDecisionEvent {conversation, candidate, verdict}` before acting on it. An `Unavailable` verdict, or a decision the audit did not record, fails the whole set (`EgressError`), so no host is let in without its evidence. The leader sends a new `egressPolicy` when the binding or the profile's connectors change. No method edits the set. Admin-managed hosts get rows only when triggered (recorded decision 15).
 
 ### 11.3 Hosted person-owned chats
 
@@ -1310,7 +1327,7 @@ when { principal in resource.owner && principal.organization == resource.organiz
 
 @id("sandbox.egress")
 permit (principal is NessaConversation::Conversation, action == NessaConversation::Action::"sandbox.egress", resource is NessaConversation::EgressHost)
-when { principal.organization == resource.organization && (resource.origin == "default" || resource.origin == "connector") };
+when { principal.organization == resource.organization && !principal.deleted && (resource.origin == "default" || resource.origin == "connector") };
 ```
 
 Rules in Rust, not Cedar:
@@ -1446,7 +1463,7 @@ These contracts change ports and files of phases that are being built now. Each 
 | 5 | P2-3 | The attachments collector reads `NESSA_RESTORE_WINDOW_HOURS` and never deletes an unreferenced blob until that window has passed since it became unreferenced | H-B (`BlobsResolve`) | §12.2, §13.1 step 7 |
 | 6 | P2-3 | The S3 `BlobStore` reads `NESSA_BLOB_ENDPOINT`, `_BUCKET`, `_REGION`, `_ACCESS_KEY_ID` and `_SECRET_ACCESS_KEY`, keys objects `deployments/<deployment>/blobs/<digest>`, and never dedups across deployments | H-B, P3-1 | §2.9, §12.2 |
 | 7 | P2-3 | `DeploymentSigner` signs Ed25519 over `SIGNING_DOMAIN \|\| body` and gives its public key to a process that is not the leader (the egress) | 5a (`TurnTokenMint`, `TurnTokenVerifier`) | §2.1, §8 |
-| 8 | P2-3 | `AuditSink` takes the events `deployment.restored`, `deployment.recreated`, the connector call record `(conversation, turn, run_epoch, connector, initiator, payer)` and the reconcile drift event | 5b, H-B, P3-3 | §1.4, §2.8, §2.11, §13.1 |
+| 8 | P2-3 | `AuditSink` takes the events `deployment.restored`, `deployment.recreated`, the connector call record `(conversation, turn, run_epoch, connector, initiator, payer)`, the reconcile drift event and P2-6's `SandboxAuditEvent` and `EgressDecisionEvent` (through the `SandboxAudit` port, §2.6.1) | 5b, H-B, P3-3 | §1.4, §2.8, §2.11, §13.1 |
 | 9 | P2-3 | `BackupCut` leaves `<namespace>/egress/` out of a local backup, and the serving install never writes there | 5a | §3, §13 |
 | 10 | P2-3 | 5.0 edited `restore_command.rs` before P2-3's restore PR (the accept step had not moved): under the namespace lock the accept step writes `<namespace>/deployment.incarnation`, then `backup/accepted-restore.txt`. P2-3 keeps one accept step that writes that pointer, or moves both writes together | 5.0 | §0, §13, decision 10 |
 | 11 | P2-3 | P3-3 adds `IssueStore::activity` and `ConversationStore::creations`, with every adapter, under consumes. P2-3 leaves the port shape open to them | P3-3 | §2.11 |
