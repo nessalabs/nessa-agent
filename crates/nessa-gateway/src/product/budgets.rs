@@ -24,6 +24,8 @@ use serde_json::json;
 const DEFAULT_ROWS: u16 = 100;
 const MAX_ROWS: u64 = 500;
 const MAX_CURSOR_BYTES: usize = 512;
+const MAX_REQUEST_ID_BYTES: usize = 256;
+const MAX_WIRE_INTEGER: u64 = 9_007_199_254_740_991;
 
 pub struct BudgetRoutes {
     pub limits: Arc<dyn CostLimitStore>,
@@ -46,7 +48,7 @@ pub(super) async fn dispatch(
             None => failure(&frame.id, "invalid_request"),
         },
         ProductMethod::BudgetRemove => match params::<BudgetRemoveParams>(&frame) {
-            Some(params) => remove(routes, &frame.id, params).await,
+            Some(params) => remove(routes, session, &frame.id, params).await,
             None => failure(&frame.id, "invalid_request"),
         },
         ProductMethod::ModelUsageList => match params::<ModelUsageListParams>(&frame) {
@@ -94,13 +96,13 @@ fn limit_view(limit: &CostLimit, spend: &AccountsAt) -> Option<BudgetLimitView> 
         .iter()
         .find(|account| account.scope == limit.scope && account.period == key)
         .map_or((0, 0), |account| {
-            (account.settled.get(), account.reserved.get())
+            (account.settled.get().max(0), account.reserved.get().max(0))
         });
     Some(BudgetLimitView {
         scope: scope_ref(&limit.scope),
         period: period_wire(limit.period),
         limit_micros: u64::try_from(limit.limit.get()).ok()?,
-        spent_micros: u64::try_from(spent.max(0)).ok()?,
+        spent_micros: u64::try_from(spent).ok()?,
         reserved_micros: u64::try_from(reserved).ok()?,
         period_end_ms: key.end_ms(),
         set_by: Some(limit.set_by.clone()),
@@ -116,28 +118,38 @@ async fn set(
     id: &str,
     params: BudgetSetParams,
 ) -> OutgoingMessage {
-    let Some(scope) = scope_of(&params.scope) else {
+    let Some(limit) = (|| {
+        if !request_id_fits(&params.request_id)
+            || params.revision > MAX_WIRE_INTEGER
+            || params.limit_micros > MAX_WIRE_INTEGER
+        {
+            return None;
+        }
+        Some(CostLimit {
+            scope: scope_of(&params.scope)?,
+            period: period_of(params.period),
+            limit: CostMicros::new(i64::try_from(params.limit_micros).ok()?)?,
+            set_by: session.context().principal_id().as_str().to_owned(),
+            set_at_ms: 0,
+            revision: 0,
+        })
+    })() else {
         return failure(id, "invalid_request");
     };
-    let Some(limit) = i64::try_from(params.limit_micros)
-        .ok()
-        .and_then(CostMicros::new)
-    else {
-        return failure(id, "invalid_request");
-    };
-    match subject_exists(state, session, &scope).await {
+    match routes
+        .limits
+        .replayed(&params.request_id, &limit.fingerprint())
+        .await
+    {
+        Ok(Some(replayed)) => return applied(id, Ok(replayed)),
+        Ok(None) => {}
+        Err(error) => return unavailable(id, &error),
+    }
+    match subject_exists(state, session, &limit.scope).await {
         Ok(true) => {}
         Ok(false) => return failure(id, "budget_subject_not_found"),
         Err(code) => return failure(id, code),
     }
-    let limit = CostLimit {
-        scope,
-        period: period_of(params.period),
-        limit,
-        set_by: session.context().principal_id().as_str().to_owned(),
-        set_at_ms: 0,
-        revision: 0,
-    };
     applied(
         id,
         routes
@@ -147,9 +159,19 @@ async fn set(
     )
 }
 
-async fn remove(routes: &BudgetRoutes, id: &str, params: BudgetRemoveParams) -> OutgoingMessage {
-    let Some(scope) = scope_of(&params.scope) else {
-        return failure(id, "invalid_request");
+async fn remove(
+    routes: &BudgetRoutes,
+    session: &AuthenticatedSession,
+    id: &str,
+    params: BudgetRemoveParams,
+) -> OutgoingMessage {
+    let scope = match scope_of(&params.scope) {
+        Some(scope)
+            if request_id_fits(&params.request_id) && params.revision <= MAX_WIRE_INTEGER =>
+        {
+            scope
+        }
+        _ => return failure(id, "invalid_request"),
     };
     applied(
         id,
@@ -160,9 +182,14 @@ async fn remove(routes: &BudgetRoutes, id: &str, params: BudgetRemoveParams) -> 
                 params.revision,
                 &scope,
                 period_of(params.period),
+                session.context().principal_id().as_str(),
             )
             .await,
     )
+}
+
+fn request_id_fits(request: &str) -> bool {
+    !request.is_empty() && request.len() <= MAX_REQUEST_ID_BYTES
 }
 
 fn applied(id: &str, outcome: Result<LimitApplied, EgressStoreError>) -> OutgoingMessage {
@@ -172,6 +199,7 @@ fn applied(id: &str, outcome: Result<LimitApplied, EgressStoreError>) -> Outgoin
             failure_with_details(id, "revision_conflict", json!({ "revision": revision }))
         }
         Ok(LimitApplied::Full) => failure(id, "budget_capacity"),
+        Ok(LimitApplied::Reused) => failure(id, "invalid_request"),
         Err(error) => unavailable(id, &error),
     }
 }
@@ -182,13 +210,17 @@ async fn subject_exists(
     scope: &BudgetScope,
 ) -> Result<bool, &'static str> {
     let organization = session.context().organization_id();
-    let Some(groups) = state.accounts.groups.as_ref() else {
-        return Err("budget_store_unavailable");
+    let groups = || {
+        state
+            .accounts
+            .groups
+            .as_ref()
+            .ok_or("budget_store_unavailable")
     };
     match scope {
         BudgetScope::Organization => Ok(true),
         BudgetScope::Team(team) => {
-            let view = groups
+            let view = groups()?
                 .groups(organization)
                 .await
                 .map_err(|_| "budget_store_unavailable")?;
@@ -198,7 +230,7 @@ async fn subject_exists(
             let Ok(person) = PrincipalId::new(person.clone()) else {
                 return Ok(false);
             };
-            match groups.owners(organization, &person).await {
+            match groups()?.owners(organization, &person).await {
                 Ok(_) => Ok(true),
                 Err(AccessError::Unavailable) => Err("budget_store_unavailable"),
                 Err(_) => Ok(false),
@@ -223,9 +255,16 @@ async fn usage(
     let limit = params.limit.unwrap_or(u64::from(DEFAULT_ROWS));
     if !(1..=MAX_ROWS).contains(&limit)
         || params
+            .since_ms
+            .is_some_and(|since| since > MAX_WIRE_INTEGER)
+        || params
             .cursor
             .as_ref()
-            .is_some_and(|cursor| cursor.len() > MAX_CURSOR_BYTES)
+            .is_some_and(|cursor| !cursor_fits(cursor))
+        || params
+            .conversation_id
+            .as_ref()
+            .is_some_and(|conversation| !canonical_uuid(conversation))
     {
         return failure(id, "invalid_request");
     }
@@ -258,6 +297,21 @@ async fn usage(
         ),
         None => failure(id, "budget_store_unavailable"),
     }
+}
+
+fn cursor_fits(cursor: &str) -> bool {
+    cursor.len() <= MAX_CURSOR_BYTES
+        && !cursor.is_empty()
+        && cursor.bytes().all(|byte| byte.is_ascii_digit())
+        && cursor.parse::<i64>().is_ok()
+}
+
+fn canonical_uuid(text: &str) -> bool {
+    text.len() == 36
+        && text.bytes().enumerate().all(|(at, byte)| match at {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte),
+        })
 }
 
 async fn usage_group(

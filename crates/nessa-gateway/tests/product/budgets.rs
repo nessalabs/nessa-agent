@@ -350,3 +350,78 @@ async fn without_a_ledger_every_method_answers_unavailable() {
         "budget_store_unavailable"
     );
 }
+
+#[tokio::test]
+async fn each_command_is_checked_once_and_its_request_id_names_only_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let (state, session, _ledger) = admin(&directory).await;
+    let org = |request: &str, limit: u64| {
+        json!({
+            "requestId": request, "revision": 0,
+            "scope": {"kind": "organization"}, "period": "day", "limitMicros": limit,
+        })
+    };
+    for params in [
+        org("", 1),
+        org(&"r".repeat(257), 1),
+        org("r", 9_007_199_254_740_992),
+    ] {
+        assert_eq!(
+            code(call(&state, &session, "budget.set", params.clone()).await),
+            "invalid_request",
+            "{params}"
+        );
+    }
+    call(&state, &session, "budget.set", org("first", 100))
+        .await
+        .unwrap();
+    assert_eq!(
+        code(call(&state, &session, "budget.set", org("first", 200)).await),
+        "invalid_request",
+        "a request id names one command"
+    );
+    assert_eq!(
+        code(
+            call(
+                &state,
+                &session,
+                "budget.remove",
+                json!({
+                    "requestId": "first", "revision": 1,
+                    "scope": {"kind": "organization"}, "period": "day",
+                }),
+            )
+            .await
+        ),
+        "invalid_request"
+    );
+    let absent = call(
+        &state,
+        &session,
+        "budget.remove",
+        json!({
+            "requestId": "drop-month", "revision": 1,
+            "scope": {"kind": "organization"}, "period": "month",
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        absent,
+        json!({"revision": 1}),
+        "removing no limit changes nothing"
+    );
+    for params in [
+        json!({"cursor": "abc"}),
+        json!({"cursor": ""}),
+        json!({"cursor": "-1"}),
+        json!({"sinceMs": 9_007_199_254_740_992_u64}),
+        json!({"conversationId": CONVERSATION.to_uppercase()}),
+    ] {
+        assert_eq!(
+            code(call(&state, &session, "modelUsage.list", params.clone()).await),
+            "invalid_request",
+            "{params}"
+        );
+    }
+}

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { connectClient } from "../lib/gateway-stack.mjs"
 import { refusal } from "../lib/stress-groups.mjs"
 import { INSTANCE } from "../lib/stress-shared.mjs"
@@ -5,19 +6,32 @@ import { INSTANCE } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "egressBudgets",
   default: 1,
-  what: "an organization admin sets, lists and removes cost limits over the wire at the revision they read: a retry of one request answers its first result, a change from an older revision is refused revision_conflict, a limit on an unknown person is refused, the list shows the limit with its period's end and spend, and the usage ledger pages and filters by team",
+  what: "an organization admin sets, lists and removes cost limits over the wire at the revision they read: a retry of one request answers its first result, a request id reused for another change is refused, a change from an older revision is refused revision_conflict, a limit on an unknown person is refused, the list shows the limit with its UTC day's end and its spend, the root group's usage is every row, and the removed limit is gone",
   after: 353,
 }
 
+const DAY_MS = 86_400_000
+const sameRows = (left, right) =>
+  JSON.stringify(left.map((row) => row.requestId)) ===
+  JSON.stringify(right.map((row) => row.requestId))
+
 export default async function egressBudgetStep(run, step, failures) {
   const admin = await connectClient(run.stack.gateway, INSTANCE)
-  const tag = `stress-budget${step.index ?? 0}-s${run.knobs.seed}`
+  const tag = `stress-budget${step.index ?? 0}-${randomUUID()}`
   const scope = { kind: "person", id: (await admin.auth.session()).principalId }
-  let revision
+  const mine = (limits) =>
+    limits.find(
+      (each) =>
+        each.scope.kind === scope.kind &&
+        each.scope.id === scope.id &&
+        each.period === "day",
+    )
+  let placed = false
   try {
     const before = await admin.budgets.list()
-    revision = before.revision
+    const revision = before.revision
     const set = await admin.budgets.set(`${tag}-set`, revision, scope, "day", 2_500_000)
+    placed = true
     if (set.revision !== revision + 1)
       failures.push(`budget.set answered revision ${set.revision}, not ${revision + 1}`)
     const retried = await admin.budgets.set(
@@ -29,6 +43,11 @@ export default async function egressBudgetStep(run, step, failures) {
     )
     if (retried.revision !== set.revision)
       failures.push("a retried budget.set did not answer its first result")
+    const reused = await refusal(
+      admin.budgets.set(`${tag}-set`, set.revision, scope, "day", 1),
+    )
+    if (reused !== "invalid_request")
+      failures.push(`a request id reused for another change answered ${reused}`)
     const stale = await refusal(
       admin.budgets.set(`${tag}-stale`, revision, scope, "month", 1),
     )
@@ -45,41 +64,49 @@ export default async function egressBudgetStep(run, step, failures) {
     )
     if (nobody !== "budget_subject_not_found")
       failures.push(`a limit on an unknown person answered ${nobody}`)
-    revision = set.revision
     const listed = await admin.budgets.list()
-    const mine = listed.limits.find(
-      (each) =>
-        each.scope.kind === scope.kind &&
-        each.scope.id === scope.id &&
-        each.period === "day",
-    )
-    if (!mine) failures.push("budget.list leaves out the limit just set")
+    const limit = mine(listed.limits)
+    if (!limit) failures.push("budget.list leaves out the limit just set")
     else {
-      if (mine.limitMicros !== 2_500_000)
-        failures.push(`the listed limit is ${mine.limitMicros}, not 2500000`)
-      if (mine.revision !== set.revision)
+      if (limit.limitMicros !== 2_500_000)
+        failures.push(`the listed limit is ${limit.limitMicros}, not 2500000`)
+      if (limit.revision !== set.revision)
         failures.push(
-          `the listed limit carries revision ${mine.revision}, not ${set.revision}`,
+          `the listed limit carries revision ${limit.revision}, not ${set.revision}`,
         )
-      if (!(mine.periodEndMs > Date.now() - 60_000))
+      const dayEnd = (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS
+      if (limit.periodEndMs !== dayEnd && limit.periodEndMs !== dayEnd + DAY_MS)
         failures.push(
-          `the listed limit's period ends at ${mine.periodEndMs}, in the past`,
+          `the listed limit's day ends at ${limit.periodEndMs}, not ${dayEnd}`,
         )
+      if (!Number.isSafeInteger(limit.spentMicros) || limit.spentMicros < 0)
+        failures.push(`the listed limit's spend is ${limit.spentMicros}`)
+      if (!Number.isSafeInteger(limit.reservedMicros) || limit.reservedMicros < 0)
+        failures.push(`the listed limit's reservation is ${limit.reservedMicros}`)
     }
     const { groups } = await admin.groups.list()
-    const everything = await admin.budgets.usage({ groupId: groups[0].id, limit: 500 })
-    if (!Array.isArray(everything.rows))
-      failures.push("modelUsage.list answered no rows array")
-    const unknown = await refusal(admin.budgets.usage({ groupId: "grp_stressnobody" }))
+    const root = groups.find((group) => !group.parentId)
+    if (!root) failures.push("group.list names no root group")
+    else {
+      const all = await admin.budgets.usage({ limit: 500 })
+      const rooted = await admin.budgets.usage({ groupId: root.id, limit: 500 })
+      if (!all.cursor && !sameRows(all.rows, rooted.rows))
+        failures.push("the root group's usage is not every row")
+    }
+    const unknown = await refusal(admin.budgets.usage({ groupId: `grp-${tag}` }))
     if (unknown !== "budget_subject_not_found")
       failures.push(`modelUsage.list for an unknown group answered ${unknown}`)
   } finally {
-    if (revision !== undefined) {
+    if (placed) {
       const current = await admin.budgets.list().catch(() => undefined)
-      if (current)
+      if (current) {
         await admin.budgets
           .remove(`${tag}-drop`, current.revision, scope, "day")
           .catch((error) => failures.push(`budget.remove failed: ${error}`))
+        const after = await admin.budgets.list().catch(() => undefined)
+        if (after && mine(after.limits))
+          failures.push("budget.list still shows the removed limit")
+      }
     }
     admin.close()
   }

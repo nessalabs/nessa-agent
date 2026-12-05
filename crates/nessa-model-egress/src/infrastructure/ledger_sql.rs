@@ -12,13 +12,20 @@ use crate::application::{
     UsageRead,
 };
 use crate::domain::{
-    Admission, BudgetScope, CacheTtl, CostLimit, CostMicros, InputBucket, LedgerOutcome, LedgerRow,
-    LimitPeriod, LimitsAt, PeriodKey, RequestId, RunRef, TokenUsage, MAX_COST_LIMITS,
+    removal_fingerprint, Admission, BudgetScope, CacheTtl, CostLimit, CostMicros, InputBucket,
+    LedgerOutcome, LedgerRow, LimitPeriod, LimitsAt, PeriodKey, RequestId, RunRef, TokenUsage,
+    MAX_COST_LIMITS,
 };
+
+enum LimitChange {
+    Changed(BudgetScope, LimitPeriod),
+    Full,
+    Absent,
+}
 
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "model_egress_ledger",
-    sqlite: concat!("PRAGMA user_version = 2;\n", include_str!("ledger.sql")),
+    sqlite: concat!("PRAGMA user_version = 1;\n", include_str!("ledger.sql")),
     postgres: include_str!("ledger.sql"),
 };
 
@@ -736,33 +743,49 @@ impl SqlLedger {
         u64::try_from(revision).map_err(|_| corrupt("a limits revision"))
     }
 
+    fn replay(
+        tx: &mut dyn Tx,
+        request: &str,
+        fingerprint: &str,
+    ) -> Result<Option<LimitApplied>, EgressStoreError> {
+        let Some(done) = tx.query_opt(
+            "SELECT revision, command FROM limit_requests WHERE request_id = ?1",
+            params![request],
+        )?
+        else {
+            return Ok(None);
+        };
+        let revision: i64 = done.get(0)?;
+        let command: String = done.get(1)?;
+        if command != fingerprint {
+            return Ok(Some(LimitApplied::Reused));
+        }
+        Ok(Some(LimitApplied::Applied {
+            revision: u64::try_from(revision).map_err(|_| corrupt("a limits revision"))?,
+        }))
+    }
+
     fn change_limit(
         &self,
         request: &str,
+        fingerprint: &str,
         expected: u64,
-        change: impl FnOnce(
-            &mut dyn Tx,
-            u64,
-            u64,
-        ) -> Result<Option<(BudgetScope, LimitPeriod)>, EgressStoreError>,
+        change: impl FnOnce(&mut dyn Tx, u64, u64) -> Result<LimitChange, EgressStoreError>,
     ) -> Result<LimitApplied, EgressStoreError> {
         self.store.write(|tx| {
             let revision = Self::locked_revision(tx)?;
-            if let Some(done) =
-                tx.query_opt("SELECT revision FROM limit_requests WHERE request_id = ?1", params![request])?
-            {
-                let revision: i64 = done.get(0)?;
-                return Ok(LimitApplied::Applied {
-                    revision: u64::try_from(revision).map_err(|_| corrupt("a limits revision"))?,
-                });
+            if let Some(replayed) = Self::replay(tx, request, fingerprint)? {
+                return Ok(replayed);
             }
             if revision != expected {
                 return Ok(LimitApplied::Stale { revision });
             }
             let now = self.now(tx)?;
             let next = revision + 1;
-            let Some((scope, period)) = change(tx, now, next)? else {
-                return Ok(LimitApplied::Full);
+            let (scope, period) = match change(tx, now, next)? {
+                LimitChange::Changed(scope, period) => (scope, period),
+                LimitChange::Full => return Ok(LimitApplied::Full),
+                LimitChange::Absent => return Ok(LimitApplied::Applied { revision }),
             };
             tx.execute(
                 "UPDATE limits_revision SET revision = ?1 WHERE singleton",
@@ -778,8 +801,8 @@ impl SqlLedger {
             };
             tx.execute(bump, params![scope.kind(), limit_id(&scope), period.as_str()])?;
             tx.execute(
-                "INSERT INTO limit_requests(request_id, revision) VALUES (?1, ?2)",
-                params![request, as_i64(next)?],
+                "INSERT INTO limit_requests(request_id, revision, command) VALUES (?1, ?2, ?3)",
+                params![request, as_i64(next)?, fingerprint],
             )?;
             Ok(LimitApplied::Applied { revision: next })
         })
@@ -939,9 +962,10 @@ impl CostLimitStore for Ledger {
         limit: &CostLimit,
     ) -> Result<LimitApplied, EgressStoreError> {
         let (request, limit) = (request.to_owned(), limit.clone());
+        let fingerprint = limit.fingerprint();
         self.0
             .blocking(move |ledger| {
-                ledger.change_limit(&request, expected, |tx, now, next| {
+                ledger.change_limit(&request, &fingerprint, expected, |tx, now, next| {
                     let key = params![limit.scope.kind(), limit_id(&limit.scope), limit.period.as_str()];
                     let exists = tx
                         .query_opt(
@@ -952,7 +976,7 @@ impl CostLimitStore for Ledger {
                     if !exists {
                         let count: i64 = tx.query_one("SELECT count(*) FROM cost_limits", params![])?.get(0)?;
                         if count as usize >= MAX_COST_LIMITS {
-                            return Ok(None);
+                            return Ok(LimitChange::Full);
                         }
                     }
                     tx.execute(
@@ -971,7 +995,7 @@ impl CostLimitStore for Ledger {
                             as_i64(next)?,
                         ],
                     )?;
-                    Ok(Some((limit.scope.clone(), limit.period)))
+                    Ok(LimitChange::Changed(limit.scope.clone(), limit.period))
                 })
             })
             .await
@@ -983,17 +1007,38 @@ impl CostLimitStore for Ledger {
         expected: u64,
         scope: &BudgetScope,
         period: LimitPeriod,
+        by: &str,
     ) -> Result<LimitApplied, EgressStoreError> {
         let (request, scope) = (request.to_owned(), scope.clone());
+        let fingerprint = removal_fingerprint(&scope, period, by);
         self.0
             .blocking(move |ledger| {
-                ledger.change_limit(&request, expected, |tx, _, _| {
-                    tx.execute(
+                ledger.change_limit(&request, &fingerprint, expected, |tx, _, _| {
+                    let removed = tx.execute(
                         "DELETE FROM cost_limits WHERE scope_kind = ?1 AND scope_id = ?2 AND period_kind = ?3",
                         params![scope.kind(), limit_id(&scope), period.as_str()],
                     )?;
-                    Ok(Some((scope.clone(), period)))
+                    Ok(if removed == 0 {
+                        LimitChange::Absent
+                    } else {
+                        LimitChange::Changed(scope.clone(), period)
+                    })
                 })
+            })
+            .await
+    }
+
+    async fn replayed(
+        &self,
+        request: &str,
+        fingerprint: &str,
+    ) -> Result<Option<LimitApplied>, EgressStoreError> {
+        let (request, fingerprint) = (request.to_owned(), fingerprint.to_owned());
+        self.0
+            .blocking(move |ledger| {
+                ledger
+                    .store
+                    .read(|tx| SqlLedger::replay(tx, &request, &fingerprint))
             })
             .await
     }

@@ -146,6 +146,28 @@ pub struct CostLimit {
     pub revision: u64,
 }
 
+impl CostLimit {
+    pub fn fingerprint(&self) -> String {
+        format!(
+            "set\n{}\n{}\n{}\n{}\n{}",
+            self.scope.kind(),
+            self.scope.id(""),
+            self.period.as_str(),
+            self.limit.get(),
+            self.set_by
+        )
+    }
+}
+
+pub fn removal_fingerprint(scope: &BudgetScope, period: LimitPeriod, by: &str) -> String {
+    format!(
+        "remove\n{}\n{}\n{}\n{by}",
+        scope.kind(),
+        scope.id(""),
+        period.as_str()
+    )
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct LimitsAt {
     pub revision: u64,

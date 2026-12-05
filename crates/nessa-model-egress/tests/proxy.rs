@@ -328,7 +328,7 @@ async fn an_exhausted_budget_and_a_revoked_run_stop_the_next_request() {
 
     harness
         .ledger
-        .remove("limit-2", 1, &limit.scope, limit.period)
+        .remove("limit-2", 1, &limit.scope, limit.period, "user_ada")
         .await
         .unwrap();
     harness.ledger.revoke(&run(1, "turn_1", 2)).await.unwrap();

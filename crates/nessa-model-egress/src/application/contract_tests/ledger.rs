@@ -190,6 +190,8 @@ pub async fn ledger_suite(fresh: impl Fn() -> LedgerUnderTest) {
     a_limit_carries_the_revision_that_set_it(held(fresh()).await).await;
     spend_reads_only_the_current_periods(held(fresh()).await).await;
     rows_filter_by_owning_group(held(fresh()).await).await;
+    a_request_id_names_one_command(held(fresh()).await).await;
+    removing_no_limit_changes_nothing(held(fresh()).await).await;
 }
 
 async fn a_second_process_waits_for_the_hold(ledger: LedgerUnderTest) {
@@ -227,6 +229,7 @@ async fn concurrent_limit_writes_apply_once_per_revision(ledger: LedgerUnderTest
             }
             LimitApplied::Stale { revision } => assert_eq!(revision, 1),
             LimitApplied::Full => panic!("one limit cannot fill the table"),
+            LimitApplied::Reused => panic!("each racer names its own request"),
         }
     }
     assert_eq!(applied, 1);
@@ -710,7 +713,13 @@ async fn limit_writes_are_compare_and_set_and_idempotent(ledger: LedgerUnderTest
     assert_eq!(
         ledger
             .limits
-            .remove("c", 1, &BudgetScope::Organization, LimitPeriod::Month)
+            .remove(
+                "c",
+                1,
+                &BudgetScope::Organization,
+                LimitPeriod::Month,
+                "user_ada"
+            )
             .await
             .unwrap(),
         LimitApplied::Applied { revision: 2 }
@@ -845,4 +854,70 @@ async fn rows_filter_by_owning_group(ledger: LedgerUnderTest) {
     assert_eq!(only_blue.rows.len(), 1);
     assert_eq!(only_blue.rows[0].owning_group, "grp_blue");
     assert_eq!(ledger.store.rows(&query(None)).await.unwrap().rows.len(), 2);
+}
+
+async fn a_request_id_names_one_command(ledger: LedgerUnderTest) {
+    let cost = limit(BudgetScope::Organization, LimitPeriod::Month, 5000);
+    assert_eq!(set_limit(&*ledger.limits, "a", cost.clone()).await, 1);
+    assert_eq!(
+        ledger
+            .limits
+            .replayed("a", &cost.fingerprint())
+            .await
+            .unwrap(),
+        Some(LimitApplied::Applied { revision: 1 })
+    );
+    assert_eq!(
+        ledger
+            .limits
+            .replayed("b", &cost.fingerprint())
+            .await
+            .unwrap(),
+        None
+    );
+    let other = limit(BudgetScope::Organization, LimitPeriod::Month, 9000);
+    assert_eq!(
+        ledger.limits.put("a", 1, &other).await.unwrap(),
+        LimitApplied::Reused
+    );
+    let mut by_someone_else = cost.clone();
+    by_someone_else.set_by = "user_bob".into();
+    assert_eq!(
+        ledger.limits.put("a", 1, &by_someone_else).await.unwrap(),
+        LimitApplied::Reused
+    );
+    assert_eq!(
+        ledger
+            .limits
+            .remove(
+                "a",
+                1,
+                &BudgetScope::Organization,
+                LimitPeriod::Month,
+                "user_ada"
+            )
+            .await
+            .unwrap(),
+        LimitApplied::Reused
+    );
+    let listed = ledger.limits.list().await.unwrap();
+    assert_eq!(listed.revision, 1);
+    assert_eq!(listed.limits[0].limit.get(), 5000);
+}
+
+async fn removing_no_limit_changes_nothing(ledger: LedgerUnderTest) {
+    let team = BudgetScope::Team("grp_red".into());
+    assert_eq!(
+        ledger
+            .limits
+            .remove("gone", 0, &team, LimitPeriod::Day, "user_ada")
+            .await
+            .unwrap(),
+        LimitApplied::Applied { revision: 0 }
+    );
+    assert_eq!(ledger.limits.list().await.unwrap().revision, 0);
+    assert_eq!(
+        set_limit(&*ledger.limits, "next", limit(team, LimitPeriod::Day, 10)).await,
+        1
+    );
 }
