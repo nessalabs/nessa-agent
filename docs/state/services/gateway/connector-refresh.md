@@ -55,8 +55,8 @@ model:
     ConfirmTake: "Confirm takes the attempt's token under the connector's lock."
     ConfirmStore: "One write stores the token, releases it from the queue only if it
       is not yet due, and queues the token it replaces."
-    ConfirmLost: "The store wrote the token but its answer was lost, and the
-      tokens were queued as if not stored."
+    ConfirmLost: "The store wrote the token but its answer was lost, and the tokens
+      were queued as if not stored."
     Expire: "An attempt ends or its deadline passes: its parked token comes due."
     Retire: "Revoke retires the row and queues its tokens in one write."
     RevokeRemote: "The sweep takes a queued token and revokes it, unless the row
@@ -68,8 +68,9 @@ model:
       connector the registry no longer holds."
     RemovalDone: "The removal finishes once nothing is held."
 modelCheck:
+  sourceRevision: "1c72a0afe6e0f797d189053b42c5fcf0eae292ad"
   checker: tlc-1.7.4
-  date: 2026-12-05T16:40:57.494Z
+  date: 2026-12-05T17:41:44.885Z
   config: tla/services/gateway/ConnectorRefresh.cfg
   modelDigest: 606db6b825ea070badb6d37dc0ed86c503a96060044ffd2ade524aeaba2efe68
   states: 1207
@@ -295,9 +296,10 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   generation cannot force a refresh of a newer token.
 - **Nothing dropped stays live.** Tokens an attempt drops (cancel, another
   browser, expiry, supersession, a failed store) and tokens a new consent
-  replaces are revoked at the provider. A probe that is neither 401 nor a
-  2xx/405 fails discovery and never overwrites a sign-in, and a "no
-  authorization" probe keeps any token already held.
+  replaces are revoked at the provider. Only a 2xx probe means "no
+  authorization"; a 405 goes on to discovery, any other answer but 401 fails
+  discovery, and neither overwrites a sign-in. A "no authorization" probe
+  keeps any token already held.
 - **Audit.** Consent, revoke and refresh record their intent, with the principal who
   started them, before they write and refuse when the audit cannot be
   written; every write's outcome, takeovers and refreshes included, is
