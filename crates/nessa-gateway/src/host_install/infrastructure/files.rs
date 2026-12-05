@@ -4,8 +4,8 @@ use crate::env::{MissingNamespace, NamespaceLock, NamespaceLockError};
 use crate::host_install::application::{
     Held, HostAudit, HostDisk, HostFailure, LockRefusal, StageFailure,
 };
-use crate::host_install::domain::{Data, HostState, VersionName};
 use fs2::FileExt;
+use nessa_host_core::install::{Data, HostState, VersionName};
 use serde_json::Value;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;

@@ -1,6 +1,6 @@
 use crate::host_client::application::Claims;
-use crate::host_client::domain::GatewayId;
 use fs2::FileExt;
+use nessa_host_core::client::GatewayId;
 use std::fs::{File, OpenOptions};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;

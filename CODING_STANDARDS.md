@@ -1316,6 +1316,40 @@ did not ask to, every follower caught up.
 - **Pull requests run a few short seeds** after the stress check in its job;
   the nightly load workflow runs many long ones.
 
+## Rules and their evidence
+
+A plan is checkable when each thing the person asked for is a rule, and each
+rule names the check that proves it. A new feature's plan is a feature file,
+`design/features/<area>/<feature>.md`, written before the code with the
+[spec-test skill](https://github.com/nessalabs/skills/blob/wip/skills/engineering/spec-test/SKILL.md)
+(its [rules and evidence](https://github.com/nessalabs/skills/blob/wip/skills/engineering/spec-test/references/rules-and-evidence.md)
+reference says which check fits which risk). `spec-test verify` fails a rule
+that has no passing check of its kind; a skipped, retried or vacuous check does
+not count. [design/features/host/update-run.md](design/features/host/update-run.md)
+is the worked example.
+
+- **Interleavings** are `[model]` rules. `Model rules:` names the state page's
+  TLA+ invariants as `page-id#Invariant`, and each one needs a negative control
+  in `scripts/state-docs/probes/` that breaks it. The state page still owns the
+  chart and the model; the feature links to it.
+- **Decisions** live in a pure step, in a crate with no I/O dependencies
+  (`nessa-host-core` is the example). Check the step once from every state
+  that holds its invariant, which covers every run length. When its values are
+  numbers and enums, prove it with Kani as a `[provable]` rule: a harness named
+  `proof_<prefix>_<number>` in a `#[cfg(kani)]` `*_proofs.rs` module, with a
+  `kani::cover!` for each case it is written for. When it carries text (ids,
+  versions), Kani is too slow; enumerate a small finite domain in a test named
+  `prop_<prefix>_<number>` as a `[property]` rule instead.
+- **Behavior** is a plain rule with `Required scenarios:`. Name a Rust test
+  `spec_<prefix>_<number>_<scenario>` and a TypeScript or Playwright test
+  `[ID|test|scenario] title`. App behavior still needs its
+  [conversation stress](#conversation-stress) step.
+
+The `state-models` job runs `scripts/spec-evidence.sh` when a feature file, a
+`*_proofs.rs` file or a state page changes. While rule evidence is new, that
+step is advisory: it reports a red result without failing the job. A feature
+that existed before its file needs one only when it changes.
+
 ## Adding a check to CI
 
 `.github/workflows/local-auth.yml` is the gate every pull request waits on, and
