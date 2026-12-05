@@ -69,8 +69,8 @@ use tokio::sync::{OwnedRwLockWriteGuard, RwLock as AdmissionRwLock};
 
 mod app_credentials;
 mod groups;
-mod people;
 mod offers;
+mod people;
 mod windows;
 use windows::{catalogue_membership, check_window, window_credential_ids, WindowCommit};
 #[cfg(test)]
