@@ -183,6 +183,21 @@ starter is demoted can still be confirmed until it expires, as one started
 earlier could; a client registered just before a removal or a full cap is
 refused at start stays registered at the provider.
 
+Review round 9 (Saurav's review): five findings, one structural cause: a
+step acted on a token or a request without pinning which sign-in it meant.
+A revoke sent again after its answer was lost ended a sign-in made in
+between; a token the provider handed back on a new sign-in lost the claim of
+its revocation already in flight and could be stored as ready; the fallback
+revocation decided both tokens by the access token alone. The model gained a
+claims scenario (the sweep's claim and POST as separate steps, a provider
+handing back a token being revoked, a revoke repeated after a lost answer),
+with negative controls for each fix. Fixed: revoke keeps its request id in
+the write that retires the row and answers a repeat as applied; queueing a
+token again keeps its claim; the fallback checks each token against the row.
+Fixed with them: a probe answered 401 never counts as "no sign-in needed",
+with or without a challenge header; a token response needs a non-empty
+access token and a bearer (or absent) token type, on exchange and refresh.
+
 Accepted, with reason: whoever can manage a connector can hand its start link
 to someone else, who then consents with their own account. The start and
 confirm pages say what the account will be used for and ask the reader to

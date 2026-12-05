@@ -50,8 +50,9 @@ model:
     Confirm: "The person of the session that holds a pending result confirms the
       shown account; the token is stored."
     Begin: "An authorize opens an attempt, unless a removal has retired it."
-    Issue: "The code exchange: the provider issues a live token, parked in the
-      revocation queue (due at the attempt's deadline) before it is shown."
+    Issue: "The code exchange: the provider issues a token (perhaps one being
+      revoked), parked in the revocation queue before it is shown, and parking
+      a token again keeps its claim."
     ConfirmTake: "Confirm takes the attempt's token under the connector's lock."
     ConfirmStore: "One write stores the token, releases it from the queue only if it
       is not yet due, and queues the token it replaces."
@@ -61,6 +62,10 @@ model:
     Retire: "Revoke retires the row and queues its tokens in one write."
     RevokeRemote: "The sweep takes a queued token and revokes it, unless the row
       holds it; a refusal leaves it queued."
+    RetryRevoke: "A revoke whose answer was lost is sent again; the store answers
+      the request it already applied."
+    SweepTake: "The sweep claims a queued token, dropping it if the row holds it."
+    SweepPost: "The revocation POST of a claimed token lands at the provider."
     Crash: "The process loses its memory; the registry, the row and the queue
       survive."
     RemoveCommit: "The registry removes the connector first; the open attempt is forgotten."
@@ -188,7 +193,11 @@ leader is caught by `NoRefreshReuse` alone. Scenario `consent`: two
 deployments on one callback host, two attempts each, an adversary that
 holds every code, may consent with its own account, may lure the victim
 admin onto its own consent URL and may deliver any code to any browser
-session, one stored token. 1029 distinct states.
+session, one stored token. Scenario `lifecycle`: one connector's tokens
+through consent, confirm, expiry, revoke, removal, the sweep and a crash.
+Scenario `claims`: the sweep's claim and its POST as separate steps, a
+provider that hands back a token being revoked, and a revoke sent again
+after its answer was lost. 1695 distinct states in all.
 
 ## Adversary actions
 
@@ -232,6 +241,8 @@ defence is in the model and that the control removes the defence.
 | `refresh` | Witness: a zombie's refresh ends in a consent request | `Witness` |
 | `refresh` | Witness: two rotations in a row | `Witness` |
 | `consent` | Witness: a consent completes | `Witness` |
+| `claims` | Let parking a token again clear the claim of its revocation in flight | `HeldIsLive` |
+| `claims` | Answer a repeated revoke by retiring whatever the row holds now | `RetryKeepsLaterSignIn` |
 
 ## As built (P2-5b, consent half)
 
@@ -319,9 +330,12 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   they are unclaimed and not yet due. The sweep claims what it takes in a
   write before it posts, so a confirm and the sweep never both win, whatever
   each one's clock says. Every entry carries a version that queueing it
-  again bumps (and unclaims), and the sweep settles only the version it
-  took, so a token queued again while the sweep held an older claim is
-  handled again rather than forgotten. Before posting, the sweep reads the row and drops an
+  again bumps, and the sweep settles only the version it took, so a token
+  queued again while the sweep held an older claim is handled again rather
+  than forgotten. Queueing it again never clears a claim: a provider may
+  hand back, on a new sign-in, a token whose revocation is already on its
+  way, and that sign-in must not release and store it (the claims
+  scenario's `ParkKeepsClaim`, guarding `HeldIsLive`). Before posting, the sweep reads the row and drops an
   entry whose token the row holds (the model's `SweepChecksRow`, guarding
   `HeldIsLive`), so a write whose answer was lost and whose tokens were then
   queued cannot revoke what the row stores. Tokens
@@ -332,6 +346,12 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   audit record. A crash loses nothing that stays live: that is the model's
   `NothingDroppedStaysLive`, with negative controls for a queue held in
   memory and for tokens kept only in the attempt.
+- **Revoke requests.** `connector.revoke` keeps its request id (scoped to
+  the caller, kept 24 hours) in the same write that retires the row, and a
+  repeat of an applied request is answered as applied without touching the
+  row or the open attempt. Otherwise a revoke whose answer was lost, sent
+  again after someone signed in, would end that newer sign-in (the claims
+  scenario's `RetryDeduped`, guarding `RetryKeepsLaterSignIn`).
 - **Removal.** The registry change commits first; then the removal retires
   with a removal ticket (forgets the attempt, deletes the row, queues its
   tokens), retried with backoff. A removal that could not retire, or a

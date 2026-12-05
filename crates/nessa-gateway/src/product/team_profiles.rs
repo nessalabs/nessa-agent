@@ -595,7 +595,14 @@ async fn connector_credential(
     let ticket = team.ticket();
     let connector = service.connector_to_manage(who, revision, &id).await?;
     if method == ProductMethod::ConnectorRevoke {
-        let revoked = team.revoke(organization, &id, &initiator).await;
+        let revoked = team
+            .revoke_once(
+                organization,
+                &id,
+                &initiator,
+                &format!("{initiator}\u{1f}{}", params.request_id),
+            )
+            .await;
         drop(held);
         let revoked = revoked.map_err(|_| Refusal::Registry(TeamRegistryError::Unavailable))?;
         return Ok(Answer::Connector(ConnectorChangeResult {

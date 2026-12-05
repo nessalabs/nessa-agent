@@ -2094,6 +2094,7 @@ async fn spec_conn_007_sqlite_queue() {
                 revoke: vec![token("rv_old", "old")],
                 release: vec!["rv_parked".into()],
                 now_ms: 4_000,
+                request: None,
             },
         )
         .await
@@ -2126,6 +2127,7 @@ async fn spec_conn_007_sqlite_queue() {
                     revoke: vec![token("rv_never", "never")],
                     release: vec!["rv_late".into()],
                     now_ms: 5_000,
+                    request: None,
                 },
             )
             .await
@@ -2156,7 +2158,34 @@ async fn spec_conn_007_sqlite_queue() {
         vec![("rv_late", 1)],
         "an entry queued again after it was taken outlives the settle of the old take"
     );
-    store.settle("rv_late", 1, None).await.unwrap();
+    store
+        .park(&org, &id, vec![token("rv_late", "late")], 40_500)
+        .await
+        .unwrap();
+    assert!(
+        store.take(40_600, 8, 1_000).await.unwrap().is_empty(),
+        "parking a token whose revocation is in flight keeps its claim"
+    );
+    assert_eq!(
+        store
+            .apply_with(
+                &org,
+                &id,
+                SecretRevision::new(1),
+                None,
+                Outbox {
+                    revoke: Vec::new(),
+                    release: vec!["rv_late".into()],
+                    now_ms: 40_600,
+                    request: None,
+                },
+            )
+            .await
+            .unwrap(),
+        SecretApplied::Released,
+        "a token being revoked is not released to a new sign-in"
+    );
+    store.settle("rv_late", 2, None).await.unwrap();
     assert_eq!(store.rows().await.unwrap(), vec![(org, id)]);
 }
 
@@ -2464,4 +2493,241 @@ async fn spec_conn_004_same_request_twice_is_one_attempt() {
         other => panic!("expected consent, got {other:?}"),
     };
     assert_eq!(attempt(first), attempt(second));
+}
+
+#[tokio::test]
+async fn spec_conn_007_repeated_revoke_keeps_a_later_sign_in() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    ready_row(&owner, &memory).await;
+    let (org, id) = (organization(), connector().id);
+    assert_eq!(
+        owner
+            .revoke_once(&org, &id, "principal:admin", "revoke-1")
+            .await,
+        Ok(TeamRevoke::Removed)
+    );
+    ready_row_at(&owner, &memory, 2).await;
+    assert_eq!(
+        owner
+            .revoke_once(&org, &id, "principal:admin", "revoke-1")
+            .await,
+        Ok(TeamRevoke::Removed),
+        "a repeated request is answered as before"
+    );
+    assert_eq!(
+        owner.status(&org, &connector()).await,
+        TeamConnectorStatus::Ready { generation: 2 },
+        "a repeated revoke does not end the sign-in made after it"
+    );
+    assert_eq!(
+        owner
+            .revoke_once(&org, &id, "principal:admin", "revoke-2")
+            .await,
+        Ok(TeamRevoke::Removed)
+    );
+    assert_eq!(
+        owner.status(&org, &connector()).await,
+        TeamConnectorStatus::NeedsConsent
+    );
+}
+
+async fn fallback_with(access: &str, refresh: &str) -> Vec<(String, bool, String)> {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    ready_row(&owner, &memory).await;
+    let started = start(&owner, &memory).await;
+    memory
+        .push_route(TOKEN, tokens(access, refresh, "admin@a"))
+        .await;
+    for _ in 0..2 {
+        memory
+            .push_route("https://as.example/revoke", answer(200, ""))
+            .await;
+    }
+    credentials.fail_parking(true).await;
+    owner
+        .deliver(
+            started.nonce,
+            Some(&started.binder),
+            Some("code".into()),
+            None,
+        )
+        .await
+        .unwrap();
+    settle().await;
+    memory.posts().await
+}
+
+#[tokio::test]
+async fn spec_conn_007_fallback_keeps_the_held_refresh_token() {
+    let posts = fallback_with("access-x", "refresh-1").await;
+    assert!(
+        !revoked(&posts, "refresh-1"),
+        "the team's refresh token is not revoked"
+    );
+    assert!(revoked(&posts, "access-x"));
+}
+
+#[tokio::test]
+async fn spec_conn_007_fallback_revokes_a_distinct_refresh_token() {
+    let posts = fallback_with("access-1", "refresh-x").await;
+    assert!(revoked(&posts, "refresh-x"));
+    assert!(!revoked(&posts, "access-1"));
+}
+
+#[tokio::test]
+async fn spec_conn_001_401_without_a_challenge_needs_sign_in() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    memory.push_route(RESOURCE, answer(401, "")).await;
+    for metadata in [
+        "https://mcp.example:443/.well-known/oauth-protected-resource/mcp",
+        "https://mcp.example:443/.well-known/oauth-protected-resource",
+    ] {
+        memory.push_route(metadata, answer(404, "")).await;
+    }
+    let ticket = owner.ticket();
+    assert_eq!(
+        owner
+            .authorize(
+                &organization(),
+                &connector(),
+                "request-401",
+                ticket,
+                "principal:admin",
+            )
+            .await,
+        Err(TeamAuthorizeRefusal::DiscoveryFailed)
+    );
+    assert!(credentials
+        .load(&organization(), &connector().id)
+        .await
+        .unwrap()
+        .1
+        .is_none());
+}
+
+async fn exchange_body(body: &str) -> Arrival {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    let started = start(&owner, &memory).await;
+    memory.push_route(TOKEN, answer(200, body)).await;
+    owner
+        .deliver(
+            started.nonce,
+            Some(&started.binder),
+            Some("code".into()),
+            None,
+        )
+        .await
+        .unwrap();
+    owner.arrive(&started.nonce, Some(&started.binder))
+}
+
+#[tokio::test]
+async fn spec_conn_002_token_response_needs_a_bearer_token() {
+    let named = id_token("admin@a");
+    assert_eq!(
+        exchange_body(&format!(
+            r#"{{"access_token":"","refresh_token":"r","id_token":"{named}"}}"#
+        ))
+        .await,
+        Arrival::Failed
+    );
+    assert_eq!(
+        exchange_body(&format!(
+            r#"{{"access_token":"a","token_type":"DPoP","id_token":"{named}"}}"#
+        ))
+        .await,
+        Arrival::Failed
+    );
+    assert!(matches!(
+        exchange_body(&format!(
+            r#"{{"access_token":"a","token_type":"Bearer","id_token":"{named}"}}"#
+        ))
+        .await,
+        Arrival::Show { .. }
+    ));
+}
+
+#[tokio::test]
+async fn spec_conn_006_refresh_with_an_empty_token_keeps_the_sign_in() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    ready_row(&owner, &memory).await;
+    memory.advance_to(1_000 + 61_000).await;
+    memory
+        .push_route(
+            TOKEN,
+            answer(200, r#"{"access_token":"","refresh_token":"refresh-2"}"#),
+        )
+        .await;
+    let admitted = owner.bearer(&organization(), &connector().id, None).await;
+    assert!(
+        !matches!(&admitted, Ok(Some(token)) if token.access_token.is_empty()),
+        "an empty token is never handed out"
+    );
+    let row = credentials
+        .load(&organization(), &connector().id)
+        .await
+        .unwrap()
+        .1
+        .unwrap();
+    assert_eq!(
+        row.generation(),
+        Some(1),
+        "no ready generation is published"
+    );
+}
+
+#[tokio::test]
+async fn spec_conn_007_sqlite_remembers_revoke_requests() {
+    use crate::application::team_credentials::Outbox;
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let store = sqlite_store(
+        &private.join("connector-credentials.sqlite3"),
+        1,
+        &private.join("connector-keys"),
+    );
+    let (org, id) = (organization(), connector().id);
+    let outbox = |request: &str| Outbox {
+        revoke: Vec::new(),
+        release: Vec::new(),
+        now_ms: 1_000,
+        request: Some(request.into()),
+    };
+    assert!(!store.requested("revoke-1").await.unwrap());
+    assert_eq!(
+        store
+            .apply_with(
+                &org,
+                &id,
+                SecretRevision::ABSENT,
+                Some(seeded(1, 500)),
+                outbox("revoke-1")
+            )
+            .await
+            .unwrap(),
+        SecretApplied::Applied(SecretRevision::new(1))
+    );
+    assert!(store.requested("revoke-1").await.unwrap());
+    assert_eq!(
+        store
+            .apply_with(&org, &id, SecretRevision::new(1), None, outbox("revoke-1"))
+            .await
+            .unwrap(),
+        SecretApplied::Repeated
+    );
+    assert!(
+        store.load(&org, &id).await.unwrap().1.is_some(),
+        "a repeated request writes nothing"
+    );
 }

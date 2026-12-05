@@ -20,6 +20,7 @@ use crate::domain::{ConnectorGrant, ConnectorRow, CredentialState, RefreshClaim}
 enum Written {
     Sql(SqlError),
     Released,
+    Repeated,
 }
 
 impl From<SqlError> for Written {
@@ -27,6 +28,8 @@ impl From<SqlError> for Written {
         Self::Sql(error)
     }
 }
+
+const REQUEST_KEPT_MS: u64 = 24 * 60 * 60 * 1000;
 
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "connector_credentials",
@@ -46,7 +49,10 @@ CREATE TABLE revocations(
     claimed INTEGER NOT NULL,
     version INTEGER NOT NULL,
     sealed BLOB NOT NULL);
-CREATE INDEX revocations_due ON revocations(due_ms);",
+CREATE INDEX revocations_due ON revocations(due_ms);
+CREATE TABLE requests(
+    key TEXT PRIMARY KEY,
+    at_ms INTEGER NOT NULL);",
     postgres: "CREATE TABLE credentials(
     organization text NOT NULL,
     connector text NOT NULL,
@@ -62,7 +68,10 @@ CREATE TABLE revocations(
     claimed bigint NOT NULL,
     version bigint NOT NULL,
     sealed bytea NOT NULL);
-CREATE INDEX revocations_due ON revocations(due_ms);",
+CREATE INDEX revocations_due ON revocations(due_ms);
+CREATE TABLE requests(
+    key text PRIMARY KEY,
+    at_ms bigint NOT NULL);",
 };
 
 pub trait RowSeal: Send + Sync {
@@ -197,7 +206,7 @@ impl ConnectorCredentials for SqlConnectorCredentials {
             organization.as_str().to_owned(),
             connector.as_str().to_owned(),
         );
-        let (release, now_ms) = (outbox.release, outbox.now_ms);
+        let (release, now_ms, request) = (outbox.release, outbox.now_ms, outbox.request);
         let answer = self
             .run(move |store| {
                 let written = store.write(|tx| -> Result<SecretApplied, Written> {
@@ -211,6 +220,19 @@ impl ConnectorCredentials for SqlConnectorCredentials {
                         .unwrap_or(0);
                     if current != expected.get() {
                         return Ok(SecretApplied::Stale(SecretRevision::new(current)));
+                    }
+                    if let Some(request) = &request {
+                        tx.execute(
+                            "DELETE FROM requests WHERE at_ms < ?",
+                            params![now_ms.saturating_sub(REQUEST_KEPT_MS)],
+                        )?;
+                        let fresh = tx.execute(
+                            "INSERT INTO requests(key, at_ms) VALUES (?, ?) ON CONFLICT(key) DO NOTHING",
+                            params![request, now_ms],
+                        )?;
+                        if fresh != 1 {
+                            return Err(Written::Repeated);
+                        }
                     }
                     let next = current + 1;
                     let sealed = sealed.unwrap_or_default();
@@ -246,6 +268,7 @@ impl ConnectorCredentials for SqlConnectorCredentials {
                 match written {
                     Ok(applied) => Ok(applied),
                     Err(Written::Released) => Ok(SecretApplied::Released),
+                    Err(Written::Repeated) => Ok(SecretApplied::Repeated),
                     Err(Written::Sql(error)) => Err(error),
                 }
             })
@@ -395,6 +418,20 @@ impl ConnectorCredentials for SqlConnectorCredentials {
             })
             .collect())
     }
+
+    async fn requested(&self, request: &str) -> Result<bool, RecordFailure> {
+        let request = request.to_owned();
+        self.run(move |store| {
+            store.read(|tx| {
+                Ok::<_, SqlError>(
+                    tx.query_opt("SELECT 1 FROM requests WHERE key = ?", params![request])?
+                        .is_some(),
+                )
+            })
+        })
+        .await
+        .map_err(|_| RecordFailure::Unavailable)
+    }
 }
 
 impl SqlConnectorCredentials {
@@ -424,8 +461,8 @@ fn insert_revocation(
 ) -> Result<(), SqlError> {
     tx.execute(
         "INSERT INTO revocations(id, organization, connector, due_ms, tries, claimed, version, sealed) VALUES (?, ?, ?, ?, 0, 0, 0, ?)
-         ON CONFLICT(id) DO UPDATE SET claimed = 0, version = revocations.version + 1,
-             due_ms = CASE WHEN excluded.due_ms < revocations.due_ms THEN excluded.due_ms ELSE revocations.due_ms END",
+         ON CONFLICT(id) DO UPDATE SET version = revocations.version + 1,
+             due_ms = CASE WHEN revocations.claimed = 0 AND excluded.due_ms < revocations.due_ms THEN excluded.due_ms ELSE revocations.due_ms END",
         params![id, organization, connector, due_ms, sealed.to_vec()],
     )?;
     Ok(())
@@ -436,8 +473,10 @@ struct MemoryRows {
     fence: u64,
     rows: HashMap<(String, String), (u64, Option<ConnectorRow>)>,
     queue: HashMap<String, (QueuedRevocation, u64, bool)>,
+    requests: HashMap<String, u64>,
     applies: u64,
     failing: bool,
+    parking_fails: bool,
 }
 
 #[derive(Clone)]
@@ -485,6 +524,10 @@ impl MemoryConnectorCredentials {
 
     pub async fn fail(&self, failing: bool) {
         self.shared.lock().await.failing = failing;
+    }
+
+    pub async fn fail_parking(&self, failing: bool) {
+        self.shared.lock().await.parking_fails = failing;
     }
 }
 
@@ -548,6 +591,14 @@ impl ConnectorCredentials for MemoryConnectorCredentials {
         if !outbox.release.iter().all(waiting) {
             return Ok(SecretApplied::Released);
         }
+        if let Some(request) = &outbox.request {
+            let floor = outbox.now_ms.saturating_sub(REQUEST_KEPT_MS);
+            shared.requests.retain(|_, at| *at >= floor);
+            if shared.requests.contains_key(request) {
+                return Ok(SecretApplied::Repeated);
+            }
+            shared.requests.insert(request.clone(), outbox.now_ms);
+        }
         for id in &outbox.release {
             shared.queue.remove(id);
         }
@@ -568,7 +619,7 @@ impl ConnectorCredentials for MemoryConnectorCredentials {
         due_ms: u64,
     ) -> Result<(), RecordFailure> {
         let mut shared = self.shared.lock().await;
-        if shared.failing || shared.fence > self.epoch {
+        if shared.failing || shared.parking_fails || shared.fence > self.epoch {
             return Err(RecordFailure::Unavailable);
         }
         let key = memory_key(organization, connector);
@@ -654,6 +705,14 @@ impl ConnectorCredentials for MemoryConnectorCredentials {
             })
             .collect())
     }
+
+    async fn requested(&self, request: &str) -> Result<bool, RecordFailure> {
+        let shared = self.shared.lock().await;
+        if shared.failing {
+            return Err(RecordFailure::Unavailable);
+        }
+        Ok(shared.requests.contains_key(request))
+    }
 }
 
 fn enqueue(
@@ -665,8 +724,9 @@ fn enqueue(
     let id = revocation.id.clone();
     if let Some((queued, due, claimed)) = queue.get_mut(&id) {
         queued.version += 1;
-        *claimed = false;
-        *due = (*due).min(due_ms);
+        if !*claimed {
+            *due = (*due).min(due_ms);
+        }
         return;
     }
     queue.insert(

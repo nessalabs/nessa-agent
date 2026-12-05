@@ -284,4 +284,28 @@ export const probes = [
         'scenario = "lifecycle"',
       ),
   },
+  {
+    document: "gateway-connector-refresh",
+    name: "Let parking a token again clear the claim of its revocation in flight, so a new sign-in stores a token the provider is revoking",
+    expectedRules: ["HeldIsLive"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nParkKeepsClaim == TRUE",
+        "\nParkKeepsClaim == FALSE",
+        'scenario = "claims" /\\ retry = 0 /\\ issued <= 1',
+      ),
+  },
+  {
+    document: "gateway-connector-refresh",
+    name: "Answer a repeated revoke by retiring whatever the row holds now",
+    expectedRules: ["RetryKeepsLaterSignIn"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nRetryDeduped == TRUE",
+        "\nRetryDeduped == FALSE",
+        'scenario = "claims"',
+      ),
+  },
 ]

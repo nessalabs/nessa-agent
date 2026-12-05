@@ -65,11 +65,14 @@ DurableQueue == TRUE         \* FALSE: a dropped token is revoked by a POST the 
 ParkIssued == TRUE           \* FALSE: exchanged tokens wait for confirm only in the attempt's memory
 SweepChecksRow == TRUE       \* FALSE: the sweep revokes a queued token even when the row holds it
 RetireOnRemove == TRUE       \* FALSE: removing a connector leaves its row and its open attempt
+ParkKeepsClaim == TRUE       \* FALSE: parking a token again clears the claim of a revocation already in flight
+RetryDeduped == TRUE         \* FALSE: a retried revoke whose answer was lost retires whatever the row holds now
 
 Epochs == {1, 2}
 Gens == 0..MaxPosts
 Deps == {"d1", "d2"}
 Attempts == {1, 2}
+Wrong == 3
 Admin(d) == IF d = "d1" THEN "a1" ELSE "a2"
 
 VARIABLES
@@ -101,17 +104,25 @@ VARIABLES
   hand,     \* token held by the confirm step, or 0
   task,     \* "idle" | "confirm": the step holding the connector's lock
   parked,   \* exchanged tokens waiting for confirm, not yet due for revocation
-  queue     \* tokens due for revocation at the provider
+  queue,    \* tokens due for revocation at the provider
+  flight,   \* tokens the sweep has claimed: their revocation POST may already be on its way
+  retry     \* 0; the token (1..2) a committed revoke retired when its answer was lost
+            \* and its caller will send it again; Wrong once a repeat retired a later sign-in
 
 vars == <<scenario, epoch, fence, row, prov, pc, lg, lrev, resp, posts, latest, codes, pending, ended, published,
-          exists, removal, open, issued, live, shown, held, hand, task, parked, queue>>
+          exists, removal, open, issued, live, shown, held, hand, task, parked, queue,
+          flight, retry>>
 rvars == <<epoch, fence, row, prov, pc, lg, lrev, resp, posts>>
 cvars == <<latest, codes, pending, ended, published>>
-lvars == <<exists, removal, open, issued, live, shown, held, hand, task, parked, queue>>
+lvars == <<exists, removal, open, issued, live, shown, held, hand, task, parked, queue,
+           flight, retry>>
+svars == <<flight, retry>>
 
 Refresh == scenario = "refresh"
 Consent == scenario = "consent"
 Lifecycle == scenario = "lifecycle"
+Claims == scenario = "claims"
+Tokens == Lifecycle \/ Claims
 
 TypeOK ==
   /\ epoch \in Epochs /\ fence \in Epochs
@@ -119,7 +130,8 @@ TypeOK ==
   /\ Cardinality(posts) <= MaxPosts
   /\ removal \in {"none", "committed", "done"} /\ task \in {"idle", "confirm"}
   /\ live \subseteq 1..2 /\ {shown, held, hand} \subseteq 0..2
-  /\ parked \subseteq 1..2 /\ queue \subseteq 1..2
+  /\ parked \subseteq 1..2 /\ queue \subseteq 1..2 /\ flight \subseteq 1..2
+  /\ retry \in 0..Wrong
 
 Init ==
   /\ scenario \in Scenarios
@@ -138,6 +150,7 @@ Init ==
   /\ exists = TRUE /\ removal = "none" /\ open = FALSE
   /\ issued = 0 /\ live = {} /\ shown = 0 /\ held = 0 /\ hand = 0 /\ task = "idle"
   /\ parked = {} /\ queue = {}
+  /\ flight = {} /\ retry = 0
 
 Active(e) == e = 1 \/ epoch = 2
 Fenced(e) == StoreFence => e >= fence
@@ -298,76 +311,109 @@ Queue(q, t) == IF t = 0 THEN q ELSE q \cup {t}
 \* authorize starts an attempt only on a connector the registry holds and no
 \* removal has retired (the retire ticket).
 Begin ==
-  /\ Lifecycle /\ exists /\ ~open /\ shown = 0
+  /\ Tokens /\ exists /\ ~open /\ shown = 0
   /\ open' = TRUE
-  /\ UNCHANGED <<exists, removal, issued, live, shown, held, hand, task, parked, queue>>
+  /\ UNCHANGED <<exists, removal, issued, live, shown, held, hand, task, parked, queue, svars>>
 
-\* The code exchange: the provider issues a live token, which is parked
-\* (durable, due at the attempt's deadline) before the attempt shows it.
+\* The code exchange: the provider issues a token, which is parked (durable,
+\* due at the attempt's deadline) before the attempt shows it. A provider may
+\* hand back a token it already issued, even one whose revocation is in
+\* flight; parking it again keeps that claim, so no confirm can release it.
 Issue ==
-  /\ Lifecycle /\ open /\ issued < 2
-  /\ issued' = issued + 1 /\ shown' = issued + 1 /\ live' = live \cup {issued + 1}
-  /\ parked' = parked \cup {issued + 1}
+  /\ Tokens /\ open
+  /\ \E t \in (IF issued < 2 THEN {issued + 1} ELSE {}) \cup (IF Claims THEN flight ELSE {}) :
+       /\ issued' = IF t > issued THEN t ELSE issued
+       /\ shown' = t /\ live' = live \cup {t}
+       /\ parked' = IF ParkKeepsClaim /\ t \in flight THEN parked ELSE parked \cup {t}
   /\ open' = FALSE
-  /\ UNCHANGED <<exists, removal, held, hand, task, queue>>
+  /\ UNCHANGED <<exists, removal, held, hand, task, queue, svars>>
 
 \* Confirm takes the attempt's token under the connector's lock.
 ConfirmTake ==
-  /\ Lifecycle /\ task = "idle" /\ shown # 0
+  /\ Tokens /\ task = "idle" /\ shown # 0
   /\ hand' = shown /\ shown' = 0 /\ task' = "confirm"
-  /\ UNCHANGED <<exists, removal, open, issued, live, held, parked, queue>>
+  /\ UNCHANGED <<exists, removal, open, issued, live, held, parked, queue, svars>>
 
 \* One write stores the token, releases it from the parked set only if it is
 \* still there (not yet due), and queues the token it replaces. A token that
 \* came due first is not stored; a refused write leaves it parked.
 ConfirmStore ==
-  /\ Lifecycle /\ task = "confirm"
+  /\ Tokens /\ task = "confirm"
   /\ \/ /\ (ParkIssued => hand \in parked)
-        /\ held' = hand /\ parked' = parked \ {hand} /\ queue' = Queue(queue, held)
+        /\ held' = hand /\ parked' = parked \ {hand} /\ queue' = Queue(queue \ {hand}, held)
      \/ UNCHANGED <<held, parked, queue>>
   /\ hand' = 0 /\ task' = "idle"
-  /\ UNCHANGED <<exists, removal, open, issued, live, shown>>
+  /\ UNCHANGED <<exists, removal, open, issued, live, shown, svars>>
 
 \* The store wrote the token but its answer was lost, and the step queued the
 \* tokens it believed were not stored.
 ConfirmLost ==
-  /\ Lifecycle /\ task = "confirm" /\ (ParkIssued => hand \in parked)
+  /\ Tokens /\ task = "confirm" /\ (ParkIssued => hand \in parked)
   /\ held' = hand /\ parked' = parked \ {hand} /\ queue' = Queue(queue, held) \cup {hand}
   /\ hand' = 0 /\ task' = "idle"
-  /\ UNCHANGED <<exists, removal, open, issued, live, shown>>
+  /\ UNCHANGED <<exists, removal, open, issued, live, shown, svars>>
 
 \* An attempt ends (cancel, another browser, expiry, supersession) or its
 \* deadline passes: its parked token comes due.
 Expire ==
-  /\ Lifecycle /\ parked # {}
+  /\ Tokens /\ parked # {}
   /\ \E t \in parked :
        /\ parked' = parked \ {t} /\ queue' = queue \cup {t}
        /\ shown' = IF shown = t THEN 0 ELSE shown
-  /\ UNCHANGED <<exists, removal, open, issued, live, held, hand, task>>
+  /\ UNCHANGED <<exists, removal, open, issued, live, held, hand, task, svars>>
 
 \* Revoke retires the row and queues its token in one write, under the lock.
+\* Its answer may be lost, and the caller then sends the same request again.
 Retire ==
-  /\ Lifecycle /\ task = "idle" /\ held # 0
+  /\ Tokens /\ task = "idle" /\ held # 0 /\ retry \notin 1..2
   /\ held' = 0 /\ queue' = queue \cup {held}
-  /\ UNCHANGED <<exists, removal, open, issued, live, shown, hand, task, parked>>
+  /\ retry' \in IF Claims THEN {retry, IF retry = 0 THEN held ELSE retry} ELSE {retry}
+  /\ UNCHANGED <<exists, removal, open, issued, live, shown, hand, task, parked, flight>>
 
-\* The sweep revokes a queued token; the provider may also refuse, which
-\* leaves it queued (a stutter).
+\* The caller repeats a revoke whose answer was lost. The store remembers the
+\* request it already applied and answers it again; without that, the
+\* repeat retires whatever the row holds by now.
+RetryRevoke ==
+  /\ Claims /\ task = "idle" /\ retry \in 1..2
+  /\ IF RetryDeduped \/ held = 0
+       THEN /\ retry' = 0 /\ UNCHANGED <<held, queue>>
+       ELSE /\ held' = 0 /\ queue' = queue \cup {held}
+            /\ retry' = IF held # retry THEN Wrong ELSE 0
+  /\ UNCHANGED <<exists, removal, open, issued, live, shown, hand, task, parked, flight>>
+
+\* The sweep revokes a queued token in one step; the provider may also refuse,
+\* which leaves it queued (a stutter). The claims scenario splits this step.
 RevokeRemote ==
   /\ Lifecycle /\ queue # {}
   /\ \E t \in queue :
        /\ queue' = queue \ {t}
        /\ live' = IF SweepChecksRow /\ t = held THEN live ELSE live \ {t}
-  /\ UNCHANGED <<exists, removal, open, issued, shown, held, hand, task, parked>>
+  /\ UNCHANGED <<exists, removal, open, issued, shown, held, hand, task, parked, svars>>
+
+\* The sweep claims a queued token. It checks the row first: a token the row
+\* holds is dropped from the queue, not revoked.
+SweepTake ==
+  /\ Claims /\ queue # {}
+  /\ \E t \in queue :
+       /\ queue' = queue \ {t} /\ parked' = parked \ {t}
+       /\ flight' = IF SweepChecksRow /\ t = held THEN flight ELSE flight \cup {t}
+  /\ UNCHANGED <<exists, removal, open, issued, live, shown, held, hand, task, retry>>
+
+\* The revocation POST of a claimed token lands at the provider.
+SweepPost ==
+  /\ Claims /\ flight # {}
+  /\ \E t \in flight : flight' = flight \ {t} /\ live' = live \ {t}
+  /\ UNCHANGED <<exists, removal, open, issued, shown, held, hand, task, parked, queue, retry>>
 
 \* The process crashes: memory is lost. What survives is what the design
 \* writes down.
 Crash ==
   /\ Lifecycle
   /\ open' = FALSE /\ shown' = 0 /\ hand' = 0 /\ task' = "idle"
-  /\ queue' = IF DurableQueue THEN queue ELSE {}
+  /\ queue' = IF DurableQueue THEN queue \cup flight ELSE {}
+  /\ flight' = {}
   /\ parked' = IF ParkIssued THEN parked ELSE {}
-  /\ UNCHANGED <<exists, removal, issued, live, held>>
+  /\ UNCHANGED <<exists, removal, issued, live, held, retry>>
 
 \* The registry removes the connector first. Retiring forgets the open attempt
 \* (its parked token comes due through Expire); the row is retired after the
@@ -378,20 +424,21 @@ RemoveCommit ==
   /\ IF RetireOnRemove
        THEN /\ removal' = "committed" /\ open' = FALSE /\ shown' = 0
        ELSE /\ removal' = "done" /\ UNCHANGED <<open, shown>>
-  /\ UNCHANGED <<issued, live, held, hand, task, parked, queue>>
+  /\ UNCHANGED <<issued, live, held, hand, task, parked, queue, svars>>
 
 SweepRemoved ==
   /\ Lifecycle /\ RetireOnRemove /\ ~exists /\ task = "idle" /\ held # 0
   /\ held' = 0 /\ queue' = queue \cup {held}
-  /\ UNCHANGED <<exists, removal, open, issued, live, shown, hand, task, parked>>
+  /\ UNCHANGED <<exists, removal, open, issued, live, shown, hand, task, parked, svars>>
 
 RemovalDone ==
   /\ Lifecycle /\ removal = "committed" /\ task = "idle" /\ held = 0 /\ shown = 0
   /\ removal' = "done"
-  /\ UNCHANGED <<exists, open, issued, live, shown, held, hand, task, parked, queue>>
+  /\ UNCHANGED <<exists, open, issued, live, shown, held, hand, task, parked, queue, svars>>
 
 LifecycleStep ==
   \/ Begin \/ Issue \/ ConfirmTake \/ ConfirmStore \/ ConfirmLost \/ Expire \/ Retire \/ RevokeRemote
+  \/ RetryRevoke \/ SweepTake \/ SweepPost
   \/ Crash \/ RemoveCommit \/ SweepRemoved \/ RemovalDone
 
 RefreshStep ==
@@ -432,7 +479,7 @@ LatestAttemptOnly == \A p \in published : p.attempt = p.latestThen
 \* Every token the provider still honours is written down: in the row,
 \* parked for a confirm, or queued for revocation. A crash loses nothing that
 \* would stay live.
-NothingDroppedStaysLive == \A t \in live : t = held \/ t \in parked \/ t \in queue
+NothingDroppedStaysLive == \A t \in live : t = held \/ t \in parked \/ t \in queue \/ t \in flight
 
 \* The row never holds a token the provider no longer honours.
 HeldIsLive == held # 0 => held \in live
@@ -440,6 +487,9 @@ HeldIsLive == held # 0 => held \in live
 \* Once a removal is done, the connector holds no token and nothing can store
 \* one: what is still live is queued or parked (NothingDroppedStaysLive).
 RemovedHoldsNothing == removal = "done" => (held = 0 /\ shown = 0 /\ hand = 0 /\ ~open)
+
+\* A repeated revoke never retires a sign-in stored after the one it repeats.
+RetryKeepsLaterSignIn == retry # Wrong
 
 \* Witnesses (must be breakable by a probe).
 NoRefreshAtEpoch2 == \A p \in posts : p[2] = 1

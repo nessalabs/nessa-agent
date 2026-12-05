@@ -305,7 +305,20 @@ impl TeamConnectorOwner {
         connector: &ConnectorId,
         initiator: &str,
     ) -> Result<TeamRevoke, RecordFailure> {
-        self.retire(organization, connector, initiator, false).await
+        self.retire(organization, connector, initiator, false, None)
+            .await
+    }
+
+    pub async fn revoke_once(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        initiator: &str,
+        request: &str,
+    ) -> Result<TeamRevoke, RecordFailure> {
+        let request = request_key(organization, connector, request);
+        self.retire(organization, connector, initiator, false, Some(request))
+            .await
     }
 
     pub async fn remove(
@@ -314,7 +327,8 @@ impl TeamConnectorOwner {
         connector: &ConnectorId,
         initiator: &str,
     ) -> Result<TeamRevoke, RecordFailure> {
-        self.retire(organization, connector, initiator, true).await
+        self.retire(organization, connector, initiator, true, None)
+            .await
     }
 
     pub async fn sweep(&self, presence: Arc<dyn ConnectorPresence>) -> Swept {
@@ -330,12 +344,13 @@ impl TeamConnectorOwner {
         connector: &ConnectorId,
         initiator: &str,
         removed: bool,
+        request: Option<String>,
     ) -> Result<TeamRevoke, RecordFailure> {
         let core = self.core.clone();
         let (organization, connector) = (organization.clone(), connector.clone());
         let initiator = initiator.to_owned();
         tokio::spawn(async move {
-            core.revoke(&organization, &connector, &initiator, removed)
+            core.revoke(&organization, &connector, &initiator, removed, request)
                 .await
         })
         .await
@@ -399,6 +414,7 @@ impl OwnerCore {
         }
         let resource = url.as_str().to_owned();
         let probed = self.wire.http.get(&resource).await;
+        let unauthorized = matches!(&probed, Ok(response) if response.status == 401);
         let challenge = match probed {
             Ok(response) if response.status == 401 => response.www_authenticate,
             Ok(response) if response.status == 405 => None,
@@ -409,7 +425,6 @@ impl OwnerCore {
             }
             Ok(_) | Err(_) => return Err(TeamAuthorizeRefusal::DiscoveryFailed),
         };
-        let unauthorized = challenge.is_some();
         let discovered =
             match discovery::discover(&self.wire.http, &resource, challenge.as_deref()).await {
                 Ok(discovered) => discovered,
@@ -653,6 +668,7 @@ impl OwnerCore {
                     .unwrap_or_default(),
                 release: release.clone(),
                 now_ms: self.wire.clock.now_ms(),
+                request: None,
             };
             let applied = self
                 .wire
@@ -674,7 +690,7 @@ impl OwnerCore {
                         }),
                     );
                 }
-                Ok(SecretApplied::Deposed) => false,
+                Ok(SecretApplied::Deposed | SecretApplied::Repeated) => false,
                 Err(_) => {
                     if self
                         .wire
@@ -761,14 +777,22 @@ impl OwnerCore {
         connector: &ConnectorId,
         initiator: &str,
         removed: bool,
+        request: Option<String>,
     ) -> Result<TeamRevoke, RecordFailure> {
         let key = key(organization, connector);
         let lock = self.flight(&key);
         let held = lock.lock().await;
+        if let Some(request) = &request {
+            if self.wire.credentials.requested(request).await? {
+                drop(held);
+                self.prune(&key, &lock);
+                return Ok(TeamRevoke::Removed);
+            }
+        }
         self.with_attempts(|attempts| attempts.forget(&key, self.wire.clock.now_ms(), removed));
         let answer = self
             .wire
-            .retire(organization, connector, &key, initiator, removed)
+            .retire(organization, connector, &key, initiator, removed, request)
             .await;
         drop(held);
         self.prune(&key, &lock);
@@ -782,8 +806,9 @@ impl OwnerCore {
                 if !matches!(presence.present(&organization, &connector).await, Ok(false)) {
                     continue;
                 }
-                if let Ok(TeamRevoke::Removed) =
-                    self.revoke(&organization, &connector, SYSTEM, true).await
+                if let Ok(TeamRevoke::Removed) = self
+                    .revoke(&organization, &connector, SYSTEM, true, None)
+                    .await
                 {
                     removed += 1;
                 }
@@ -860,6 +885,7 @@ impl OwnerCore {
                     .unwrap_or_default(),
                 release: Vec::new(),
                 now_ms: self.wire.clock.now_ms(),
+                request: None,
             };
             let stored = match self
                 .wire
@@ -869,7 +895,9 @@ impl OwnerCore {
             {
                 Ok(SecretApplied::Applied(_)) => true,
                 Ok(SecretApplied::Stale(_)) => continue,
-                Ok(SecretApplied::Released | SecretApplied::Deposed) => false,
+                Ok(SecretApplied::Released | SecretApplied::Deposed | SecretApplied::Repeated) => {
+                    false
+                }
                 Err(_) => self
                     .wire
                     .landed(organization, connector, &row)
@@ -1004,7 +1032,9 @@ impl Wire {
                     .await
                 {
                     Ok(SecretApplied::Applied(_)) => "needs_consent",
-                    Ok(SecretApplied::Stale(_) | SecretApplied::Released) => "stale",
+                    Ok(
+                        SecretApplied::Stale(_) | SecretApplied::Released | SecretApplied::Repeated,
+                    ) => "stale",
                     Ok(SecretApplied::Deposed) | Err(_) => "store_unavailable",
                 };
                 self.audit_outcome(&key, SYSTEM, "takeover", row.issued(), outcome)
@@ -1074,7 +1104,9 @@ impl Wire {
                     .await
                 {
                     Ok(SecretApplied::Applied(_)) => "needs_consent",
-                    Ok(SecretApplied::Stale(_) | SecretApplied::Released) => "stale",
+                    Ok(
+                        SecretApplied::Stale(_) | SecretApplied::Released | SecretApplied::Repeated,
+                    ) => "stale",
                     Ok(SecretApplied::Deposed) | Err(_) => "store_unavailable",
                 };
                 self.audit_outcome(&key, SYSTEM, "unrefreshable", row.issued(), outcome)
@@ -1209,6 +1241,7 @@ impl Wire {
         key: &AttemptKey,
         initiator: &str,
         removed: bool,
+        request: Option<String>,
     ) -> Result<TeamRevoke, RecordFailure> {
         let mut audited = false;
         for _ in 0..CAS_ROUNDS {
@@ -1231,6 +1264,7 @@ impl Wire {
                     .unwrap_or_default(),
                 release: Vec::new(),
                 now_ms: self.clock.now_ms(),
+                request: request.clone(),
             };
             let next = (!removed).then(|| row.retired());
             let applied = self
@@ -1259,6 +1293,7 @@ impl Wire {
                     return Ok(TeamRevoke::Removed);
                 }
                 SecretApplied::Stale(_) => continue,
+                SecretApplied::Repeated => return Ok(TeamRevoke::Removed),
                 SecretApplied::Released | SecretApplied::Deposed => {
                     return Err(RecordFailure::Unavailable)
                 }
@@ -1305,17 +1340,21 @@ impl Wire {
         let Some((organization, connector)) = ids(&tokens.key) else {
             return;
         };
-        let unheld = match self.credentials.load(&organization, &connector).await {
-            Ok((_, Some(row))) => !holds(&row, &tokens.access_token),
-            Ok((_, None)) => true,
-            Err(_) => false,
+        let row = match self.credentials.load(&organization, &connector).await {
+            Ok((_, row)) => row,
+            Err(_) => {
+                tracing::warn!(issuer = %tokens.grant.issuer, "a dropped connector token could not be queued or checked; it is left to expire");
+                return;
+            }
         };
-        if !unheld {
-            tracing::warn!(issuer = %tokens.grant.issuer, "a dropped connector token could not be queued or checked; it is left to expire");
-            return;
-        }
         tracing::warn!(issuer = %tokens.grant.issuer, "a dropped connector token could not be queued; revoking it once");
         for revocation in revocations(&tokens) {
+            if row
+                .as_ref()
+                .is_some_and(|row| holds(row, &revocation.token))
+            {
+                continue;
+            }
             self.post_revocation(&revocation).await;
         }
     }
@@ -1439,10 +1478,24 @@ impl Wire {
     #[allow(clippy::type_complexity)]
     fn tokens(&self, body: &str) -> Option<(String, Option<String>, Option<u64>, Option<String>)> {
         let value: Value = serde_json::from_str(body).ok()?;
-        let access = value.get("access_token")?.as_str()?.to_owned();
+        let bearer = match value.get("token_type") {
+            None | Some(Value::Null) => true,
+            Some(kind) => kind
+                .as_str()
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("bearer")),
+        };
+        if !bearer {
+            return None;
+        }
+        let access = value
+            .get("access_token")?
+            .as_str()
+            .filter(|token| !token.is_empty())?
+            .to_owned();
         let refresh = value
             .get("refresh_token")
             .and_then(Value::as_str)
+            .filter(|token| !token.is_empty())
             .map(str::to_owned);
         let expires_at_ms = value
             .get("expires_in")
@@ -1623,6 +1676,19 @@ impl Drop for Kicked {
     fn drop(&mut self) {
         self.0.store(false, Ordering::Release);
     }
+}
+
+fn request_key(organization: &OrganizationId, connector: &ConnectorId, request: &str) -> String {
+    let mut digest = Sha256::new();
+    for part in [organization.as_str(), connector.as_str(), "revoke", request] {
+        digest.update(part.as_bytes());
+        digest.update([0u8]);
+    }
+    digest
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 fn refused(refused: StartRefused) -> TeamAuthorizeRefusal {
