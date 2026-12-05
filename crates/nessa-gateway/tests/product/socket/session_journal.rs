@@ -171,3 +171,27 @@ async fn a_session_whose_entry_cannot_be_journaled_does_not_open() {
     assert_eq!(close.code, 4010);
     timeout(Duration::from_secs(1), task).await.unwrap().unwrap();
 }
+
+#[tokio::test]
+async fn a_window_refused_a_bridge_is_journaled_as_a_denied_dial_before_the_bridge_closes() {
+    let journal = Arc::new(Journal::default());
+    let (socket, mut peer) = test_socket(None);
+    let task = tokio::spawn(crate::product::serve_bridge(
+        socket,
+        journaled(&journal),
+        nessa_auth::domain::pairing::DeviceKey::new([9; 32]),
+    ));
+    sign_in_answer(&mut peer, "secret").await;
+    timeout(Duration::from_secs(1), task).await.unwrap().unwrap();
+    drop(peer);
+    let records = journal.settled(3).await;
+    assert_eq!(
+        journal.events(),
+        [
+            SessionEvent::Entered,
+            SessionEvent::Denied,
+            SessionEvent::Ended(SessionEnd::Closed)
+        ]
+    );
+    assert_eq!(records[1].method.as_deref(), Some("guest.dial"));
+}

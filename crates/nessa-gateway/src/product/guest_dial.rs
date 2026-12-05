@@ -1,4 +1,5 @@
 use super::org_link::ServiceLinks;
+use super::session_journal::SocketJournal;
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::guest_bridge::application::DialRefusal;
@@ -16,6 +17,18 @@ pub fn bridge_path(gateway: &DeviceKey) -> String {
 }
 
 pub(super) async fn bridge_admits(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    journal: &SocketJournal,
+) -> Result<(), SessionCloseReason> {
+    let admitted = bridge_admission(state, session).await;
+    if admitted == Err(SessionCloseReason::AuthorizationLost) {
+        journal.denied(session, ProductMethod::GuestDial.as_str());
+    }
+    admitted
+}
+
+async fn bridge_admission(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
 ) -> Result<(), SessionCloseReason> {

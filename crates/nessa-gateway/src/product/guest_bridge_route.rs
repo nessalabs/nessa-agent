@@ -62,11 +62,11 @@ where
     let SignedInSession {
         request_id,
         session,
-        journal: _journal,
+        journal,
         handshake,
         ..
     } = *signed;
-    match bridge_admits(state, &session).await {
+    match bridge_admits(state, &session, &journal).await {
         Ok(()) => {}
         Err(SessionCloseReason::TemporaryUnavailable) => {
             return Some(SessionCloseReason::GuestRetry)
@@ -201,7 +201,7 @@ where
             _ = recheck.tick() => {
                 bridges.follow_link(&ServiceLinks(service)).await;
                 let checked = match current_identity(state, &session).await {
-                    Ok((current, _)) => bridge_admits(state, &current).await,
+                    Ok((current, _)) => bridge_admits(state, &current, &journal).await,
                     Err(error) => Err(close_reason(error)),
                 };
                 if let Err(reason) = checked {
