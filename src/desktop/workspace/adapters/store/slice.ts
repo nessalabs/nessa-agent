@@ -3,6 +3,7 @@ import type { TerminalEntry } from "../../model/terminal"
 import type { ModelChoice } from "../../model/model-choice"
 import type { FailureDiagnostic } from "../../model/failure"
 import {
+  boundBySend,
   pickAfterRead,
   pickOf,
   type ChatProfilesRead,
@@ -416,6 +417,21 @@ const workspaceSlice = createSlice({
       const kept = pickAfterRead(state.profilePicks[sessionId], read.value)
       if (kept === undefined) delete state.profilePicks[sessionId]
       else state.profilePicks[sessionId] = kept
+    },
+    profileBound: (
+      state,
+      { payload }: PayloadAction<{ sessionId: string; profileId: string }>,
+    ) => {
+      const { sessionId, profileId } = payload
+      delete state.chatProfileReads[sessionId]
+      const read = state.chatProfiles[sessionId]
+      if (read?.kind === "read")
+        state.chatProfiles[sessionId] = {
+          kind: "read",
+          value: boundBySend(read.value, profileId),
+        }
+      if (state.profilePicks[sessionId] === profileId)
+        delete state.profilePicks[sessionId]
     },
     profilePicked: (
       state,

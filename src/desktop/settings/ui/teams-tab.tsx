@@ -101,14 +101,20 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
     ),
     open?.id ?? "",
   )
-  const profilesRevision = profiles.kind === "read" ? profiles.value.revision : 0
+  const [learnedProfiles, setLearnedProfiles] = useState(0)
+  const profilesRevision = Math.max(
+    profiles.kind === "read" ? profiles.value.revision : 0,
+    learnedProfiles,
+  )
   const changeProfile = useCallback(
     async (change: ProfileChange) => {
       if (!open) return
       try {
-        if (change.kind === "save")
-          await gateway.saveProfile(profilesRevision, open.id, change.draft)
-        else await gateway.removeProfile(profilesRevision, change.id)
+        const left =
+          change.kind === "save"
+            ? await gateway.saveProfile(profilesRevision, open.id, change.draft)
+            : await gateway.removeProfile(profilesRevision, change.id)
+        setLearnedProfiles((was) => Math.max(was, left))
       } finally {
         rereadProfiles()
       }

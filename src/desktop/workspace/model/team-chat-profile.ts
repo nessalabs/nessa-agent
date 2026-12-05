@@ -46,3 +46,15 @@ export function pickAfterRead(
 export function pickOf(read: ChatProfiles | undefined, id: string): string | undefined {
   return read?.bound === id ? undefined : id
 }
+
+export function profileToBind(
+  read: ChatProfiles | undefined,
+  picked: string | undefined,
+): string | undefined {
+  const shown = shownProfile(read, picked)
+  return shown && shown.id !== read?.bound ? shown.id : undefined
+}
+
+export function boundBySend(read: ChatProfiles, profileId: string): ChatProfiles {
+  return { ...read, bound: profileId }
+}

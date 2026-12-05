@@ -1,9 +1,13 @@
 import { join } from "node:path"
+import catalog from "../../../../crates/nessa-sdk/data/models.json" with { type: "json" }
 import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.mjs"
 import { connectClient, waitFor } from "../lib/gateway-stack.mjs"
 import { composerControls, css, keys } from "../lib/selectors.mjs"
-import { selectedStressConversation } from "../lib/stress-conversation.mjs"
+import {
+  selectedStressConversation,
+  selectStressModel,
+} from "../lib/stress-conversation.mjs"
 import {
   backToMain,
   INSTANCE,
@@ -64,13 +68,16 @@ export default async function teamChatProfileStep(run, step, failures) {
     await page.getByRole("button", { name: "Add profile" }).click({ timeout: 10_000 })
     const sheet = page.getByRole("dialog", { name: "New profile" })
     await sheet.getByRole("textbox", { name: "Profile name" }).fill(firstName)
-    if (run.stack.agent !== "claude")
-      await sheet
-        .getByRole("radio", {
-          name: run.stack.agent === "codex" ? "Codex" : run.stack.agent,
-        })
-        .click({ timeout: 5_000 })
-    await sheet.getByRole("combobox", { name: "Model" }).selectOption(model)
+    const listedModel = catalog.models.find((each) => each.modelId === model)
+    if (!listedModel) {
+      failures.push(`the catalogue does not list ${model} for the profile sheet`)
+      return
+    }
+    await selectStressModel(
+      page,
+      sheet.locator(".teams-profile-model"),
+      listedModel.displayName,
+    )
     await shoot("sheet")
     await sheet.getByRole("button", { name: "Save", exact: true }).click()
     await sheet.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})

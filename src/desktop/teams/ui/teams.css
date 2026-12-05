@@ -527,39 +527,18 @@ button.teams-item,
   block-size: 32px;
 }
 
-.teams-profile-choice {
-  align-self: stretch;
+.teams-profile-choice,
+.teams-profile-model {
+  align-self: flex-start;
 }
 
 .teams-profile-model {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.teams-profile-model select {
-  flex: 1;
-  min-width: 0;
-  block-size: 32px;
-  padding-inline: 10px 28px;
-  border: 1px solid var(--teams-line);
+  height: 30px;
+  padding: 0 12px;
   border-radius: var(--desktop-radius-sm);
-  background: var(--teams-surface);
-  color: inherit;
-  font: inherit;
-  appearance: none;
-}
-
-.teams-profile-model select:focus-visible {
-  outline: var(--desktop-focus-outline);
-  outline-offset: 1px;
-}
-
-.teams-profile-caret {
-  position: absolute;
-  inset-inline-end: 10px;
-  width: 12px;
-  height: 12px;
-  color: var(--desktop-muted);
-  pointer-events: none;
+  background: color-mix(
+    in oklab,
+    var(--foreground) var(--nessa-state-hover-strong),
+    transparent
+  );
 }

@@ -6,10 +6,12 @@ status: implemented
 parent: desktop-workspace
 summary: A team chat runs only on a profile its team may use. The composer shows
   the profile the next message goes with (the person's pick, else the one the
-  chat is bound to, else the team's only usable profile) and binds it with
-  conversation.setProfile right before every send. With nothing to show, Send
-  opens the profile picker and keeps the draft; a pick finishes the send. A
-  refused bind or turn reopens the picker with the draft kept.
+  chat is bound to, else the team's only usable profile). Send binds it with
+  conversation.setProfile first only when the person picked it or the chat is
+  bound to none, so a send never silently puts back a profile a teammate chose.
+  A bind the gateway took is the chat's binding from then on. With nothing to
+  show, Send opens the profile picker and keeps the draft; a pick finishes the
+  send. A refused bind or turn reopens the picker with the draft kept.
 sources:
   - docs/state/tla/services/desktop/workspace/TeamChatProfile.tla
   - crates/nessa-conversation/src/application/service/team_registry.rs
@@ -26,10 +28,10 @@ model:
   config: tla/services/desktop/workspace/TeamChatProfile.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T08:08:17.708Z
+  date: 2026-12-05T09:26:35.395Z
   config: tla/services/desktop/workspace/TeamChatProfile.cfg
-  modelDigest: 93876c504f025f316ecdd3807d39c405d98ad34491e13968b16e007bebef79fe
-  states: 652
+  modelDigest: 37bfbb3923b557dfa20a52303c61c339639f96134d4fd7b3d0bcc7363038da11
+  states: 782
   held:
     - TypeOK
     - SendsWithProfile
@@ -39,6 +41,7 @@ modelCheck:
     - QuietSendLands
     - RunsOnShown
     - PickClears
+    - NoSilentRevert
   broke: []
   unchecked: []
 ---
@@ -57,7 +60,7 @@ team chat shows a profile in the place of the model.
 | --- | --- | --- |
 | Which profiles the chat may be bound to, and which it is bound to | the gateway: `profile.list` with `conversationId` answers both from one read, by the rule `conversation.setProfile` applies | reads it when the chat is shown and after every refusal |
 | Whether a turn may start | the gateway, at turn start | shows the refusal by opening the picker |
-| The profile the next message goes with | the person's pick, held in the window until a read shows the chat bound to it | shows it |
+| The profile the next message goes with | the person's pick, held in the window until a read, or a bind the gateway took, shows the chat bound to it | shows it |
 | The team's default | none is stored: the only usable profile, when there is exactly one | preselects it |
 | A team's profiles themselves | the gateway's profile registry, changed at the revision Settings › Teams last read (`profile.save`, `profile.remove`) | Settings › Teams lists the team's own on its page; a refused change keeps the sheet open with the gateway's reason and reads again |
 
@@ -68,21 +71,24 @@ stateDiagram-v2
     [*] --> Idle
     Idle --> Idle: pick a profile
     Idle --> Picking: Send, no profile to show
-    Idle --> Binding: Send / setProfile(shown)
+    Idle --> Binding: Send, a pick or no binding / setProfile(shown)
+    Idle --> Submitting: Send, bound as shown
     Picking --> Binding: pick / setProfile(picked)
     Picking --> Idle: dismiss, draft kept
-    Binding --> Submitting: bound
+    Binding --> Submitting: bound / the chat's binding is now this one
     Binding --> Picking: refused / read again, draft kept
     Submitting --> Idle: taken
     Submitting --> Picking: profile_required or profile_not_usable / read again, draft kept
 ```
 
-The bind runs before every send, not only when the read shows another
-profile. `setProfile` answers `applied: false` when nothing changes, so it
-costs one request. Skipping it whenever the last read showed the profile
-already bound lets a late read send a turn on a profile the composer no
-longer shows: the model found this (pick p2 and send, pick back the p1 a
-stale read still shows, send again: the turn runs on p2).
+Send binds only when the person picked a profile or the last read shows the
+chat bound to none. A chat the read shows bound is sent as it is: binding it
+again on every send would silently put back the read's profile over one a
+teammate chose since (found in review; the model now checks it as
+`NoSilentRevert`). A bind the gateway took becomes the chat's binding in the
+window at once, and a read already in flight is dropped. Without that, a
+person who picks p2, sends, then picks back the p1 an older read still shows
+would send with no bind and run on p2 (`RunsOnShown`).
 
 ## Model
 
@@ -98,6 +104,8 @@ a profile stop being usable, and delivers reads late:
 - `RunsOnShown`: with nobody else binding, a turn runs on the profile the
   composer showed.
 - `PickClears`: a pick is dropped once a read shows the chat bound to it.
+- `NoSilentRevert`: a send without a pick never rebinds a chat the last read
+  showed bound.
 
 ## Negative controls
 
@@ -108,6 +116,7 @@ a profile stop being usable, and delivers reads late:
 | A refused send leaves the composer quiet instead of asking | `RefusalAsks` |
 | A refused turn drops the draft | `DraftKept` |
 | The composer preselects one of several usable profiles | `DefaultOnlyWhenOne` |
-| Send skips the bind when the last read shows the profile bound | `RunsOnShown` |
+| Send binds again when the last read shows the chat bound | `NoSilentRevert` |
+| A bind the gateway took leaves the shown binding as the old read said | `RunsOnShown` |
 | Send submits without binding | `QuietSendLands` |
 | Send with no profile to show submits anyway | `SendsWithProfile`, `QuietSendLands` |

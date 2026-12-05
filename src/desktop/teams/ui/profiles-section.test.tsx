@@ -78,9 +78,9 @@ describe("team profiles section", () => {
     expect(rows[0]?.querySelectorAll(".teams-profile-mark")).toHaveLength(1)
   })
 
-  it("says none yet for a team with no profiles", () => {
+  it("says nothing yet for a team with no profiles", () => {
     shown([], vi.fn())
-    expect(host.querySelector(".teams-empty")?.textContent).toBe("None yet")
+    expect(host.querySelector(".teams-empty")?.textContent).toBe("Nothing yet")
   })
 
   it("saves a new profile from the sheet", async () => {

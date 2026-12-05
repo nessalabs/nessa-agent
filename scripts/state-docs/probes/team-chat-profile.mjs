@@ -43,13 +43,20 @@ export const probes = [
   },
   {
     document,
-    name: "Send skips the bind when the last read shows the profile bound",
+    name: "Send binds again when the last read shows the chat bound",
+    expectedRules: ["NoSilentRevert"],
+    mutate: (spec) =>
+      replaceExactlyOnce(spec, "ELSE IF picked = None /\\ feed # None", "ELSE IF FALSE"),
+  },
+  {
+    document,
+    name: "A bind the gateway took leaves the shown binding as the old read said",
     expectedRules: ["RunsOnShown"],
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        'Go(p) == phase\' = "binding"',
-        'Go(p) == IF p = feed THEN phase\' = "submitting" ELSE phase\' = "binding"',
+        "THEN bound' = sentWith /\\ feed' = sentWith /\\ phase' = \"submitting\"",
+        "THEN bound' = sentWith /\\ UNCHANGED feed /\\ phase' = \"submitting\"",
       ),
   },
   {

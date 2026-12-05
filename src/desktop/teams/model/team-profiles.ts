@@ -1,6 +1,7 @@
 import {
   agentForProvider,
   composerModels,
+  defaultComposerModel,
   type ComposerModel,
 } from "../../model/composer-options"
 
@@ -69,7 +70,24 @@ export function modelsFor(agent: ProfileAgent): readonly ComposerModel[] {
 
 export function withAgent(draft: ProfileDraft, agent: ProfileAgent): ProfileDraft {
   if (agent === draft.agent) return draft
-  return { ...draft, agent, model: modelsFor(agent)[0]?.modelId ?? "" }
+  return { ...draft, agent, model: defaultComposerModel(modelsFor(agent))?.modelId ?? "" }
+}
+
+export function modelRefOf(
+  draft: ProfileDraft,
+): { readonly provider: string; readonly modelId: string } | undefined {
+  const listed = modelsFor(draft.agent).find((model) => model.modelId === draft.model)
+  return listed && { provider: listed.provider, modelId: listed.modelId }
+}
+
+export function withModel(
+  draft: ProfileDraft,
+  model: { readonly provider: string; readonly modelId: string },
+): ProfileDraft {
+  const agent = agentForProvider(model.provider)
+  return agent === "claude" || agent === "codex"
+    ? { ...draft, agent, model: model.modelId }
+    : draft
 }
 
 export function newDraft(): ProfileDraft {

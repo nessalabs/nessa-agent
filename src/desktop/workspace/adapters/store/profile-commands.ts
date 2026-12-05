@@ -8,13 +8,18 @@ import {
 import { knownToSource } from "../../model/revision"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { channelOnGateway } from "../../model/project-join"
-import { shownProfile, type ChatProfile } from "../../model/team-chat-profile"
+import {
+  profileToBind,
+  shownProfile,
+  type ChatProfile,
+} from "../../model/team-chat-profile"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
-const { chatProfilesAsked, chatProfilesAnswered, profilePicked } = workspaceActions
+const { chatProfilesAsked, chatProfilesAnswered, profilePicked, profileBound } =
+  workspaceActions
 
-export { profilePicked as pickProfile }
+export { profilePicked as pickProfile, profileBound }
 
 function channelIdOf(state: WorkspaceState, sessionId: string): string | undefined {
   return (draftOf(state, sessionId) ?? sessionOf(state, sessionId))?.channelId
@@ -41,6 +46,18 @@ export function profileForNextTurn(
 ): ChatProfile | undefined {
   const read = entry(state.chatProfiles, sessionId)
   return shownProfile(
+    read?.kind === "read" ? read.value : undefined,
+    entry(state.profilePicks, sessionId),
+  )
+}
+
+export function profileToBindNow(
+  state: WorkspaceState,
+  sessionId: string,
+): string | undefined {
+  if (!teamChat(state, sessionId)) return undefined
+  const read = entry(state.chatProfiles, sessionId)
+  return profileToBind(
     read?.kind === "read" ? read.value : undefined,
     entry(state.profilePicks, sessionId),
   )

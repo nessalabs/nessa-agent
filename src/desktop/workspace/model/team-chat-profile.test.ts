@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
 import {
+  boundBySend,
   isProfileRefusal,
   pickAfterRead,
   pickOf,
+  profileToBind,
   shownProfile,
   type ChatProfile,
   type ChatProfiles,
@@ -38,6 +40,8 @@ interface World {
   others: boolean
   sentWith: string | undefined
   mismatch: boolean
+  chose: boolean
+  reverted: boolean
 }
 
 const all = ["p1", "p2"]
@@ -78,7 +82,12 @@ function step(world: World, next: () => number): void {
       if (shown() === undefined) world.phase = "picking"
       else {
         world.sentWith = shown()
-        world.phase = "binding"
+        const binds = profileToBind(world.read, world.picked)
+        const read = world.read
+        world.chose =
+          world.picked !== undefined ||
+          !read?.profiles.some((each) => each.id === read.bound)
+        world.phase = binds === undefined ? "submitting" : "binding"
       }
       return
     case 5: {
@@ -88,6 +97,7 @@ function step(world: World, next: () => number): void {
       world.refusedOpen = false
       if (world.phase === "picking") {
         world.sentWith = any
+        world.chose = true
         world.phase = "binding"
       }
       return
@@ -101,7 +111,11 @@ function step(world: World, next: () => number): void {
     case 7:
       if (world.phase !== "binding") return
       if (world.sentWith !== undefined && world.usable.has(world.sentWith)) {
+        world.reverted ||=
+          !world.chose && world.bound !== undefined && world.bound !== world.sentWith
         world.bound = world.sentWith
+        if (world.read) world.read = boundBySend(world.read, world.sentWith)
+        if (world.picked === world.sentWith) world.picked = undefined
         world.phase = "submitting"
       } else refused()
       return
@@ -123,6 +137,7 @@ function check(world: World): void {
   if (world.refusedOpen) expect(world.phase).toBe("picking")
   if (!world.others) expect(world.refusedOpen).toBe(false)
   if (!world.others) expect(world.mismatch).toBe(false)
+  expect(world.reverted).toBe(false)
   if (world.picked !== undefined) expect(world.read?.bound).not.toBe(world.picked)
   if (
     world.picked === undefined &&
@@ -147,6 +162,8 @@ describe("team chat profile (TeamChatProfile.tla)", () => {
         others: false,
         sentWith: undefined,
         mismatch: false,
+        chose: false,
+        reverted: false,
       }
       for (let move = 0; move < 60; move++) {
         step(world, next)
@@ -175,6 +192,19 @@ describe("team chat profile (TeamChatProfile.tla)", () => {
     expect(pickAfterRead("p1", { profiles: [profile("p2")] })).toBe(undefined)
     expect(pickAfterRead("p1", { profiles: [profile("p1")], bound: "p2" })).toBe("p1")
     expect(pickOf({ profiles: [profile("p1")], bound: "p1" }, "p1")).toBe(undefined)
+  })
+
+  it("binds only a profile the chat is not bound to by the last read", () => {
+    const read = { profiles: [profile("p1"), profile("p2")], bound: "p1" }
+    expect(profileToBind(read, undefined)).toBe(undefined)
+    expect(profileToBind(read, "p2")).toBe("p2")
+    expect(profileToBind({ profiles: [profile("p1")] }, undefined)).toBe("p1")
+    expect(profileToBind({ profiles: [profile("p1")], bound: "gone" }, undefined)).toBe(
+      "p1",
+    )
+    expect(profileToBind({ profiles: [profile("p1"), profile("p2")] }, undefined)).toBe(
+      undefined,
+    )
   })
 
   it("names the refusals that ask for a profile", () => {

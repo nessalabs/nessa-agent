@@ -68,6 +68,38 @@ describe("team chat profiles in the store", () => {
     expect(sentWith(source)).toEqual(["pf_two"])
   })
 
+  it("sends a chat the last read shows bound as it is, so a teammate's change stands", async () => {
+    const source = teamSource([
+      async () => ({ profiles: [reviewer, builder], bound: "pf_one" }),
+    ])
+    const { store } = await ready(source)
+    store.dispatch(openSession({ sessionId: "t" }))
+    await store.dispatch(readChatProfiles("t"))
+    await store.dispatch(sendMessage({ initiator: "person", sessionId: "t", text: "Go" }))
+    await settle()
+    expect(sentWith(source)).toEqual([undefined])
+  })
+
+  it("takes a bind the gateway took as the chat's binding and lets the pick go", async () => {
+    const source = teamSource([async () => ({ profiles: [reviewer, builder] })])
+    const { store } = await ready(source)
+    store.dispatch(openSession({ sessionId: "t" }))
+    await store.dispatch(readChatProfiles("t"))
+    store.dispatch(pickProfile({ sessionId: "t", profileId: "pf_two" }))
+    await store.dispatch(
+      sendMessage({ initiator: "person", sessionId: "t", text: "One" }),
+    )
+    await settle()
+    const workspace = store.getState().workspace
+    expect(workspace.profilePicks.t).toBeUndefined()
+    expect(workspace.chatProfiles.t).toMatchObject({ value: { bound: "pf_two" } })
+    await store.dispatch(
+      sendMessage({ initiator: "person", sessionId: "t", text: "Two" }),
+    )
+    await settle()
+    expect(sentWith(source)).toEqual(["pf_two", undefined])
+  })
+
   it("keeps the newer read when an older one answers last", async () => {
     let answerOld: (value: ChatProfiles) => void = () => {}
     const source = teamSource([

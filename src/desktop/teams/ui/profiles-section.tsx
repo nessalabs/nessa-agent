@@ -8,7 +8,7 @@ import {
   SegmentedControlOption,
 } from "@nessa-ui/react/segmented-control"
 import { AgentMark } from "../../../onboarding/ui/agent-mark"
-import { findComposerModel } from "../../ui/catalogue-model-picker"
+import { CatalogueModelPicker, findComposerModel } from "../../ui/catalogue-model-picker"
 import { shortModelName } from "../../model/composer-options"
 import { DesktopIcon } from "../../ui/icons"
 import { IconButton } from "../../ui/icon-button"
@@ -26,7 +26,8 @@ import {
   profileAccesses,
   profileAgents,
   profilesReducer,
-  withAgent,
+  modelRefOf,
+  withModel,
   type ProfileAccess,
   type ProfileAgent,
   type ProfileChange,
@@ -35,6 +36,7 @@ import {
   type TeamProfiles,
 } from "../model/team-profiles"
 import type { Shown } from "../model/team-reads"
+import { ReadFailure } from "./read-failure"
 import { profileRefusalText } from "./refusal-text"
 import "./teams.css"
 
@@ -124,7 +126,7 @@ export function ProfilesSection({
           label="Add profile"
           size="sm"
           tone="muted"
-          disabled={sending}
+          disabled={sending || profiles.kind !== "read"}
           onClick={() => dispatch({ type: "add" })}
         />
       </div>
@@ -135,14 +137,11 @@ export function ProfilesSection({
       </p>
       <div className="teams-card">
         {profiles.kind === "failed" ? (
-          <p className="teams-empty" role="status">
-            Profiles couldn’t be read.{" "}
-            <button type="button" className="teams-text-button" onClick={profiles.retry}>
-              Try again
-            </button>
-          </p>
+          <ReadFailure text="Profiles couldn’t be read." retry={profiles.retry} />
         ) : null}
-        {listed && listed.length === 0 ? <p className="teams-empty">None yet</p> : null}
+        {listed && listed.length === 0 ? (
+          <p className="teams-empty">Nothing yet</p>
+        ) : null}
         {listed?.map((profile) => (
           <div key={profile.id} className="teams-item" data-profile-row={profile.id}>
             <span className="teams-profile-mark">
@@ -192,7 +191,6 @@ function ProfileSheet({
   onSave: () => void
   onCancel: () => void
 }) {
-  const models = modelsFor(draft.agent)
   return (
     <Dialog
       open
@@ -236,36 +234,13 @@ function ProfileSheet({
           value={draft.name}
           onChange={(event) => onDraft({ ...draft, name: event.target.value })}
         />
-        <SegmentedControl
-          aria-label="Agent"
-          className="teams-profile-choice"
-          value={draft.agent}
-          onValueChange={(value) => onDraft(withAgent(draft, value as ProfileAgent))}
-        >
-          {profileAgents.map((agent) => (
-            <SegmentedControlOption key={agent} value={agent} disabled={sending}>
-              {agentName(agent)}
-            </SegmentedControlOption>
-          ))}
-        </SegmentedControl>
-        <label className="teams-profile-model">
-          <select
-            aria-label="Model"
-            value={draft.model}
-            disabled={sending}
-            onChange={(event) => onDraft({ ...draft, model: event.target.value })}
-          >
-            {models.some((each) => each.modelId === draft.model) ? null : (
-              <option value={draft.model}>{draft.model}</option>
-            )}
-            {models.map((model) => (
-              <option key={model.modelId} value={model.modelId}>
-                {model.displayName}
-              </option>
-            ))}
-          </select>
-          <DesktopIcon name="chevronDown" className="teams-profile-caret" />
-        </label>
+        <CatalogueModelPicker
+          value={modelRefOf(draft)}
+          agents={profileAgents}
+          disabled={sending}
+          onChange={(model) => onDraft(withModel(draft, model))}
+          className="teams-profile-model"
+        />
         <SegmentedControl
           aria-label="Access"
           className="teams-profile-choice"

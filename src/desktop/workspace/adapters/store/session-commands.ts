@@ -57,7 +57,7 @@ import {
 import { accessToStart } from "../../application/usecases/access"
 import type { AccessMode } from "../../model/access"
 import type { WorkspaceCommand } from "./commands"
-import { profileForNextTurn, startsIn, teamChat } from "./profile-commands"
+import { profileBound, profileToBindNow, startsIn } from "./profile-commands"
 import { workspaceActions } from "./slice"
 
 const {
@@ -110,9 +110,7 @@ function deliver(
       )
       return "not-asked"
     }
-    const profileId = teamChat(state, sessionId)
-      ? profileForNextTurn(state, sessionId)?.id
-      : undefined
+    const profileId = profileToBindNow(state, sessionId)
     const starting = knownToSource(session) ? undefined : accessToStart(state, sessionId)
     // Captured by this message: a pick after it is the newer word, not this one.
     if (starting?.by === "person")
@@ -151,6 +149,7 @@ function deliver(
         if (!stillHeld()) return "not-asked"
         await ask(undefined)
       }
+      if (profileId) dispatch(profileBound({ sessionId, profileId }))
       if (stillHeld()) dispatch(messageDelivered({ sessionId, messageId: message.id }))
       return "sent"
     } catch (error) {

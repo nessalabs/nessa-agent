@@ -165,6 +165,18 @@ export const screens = [
     ],
     "&team=design",
   ),
+  {
+    ...teams(
+      "profile-sheet",
+      ["profiles-section.tsx", "src/desktop/ui/catalogue-model-picker.tsx"],
+      "&team=design",
+    ),
+    page: `${teamsPreview.page}?view=team&team=design`,
+    open: async (page) => {
+      await page.getByRole("button", { name: "Add profile" }).click()
+      await page.getByRole("dialog", { name: "New profile" }).waitFor()
+    },
+  },
   teams("access", ["project-access.tsx"]),
   teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
 ]
