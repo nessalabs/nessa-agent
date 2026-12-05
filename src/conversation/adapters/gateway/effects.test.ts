@@ -128,7 +128,7 @@ it("puts a usage-limit reset on the panel clock", () => {
     {
       ...gatewayView(),
       messages: [
-        {
+        { turn: 0,
           executionId: "e1",
           userText: "hello",
           attachments: [],

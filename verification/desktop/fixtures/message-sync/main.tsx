@@ -59,7 +59,7 @@ function changed(text: string, running = true) {
         revision: String(revision++),
         approvalModes,
         messages: [
-          {
+          { turn: 0,
             executionId: "turn",
             userText: "Synchronize this message",
             attachments: [],
@@ -178,7 +178,7 @@ Object.assign(window, {
             revision: String(revision++),
             approvalModes,
             messages: [
-              {
+              { turn: 0,
                 executionId: fixtureCallIdentity.executionId,
                 userText: "Keep this app",
                 attachments: [],

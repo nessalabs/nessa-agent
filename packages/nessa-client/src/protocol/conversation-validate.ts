@@ -540,7 +540,6 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
       if (part.messageId !== undefined) identity(part, "messageId")
     }
     const userText = text(message, "userText", 65536)
-    // Where the turn sits in the history.
     if (
       typeof message.turn !== "number" ||
       !Number.isSafeInteger(message.turn) ||

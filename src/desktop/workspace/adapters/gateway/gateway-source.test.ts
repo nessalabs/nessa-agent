@@ -159,6 +159,7 @@ const permission = (
 
 const running = (id = "turn") => ({
   executionId: id,
+  turn: 0,
   userText: "Run the tests",
   attachments: [],
   files: [],
@@ -529,6 +530,7 @@ describe("conversations", () => {
     follow()
     const turn = (executionId: string, userText: string, said: string) => ({
       executionId,
+      turn: 0,
       userText,
       attachments: [],
       files: [],
@@ -3221,7 +3223,7 @@ describe("writes", () => {
       conversationA,
       view(conversationA, {
         messages: [
-          {
+          { turn: 0,
             executionId: "e1",
             userText: "Plan a trip",
             attachments: [],
@@ -4631,7 +4633,7 @@ it("keeps input attachments when a fresh desktop source reopens a retained conve
     conversationA,
     view(conversationA, {
       messages: [
-        {
+        { turn: 0,
           executionId: "original-turn",
           userText: "Inspect this.",
           attachments: [image],
@@ -4671,6 +4673,7 @@ it("keeps input attachments when a fresh desktop source reopens a retained conve
 describe("earlier turns", () => {
   const done = (id: string, text: string) => ({
     ...running(id),
+    turn: Number(id.replace(/\D/g, "")) - 1,
     userText: `asked ${id}`,
     status: "completed" as const,
     parts: [{ offset: 0, kind: "text" as const, text, toolId: "", noticeId: "" }],
@@ -4680,8 +4683,12 @@ describe("earlier turns", () => {
       .at(-1)
       ?.messages.filter((message) => message.role === "agent")
       .map((message) => messageText(message))
+  const latest = (updates: readonly WorkspaceUpdate[]) =>
+    transcriptsOf(updates, conversationA).at(-1)
+  const readCount = (gateway: ReturnType<typeof started>["gateway"]) =>
+    gateway.calls.filter((call) => call.method === "readEarlier").length
 
-  it("reads the turns before the view's first a page at a time, and draws them in front", async () => {
+  it("reads the turns the reader reached by place, and draws them where they belong", async () => {
     const { gateway, source, updates, follow } = started()
     gateway.earlier.set(conversationA, [
       done("t1", "one"),
@@ -4699,25 +4706,48 @@ describe("earlier turns", () => {
     follow()
     await source.transcript(conversationA)
     await flush()
-    expect(transcriptsOf(updates, conversationA).at(-1)?.history?.earlier).toBe(true)
+    expect(latest(updates)?.history?.earlier).toBe(true)
+    expect(latest(updates)?.unread).toEqual({ runs: [{ from: 0, to: 3 }], heads: [] })
     expect(ids(updates)).toEqual(["four"])
-    await source.loadEarlier?.(conversationA)
+    expect(await source.loadEarlier?.(conversationA, [2])).toBe(true)
     await flush()
     expect(ids(updates)).toEqual(["two", "three", "four"])
-    expect(transcriptsOf(updates, conversationA).at(-1)?.history?.earlier).toBe(true)
-    await source.loadEarlier?.(conversationA)
+    expect(latest(updates)?.unread).toEqual({ runs: [{ from: 0, to: 1 }], heads: [] })
+    expect(await source.loadEarlier?.(conversationA, [0])).toBe(true)
     await flush()
     expect(ids(updates)).toEqual(["one", "two", "three", "four"])
-    expect(transcriptsOf(updates, conversationA).at(-1)?.history).toBeUndefined()
+    expect(latest(updates)?.history).toBeUndefined()
+    expect(latest(updates)?.unread).toBeUndefined()
     // Nothing more to read: nothing is asked.
-    const asked = gateway.calls.filter((call) => call.method === "readEarlier").length
-    await source.loadEarlier?.(conversationA)
-    expect(gateway.calls.filter((call) => call.method === "readEarlier")).toHaveLength(
-      asked,
-    )
+    const asked = readCount(gateway)
+    expect(await source.loadEarlier?.(conversationA, [0, 1])).toBe(false)
+    expect(readCount(gateway)).toBe(asked)
   })
 
-  it("reads the gap when the view moves on past the turns read", async () => {
+  it("reads a stretch in the middle first, the places around it still unread", async () => {
+    const { gateway, source, updates, follow } = started()
+    gateway.earlier.set(
+      conversationA,
+      ["one", "two", "three", "four", "five"].map((text, at) => done(`t${at + 1}`, text)),
+    )
+    gateway.views.set(
+      conversationA,
+      view(conversationA, { revision: "1", earlier: true, messages: [done("t6", "six")] }),
+    )
+    follow()
+    await source.transcript(conversationA)
+    await flush()
+    await source.loadEarlier?.(conversationA, [2])
+    await flush()
+    expect(ids(updates)).toEqual(["two", "three", "six"])
+    expect(latest(updates)?.unread?.runs).toEqual([
+      { from: 0, to: 1 },
+      { from: 3, to: 5 },
+    ])
+    expect(latest(updates)?.messages.map((message) => message.role === "agent" && message.turn)).toContain(2)
+  })
+
+  it("keeps the turns the view moved on from as the frame before drew them, reading nothing", async () => {
     const { gateway, source, updates, follow } = started()
     gateway.earlier.set(conversationA, [done("t1", "one"), done("t2", "two")])
     gateway.views.set(
@@ -4731,10 +4761,10 @@ describe("earlier turns", () => {
     follow()
     await source.transcript(conversationA)
     await flush()
-    await source.loadEarlier?.(conversationA)
+    await source.loadEarlier?.(conversationA, [0, 1])
     await flush()
     expect(ids(updates)).toEqual(["one", "two", "three"])
-    // Two more turns came; the view now starts at the fourth.
+    const asked = readCount(gateway)
     gateway.earlier.set(conversationA, [
       done("t1", "one"),
       done("t2", "two"),
@@ -4752,9 +4782,11 @@ describe("earlier turns", () => {
     await flush()
     await flush()
     expect(ids(updates)).toEqual(["one", "two", "three", "four", "five"])
+    expect(latest(updates)?.history).toBeUndefined()
+    expect(readCount(gateway)).toBe(asked)
   })
 
-  it("lets what was read go when the gateway says its point is not in the history", async () => {
+  it("lets what was read go when the gateway says its place is not in the history", async () => {
     const restore = quiet()
     try {
       const { gateway, source, updates, follow } = started()
@@ -4772,24 +4804,22 @@ describe("earlier turns", () => {
       gateway.once("readEarlier", async () => {
         throw rpcCode("invalid_request")
       })
-      expect(await source.loadEarlier?.(conversationA)).toBe(false)
+      expect(await source.loadEarlier?.(conversationA, [2])).toBe(false)
       await flush()
       expect(ids(updates)).toEqual(["four"])
       // Turns it will not read are said to be left out, and not asked for again.
-      const history = transcriptsOf(updates, conversationA).at(-1)?.history
+      const history = latest(updates)?.history
       expect(history).toMatchObject({ omitted: true })
       expect(history?.earlier).toBeUndefined()
-      const asked = gateway.calls.filter((call) => call.method === "readEarlier").length
-      expect(await source.loadEarlier?.(conversationA)).toBe(false)
-      expect(gateway.calls.filter((call) => call.method === "readEarlier")).toHaveLength(
-        asked,
-      )
+      const asked = readCount(gateway)
+      expect(await source.loadEarlier?.(conversationA, [2])).toBe(false)
+      expect(readCount(gateway)).toBe(asked)
     } finally {
       restore.mockRestore()
     }
   })
 
-  it("joins what the last frame drew when a streaming turn moves the view on, reading nothing", async () => {
+  it("keeps the head of a streaming turn the view now starts partway through", async () => {
     const { gateway, source, updates, follow } = started()
     gateway.earlier.set(conversationA, [done("t1", "one")])
     gateway.views.set(
@@ -4803,9 +4833,9 @@ describe("earlier turns", () => {
     follow()
     await source.transcript(conversationA)
     await flush()
-    await source.loadEarlier?.(conversationA)
+    await source.loadEarlier?.(conversationA, [0])
     await flush()
-    const asked = gateway.calls.filter((call) => call.method === "readEarlier").length
+    const asked = readCount(gateway)
     // The reply grew; the view now starts partway through it.
     gateway.views.set(
       conversationA,
@@ -4826,60 +4856,59 @@ describe("earlier turns", () => {
     await flush()
     await flush()
     expect(ids(updates)).toEqual(["one", "two", "abcdefgh"])
-    expect(gateway.calls.filter((call) => call.method === "readEarlier")).toHaveLength(
-      asked,
+    gateway.views.set(
+      conversationA,
+      view(conversationA, {
+        revision: "3",
+        earlier: true,
+        messages: [
+          {
+            ...done("t3", "ghij"),
+            userText: "",
+            status: "running",
+            startsAt: { part: 0, byte: 6 },
+          },
+        ],
+      }),
     )
+    gateway.publish(conversationA)
+    await flush()
+    await flush()
+    expect(ids(updates)).toEqual(["one", "two", "abcdefghij"])
+    expect(latest(updates)?.unread).toBeUndefined()
+    expect(readCount(gateway)).toBe(asked)
   })
 
-  it("asks for a stretch that failed twice only when the next frame comes", async () => {
-    const restore = quiet()
-    vi.useFakeTimers()
-    try {
-      const { gateway, source, updates, follow } = started()
-      gateway.earlier.set(conversationA, [done("t1", "one"), done("t2", "two")])
-      gateway.views.set(
-        conversationA,
-        view(conversationA, {
-          revision: "1",
-          earlier: true,
-          messages: [done("t3", "three")],
-        }),
-      )
-      follow()
-      await source.transcript(conversationA)
-      await flush()
-      await source.loadEarlier?.(conversationA)
-      await flush()
-      const reads = () =>
-        gateway.calls.filter((call) => call.method === "readEarlier").length
-      const before = reads()
-      for (let each = 0; each < 10; each++)
-        gateway.once("readEarlier", async () => {
-          throw rpcCode("unavailable")
-        })
-      // The view moves on past a turn no frame drew: that stretch is read.
-      gateway.views.set(
-        conversationA,
-        view(conversationA, {
-          revision: "2",
-          earlier: true,
-          messages: [done("t5", "five")],
-        }),
-      )
-      gateway.publish(conversationA)
-      await flush()
-      await vi.advanceTimersByTimeAsync(2_000)
-      await flush()
-      expect(reads()).toBe(before + 2)
-      expect(transcriptsOf(updates, conversationA).at(-1)?.history).toMatchObject({
-        omitted: true,
-      })
-      await vi.advanceTimersByTimeAsync(20_000)
-      await flush()
-      expect(reads()).toBe(before + 2)
-    } finally {
-      vi.useRealTimers()
-      restore.mockRestore()
-    }
+  it("drops a page that lands after what was read was let go", async () => {
+    const { gateway, source, updates, follow } = started()
+    gateway.earlier.set(conversationA, [done("t1", "one"), done("t2", "two")])
+    gateway.views.set(
+      conversationA,
+      view(conversationA, { revision: "1", earlier: true, messages: [done("t3", "three")] }),
+    )
+    follow()
+    await source.transcript(conversationA)
+    await flush()
+    let land: (page: unknown) => void = () => {}
+    gateway.once("readEarlier", () => new Promise((resolve) => (land = resolve)) as never)
+    const reading = source.loadEarlier?.(conversationA, [1])
+    await flush()
+    gateway.views.set(
+      conversationA,
+      view(conversationA, { revision: "2", messages: [done("x1", "other")] }),
+    )
+    gateway.publish(conversationA)
+    await flush()
+    land({
+      conversationId: conversationA,
+      messages: [done("t1", "one"), done("t2", "two")],
+      tools: [],
+      handoffs: [],
+      more: false,
+      truncated: false,
+    })
+    expect(await reading).toBe(true)
+    await flush()
+    expect(ids(updates)).toEqual(["other"])
   })
 })

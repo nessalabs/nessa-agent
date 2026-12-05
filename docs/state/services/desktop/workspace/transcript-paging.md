@@ -47,27 +47,41 @@ reader having to come near the top again.
 
 ## The rule
 
-Every turn of the chat has a place in the layout from the first read. The view
-says how many turns come before its first (`turnsBefore`), and each turn not
-read yet is a stand-in row at the height a turn is estimated to have. The
+Every turn of the chat has a place in the layout from the first read. Each
+turn the gateway sends names its place in the history (`turn`, its index in
+the append-only list of invocations), so every place before the view's first
+turn, and any between two it lists, is a turn not read yet. Each is a
+stand-in row at the height a turn is estimated to have: the mean measured
+message height of the chat, twice, plus the gap. The
 scroller's height is the whole chat's, the title is only at the true top, and
 the scrollbar means what it shows.
 
 The rows the stack draws are the ones near the screen. A stand-in that is
-drawn asks for its turn. The reads are one at a time per chat. Each asks for
-the turns nearest the end of the stretch of stand-ins drawn (`beforeTurn`),
-going back no further than the turn held before them (`afterTurn`), and fills
-one frame. When it lands, its turns replace their stand-ins, and the drawn
-stand-ins left ask again. A turn the view started partway through keeps a
-stand-in for its unread head, read by its point as before.
+drawn asks for its turn. The reads are one at a time per chat. Each brings in
+the latest place wanted that is still unread: it asks for the turns before
+the one after it (`beforeTurn`), going back no further than the first place of
+that unread stretch (`fromTurn`), and fills one frame. Turns read are kept by
+place, so pages read in any order join without gaps to fill. When a page
+lands, its turns replace their stand-ins, and the drawn stand-ins left ask
+again; a read that fails is asked again two seconds on. A turn the view
+started partway through keeps a stand-in for its unread head, before its
+reply, read before the point the view starts it at and joined there.
+
+As the view moves on (new turns arrive and its first turn is a later one), the
+turns the frame before listed and this one does not are kept as that frame
+drew them, so nothing already shown becomes a stand-in. When the view starts
+partway through a turn the frame before drew from further back (a long reply
+streaming), the part between is cut from that frame by bytes, as the gateway
+counts them, and joined to what was held of the turn.
 
 The window owns where the reader is (`desktop-transcript-scroll`). A stand-in
 and the turn that replaces it are one group: when the anchored row leaves, the
 first row of its group takes its place and starts where it started, so a
 reader looking at a stand-in sees the turn's start come in there. Rows that
 replace stand-ins above the reader move the screen by their real heights, as
-any row measured above does. The partial turn's body is held by its bottom
-while its head is unread, as the first row was while a page was read.
+any row measured above does. The partial turn's reply is held by its bottom
+while the read in flight is its head (`growsUp`), as the first row was while a
+page was read.
 
 Every read is tagged with the history it was asked of. The history is let go
 when the gateway refuses a read (another history now) or when the view lists
@@ -77,8 +91,15 @@ Two buttons move the reader: Jump to Latest, and Back to the Top, which shows
 once the reader is several screens from the start and moving up. Either lands
 first and then lets the window hold it. A trackpad's momentum keeps sending
 wheel events after a fling. Wheel events that run on from a stream already
-going when the button was pressed are not the reader taking the scroll back;
-the first one after a pause of 100 ms is.
+going when the button was pressed are not the reader taking the scroll back:
+a wheel made within 250 ms of the one before it, or of the press, continues
+that stream. Gaps are read from each wheel's own time, so a wheel made before
+the press but handed over after it still counts as the stream's.
+Chromium sends some wheels of a stream as ones that cannot be cancelled, so
+the move does not rely on cancelling them: until the stream goes quiet for
+250 ms, the move keeps the spot it landed on and puts back any scroll the
+stream makes after a wheel of it has arrived. The first wheel after a pause of 250 ms is the reader's, and
+ends a move still under way.
 
 ```mermaid
 stateDiagram-v2

@@ -2649,7 +2649,6 @@ pub fn earlier_turns(
     live: &HashSet<String>,
 ) -> Option<ConversationEarlier> {
     let records = &snapshot.invocations;
-    // A turn named by its place is its start, as a point naming it alone is.
     let point = |bound: &ConversationBound| match bound {
         ConversationBound::Point(point) => Some(point.clone()),
         ConversationBound::Turn(turn) => records.get(*turn).map(|record| ConversationPoint {

@@ -14,7 +14,7 @@ export const DRAWN_MESSAGES = LONG_CHAT_TURNS
 export const plan = {
   knob: "longChats",
   default: 1,
-  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the page draws only the turns near the screen, every turn shows once and in order on the way down, the reader's place holds as earlier turns load above it, a diff opens to its changes and takes its colours and is still open after scrolling away and back, and Jump to Latest lands on the newest turn`,
+  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the whole chat is laid out from the start with a stand-in for each turn not read yet, wheeling up ends on the first turn with the heading shown once, the page draws only the turns near the screen, every turn shows once and in order on the way down, the reader's place holds as turns are read around it, a diff opens to its changes and takes its colours and is still open after scrolling away and back, Back to the Top lands on the first turn, and Jump to Latest lands on the newest turn and holds there against a trackpad's momentum still running when it was pressed`,
   after: 320,
 }
 
@@ -27,8 +27,8 @@ const FIRST_LINE = (text) => text.split("\n")[0]
  * been answered yet. A 1px box resized every frame wakes an observer made
  * after the transcript's, so it runs after them.
  */
-function watchPlace({ transcript, message }) {
-  const watched = { moves: [], last: null, on: true }
+function watchPlace({ transcript, message, heading }) {
+  const watched = { moves: [], last: null, on: true, headings: 0, headingShown: null }
   window.__longChatPlace = watched
   const beat = document.createElement("div")
   beat.style.cssText =
@@ -37,6 +37,12 @@ function watchPlace({ transcript, message }) {
   const sample = () => {
     const scroller = document.querySelector(transcript)
     if (!scroller) return
+    const title = scroller.querySelector(heading)
+    const view = scroller.getBoundingClientRect()
+    const titleBox = title?.getBoundingClientRect()
+    const headingShown = Boolean(titleBox && titleBox.bottom > view.top && titleBox.top < view.bottom)
+    if (headingShown && watched.headingShown === false) watched.headings += 1
+    watched.headingShown = headingShown
     const held = watched.last
     if (
       held &&
@@ -79,11 +85,62 @@ function watchPlace({ transcript, message }) {
 function stopWatching() {
   const watched = window.__longChatPlace
   delete window.__longChatPlace
-  if (!watched) return []
+  if (!watched) return { moves: [], headings: 0 }
   watched.on = false
   watched.stop?.()
-  return watched.moves
+  return { moves: watched.moves, headings: watched.headings }
 }
+
+async function wheelStream(page, transcript, { from, frames, decay }) {
+  const box = await transcript.boundingBox()
+  if (!box) return
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  let delta = from
+  for (let frame = 0; frame < frames && Math.abs(delta) >= 1; frame += 1) {
+    await page.mouse.wheel(0, delta)
+    await page.waitForTimeout(16)
+    delta *= decay
+  }
+}
+
+async function trackpadMomentum(page, transcript, engine, { from, frames, decay }) {
+  if (engine !== "chromium") return wheelStream(page, transcript, { from, frames, decay })
+  const box = await transcript.boundingBox()
+  if (!box) return
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  const input = await page.context().newCDPSession(page)
+  const startedAt = Date.now() / 1000
+  let delta = from
+  try {
+    for (let frame = 0; frame < frames && Math.abs(delta) >= 1; frame += 1) {
+      await input.send("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        x,
+        y,
+        deltaX: 0,
+        deltaY: delta,
+        timestamp: startedAt + frame * 0.016,
+      })
+      await page.waitForTimeout(16)
+      delta *= decay
+    }
+  } finally {
+    await input.detach()
+  }
+}
+
+const atEnd = (transcript) =>
+  transcript.evaluate(
+    (element) => element.scrollHeight - element.scrollTop - element.clientHeight < 2,
+  )
+
+const firstUserLine = (transcript) =>
+  transcript.evaluate((element, message) => {
+    const first = element.querySelector(`${message}[data-role="user"]`)
+    return first ? first.innerText.trim().split("\n")[0] : null
+  }, css.message)
 
 /** Wheels the transcript a step at a time until `done` holds or a minute passes. */
 async function wheelUntil(page, transcript, delta, done) {
@@ -165,35 +222,45 @@ export default async function longChatStep(run, step, failures) {
     failures.push("the long chat did not open on its newest turn")
     return
   }
-  if (!(await transcript.locator(css.historyEarlier).count()))
-    failures.push(
-      `the long chat of ${LONG_CHAT_TURNS} turns showed no earlier turns to load`,
-    )
-  await page.evaluate(watchPlace, { transcript: css.transcript, message: css.message })
+  const openedHeight = await transcript.evaluate((element) => element.scrollHeight)
+  const sent = chat.prompts.map((each) => FIRST_LINE(each.text))
+  await page.evaluate(watchPlace, {
+    transcript: css.transcript,
+    message: css.message,
+    heading: css.conversationTitle,
+  })
   let atTop = false
   let moves
+  let headings
   try {
     const box = await transcript.boundingBox()
     if (box) {
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
       atTop = await waitFor(async () => {
-        await page.mouse.wheel(0, -20_000)
-        return transcript.evaluate(
-          (element, earlier) => !element.querySelector(earlier) && element.scrollTop < 1,
-          css.historyEarlier,
+        await page.mouse.wheel(0, -2_000)
+        const top = await transcript.evaluate(
+          (element, unread) => !element.querySelector(unread) && element.scrollTop < 1,
+          css.unreadTurn,
         )
+        return top && (await firstUserLine(transcript)) === sent[0]
       }, 60_000)
     }
   } finally {
-    moves = await page.evaluate(stopWatching)
+    ;({ moves, headings } = await page.evaluate(stopWatching))
   }
   if (!atTop) failures.push("wheeling up never reached the long chat's first turn")
+  if (headings > 1)
+    failures.push(`the chat's heading came into view ${headings} times on the way up, not once at the top`)
   if (moves.length)
     failures.push(
       `the message under the top edge moved ${JSON.stringify(moves.slice(0, 5))} px while the scroll stood still`,
     )
-  const sent = chat.prompts.map((each) => FIRST_LINE(each.text))
   const { shown, most } = await sweepDown(page, transcript)
+  const readHeight = await transcript.evaluate((element) => element.scrollHeight)
+  if (openedHeight < readHeight / 2)
+    failures.push(
+      `the long chat opened ${openedHeight} px tall and is ${readHeight} px read whole: it was not laid out whole from the start`,
+    )
   if (most > DRAWN_MESSAGES)
     failures.push(
       `the long chat held ${most} messages in the page at once, more than ${DRAWN_MESSAGES}`,
@@ -223,7 +290,13 @@ export default async function longChatStep(run, step, failures) {
     await wheelUntil(page, transcript, -600, async () => (await reply.count()) > 0)
     await reply.scrollIntoViewIfNeeded()
     const trace = reply.locator('[data-slot="tool-trace"]')
-    await trace.locator('[data-slot="tool-trace-line"]').first().click()
+    const line = trace.locator('[data-slot="tool-trace-line"]').first()
+    const opened = await waitFor(async () => {
+      if ((await line.getAttribute("aria-expanded")) === "true") return true
+      await line.click()
+      return (await line.getAttribute("aria-expanded")) === "true"
+    }, 10_000)
+    if (!opened) failures.push("the diff turn's tool run did not open")
     await trace.getByText("Edit src/compute.ts").first().click()
     const changed = await waitFor(
       async () => /\+16\s*-16/.test(await reply.innerText()),
@@ -247,15 +320,25 @@ export default async function longChatStep(run, step, failures) {
         path: join(run.evidence, `long-chat-diff-r${step.index}.png`),
       })
   }
-  await page.getByRole("button", { name: "Jump to Latest" }).first().click()
-  const latest = await waitFor(
-    () =>
-      transcript.evaluate(
-        (element) => element.scrollHeight - element.scrollTop - element.clientHeight < 2,
-      ),
-    15_000,
-  )
-  if (!latest) failures.push("Jump to Latest did not land at the long chat's end")
+  const momentum = trackpadMomentum(page, transcript, run.engine, {
+    from: -120,
+    frames: 60,
+    decay: 0.95,
+  })
+  await page.waitForTimeout(150)
+  await page
+    .getByRole("button", { name: "Jump to Latest" })
+    .first()
+    .evaluate((button) => {
+      button.focus()
+      button.click()
+    })
+  await momentum
+  const latest = await waitFor(() => atEnd(transcript), 15_000)
+  if (!latest)
+    failures.push(
+      "Jump to Latest, pressed while a trackpad's momentum still ran, did not land and stay at the long chat's end",
+    )
   if (reply && latest) {
     // The diff turn left the page on the way to the end: what the reader
     // opened in it is kept with its row, so it comes back open.
@@ -281,8 +364,27 @@ export default async function longChatStep(run, step, failures) {
         )
     }
   }
+  await page.getByRole("button", { name: "Jump to Latest" }).first().click()
+  await waitFor(() => atEnd(transcript), 15_000)
+  await page.waitForTimeout(400)
+  await wheelStream(page, transcript, { from: -600, frames: 12, decay: 1 })
+  const toTop = page.locator(".workspace-to-top").first()
+  const offered = await waitFor(async () => (await toTop.getAttribute("aria-hidden")) !== "true", 5_000)
+  if (!offered) failures.push("Back to the Top was not offered after wheeling up several screens")
+  else {
+    await toTop.click()
+    const top = await waitFor(
+      async () =>
+        (await transcript.evaluate((element) => element.scrollTop < 1)) &&
+        (await firstUserLine(transcript)) === sent[0],
+      15_000,
+    )
+    if (!top) failures.push("Back to the Top did not land on the long chat's first turn")
+  }
+  await page.getByRole("button", { name: "Jump to Latest" }).first().click()
+  await waitFor(() => atEnd(transcript), 15_000)
   await backToMain(run)
   log(
-    `long chat: ${seeded.turns} turns, ${shown.length} read on the way down, at most ${most} messages in the page, ${moves.length} place moves`,
+    `long chat: ${seeded.turns} turns, ${shown.length} read on the way down, at most ${most} messages in the page, ${moves.length} place moves, heading shown ${headings} times`,
   )
 }

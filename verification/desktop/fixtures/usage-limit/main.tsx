@@ -56,7 +56,7 @@ const wire = {
       reasoning: true,
     },
     messages: [
-      {
+      { turn: 0,
         executionId: "limited",
         userText: "Continue the release notes",
         attachments: [],

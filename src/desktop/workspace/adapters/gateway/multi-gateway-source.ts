@@ -378,9 +378,9 @@ export function multiGatewaySource(
       backing.entry(gatewayId)?.workspace.retryReview?.(rawId, approvalId)
     },
 
-    async loadEarlier(sessionId: string): Promise<boolean> {
+    async loadEarlier(sessionId: string, wanted: readonly number[]): Promise<boolean> {
       const { gateway, rawId } = resolveOwner(sessionId)
-      return gateway.workspace.loadEarlier ? gateway.workspace.loadEarlier(rawId) : false
+      return gateway.workspace.loadEarlier ? gateway.workspace.loadEarlier(rawId, wanted) : false
     },
 
     async answerQuestion(

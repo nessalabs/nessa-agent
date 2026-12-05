@@ -61,6 +61,7 @@ import type {
   Part,
   Transcript,
   TranscriptQuestion,
+  TranscriptUnread,
   TurnMessage,
   TurnTerminal,
 } from "../../model/transcript"
@@ -518,7 +519,7 @@ function inputParts(
  */
 
 export function transcriptFrom(
-  view: ConversationView,
+  view: ConversationView & { readonly unread?: TranscriptUnread },
   revision: number,
   seen: (messageId: string) => number,
   /** When the view arrived, on the window's clock: its deadline is put on that clock. */
@@ -681,6 +682,7 @@ export function transcriptFrom(
       id: input,
       role: "user",
       at: seen(input),
+      turn: first.turn,
       parts: inputParts(first.userText, first.attachments, first.files, first.uploads),
       ...writtenBy(first.app, first.agent),
       ...(retry ? { retry } : {}),
@@ -756,6 +758,7 @@ export function transcriptFrom(
         id: reply,
         role: "agent",
         at: seen(reply),
+        turn: first.turn,
         parts,
         ...(ready ? { setup: ready } : {}),
         // The turn's own status says whether its reply is still being written.
@@ -770,6 +773,7 @@ export function transcriptFrom(
         id: replyId(first.executionId),
         role: "agent",
         at: seen(input),
+        turn: first.turn,
         parts: [],
         ...marked,
       })
@@ -929,6 +933,7 @@ export function transcriptFrom(
     interactionNotice: reportedText(view.interactionViewError),
     latestInputId,
     ...(history ? { history } : {}),
+    ...(history?.earlier && view.unread ? { unread: view.unread } : {}),
   }
 }
 

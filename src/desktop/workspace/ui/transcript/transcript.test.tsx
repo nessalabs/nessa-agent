@@ -1387,7 +1387,7 @@ describe("provider recovery ownership", () => {
       view("b", {
         runtime: claudeRuntime,
         messages: [
-          {
+          { turn: 0,
             executionId: "m1",
             userText: "Hello",
             attachments: [],
@@ -1435,7 +1435,7 @@ describe("provider recovery ownership", () => {
       view("b", {
         runtime: claudeRuntime,
         messages: [
-          {
+          { turn: 0,
             executionId: "m1",
             userText: "Hello",
             attachments: [],
@@ -1510,7 +1510,7 @@ describe("provider recovery ownership", () => {
     const [retry] = store.getState().workspace.outbox.b ?? []
     const accepted = view("b", {
       messages: [
-        {
+        { turn: 0,
           executionId: "m1",
           userText: "Why cargo fails?",
           attachments: [],
@@ -1535,6 +1535,7 @@ describe("provider recovery ownership", () => {
         accepted.pending = []
         accepted.messages[1] = {
           executionId: retry.id,
+          turn: 1,
           userText: "Try again",
           attachments: [],
           files: [],
@@ -1618,7 +1619,7 @@ it("keeps an older failed outbox message from hiding a later observed refusal", 
           reasoning: true,
         },
         messages: [
-          {
+          { turn: 0,
             executionId,
             userText: "Later wire input",
             attachments: [],
@@ -2054,10 +2055,33 @@ it("offers the way back to the latest only half a screen from the end, and retur
     expect(frames.size).toBe(0)
     expect(scroller.scrollTop).toBe(reached)
 
+    const wheel = (at: number, cancelable: boolean) => {
+      const event = new WheelEvent("wheel", { deltaY: -40, cancelable })
+      Object.defineProperty(event, "timeStamp", { value: at })
+      scroller.dispatchEvent(event)
+      return event
+    }
+    scroller.scrollTop = 100
+    await act(async () => scroller.dispatchEvent(new Event("scroll")))
+    clock.mockReturnValue(1100)
+    await act(async () => jump.click())
+    expect(wheel(1000, true).defaultPrevented).toBe(true)
+    expect(wheel(1150, true).defaultPrevented).toBe(true)
+    await turn(1340)
+    expect(scroller.scrollTop).toBe(800)
+    wheel(1360, false)
+    scroller.scrollTop = 700
+    await act(async () => scroller.dispatchEvent(new Event("scroll")))
+    expect(scroller.scrollTop).toBe(800)
+    await act(async () => new Promise((settle) => setTimeout(settle, 300)))
+    scroller.scrollTop = 600
+    await act(async () => scroller.dispatchEvent(new Event("scroll")))
+    expect(scroller.scrollTop).toBe(600)
+
     // Reduced motion: straight there, no frames.
     scroller.style.setProperty("--desktop-slow", "0ms")
     await act(async () => jump.click())
-    expect(scroller.scrollTop).toBe(1000)
+    expect(scroller.scrollTop).toBe(800)
     expect(frames.size).toBe(0)
   } finally {
     await act(async () => root.unmount())
@@ -2188,7 +2212,7 @@ describe("usage limit card", () => {
       view("b", {
         usageLimitAutoContinue: true,
         messages: [
-          {
+          { turn: 0,
             executionId: "m1",
             userText: "Hello",
             attachments: [],

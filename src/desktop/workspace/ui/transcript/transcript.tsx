@@ -22,7 +22,6 @@ import {
   retryTranscript,
   setUsageLimitAutoContinue,
 } from "../../adapters/store/commands"
-import { LoadingText } from "@nessa-ui/react/loading-text"
 import { VirtualStack, type VirtualStackHandle } from "@nessa-ui/react/virtual-stack"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectOutbox, selectTranscriptFailure } from "../../adapters/store/selectors"
@@ -44,6 +43,15 @@ import "./transcript.css"
 import { readFailureCopy } from "../failure-copy"
 import { watchToolDisclosure } from "./tool-disclosure"
 import { isAppPluginId } from "../../../widgets"
+import {
+  growingRow,
+  isUnread,
+  rowGroup,
+  turnHeight,
+  withUnread,
+  type TranscriptRow,
+  type UnreadRow,
+} from "./unread-turns"
 
 const noMessages: readonly MessageValue[] = []
 
@@ -79,12 +87,6 @@ function latestTurn(messages: readonly MessageValue[]) {
   }
   return undefined
 }
-
-/**
- * How far above the screen's top the earlier turns start loading, so a reader
- * scrolling back meets them already there.
- */
-const earlierWithin = "1200px"
 
 /** How long after a failed read of earlier turns the place asks again. */
 const earlierRetryMs = 2_000
@@ -134,6 +136,16 @@ function sizesFor(chat: string): Map<string, number> {
 const entranceWindow = 1000
 
 const messageKey = (message: MessageValue) => message.id
+const rowKey = (row: TranscriptRow) => row.id
+
+const fallbackTurnHeight = 360
+
+const topScreens = 3
+
+const streamPause = 250
+
+const standInSize = (row: UnreadRow, height: number) =>
+  row.head ? Math.round(height / 2) : height
 
 const runsAnApp = new WeakMap<MessageValue, boolean>()
 /**
@@ -220,7 +232,9 @@ export const Transcript = memo(function Transcript({
   const stayPut = useRef<ReadonlySet<string> | null>(null)
   // Whether the reader is far enough from the end to be offered the way back.
   const [away, setAway] = useState(false)
+  const [farUp, setFarUp] = useState(false)
   const jump = useRef<HTMLButtonElement>(null)
+  const jumpUp = useRef<HTMLButtonElement>(null)
   const report = useRef(onHeadingVisible)
   report.current = onHeadingVisible
 
@@ -241,8 +255,16 @@ export const Transcript = memo(function Transcript({
     const scroller = scrollRef.current
     if (!scroller) return
     let active = true
-    const measure = () =>
+    let lastTop = scroller.scrollTop
+    let rising = false
+    const measure = () => {
       setAway(distanceFromEnd(scroller) > scroller.clientHeight * awayScreens)
+      const top = scroller.scrollTop
+      if (top < lastTop - 1) rising = true
+      else if (top > lastTop + 1) rising = false
+      lastTop = top
+      setFarUp(rising && top > scroller.clientHeight * topScreens)
+    }
     // A tool disclosure holds the end still for its own motion; once it has
     // finished, where the reader is decides whether a later growth follows
     // (`tool-disclosure.ts`).
@@ -306,59 +328,97 @@ export const Transcript = memo(function Transcript({
     if (jump.current && scroller.ownerDocument.activeElement === jump.current)
       scroller.focus({ preventScroll: true })
   }, [away, scrollRef])
+  useEffect(() => {
+    const scroller = scrollRef.current
+    if (farUp || !scroller) return
+    if (jumpUp.current && scroller.ownerDocument.activeElement === jumpUp.current)
+      scroller.focus({ preventScroll: true })
+  }, [farUp, scrollRef])
 
-  // The return under way, if any: cancelling it leaves the reader where it got to.
   const returning = useRef<(() => void) | null>(null)
   useEffect(() => () => returning.current?.(), [])
-  const returnToLatest = useCallback(() => {
-    const scroller = scrollRef.current
-    if (!scroller) return
-    returning.current?.()
-    const settle = () => {
-      returning.current = null
-      stack.current?.follow()
-    }
-    // The stylesheet's duration, zero under reduced motion (`adapters/motion.ts`).
-    const duration = durationToken(scroller, "--desktop-slow")
-    if (duration === 0) {
-      scroller.scrollTop = scroller.scrollHeight
-      settle()
-      return
-    }
-    const view = scroller.ownerDocument.defaultView ?? window
-    // The stylesheet's curve too, so the return moves as the window does.
-    const ease = curveToken(scroller, "--desktop-out")
-    if (distanceFromEnd(scroller) > scroller.clientHeight * returnScreens)
-      scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight * returnScreens
-    // Taken at the first frame, after the window has drawn and settled the
-    // rows the jump landed on, so its corrections are not undone.
-    let from: number | null = null
-    const started = view.performance.now()
-    let frame = 0
-    // The reader taking the scroll back ends the return where it is.
-    const interrupts = ["wheel", "touchstart", "pointerdown", "keydown"] as const
-    const cancel = () => {
-      view.cancelAnimationFrame(frame)
-      for (const type of interrupts) scroller.removeEventListener(type, cancel)
-      if (returning.current === cancel) returning.current = null
-    }
-    const step = (now: number) => {
-      const progress = Math.min(1, (now - started) / duration)
-      // Aimed at the end as it is now, so a reply growing meanwhile is caught.
-      const end = scroller.scrollHeight - scroller.clientHeight
-      from ??= scroller.scrollTop
-      scroller.scrollTop = from + (end - from) * ease(progress)
-      if (progress < 1) frame = view.requestAnimationFrame(step)
-      else {
-        cancel()
-        settle()
+  const travel = useCallback(
+    (edge: "start" | "end") => {
+      const scroller = scrollRef.current
+      if (!scroller) return
+      returning.current?.()
+      const view = scroller.ownerDocument.defaultView ?? window
+      const target = () =>
+        edge === "end" ? scroller.scrollHeight - scroller.clientHeight : 0
+      const interrupts = ["touchstart", "pointerdown", "keydown"] as const
+      let frame = 0
+      let quiet = 0
+      let landed = false
+      let previousWheel = view.performance.now()
+      let streaming = true
+      let streamed = false
+      const finish = () => {
+        view.cancelAnimationFrame(frame)
+        view.clearTimeout(quiet)
+        for (const type of interrupts) scroller.removeEventListener(type, finish)
+        scroller.removeEventListener("wheel", onWheel)
+        scroller.removeEventListener("scroll", hold)
+        if (returning.current === finish) returning.current = null
       }
-    }
-    for (const type of interrupts)
-      scroller.addEventListener(type, cancel, { passive: true })
-    returning.current = cancel
-    frame = view.requestAnimationFrame(step)
-  }, [scrollRef])
+      const quieted = () => {
+        streaming = false
+        if (landed) finish()
+      }
+      const onWheel = (event: WheelEvent) => {
+        if (!streaming || event.timeStamp - previousWheel >= streamPause) {
+          finish()
+          return
+        }
+        previousWheel = Math.max(previousWheel, event.timeStamp)
+        streamed = true
+        if (event.cancelable) event.preventDefault()
+        view.clearTimeout(quiet)
+        quiet = view.setTimeout(quieted, streamPause)
+      }
+      const hold = () => {
+        if (!landed || !streamed) return
+        const to = target()
+        if (Math.abs(scroller.scrollTop - to) > 1) scroller.scrollTop = to
+      }
+      const land = () => {
+        landed = true
+        view.cancelAnimationFrame(frame)
+        if (edge === "end") stack.current?.follow()
+        if (!streaming) finish()
+      }
+      quiet = view.setTimeout(quieted, streamPause)
+      for (const type of interrupts)
+        scroller.addEventListener(type, finish, { passive: true })
+      scroller.addEventListener("wheel", onWheel, { passive: false })
+      scroller.addEventListener("scroll", hold, { passive: true })
+      returning.current = finish
+      const duration = durationToken(scroller, "--desktop-slow")
+      if (duration === 0) {
+        scroller.scrollTop = target()
+        land()
+        return
+      }
+      const ease = curveToken(scroller, "--desktop-out")
+      const near = scroller.clientHeight * returnScreens
+      if (edge === "end" && distanceFromEnd(scroller) > near)
+        scroller.scrollTop = scroller.scrollHeight - near
+      if (edge === "start" && scroller.scrollTop > near) scroller.scrollTop = near
+      let from: number | null = null
+      const started = view.performance.now()
+      const step = (now: number) => {
+        const progress = Math.min(1, (now - started) / duration)
+        const to = target()
+        from ??= scroller.scrollTop
+        scroller.scrollTop = from + (to - from) * ease(progress)
+        if (progress < 1) frame = view.requestAnimationFrame(step)
+        else land()
+      }
+      frame = view.requestAnimationFrame(step)
+    },
+    [scrollRef],
+  )
+  const returnToLatest = useCallback(() => travel("end"), [travel])
+  const returnToStart = useCallback(() => travel("start"), [travel])
 
   // The person's own new message brings the chat back to its newest turn, as
   // sending does in any chat: what they sent and its answer are what they read
@@ -418,58 +478,67 @@ export const Transcript = memo(function Transcript({
     const at = messages.findIndex((message) => message.id === oldest)
     for (const message of messages.slice(0, Math.max(at, 0)))
       (stayPut.current as Set<string>).add(message.id)
+    let newestShown = -1
+    for (const message of shownBefore.current)
+      if ((message.role === "user" || message.role === "agent") && message.turn !== undefined)
+        newestShown = Math.max(newestShown, message.turn)
+    for (const message of messages)
+      if (
+        (message.role === "user" || message.role === "agent") &&
+        message.turn !== undefined &&
+        message.turn < newestShown
+      )
+        (stayPut.current as Set<string>).add(message.id)
   }
   // What is on screen, recorded once committed: a render React lets go shows nothing.
   useLayoutEffect(() => {
     shownBefore.current = messages
   }, [messages])
   const loaded = transcript !== undefined
-  const earlier = transcript?.history?.earlier === true
+  const unread = transcript?.history?.earlier === true ? transcript.unread : undefined
+  const rows = useMemo(() => withUnread(messages, unread), [messages, unread])
 
-  // Near the top with earlier turns to read, they are asked for. Watched
-  // again after each page, so a page that left the place still in reach
-  // asks for the next. While a read is under way the first turn may grow at
-  // its top as its own earlier part joins it, so the window holds it by its
-  // bottom (`firstGrowsUp`).
-  const earlierRef = useRef<HTMLDivElement>(null)
-  const [reading, setReading] = useState(false)
+  const unreadRef = useRef(unread)
+  unreadRef.current = unread
+  const rowsRef = useRef(rows)
+  rowsRef.current = rows
+  const wanted = useRef(new Set<number>())
   const readingRef = useRef(false)
-  const [pagesRead, setPagesRead] = useState(0)
+  const [growsUp, setGrowsUp] = useState<string | null>(null)
   const retryEarlier = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => {
-    const scroller = scrollRef.current
-    const place = earlierRef.current
-    if (!earlier || !scroller || !place) return
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry?.isIntersecting || readingRef.current) return
-        readingRef.current = true
-        // Held by its bottom before the page can land.
-        flushSync(() => setReading(true))
-        void dispatch(loadEarlier({ sessionId })).then((read) =>
-          requestAnimationFrame(() => {
-            readingRef.current = false
-            setReading(false)
-            // A read that failed is asked again a moment on.
-            if (read) setPagesRead((count) => count + 1)
-            else
-              retryEarlier.current = setTimeout(
-                () => setPagesRead((count) => count + 1),
-                earlierRetryMs,
-              )
-          }),
-        )
-      },
-      { root: scroller, rootMargin: `${earlierWithin} 0px 0px 0px` },
+  const pumpRef = useRef<() => void>(() => {})
+  const pump = useCallback(() => {
+    const places = [...wanted.current]
+    const now = unreadRef.current
+    if (readingRef.current || !now || !places.some((place) => isUnread(now, place))) return
+    readingRef.current = true
+    const growing = growingRow(rowsRef.current, now, places)
+    if (growing) flushSync(() => setGrowsUp(growing))
+    void dispatch(loadEarlier({ sessionId, wanted: places })).then((read) =>
+      requestAnimationFrame(() => {
+        readingRef.current = false
+        setGrowsUp(null)
+        if (read) pumpRef.current()
+        else retryEarlier.current = setTimeout(() => pumpRef.current(), earlierRetryMs)
+      }),
     )
-    observer.observe(place)
-    return () => {
-      observer.disconnect()
-      clearTimeout(retryEarlier.current)
+  }, [dispatch, sessionId])
+  pumpRef.current = pump
+  useEffect(() => () => clearTimeout(retryEarlier.current), [])
+  const want = useCallback((place: number, shown: boolean) => {
+    if (!shown) {
+      wanted.current.delete(place)
+      return
     }
-  }, [dispatch, earlier, pagesRead, scrollRef, sessionId])
+    wanted.current.add(place)
+    queueMicrotask(() => pumpRef.current())
+  }, [])
 
   const sizes = useMemo(() => sizesFor(`${sessionId}\u0000${view}`), [sessionId, view])
+  const standInHeight = useMemo(() => turnHeight(sizes, 24, fallbackTurnHeight), [sizes])
+  for (const row of rows)
+    if (row.role === "unread" && !sizes.has(row.id))
+      sizes.set(row.id, standInSize(row, standInHeight))
   const holdEnd = useCallback(
     () => scrollRef.current?.hasAttribute("data-disclosure-hold") === true,
     [scrollRef],
@@ -477,8 +546,10 @@ export const Transcript = memo(function Transcript({
   // When each message that arrived while open was first drawn. A row drawn
   // again after scrolling back is not new: only its first entrance rises in.
   const arrived = useRef(new Map<string, number>())
-  const drawMessage = useCallback(
-    (message: MessageValue) => {
+  const drawRow = useCallback(
+    (message: TranscriptRow) => {
+      if (message.role === "unread")
+        return <UnreadTurn row={message} height={standInHeight} want={want} />
       let isNew = false
       if (stayPut.current !== null && !stayPut.current.has(message.id)) {
         const now = performance.now()
@@ -488,7 +559,7 @@ export const Transcript = memo(function Transcript({
       }
       return <Message sessionId={sessionId} message={message} isNew={isNew} view={view} />
     },
-    [sessionId, view],
+    [sessionId, view, standInHeight, want],
   )
 
   return (
@@ -522,15 +593,6 @@ export const Transcript = memo(function Transcript({
               </button>
             </div>
           ) : null}
-          {earlier ? (
-            <div
-              ref={earlierRef}
-              className="workspace-transcript-note"
-              data-history-earlier=""
-            >
-              <LoadingText />
-            </div>
-          ) : null}
           {historyNotices(transcript?.history, { pagesEarlier: true }).map((notice) => (
             <div
               key={notice.kind}
@@ -542,19 +604,20 @@ export const Transcript = memo(function Transcript({
             </div>
           ))}
           <VirtualStack
-            items={messages}
-            getKey={messageKey}
+            items={rows}
+            getKey={rowKey}
+            getGroup={rowGroup}
             scrollRef={scrollRef}
             gap={24}
             followWithin={pinnedWithin}
             holdEnd={holdEnd}
             handleRef={stack}
             onLayout={onLayout}
-            firstGrowsUp={reading}
+            growsUp={growsUp}
             sizes={sizes}
             keep={appRows}
           >
-            {drawMessage}
+            {drawRow}
           </VirtualStack>
           {own && usageLimit?.usageLimit ? (
             <UsageLimitCard
@@ -609,6 +672,19 @@ export const Transcript = memo(function Transcript({
             : null}
         </div>
       </div>
+      <IconButton
+        ref={jumpUp}
+        icon="chevronUp"
+        label="Back to the Top"
+        size="lg"
+        shape="pill"
+        className="workspace-to-top"
+        tooltipSide="below"
+        data-hidden={farUp ? undefined : ""}
+        aria-hidden={farUp ? undefined : true}
+        tabIndex={farUp ? undefined : -1}
+        onClick={returnToStart}
+      />
       {placeJump(
         <IconButton
           ref={jump}
@@ -629,3 +705,31 @@ export const Transcript = memo(function Transcript({
     </div>
   )
 })
+
+function UnreadTurn({
+  row,
+  height,
+  want,
+}: {
+  row: UnreadRow
+  height: number
+  want: (place: number, shown: boolean) => void
+}) {
+  useEffect(() => {
+    want(row.turn, true)
+    return () => want(row.turn, false)
+  }, [row.turn, want])
+  return (
+    <div
+      className="workspace-unread-turn"
+      data-unread-turn={row.turn}
+      data-unread-head={row.head ? "" : undefined}
+      style={{ height: standInSize(row, height) }}
+      aria-hidden
+    >
+      {row.head ? null : <span data-said />}
+      <span />
+      <span />
+    </div>
+  )
+}
