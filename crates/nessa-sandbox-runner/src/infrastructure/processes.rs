@@ -387,11 +387,15 @@ async fn collect(mut reader: impl tokio::io::AsyncRead + Unpin) -> Vec<u8> {
     kept
 }
 
-async fn log_lines(reader: impl tokio::io::AsyncRead + Unpin, run: String) {
-    use tokio::io::AsyncBufReadExt;
-    let mut lines = tokio::io::BufReader::new(reader).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        eprintln!("[{run}] {line}");
+async fn log_lines(mut reader: impl tokio::io::AsyncRead + Unpin, run: String) {
+    let mut buffer = vec![0; READ_CHUNK];
+    while let Ok(read) = reader.read(&mut buffer).await {
+        if read == 0 {
+            break;
+        }
+        for line in String::from_utf8_lossy(&buffer[..read]).lines() {
+            eprintln!("[{run}] {line}");
+        }
     }
 }
 

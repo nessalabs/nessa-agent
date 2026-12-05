@@ -25,6 +25,7 @@ pub const ACP_CHANNEL: &str = "acp";
 pub const ROOT_UID: u32 = 0;
 pub const HELPER_V1: u8 = nessa_agent_launch::protocol::HELPER_VERSION;
 pub const OWED_RUNS: usize = 4;
+pub const KEPT_REPORTS: usize = 256;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BootFacts {
@@ -288,6 +289,7 @@ pub struct Runner {
     runs: BTreeMap<String, Run>,
     gone: BTreeMap<String, Cleanup>,
     owed: VecDeque<(String, Owed)>,
+    kept: VecDeque<RunnerFrame>,
     quarantined: BTreeSet<u32>,
     sweeping: BTreeSet<u32>,
     pending_adopt: Option<PendingAdopt>,
@@ -319,6 +321,7 @@ impl Runner {
             runs: BTreeMap::new(),
             gone: BTreeMap::new(),
             owed: VecDeque::new(),
+            kept: VecDeque::new(),
             quarantined: BTreeSet::new(),
             sweeping: BTreeSet::new(),
             pending_adopt: None,
@@ -479,6 +482,21 @@ impl Runner {
                 effects.push(Effect::Send(current, frame));
             }
         }
+    }
+
+    fn send_or_keep(&mut self, frame: RunnerFrame, effects: &mut Vec<Effect>) {
+        if self.leader_reachable() {
+            self.send_to_adopter(frame, effects);
+            return;
+        }
+        if self.kept.len() >= KEPT_REPORTS {
+            self.kept.pop_front();
+        }
+        self.kept.push_back(frame);
+    }
+
+    pub fn kept(&self) -> usize {
+        self.kept.len()
     }
 
     fn connected(&mut self, now_ms: u64, connection: ConnectionId, effects: &mut Vec<Effect>) {
@@ -819,6 +837,9 @@ impl Runner {
             self.owed.clear();
         } else {
             self.resume_streams(effects);
+        }
+        for frame in std::mem::take(&mut self.kept) {
+            self.send_to_adopter(frame, effects);
         }
         self.finish_adopt(effects);
     }
@@ -1261,6 +1282,7 @@ impl Runner {
     ) {
         let Some(name) = self
             .live_run_of_uid(uid, &[RunKind::Turn])
+            .filter(|_| self.leader_reachable())
             .map(|(name, _)| name.clone())
         else {
             effects.push(Effect::AnswerMcp {
@@ -1417,7 +1439,7 @@ impl Runner {
                 bytes_up: 0,
                 bytes_down: 0,
             };
-            self.send_to_adopter(RunnerFrame::EgressConnection(report), effects);
+            self.send_or_keep(RunnerFrame::EgressConnection(report), effects);
         }
     }
 
@@ -1441,7 +1463,7 @@ impl Runner {
             bytes_up,
             bytes_down,
         };
-        self.send_to_adopter(RunnerFrame::EgressConnection(report), effects);
+        self.send_or_keep(RunnerFrame::EgressConnection(report), effects);
     }
 
     fn snapshot_finished(
@@ -1469,7 +1491,7 @@ impl Runner {
                     reason,
                 }),
             };
-            self.send_to_adopter(frame, effects);
+            self.send_or_keep(frame, effects);
         }
     }
 

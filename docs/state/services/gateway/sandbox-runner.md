@@ -196,7 +196,12 @@ same-epoch adopt replays them before `adopted`, so a leader that reconnects
 after a run ended while it was away learns its result. Nothing acks an end
 frame, so the runner replays it on every same-epoch adopt, and the leader
 takes a repeat as already known. An adopt at a higher epoch drops them: the
-new term resumes such turns as successors (contract §10).
+new term resumes such turns as successors (contract §10). The same holds for every frame
+the leader records: `egressConnection` reports and snapshot results made
+while no adopter is reachable are kept (the last `KEPT_REPORTS`) and sent on
+the next adopt, before `adopted`. A frame the leader needs to route later
+frames is never sent into the void: an MCP stand-in that connects while the
+leader is away is refused, as a token or git credential mint is.
 
 Two rules keep the adapters honest about the physical world. Every wait on a
 process (its stop grace, its reaping, the end of its output) is bounded, and

@@ -871,3 +871,47 @@ fn reconnects_that_never_adopt_do_not_restart_the_grace() {
     }
     assert!(killed, "the grace restarted on every refused reconnect");
 }
+
+#[test]
+fn reports_while_the_leader_is_away_wait_for_it_and_mcp_waits_for_a_leader() {
+    use nessa_sandbox_runner::domain::runner::Ticket;
+    let mut walk = fresh();
+    live_turn(&mut walk);
+    let uid = walk.runner.runs()["r1"].uid;
+    walk.runner.handle(5, Event::Disconnected(A));
+    let mcp = walk.runner.handle(
+        6,
+        Event::McpConnected {
+            ticket: Ticket(1),
+            uid,
+            server: "s".to_owned(),
+        },
+    );
+    assert!(mcp.contains(&Effect::AnswerMcp {
+        ticket: Ticket(1),
+        bound: None
+    }));
+    walk.runner.handle(
+        7,
+        Event::EgressAsked {
+            ticket: Ticket(2),
+            uid,
+            host: "blocked.example".to_owned(),
+            port: 443,
+        },
+    );
+    assert_eq!(walk.runner.kept(), 1);
+    walk.runner.handle(8, Event::Connected(B));
+    let adopted = walk.runner.handle(9, Event::Frame(B, adopt(1, BOOT)));
+    let sent = frames(&adopted);
+    let report = sent
+        .iter()
+        .position(|frame| matches!(frame, RunnerFrame::EgressConnection(report) if !report.allowed))
+        .expect("the refusal kept while away is sent");
+    let done = sent
+        .iter()
+        .position(|frame| matches!(frame, RunnerFrame::Adopted(_)))
+        .expect("adopted");
+    assert!(report < done);
+    assert_eq!(walk.runner.kept(), 0);
+}
