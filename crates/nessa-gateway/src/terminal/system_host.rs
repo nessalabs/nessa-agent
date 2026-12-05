@@ -48,6 +48,7 @@ fn login_shell() -> PathBuf {
 
 /// `HOME`, `USER`, `LOGNAME`, and `SHELL` from the account database.
 /// `PATH` is absent: a login profile owns it.
+#[cfg(all(unix, any(test, feature = "terminal-engine")))]
 pub(crate) fn account_environment() -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     #[cfg(unix)]
     {
@@ -76,7 +77,7 @@ pub(crate) fn account_environment() -> Vec<(std::ffi::OsString, std::ffi::OsStri
     Vec::new()
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, any(test, feature = "terminal-engine")))]
 fn os_field(pointer: *const libc::c_char) -> Option<std::ffi::OsString> {
     if pointer.is_null() {
         return None;
