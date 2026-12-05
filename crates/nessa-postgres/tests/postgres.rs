@@ -1,14 +1,17 @@
 use nessa_deployment::application::contract_tests::lease_contract;
 use nessa_deployment::DeploymentId;
 use nessa_postgres::{
-    ensure_schema, DeploymentSchemas, Pool, PoolOptions, PostgresError, PostgresLease,
-    SchemaComponent,
+    ensure_schema, DeploymentSchemas, LeaseConnections, Pool, PoolOptions, PostgresError,
+    PostgresLease, SchemaComponent,
 };
 use std::time::Duration;
 
+fn url() -> Option<String> {
+    std::env::var("NESSA_POSTGRES_URL").ok()
+}
+
 fn pool() -> Option<Pool> {
-    let url = std::env::var("NESSA_POSTGRES_URL").ok()?;
-    Some(Pool::new(&url, PoolOptions::default()).unwrap())
+    Some(Pool::new(&url()?, PoolOptions::default()).unwrap())
 }
 
 fn fresh(label: &str) -> DeploymentSchemas {
@@ -28,12 +31,16 @@ fn rand_suffix() -> u32 {
 
 #[tokio::test]
 async fn the_postgres_route_keeps_the_contract() {
-    let Some(pool) = pool() else { return };
+    let Some(url) = url() else { return };
     let ttl = Duration::from_millis(600);
     let schemas = fresh("route");
-    let lease = PostgresLease::open(pool, &schemas.deployment, ttl)
-        .await
-        .unwrap();
+    let lease = PostgresLease::open(
+        LeaseConnections::open(&url).unwrap(),
+        &schemas.deployment,
+        ttl,
+    )
+    .await
+    .unwrap();
     nessa_deployment::application::contract_tests::route_contract(&lease, &lease, ttl).await;
 }
 
@@ -43,9 +50,13 @@ async fn a_publish_racing_a_new_holder_waits_and_is_refused() {
     let Some(pool) = pool() else { return };
     let schemas = fresh("route-race");
     let lease = std::sync::Arc::new(
-        PostgresLease::open(pool.clone(), &schemas.deployment, Duration::from_secs(30))
-            .await
-            .unwrap(),
+        PostgresLease::open(
+            LeaseConnections::open(&url().unwrap()).unwrap(),
+            &schemas.deployment,
+            Duration::from_secs(30),
+        )
+        .await
+        .unwrap(),
     );
     let a = lease
         .join(&nessa_deployment::SlotId::new("a").unwrap())
@@ -80,9 +91,13 @@ async fn a_lower_epoch_never_replaces_a_newer_route() {
     use nessa_deployment::application::{DeploymentLease, LeaderRoute, Published};
     let Some(pool) = pool() else { return };
     let schemas = fresh("route-order");
-    let lease = PostgresLease::open(pool.clone(), &schemas.deployment, Duration::from_secs(30))
-        .await
-        .unwrap();
+    let lease = PostgresLease::open(
+        LeaseConnections::open(&url().unwrap()).unwrap(),
+        &schemas.deployment,
+        Duration::from_secs(30),
+    )
+    .await
+    .unwrap();
     let a = lease
         .join(&nessa_deployment::SlotId::new("a").unwrap())
         .await
@@ -107,23 +122,35 @@ async fn a_lower_epoch_never_replaces_a_newer_route() {
 
 #[tokio::test]
 async fn the_postgres_lease_keeps_the_contract() {
-    let Some(pool) = pool() else { return };
+    let Some(url) = url() else { return };
     let ttl = Duration::from_millis(600);
     let schemas = fresh("lease");
-    let lease = PostgresLease::open(pool, &schemas.deployment, ttl)
-        .await
-        .unwrap();
+    let lease = PostgresLease::open(
+        LeaseConnections::open(&url).unwrap(),
+        &schemas.deployment,
+        ttl,
+    )
+    .await
+    .unwrap();
     lease_contract(&lease, ttl).await;
 }
 
 #[tokio::test]
 async fn two_replicas_opening_at_once_create_the_tables_once() {
-    let Some(pool) = pool() else { return };
+    let Some(url) = url() else { return };
     let schemas = fresh("race");
     let ttl = Duration::from_secs(5);
     let (a, b) = tokio::join!(
-        PostgresLease::open(pool.clone(), &schemas.deployment, ttl),
-        PostgresLease::open(pool.clone(), &schemas.deployment, ttl),
+        PostgresLease::open(
+            LeaseConnections::open(&url).unwrap(),
+            &schemas.deployment,
+            ttl
+        ),
+        PostgresLease::open(
+            LeaseConnections::open(&url).unwrap(),
+            &schemas.deployment,
+            ttl
+        ),
     );
     a.unwrap();
     b.unwrap();
@@ -223,4 +250,37 @@ fn a_registry_call_from_the_only_worker_does_not_wait_on_that_worker() {
         .recv_timeout(Duration::from_secs(20))
         .expect("a registry call made on the only worker finishes");
     thread.join().unwrap();
+}
+
+#[tokio::test]
+async fn a_leader_keeps_its_lease_while_every_data_connection_is_busy() {
+    use nessa_deployment::application::Leadership;
+    let Some(url) = url() else { return };
+    let data = Pool::new(
+        &url,
+        PoolOptions {
+            size: 2,
+            ..PoolOptions::default()
+        },
+    )
+    .unwrap();
+    let busy = (data.get().await.unwrap(), data.get().await.unwrap());
+    let ttl = Duration::from_millis(600);
+    let schemas = fresh("busy");
+    let lease = std::sync::Arc::new(
+        PostgresLease::open(
+            LeaseConnections::open(&url).unwrap(),
+            &schemas.deployment,
+            ttl,
+        )
+        .await
+        .unwrap(),
+    );
+    let leadership = Leadership::join(lease, &nessa_deployment::SlotId::new("a").unwrap(), ttl / 4)
+        .await
+        .unwrap();
+    let term = leadership.try_lead().await.unwrap().unwrap();
+    nessa_timer::clock::sleep(ttl * 4).await;
+    assert_eq!(term.standing().leading_at(), Some(term.epoch()));
+    drop(busy);
 }

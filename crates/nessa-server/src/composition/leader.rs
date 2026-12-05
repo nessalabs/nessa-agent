@@ -89,9 +89,14 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
             .map_err(|error| RunError::Runtime(error.to_string()))?;
     let schemas = nessa_postgres::DeploymentSchemas::for_deployment(&shared.deployment);
     let lease = Arc::new(
-        nessa_postgres::PostgresLease::open(pool.clone(), &schemas.deployment, shared.lease_ttl)
-            .await
-            .map_err(|error| RunError::Runtime(error.to_string()))?,
+        nessa_postgres::PostgresLease::open(
+            nessa_postgres::LeaseConnections::open(&shared.database_url)
+                .map_err(|error| RunError::Runtime(error.to_string()))?,
+            &schemas.deployment,
+            shared.lease_ttl,
+        )
+        .await
+        .map_err(|error| RunError::Runtime(error.to_string()))?,
     );
     let leadership = Leadership::join(lease.clone(), &shared.slot, shared.lease_ttl / RETRY_SHARE)
         .await
