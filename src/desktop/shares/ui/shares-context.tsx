@@ -10,14 +10,11 @@ import {
 } from "react"
 import { useFeature } from "../../app-mode"
 import { useTeamRead, type Shown } from "../../teams"
-import {
-  RECEIVED_PAGES,
-  type SharedChatSummary,
-  type SharesGateway,
-} from "../adapters/shares-gateway"
+import { type SharedChatSummary, type SharesGateway } from "../adapters/shares-gateway"
 import type { ReachedGateways } from "../application/reached-gateways"
 import type { Reached } from "../model/reached"
 import {
+  RECEIVED_PAGES,
   guestChats,
   projectChatsKept,
   projectChatsSettled,

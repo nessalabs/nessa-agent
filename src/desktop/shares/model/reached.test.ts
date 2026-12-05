@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   UNTITLED_GATEWAY,
+  reachedRestarted,
   reachedReading,
   offeredGateways,
   reachedAnswered,
@@ -83,8 +84,40 @@ describe("the gateways the window reaches", () => {
       { conversationId: "c1", access: "comment", title: "Spacing tokens" },
     ])
     expect(reachedWork(held)).toEqual([
-      { gatewayKey: "k", generation: 1, title: "Saurav's Mac", away: false, share: chat },
+      { gatewayKey: "k", route: 1, title: "Saurav's Mac", away: false, share: chat },
     ])
+  })
+
+  it("keeps a gateway's route and chats when the reaches start again, and says it is away", () => {
+    const offered = reachedOffers(
+      new Map(),
+      offeredGateways([{ gatewayKey: "k", title: "Saurav's Mac" }]),
+      () => 1,
+    )
+    const read = reachedAnswered(reachedShown(offered, "k", "live"), "k", 1, 1, {
+      shares: [chat],
+      nowMs: 1,
+    })
+    const again = reachedRestarted(read, () => 2)
+    expect(again.get("k")).toMatchObject({ generation: 2, route: 1, shown: "opening" })
+    expect(again.get("k")?.chats).toHaveLength(1)
+    expect(reachedAway(again.get("k")!)).toBe(true)
+    const late = reachedAnswered(reachedShown(again, "k", "live"), "k", 1, 2, {
+      shares: [],
+      nowMs: 2,
+    })
+    expect(late.get("k")?.chats).toHaveLength(1)
+  })
+
+  it("stops reading once a gateway first shows more than opening", () => {
+    const offered = reachedOffers(
+      new Map(),
+      offeredGateways([{ gatewayKey: "k", title: "Saurav's Mac" }]),
+      () => 1,
+    )
+    const away = reachedShown(offered, "k", "away")
+    expect(reachedReading(away)).toBe(false)
+    expect(reachedReading(reachedShown(away, "k", "opening"))).toBe(false)
   })
 
   it("is still reading while a gateway held and not ended has not answered", () => {

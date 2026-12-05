@@ -21,8 +21,14 @@ export interface BridgedConnect {
 }
 
 export interface ReachedClients<W extends GuestSource> {
-  /** The organization the Mac is linked to, when the window is signed in to it: its registry entry and the window's client there. */
-  organization(): Promise<
+  /**
+   * The organization the Mac is linked to, when the window is signed in to
+   * it: its registry entry and the window's client there. `last` is the
+   * entry last found, which the window may reach again.
+   */
+  organization(
+    last?: string,
+  ): Promise<
     | { readonly gatewayId: string; readonly client: NessaClient }
     | "unlinked"
     | "unreachable"
@@ -67,10 +73,13 @@ function lend(session: NessaClient): NessaClient {
 export function reachedPorts<W extends GuestSource>(
   clients: ReachedClients<W>,
 ): ReachedPorts<NessaClient, W> {
+  let last: string | undefined
   return {
     async organization() {
-      const found = await clients.organization()
+      const found = await clients.organization(last)
+      if (found === "unlinked") last = undefined
       if (typeof found === "string") return found
+      last = found.gatewayId
       const laptop = await clients.mac()
       const url = laptop.sessionUrl
       if (url === undefined) return "unreachable"
@@ -97,5 +106,6 @@ export function reachedPorts<W extends GuestSource>(
     received: (session, pages) => readReceived(session.shares, pages),
     source: (gatewayKey, connect) => clients.source(gatewayKey, connect),
     lend,
+    open: (session) => session.connectionState.status !== "closed",
   }
 }

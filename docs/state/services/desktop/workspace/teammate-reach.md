@@ -32,12 +32,12 @@ model:
   spec: tla/services/desktop/workspace/TeammateReach.tla
   config: tla/services/desktop/workspace/TeammateReach.cfg
 modelCheck:
-  sourceRevision: "0a751c786693513689e2be88ba5ed2ad4d898cec"
+  sourceRevision: "93a2a5ec8d61dd19a1f712211553c5e42cacbb5c"
   checker: tlc-1.7.4
-  date: 2026-12-05T08:32:14.270Z
+  date: 2026-12-05T08:57:42.005Z
   config: tla/services/desktop/workspace/TeammateReach.cfg
-  modelDigest: b4fe96f65189773630998016498f8cf2602aaff5976321b93d24b18f445f9667
-  states: 640
+  modelDigest: 3752d756c3df4a65ff45d22a5d141ac26338d4e24a52c77efead0132f791a244
+  states: 1016
   held:
     - TypeOK
     - WithdrawnHoldsNothing
@@ -47,6 +47,7 @@ modelCheck:
     - AwayShown
     - LiveNotAway
     - KeptUntilTold
+    - OneRouteWhileHeld
   broke: []
   unchecked: []
 ---
@@ -72,8 +73,11 @@ The organization the window reaches through is the one the teammate's Mac is
 linked to, and only while the window is signed in to it: the bridge runs from
 the Mac's link. The reaches are started over the window's client of that
 organization and its client of the Mac; when either client is replaced (its
-connection gave up and a new one was made), every reach is let go and started
-again over the new clients, as a new generation. While the Mac says it is
+connection gave up and a new one was made), every reach is hung up and
+started again over the new clients, as a new generation. Each gateway keeps
+its entry, its route, its source and its chats, which say it is away until the
+new reach is live; a read asked in the earlier generation is not taken. An
+open chat stays open through it. While the Mac says it is
 linked but the window can't reach that organization (signed in, but its
 connection is down), the window keeps every reach and everything it holds,
 and reads the offers again once it can. The Mac saying it is linked no more,
@@ -121,15 +125,18 @@ stateDiagram-v2
 
 ## Guest-only gateways
 
-Each reach of a held gateway has a conversation source of its own
-(`gatewaySource` over a connect that answers the reach's live session, waits
-while it opens, and refuses while it is away). The reach alone owns that
-session: the source is lent a handle whose `close` leaves it open, so a
-connect the source gave up on, or the source's own disposal, never ends the
-reach. The window's conversations route to it under
-`guest:<gatewayKey>.<generation>` like any remote gateway, so a new reach's
-chats never meet revisions the window kept of an earlier one, but the index
-never lists it (`listed: false`): the source holds only the guest chats the
+Each held gateway has a conversation source of its own for as long as it is
+held (`gatewaySource` over a connect that answers the reach's live and open
+session, waits while it opens or its session has closed, and refuses while it
+is away or ended; every connect while waiting shares one wait). The reach
+alone owns that session: the source is lent a handle whose `close` leaves it
+open, so a connect the source gave up on, or the source's own disposal, never
+ends the reach. The window's conversations route to it under
+`guest:<gatewayKey>.<route>`, the route given when the gateway was first held
+and kept through every new reach, like any remote gateway. A gateway offered
+again after it was withdrawn gets a new route and a new source, so its chats
+never meet revisions the window kept of the earlier one. The index never lists
+it (`listed: false`): the source holds only the guest chats the
 window tells it, which open in the window's one chat view with the access the
 share gives. Reads, comments and sends go over the bridge; a refusal reads the
 gateway's shares again. Everything else a chat asks of its gateway (held
@@ -156,12 +163,15 @@ session reads chats only.
 organization's offer comes and goes, the organization goes out of reach and
 comes back, the Mac's link ends (or the window signs out of its
 organization), the reach moves as the library moves it, and
-reads are asked and answered in any order. Its invariants:
+the window's clients are replaced (the reaches start again), and reads are
+asked and answered in any order. Its invariants:
 
 - **WithdrawnHoldsNothing**: a gateway the window no longer holds has no chats.
 - **EndedHoldsNothing**: a reach that ended holds no chats.
-- **ChatsFromThisReach**: the chats held were read in the reach's own
-  generation.
+- **ChatsFromThisReach**: every read taken was asked in the generation it was
+  taken in.
+- **OneRouteWhileHeld**: a gateway's chats keep the route they were first
+  given for as long as the gateway is held.
 - **NewestApplied**: the read held is the newest the generation took.
 - **AwayShown**: chats held while the gateway is not live say it is away.
 - **LiveNotAway**: a live gateway's chats do not.
@@ -169,7 +179,7 @@ reads are asked and answered in any order. Its invariants:
   end of the link says otherwise, so an organization out of reach drops
   nothing.
 
-Eight negative controls (`scripts/state-docs/probes/teammate-reach.mjs`) each
+Nine negative controls (`scripts/state-docs/probes/teammate-reach.mjs`) each
 remove one guard, and each breaks a rule:
 
 - taking a read asked in an earlier generation
@@ -180,6 +190,7 @@ remove one guard, and each breaks a rule:
 - saying nothing when the gateway is away
 - still saying away once it is live again
 - letting go while the organization can't be reached
+- giving a gateway's chats a new route when its reach starts again
 
 `reached.test.ts` covers the reducer, `reached-gateways.test.ts` the loop with
 its sources, and the stress step `teammateReach` the whole path: a colleague's

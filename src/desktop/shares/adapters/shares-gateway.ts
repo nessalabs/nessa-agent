@@ -54,8 +54,6 @@ export interface GuestChats {
   onGuestRefused(listener: (conversationId: string, refusal: unknown) => void): () => void
 }
 
-export { RECEIVED_PAGES }
-
 export interface ShareChange {
   readonly work: SharedWork
   readonly subject: ShareSubject

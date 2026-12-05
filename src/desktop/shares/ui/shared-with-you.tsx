@@ -181,7 +181,7 @@ function SharedRow({
 
 /** A chat shared from another person's own gateway: named by that gateway, and whether it is away. */
 function ReachedRow({
-  reached: { gatewayKey, generation, title, away, share },
+  reached: { gatewayKey, route, title, away, share },
   ownerName,
   onOpen,
 }: {
@@ -197,7 +197,7 @@ function ReachedRow({
       data-shared-gateway={gatewayKey}
       data-shared-away={away || undefined}
       onClick={() =>
-        onOpen({ ...share.work, gatewayId: reachedGatewayId(gatewayKey, generation) })
+        onOpen({ ...share.work, gatewayId: reachedGatewayId(gatewayKey, route) })
       }
     >
       <span className="shared-row-icon" aria-hidden="true">

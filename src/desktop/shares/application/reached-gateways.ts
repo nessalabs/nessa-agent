@@ -13,6 +13,7 @@ import {
   reachedAnswered,
   reachedAway,
   reachedOffers,
+  reachedRestarted,
   reachedShown,
   type Reached,
   type ReachedGateway,
@@ -62,6 +63,8 @@ export interface ReachedPorts<S, W extends GuestSource> {
   organization(): Promise<ReachOrganization<S> | "unlinked" | "unreachable">
   /** What a gateway shares with the person, read over its live session, at most `pages` pages. */
   received(session: S, pages: number): Promise<SharesRead>
+  /** Whether a session is still open: a closed one is not lent, and a source waits for the next. */
+  open(session: S): boolean
   /** A guest-only source for one gateway, connecting to its live session. */
   source(gatewayKey: string, connect: () => Promise<S>): W
   /**
@@ -93,12 +96,13 @@ export interface ReachedGateways<W> {
 }
 
 /**
- * The window's own id for one reach of a gateway: never one the registry
- * holds, and another for each reach, so a new source's chats never meet
- * what the window kept of an earlier one.
+ * The window's own id for a gateway's route: never one the registry holds,
+ * kept while the window holds the gateway, and another once it is offered
+ * again, so a new source's chats never meet what the window kept of an
+ * earlier one.
  */
-export function reachedGatewayId(gatewayKey: string, generation: number): string {
-  return `guest:${gatewayKey}.${generation}`
+export function reachedGatewayId(gatewayKey: string, route: number): string {
+  return `guest:${gatewayKey}.${route}`
 }
 
 /** A gateway's guest chats as its source is told them: each says the gateway is away while it is. */
@@ -132,65 +136,79 @@ export function reachedGateways<S, W extends GuestSource>(
   const sessions = new Map<string, S>()
   const sources = new Map<
     string,
-    { generation: number; source: W; off: () => void; entry: ReachedEntry<W> }
+    { route: number; source: W; off: () => void; entry: ReachedEntry<W> }
   >()
   const waiting = new Map<
     string,
-    Set<{ resolve: (s: S) => void; reject: (e: unknown) => void }>
+    { promise: Promise<S>; resolve: (s: S) => void; reject: (e: unknown) => void }
   >()
   const listeners = new Set<() => void>()
 
+  const liveSession = (gatewayKey: string): S | undefined => {
+    const session = sessions.get(gatewayKey)
+    return held.get(gatewayKey)?.shown === "live" &&
+      session !== undefined &&
+      ports.open(session)
+      ? session
+      : undefined
+  }
+
   const settleWaiting = (gatewayKey: string) => {
-    const waiters = waiting.get(gatewayKey)
-    if (!waiters) return
+    const wait = waiting.get(gatewayKey)
+    if (!wait) return
     const gateway = held.get(gatewayKey)
-    const session = sessions.get(gatewayKey)
-    if (gateway?.shown === "opening") return
-    waiting.delete(gatewayKey)
-    for (const waiter of waiters)
-      if (session !== undefined && gateway?.shown === "live")
-        waiter.resolve(ports.lend(session))
-      else waiter.reject(new Unavailable(gatewayKey, gateway?.shown ?? "gone"))
+    const session = liveSession(gatewayKey)
+    if (session !== undefined) {
+      waiting.delete(gatewayKey)
+      wait.resolve(ports.lend(session))
+    } else if (gateway?.shown !== "opening" && gateway?.shown !== "live") {
+      waiting.delete(gatewayKey)
+      wait.reject(new Unavailable(gatewayKey, gateway?.shown ?? "gone"))
+    }
   }
 
-  const connect = (gatewayKey: string, generation: number) => (): Promise<S> => {
+  const connect = (gatewayKey: string, route: number) => (): Promise<S> => {
     const gateway = held.get(gatewayKey)
-    const session = sessions.get(gatewayKey)
-    if (!gateway || gateway.generation !== generation)
+    if (!gateway || gateway.route !== route)
       return Promise.reject(new Unavailable(gatewayKey, "gone"))
-    if (gateway.shown === "live" && session !== undefined)
-      return Promise.resolve(ports.lend(session))
-    if (gateway.shown !== "opening")
+    const session = liveSession(gatewayKey)
+    if (session !== undefined) return Promise.resolve(ports.lend(session))
+    if (gateway.shown !== "opening" && gateway.shown !== "live")
       return Promise.reject(new Unavailable(gatewayKey, gateway.shown))
-    return new Promise<S>((resolve, reject) => {
-      const waiters = waiting.get(gatewayKey) ?? new Set()
-      waiters.add({ resolve, reject })
-      waiting.set(gatewayKey, waiters)
-    })
+    let wait = waiting.get(gatewayKey)
+    if (!wait) {
+      let resolve: (s: S) => void = () => {}
+      let reject: (e: unknown) => void = () => {}
+      const promise = new Promise<S>((yes, no) => {
+        resolve = yes
+        reject = no
+      })
+      promise.catch(() => {})
+      wait = { promise, resolve, reject }
+      waiting.set(gatewayKey, wait)
+    }
+    return wait.promise
   }
 
-  /** The sources follow what is held: one per gateway held and not ended, told its chats. */
+  /** The sources follow what is held: one per gateway for as long as it keeps its route, told its chats. */
   const sync = () => {
     for (const [gatewayKey, kept] of sources) {
-      const gateway = held.get(gatewayKey)
-      if (gateway && gateway.generation === kept.generation && gateway.shown !== "ended")
-        continue
+      if (held.get(gatewayKey)?.route === kept.route) continue
       sources.delete(gatewayKey)
       kept.off()
       kept.source.guests([])
       kept.source.dispose()
     }
     for (const gateway of held.values()) {
-      if (gateway.shown === "ended") continue
       let kept = sources.get(gateway.gatewayKey)
       if (!kept) {
         const source = ports.source(
           gateway.gatewayKey,
-          connect(gateway.gatewayKey, gateway.generation),
+          connect(gateway.gatewayKey, gateway.route),
         )
         const off = source.onGuestRefused(() => ask(gateway.gatewayKey))
         kept = {
-          generation: gateway.generation,
+          route: gateway.route,
           source,
           off,
           entry: entryOf(gateway, source),
@@ -207,7 +225,7 @@ export function reachedGateways<S, W extends GuestSource>(
 
   const entryOf = (gateway: ReachedGateway, source: W): ReachedEntry<W> => ({
     gatewayKey: gateway.gatewayKey,
-    gatewayId: reachedGatewayId(gateway.gatewayKey, gateway.generation),
+    gatewayId: reachedGatewayId(gateway.gatewayKey, gateway.route),
     title: gateway.title,
     live: gateway.shown === "live",
     source,
@@ -224,8 +242,8 @@ export function reachedGateways<S, W extends GuestSource>(
   /** Asks a live gateway what it shares; the answer is taken as `reachedAnswered` says. */
   const ask = (gatewayKey: string) => {
     const gateway = held.get(gatewayKey)
-    const session = sessions.get(gatewayKey)
-    if (ending || gateway?.shown !== "live" || session === undefined) return
+    const session = liveSession(gatewayKey)
+    if (ending || gateway === undefined || session === undefined) return
     asked += 1
     const seq = asked
     const { generation } = gateway
@@ -255,6 +273,15 @@ export function reachedGateways<S, W extends GuestSource>(
     await was?.reaches.stop()
   }
 
+  /** The clients the reaches ran over were replaced: they start again, and every gateway keeps its route and chats. */
+  const restart = async () => {
+    const was = running
+    running = undefined
+    sessions.clear()
+    set(reachedRestarted(held, () => ++generations))
+    await was?.reaches.stop()
+  }
+
   let turn: Promise<void> = Promise.resolve()
   /** Reads and endings run one at a time: a new reach starts only once the one before has hung up. */
   const inTurn = (step: () => Promise<void>): Promise<void> => {
@@ -268,9 +295,11 @@ export function reachedGateways<S, W extends GuestSource>(
     const organization = await ports.organization()
     if (ending || mine !== offersAsked) return
     if (organization === "unreachable") return
-    if (organization === "unlinked" || (running && running.id !== organization.id))
+    if (organization === "unlinked") {
       await letGo()
-    if (organization === "unlinked") return
+      return
+    }
+    if (running && running.id !== organization.id) await restart()
     const offers = await organization.offers()
     if (ending || mine !== offersAsked) return
     if (!running)

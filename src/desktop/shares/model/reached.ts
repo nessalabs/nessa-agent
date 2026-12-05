@@ -36,6 +36,10 @@ export interface ReachedGateway {
   readonly from?: string
   /** Which reach of this gateway this is, counted by the window: a later one is newer. */
   readonly generation: number
+  /** The route its chats were given when it was first held, kept while it is held. */
+  readonly route: number
+  /** Its reach has shown something other than opening at least once. */
+  readonly settled?: true
   readonly shown: ReachShown
   /** The newest `share.received` answer taken in this generation, and its number. */
   readonly read?: { readonly seq: number; readonly value: SharesRead }
@@ -92,19 +96,43 @@ export function reachedOffers(
         ? was.title === title && was.from === from
           ? was
           : { ...withoutFrom(was), ...names }
-        : {
-            gatewayKey,
-            ...names,
-            generation: generation(),
-            shown: "opening",
-            chats: [],
-          },
+        : newGateway(gatewayKey, names, generation()),
     )
   }
   return next.size === held.size &&
     [...next].every(([key, each]) => held.get(key) === each)
     ? held
     : next
+}
+
+function newGateway(
+  gatewayKey: string,
+  names: { readonly title: string; readonly from?: string },
+  generation: number,
+): ReachedGateway {
+  return {
+    gatewayKey,
+    ...names,
+    generation,
+    route: generation,
+    shown: "opening",
+    chats: [],
+  }
+}
+
+/**
+ * The reaches start again over replaced clients: each gateway is opening in
+ * a new generation, keeps its route and its chats (which say it is away),
+ * and takes no read asked in an earlier generation.
+ */
+export function reachedRestarted(held: Reached, generation: () => number): Reached {
+  if (held.size === 0) return held
+  return new Map(
+    [...held].map(([gatewayKey, was]) => [
+      gatewayKey,
+      { ...was, generation: generation(), shown: "opening" as const },
+    ]),
+  )
 }
 
 function withoutFrom(gateway: ReachedGateway): ReachedGateway {
@@ -120,6 +148,7 @@ export function reachedShown(
 ): Reached {
   const was = held.get(gatewayKey)
   if (!was || was.shown === shown) return held
+  const settled = shown === "opening" ? {} : { settled: true as const }
   const next: ReachedGateway =
     shown === "ended"
       ? {
@@ -127,10 +156,12 @@ export function reachedShown(
           title: was.title,
           ...(was.from === undefined ? {} : { from: was.from }),
           generation: was.generation,
+          route: was.route,
+          ...settled,
           shown,
           chats: [],
         }
-      : { ...was, shown }
+      : { ...was, ...settled, shown }
   return new Map(held).set(gatewayKey, next)
 }
 
@@ -169,8 +200,8 @@ export function reachedAway(gateway: ReachedGateway): boolean {
 /** A chat shared with the person from a gateway the window reaches, as Shared with you lists it. */
 export interface ReachedWork {
   readonly gatewayKey: string
-  /** The reach it was read in. */
-  readonly generation: number
+  /** The route its gateway's chats are opened under. */
+  readonly route: number
   /** The gateway's name, as its offer gives it. */
   readonly title: string
   /** Who offered the gateway. */
@@ -191,7 +222,7 @@ export function reachedWork(reached: Reached): readonly ReachedWork[] {
           .filter((share) => share.work.kind === "conversation")
           .map((share) => ({
             gatewayKey: gateway.gatewayKey,
-            generation: gateway.generation,
+            route: gateway.route,
             title: gateway.title,
             ...(gateway.from === undefined ? {} : { from: gateway.from }),
             away: reachedAway(gateway),
@@ -201,10 +232,11 @@ export function reachedWork(reached: Reached): readonly ReachedWork[] {
   )
 }
 
-/** Whether some reached gateway has not answered yet in its reach, and has not ended: its shares are still to come. */
+/** Whether some reached gateway is still opening for the first time, before any answer: its shares may yet come. */
 export function reachedReading(reached: Reached): boolean {
   return [...reached.values()].some(
-    (gateway) => gateway.shown !== "ended" && gateway.read === undefined,
+    (gateway) =>
+      gateway.shown === "opening" && !gateway.settled && gateway.read === undefined,
   )
 }
 
