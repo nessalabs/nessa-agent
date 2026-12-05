@@ -26,17 +26,19 @@ model:
       free."
     ReapPartial: "cgroup.kill lands but a process outlives the kill deadline: the
       run is gone, cleanup unconfirmed, and the survivor keeps its uid."
-    Sweep: "A later sweep of a gone run's uid kills its survivor."
+    SweepStart: "A tick starts a sweep of a quarantined uid."
+    SweepLand: "A sweep lands: it kills every process of the uid and the uid returns
+      to the pool."
     Output: "A run's process writes a frame; the runner sends it or drops it."
     Ack: "The adopting leader acks a run's output."
     SnapshotStart: "The adopting leader asks for a snapshot and the runner quiesces."
     SnapshotDone: "The runner has archived the workspace and its native store."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T03:33:46.883Z
+  date: 2026-12-05T04:36:20.856Z
   config: tla/services/gateway/SandboxRunner.cfg
-  modelDigest: c868b7d015fe1b704f4c56350436f8c06452035c1569aaefb144bd50a730893f
-  states: 1818
+  modelDigest: 50b4fc84a26cc391f960ffebab20728208b706d799fd997a171d590406a5a3e3
+  states: 1304
   held:
     - TypeOK
     - AdoptOnlyBoot
@@ -46,6 +48,7 @@ modelCheck:
     - AtMostOneLiveRun
     - UidNeverShared
     - HomeNeverShared
+    - SweepOnlyKillsTheGone
     - OutputOnlyAtAdopted
     - UnackedBounded
     - SnapshotQuiet
@@ -120,7 +123,12 @@ stateDiagram-v2
 | Killing | process output | — | Killing | dropped |
 | Killing | every process of the uid gone | — | Gone | copy out, uid back to the pool, `exited` |
 | Killing | a process outlives the kill deadline | — | Gone, uid quarantined | copy out, `exited` with `cleanup.confirmed: false`; the uid stays out of the pool and snapshots are refused `busy` |
-| Quarantined uid | every tick | — | — | sweep the uid again; once no process has it, it returns to the pool |
+| Quarantined uid, no sweep under way | every tick | — | — | start one sweep of the uid |
+| Quarantined uid, sweep under way | the sweep reports | — | — | confirmed: the uid returns to the pool; not confirmed: the next tick sweeps again |
+
+A uid has at most one sweep under way. A sweep kills whatever holds the uid
+when it lands, so a second sweep still sleeping when the first one frees the
+uid would kill the next run given it.
 
 A uid comes back to the pool only once no live process has it (zombies do not
 count), so a new run never shares a uid with a process of an old one. The
@@ -152,6 +160,8 @@ scenarios are checked side by side:
 - `foreign`: leader 1 of the boot incarnation and leader 3 of a restored
   store.
 - `stream`: leader 1 only; outputs pile up until acked, and snapshots.
+- `survive`: leader 1 only; a process may outlive its run's kill, and the
+  runner sweeps its uid.
 
 The leader-side view of adoption (which generation's runner the leader
 accepts, sleep and wake) is [sandbox-lifecycle.md](sandbox-lifecycle.md); this
@@ -166,6 +176,7 @@ page is the runner's own machine, which that model abstracts as one step.
 | `AtMostOneLiveRun` | At most one run is live at once. |
 | `UidNeverShared` | A new run never gets a uid a process of another run still holds. |
 | `HomeNeverShared` | A launch never starts while another run still owns the native home. |
+| `SweepOnlyKillsTheGone` | A sweep never kills a process of a run that is not gone. |
 | `OutputOnlyAtAdopted` | Every output frame sent belongs to a run at the adopted epoch. |
 | `UnackedBounded` | A live run never holds more than the bound unacked. |
 | `SnapshotQuiet` | No snapshot is taken while a process can still write the workspace. |
@@ -187,7 +198,8 @@ walks every sequence of events from a small alphabet to a fixed depth.
 | `term` | A runner that takes a launch from any connection at any epoch | `NoLiveRunBelowAdopted` |
 | `term` | A runner that launches while a run is live | `AtMostOneLiveRun` |
 | `term` | A runner that frees a run's uid when it asks for the kill | `UidNeverShared` |
-| `term` | A runner that frees a uid when its run is gone though a process survived | `UidNeverShared` |
+| `survive` | A runner that frees a uid when its run is gone though a process survived | `UidNeverShared` |
+| `survive` | A runner that starts a sweep of a quarantined uid every tick | `SweepOnlyKillsTheGone` |
 | `term` | A runner that takes a turn while the last one is still being killed | `HomeNeverShared` |
 | `term` | A runner that sends whatever output a process writes | `OutputOnlyAtAdopted` |
 | `stream` | A runner that keeps a run whatever it holds unacked | `UnackedBounded` |
@@ -215,6 +227,7 @@ defence is in the model and that the control removes the defence.
 | `Launch`: a launch arrives while a run is live | `OneLiveRun` | A runner that launches while a run is live | `AtMostOneLiveRun` |
 | `Launch`: a new run starts while a killed run's processes still live | `UidHeldUntilGone` | A runner that frees a run's uid when it asks for the kill | `UidNeverShared` |
 | `ReapPartial`: a process outlives the kill deadline | `HeldByProcesses` | A runner that frees a uid when its run is gone though a process survived | `UidNeverShared` |
+| `SweepStart`: a survivor outlives one sweep while the next tick comes | `OneSweepInFlight` | A runner that starts a sweep of a quarantined uid every tick | `SweepOnlyKillsTheGone` |
 | `Launch`: a turn arrives while the last turn is still being killed | `HomeHeldUntilGone` | A runner that takes a turn while the last one is still being killed | `HomeNeverShared` |
 | `Output`: a process being killed keeps writing | `DropStaleOutput` | A runner that sends whatever output a process writes | `OutputOnlyAtAdopted` |
 | `Output`: the leader stops acking while the process writes | `UnackedBound` | A runner that keeps a run whatever it holds unacked | `UnackedBounded` |

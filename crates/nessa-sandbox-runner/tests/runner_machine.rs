@@ -241,6 +241,11 @@ fn check(walk: &mut Walk, event: &Event, trace: &[Event]) {
     assert!(live_turns <= 1, "AtMostOneLiveRun {}", at());
     let uids: BTreeSet<u32> = after.runs().values().map(|run| run.uid).collect();
     assert_eq!(uids.len(), after.runs().len(), "UidNeverShared {}", at());
+    assert!(
+        after.sweeping().is_subset(after.quarantined()),
+        "SweepOnlyKillsTheGone (a uid left quarantine with a sweep under way) {}",
+        at()
+    );
 
     for effect in &effects {
         assert!(
@@ -309,6 +314,13 @@ fn check(walk: &mut Walk, event: &Event, trace: &[Event]) {
                     Some(*connection),
                     after.adopter(),
                     "output to another connection {}",
+                    at()
+                );
+            }
+            Effect::Sweep { uid } => {
+                assert!(
+                    !before.sweeping().contains(uid),
+                    "SweepOnlyKillsTheGone (a second sweep of a uid) {}",
                     at()
                 );
             }
@@ -709,14 +721,19 @@ fn a_survivor_keeps_its_uid_out_of_the_pool_and_blocks_snapshots_until_swept() {
         },
     );
     assert!(walk.runner.quarantined().contains(&uid));
+    let again = walk.runner.handle(10, Event::Tick { disk_bytes: 0 });
+    assert!(again.contains(&Effect::Sweep { uid }));
+    let busy = walk.runner.handle(11, Event::Tick { disk_bytes: 0 });
+    assert!(!busy.contains(&Effect::Sweep { uid }));
     walk.runner.handle(
-        10,
+        12,
         Event::Swept {
             uid,
             confirmed: true,
         },
     );
     assert!(walk.runner.quarantined().is_empty());
+    assert!(walk.runner.sweeping().is_empty());
 }
 
 trait WithTime {

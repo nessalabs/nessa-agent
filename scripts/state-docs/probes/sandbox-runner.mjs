@@ -56,7 +56,13 @@ export const probes = [
     document,
     name: "A runner that frees a uid when its run is gone though a process survived",
     expectedRules: ["UidNeverShared"],
-    mutate: both(off("HeldByProcesses"), only("term")),
+    mutate: both(off("HeldByProcesses"), only("survive")),
+  },
+  {
+    document,
+    name: "A runner that starts a sweep of a quarantined uid every tick",
+    expectedRules: ["SweepOnlyKillsTheGone"],
+    mutate: both(off("OneSweepInFlight"), only("survive")),
   },
   {
     document,

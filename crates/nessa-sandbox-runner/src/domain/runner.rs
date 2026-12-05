@@ -280,6 +280,7 @@ pub struct Runner {
     runs: BTreeMap<String, Run>,
     gone: BTreeMap<String, Cleanup>,
     quarantined: BTreeSet<u32>,
+    sweeping: BTreeSet<u32>,
     pending_adopt: Option<PendingAdopt>,
     snapshotting: Option<SnapshotRequest>,
     exiting: Option<i32>,
@@ -309,6 +310,7 @@ impl Runner {
             runs: BTreeMap::new(),
             gone: BTreeMap::new(),
             quarantined: BTreeSet::new(),
+            sweeping: BTreeSet::new(),
             pending_adopt: None,
             snapshotting: None,
             exiting: None,
@@ -442,7 +444,7 @@ impl Runner {
             }
             Event::Terminating => self.terminating(&mut effects),
             Event::Swept { uid, confirmed } => {
-                if confirmed {
+                if self.sweeping.remove(&uid) && confirmed {
                     self.quarantined.remove(&uid);
                 }
             }
@@ -1432,7 +1434,9 @@ impl Runner {
         }
         if self.exiting.is_none() {
             for uid in &self.quarantined {
-                effects.push(Effect::Sweep { uid: *uid });
+                if self.sweeping.insert(*uid) {
+                    effects.push(Effect::Sweep { uid: *uid });
+                }
             }
         }
         if self.idle_report_ms > 0
@@ -1445,6 +1449,10 @@ impl Runner {
 
     pub fn quarantined(&self) -> &BTreeSet<u32> {
         &self.quarantined
+    }
+
+    pub fn sweeping(&self) -> &BTreeSet<u32> {
+        &self.sweeping
     }
 
     fn quiet(&self) -> bool {

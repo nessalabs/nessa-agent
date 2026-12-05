@@ -28,6 +28,7 @@ OneLiveRun == TRUE              \* a launch while a run is live is refused busy
 HomeHeldUntilGone == TRUE       \* a launch waits until no run is live or being killed (one native home)
 UidHeldUntilGone == TRUE        \* a run's uid stays out of the pool while its run is being killed
 HeldByProcesses == TRUE         \* a uid stays out of the pool while any process of it survives
+OneSweepInFlight == TRUE        \* a quarantined uid has at most one sweep under way
 DropStaleOutput == TRUE         \* output of a run being killed or below the adopted epoch is not sent
 UnackedBound == TRUE            \* a run past the unacked bound is killed
 QuiesceForSnapshot == TRUE      \* snapshot only with no process alive; no launch until it is done
@@ -44,29 +45,34 @@ VARIABLES
   heard,     \* leaders whose adopt reached the runner
   run,       \* [Runs -> [st, ep, uid, unacked]]; st in none, live, killing, gone
   procs,     \* processes alive: <<run, uid>>
+  sweeps,    \* [Uids -> 0..2] sweeps of the uid under way
   snapping,  \* a snapshot is under way
   exited,    \* the runner exited (a foreign incarnation)
   log        \* the effect log
 
-vars == <<scenario, adopted, adopter, heard, run, procs, snapping, exited, log>>
+vars == <<scenario, adopted, adopter, heard, run, procs, sweeps, snapping, exited, log>>
 
 \* Scenarios.
 \*   "term":    leaders 1 and 2 of the boot incarnation (2 deposes 1).
 \*   "foreign": leader 1 of the boot incarnation, leader 3 of a restored store.
 \*   "stream":  leader 1 only; outputs are acked or pile up; snapshots.
+\*   "survive": leader 1 only; a process may outlive its run's kill and is swept.
 Leaders == CASE scenario = "term" -> {1, 2}
              [] scenario = "foreign" -> {1, 3}
              [] OTHER -> {1}
 EpochOf(l) == IF l = 3 THEN 2 ELSE l
 IncOf(l)   == IF l = 3 THEN 2 ELSE Boot
 Streams    == scenario = "stream"
+Survivors  == scenario = "survive"
 
 None == [st |-> "none", ep |-> 0, uid |-> 0, unacked |-> 0]
 Live == {r \in Runs : run[r].st = "live"}
+\* The runner's quarantine: uids of gone runs whose processes survived.
+Quar == {p[2] : p \in {q \in procs : run[q[1]].st = "gone"}}
 Held == {run[r].uid : r \in {x \in Runs : IF UidHeldUntilGone
                                              THEN run[x].st \in {"live", "killing"}
                                              ELSE run[x].st = "live"}}
-        \cup (IF HeldByProcesses THEN {p[2] : p \in procs} ELSE {})
+        \cup (IF HeldByProcesses THEN Quar ELSE {})
 Busy == {r \in Runs : run[r].st \in {"live", "killing"}}
 KillBelow(e) == [r \in Runs |-> IF run[r].st = "live" /\ run[r].ep < e
                                    THEN [run[r] EXCEPT !.st = "killing"] ELSE run[r]]
@@ -75,13 +81,14 @@ TypeOK ==
   /\ adopted \in 0..2 /\ adopter \in 0..3 /\ heard \subseteq {1, 2, 3}
   /\ \A r \in Runs : run[r].st \in {"none", "live", "killing", "gone"}
   /\ procs \subseteq Runs \X Uids
+  /\ sweeps \in [Uids -> 0..2]
   /\ snapping \in BOOLEAN /\ exited \in BOOLEAN
 
 Init ==
   /\ scenario \in Scenarios
   /\ adopted = 0 /\ adopter = 0 /\ heard = {}
   /\ run = [r \in Runs |-> None]
-  /\ procs = {} /\ snapping = FALSE /\ exited = FALSE /\ log = {}
+  /\ procs = {} /\ sweeps = [u \in Uids |-> 0] /\ snapping = FALSE /\ exited = FALSE /\ log = {}
 
 \* A leader's adopt reaches the runner over that leader's connection.
 Adopt(l) ==
@@ -100,7 +107,7 @@ Adopt(l) ==
                    /\ run' = IF KillOnAdopt THEN KillBelow(EpochOf(l)) ELSE run
                    /\ log' = log \cup {[k |-> "adopt", ep |-> EpochOf(l), inc |-> IncOf(l), from |-> adopted]}
                    /\ UNCHANGED exited
-  /\ UNCHANGED <<scenario, procs, snapping>>
+  /\ UNCHANGED <<scenario, procs, sweeps, snapping>>
 
 \* A leader's launch of run r reaches the runner, after that leader's adopt.
 Launch(l, r) ==
@@ -115,33 +122,45 @@ Launch(l, r) ==
        /\ log' = log \cup {[k |-> "launch", ep |-> EpochOf(l), at |-> adopted,
                             clash |-> \E p \in procs : p[2] = u,
                             home |-> Busy # {}]}
-  /\ UNCHANGED <<scenario, adopted, adopter, heard, snapping, exited>>
+  /\ UNCHANGED <<scenario, adopted, adopter, heard, sweeps, snapping, exited>>
 
 \* The adopting leader stops its own live run.
 Stop(r) ==
   /\ ~exited /\ run[r].st = "live" /\ run[r].ep = adopted
   /\ run' = [run EXCEPT ![r].st = "killing"]
-  /\ UNCHANGED <<scenario, adopted, adopter, heard, procs, snapping, exited, log>>
+  /\ UNCHANGED <<scenario, adopted, adopter, heard, procs, sweeps, snapping, exited, log>>
 
 \* cgroup.kill lands: every process of the run's uid is gone; the uid is free.
 Reap(r) ==
   /\ run[r].st = "killing"
   /\ procs' = {p \in procs : p[1] # r}
   /\ run' = [run EXCEPT ![r].st = "gone"]
-  /\ UNCHANGED <<scenario, adopted, adopter, heard, snapping, exited, log>>
+  /\ UNCHANGED <<scenario, adopted, adopter, heard, sweeps, snapping, exited, log>>
 
 \* cgroup.kill lands but a process of the run outlives the kill deadline: the
 \* run is gone (cleanup unconfirmed) and the survivor keeps its uid.
 ReapPartial(r) ==
-  /\ run[r].st = "killing" /\ \E p \in procs : p[1] = r
+  /\ Survivors /\ run[r].st = "killing" /\ \E p \in procs : p[1] = r
   /\ run' = [run EXCEPT ![r].st = "gone"]
-  /\ UNCHANGED <<scenario, adopted, adopter, heard, procs, snapping, exited, log>>
+  /\ UNCHANGED <<scenario, adopted, adopter, heard, procs, sweeps, snapping, exited, log>>
 
-\* A later sweep of a gone run's uid kills its survivor.
-Sweep(r) ==
-  /\ run[r].st = "gone" /\ \E p \in procs : p[1] = r
-  /\ procs' = {p \in procs : p[1] # r}
-  /\ UNCHANGED <<scenario, adopted, adopter, heard, run, snapping, exited, log>>
+\* Every tick asks for a sweep of each quarantined uid. A sweep runs on its
+\* own and kills whatever holds the uid when it lands.
+SweepStart(u) ==
+  /\ ~exited /\ u \in Quar
+  /\ sweeps[u] < (IF OneSweepInFlight THEN 1 ELSE 2)
+  /\ sweeps' = [sweeps EXCEPT ![u] = @ + 1]
+  /\ UNCHANGED <<scenario, adopted, adopter, heard, run, procs, snapping, exited, log>>
+
+\* A sweep lands: it kills every process of the uid, reports it confirmed,
+\* and the uid returns to the pool. (A sweep a survivor outlives reports
+\* unconfirmed and changes nothing; the next tick sweeps again.)
+SweepLand(u) ==
+  /\ sweeps[u] > 0
+  /\ sweeps' = [sweeps EXCEPT ![u] = @ - 1]
+  /\ log' = log \cup {[k |-> "sweep", hit |-> \E p \in procs : p[2] = u /\ run[p[1]].st # "gone"]}
+  /\ procs' = {p \in procs : p[2] # u}
+  /\ UNCHANGED <<scenario, adopted, adopter, heard, run, snapping, exited>>
 
 \* A run's process writes a frame of output; the runner sends it to the
 \* adopting leader unless the run is stale, and kills a run past the bound.
@@ -153,13 +172,13 @@ Output(r) ==
        /\ log' = log \cup {[k |-> "out", ep |-> run[r].ep, at |-> adopted]}
        /\ run' = [run EXCEPT ![r].unacked = n,
                              ![r].st = IF UnackedBound /\ n > Bound /\ @ = "live" THEN "killing" ELSE @]
-  /\ UNCHANGED <<scenario, adopted, adopter, heard, procs, snapping, exited>>
+  /\ UNCHANGED <<scenario, adopted, adopter, heard, procs, sweeps, snapping, exited>>
 
 \* The adopting leader acks a run's output.
 Ack(r) ==
   /\ Streams /\ run[r].unacked > 0
   /\ run' = [run EXCEPT ![r].unacked = 0]
-  /\ UNCHANGED <<scenario, adopted, adopter, heard, procs, snapping, exited, log>>
+  /\ UNCHANGED <<scenario, adopted, adopter, heard, procs, sweeps, snapping, exited, log>>
 
 \* The adopting leader asks for a snapshot; the runner quiesces, archives
 \* the workspace and its native store, and answers.
@@ -167,18 +186,19 @@ SnapshotStart ==
   /\ Streams /\ ~exited /\ ~snapping /\ adopted > 0
   /\ QuiesceForSnapshot => (procs = {} /\ Live = {})
   /\ snapping' = TRUE
-  /\ UNCHANGED <<scenario, adopted, adopter, heard, run, procs, exited, log>>
+  /\ UNCHANGED <<scenario, adopted, adopter, heard, run, procs, sweeps, exited, log>>
 
 SnapshotDone ==
   /\ snapping
   /\ snapping' = FALSE
   /\ log' = log \cup {[k |-> "snap", busy |-> procs # {}]}
-  /\ UNCHANGED <<scenario, adopted, adopter, heard, run, procs, exited>>
+  /\ UNCHANGED <<scenario, adopted, adopter, heard, run, procs, sweeps, exited>>
 
 Next ==
   \/ \E l \in {1, 2, 3} : Adopt(l)
   \/ \E l \in {1, 2, 3}, r \in Runs : Launch(l, r)
-  \/ \E r \in Runs : Stop(r) \/ Reap(r) \/ ReapPartial(r) \/ Sweep(r) \/ Output(r) \/ Ack(r)
+  \/ \E r \in Runs : Stop(r) \/ Reap(r) \/ ReapPartial(r) \/ Output(r) \/ Ack(r)
+  \/ \E u \in Uids : SweepStart(u) \/ SweepLand(u)
   \/ SnapshotStart \/ SnapshotDone
 
 Spec == Init /\ [][Next]_vars
@@ -196,6 +216,9 @@ NoLiveRunBelowAdopted == \A r \in Runs : run[r].st = "live" => run[r].ep >= adop
 
 \* Every launch happens at the adopted epoch.
 LaunchOnlyAtAdopted == \A x \in log : x.k = "launch" => x.ep = x.at
+
+\* A sweep never kills a process of a run that is not gone.
+SweepOnlyKillsTheGone == \A x \in log : x.k = "sweep" => ~x.hit
 
 \* At most one run is live at once.
 AtMostOneLiveRun == Cardinality(Live) <= 1
