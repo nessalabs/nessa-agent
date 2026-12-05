@@ -100,6 +100,7 @@ function view() {
     messages: [
       {
         executionId: "queued",
+        turn: 0,
         userText: "hello",
         attachments: [],
         files: [],
@@ -108,6 +109,7 @@ function view() {
       },
       {
         executionId: "running",
+        turn: 0,
         userText: "run",
         attachments: [],
         files: [],
@@ -1559,6 +1561,7 @@ it("accepts a joined reply, a long message and many calls up to the frame's own 
     messages: [
       {
         ...sample.messages[1],
+        turn: 0,
         userText: "u".repeat(40_000),
         parts: [
           { offset: 0, kind: "text", text: reply, toolId: "", noticeId: "" },
