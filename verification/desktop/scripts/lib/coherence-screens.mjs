@@ -12,7 +12,7 @@ const teams = (view, files, query = "") => ({
     "src/desktop/teams/preview.tsx",
     `${TEAMS}teams.css`,
     `${TEAMS}team-marks.tsx`,
-    ...files.map((file) => `${TEAMS}${file}`),
+    ...files.map((file) => (file.startsWith("src/") ? file : `${TEAMS}${file}`)),
   ],
 })
 
@@ -60,6 +60,26 @@ export const screens = [
       "src/main.tsx",
       "desktop.html",
       "nessa-ui-revision",
+    ],
+  },
+  {
+    name: "team-chat-profile",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .locator(`${css.sidebar} nav`)
+        .getByText("brand-site", { exact: true })
+        .first()
+        .click()
+      await page.locator("[data-profile-picker]").first().click()
+      await page.locator("[data-profile]").first().waitFor()
+    },
+    sources: [
+      "src/desktop/ui/composer-profile-picker.tsx",
+      "src/desktop/ui/home.tsx",
+      "src/desktop/workspace/adapters/in-memory/",
     ],
   },
   {

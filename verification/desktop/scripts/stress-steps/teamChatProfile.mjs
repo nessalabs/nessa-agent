@@ -131,7 +131,6 @@ export default async function teamChatProfileStep(run, step, failures) {
       failures.push("the first message of a team chat with one profile was never listed")
       return
     }
-    run.checked.push(oneId)
     await settled(run, oneId, new Set(), one, "completed", failures)
     if ((await boundTo(oneId)) !== first.profileId)
       failures.push("the team chat with one profile did not run bound to it")
@@ -180,7 +179,6 @@ export default async function teamChatProfileStep(run, step, failures) {
       failures.push("the message sent after picking a profile was never listed")
       return
     }
-    run.checked.push(twoId)
     await settled(run, twoId, new Set(), two, "completed", failures)
     if ((await boundTo(twoId)) !== second.profileId)
       failures.push("the team chat did not run bound to the profile picked on Send")
@@ -188,7 +186,9 @@ export default async function teamChatProfileStep(run, step, failures) {
     await page.keyboard.press(keys.escape).catch(() => {})
     await leaveTerminalSettings(page).catch(() => {})
     if (made.channelId) {
-      const { owners } = await admin.channels.ownerChoices().catch(() => ({ owners: [] }))
+      const { owners } = await run.client.channels
+        .ownerChoices()
+        .catch(() => ({ owners: [] }))
       const person = owners.find((each) => each.owner.kind === "person")
       if (person)
         await run.client.channels
@@ -197,11 +197,15 @@ export default async function teamChatProfileStep(run, step, failures) {
             channelId: made.channelId,
             to: person.owner,
           })
-          .catch(() => {})
+          .catch((error) =>
+            failures.push(`moving the project back: ${error.code ?? error}`),
+          )
     }
     for (const profileId of made.profiles) {
       const { revision } = await admin.team.profiles().catch(() => ({ revision: 0 }))
-      await admin.team.removeProfile(revision, profileId).catch(() => {})
+      await admin.team
+        .removeProfile(revision, profileId)
+        .catch((error) => failures.push(`removing ${profileId}: ${error.code ?? error}`))
     }
     if (made.teamId) {
       const { revision, groups } = await admin.groups.list()
@@ -217,8 +221,13 @@ export default async function teamChatProfileStep(run, step, failures) {
               .removeMember(at, made.teamId, member.membershipId)
               .catch(() => ({ revision: at }))
           ).revision
-        await admin.groups.delete(at, made.teamId).catch(() => {})
+        await admin.groups
+          .delete(at, made.teamId)
+          .catch((error) => failures.push(`deleting the team: ${error.code ?? error}`))
       }
+      const { groups: after } = await admin.groups.list()
+      if (after.some((each) => each.id === made.teamId))
+        failures.push(`the step left ${made.teamId} behind`)
     }
     admin.close()
     await backToMain(run)

@@ -41,7 +41,7 @@ import {
 import type { WorkspaceFailureReason } from "../../model/failure"
 import type { AccessMode } from "../../model/access"
 import { acceptedQuestionChoices } from "./question-answer"
-import { sampleWorkspace } from "./sample-workspace"
+import { sampleProfiles, sampleWorkspace } from "./sample-workspace"
 import {
   approvedReply,
   deniedReply,
@@ -424,6 +424,8 @@ export function inMemorySource(
       (channel) => channel.id === (sessions.get(sessionId)?.channelId ?? starting),
     )?.name ?? ""
 
+  const profileBindings = new Map<string, string>()
+
   const accept = (message: OutgoingMessage, app?: MessageApp) => {
     const at = schedule.now()
     const existing = sessions.get(message.sessionId)
@@ -605,7 +607,16 @@ export function inMemorySource(
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    send: (message) => live(() => accept(message)),
+    send: (message) =>
+      live(() => {
+        accept(message)
+        if (message.profileId) profileBindings.set(message.sessionId, message.profileId)
+      }),
+    profiles: (sessionId) =>
+      live(() => {
+        const bound = profileBindings.get(sessionId)
+        return { profiles: [...sampleProfiles], ...(bound ? { bound } : {}) }
+      }),
     appMessage: (sessionId, app, text) =>
       live(() => {
         const held = sessions.get(sessionId)

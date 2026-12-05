@@ -1575,8 +1575,21 @@ html:not(.dark) [data-surface] {
   color: color-mix(in oklab, var(--desktop-light-edge), var(--foreground) 35%);
 }
 
+.desktop-chip-profile .desktop-provider-mark,
 .desktop-profile-menu .desktop-provider-mark {
-  margin-right: 2px;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.desktop-chip-profile .desktop-provider-mark svg,
+.desktop-profile-menu .desktop-provider-mark svg {
+  width: 75%;
+  height: 75%;
+}
+
+.desktop-chip-profile > span:not(.desktop-provider-mark) {
+  max-width: 180px;
 }
 
 /* Fast beside the model: an icon-only chip, as square as the chip is tall. */
