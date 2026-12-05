@@ -56,6 +56,7 @@ struct FakeEngine {
     refuse_forget: std::sync::atomic::AtomicBool,
     renames: Mutex<Vec<String>>,
     hook: Mutex<Option<ipc::InventoryHook>>,
+    during_forget: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl TerminalEngine for FakeEngine {
@@ -91,6 +92,9 @@ impl TerminalEngine for FakeEngine {
     fn forget_resume(&self, _id: &str) -> Result<(), TerminalError> {
         if self.refuse_forget.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(TerminalError::Unavailable);
+        }
+        if let Some(during) = self.during_forget.lock().unwrap().take() {
+            during();
         }
         Ok(())
     }
@@ -2158,6 +2162,74 @@ fn a_close_whose_file_commit_fails_is_not_success() {
     let hook = engine.hook.lock().unwrap().clone().unwrap();
     hook(Vec::new(), Vec::new());
     assert!(store.saved().is_empty());
+}
+
+#[test]
+fn a_save_after_a_failed_forget_is_not_deleted_on_reconnect() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    store
+        .fail_audit
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    events.resume("t_kept", ResumeChange::Forget);
+    assert_eq!(store.saved().len(), 1);
+    store
+        .fail_audit
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    events.resume(
+        "t_kept",
+        ResumeChange::Saved(AcceptedRecord {
+            pid: 21,
+            started: None,
+            uid: 501,
+            argv: vec!["vim".into()],
+            cwd: None,
+            owner_cwd: None,
+            time: 3,
+        }),
+    );
+    assert_eq!(store.saved()[0].record.argv, vec!["vim".to_owned()]);
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(Vec::new(), vec!["t_kept".into()]);
+    assert_eq!(store.saved().len(), 1);
+    assert_eq!(store.saved()[0].record.argv, vec!["vim".to_owned()]);
+}
+
+#[test]
+fn a_save_during_the_forget_retry_is_not_deleted() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    store
+        .fail_audit
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    events.resume("t_kept", ResumeChange::Forget);
+    assert_eq!(store.saved().len(), 1);
+    store
+        .fail_audit
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let saving = events.clone();
+    *engine.during_forget.lock().unwrap() = Some(Box::new(move || {
+        saving.resume(
+            "t_kept",
+            ResumeChange::Saved(AcceptedRecord {
+                pid: 22,
+                started: None,
+                uid: 501,
+                argv: vec!["vim".into()],
+                cwd: None,
+                owner_cwd: None,
+                time: 4,
+            }),
+        );
+    }));
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(Vec::new(), vec!["t_kept".into()]);
+    assert_eq!(store.saved().len(), 1);
+    assert_eq!(store.saved()[0].record.argv, vec!["vim".to_owned()]);
 }
 
 #[test]

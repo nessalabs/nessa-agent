@@ -177,7 +177,8 @@ and the file removals commit together, and only then does the server write
 `Forgotten` on each removed program. A commit that fails tells the helper
 the previous bit. The records stay `Saved` and the files stay, because
 they were not forgotten. A `Forgotten` write that does not land after the
-commit is retried on the next inventory. A saved program
+commit is retried on the next inventory. A save that commits for that
+terminal before the retry drops the retry, so the new command is kept. A saved program
 that is no longer a helper session has no record to update. The
 settings and the saved files change only after the helper accepts, in
 the same commit as the audit row. A refusal or a timeout leaves the

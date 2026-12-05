@@ -147,12 +147,15 @@ impl TerminalHub {
                             "program",
                         ),
                     }) {
-                        Ok(()) => tracing::info!(
-                            target: "nessa::terminal",
-                            terminal = %terminal,
-                            program = %saved.record.argv.first().map(String::as_str).unwrap_or(""),
-                            "terminal program will be kept across restarts"
-                        ),
+                        Ok(()) => {
+                            resume.keep(terminal);
+                            tracing::info!(
+                                target: "nessa::terminal",
+                                terminal = %terminal,
+                                program = %saved.record.argv.first().map(String::as_str).unwrap_or(""),
+                                "terminal program will be kept across restarts"
+                            );
+                        }
                         Err(error) => tracing::warn!(
                             target: "nessa::terminal",
                             terminal = %terminal,
@@ -483,12 +486,31 @@ impl TerminalHub {
             .cloned()
             .collect();
         for id in pending {
+            {
+                let _writing = resume.writing();
+                if !resume
+                    .pending_forget
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .contains(&id)
+                {
+                    continue;
+                }
+            }
             if let Some(engine) = &self.engine {
                 if engine.forget_resume(&id).is_err() {
                     continue;
                 }
             }
             let _writing = resume.writing();
+            if !resume
+                .pending_forget
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .contains(&id)
+            {
+                continue;
+            }
             let _ = resume.forget(
                 &id,
                 evidence(
@@ -802,6 +824,7 @@ impl TerminalHub {
                     );
                     continue;
                 }
+                resume.keep(&saved.id);
             }
             match self.open(request, shell) {
                 Err(TerminalError::Unavailable) => continue,

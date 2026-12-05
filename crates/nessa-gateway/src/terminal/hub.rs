@@ -78,7 +78,8 @@ struct Resume {
     /// writes the saved title back.
     title_dirty: Mutex<HashSet<String>>,
     /// File deletes that failed after the helper had already accepted.
-    /// Reconcile retries them.
+    /// Reconcile retries them. A later save of the same terminal removes
+    /// its id, so the retry does not delete that newer record.
     pending_forget: Mutex<HashSet<String>>,
     /// Held across "is it still open" and the write that follows, so a
     /// terminal closed meanwhile never has a record written after its
@@ -183,12 +184,16 @@ impl Resume {
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .insert(id.to_owned());
         } else {
-            self.pending_forget
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .remove(id);
+            self.keep(id);
         }
         result
+    }
+
+    fn keep(&self, id: &str) {
+        self.pending_forget
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(id);
     }
 }
 
@@ -1356,6 +1361,7 @@ impl TerminalHub {
                         self.restore_title(id, &before);
                         return Err(TerminalError::Storage(error));
                     }
+                    resume.keep(id);
                 }
             }
             let mut hub = self.lock();
