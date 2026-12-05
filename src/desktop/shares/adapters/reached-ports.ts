@@ -1,0 +1,68 @@
+/**
+ * The reaches over the window's clients: the organization the Mac is linked
+ * to and the window is signed in to (as the person there), the Mac's own
+ * client (which holds the guest key and bridges), and how the window
+ * connects to the Mac with its own credential, which each bridged session
+ * presents again (`guestReaches` in `@nessa/client`).
+ */
+import {
+  guestReaches,
+  type CredentialSource,
+  type NessaClient,
+  type Stage,
+} from "@nessa/client"
+import type { ReachedPorts, GuestSource } from "../application/reached-gateways"
+import { readReceived } from "./shares-gateway"
+
+/** How the window connects to its own gateway: the bridged sessions connect the same way. */
+export interface BridgedConnect {
+  readonly credentialSource: CredentialSource
+  readonly stage: Stage
+}
+
+export interface ReachedClients<W extends GuestSource> {
+  /** The organization the Mac is linked to, when the window is signed in to it: its registry entry and the window's client there. */
+  organization(): Promise<
+    { readonly gatewayId: string; readonly client: NessaClient } | undefined
+  >
+  /** The window's client of its own gateway. */
+  mac(): Promise<NessaClient>
+  readonly bridged: BridgedConnect
+  source(gatewayKey: string, connect: () => Promise<NessaClient>): W
+  readonly newId: () => string
+}
+
+export function reachedPorts<W extends GuestSource>(
+  clients: ReachedClients<W>,
+): ReachedPorts<NessaClient, W> {
+  return {
+    async organization() {
+      const found = await clients.organization()
+      if (!found) return undefined
+      const laptop = await clients.mac()
+      const url = laptop.sessionUrl
+      if (url === undefined) return undefined
+      return {
+        id: found.gatewayId,
+        offers: () => found.client.shares.offers(),
+        reaches: (changed) =>
+          guestReaches({
+            org: found.client,
+            laptop,
+            connect: {
+              profile: "product",
+              stage: clients.bridged.stage,
+              url,
+              credentialSource: clients.bridged.credentialSource,
+              role: "surface",
+              surface: { kind: "desktop", instance: clients.newId() },
+              client: { id: "nessa-panel", version: "0.1.0", platform: "browser" },
+            },
+            changed,
+          }),
+      }
+    },
+    received: (session) => readReceived(session.shares),
+    source: (gatewayKey, connect) => clients.source(gatewayKey, connect),
+  }
+}

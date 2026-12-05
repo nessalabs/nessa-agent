@@ -1,0 +1,145 @@
+---
+id: desktop-workspace-teammate-reach
+title: Open chats a colleague shared from their own gateway
+kind: statechart
+status: implemented
+parent: desktop-workspace
+summary: A teammate's window reaches each personal gateway the organization
+  offers them something on, through the teammate's own Mac, and lists what that
+  gateway shares with them under Shared with you. Each chat opens in the
+  window's own chat view over a guest-only gateway that is routed to and never
+  listed. The window keeps, per gateway, only the newest read of the reach's
+  generation, says the chats are away while the gateway is, and holds nothing
+  once the reach ended or its offer went.
+sources:
+  - docs/state/tla/services/desktop/workspace/TeammateReach.tla
+  - src/desktop/shares/model/reached.ts
+  - src/desktop/shares/application/reached-gateways.ts
+  - src/desktop/shares/adapters/reached-ports.ts
+  - src/desktop/shares/adapters/reached-backing.ts
+  - src/desktop/shares/ui/shared-with-you.tsx
+  - src/desktop/shares/ui/shares-context.tsx
+  - src/desktop/workspace/adapters/gateway/gateway-source.ts
+  - src/desktop/workspace/adapters/gateway/multi-gateway-source.ts
+  - src/desktop/workspace/ui/panes/conversation.tsx
+  - packages/nessa-client/src/application/guest-reach.ts
+diagramLinks: {}
+model:
+  spec: tla/services/desktop/workspace/TeammateReach.tla
+  config: tla/services/desktop/workspace/TeammateReach.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-05T06:28:55.742Z
+  config: tla/services/desktop/workspace/TeammateReach.cfg
+  modelDigest: 6bab829d539deb95921cb167dabbf0dce2b0c360d11c1251da1ae4dc0c952a5e
+  states: 800
+  held:
+    - TypeOK
+    - WithdrawnHoldsNothing
+    - EndedHoldsNothing
+    - ChatsFromThisReach
+    - NewestApplied
+    - AwayShown
+    - LiveNotAway
+  broke: []
+  unchecked: []
+---
+# Open chats a colleague shared from their own gateway
+
+A colleague shares a chat on their own Mac with a teammate in the
+organization, and their window offers it through the organization's gateway
+([link the Mac and keep its offers](org-offer-keeper.md)). This page covers the
+teammate's side: their window finds the offer, reaches the colleague's gateway
+through the teammate's own Mac, and opens the chat
+([bridge a teammate's window](../../auth/auth-guest-bridge.md)).
+
+## Who owns what
+
+| Fact | Owner | How the window learns it |
+| --- | --- | --- |
+| Which personal gateways have something for the teammate, and what each is called | the organization's gateway (`share.offers`) | read when the window opens, is focused, and every half minute |
+| Whether a gateway is live, away or ended | the reach (`guestReaches` in `@nessa/client`) | told on each change |
+| What a gateway shares with the teammate | that gateway (`share.received` over the live bridged session) | read when the reach turns live, on the same occasions as the offers, and after any refusal in one of its chats |
+| Which chats of a gateway the window holds, and whether they are away | the window (`reachedGateways`) | derived from the two above |
+
+The organization the window reaches through is the one the teammate's Mac is
+linked to, and only while the window is signed in to it: the bridge runs from
+the Mac's link. The bridged sessions connect with the window's own
+credential, so only the app's window reaches; a browser's cookie session has
+no guest route and lists only what the Mac itself shares.
+
+## One reached gateway
+
+```mermaid
+stateDiagram-v2
+    [*] --> Opening: an offers read names it (new generation)
+    Opening --> Live: the bridge opens
+    Live --> Live: share.received answered (newest of this generation)
+    Live --> Away: P left the relay
+    Live --> Opening: the bridge closed
+    Away --> Opening: after a pause
+    Opening --> Ended: refused for good
+    Live --> Ended: refused for good
+    Opening --> [*]: no longer offered
+    Live --> [*]: no longer offered
+    Away --> [*]: no longer offered
+    Ended --> [*]: no longer offered
+```
+
+- A gateway newly offered starts a generation of its own, opening, holding
+  nothing. One the offers stop naming is let go with all the window held for
+  it, its source taken out.
+- An answer is taken only while its generation is held and live, and only
+  when newer than the read held. A read asked before the gateway was
+  withdrawn and offered again is dropped.
+- While the gateway is not live and the window holds chats from it, each says
+  it is away (`SessionSummary.away`, the gateway's name): the chat keeps what
+  it last showed and its foot says "*name* is away. This chat opens again
+  when it's back." Its row under Shared with you adds "Away".
+- An ended reach holds nothing: its chats leave the window, and an offers
+  read that still names the gateway does not start it again.
+
+## Guest-only gateways
+
+Each held gateway has a conversation source of its own
+(`gatewaySource` over a connect that answers the reach's live session, waits
+while it opens, and refuses while it is away). The window's conversations
+route to it under `guest:<gatewayKey>` like any remote gateway, but the index
+never lists it (`listed: false`): the source holds only the guest chats the
+window tells it, which open in the window's one chat view with the access the
+share gives. Reads, comments and sends go over the bridge; a refusal reads the
+gateway's shares again.
+
+Shared with you lists the window's own shares, then each reached gateway's
+chats, named by the gateway's offer title with the access and, while away,
+"Away". A reached gateway's projects and issues are not listed: a guest
+session reads chats only.
+
+## Model
+
+`TeammateReach.tla` has one gateway, two generations and three reads. The
+organization's offer comes and goes, the reach moves as the library moves it,
+and reads are asked and answered in any order. Its invariants:
+
+- **WithdrawnHoldsNothing**: a gateway the window no longer holds has no chats.
+- **EndedHoldsNothing**: a reach that ended holds no chats.
+- **ChatsFromThisReach**: the chats held were read in the reach's own
+  generation.
+- **NewestApplied**: the read held is the newest the generation took.
+- **AwayShown**: chats held while the gateway is not live say it is away.
+- **LiveNotAway**: a live gateway's chats do not.
+
+Seven negative controls (`scripts/state-docs/probes/teammate-reach.mjs`) each
+remove one guard, and each breaks a rule:
+
+- taking a read asked in an earlier generation
+- taking an older read after a newer one
+- taking a read while the reach is not live
+- keeping the chats of a reach that ended
+- keeping the chats of a gateway no longer offered
+- saying nothing when the gateway is away
+- still saying away once it is live again
+
+`reached.test.ts` covers the reducer, `reached-gateways.test.ts` the loop with
+its sources, and the stress step `teammateReach` the whole path: a colleague's
+gateway, the organization's relay, the window's own Mac and its bridge.

@@ -55,6 +55,7 @@ import {
   createBrowserAuth,
   isAuthenticationFailure,
   loadHostedBrowserSignIn,
+  nativeCredentialSource,
   returnedFromProvider,
   takeLoginCode,
 } from "../session"
@@ -273,6 +274,10 @@ function startWindow(
           },
         }
       : undefined
+  function bridgedConnect(host: boolean) {
+    const credentialSource = host ? nativeCredentialSource() : undefined
+    return credentialSource && { credentialSource, stage: environment.stage }
+  }
   const dependencies = createDesktopDependencies({
     vault: hasNativeHost() ? nativeVault : undefined,
     signInToProvider,
@@ -282,6 +287,7 @@ function startWindow(
     // The window's navigation policy hands an http(s) address to the person's
     // browser and keeps the window where it is (src-tauri/src/links.rs).
     gateway,
+    bridged: bridgedConnect(gateway !== undefined && backend === "host"),
     stage: environment.stage,
     reviewNotices: nativeNotices ? { sync: syncReviewNotices } : undefined,
     workspace: seeded?.workspace,
@@ -498,6 +504,9 @@ function startWindow(
                                                             <SharesProvider
                                                               gateway={
                                                                 dependencies.shares
+                                                              }
+                                                              reached={
+                                                                dependencies.reached
                                                               }
                                                             >
                                                               <InstalledAppsProvider

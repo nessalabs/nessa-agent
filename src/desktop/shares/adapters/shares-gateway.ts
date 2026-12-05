@@ -110,6 +110,24 @@ function shareFrom(view: ShareView, nowMs: number): Share {
   }
 }
 
+/** What is shared with the person on the gateway `shares` speaks to, reading at most `pages` pages. */
+export async function readReceived(
+  shares: Pick<ShareApi, "received">,
+  pages = RECEIVED_PAGES,
+): Promise<SharesRead> {
+  const all: Share[] = []
+  let nowMs = 0
+  let cursor: Parameters<ShareApi["received"]>[0]
+  for (let page = 0; page < pages; page += 1) {
+    const read = await shares.received(cursor)
+    nowMs = Math.max(nowMs, read.serverNowMs)
+    all.push(...read.shares.map((view) => shareFrom(view, read.serverNowMs)))
+    cursor = read.next
+    if (!cursor) break
+  }
+  return { shares: all, nowMs, ...(cursor ? { more: true } : {}) }
+}
+
 /** The organization the Mac is linked to, as the window reaches it: who is in it. */
 export interface LinkedOrganization {
   readonly organizationId: string
@@ -166,18 +184,7 @@ export function sharesGateway({
       }
     },
     async received(pages = RECEIVED_PAGES) {
-      const { shares } = await connected()
-      const all: Share[] = []
-      let nowMs = 0
-      let cursor: Parameters<ShareApi["received"]>[0]
-      for (let page = 0; page < pages; page += 1) {
-        const read = await shares.received(cursor)
-        nowMs = Math.max(nowMs, read.serverNowMs)
-        all.push(...read.shares.map((view) => shareFrom(view, read.serverNowMs)))
-        cursor = read.next
-        if (!cursor) break
-      }
-      return { shares: all, nowMs, ...(cursor ? { more: true } : {}) }
+      return readReceived((await connected()).shares, pages)
     },
     async candidates(query) {
       const { shares } = await connected()

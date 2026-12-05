@@ -1,6 +1,7 @@
 import { SidebarRow, useSidebarView } from "../../workspace"
+import { reachedWork } from "../model/reached"
 import { receivedWork } from "../model/shares"
-import { useReceivedShares } from "./shares-context"
+import { useReachedShares, useReceivedShares } from "./shares-context"
 
 /**
  * The Tasks sidebar's Shared with you row: there only while something is
@@ -9,9 +10,11 @@ import { useReceivedShares } from "./shares-context"
 export function SharedWithYouRow() {
   const sidebar = useSidebarView()
   const { read } = useReceivedShares()
-  if (!sidebar || read.kind !== "read") return null
-  const rows = receivedWork(read.value)
-  if (rows.length === 0 && !read.value.more) return null
+  const reached = reachedWork(useReachedShares()).length
+  if (!sidebar || (read.kind !== "read" && reached === 0)) return null
+  const own = read.kind === "read" ? receivedWork(read.value) : []
+  const count = own.length + reached
+  if (count === 0 && !(read.kind === "read" && read.value.more)) return null
   const open = sidebar.state.view === "shared"
   return (
     <SidebarRow
@@ -20,8 +23,8 @@ export function SharedWithYouRow() {
       label="Shared with you"
       active={open}
       current={open}
-      badge={rows.length}
-      badgeLabel={`${rows.length} shared with you`}
+      badge={count}
+      badgeLabel={`${count} shared with you`}
       onClick={() => sidebar.dispatch({ type: "showShared", open: null })}
     />
   )

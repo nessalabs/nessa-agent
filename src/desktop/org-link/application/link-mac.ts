@@ -84,13 +84,14 @@ export async function linkMac(
 
 /**
  * The organization the Mac is linked to, when the window is signed in to it:
- * the Mac names the organization, and its own gateway answers who is in it.
+ * the registry's entry for it, and the window's client there.
  */
-export async function linkedOrganization(ports: OrgLinkPorts): Promise<
+export async function linkedGateway(ports: OrgLinkPorts): Promise<
   | {
+      readonly gatewayId: string
+      readonly organization: OrganizationClient
       readonly organizationId: string
       readonly name: string
-      readonly candidates: OrganizationClient["shares"]["candidates"]
     }
   | undefined
 > {
@@ -102,13 +103,36 @@ export async function linkedOrganization(ports: OrgLinkPorts): Promise<
       const keys = await organization.org.keys()
       if (keys.organizationId !== link.organizationId) continue
       return {
+        gatewayId,
+        organization,
         organizationId: link.organizationId,
         name: link.organizationName,
-        candidates: (query) => organization.shares.candidates(query),
       }
     } catch {
       continue
     }
   }
   return undefined
+}
+
+/**
+ * The organization the Mac is linked to, when the window is signed in to it:
+ * the Mac names the organization, and its own gateway answers who is in it.
+ */
+export async function linkedOrganization(ports: OrgLinkPorts): Promise<
+  | {
+      readonly organizationId: string
+      readonly name: string
+      readonly candidates: OrganizationClient["shares"]["candidates"]
+    }
+  | undefined
+> {
+  const found = await linkedGateway(ports)
+  return (
+    found && {
+      organizationId: found.organizationId,
+      name: found.name,
+      candidates: (query) => found.organization.shares.candidates(query),
+    }
+  )
 }

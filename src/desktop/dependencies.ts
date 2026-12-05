@@ -17,8 +17,18 @@ import {
   type TeamsClient,
   type TeamsGateway,
 } from "./settings/adapters/teams-gateway"
-import { sharesGateway, type SharesClient, type SharesGateway } from "./shares"
 import {
+  reachedGateways,
+  reachedPorts,
+  sharesGateway,
+  withReachedGateways,
+  type BridgedConnect,
+  type ReachedGateways,
+  type SharesClient,
+  type SharesGateway,
+} from "./shares"
+import {
+  linkedGateway,
   linkedOrganization,
   offerKeeper,
   type OrganizationClient,
@@ -215,6 +225,12 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly shares: SharesGateway | undefined
   /** The Mac's link to an organization the window is signed in to, and its offers there; absent without a gateway. */
   readonly orgLink: OrgLink | undefined
+  /**
+   * Other people's own gateways that offer the person something, reached
+   * through the Mac; absent without a gateway and a credential the window
+   * connects with, which each bridged session presents again.
+   */
+  readonly reached: ReachedGateways<unknown> | undefined
   /** Keys for programs outside Nessa, for Settings › Apps; absent without a gateway. */
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly agent37: Agent37Gateway | undefined
@@ -273,6 +289,8 @@ export function createDesktopDependencies(
     /** Issues for a seeded window, which has no gateway to read them from. */
     issues?: IssuesSource
     gateway?: () => Promise<WindowGatewayClient>
+    /** How `gateway` connects, where it is with a credential of the window's own (`main.tsx`). */
+    bridged?: BridgedConnect
     /** Stage for explicit Human pairing sign-in; production unless composition says otherwise. */
     stage?: Stage
     now?: () => number
@@ -423,9 +441,21 @@ export function createDesktopDependencies(
     source && gatewayRegistry
       ? windowOrgLink(source, gatewayRegistry, now, newId)
       : undefined
+  const reached =
+    source && gatewayRegistry && orgLink && options.bridged
+      ? windowReached(source, gatewayRegistry, orgLink.ports, options.bridged, {
+          now,
+          after,
+          newId,
+        })
+      : undefined
   const workspace =
     options.workspace ??
-    (gatewayRegistry ? multiGatewaySource(gatewayRegistry) : undefined) ??
+    (gatewayRegistry
+      ? multiGatewaySource(
+          reached ? withReachedGateways(gatewayRegistry, reached) : gatewayRegistry,
+        )
+      : undefined) ??
     source ??
     samples?.source ??
     unreachable("a window with no workspace, gateway or sample")
@@ -511,6 +541,7 @@ export function createDesktopDependencies(
         })
       : undefined,
     orgLink,
+    reached,
     outsideKeys: source ? outsideKeysGateway(() => source.connected()) : undefined,
     agent37: source ? agent37Gateway(() => source.connected()) : undefined,
     github: source ? githubGateway({ connected: () => source.connected() }) : undefined,
@@ -637,6 +668,42 @@ function windowOrgLink(
     newId,
   }
   return { ports, keeper: offerKeeper(ports) }
+}
+
+/**
+ * Other people's own gateways that offer the person something: reached
+ * through the Mac over the organization the Mac is linked to, each one's
+ * shared chats opened in a guest-only source of its own.
+ */
+function windowReached(
+  source: GatewaySource<WindowGatewayClient>,
+  registry: DesktopGatewayRegistry,
+  ports: OrgLinkPorts,
+  bridged: BridgedConnect,
+  clock: { now: () => number; after: Timers["after"]; newId: () => string },
+): ReachedGateways<GatewaySource<NessaClient>> {
+  return reachedGateways(
+    reachedPorts({
+      organization: async () => {
+        const found = await linkedGateway(ports)
+        return (
+          found && {
+            gatewayId: found.gatewayId,
+            client: (await registry.remoteClient(found.gatewayId)) as NessaClient,
+          }
+        )
+      },
+      mac: async () => (await source.connected()) as unknown as NessaClient,
+      bridged,
+      source: (_gatewayKey, connect) =>
+        gatewaySource<NessaClient>({
+          connect,
+          clock: { now: clock.now, after: clock.after },
+          listed: false,
+        }),
+      newId: clock.newId,
+    }),
+  )
 }
 
 /** A gateway client the window can show conversations, draw apps, read held files and decisions, manage MCP servers, pair devices, set native hooks, sign in to GitHub, share sessions and start voice calls through. */

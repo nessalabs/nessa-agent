@@ -40,6 +40,11 @@ export interface ManagedWorkspaceGateway {
   readonly workspace: WorkspaceSource
   /** The Cloud Box this gateway runs on, when it is one. */
   readonly boxId?: string
+  /**
+   * `false` for a gateway the window reaches only for chats shared with the
+   * person: routed to, never listed in the index.
+   */
+  readonly listed?: false
 }
 
 export interface MultiGatewayWorkspaceBacking {
@@ -192,7 +197,7 @@ export function multiGatewaySource(
 
   return {
     async index(): Promise<WorkspaceIndex> {
-      const entries = backing.entries()
+      const entries = backing.entries().filter((entry) => entry.listed !== false)
       const activeIds = new Set(entries.map((entry) => entry.gatewayId))
       for (const cachedId of lastKnownIndexByGateway.keys()) {
         if (!activeIds.has(cachedId)) {
