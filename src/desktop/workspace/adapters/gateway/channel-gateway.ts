@@ -54,6 +54,8 @@ const failures: Record<ChannelErrorCode, ChannelFailure> = {
   [ChannelErrorCode.ChannelCopyGone]: "copy-lost",
   [ChannelErrorCode.ChannelCopyMismatch]: "copy-lost",
   [ChannelErrorCode.ChannelHoldsIssues]: "holds-issues",
+  [ChannelErrorCode.ProfileNotUsable]: "forbidden",
+  [ChannelErrorCode.OwnerRequired]: "forbidden",
 }
 
 export function channelGateway(options: {

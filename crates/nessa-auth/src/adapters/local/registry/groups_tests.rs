@@ -28,6 +28,7 @@ fn holding(issues: WorkStore) -> OwnerWorkStores {
         conversations: empty(),
         channels: empty(),
         issues,
+        profiles: empty(),
     }
 }
 

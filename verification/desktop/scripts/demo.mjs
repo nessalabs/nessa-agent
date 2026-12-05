@@ -15,18 +15,24 @@ import {
   demoPlan,
   demoSpec,
 } from "./lib/demo-plan.mjs"
-import { seedDemo } from "./lib/demo-seed.mjs"
+import { seedDemo, seedTour, withoutGitPlaces } from "./lib/demo-seed.mjs"
 import { openWindow } from "./lib/demo-window.mjs"
 import { startGatewayStack } from "./lib/gateway-stack.mjs"
 import { repoRoot } from "./lib/server.mjs"
 
 register()
 
+const DAY_SECONDS = 24 * 60 * 60
+
 const HELP = `Usage: pnpm demo [options]
 
 Starts a gateway whose agents are the scripted agent, fills it with made-up
 projects and chats from a seed, and prints a sign-in link to the window it
-serves. Everything lives in a temporary folder that goes when it stops.
+serves. Its vault is set up and held open with a throwaway passphrase, so no
+window asks for one. A "UI tour" project holds one chat for each thing a chat
+can show: a branch with changes, a plan in the tray, an open question, a
+permission request, a report in Outputs, a retry, a table, a failure and a
+usage limit. Everything lives in a temporary folder that goes when it stops.
 
   --size <name>        ${Object.entries(DEMO_SIZES)
     .map(
@@ -39,6 +45,7 @@ serves. Everything lives in a temporary folder that goes when it stops.
   --long-turns <n>     Turns in the long chat, 0 or more.
   --projects <n>       Projects (channels).
   --chats <n>          Chats in each project.
+  --tasks <n>          Tasks in each project (some with sub-tasks, some done).
   --chat-turns <n>     Most turns in each ordinary chat.
   --loose <n>          Chats outside any project.
   --agents <list>      Comma-separated, from ${DEMO_AGENTS.join(", ")} (default both).
@@ -56,6 +63,7 @@ const flags = {
   "long-turns": { type: "string" },
   projects: { type: "string" },
   chats: { type: "string" },
+  tasks: { type: "string" },
   "chat-turns": { type: "string" },
   loose: { type: "string" },
   agents: { type: "string", default: DEMO_AGENTS.join(",") },
@@ -76,6 +84,7 @@ function specFrom(values) {
       ["longTurns", values["long-turns"]],
       ["projects", values.projects],
       ["chats", values.chats],
+      ["tasks", values.tasks],
       ["chatTurns", values["chat-turns"]],
       ["loose", values.loose],
     ]
@@ -114,7 +123,7 @@ async function run() {
   const plan = demoPlan(spec)
   const counts = demoCounts(plan)
   process.stderr.write(
-    `demo ${spec.size}, seed ${spec.seed}: ${counts.projects} projects, ${counts.chats} chats, ${counts.turns} turns\n`,
+    `demo ${spec.size}, seed ${spec.seed}: ${counts.projects} projects, ${counts.tasks} tasks, ${counts.chats} chats, ${counts.turns} turns\n`,
   )
   let interrupted = false
   let asked
@@ -125,6 +134,8 @@ async function run() {
     }
   })
   for (const signal of SIGNALS) process.on(signal, asked)
+  const kept = withoutGitPlaces(process.env)
+  for (const key of Object.keys(process.env)) if (!(key in kept)) delete process.env[key]
   const folder = mkdtempSync(join(tmpdir(), "nessa-demo-"))
   const scenario = join(folder, "scenario.json")
   writeFileSync(scenario, JSON.stringify(demoScenario()))
@@ -135,13 +146,34 @@ async function run() {
     stack = await startGatewayStack(
       { agent: spec.agents[0], mode: "dev", verbose: false },
       "demo",
-      { as: "panel", scenario, others: spec.agents.slice(1), web: true },
+      {
+        as: "panel",
+        scenario,
+        others: spec.agents.slice(1),
+        web: true,
+        vault: true,
+        holdsAsks: true,
+        reviewWaitSeconds: DAY_SECONDS,
+      },
     )
     if (interrupted) return INTERRUPTED_STATUS
-    const seeding = seedDemo(stack.client, plan, {
-      parallel,
-      report: (line) => process.stderr.write(`${line}\n`),
-    })
+    const report = (line) => process.stderr.write(`${line}\n`)
+    const started = performance.now()
+    const seeding = seedDemo(stack.client, plan, { parallel, report }).then(
+      async (seeded) => {
+        try {
+          const tour = await seedTour(stack.client, {
+            scratch: folder,
+            agents: spec.agents,
+          })
+          report(`seeded the UI tour: ${tour.chats.length} chats`)
+          tour.notes.forEach(report)
+        } catch (error) {
+          report(`the UI tour stopped part way: ${error.message}`)
+        }
+        return { ...seeded, ms: performance.now() - started }
+      },
+    )
     seeding.catch(() => {})
     const seeded = await Promise.race([seeding, interrupt])
     if (seeded === INTERRUPTED) return INTERRUPTED_STATUS

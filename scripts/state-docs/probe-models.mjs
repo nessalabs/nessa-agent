@@ -46,6 +46,7 @@ import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
 import { probes as orgOfferKeeper } from "./probes/org-offer-keeper.mjs"
+import { probes as teammateReach } from "./probes/teammate-reach.mjs"
 import { probes as demoRun } from "./probes/demo-run.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
 import { probes as shareDialog } from "./probes/share-dialog.mjs"
@@ -57,6 +58,7 @@ import { probes as hostedSignIn } from "./probes/hosted-sign-in.mjs"
 import { probes as hostedTokenHolder } from "./probes/hosted-token-holder.mjs"
 import { probes as leaderRelay } from "./probes/leader-relay.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
+import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
 import { probes as connectorRefresh } from "./probes/connector-refresh.mjs"
 import { probes as teamProfile } from "./probes/team-profile.mjs"
@@ -114,6 +116,7 @@ const probes = [
   ...cloudBoxInstall,
   ...browserTabPreview,
   ...orgOfferKeeper,
+  ...teammateReach,
   ...demoRun,
   ...teamOwners,
   ...shareDialog,
@@ -125,6 +128,7 @@ const probes = [
   ...hostedTokenHolder,
   ...leaderRelay,
   ...sandboxTurn,
+  ...egressLedgerHold,
   ...modelEgress,
   ...connectorRefresh,
   ...teamProfile,

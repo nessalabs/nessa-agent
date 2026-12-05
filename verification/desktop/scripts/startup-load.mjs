@@ -171,7 +171,7 @@ async function run() {
       throw new Error("--coding takes compressed or identity")
   }
   const runs = Number(values.runs)
-  const spec = demoSpec({ size: values.size, seed: 1, agents: ["claude"] })
+  const spec = demoSpec({ size: values.size, seed: 1, agents: ["claude"], tasks: 0 })
   const folder = mkdtempSync(join(tmpdir(), "nessa-startup-load-"))
   const scenario = join(folder, "scenario.json")
   writeFileSync(scenario, JSON.stringify(demoScenario()))

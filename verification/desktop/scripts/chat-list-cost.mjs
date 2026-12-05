@@ -125,6 +125,7 @@ async function run() {
     size: values.size,
     seed: 1,
     agents: ["claude", "codex"],
+    tasks: 0,
     ...(values["long-turns"] ? { longTurns: Number(values["long-turns"]) } : {}),
   })
   const plan = demoPlan(spec)

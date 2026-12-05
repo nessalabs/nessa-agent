@@ -270,6 +270,7 @@ const sameField: {
 } = {
   id: Object.is,
   access: Object.is,
+  away: Object.is,
   channelId: Object.is,
   gatewayId: Object.is,
   title: Object.is,

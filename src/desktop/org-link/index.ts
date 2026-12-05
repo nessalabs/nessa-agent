@@ -1,4 +1,5 @@
 export {
+  linkedGateway,
   linkedOrganization,
   linkMac,
   type MacClient,

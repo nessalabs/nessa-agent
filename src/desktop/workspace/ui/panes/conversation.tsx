@@ -21,7 +21,7 @@ import {
   selectNextModel,
 } from "../../adapters/store/selectors"
 import { offers, type Viewer } from "../../model/viewer"
-import { useViewer } from "./use-viewer"
+import { useAway, useViewer } from "./use-viewer"
 import { agentName, agentOf, type ModelRef } from "../../model/workspace-index"
 import { Home } from "../../../ui/home"
 import { Transcript } from "../transcript/transcript"
@@ -288,10 +288,17 @@ function GuestFoot({
   const { send } = useComposerActions(sessionId)
   const { draft, onTextChange } = useComposerText(sessionId)
   const [refused, setRefused] = useState(false)
+  const away = useAway(sessionId)
   if (viewer === "ended")
     return (
       <p className="workspace-guest-note" data-shared-ended role="status">
         Your access to this chat ended
+      </p>
+    )
+  if (away !== undefined)
+    return (
+      <p className="workspace-guest-note" data-shared-away role="status">
+        {away} is away. This chat opens again when it’s back.
       </p>
     )
   if (!given.comment && !given.send)
