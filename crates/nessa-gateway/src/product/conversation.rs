@@ -1434,35 +1434,38 @@ async fn name_note_authors(
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
         .collect();
-    if people.is_empty() {
-        return;
-    }
-    let Some(registry) = state.accounts.people.as_ref() else {
-        return;
+    let names = match (people.is_empty(), state.accounts.people.as_ref()) {
+        (false, Some(registry)) => registry
+            .names(session.context().organization_id(), &people)
+            .await
+            .unwrap_or_default(),
+        _ => std::collections::BTreeMap::new(),
     };
-    let Ok(names) = registry
-        .names(session.context().organization_id(), &people)
-        .await
-    else {
-        return;
-    };
-    name_notes(&mut view.notes, &names);
+    name_notes(&mut view.notes, &names, session.context().principal_id());
 }
 
-/// Each note's `personName` from `names`, by its author's principal; a note
-/// whose author `names` does not hold carries none.
+/// Each note's `personName` from `names`, by its author's principal, and
+/// `you` on the notes `reader` left; a note whose author `names` does not
+/// hold carries no name.
 fn name_notes(
     notes: &mut [nessa_protocol::product::generated::ConversationNote],
     names: &std::collections::BTreeMap<PrincipalId, nessa_auth::domain::PersonName>,
+    reader: &PrincipalId,
 ) {
     for note in notes {
-        note.author.person_name = note
+        let person = note
             .author
             .person
             .as_deref()
-            .and_then(|person| PrincipalId::new(person).ok())
-            .and_then(|person| names.get(&person))
+            .and_then(|person| PrincipalId::new(person).ok());
+        note.author.person_name = person
+            .as_ref()
+            .and_then(|person| names.get(person))
             .map(|name| name.as_str().to_owned());
+        note.author.you = person
+            .as_ref()
+            .is_some_and(|person| person == reader)
+            .then_some(true);
     }
 }
 
@@ -2613,6 +2616,7 @@ mod note_names {
                 surface: "desktop".into(),
                 person: person.map(Into::into),
                 person_name: stale.map(Into::into),
+                you: stale.map(|_| true),
                 agent: None,
             },
         }
@@ -2629,11 +2633,14 @@ mod note_names {
             note(Some("gone"), Some("an old name")),
             note(None, Some("not a person")),
         ];
-        name_notes(&mut notes, &names);
+        name_notes(&mut notes, &names, &PrincipalId::new("gone").unwrap());
         let shown: Vec<_> = notes
             .iter()
-            .map(|note| note.author.person_name.as_deref())
+            .map(|note| (note.author.person_name.as_deref(), note.author.you))
             .collect();
-        assert_eq!(shown, vec![Some("Kai Moreno"), None, None]);
+        assert_eq!(
+            shown,
+            vec![(Some("Kai Moreno"), None), (None, Some(true)), (None, None)]
+        );
     }
 }

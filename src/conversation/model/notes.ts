@@ -39,6 +39,8 @@ export type NoteAuthor = {
   person?: string
   /** That person's name as the gateway's registry held it when the view was read. */
   personName?: string
+  /** True when that person is the one reading the view. */
+  you?: boolean
   /** The source turn for an agent note. */
   agent?: AgentSource
 }

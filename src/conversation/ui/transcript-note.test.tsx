@@ -292,6 +292,27 @@ it("shows the one fallback, never the id, for a commenter the registry holds no 
   expect(comment?.textContent).not.toContain("principal-kai")
 })
 
+it("names the reader's own comment You, as the rest of the app does", async () => {
+  await render(
+    conversation(
+      [
+        note("comment", {
+          text: "mine",
+          author: {
+            kind: "grant",
+            surface: "credential-1",
+            person: "principal-kai",
+            personName: "Kai Moreno",
+            you: true,
+          },
+        }),
+      ],
+      [],
+    ),
+  )
+  expect(row("comment")?.querySelector("[data-note-label]")?.textContent).toBe("You")
+})
+
 it("shows what a note says as plain text, never as markdown or markup", async () => {
   const text = "**not bold** <b>not markup</b>\n[not a link](https://example.com)"
   await render(conversation([note("plain", { text })], []))

@@ -87,11 +87,11 @@ function CommentRow({
       <RandomAvatar
         className="size-4 flex-none translate-y-0.5"
         seed={person}
-        name={personName({ displayName: note.author.personName })}
+        name={personName({ you: note.author.you, displayName: note.author.personName })}
       />
       <p className="m-0 min-w-0 flex-1 font-sans nessa-text-1 text-muted-foreground [overflow-wrap:anywhere]">
         <bdi data-note-label className="font-medium text-foreground">
-          {personName({ displayName: note.author.personName })}
+          {personName({ you: note.author.you, displayName: note.author.personName })}
         </bdi>{" "}
         commented:{" "}
         <span data-note-text dir="auto" className="whitespace-pre-wrap">

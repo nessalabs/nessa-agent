@@ -4111,6 +4111,8 @@ export interface ConversationNoteAuthor {
   person?: string
   /** That person's display name, read from the reader's organization registry as the view was read. Absent when the registry holds no name for them. */
   personName?: string
+  /** True when that person is the one reading this view, so a client names them as itself. Absent otherwise. */
+  you?: boolean
   /** The verified source turn when kind is agent. */
   agent?: ConversationAgentSource
 }
