@@ -10445,6 +10445,17 @@
           "x-utf8MaxBytes": 256,
           "description": "The person who left it through a share of the conversation, by principal id. Absent for every other note."
         },
+        "personName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 256,
+          "description": "That person's display name, read from the reader's organization registry as the view was read. Absent when the registry holds no name for them."
+        },
+        "you": {
+          "type": "boolean",
+          "description": "True when that person is the one reading this view, so a client names them as itself. Absent otherwise."
+        },
         "agent": {
           "$ref": "#/$defs/ConversationAgentSource",
           "description": "The verified source turn when kind is agent."
