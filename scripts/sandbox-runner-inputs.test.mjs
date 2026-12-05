@@ -2,7 +2,13 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { FILES_API_LIMIT, readWorkspace, workspaceGraph } from "./ci-plan.mjs"
-import { FIXED_INPUTS, runnerInputs, touchesRunner } from "./sandbox-runner-inputs.mjs"
+import {
+  FIXED_INPUTS,
+  includedPaths,
+  runnerInputs,
+  rustSources,
+  touchesRunner,
+} from "./sandbox-runner-inputs.mjs"
 
 const manifest = (name, ...paths) =>
   `[package]\nname = "${name}"\n\n[dependencies]\n${paths
@@ -72,8 +78,39 @@ test("a file list cut at the API limit runs the workflow", () => {
   assert.equal(touchesRunner(files, runnerInputs(graph)), true)
 })
 
+test("a file a runner crate includes from outside the crates is an input", () => {
+  const sources = (dir) =>
+    dir === "crates/b"
+      ? [
+          {
+            file: "crates/b/src/lib.rs",
+            source:
+              'const S: &str = include_str!("../../../protocol/x.json");\nconst T: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/y.bin"));\nconst U: &str = include_str!("near.json");',
+          },
+        ]
+      : []
+  const inputs = runnerInputs(graph, "nessa-sandbox-runner", sources)
+  assert.ok(inputs.includes("protocol/x.json"))
+  assert.ok(inputs.includes("data/y.bin"))
+  assert.ok(!inputs.includes("crates/b/src/near.json"))
+  assert.deepEqual(
+    includedPaths("crates/b/src/lib.rs", 'include_str!("near.json")', "crates/b"),
+    ["crates/b/src/near.json"],
+  )
+})
+
 test("the real workspace's runner inputs exist and include the runner's own crates", () => {
-  const inputs = runnerInputs(readWorkspace("."))
+  const inputs = runnerInputs(readWorkspace("."), "nessa-sandbox-runner", (dir) =>
+    rustSources(".", dir),
+  )
+  for (const file of [
+    "protocol/internal/sandbox-runner.schema.json",
+    "deploy/sandbox-image/Dockerfile",
+  ])
+    assert.ok(
+      inputs.includes(file) || inputs.some((input) => file.startsWith(input)),
+      file,
+    )
   for (const crate of [
     "nessa-sandbox-runner",
     "nessa-protocol",

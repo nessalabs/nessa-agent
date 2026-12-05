@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { appendFileSync, readFileSync } from "node:fs"
-import { relative } from "node:path"
+import { appendFileSync, readFileSync, readdirSync } from "node:fs"
+import { join, relative } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { FILES_API_LIMIT, readWorkspace } from "./ci-plan.mjs"
@@ -32,7 +32,39 @@ function normalise(path) {
   return parts.join("/")
 }
 
-export function runnerInputs(graph, root = RUNNER) {
+const INCLUDED =
+  /include_(?:str|bytes)!\(\s*(?:concat!\(\s*env!\(\s*"CARGO_MANIFEST_DIR"\s*\)\s*,\s*)?"([^"]+)"/g
+
+export function includedPaths(file, source, crateDir) {
+  const directory = file.split("/").slice(0, -1).join("/")
+  return [...source.matchAll(INCLUDED)].map((match) =>
+    match[0].includes("CARGO_MANIFEST_DIR")
+      ? normalise(`${crateDir}/${match[1]}`)
+      : normalise(`${directory}/${match[1]}`),
+  )
+}
+
+export function rustSources(root, dir) {
+  const found = []
+  const walk = (at) => {
+    let entries
+    try {
+      entries = readdirSync(join(root, at), { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      const path = `${at}/${entry.name}`
+      if (entry.isDirectory()) walk(path)
+      else if (entry.name.endsWith(".rs"))
+        found.push({ file: path, source: readFileSync(join(root, path), "utf8") })
+    }
+  }
+  walk(dir)
+  return found
+}
+
+export function runnerInputs(graph, root = RUNNER, sources = () => []) {
   const byDir = new Map(graph.members.map((member) => [member.dir, member]))
   const start = graph.members.find((member) => member.name === root)
   if (!start) throw new Error(`the workspace has no member ${root}`)
@@ -51,7 +83,17 @@ export function runnerInputs(graph, root = RUNNER) {
       if (other !== member && member.text.includes(`../${folder}/src`)) queue.push(other)
     }
   }
-  return [...[...seen].sort().map((dir) => `${dir}/`), ...FIXED_INPUTS]
+  const dirs = [...seen].sort().map((dir) => `${dir}/`)
+  const included = [
+    ...new Set(
+      [...seen].flatMap((dir) =>
+        sources(dir).flatMap(({ file, source }) => includedPaths(file, source, dir)),
+      ),
+    ),
+  ]
+    .filter((path) => !dirs.some((dir) => path.startsWith(dir)))
+    .sort()
+  return [...dirs, ...included, ...FIXED_INPUTS]
 }
 
 export function touchesRunner(files, inputs) {
@@ -71,7 +113,9 @@ const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.arg
 if (invoked) {
   const root =
     relative(process.cwd(), fileURLToPath(new URL("..", import.meta.url))) || "."
-  const inputs = runnerInputs(readWorkspace(root))
+  const inputs = runnerInputs(readWorkspace(root), RUNNER, (dir) =>
+    rustSources(root, dir),
+  )
   let run = true
   if (process.env.EVENT === "pull_request") {
     const files = readFileSync(0, "utf8")
