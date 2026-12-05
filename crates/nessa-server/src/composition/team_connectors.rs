@@ -8,7 +8,9 @@ use nessa_mcp_authorization::infrastructure::central_callback::{
 use nessa_mcp_authorization::infrastructure::connector_credentials::{
     LocalKeySeal, SqlConnectorCredentials,
 };
-use nessa_mcp_authorization::infrastructure::{HttpsOAuth, OsEntropy, SystemAuthClock};
+use nessa_mcp_authorization::infrastructure::{
+    FileAuthorizationAudit, HttpsOAuth, OsEntropy, SystemAuthClock,
+};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use url::Url;
@@ -27,11 +29,13 @@ pub(crate) fn compose(
     let Some(opened) = leader.sql(&super::leader::CONNECTOR_CREDENTIALS) else {
         return Ok(product);
     };
-    let keys = opened
-        .place
-        .parent()
-        .ok_or_else(|| RunError::Authentication("connector credentials have no directory".into()))?
-        .join("connector-keys");
+    let directory = opened.place.parent().ok_or_else(|| {
+        RunError::Authentication("connector credentials have no directory".into())
+    })?;
+    let keys = directory.join("connector-keys");
+    let audit = Arc::new(FileAuthorizationAudit::new(
+        directory.join("connector-audit.jsonl"),
+    ));
     let seal = LocalKeySeal::open(&keys).map_err(|_| {
         RunError::Authentication(format!(
             "connector credential key at {} could not be read",
@@ -55,6 +59,7 @@ pub(crate) fn compose(
         Arc::new(http),
         Arc::new(SystemAuthClock),
         Arc::new(OsEntropy),
+        audit,
         site.clone(),
     ));
     let host = Arc::new(RoutedCallbackHost::new(

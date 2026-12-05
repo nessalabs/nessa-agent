@@ -10,8 +10,10 @@ use tokio::sync::{Mutex, Semaphore};
 
 use super::records::{load_or_create_key, seal, unseal};
 use crate::application::team_connectors::ConnectorId;
-use crate::application::team_credentials::{ConnectorCredentials, SecretApplied, SecretRevision};
-use crate::application::{RecordFailure, TokenMaterial};
+use crate::application::team_credentials::{
+    ConnectorCredentials, SecretApplied, SecretRevision, TeamAuditRecord, TeamCredentialAudit,
+};
+use crate::application::{AuditFailure, RecordFailure, TokenMaterial};
 use crate::domain::{ConnectorGrant, ConnectorRow, CredentialState, RefreshClaim};
 
 pub const SCHEMA: SqlSchema = SqlSchema {
@@ -313,6 +315,7 @@ struct StoredRow {
     expires_at_ms: Option<u64>,
     claim: Option<StoredClaim>,
     state: String,
+    floor: u64,
 }
 
 fn encode(row: &ConnectorRow) -> Result<Vec<u8>, RecordFailure> {
@@ -341,6 +344,7 @@ fn encode(row: &ConnectorRow) -> Result<Vec<u8>, RecordFailure> {
             CredentialState::NotRequired => "not_required",
         }
         .to_owned(),
+        floor: row.floor,
     };
     serde_json::to_vec(&stored).map_err(|_| RecordFailure::Unavailable)
 }
@@ -373,5 +377,44 @@ fn decode(plain: &[u8]) -> Result<ConnectorRow, RecordFailure> {
             "not_required" => CredentialState::NotRequired,
             _ => return Err(RecordFailure::Unavailable),
         },
+        floor: stored.floor,
     })
+}
+
+#[derive(Clone, Default)]
+pub struct MemoryTeamAudit {
+    records: Arc<std::sync::Mutex<Vec<TeamAuditRecord>>>,
+    failing: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl MemoryTeamAudit {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn records(&self) -> Vec<TeamAuditRecord> {
+        self.records
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn fail(&self, failing: bool) {
+        self.failing
+            .store(failing, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[async_trait]
+impl TeamCredentialAudit for MemoryTeamAudit {
+    async fn record_team(&self, record: &TeamAuditRecord) -> Result<(), AuditFailure> {
+        if self.failing.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(AuditFailure);
+        }
+        self.records
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(record.clone());
+        Ok(())
+    }
 }

@@ -30,9 +30,10 @@ pub struct ConnectorRow {
     pub expires_at_ms: Option<u64>,
     pub claim: Option<RefreshClaim>,
     pub state: CredentialState,
+    pub floor: u64,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 pub enum RefreshOutcome {
     Rotated {
         access_token: String,
@@ -44,15 +45,56 @@ pub enum RefreshOutcome {
     Lost,
 }
 
+impl std::fmt::Debug for RefreshOutcome {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Rotated { expires_at_ms, .. } => formatter
+                .debug_struct("Rotated")
+                .field("expires_at_ms", expires_at_ms)
+                .finish_non_exhaustive(),
+            Self::NotSent => formatter.write_str("NotSent"),
+            Self::Refused => formatter.write_str("Refused"),
+            Self::Lost => formatter.write_str("Lost"),
+        }
+    }
+}
+
 impl ConnectorRow {
-    pub fn not_required() -> Self {
+    pub fn not_required(previous: Option<&ConnectorRow>) -> Self {
         Self {
             grant: None,
             material: None,
             expires_at_ms: None,
             claim: None,
             state: CredentialState::NotRequired,
+            floor: previous.map_or(0, ConnectorRow::issued),
         }
+    }
+
+    pub fn retired(&self) -> Self {
+        Self {
+            grant: None,
+            material: None,
+            expires_at_ms: None,
+            claim: None,
+            state: CredentialState::NeedsConsent,
+            floor: self.issued(),
+        }
+    }
+
+    pub fn issued(&self) -> u64 {
+        self.generation().unwrap_or(0).max(self.floor)
+    }
+
+    pub fn holds_material(&self) -> bool {
+        self.material.is_some()
+    }
+
+    pub fn stuck(&self, now_ms: u64) -> bool {
+        self.state == CredentialState::Ready
+            && self.claim.is_none()
+            && !self.usable(now_ms, 0)
+            && self.claim(0).is_none()
     }
 
     pub fn consented(
@@ -62,9 +104,8 @@ impl ConnectorRow {
         refresh_token: Option<String>,
         expires_at_ms: Option<u64>,
     ) -> Self {
-        let generation = previous
-            .and_then(|row| row.material.as_ref())
-            .map_or(1, |material| material.generation + 1);
+        let issued = previous.map_or(0, ConnectorRow::issued);
+        let generation = issued + 1;
         Self {
             grant: Some(grant),
             material: Some(TokenMaterial {
@@ -75,6 +116,7 @@ impl ConnectorRow {
             expires_at_ms,
             claim: None,
             state: CredentialState::Ready,
+            floor: issued,
         }
     }
 
@@ -134,6 +176,7 @@ impl ConnectorRow {
                 claim: None,
                 state: CredentialState::Ready,
                 grant: self.grant.clone(),
+                floor: self.floor,
             },
             RefreshOutcome::NotSent => Self {
                 claim: None,

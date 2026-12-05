@@ -4,7 +4,7 @@ export const plan = {
   knob: "connectorRefresh",
   default: 1,
   needs: ["teamOAuth"],
-  what: "a team connector's consent is kept only after the admin who opened its one-time link confirms the account in that browser: a callback finished in another browser ends the attempt and stores nothing, a foreign account shown on the confirm page is cancelled and stores nothing, the start link opens once, every consent URL asks for a prompt and carries PKCE, the confirmed connector lists ready at generation 1, and revoke deletes it and tells the provider",
+  what: "a team connector's consent is kept only after the admin who opened its one-time link confirms the account in that browser: a callback finished in another browser ends the attempt and stores nothing, a foreign account shown on the confirm page is cancelled and stores nothing, a link preview of the start page binds nothing and the start link opens once on Continue, every consent URL asks for a prompt and carries PKCE, the confirmed connector lists ready at generation 1, and revoke deletes it and tells the provider",
   after: 310,
 }
 
@@ -57,12 +57,20 @@ export default async function connectorRefreshStep(run, step, failures) {
       failures.push(`authorize answered ${authorized.status}, not pending_consent`)
       return null
     }
-    const started = await browser.get(authorized.consentUrl)
+    const preview = await new Browser().get(authorized.consentUrl)
+    expect(failures, preview.status, 200, "the start page before Continue")
+    const started = await browser.get(authorized.consentUrl, {
+      method: "POST",
+      body: "action=confirm",
+    })
     if (started.status !== 303 || !started.location) {
       failures.push(`the start link answered ${started.status}`)
       return null
     }
-    const again = await new Browser().get(authorized.consentUrl)
+    const again = await new Browser().get(authorized.consentUrl, {
+      method: "POST",
+      body: "action=confirm",
+    })
     expect(failures, again.status, 404, "the start link opened a second time")
     const consent = new URL(started.location)
     expect(

@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -13,15 +13,19 @@ use super::ports::{
     AdmissionRefusal, AdmittedToken, AuthClock, Entropy, OAuthCallFailure, OAuthHttp, RecordFailure,
 };
 use super::team_connectors::{ConnectorId, ConnectorKind, TeamConnector};
-use super::team_credentials::{ConnectorCredentials, SecretApplied, SecretRevision};
+use super::team_credentials::{
+    ConnectorCredentials, SecretApplied, SecretRevision, TeamAuditRecord, TeamCredentialAudit,
+};
 use crate::domain::{
     Arrival, AttemptKey, AttemptNonce, AttemptPlan, CallbackRefusal, ConnectorGrant, ConnectorRow,
-    ConsentAttempts, CredentialState, Delivery, Exchanged, RefreshOutcome, Secret32,
+    ConsentAttempts, CredentialState, Delivery, Dropped, Exchanged, RefreshOutcome, RetireTicket,
+    Secret32, StartRefused, Starting,
 };
 
 pub const REFRESH_SKEW_MS: u64 = 10_000;
 pub const MAX_ACCOUNT_BYTES: usize = 256;
 const CAS_ROUNDS: usize = 4;
+const FLIGHTS_KEPT: usize = 256;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ConsentSite {
@@ -73,6 +77,7 @@ pub enum TeamAuthorizeRefusal {
     RegistrationUnsupported,
     StoreUnavailable,
     Busy,
+    Removed,
 }
 
 impl TeamAuthorizeRefusal {
@@ -82,6 +87,7 @@ impl TeamAuthorizeRefusal {
             Self::RegistrationUnsupported => "connector_registration_unsupported",
             Self::StoreUnavailable => "connector_store_unavailable",
             Self::Busy => "connector_busy",
+            Self::Removed => "connector_not_found",
         }
     }
 }
@@ -108,14 +114,20 @@ pub enum TeamRevoke {
     Absent,
 }
 
-pub struct TeamConnectorOwner {
+#[derive(Clone)]
+struct Wire {
     credentials: Arc<dyn ConnectorCredentials>,
     http: Arc<dyn OAuthHttp>,
     clock: Arc<dyn AuthClock>,
+    audit: Arc<dyn TeamCredentialAudit>,
+}
+
+pub struct TeamConnectorOwner {
+    wire: Wire,
     entropy: Arc<dyn Entropy>,
     site: ConsentSite,
-    attempts: std::sync::Mutex<ConsentAttempts>,
-    flights: AsyncMutex<HashMap<AttemptKey, Arc<AsyncMutex<()>>>>,
+    attempts: Mutex<ConsentAttempts>,
+    flights: Mutex<HashMap<AttemptKey, Arc<AsyncMutex<()>>>>,
 }
 
 impl TeamConnectorOwner {
@@ -124,16 +136,20 @@ impl TeamConnectorOwner {
         http: Arc<dyn OAuthHttp>,
         clock: Arc<dyn AuthClock>,
         entropy: Arc<dyn Entropy>,
+        audit: Arc<dyn TeamCredentialAudit>,
         site: ConsentSite,
     ) -> Self {
         Self {
-            credentials,
-            http,
-            clock,
+            wire: Wire {
+                credentials,
+                http,
+                clock,
+                audit,
+            },
             entropy,
             site,
-            attempts: std::sync::Mutex::new(ConsentAttempts::new()),
-            flights: AsyncMutex::new(HashMap::new()),
+            attempts: Mutex::new(ConsentAttempts::new()),
+            flights: Mutex::new(HashMap::new()),
         }
     }
 
@@ -141,24 +157,31 @@ impl TeamConnectorOwner {
         &self.site
     }
 
+    pub fn ticket(&self, organization: &OrganizationId, connector: &ConnectorId) -> RetireTicket {
+        let key = key(organization, connector);
+        self.with_attempts(|attempts| attempts.ticket(&key))
+    }
+
     pub async fn authorize(
         &self,
         organization: &OrganizationId,
         connector: &TeamConnector,
+        ticket: RetireTicket,
     ) -> Result<TeamAuthorize, TeamAuthorizeRefusal> {
         let ConnectorKind::RemoteMcp { url } = &connector.kind else {
             return Ok(TeamAuthorize::NotRequired);
         };
         let resource = url.as_str().to_owned();
-        let challenge = match self.http.get(&resource).await {
+        let challenge = match self.wire.http.get(&resource).await {
             Ok(response) if response.status == 401 => response.www_authenticate,
-            Ok(_) => {
-                self.store_not_required(organization, &connector.id).await?;
+            Ok(response) if (200..300).contains(&response.status) || response.status == 405 => {
+                self.store_not_required(organization, &connector.id, ticket)
+                    .await?;
                 return Ok(TeamAuthorize::NotRequired);
             }
-            Err(_) => return Err(TeamAuthorizeRefusal::DiscoveryFailed),
+            Ok(_) | Err(_) => return Err(TeamAuthorizeRefusal::DiscoveryFailed),
         };
-        let discovered = discovery::discover(&self.http, &resource, challenge.as_deref())
+        let discovered = discovery::discover(&self.wire.http, &resource, challenge.as_deref())
             .await
             .map_err(|failure| match failure {
                 DiscoverFailure::UnsupportedRegistration => {
@@ -186,8 +209,10 @@ impl TeamConnectorOwner {
             &verifier,
             &self.site.state(&nonce),
             &resource,
-        );
+        )
+        .ok_or(TeamAuthorizeRefusal::DiscoveryFailed)?;
         let plan = AttemptPlan {
+            connector_name: connector.name.as_str().to_owned(),
             consent_url,
             verifier,
             redirect_uri: redirect,
@@ -207,10 +232,14 @@ impl TeamConnectorOwner {
                     plan,
                     nonce,
                     start,
-                    self.clock.now_ms(),
+                    ticket,
+                    self.wire.clock.now_ms(),
                 )
             })
-            .map_err(|_| TeamAuthorizeRefusal::Busy)?;
+            .map_err(|refused| match refused {
+                StartRefused::Full => TeamAuthorizeRefusal::Busy,
+                StartRefused::Retired => TeamAuthorizeRefusal::Removed,
+            })?;
         Ok(TeamAuthorize::PendingConsent {
             attempt_id: nonce.text(),
             start_url: self.site.start_url(&start).to_string(),
@@ -218,11 +247,16 @@ impl TeamConnectorOwner {
         })
     }
 
+    pub fn starting(&self, start: &str) -> Option<Starting> {
+        let start = Secret32::parse(start)?;
+        self.with_attempts(|attempts| attempts.starting(&start, self.wire.clock.now_ms()))
+    }
+
     pub fn open_start(&self, start: &str) -> Option<(AttemptNonce, String, Secret32)> {
         let start = Secret32::parse(start)?;
         let binder = Secret32::new(self.random::<32>().ok()?);
         let (nonce, consent) =
-            self.with_attempts(|attempts| attempts.open(&start, binder, self.clock.now_ms()))?;
+            self.with_attempts(|attempts| attempts.open(&start, binder, self.wire.clock.now_ms()))?;
         Some((nonce, consent, binder))
     }
 
@@ -233,30 +267,19 @@ impl TeamConnectorOwner {
         error: Option<String>,
     ) -> Result<Url, CallbackRefusal> {
         let denied = error.is_some() || code.is_none();
-        let delivery =
-            self.with_attempts(|attempts| attempts.deliver(&nonce, denied, self.clock.now_ms()))?;
+        let delivery = self
+            .with_attempts(|attempts| attempts.deliver(&nonce, denied, self.wire.clock.now_ms()))?;
         if let (
             Delivery::Exchange {
                 verifier,
                 redirect_uri,
-                token_endpoint,
-                client_id,
-                resource,
+                grant,
             },
             Some(code),
         ) = (delivery, code)
         {
-            let exchanged = self
-                .exchange(
-                    &code,
-                    &verifier,
-                    &redirect_uri,
-                    &token_endpoint,
-                    &client_id,
-                    &resource,
-                )
-                .await;
-            self.with_attempts(|attempts| attempts.exchanged(&nonce, exchanged));
+            let exchanged = self.exchange(&code, &verifier, &redirect_uri, &grant).await;
+            self.with_attempts(|attempts| attempts.exchanged(&nonce, grant, exchanged));
         }
         Ok(self.site.confirm_url(&nonce))
     }
@@ -271,7 +294,7 @@ impl TeamConnectorOwner {
                 nonce,
                 binder.as_ref(),
                 Secret32::new(confirm),
-                self.clock.now_ms(),
+                self.wire.clock.now_ms(),
             )
         })
     }
@@ -286,23 +309,41 @@ impl TeamConnectorOwner {
         else {
             return ConfirmAnswer::NoSuchAttempt;
         };
-        let Some(confirmed) = self.with_attempts(|attempts| {
-            attempts.confirm(nonce, &binder, &confirm, self.clock.now_ms())
-        }) else {
+        let Some(key) = self.with_attempts(|attempts| attempts.key_of(nonce)) else {
             return ConfirmAnswer::NoSuchAttempt;
         };
         let (Some(organization), Some(connector)) = (
-            OrganizationId::new(confirmed.key.organization.clone()).ok(),
-            ConnectorId::new(confirmed.key.connector.clone()),
+            OrganizationId::new(key.organization.clone()).ok(),
+            ConnectorId::new(key.connector.clone()),
         ) else {
             return ConfirmAnswer::NoSuchAttempt;
         };
-        let lock = self.flight(&confirmed.key).await;
+        let lock = self.flight(&key);
         let _held = lock.lock().await;
+        let Some(confirmed) = self.with_attempts(|attempts| {
+            attempts.confirm(nonce, &binder, &confirm, self.wire.clock.now_ms())
+        }) else {
+            return ConfirmAnswer::NoSuchAttempt;
+        };
+        let dropped = Dropped {
+            grant: confirmed.grant.clone(),
+            access_token: confirmed.access_token.clone(),
+            refresh_token: confirmed.refresh_token.clone(),
+        };
+        if self
+            .wire
+            .audit(&key, "consent", true, 0, "asked")
+            .await
+            .is_err()
+        {
+            self.wire.discard(dropped).await;
+            return ConfirmAnswer::StoreUnavailable;
+        }
         for _ in 0..CAS_ROUNDS {
-            let Ok((expected, previous)) = self.credentials.load(&organization, &connector).await
+            let Ok((expected, previous)) =
+                self.wire.credentials.load(&organization, &connector).await
             else {
-                return ConfirmAnswer::StoreUnavailable;
+                break;
             };
             let row = ConnectorRow::consented(
                 previous.as_ref(),
@@ -313,15 +354,28 @@ impl TeamConnectorOwner {
             );
             let generation = row.generation().unwrap_or(1);
             match self
+                .wire
                 .credentials
                 .apply(&organization, &connector, expected, Some(row))
                 .await
             {
-                Ok(SecretApplied::Applied(_)) => return ConfirmAnswer::Stored { generation },
+                Ok(SecretApplied::Applied(_)) => {
+                    self.wire
+                        .audit_outcome(&key, "consent", generation, "stored")
+                        .await;
+                    if let Some(replaced) = previous.as_ref().and_then(row_tokens) {
+                        self.wire.discard(replaced).await;
+                    }
+                    return ConfirmAnswer::Stored { generation };
+                }
                 Ok(SecretApplied::Stale(_)) => continue,
-                Ok(SecretApplied::Deposed) | Err(_) => return ConfirmAnswer::StoreUnavailable,
+                Ok(SecretApplied::Deposed) | Err(_) => break,
             }
         }
+        self.wire
+            .audit_outcome(&key, "consent", 0, "store_unavailable")
+            .await;
+        self.wire.discard(dropped).await;
         ConfirmAnswer::StoreUnavailable
     }
 
@@ -339,12 +393,20 @@ impl TeamConnectorOwner {
             return TeamConnectorStatus::NotRequired;
         }
         let key = key(organization, &connector.id);
-        if self.with_attempts(|attempts| attempts.pending(&key, self.clock.now_ms())) {
+        if self.with_attempts(|attempts| attempts.pending(&key, self.wire.clock.now_ms())) {
             return TeamConnectorStatus::ConsentPending;
         }
-        match self.credentials.load(organization, &connector.id).await {
+        match self
+            .wire
+            .credentials
+            .load(organization, &connector.id)
+            .await
+        {
             Err(RecordFailure::Unavailable) => TeamConnectorStatus::Unavailable,
             Ok((_, None)) => TeamConnectorStatus::NeedsConsent,
+            Ok((_, Some(row))) if row.stuck(self.wire.clock.now_ms()) => {
+                TeamConnectorStatus::NeedsConsent
+            }
             Ok((_, Some(row))) => match (row.state, row.generation()) {
                 (CredentialState::NotRequired, _) => TeamConnectorStatus::NotRequired,
                 (CredentialState::Ready, Some(generation)) => {
@@ -361,29 +423,19 @@ impl TeamConnectorOwner {
         connector: &ConnectorId,
         rejected: Option<u64>,
     ) -> Result<Option<AdmittedToken>, AdmissionRefusal> {
-        let (_, loaded) = self.load(organization, connector).await?;
-        if let Some(answer) = self.settled(loaded.as_ref(), rejected) {
+        let (_, loaded) = self.wire.load(organization, connector).await?;
+        if let Some(answer) = self.wire.settled(loaded.as_ref(), rejected) {
             return answer;
         }
-        let key = key(organization, connector);
-        let lock = self.flight(&key).await;
-        let _held = lock.lock().await;
-        let (revision, Some(row)) = self.load(organization, connector).await? else {
-            return Err(AdmissionRefusal::Unauthorized);
-        };
-        if row.claim.is_some() {
-            if let Some(orphaned) = row.orphaned_claim() {
-                let _ = self
-                    .credentials
-                    .apply(organization, connector, revision, Some(orphaned))
-                    .await;
-            }
-            return Err(AdmissionRefusal::Unauthorized);
-        }
-        if let Some(answer) = self.settled(Some(&row), rejected) {
-            return answer;
-        }
-        self.refresh(organization, connector, revision, row).await
+        let lock = self.flight(&key(organization, connector));
+        let wire = self.wire.clone();
+        let (organization, connector) = (organization.clone(), connector.clone());
+        tokio::spawn(async move {
+            let _held = lock.lock_owned().await;
+            wire.bearer_held(&organization, &connector, rejected).await
+        })
+        .await
+        .unwrap_or(Err(AdmissionRefusal::Unreachable))
     }
 
     pub async fn revoke(
@@ -392,28 +444,209 @@ impl TeamConnectorOwner {
         connector: &ConnectorId,
     ) -> Result<TeamRevoke, RecordFailure> {
         let key = key(organization, connector);
-        self.with_attempts(|attempts| attempts.forget(&key));
-        let lock = self.flight(&key).await;
+        let lock = self.flight(&key);
         let _held = lock.lock().await;
+        self.with_attempts(|attempts| attempts.forget(&key));
+        let answer = self.wire.retire(organization, connector, &key).await;
+        drop(_held);
+        self.prune(&key, &lock);
+        answer
+    }
+
+    async fn store_not_required(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        ticket: RetireTicket,
+    ) -> Result<(), TeamAuthorizeRefusal> {
+        let key = key(organization, connector);
+        let lock = self.flight(&key);
+        let _held = lock.lock().await;
+        if self.with_attempts(|attempts| attempts.ticket(&key)) != ticket {
+            return Err(TeamAuthorizeRefusal::Removed);
+        }
         for _ in 0..CAS_ROUNDS {
-            let (revision, Some(row)) = self.credentials.load(organization, connector).await?
+            let Ok((expected, previous)) =
+                self.wire.credentials.load(organization, connector).await
             else {
-                return Ok(TeamRevoke::Absent);
+                return Err(TeamAuthorizeRefusal::StoreUnavailable);
             };
+            if previous.as_ref().is_some_and(ConnectorRow::holds_material) {
+                return Ok(());
+            }
             match self
+                .wire
                 .credentials
-                .apply(organization, connector, revision, None)
-                .await?
+                .apply(
+                    organization,
+                    connector,
+                    expected,
+                    Some(ConnectorRow::not_required(previous.as_ref())),
+                )
+                .await
             {
-                SecretApplied::Applied(_) => {
-                    self.revoke_remote(&row).await;
-                    return Ok(TeamRevoke::Removed);
+                Ok(SecretApplied::Applied(_)) => {
+                    self.wire
+                        .audit_outcome(&key, "authorize", 0, "not_required")
+                        .await;
+                    return Ok(());
                 }
-                SecretApplied::Stale(_) => continue,
-                SecretApplied::Deposed => return Err(RecordFailure::Unavailable),
+                Ok(SecretApplied::Stale(_)) => continue,
+                Ok(SecretApplied::Deposed) | Err(_) => {
+                    return Err(TeamAuthorizeRefusal::StoreUnavailable)
+                }
             }
         }
-        Err(RecordFailure::Unavailable)
+        Err(TeamAuthorizeRefusal::StoreUnavailable)
+    }
+
+    async fn exchange(
+        &self,
+        code: &str,
+        verifier: &str,
+        redirect: &str,
+        grant: &ConnectorGrant,
+    ) -> Exchanged {
+        if !discovery::https_url(&grant.token_endpoint) {
+            return Exchanged::Failed;
+        }
+        let body = discovery::form(&[
+            ("grant_type", "authorization_code"),
+            ("code", code),
+            ("redirect_uri", redirect),
+            ("client_id", &grant.client_id),
+            ("code_verifier", verifier),
+            ("resource", &grant.resource),
+        ]);
+        match self.wire.http.post_form(&grant.token_endpoint, &body).await {
+            Ok(response) if response.status == 200 => match self.wire.tokens(&response.body) {
+                Some((access_token, refresh_token, expires_at_ms, account)) => Exchanged::Tokens {
+                    access_token,
+                    refresh_token,
+                    expires_at_ms,
+                    account,
+                },
+                None => Exchanged::Failed,
+            },
+            _ => Exchanged::Failed,
+        }
+    }
+
+    async fn register(
+        &self,
+        discovered: &Discovered,
+        redirect: &str,
+    ) -> Result<String, TeamAuthorizeRefusal> {
+        let Some(endpoint) = &discovered.registration_endpoint else {
+            return Err(TeamAuthorizeRefusal::RegistrationUnsupported);
+        };
+        if !discovery::https_url(endpoint) {
+            return Err(TeamAuthorizeRefusal::DiscoveryFailed);
+        }
+        let body = serde_json::json!({
+            "redirect_uris": [redirect],
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+            "token_endpoint_auth_method": "none",
+            "client_name": "Nessa",
+        })
+        .to_string();
+        match self.wire.http.post_json(endpoint, &body).await {
+            Ok(response) if response.status == 201 || response.status == 200 => {
+                serde_json::from_str::<Value>(&response.body)
+                    .ok()
+                    .and_then(|value| value.get("client_id")?.as_str().map(str::to_owned))
+                    .ok_or(TeamAuthorizeRefusal::DiscoveryFailed)
+            }
+            Ok(_) => Err(TeamAuthorizeRefusal::RegistrationUnsupported),
+            Err(_) => Err(TeamAuthorizeRefusal::DiscoveryFailed),
+        }
+    }
+
+    fn flight(&self, key: &AttemptKey) -> Arc<AsyncMutex<()>> {
+        let mut flights = self
+            .flights
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if flights.len() >= FLIGHTS_KEPT {
+            flights.retain(|_, lock| Arc::strong_count(lock) > 1);
+        }
+        flights.entry(key.clone()).or_default().clone()
+    }
+
+    fn prune(&self, key: &AttemptKey, lock: &Arc<AsyncMutex<()>>) {
+        let mut flights = self
+            .flights
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if Arc::strong_count(lock) <= 2 {
+            flights.remove(key);
+        }
+    }
+
+    fn with_attempts<T>(&self, work: impl FnOnce(&mut ConsentAttempts) -> T) -> T {
+        let (answer, dropped) = {
+            let mut attempts = self
+                .attempts
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let answer = work(&mut attempts);
+            (answer, attempts.take_dropped())
+        };
+        if !dropped.is_empty() {
+            if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+                let wire = self.wire.clone();
+                runtime.spawn(async move {
+                    for tokens in dropped {
+                        wire.discard(tokens).await;
+                    }
+                });
+            }
+        }
+        answer
+    }
+
+    fn random<const N: usize>(&self) -> Result<[u8; N], TeamAuthorizeRefusal> {
+        self.entropy
+            .bytes(N)
+            .ok()
+            .and_then(|bytes| bytes.try_into().ok())
+            .ok_or(TeamAuthorizeRefusal::Busy)
+    }
+}
+
+impl Wire {
+    async fn bearer_held(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        rejected: Option<u64>,
+    ) -> Result<Option<AdmittedToken>, AdmissionRefusal> {
+        let key = key(organization, connector);
+        let (revision, Some(row)) = self.load(organization, connector).await? else {
+            return Err(AdmissionRefusal::Unauthorized);
+        };
+        if row.claim.is_some() {
+            if let Some(orphaned) = row.orphaned_claim() {
+                let outcome = match self
+                    .credentials
+                    .apply(organization, connector, revision, Some(orphaned))
+                    .await
+                {
+                    Ok(SecretApplied::Applied(_)) => "needs_consent",
+                    Ok(SecretApplied::Stale(_)) => "stale",
+                    Ok(SecretApplied::Deposed) | Err(_) => "store_unavailable",
+                };
+                self.audit_outcome(&key, "takeover", row.issued(), outcome)
+                    .await;
+            }
+            return Err(AdmissionRefusal::Unauthorized);
+        }
+        if let Some(answer) = self.settled(Some(&row), rejected) {
+            return answer;
+        }
+        self.refresh(organization, connector, revision, row, rejected)
+            .await
     }
 
     fn settled(
@@ -430,8 +663,9 @@ impl TeamConnectorOwner {
             CredentialState::Ready => {}
         }
         let material = row.material.as_ref()?;
-        let stale = rejected.is_some_and(|generation| generation >= material.generation);
-        (!stale && row.usable(self.clock.now_ms(), REFRESH_SKEW_MS)).then(|| {
+        (!rejects(rejected, material.generation)
+            && row.usable(self.clock.now_ms(), REFRESH_SKEW_MS))
+        .then(|| {
             Ok(Some(AdmittedToken {
                 access_token: material.access_token.clone(),
                 generation: material.generation,
@@ -445,6 +679,7 @@ impl TeamConnectorOwner {
         connector: &ConnectorId,
         revision: SecretRevision,
         row: ConnectorRow,
+        rejected: Option<u64>,
     ) -> Result<Option<AdmittedToken>, AdmissionRefusal> {
         let (Some(claimed), Some(grant), Some(refresh_token)) = (
             row.claim(self.credentials.epoch()),
@@ -469,22 +704,30 @@ impl TeamConnectorOwner {
             }
         };
         let outcome = self.post_refresh(&grant, &refresh_token).await;
+        let named = refresh_name(&outcome);
         let Some(published) = claimed.publish(claim, outcome) else {
             return Err(AdmissionRefusal::Unauthorized);
         };
-        match self
-            .credentials
-            .apply(organization, connector, claimed_at, Some(published.clone()))
-            .await
-        {
-            Ok(SecretApplied::Applied(_)) => {}
-            Ok(SecretApplied::Stale(_)) | Ok(SecretApplied::Deposed) | Err(_) => {
-                return Err(AdmissionRefusal::Unauthorized)
-            }
+        let stored = matches!(
+            self.credentials
+                .apply(organization, connector, claimed_at, Some(published.clone()))
+                .await,
+            Ok(SecretApplied::Applied(_))
+        );
+        self.audit_outcome(
+            &key(organization, connector),
+            "refresh",
+            published.issued(),
+            if stored { named } else { "not_stored" },
+        )
+        .await;
+        if !stored {
+            return Err(AdmissionRefusal::Unauthorized);
         }
         match (&published.state, &published.material) {
             (CredentialState::Ready, Some(material))
-                if published.usable(self.clock.now_ms(), 0) =>
+                if published.usable(self.clock.now_ms(), 0)
+                    && !rejects(rejected, material.generation) =>
             {
                 Ok(Some(AdmittedToken {
                     access_token: material.access_token.clone(),
@@ -517,41 +760,74 @@ impl TeamConnectorOwner {
                 },
                 None => RefreshOutcome::Lost,
             },
-            Ok(_) => RefreshOutcome::Refused,
+            Ok(response) if response.status == 400 || response.status == 401 => {
+                RefreshOutcome::Refused
+            }
+            Ok(_) => RefreshOutcome::NotSent,
         }
     }
 
-    async fn exchange(
+    async fn retire(
         &self,
-        code: &str,
-        verifier: &str,
-        redirect: &str,
-        endpoint: &str,
-        client_id: &str,
-        resource: &str,
-    ) -> Exchanged {
-        if !discovery::https_url(endpoint) {
-            return Exchanged::Failed;
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        key: &AttemptKey,
+    ) -> Result<TeamRevoke, RecordFailure> {
+        for _ in 0..CAS_ROUNDS {
+            let (revision, Some(row)) = self.credentials.load(organization, connector).await?
+            else {
+                return Ok(TeamRevoke::Absent);
+            };
+            if !row.holds_material() && row.state != CredentialState::NotRequired {
+                return Ok(TeamRevoke::Absent);
+            }
+            if self
+                .audit(key, "revoke", true, row.issued(), "asked")
+                .await
+                .is_err()
+            {
+                return Err(RecordFailure::Unavailable);
+            }
+            match self
+                .credentials
+                .apply(organization, connector, revision, Some(row.retired()))
+                .await?
+            {
+                SecretApplied::Applied(_) => {
+                    self.audit_outcome(key, "revoke", row.issued(), "removed")
+                        .await;
+                    if let Some(tokens) = row_tokens(&row) {
+                        self.discard(tokens).await;
+                    }
+                    return Ok(TeamRevoke::Removed);
+                }
+                SecretApplied::Stale(_) => continue,
+                SecretApplied::Deposed => return Err(RecordFailure::Unavailable),
+            }
         }
+        Err(RecordFailure::Unavailable)
+    }
+
+    async fn discard(&self, tokens: Dropped) {
+        let Some(endpoint) = tokens
+            .grant
+            .revocation_endpoint
+            .as_deref()
+            .filter(|endpoint| discovery::https_url(endpoint))
+        else {
+            return;
+        };
+        let (token, hint) = match &tokens.refresh_token {
+            Some(refresh) => (refresh.as_str(), "refresh_token"),
+            None => (tokens.access_token.as_str(), "access_token"),
+        };
         let body = discovery::form(&[
-            ("grant_type", "authorization_code"),
-            ("code", code),
-            ("redirect_uri", redirect),
-            ("client_id", client_id),
-            ("code_verifier", verifier),
-            ("resource", resource),
+            ("token", token),
+            ("token_type_hint", hint),
+            ("client_id", &tokens.grant.client_id),
         ]);
-        match self.http.post_form(endpoint, &body).await {
-            Ok(response) if response.status == 200 => match self.tokens(&response.body) {
-                Some((access_token, refresh_token, expires_at_ms, account)) => Exchanged::Tokens {
-                    access_token,
-                    refresh_token,
-                    expires_at_ms,
-                    account,
-                },
-                None => Exchanged::Failed,
-            },
-            _ => Exchanged::Failed,
+        if let Err(failure) = self.http.post_form(endpoint, &body).await {
+            tracing::warn!(?failure, issuer = %tokens.grant.issuer, "a dropped connector token was not revoked at its provider");
         }
     }
 
@@ -578,91 +854,6 @@ impl TeamConnectorOwner {
         Some((access, refresh, expires_at_ms, account))
     }
 
-    async fn register(
-        &self,
-        discovered: &Discovered,
-        redirect: &str,
-    ) -> Result<String, TeamAuthorizeRefusal> {
-        let Some(endpoint) = &discovered.registration_endpoint else {
-            return Err(TeamAuthorizeRefusal::RegistrationUnsupported);
-        };
-        if !discovery::https_url(endpoint) {
-            return Err(TeamAuthorizeRefusal::DiscoveryFailed);
-        }
-        let body = serde_json::json!({
-            "redirect_uris": [redirect],
-            "grant_types": ["authorization_code", "refresh_token"],
-            "response_types": ["code"],
-            "token_endpoint_auth_method": "none",
-            "client_name": "Nessa",
-        })
-        .to_string();
-        match self.http.post_json(endpoint, &body).await {
-            Ok(response) if response.status == 201 || response.status == 200 => {
-                serde_json::from_str::<Value>(&response.body)
-                    .ok()
-                    .and_then(|value| value.get("client_id")?.as_str().map(str::to_owned))
-                    .ok_or(TeamAuthorizeRefusal::DiscoveryFailed)
-            }
-            Ok(_) => Err(TeamAuthorizeRefusal::RegistrationUnsupported),
-            Err(_) => Err(TeamAuthorizeRefusal::DiscoveryFailed),
-        }
-    }
-
-    async fn revoke_remote(&self, row: &ConnectorRow) {
-        let (Some(grant), Some(material)) = (&row.grant, &row.material) else {
-            return;
-        };
-        let Some(endpoint) = grant
-            .revocation_endpoint
-            .as_deref()
-            .filter(|endpoint| discovery::https_url(endpoint))
-        else {
-            return;
-        };
-        let (token, hint) = match &material.refresh_token {
-            Some(refresh) => (refresh.as_str(), "refresh_token"),
-            None => (material.access_token.as_str(), "access_token"),
-        };
-        let body = discovery::form(&[
-            ("token", token),
-            ("token_type_hint", hint),
-            ("client_id", &grant.client_id),
-        ]);
-        let _ = self.http.post_form(endpoint, &body).await;
-    }
-
-    async fn store_not_required(
-        &self,
-        organization: &OrganizationId,
-        connector: &ConnectorId,
-    ) -> Result<(), TeamAuthorizeRefusal> {
-        let lock = self.flight(&key(organization, connector)).await;
-        let _held = lock.lock().await;
-        for _ in 0..CAS_ROUNDS {
-            let Ok((expected, _)) = self.credentials.load(organization, connector).await else {
-                return Err(TeamAuthorizeRefusal::StoreUnavailable);
-            };
-            match self
-                .credentials
-                .apply(
-                    organization,
-                    connector,
-                    expected,
-                    Some(ConnectorRow::not_required()),
-                )
-                .await
-            {
-                Ok(SecretApplied::Applied(_)) => return Ok(()),
-                Ok(SecretApplied::Stale(_)) => continue,
-                Ok(SecretApplied::Deposed) | Err(_) => {
-                    return Err(TeamAuthorizeRefusal::StoreUnavailable)
-                }
-            }
-        }
-        Err(TeamAuthorizeRefusal::StoreUnavailable)
-    }
-
     async fn load(
         &self,
         organization: &OrganizationId,
@@ -674,30 +865,64 @@ impl TeamConnectorOwner {
             .map_err(|_| AdmissionRefusal::Unreachable)
     }
 
-    async fn flight(&self, key: &AttemptKey) -> Arc<AsyncMutex<()>> {
-        self.flights
-            .lock()
+    async fn audit(
+        &self,
+        key: &AttemptKey,
+        action: &'static str,
+        intent: bool,
+        generation: u64,
+        outcome: &'static str,
+    ) -> Result<(), super::ports::AuditFailure> {
+        self.audit
+            .record_team(&TeamAuditRecord {
+                organization: key.organization.clone(),
+                connector: key.connector.clone(),
+                action,
+                intent,
+                generation,
+                outcome,
+            })
             .await
-            .entry(key.clone())
-            .or_default()
-            .clone()
     }
 
-    fn with_attempts<T>(&self, work: impl FnOnce(&mut ConsentAttempts) -> T) -> T {
-        let mut attempts = self
-            .attempts
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        work(&mut attempts)
+    async fn audit_outcome(
+        &self,
+        key: &AttemptKey,
+        action: &'static str,
+        generation: u64,
+        outcome: &'static str,
+    ) {
+        if let Err(failure) = self.audit(key, action, false, generation, outcome).await {
+            tracing::warn!(
+                ?failure,
+                action,
+                outcome,
+                "a team credential outcome was not audited"
+            );
+        }
     }
+}
 
-    fn random<const N: usize>(&self) -> Result<[u8; N], TeamAuthorizeRefusal> {
-        self.entropy
-            .bytes(N)
-            .ok()
-            .and_then(|bytes| bytes.try_into().ok())
-            .ok_or(TeamAuthorizeRefusal::Busy)
+fn rejects(rejected: Option<u64>, generation: u64) -> bool {
+    rejected.is_some_and(|rejected| rejected >= generation)
+}
+
+fn refresh_name(outcome: &RefreshOutcome) -> &'static str {
+    match outcome {
+        RefreshOutcome::Rotated { .. } => "rotated",
+        RefreshOutcome::NotSent => "not_sent",
+        RefreshOutcome::Refused => "refused",
+        RefreshOutcome::Lost => "lost",
     }
+}
+
+fn row_tokens(row: &ConnectorRow) -> Option<Dropped> {
+    let (grant, material) = (row.grant.as_ref()?, row.material.as_ref()?);
+    Some(Dropped {
+        grant: grant.clone(),
+        access_token: material.access_token.clone(),
+        refresh_token: material.refresh_token.clone(),
+    })
 }
 
 fn key(organization: &OrganizationId, connector: &ConnectorId) -> AttemptKey {
@@ -715,27 +940,27 @@ fn consent_url(
     verifier: &str,
     state: &str,
     resource: &str,
-) -> String {
+) -> Option<String> {
     let challenge = discovery::s256(verifier);
     let scope = scopes.join(" ");
-    let mut pairs = vec![
-        ("response_type", "code"),
-        ("client_id", client_id),
-        ("redirect_uri", redirect),
-        ("code_challenge", challenge.as_str()),
-        ("code_challenge_method", "S256"),
-        ("state", state),
-        ("resource", resource),
-        ("prompt", "consent"),
-    ];
-    if !scope.is_empty() {
-        pairs.push(("scope", scope.as_str()));
+    let mut url = Url::parse(&discovered.authorization_endpoint).ok()?;
+    url.set_fragment(None);
+    {
+        let mut pairs = url.query_pairs_mut();
+        pairs
+            .append_pair("response_type", "code")
+            .append_pair("client_id", client_id)
+            .append_pair("redirect_uri", redirect)
+            .append_pair("code_challenge", &challenge)
+            .append_pair("code_challenge_method", "S256")
+            .append_pair("state", state)
+            .append_pair("resource", resource)
+            .append_pair("prompt", "consent");
+        if !scope.is_empty() {
+            pairs.append_pair("scope", &scope);
+        }
     }
-    format!(
-        "{}?{}",
-        discovered.authorization_endpoint,
-        discovery::form(&pairs)
-    )
+    Some(url.into())
 }
 
 fn account_of(id_token: &str) -> Option<String> {

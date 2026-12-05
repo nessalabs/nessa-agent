@@ -33,7 +33,10 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
         .route("/browser/check", post(browser::check))
         .route("/browser/logout", post(browser::logout))
         .route("/browser/session", get(browser_upgrade))
-        .route("/oauth/start/{token}", get(consent::start))
+        .route(
+            "/oauth/start/{token}",
+            get(consent::start_page).post(consent::start),
+        )
         .route("/oauth/callback", get(consent::callback))
         .route(
             "/oauth/confirm",

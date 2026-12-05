@@ -19,17 +19,17 @@ the `ConnectorCredentials` store, the provider and the clock.
 
 - **CONN-001** [model]: No refresh token reaches the provider twice, a ready row holds the provider's current token, every kept token was consented to by the deployment's own admin, and only the latest attempt completes.
   Model rules: gateway-connector-refresh#NoRefreshReuse, gateway-connector-refresh#ReadyRowIsLive, gateway-connector-refresh#ConsentByOwnAdmin, gateway-connector-refresh#LatestAttemptOnly
-- **CONN-002**: A token is kept only after the admin confirms the account the provider returned, in the browser that opened the attempt's one-time start link; any other browser is refused at the confirm page and nothing is kept.
+- **CONN-002**: A token is kept only after the admin confirms the account the provider returned, in the browser that pressed Continue on the attempt's one-time start page; any other browser is refused at the confirm page and nothing is kept. The start and confirm pages name the connector and its host, and consent and revoke are audited before they write.
   Required scenarios: kept-after-confirm, other-session-refused, injected-account-shown
-- **CONN-003**: The first callback carrying an attempt's nonce ends the attempt for every later callback, and the first arrival at the confirm page settles it, so a callback refused for its browser burns the attempt.
+- **CONN-003**: The first callback carrying an attempt's nonce ends the attempt for every later callback, and the first arrival at the confirm page settles it, so a callback refused for its browser burns the attempt. A callback for an attempt no browser has started is not exchanged.
   Required scenarios: lure-ends-attempt, one-delivery
 - **CONN-004**: A state is `<deployment>.<nonce>` and is not signed: a state naming another deployment finds no attempt there, a superseded or expired attempt finds none, and a malformed callback is refused.
   Required scenarios: other-deployment, latest-only, state-parse
 - **CONN-005**: Every authorize URL carries PKCE (S256) and asks for `prompt=consent`; a provider that ignores the prompt (GitHub OAuth Apps) is held by CONN-003, not by the prompt.
   Required scenarios: consent-prompt
-- **CONN-006**: A refresh writes its claim with a fenced compare-and-set before the POST and publishes only over its own claim; a claim no live flight of this process holds ends in consent, a lost or refused refresh ends in consent, a refresh that was not sent clears its claim, and concurrent callers share one refresh.
+- **CONN-006**: A refresh writes its claim with a fenced compare-and-set before the POST and publishes only over its own claim; a claim no live flight of this process holds ends in consent, a lost or refused (400/401) refresh ends in consent, a refresh that was not sent or got a server error clears its claim, concurrent callers share one refresh, a caller leaving does not abandon it, a rejected generation is never handed back, and generations only grow across revoke and re-consent.
   Required scenarios: leader-change, single-flight, lost-refresh, not-sent, rejected-generation, own-claim
-- **CONN-007**: The credential row is compared and fenced on every write and sealed at rest, a deleted row keeps its revision, and revoke deletes the row and tells the provider.
+- **CONN-007**: The credential row is compared and fenced on every write and sealed at rest, a deleted row keeps its revision, and revoke deletes the row and tells the provider. Every row write happens under the connector's lock and re-checks its own conditions there: a confirm or authorize that raced the connector's removal keeps nothing, a probe that is not a clear answer never overwrites a sign-in, and tokens that are dropped or replaced are revoked at the provider.
   Required scenarios: sqlite-fence, revoke
 
 ## Plan
@@ -63,6 +63,20 @@ that read "absent" before a create and a delete cannot write over them.
 A claim found while this process holds the connector's flight lock was not
 made by a live flight of this process, so it ends in consent even at the
 same epoch, which is stricter than the model's lower-epoch takeover.
+
+Review round 1 (local: /code-review high and an independent reviewer, as
+Codex was out of quota) found that the connector registry, the attempt map
+and the credential row each held a fact with no shared fence, and that row
+writes trusted checks made before an await: the connector exists, the
+attempt is the latest, the probe said no authorization. The structural fix
+is that every row write takes the connector's lock and re-checks what it
+depends on there, removal ends a retire ticket that authorize took before
+reading the connector, and a refresh flight is its own task. Smaller
+findings fixed with it: generations restart after revoke, unclear probe
+answers overwrote a sign-in, server errors on refresh cost consent, a link
+preview used up the start link, dropped tokens stayed live at the provider,
+one global attempt cap, missing audit, secrets in `Debug`, and a lock map
+that only grew.
 
 ## Verification
 

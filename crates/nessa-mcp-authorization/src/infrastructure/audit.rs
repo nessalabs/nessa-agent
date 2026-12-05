@@ -9,6 +9,7 @@ use nessa_local_storage::physical_operation::Worker;
 
 use async_trait::async_trait;
 
+use crate::application::team_credentials::{TeamAuditRecord, TeamCredentialAudit};
 use crate::application::{AuditFailure, AuthAuditRecord, AuthorizationAudit};
 
 pub struct FileAuthorizationAudit {
@@ -57,7 +58,33 @@ impl AuthorizationAudit for FileAuthorizationAudit {
     }
 }
 
+#[async_trait]
+impl TeamCredentialAudit for FileAuthorizationAudit {
+    async fn record_team(&self, record: &TeamAuditRecord) -> Result<(), AuditFailure> {
+        let line = serde_json::to_vec(&serde_json::json!({
+            "organization": record.organization,
+            "connector": record.connector,
+            "action": record.action,
+            "intent": record.intent,
+            "generation": record.generation,
+            "outcome": record.outcome,
+        }))
+        .map_err(|_| AuditFailure)?;
+        let permit = self.worker.admit().await.map_err(|_| AuditFailure)?;
+        let state = self.state.clone();
+        permit
+            .submit(move || state.line(&line))
+            .await
+            .map_err(|_| AuditFailure)?
+    }
+}
+
 impl AuditState {
+    fn line(&self, bytes: &[u8]) -> Result<(), AuditFailure> {
+        let _guard = self.lock.lock().map_err(|_| AuditFailure)?;
+        append(&self.path, bytes)
+    }
+
     fn record(&self, record: &AuthAuditRecord) -> Result<(), AuditFailure> {
         #[cfg(test)]
         if let Some(gate) = &self.gate {

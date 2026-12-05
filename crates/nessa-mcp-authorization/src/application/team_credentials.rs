@@ -45,3 +45,19 @@ pub trait ConnectorCredentials: Send + Sync {
         row: Option<ConnectorRow>,
     ) -> Result<SecretApplied, RecordFailure>;
 }
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TeamAuditRecord {
+    pub organization: String,
+    pub connector: String,
+    pub action: &'static str,
+    pub intent: bool,
+    pub generation: u64,
+    pub outcome: &'static str,
+}
+
+#[async_trait]
+pub trait TeamCredentialAudit: Send + Sync {
+    async fn record_team(&self, record: &TeamAuditRecord)
+        -> Result<(), super::ports::AuditFailure>;
+}

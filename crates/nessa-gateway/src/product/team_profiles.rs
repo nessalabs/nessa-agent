@@ -30,6 +30,8 @@ use serde::de::DeserializeOwned;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
+const REVOKE_ATTEMPTS: u32 = 3;
+
 #[derive(Clone, Copy)]
 enum Registry {
     Profiles,
@@ -372,7 +374,10 @@ async fn list_connectors(
                 team.status(&who.caller.organization_id, &listed.connector)
                     .await
             }
-            None => TeamConnectorStatus::Unavailable,
+            None if matches!(listed.connector.kind, ConnectorKind::RemoteMcp { .. }) => {
+                TeamConnectorStatus::Unavailable
+            }
+            None => TeamConnectorStatus::NotRequired,
         };
         connectors.push(wire_connector(listed, status));
     }
@@ -473,8 +478,13 @@ async fn change_connector(
         .change_connector(who, Revision::new(revision), &request, change)
         .await?;
     if let (Some(id), Some(team)) = (removed, state.mcp.team.as_ref()) {
-        if let Err(error) = team.revoke(&who.caller.organization_id, &id).await {
-            tracing::warn!(?error, "a removed connector's credential was not deleted");
+        let mut attempts = 0;
+        while let Err(error) = team.revoke(&who.caller.organization_id, &id).await {
+            attempts += 1;
+            if attempts == REVOKE_ATTEMPTS {
+                tracing::warn!(?error, "a removed connector's credential was not deleted");
+                break;
+            }
         }
     }
     Ok(Answer::Connector(ConnectorChangeResult {
@@ -495,13 +505,14 @@ async fn connector_credential(
     let params: ConnectorRefParams = read(params)?;
     let id = ConnectorId::new(params.connector_id.clone()).ok_or(Refusal::Invalid)?;
     let revision = Revision::new(params.revision);
-    let connector = service.connector_to_manage(who, revision, &id).await?;
     let team = state
         .mcp
         .team
         .as_ref()
         .ok_or(Refusal::Registry(TeamRegistryError::Unavailable))?;
     let organization = &who.caller.organization_id;
+    let ticket = team.ticket(organization, &id);
+    let connector = service.connector_to_manage(who, revision, &id).await?;
     if method == ProductMethod::ConnectorRevoke {
         let revoked = team
             .revoke(organization, &id)
@@ -515,7 +526,7 @@ async fn connector_credential(
         }));
     }
     let answer = team
-        .authorize(organization, &connector)
+        .authorize(organization, &connector, ticket)
         .await
         .map_err(|refusal| Refusal::Code(refusal.code()))?;
     Ok(Answer::Authorized(match answer {

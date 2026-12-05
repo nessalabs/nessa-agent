@@ -10,6 +10,47 @@ use crate::product::ProductRouteState;
 const COOKIE_PREFIX: &str = "nessa-consent-";
 const STYLE: &str = "body{font:15px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:#1d1d1f}h1{font-size:1.25rem;font-weight:600}p{color:#515154}strong{color:#1d1d1f}form{display:flex;gap:.75rem;margin-top:1.5rem}button{font:inherit;padding:.5rem 1rem;border-radius:.5rem;border:1px solid #c7c7cc;background:#fff}button[value=confirm]{background:#1d1d1f;color:#fff;border-color:#1d1d1f}";
 
+pub async fn start_page(
+    State(state): State<ProductRouteState>,
+    Path(token): Path<String>,
+) -> Response {
+    let Some(team) = state.mcp.team.as_ref() else {
+        return page(
+            StatusCode::NOT_FOUND,
+            "Nothing to open",
+            "Team connectors are not set up on this gateway.",
+            None,
+        );
+    };
+    let Some(starting) = team.starting(&token) else {
+        return used();
+    };
+    let Some(provider) = origin_of(&starting.consent_url) else {
+        return page(
+            StatusCode::BAD_GATEWAY,
+            "Consent could not start",
+            "The provider's consent address is not usable.",
+            None,
+        );
+    };
+    let body = format!(
+        "<p>A Nessa admin asked to connect <strong>{}</strong> at <strong>{}</strong> for their team. You will sign in at <strong>{}</strong>, and every team chat that attaches this connector will act as the account you choose.</p><p>Continue only if you started this from Nessa yourself.</p><form method=post action=\"/oauth/start/{}\"><button name=action value=confirm>Continue to sign in</button></form>",
+        escape(&starting.connector_name),
+        escape(&host_of(&starting.resource)),
+        escape(&host_of(&starting.consent_url)),
+        escape(&token)
+    );
+    let mut response = page(StatusCode::OK, "Connect a team connector", "", Some(&body));
+    if let Ok(policy) = HeaderValue::from_str(&format!(
+        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' {provider}; frame-ancestors 'none'"
+    )) {
+        response
+            .headers_mut()
+            .insert(header::CONTENT_SECURITY_POLICY, policy);
+    }
+    response
+}
+
 pub async fn start(State(state): State<ProductRouteState>, Path(token): Path<String>) -> Response {
     let Some(team) = state.mcp.team.as_ref() else {
         return page(
@@ -20,12 +61,7 @@ pub async fn start(State(state): State<ProductRouteState>, Path(token): Path<Str
         );
     };
     let Some((nonce, consent, binder)) = team.open_start(&token) else {
-        return page(
-            StatusCode::NOT_FOUND,
-            "This link was already used",
-            "A consent link opens once. Ask Nessa to connect the connector again.",
-            None,
-        );
+        return used();
     };
     let Ok(location) = HeaderValue::from_str(&consent) else {
         return page(
@@ -113,6 +149,7 @@ pub async fn confirm_page(
         Arrival::Show {
             account,
             connector,
+            resource,
             confirm,
         } => {
             let account = account.map_or_else(
@@ -120,8 +157,9 @@ pub async fn confirm_page(
                 |account| format!("Signed in as <strong>{}</strong>.", escape(&account)),
             );
             let body = format!(
-                "<p>{account}</p><p>Connector <strong>{}</strong> will use this account for every team chat that attaches it.</p><form method=post action=\"/oauth/confirm\"><input type=hidden name=attempt value=\"{}\"><input type=hidden name=confirm value=\"{}\"><button name=action value=confirm>Use this account</button><button name=action value=cancel>Cancel</button></form>",
+                "<p>{account}</p><p>Connector <strong>{}</strong> at <strong>{}</strong> will use this account for every team chat that attaches it. Confirm only if you started this from Nessa yourself.</p><form method=post action=\"/oauth/confirm\"><input type=hidden name=attempt value=\"{}\"><input type=hidden name=confirm value=\"{}\"><button name=action value=confirm>Use this account</button><button name=action value=cancel>Cancel</button></form>",
                 escape(&connector),
+                escape(&host_of(&resource)),
                 nonce.text(),
                 confirm.text()
             );
@@ -211,6 +249,28 @@ pub async fn confirm_submit(
             ),
         ),
     }
+}
+
+fn used() -> Response {
+    page(
+        StatusCode::NOT_FOUND,
+        "This link was already used",
+        "A consent link opens once. Ask Nessa to connect the connector again.",
+        None,
+    )
+}
+
+fn host_of(address: &str) -> String {
+    url::Url::parse(address)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+        .unwrap_or_else(|| address.to_owned())
+}
+
+fn origin_of(address: &str) -> Option<String> {
+    let url = url::Url::parse(address).ok()?;
+    let origin = url.origin();
+    origin.is_tuple().then(|| origin.ascii_serialization())
 }
 
 fn refused(refusal: CallbackRefusal) -> Response {

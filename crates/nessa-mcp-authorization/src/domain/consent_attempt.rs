@@ -5,7 +5,8 @@ use subtle::ConstantTimeEq;
 use super::connector_row::ConnectorGrant;
 
 pub const ATTEMPT_TTL_MS: u64 = 600_000;
-pub const MAX_ATTEMPTS: usize = 256;
+pub const MAX_ATTEMPTS: usize = 1024;
+pub const MAX_ATTEMPTS_PER_ORGANIZATION: usize = 32;
 
 const ALPHABET: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
 
@@ -65,6 +66,7 @@ pub struct AttemptKey {
 
 #[derive(Clone, Eq, PartialEq)]
 pub struct AttemptPlan {
+    pub connector_name: String,
     pub consent_url: String,
     pub verifier: String,
     pub redirect_uri: String,
@@ -75,6 +77,7 @@ impl std::fmt::Debug for AttemptPlan {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("AttemptPlan")
+            .field("connector_name", &self.connector_name)
             .field("grant", &self.grant)
             .finish_non_exhaustive()
     }
@@ -139,16 +142,34 @@ pub enum CallbackRefusal {
     LeaderUnreachable,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 pub enum Delivery {
     Exchange {
         verifier: String,
         redirect_uri: String,
-        token_endpoint: String,
-        client_id: String,
-        resource: String,
+        grant: ConnectorGrant,
     },
     Denied,
+}
+
+impl std::fmt::Debug for Delivery {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Exchange { grant, .. } => formatter
+                .debug_struct("Exchange")
+                .field("grant", grant)
+                .finish_non_exhaustive(),
+            Self::Denied => formatter.write_str("Denied"),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Starting {
+    pub nonce: AttemptNonce,
+    pub connector_name: String,
+    pub resource: String,
+    pub consent_url: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -156,6 +177,7 @@ pub enum Arrival {
     Show {
         account: Option<String>,
         connector: String,
+        resource: String,
         confirm: Secret32,
     },
     Exchanging,
@@ -164,7 +186,7 @@ pub enum Arrival {
     NoSuchAttempt,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 pub struct Confirmed {
     pub key: AttemptKey,
     pub grant: ConnectorGrant,
@@ -173,17 +195,55 @@ pub struct Confirmed {
     pub expires_at_ms: Option<u64>,
 }
 
+impl std::fmt::Debug for Confirmed {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Confirmed")
+            .field("key", &self.key)
+            .field("grant", &self.grant)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, Eq, PartialEq)]
+pub struct Dropped {
+    pub grant: ConnectorGrant,
+    pub access_token: String,
+    pub refresh_token: Option<String>,
+}
+
+impl std::fmt::Debug for Dropped {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Dropped")
+            .field("grant", &self.grant)
+            .finish_non_exhaustive()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct AttemptsFull;
+pub enum StartRefused {
+    Full,
+    Retired,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct RetireTicket(u64);
 
 #[derive(Default)]
 pub struct ConsentAttempts {
     attempts: BTreeMap<AttemptNonce, Attempt>,
+    retirements: BTreeMap<AttemptKey, u64>,
+    dropped: Vec<Dropped>,
 }
 
 impl ConsentAttempts {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn ticket(&self, key: &AttemptKey) -> RetireTicket {
+        RetireTicket(self.retirements.get(key).copied().unwrap_or(0))
     }
 
     pub fn start(
@@ -192,12 +252,24 @@ impl ConsentAttempts {
         plan: AttemptPlan,
         nonce: AttemptNonce,
         start: Secret32,
+        ticket: RetireTicket,
         now_ms: u64,
-    ) -> Result<u64, AttemptsFull> {
+    ) -> Result<u64, StartRefused> {
+        if self.ticket(&key) != ticket {
+            return Err(StartRefused::Retired);
+        }
         self.expire(now_ms);
-        self.attempts.retain(|_, attempt| attempt.key != key);
-        if self.attempts.len() >= MAX_ATTEMPTS || self.attempts.contains_key(&nonce) {
-            return Err(AttemptsFull);
+        self.remove_where(|attempt| attempt.key == key);
+        let in_organization = self
+            .attempts
+            .values()
+            .filter(|attempt| attempt.key.organization == key.organization)
+            .count();
+        if self.attempts.len() >= MAX_ATTEMPTS
+            || in_organization >= MAX_ATTEMPTS_PER_ORGANIZATION
+            || self.attempts.contains_key(&nonce)
+        {
+            return Err(StartRefused::Full);
         }
         let deadline_ms = now_ms.saturating_add(ATTEMPT_TTL_MS);
         self.attempts.insert(
@@ -212,6 +284,17 @@ impl ConsentAttempts {
         Ok(deadline_ms)
     }
 
+    pub fn starting(&mut self, start: &Secret32, now_ms: u64) -> Option<Starting> {
+        self.expire(now_ms);
+        let (nonce, attempt) = self.waiting(start)?;
+        Some(Starting {
+            nonce,
+            connector_name: attempt.plan.connector_name.clone(),
+            resource: attempt.plan.grant.resource.clone(),
+            consent_url: attempt.plan.consent_url.clone(),
+        })
+    }
+
     pub fn open(
         &mut self,
         start: &Secret32,
@@ -219,11 +302,27 @@ impl ConsentAttempts {
         now_ms: u64,
     ) -> Option<(AttemptNonce, String)> {
         self.expire(now_ms);
-        let (nonce, attempt) = self.attempts.iter_mut().find(
-            |(_, attempt)| matches!(&attempt.stage, Stage::Open { start: held } if held.matches(start)),
-        )?;
+        let (nonce, _) = self.waiting(start)?;
+        let attempt = self.attempts.get_mut(&nonce)?;
         attempt.stage = Stage::Bound { binder };
-        Some((*nonce, attempt.plan.consent_url.clone()))
+        Some((nonce, attempt.plan.consent_url.clone()))
+    }
+
+    fn waiting(&self, start: &Secret32) -> Option<(AttemptNonce, &Attempt)> {
+        self.attempts
+            .iter()
+            .find(|(_, attempt)| {
+                matches!(&attempt.stage, Stage::Open { start: held } if held.matches(start))
+            })
+            .map(|(nonce, attempt)| (*nonce, attempt))
+    }
+
+    pub fn key_of(&self, nonce: &AttemptNonce) -> Option<AttemptKey> {
+        self.attempts.get(nonce).map(|attempt| attempt.key.clone())
+    }
+
+    pub fn take_dropped(&mut self) -> Vec<Dropped> {
+        std::mem::take(&mut self.dropped)
     }
 
     pub fn deliver(
@@ -234,14 +333,20 @@ impl ConsentAttempts {
     ) -> Result<Delivery, CallbackRefusal> {
         let attempt = self.live(nonce, now_ms)?;
         let binder = match &attempt.stage {
-            Stage::Open { .. } => None,
-            Stage::Bound { binder } => Some(*binder),
+            Stage::Open { .. } => {
+                attempt.stage = Stage::Delivered {
+                    binder: None,
+                    result: Some(Exchanged::Failed),
+                };
+                return Ok(Delivery::Denied);
+            }
+            Stage::Bound { binder } => *binder,
             Stage::Delivered { .. } | Stage::Shown { .. } => {
                 return Err(CallbackRefusal::NoSuchAttempt)
             }
         };
         attempt.stage = Stage::Delivered {
-            binder,
+            binder: Some(binder),
             result: denied.then_some(Exchanged::Failed),
         };
         if denied {
@@ -251,13 +356,11 @@ impl ConsentAttempts {
         Ok(Delivery::Exchange {
             verifier: plan.verifier.clone(),
             redirect_uri: plan.redirect_uri.clone(),
-            token_endpoint: plan.grant.token_endpoint.clone(),
-            client_id: plan.grant.client_id.clone(),
-            resource: plan.grant.resource.clone(),
+            grant: plan.grant.clone(),
         })
     }
 
-    pub fn exchanged(&mut self, nonce: &AttemptNonce, exchanged: Exchanged) {
+    pub fn exchanged(&mut self, nonce: &AttemptNonce, grant: ConnectorGrant, exchanged: Exchanged) {
         if let Some(Attempt {
             stage: Stage::Delivered { result, .. },
             ..
@@ -265,7 +368,20 @@ impl ConsentAttempts {
         {
             if result.is_none() {
                 *result = Some(exchanged);
+                return;
             }
+        }
+        if let Exchanged::Tokens {
+            access_token,
+            refresh_token,
+            ..
+        } = exchanged
+        {
+            self.dropped.push(Dropped {
+                grant,
+                access_token,
+                refresh_token,
+            });
         }
     }
 
@@ -279,7 +395,8 @@ impl ConsentAttempts {
         let Ok(attempt) = self.live(nonce, now_ms) else {
             return Arrival::NoSuchAttempt;
         };
-        let connector = attempt.key.connector.clone();
+        let connector = attempt.plan.connector_name.clone();
+        let resource = attempt.plan.grant.resource.clone();
         let same = |held: &Secret32| binder.is_some_and(|binder| held.matches(binder));
         match &attempt.stage {
             Stage::Open { .. } | Stage::Bound { .. } => Arrival::NoSuchAttempt,
@@ -291,6 +408,7 @@ impl ConsentAttempts {
                 (true, Exchanged::Tokens { account, .. }) => Arrival::Show {
                     account: account.clone(),
                     connector,
+                    resource,
                     confirm: *confirm,
                 },
                 _ => Arrival::NoSuchAttempt,
@@ -318,12 +436,13 @@ impl ConsentAttempts {
                     Arrival::Show {
                         account,
                         connector,
+                        resource,
                         confirm,
                     }
                 }
             },
             Stage::Delivered { .. } => {
-                self.attempts.remove(nonce);
+                self.discard(nonce);
                 Arrival::Refused
             }
         }
@@ -374,7 +493,7 @@ impl ConsentAttempts {
             Some(Stage::Shown { binder: held, .. }) if held.matches(binder)
         );
         if owned {
-            self.attempts.remove(nonce);
+            self.discard(nonce);
         }
         owned
     }
@@ -385,7 +504,9 @@ impl ConsentAttempts {
     }
 
     pub fn forget(&mut self, key: &AttemptKey) {
-        self.attempts.retain(|_, attempt| &attempt.key != key);
+        self.remove_where(|attempt| &attempt.key == key);
+        let retired = self.retirements.entry(key.clone()).or_insert(0);
+        *retired = retired.saturating_add(1);
     }
 
     fn live(&mut self, nonce: &AttemptNonce, now_ms: u64) -> Result<&mut Attempt, CallbackRefusal> {
@@ -396,7 +517,7 @@ impl ConsentAttempts {
             .deadline_ms
             <= now_ms;
         if expired {
-            self.attempts.remove(nonce);
+            self.discard(nonce);
             return Err(CallbackRefusal::Expired);
         }
         self.attempts
@@ -405,8 +526,45 @@ impl ConsentAttempts {
     }
 
     fn expire(&mut self, now_ms: u64) {
-        self.attempts
-            .retain(|_, attempt| attempt.deadline_ms > now_ms);
+        self.remove_where(|attempt| attempt.deadline_ms <= now_ms);
+    }
+
+    fn remove_where(&mut self, ended: impl Fn(&Attempt) -> bool) {
+        let nonces: Vec<AttemptNonce> = self
+            .attempts
+            .iter()
+            .filter(|(_, attempt)| ended(attempt))
+            .map(|(nonce, _)| *nonce)
+            .collect();
+        for nonce in nonces {
+            self.discard(&nonce);
+        }
+    }
+
+    fn discard(&mut self, nonce: &AttemptNonce) {
+        let Some(attempt) = self.attempts.remove(nonce) else {
+            return;
+        };
+        let result = match attempt.stage {
+            Stage::Delivered {
+                result: Some(result),
+                ..
+            }
+            | Stage::Shown { result, .. } => result,
+            _ => return,
+        };
+        if let Exchanged::Tokens {
+            access_token,
+            refresh_token,
+            ..
+        } = result
+        {
+            self.dropped.push(Dropped {
+                grant: attempt.plan.grant,
+                access_token,
+                refresh_token,
+            });
+        }
     }
 }
 
