@@ -6826,8 +6826,6 @@ export interface ConversationSandbox {
   sinceMs: number
   /** Present exactly while state is waking: how long after sinceMs the controller waits for the runner before it gives the wake up. */
   wakeBudgetMs?: number
-  /** When the last committed snapshot was taken, on the gateway's clock. Absent before the first snapshot. A wake restores this snapshot. */
-  snapshotAtMs?: number
 }
 /** Bind a team-owned conversation to a profile its owning group may use (owned by that group or by the organization). Applies from the next turn; a running turn keeps the agent, model and payer it started with. A conversation owned by a person cannot be bound: personal chats keep their own agent and subscription. */
 export interface ConversationSetProfileParams {

@@ -385,7 +385,6 @@ async fn answer(
                             generation: sandbox.generation,
                             since_ms: sandbox.since_ms,
                             wake_budget_ms: sandbox.wake_budget_ms,
-                            snapshot_at_ms: None,
                         },
                     },
                 ))

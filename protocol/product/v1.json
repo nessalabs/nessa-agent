@@ -17366,12 +17366,6 @@
           "minimum": 1,
           "maximum": 600000,
           "description": "Present exactly while state is waking: how long after sinceMs the controller waits for the runner before it gives the wake up."
-        },
-        "snapshotAtMs": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991,
-          "description": "When the last committed snapshot was taken, on the gateway's clock. Absent before the first snapshot. A wake restores this snapshot."
         }
       },
       "required": ["state", "generation", "sinceMs"]

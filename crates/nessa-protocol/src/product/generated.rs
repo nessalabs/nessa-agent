@@ -7646,8 +7646,6 @@ pub struct ConversationSandbox {
     pub since_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wake_budget_ms: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub snapshot_at_ms: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
