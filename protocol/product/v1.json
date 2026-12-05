@@ -17557,7 +17557,7 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "A live group of the caller's organization; the root group is the organization itself."
+          "description": "A group of the caller's organization, or a deleted one, so a key left behind can be removed; the root group is the organization itself."
         },
         "provider": { "$ref": "#/$defs/ModelProviderName" }
       },

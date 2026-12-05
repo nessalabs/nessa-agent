@@ -296,12 +296,12 @@ pub(super) fn model_account_routes(
     if config.shared_deployment().is_some() {
         return None;
     }
-    let place = match Place::of(config) {
-        Ok(place) => place,
-        Err(error) => {
-            tracing::warn!(%error, "no local namespace for model keys; model account methods answer model_account_store_unavailable");
-            return None;
-        }
+    let Some(namespace) = config.namespace() else {
+        tracing::warn!("no local namespace for model keys; model account methods answer model_account_store_unavailable");
+        return None;
+    };
+    let place = Place {
+        namespace: namespace.to_path_buf(),
     };
     Some(Arc::new(ModelAccountRoutes::new(
         accounts,

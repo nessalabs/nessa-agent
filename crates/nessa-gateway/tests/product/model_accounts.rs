@@ -425,3 +425,45 @@ async fn spec_macc_001_a_failed_commit_puts_the_key_back() {
     );
     assert_eq!(fixture.stored()[&name], KEY, "the cleared key is put back");
 }
+
+#[tokio::test]
+async fn spec_macc_004_an_orphaned_key_of_a_deleted_team_is_cleared() {
+    use nessa_model_egress::application::{ModelKeyWriter, ProviderKey};
+    let directory = tempfile::tempdir().unwrap();
+    let fixture = fixture(&directory, MembershipRole::Admin).await;
+    let gone = fixture.team("Gone").await;
+    FileModelKeys::new(fixture.keys.clone())
+        .set(
+            "organization",
+            &gone,
+            EgressProvider::Anthropic,
+            &ProviderKey::new("sk-ant-left".into()),
+        )
+        .await
+        .unwrap();
+    let listed = fixture.call("group.list", json!({})).await.unwrap();
+    fixture
+        .call(
+            "group.delete",
+            json!({"revision": listed["revision"], "groupId": gone}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        code(
+            fixture
+                .call("modelAccount.setKey", set("again", 0, &gone, KEY))
+                .await
+        ),
+        "group_not_found"
+    );
+    let cleared = fixture
+        .call(
+            "modelAccount.clearKey",
+            json!({"requestId": "sweep", "revision": 0, "groupId": gone, "provider": "anthropic"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cleared["applied"], true);
+    assert_eq!(fixture.stored(), json!({}));
+}

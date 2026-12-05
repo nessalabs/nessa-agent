@@ -126,6 +126,13 @@ fn provider_of(name: ModelProviderName) -> EgressProvider {
     }
 }
 
+fn provider_label(provider: EgressProvider) -> &'static str {
+    match provider {
+        EgressProvider::Anthropic => "anthropic",
+        EgressProvider::Openai => "openai",
+    }
+}
+
 fn provider_name(provider: EgressProvider) -> ModelProviderName {
     match provider {
         EgressProvider::Anthropic => ModelProviderName::Anthropic,
@@ -160,7 +167,8 @@ fn key_fingerprint(
         .chain_update([0])
         .chain_update(group.as_str().as_bytes())
         .chain_update([0])
-        .chain_update([provider as u8])
+        .chain_update(provider_label(provider).as_bytes())
+        .chain_update([0])
         .chain_update(key.as_bytes())
         .finalize();
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -322,7 +330,23 @@ impl Command<'_> {
                 &self.fingerprint,
             )
             .await;
-        if !matches!(applied, Ok(ModelAccountApplied::Committed(_))) {
+        let recorded = match &applied {
+            Ok(ModelAccountApplied::Committed(_)) => true,
+            Ok(_) => false,
+            Err(_) => matches!(
+                routes
+                    .accounts
+                    .replayed(
+                        self.caller.organization,
+                        &self.kept,
+                        &self.change,
+                        &self.fingerprint,
+                    )
+                    .await,
+                Ok(Some(ModelAccountApplied::Repeated(_))) | Err(_)
+            ),
+        };
+        if !recorded {
             let restored = match &previous {
                 Some(previous) => {
                     routes
@@ -403,7 +427,6 @@ async fn clear_key(
     if let Some(answer) = command.replayed(routes).await? {
         return Ok(answer);
     }
-    live_group(state, caller, command.change.group()).await?;
     command.run(state, routes, None).await
 }
 

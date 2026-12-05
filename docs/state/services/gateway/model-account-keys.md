@@ -29,16 +29,16 @@ model:
     Write: "The change writes the key (set) or deletes it (clear)."
     Commit: "The change records its request and flag at the next revision, or puts
       back the key it found if the revision moved."
-    Fail: "The commit fails, so the change puts back the key it found and answers
-      model_account_store_unavailable."
+    Fail: "The commit fails, so the change puts back the key it found (or, if that
+      write fails too, leaves it) and answers unavailable."
     Reply: "The answer reaches the admin and the lock is released."
     Crash: "The leader dies; every change in flight is lost and its lock with it."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T22:38:20.303Z
+  date: 2026-12-05T23:03:29.814Z
   config: tla/services/gateway/ModelAccountKeys.cfg
-  modelDigest: ff3147d2e60dd90637be9c6759f9b75489526be1d293b33862824f25b27b034e
-  states: 1840
+  modelDigest: 1d49b8d5af36c5a17623f7c96824bbd28ddf8fb684150eb5bfc78ef79901d275
+  states: 1974
   held:
     - TypeOK
     - KeyIsLastAnswer
@@ -84,7 +84,10 @@ Both rules hold except after a crash between `Write` and `Commit` (the
 (a set key is used from the next request, a cleared key is gone), until the
 admin's retry or the next change completes. Nothing was answered for it, so
 no admin was told something false. Putting the key back after a failed commit
-is itself a write: if it fails too, the leader is in the same `leftover` state.
+is itself a write: if it fails too, the leader is in the same `leftover` state
+(the `Fail` step's second branch). When the store cannot say whether the commit
+landed, the change reads its request record again and puts the key back only
+when the request is not recorded. `Fail` and `Crash` share the one-fault scope.
 
 ## Scenario
 

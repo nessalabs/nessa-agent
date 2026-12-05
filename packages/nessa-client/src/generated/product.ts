@@ -6886,7 +6886,7 @@ export interface ModelAccountClearKeyParams {
   requestId: string
   /** As modelAccount.get. */
   revision: number
-  /** A live group of the caller's organization; the root group is the organization itself. */
+  /** A group of the caller's organization, or a deleted one, so a key left behind can be removed; the root group is the organization itself. */
   groupId: string
   provider: ModelProviderName
 }

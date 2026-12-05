@@ -105,12 +105,15 @@ Reply(r) ==
 
 Fail(r) ==
   /\ SecretFirst /\ pc[r] = "wrote"
-  /\ secret' = IF Restore THEN prior[r] ELSE secret
+  /\ \/ /\ secret' = IF Restore THEN prior[r] ELSE secret
+        /\ UNCHANGED leftover
+     \/ /\ secret' = secret
+        /\ leftover' = TRUE
   /\ Move(r, "done")
   /\ answered' = [answered EXCEPT ![r] = "failed"]
   /\ Free
   /\ crashes' = crashes + 1
-  /\ UNCHANGED <<flag, rev, expected, recorded, last, leftover, prior>>
+  /\ UNCHANGED <<flag, rev, expected, recorded, last, prior>>
 
 Crash ==
   /\ \E r \in Reqs : pc[r] \in {"begun", "locked", "wrote", "recorded", "committed"}

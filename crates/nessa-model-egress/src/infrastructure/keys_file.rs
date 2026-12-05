@@ -56,6 +56,10 @@ impl FileModelKeys {
             file.as_file_mut().write_all(&text).map_err(unavailable)?;
             file.as_file_mut().sync_all().map_err(unavailable)?;
             file.persist(&path).map_err(unavailable)?;
+            #[cfg(unix)]
+            std::fs::File::open(parent)
+                .and_then(|folder| folder.sync_all())
+                .map_err(unavailable)?;
             Ok(previous.map(ProviderKey::new))
         })
         .await

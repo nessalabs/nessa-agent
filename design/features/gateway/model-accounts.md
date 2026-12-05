@@ -24,8 +24,8 @@ The key change order is the ModelAccountKeys model
   Required scenarios: account-store-sqlite, account-store-postgres
 - **MACC-003**: A key is probed once with its provider before anything is saved. A key the provider refuses (401, or 403 from Anthropic) is refused `model_key_rejected`; no answer, or any other answer, is refused `model_provider_unanswered`. Neither writes a key or moves the revision.
   Required scenarios: a-key-the-provider-refuses-is-not-saved, a-key-probe-reads-only-the-answer-status
-- **MACC-004**: Only a live group of the caller's organization has an account (the root group is the organization's), and only an active admin who manages the gateway's credentials reads or changes one (Cedar `credential.manage`). A group that holds a key cannot be deleted. A key is 1 to 512 visible ASCII characters and is never returned.
-  Required scenarios: only-live-groups-and-well-formed-commands, members-are-refused
+- **MACC-004**: Only a live group of the caller's organization has an account (the root group is the organization's), and only an active admin who manages the gateway's credentials reads or changes one (Cedar `credential.manage`). A group that holds a key cannot be deleted, and `clearKey` takes any group id, so a key left behind by a crash for a deleted group can still be removed. A key is 1 to 512 visible ASCII characters and is never returned.
+  Required scenarios: only-live-groups-and-well-formed-commands, members-are-refused, an-orphaned-key-of-a-deleted-team-is-cleared
 - **MACC-005**: The payer of a team turn is the owning team when it has a key for the provider, otherwise the organization (`fallback: true`), otherwise none (`model_account_missing`). It never depends on who started the turn and never walks through a parent group. `fallsBackToOrganization` says a team lacks a key the organization holds.
   Required scenarios: payer-is-the-team-or-the-root, a-parent-key-never-pays-for-a-child-team, a-team-falls-back-only-for-a-key-the-organization-holds
 
@@ -57,9 +57,17 @@ model's `leftover`); key changes reach an audit record with P2-3's `AuditSink`;
 both processes read `NESSA_EGRESS_MODEL_KEYS` until the egress runs in-process
 (next PR); one key lock serves every organization.
 
+Round 2. No P1. Fixed: an `apply` error reads the request record again and
+puts the key back only when the request is not recorded; a failed put-back is
+modelled (`Fail` sets `leftover`); `clearKey` takes a deleted group's id; the
+fingerprint hashes the provider's name, not its enum position; the key file's
+folder is synced after the rename; model account routes no longer depend on
+the ledger's place. Kept: key copies in memory beyond the file bytes are not
+zeroized (the gateway is the key's only reader until `SecretStore`).
+
 ## Verification
 
-- `spec_macc_001_set_read_and_clear_a_team_key`, `spec_macc_001_a_failed_commit_puts_the_key_back`, `spec_macc_003_a_key_the_provider_refuses_is_not_saved`, `spec_macc_004_only_live_groups_and_well_formed_commands`, `spec_macc_004_members_are_refused` in `crates/nessa-gateway/tests/product/model_accounts.rs`.
+- `spec_macc_001_set_read_and_clear_a_team_key`, `spec_macc_001_a_failed_commit_puts_the_key_back`, `spec_macc_003_a_key_the_provider_refuses_is_not_saved`, `spec_macc_004_only_live_groups_and_well_formed_commands`, `spec_macc_004_members_are_refused`, `spec_macc_004_an_orphaned_key_of_a_deleted_team_is_cleared` in `crates/nessa-gateway/tests/product/model_accounts.rs`.
 - `spec_macc_002_account_store_sqlite`, `spec_macc_002_account_store_postgres` in `crates/nessa-conversation/tests/conversation/agent_profiles_store.rs`.
 - `spec_macc_005_payer_is_the_team_or_the_root`, `spec_macc_005_a_parent_key_never_pays_for_a_child_team`, `spec_macc_005_a_team_falls_back_only_for_a_key_the_organization_holds` in `crates/nessa-conversation/tests/conversation/model_accounts.rs`.
 - `spec_macc_003_a_key_probe_reads_only_the_answer_status`, `the_key_file_keeps_each_key_until_it_is_cleared` in `crates/nessa-model-egress/tests/gateways.rs`.
