@@ -39,8 +39,15 @@ mod logging_tests {
             .split(',')
             .map(|directive| directive.split('=').next().unwrap_or_default())
             .collect();
+        let mut section = "";
         let mut crates: Vec<String> = manifest
             .lines()
+            .filter(|line| {
+                if line.starts_with('[') {
+                    section = line;
+                }
+                section.ends_with("dependencies]") && !section.contains("dev-dependencies")
+            })
             .filter(|line| line.starts_with("nessa-") && line.contains("path = \"../"))
             .filter_map(|line| line.split_whitespace().next())
             .map(|name| name.replace('-', "_"))
