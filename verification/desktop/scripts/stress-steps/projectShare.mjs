@@ -11,7 +11,7 @@ import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.
 export const plan = {
   knob: "projectShares",
   default: 1,
-  what: "a person's project with two chats and a task in it: the person it is shared with lists none of its chats through share.chats until something is shared, only the one chat shared with them, both once the project is shared, none again once both shares stop, and none for a project that is not there; in their own window the shared project opens from Shared with you with only its Chats and Tasks tabs and no New chat, New tab or New task, its Chats tab lists both chats and opens one read only in the window's own chat view, its Tasks tab lists the task, and once the shares stop the page says their access ended",
+  what: "a person's project with two chats and a task in it: the person it is shared with lists none of its chats through share.chats until something is shared, only the one chat shared with them, both once the project is shared, none again once both shares stop, and none for a project that is not there; in their own window the shared project opens from Shared with you with only its Chats and Tasks tabs and no New chat, New tab or New task, its Chats tab lists both chats and opens one read only in the window's own chat view, its Tasks tab lists the task, a chat the owner archives leaves both share.chats and the Chats tab, and once the shares stop the page says their access ended",
   after: 310,
 }
 
@@ -120,10 +120,10 @@ const same = (left, right) =>
 
 /**
  * projectShare: the first person makes a project of their own, talks in two
- * chats in it and opens a task on it. The second person asks share.chats for
- * that project at each step: with nothing shared, with one chat shared, with
- * the project shared, after both shares stop, and for a project id nobody
- * has. While the project is shared, their own window opens it from Shared
+ * chats in it, opens a task on it, and archives one chat while it is shared.
+ * The second person asks share.chats for that project at each step: with
+ * nothing shared, with one chat shared, with the project shared, after the
+ * archive, after both shares stop, and for a project id nobody has. While the project is shared, their own window opens it from Shared
  * with you and walks its Chats and Tasks tabs.
  */
 export default async function projectShareStep(run, step, failures) {
@@ -222,6 +222,21 @@ export default async function projectShareStep(run, step, failures) {
       issue,
       failures,
     )
+
+    await owner.client.conversation.archive(chats[1])
+    await expect([chats[0]], "the owner archived a chat of the project")
+    if (shown) {
+      const gone = await waitFor(async () => {
+        if ((await shown.locator(`[data-chat="${chats[1]}"]`).count()) === 0) return true
+        await lookAgain(other.page)
+        return false
+      }, 45_000)
+      if (!gone)
+        failures.push(
+          "the shared project's Chats tab still lists a chat the owner archived",
+        )
+      await shot(run, other.page, "archived")
+    }
 
     await owner.client.shares.revoke({
       requestId: `${tag}-stop-channel`,

@@ -1,4 +1,5 @@
 .project-chats {
+  --project-chats-line: 20px;
   display: flex;
   flex: 1;
   justify-content: center;
@@ -124,7 +125,7 @@
 }
 
 .project-chats-row .desktop-list-row-title {
-  line-height: 20px;
+  line-height: var(--project-chats-line);
 }
 
 .project-chats-row .desktop-list-row-leading {
@@ -136,7 +137,7 @@
   color: var(--desktop-faint);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  line-height: 20px;
+  line-height: var(--project-chats-line);
   text-align: right;
 }
 

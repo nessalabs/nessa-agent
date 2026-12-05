@@ -14,7 +14,7 @@ import { useWorkspaceSelector } from "../../workspace"
 import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import { lostAccess } from "../adapters/shares-gateway"
 import { OwnerMark } from "../../teams"
-import { accessLabels, subjectName, type Share } from "../model/shares"
+import { accessLabels, subjectName, listedChats, type Share } from "../model/shares"
 import { AccessEnded, useSharedViewer } from "./shared-access"
 import { useSharedProjectChats, useShareCandidates } from "./shares-context"
 
@@ -45,7 +45,10 @@ export function SharedProject({
   const { share, viewer, ended, refuse } = useSharedViewer(work, opened)
   const listed = useSharedProjectChats(channelId)
   const guests = useWorkspaceSelector((root) => root.workspace.guests)
-  const sessions = useMemo(() => Object.values(guests), [guests])
+  const sessions = useMemo(
+    () => listedChats(guests, listed, share?.lead),
+    [guests, listed, share?.lead],
+  )
   const candidates = useShareCandidates()
   const known = candidates.kind === "read" ? candidates.value : undefined
   const [front, setFront] = useState<SharedTab>("chats")

@@ -4,6 +4,7 @@ import {
   endFromDateField,
   hasEnded,
   guestChats,
+  listedChats,
   projectChatsAnswered,
   type ProjectChatsRead,
   type SharedChatRow,
@@ -15,6 +16,7 @@ import {
   type Share,
   type SharesRead,
 } from "./shares"
+import type { SessionSummary } from "../../workspace/model/workspace-index"
 
 const base: Share = {
   work: { kind: "conversation", id: "c1" },
@@ -213,5 +215,16 @@ describe("shares as the window reads them", () => {
     ])
     const stopped = guestChats(guests, read(), projects)
     expect(stopped.map((each) => each.access)).toEqual(["ended", "ended"])
+  })
+
+  it("lists a project's chats by its newest answer and its lead, whatever other guest chats the window holds", () => {
+    const summary = (id: string) => ({ id }) as SessionSummary
+    const guests = { a: summary("a"), b: summary("b"), gone: summary("gone") }
+    const listed = { seq: 2, rows: [row("b")], complete: true }
+    expect(listedChats(guests, listed, "a").map((each) => each.id)).toEqual(["b", "a"])
+    expect(listedChats(guests, { seq: 3, rows: [], complete: true }, undefined)).toEqual(
+      [],
+    )
+    expect(listedChats(guests, listed, "missing").map((each) => each.id)).toEqual(["b"])
   })
 })
