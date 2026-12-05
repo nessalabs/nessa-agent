@@ -14,7 +14,9 @@ function world() {
     linked: true as boolean,
     until: 20 * DAY,
     sharedWith: [] as { kind: "person" | "group"; id: string }[],
+    complete: true,
     links: 0,
+    beforeLink: async () => {},
   }
   const org = {
     offers: [] as ShareOfferView[],
@@ -36,6 +38,7 @@ function world() {
             relay: "relay.acme.test:7443",
           },
           sharedWith: mac.sharedWith,
+          sharedWithComplete: mac.complete,
         }
       : {}),
   })
@@ -48,7 +51,10 @@ function world() {
           proof: "d".repeat(128),
           provedAtMs: now,
         }),
-        link: async () => {
+        link: async (params) => {
+          await mac.beforeLink()
+          if (params.renews !== undefined && (!mac.linked || params.renews !== mac.until))
+            throw new NessaRpcError("org_link_changed", "changed")
           mac.links += 1
           mac.until = now + REGISTRATION_LIFE_MS
           return status()
@@ -176,6 +182,44 @@ describe("offerKeeper", () => {
     keeper.ask()
     await keeper.settled()
     expect(mac.links).toBe(2)
+  })
+
+  it("a renewal still on its way when the Mac is unlinked does not link it again", async () => {
+    const { mac, org, ports } = world()
+    mac.until = 10 * DAY
+    mac.sharedWith = [{ kind: "person", id: "kai" }]
+    org.offers.push({
+      offerId: "offer-0",
+      gatewayKey: MAC_KEY,
+      from: "owner",
+      subject: { kind: "person", id: "kai" },
+      offeredAtMs: 0,
+    })
+    mac.beforeLink = async () => {
+      mac.linked = false
+    }
+    const keeper = offerKeeper(ports())
+    keeper.ask()
+    await keeper.settled()
+    expect(mac.linked).toBe(false)
+    expect(mac.links).toBe(0)
+    expect(org.offers).toEqual([])
+  })
+
+  it("keeps offers it cannot tell are unwanted when the Mac's list is cut short", async () => {
+    const { mac, org, ports } = world()
+    mac.sharedWith = [
+      { kind: "person", id: "kai" },
+      { kind: "person", id: "mo" },
+    ]
+    const keeper = offerKeeper(ports())
+    keeper.ask()
+    await keeper.settled()
+    mac.sharedWith = [{ kind: "person", id: "kai" }]
+    mac.complete = false
+    keeper.ask()
+    await keeper.settled()
+    expect(subjectsOf(org.offers)).toEqual(["person:kai", "person:mo"])
   })
 
   it("an ask while a run goes runs once more after it", async () => {

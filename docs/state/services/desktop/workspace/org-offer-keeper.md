@@ -27,15 +27,16 @@ model:
   config: tla/services/desktop/workspace/OrgOfferKeeper.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T04:19:51.624Z
+  date: 2026-12-05T05:33:06.174Z
   config: tla/services/desktop/workspace/OrgOfferKeeper.cfg
-  modelDigest: d250411b0f9e6ad8fb88968d72184c97c35c439e42760f273f18b771a6d50076
-  states: 1432
+  modelDigest: d73265c3b47b6279943150b7e3606fdacc8ceb34de78e0f3cea7c6682b5fe636
+  states: 1739
   held:
     - TypeOK
     - Bounded
     - Settled
     - UnlinkedOffersNothing
+    - LinkedOnlyByPerson
   broke: []
   unchecked: []
 ---
@@ -78,7 +79,12 @@ Mac again, whatever the answer, and asks the keeper to run.
 
 A registration lasts 30 days. A keeper run that finds the Mac linked to an
 organization the window is signed in to, with less than half of that left,
-links again with a fresh proof.
+links again with a fresh proof. The renewal names the link it renews
+(`renews`, that link's `registeredUntilMs`), and the Mac takes it only while
+that same link is held, deciding under the same lock as every other link
+change. A person who unlinks while a renewal is on its way stays unlinked:
+the renewal is refused `org_link_changed` and the run carries on from a
+fresh read of the Mac.
 
 ## The keeper
 
@@ -103,6 +109,11 @@ otherwise. The plan (`offerPlan`) only looks at offers naming the Mac's key:
   (by posting time, then id, so every window keeps the same one) for a subject
   that is.
 
+`sharedWith` holds at most 128 subjects. When more hold a live share, the Mac
+says so (`sharedWithComplete: false`), and a subject missing from the list may
+still hold one. Such a partial read only posts and drops duplicates: it never
+withdraws an offer for a subject it did not list.
+
 A withdrawal another window already made answers `offer_not_found`, which is
 not a failure. A refused post (the subject left the organization, the sender
 holds the most offers allowed) is logged and tried again next run.
@@ -115,8 +126,9 @@ withdraws the newer offer.
 
 ## Model
 
-`OrgOfferKeeper.tla` has one subject, two windows, and one change by the
-person (share, stop sharing, link or unlink). The windows run periodically,
+`OrgOfferKeeper.tla` has one subject, two windows, one change by the
+person (share, stop sharing, link or unlink), and one renewal that reads the
+link and later reaches the Mac. The windows run periodically,
 read the Mac, read the organization, then post or withdraw one offer per step
 from those reads. Its invariants:
 
@@ -126,8 +138,10 @@ from those reads. Its invariants:
   exactly what the Mac wants, once each.
 - **UnlinkedOffersNothing**: once the windows are quiet and the Mac is
   unlinked, nothing from it is offered.
+- **LinkedOnlyByPerson**: the Mac is linked only while the person last chose
+  it, so no renewal undoes an unlink.
 
-Five negative controls (`scripts/state-docs/probes/org-offer-keeper.mjs`)
+Six negative controls (`scripts/state-docs/probes/org-offer-keeper.mjs`)
 each remove one guard, and each breaks a rule:
 
 - not running again after a change
@@ -135,6 +149,7 @@ each remove one guard, and each breaks a rule:
 - acting on an old read of the offers
 - posting again from one read
 - wanting the shares while unlinked
+- taking a renewal whichever link is held
 
 The model has one subject because subjects do not interact. `offer-plan.test.ts`
 covers several subjects and offers from other gateways, and

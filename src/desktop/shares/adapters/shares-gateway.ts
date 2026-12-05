@@ -183,13 +183,13 @@ export function sharesGateway({
       const { shares } = await connected()
       const [read, organization] = await Promise.all([
         shares.candidates(query),
-        linked().then(
-          async (found) => found && { found, read: await found.candidates(query) },
-          (error: unknown) => {
-            console.warn("The linked organization's people were not read", error)
-            return undefined
-          },
-        ),
+        (async () => {
+          const found = await linked()
+          return found && { found, read: await found.candidates(query) }
+        })().catch((error: unknown) => {
+          console.warn("The linked organization's people were not read", error)
+          return undefined
+        }),
       ])
       const own = candidatesFrom(read)
       if (!organization) return own

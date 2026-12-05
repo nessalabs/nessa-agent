@@ -57,4 +57,10 @@ export const probes = [
     mutate: (spec) =>
       spec.replace("Wanted == IF linked THEN shared ELSE {}", "Wanted == shared"),
   },
+  {
+    document: keeper,
+    name: "Take a renewal whichever link is held",
+    expectedRules: ["LinkedOnlyByPerson"],
+    mutate: (spec) => spec.replace("IF linked /\\ gen = renewing[w]", "IF TRUE"),
+  },
 ]

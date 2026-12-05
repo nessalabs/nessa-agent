@@ -16525,6 +16525,12 @@
           "maxLength": 512,
           "x-utf8MaxBytes": 512,
           "description": "The organization's relay, where teammates reach this gateway. Absent when it has none."
+        },
+        "renews": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registeredUntilMs of the link this one renews. When given, the link is taken only while that exact link is still held, so a renewal never brings back a link that was removed or replaced (org_link_changed)."
         }
       },
       "required": ["organizationId", "organizationName", "keys", "registration"]
@@ -16598,6 +16604,10 @@
           "items": { "$ref": "#/$defs/OfferSubject" },
           "x-whole": "crates/nessa-auth/src/application/org_offers.rs#MAX_OFFERS_PER_SENDER",
           "description": "org.linkStatus only, with a link: the linked organization's people and teams that hold a live share on this gateway, at most 128, each once."
+        },
+        "sharedWithComplete": {
+          "type": "boolean",
+          "description": "org.linkStatus only, with a link: whether sharedWith names every one of them. When false, more hold a live share than it lists, so it must not be read as who does not."
         }
       },
       "required": []
@@ -16685,9 +16695,10 @@
         "statement_not_yet_valid",
         "statement_expired",
         "statement_too_long",
-        "statement_older"
+        "statement_older",
+        "org_link_changed"
       ],
-      "description": "Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. person_mismatch: this gateway is linked for another person of the organization; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one)."
+      "description": "Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. person_mismatch: this gateway is linked for another person of the organization; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one). org_link_changed: the renewal named a link that is no longer held."
     },
     "GuestRefreshParams": {
       "type": "object",

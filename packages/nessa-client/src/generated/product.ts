@@ -6482,6 +6482,8 @@ export interface OrgLinkParams {
   registration: string
   /** The organization's relay, where teammates reach this gateway. Absent when it has none. */
   relay?: string
+  /** The registeredUntilMs of the link this one renews. When given, the link is taken only while that exact link is still held, so a renewal never brings back a link that was removed or replaced (org_link_changed). */
+  renews?: number
 }
 /** The organization this gateway is linked to. */
 export interface OrgLinkView {
@@ -6503,6 +6505,8 @@ export interface OrgLinkStatusResult {
   gatewayKey?: string
   /** org.linkStatus only, with a link: the linked organization's people and teams that hold a live share on this gateway, at most 128, each once. */
   sharedWith?: OfferSubject[]
+  /** org.linkStatus only, with a link: whether sharedWith names every one of them. When false, more hold a live share than it lists, so it must not be read as who does not. */
+  sharedWithComplete?: boolean
 }
 /** Result of org.unlink: the link is gone, every share with that organization's people and teams is removed, and their open sessions end. */
 export interface OrgUnlinkResult {
@@ -6525,7 +6529,7 @@ export interface OrgGatewayProofResult {
   /** When the gateway signed it, in Unix milliseconds. */
   provedAtMs: number
 }
-/** Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. person_mismatch: this gateway is linked for another person of the organization; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one). */
+/** Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. person_mismatch: this gateway is linked for another person of the organization; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one). org_link_changed: the renewal named a link that is no longer held. */
 export const OrgLinkErrorCode = {
   InvalidRequest: "invalid_request",
   OrgMismatch: "org_mismatch",
@@ -6542,6 +6546,7 @@ export const OrgLinkErrorCode = {
   StatementExpired: "statement_expired",
   StatementTooLong: "statement_too_long",
   StatementOlder: "statement_older",
+  OrgLinkChanged: "org_link_changed",
 } as const
 export type OrgLinkErrorCode = (typeof OrgLinkErrorCode)[keyof typeof OrgLinkErrorCode]
 /** A guest of a linked organization presents a newer signed guest session statement for this gateway and the same key, before the held one ends. Its groups and end time replace the held ones at once. */

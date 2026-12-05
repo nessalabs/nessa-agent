@@ -121,6 +121,7 @@ pub enum LinkRefusal {
     Malformed,
     OtherOrganization,
     OtherPerson,
+    Changed,
     Statement(StatementRefusal),
 }
 
@@ -147,6 +148,7 @@ pub fn may_hold(
 pub struct LinkOrg<'a> {
     pub this_gateway: &'a DeviceKey,
     pub now_ms: u64,
+    pub renews: Option<u64>,
 }
 
 impl LinkOrg<'_> {
@@ -173,6 +175,11 @@ impl LinkOrg<'_> {
             relay,
         })
         .ok_or(LinkRefusal::Malformed)?;
+        if let Some(renews) = self.renews {
+            if held.map(|held| held.link.registered_until_ms()) != Some(renews) {
+                return Err(LinkRefusal::Changed);
+            }
+        }
         may_hold(held, &link.organization, owner)?;
         let held_issued_at_ms = held.map(|held| held.link.registration_issued_at_ms());
         accept_registration(

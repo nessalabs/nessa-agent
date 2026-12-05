@@ -628,7 +628,7 @@ export {
   type GuestReachShown,
   type GuestReachView,
 } from "./application/guest-reach.js"
-export { OrgErrorCode, ShareErrorCode } from "./generated/product.js"
+export { OrgErrorCode, OrgLinkErrorCode, ShareErrorCode } from "./generated/product.js"
 export type {
   ShareAccessLevel,
   ShareCandidatesResult,

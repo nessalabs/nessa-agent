@@ -126,7 +126,7 @@ fn org_link_shares(
         return Ok(None);
     };
     let prefix = org_prefix(link.organization());
-    let limit = i64::try_from(most).map_err(|_| ConversationError::Metadata)?;
+    let limit = i64::try_from(most.saturating_add(1)).map_err(|_| ConversationError::Metadata)?;
     let mut statement = transaction
         .prepare(
             "SELECT DISTINCT subject_kind, subject_id FROM grants.resource_shares \
@@ -150,7 +150,13 @@ fn org_link_shares(
         shared_with.push(subject);
     }
     drop(statement);
-    Ok(Some(OrgLinkShares { link, shared_with }))
+    let complete = shared_with.len() <= most;
+    shared_with.truncate(most);
+    Ok(Some(OrgLinkShares {
+        link,
+        shared_with,
+        complete,
+    }))
 }
 
 impl OrgLinkStore for LocalConversationStore {

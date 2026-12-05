@@ -149,6 +149,7 @@ fn link_refusal(refusal: LinkRefusal) -> OrgLinkErrorCode {
         LinkRefusal::Malformed => OrgLinkErrorCode::InvalidRequest,
         LinkRefusal::OtherOrganization => OrgLinkErrorCode::OrgMismatch,
         LinkRefusal::OtherPerson => OrgLinkErrorCode::PersonMismatch,
+        LinkRefusal::Changed => OrgLinkErrorCode::OrgLinkChanged,
         LinkRefusal::Statement(refusal) => statement_code(refusal),
     }
 }
@@ -207,6 +208,7 @@ async fn link(
                 LinkOrg {
                     this_gateway: &guests.this_gateway,
                     now_ms: now,
+                    renews: params.renews,
                 }
                 .execute(
                     organization,
@@ -241,6 +243,7 @@ async fn link(
             link: Some(view(&link)),
             gateway_key: None,
             shared_with: None,
+            shared_with_complete: None,
         },
     ))
 }
@@ -303,6 +306,7 @@ async fn status(state: &ProductRouteState, frame: &RequestFrame) -> Answer {
         &OrgLinkStatusResult {
             gateway_key: this_gateway,
             link: held.as_ref().map(|held| view(&held.link)),
+            shared_with_complete: held.as_ref().map(|held| held.complete),
             shared_with: held.map(|held| {
                 held.shared_with
                     .iter()

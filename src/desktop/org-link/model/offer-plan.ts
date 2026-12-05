@@ -35,12 +35,14 @@ function older(a: SentOffer, b: SentOffer): number {
  * Post one offer for each wanted subject with none from `gatewayKey`;
  * withdraw each offer from `gatewayKey` for a subject not wanted, and every
  * one but the oldest for a subject that is. Offers from other gateways are
- * left alone.
+ * left alone. When `wanted` is not `complete`, a subject missing from it may
+ * still hold a share, so its offer stays: only duplicates go.
  */
 export function offerPlan(
   wanted: readonly OfferSubject[],
   sent: readonly SentOffer[],
   gatewayKey: string,
+  complete = true,
 ): OfferPlan {
   const wants = new Set(wanted.map(key))
   const kept = new Map<string, SentOffer>()
@@ -49,7 +51,8 @@ export function offerPlan(
     .filter((each) => each.gatewayKey === gatewayKey)
     .sort(older)) {
     const subject = key(offer.subject)
-    if (!wants.has(subject) || kept.has(subject)) withdraw.push(offer.offerId)
+    if (kept.has(subject) || (complete && !wants.has(subject)))
+      withdraw.push(offer.offerId)
     else kept.set(subject, offer)
   }
   const post: OfferSubject[] = []

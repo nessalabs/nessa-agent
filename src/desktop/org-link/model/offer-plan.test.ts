@@ -53,4 +53,15 @@ describe("offerPlan", () => {
       withdraw: ["o1", "o2"],
     })
   })
+
+  it("withdraws only duplicates when the Mac's list of who it shares with is cut short", () => {
+    expect(
+      offerPlan(
+        [kai],
+        [sent("o1", kai, 1), sent("o2", design, 2), sent("o3", design, 3)],
+        mac,
+        false,
+      ),
+    ).toEqual({ post: [], withdraw: ["o3"] })
+  })
 })

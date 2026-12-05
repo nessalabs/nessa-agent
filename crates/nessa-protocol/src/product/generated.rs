@@ -7130,6 +7130,8 @@ pub struct OrgLinkParams {
     pub registration: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renews: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -7150,6 +7152,8 @@ pub struct OrgLinkStatusResult {
     pub gateway_key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared_with: Option<Vec<OfferSubject>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_with_complete: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -7201,6 +7205,8 @@ pub enum OrgLinkErrorCode {
     StatementTooLong,
     #[serde(rename = "statement_older")]
     StatementOlder,
+    #[serde(rename = "org_link_changed")]
+    OrgLinkChanged,
 }
 impl OrgLinkErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -7220,6 +7226,7 @@ impl OrgLinkErrorCode {
             Self::StatementExpired => "statement_expired",
             Self::StatementTooLong => "statement_too_long",
             Self::StatementOlder => "statement_older",
+            Self::OrgLinkChanged => "org_link_changed",
         }
     }
 }

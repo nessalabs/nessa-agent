@@ -170,6 +170,18 @@ describe("sharing over the gateway client", () => {
       },
     })
     expect((await alone.candidates()).people.map((each) => each.id)).toEqual(["owner"])
+    const refused = sharesGateway({
+      connected: async () => value,
+      chats,
+      linked: async () => ({
+        organizationId: "acme",
+        name: "Acme",
+        candidates: async () => {
+          throw new Error("organization dropped")
+        },
+      }),
+    })
+    expect((await refused.candidates()).people.map((each) => each.id)).toEqual(["owner"])
   })
 
   it("shares with an organization's person by naming the organization, and tells the keeper after every answer", async () => {

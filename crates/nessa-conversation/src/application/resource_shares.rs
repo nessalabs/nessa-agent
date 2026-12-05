@@ -171,6 +171,7 @@ pub struct HeldOrgLink {
 pub struct OrgLinkShares {
     pub link: OrgLink,
     pub shared_with: Vec<nessa_auth::domain::OwnerRef>,
+    pub complete: bool,
 }
 
 pub trait OrgLinkStore: Send + Sync {

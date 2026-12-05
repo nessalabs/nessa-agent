@@ -28,6 +28,7 @@ impl OrgLinkStore for Links {
             Ok(link.map(|link| OrgLinkShares {
                 link,
                 shared_with: Vec::new(),
+                complete: true,
             }))
         })
     }

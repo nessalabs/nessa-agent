@@ -9,7 +9,7 @@
  * goes runs after it. A link with less than half its registration left is
  * renewed in the same run.
  */
-import { NessaRpcError, OrgErrorCode, type OrgApi } from "@nessa/client"
+import { NessaRpcError, OrgErrorCode, OrgLinkErrorCode, type OrgApi } from "@nessa/client"
 import { linkMac, type OrgLinkPorts } from "./link-mac"
 import { nothingToDo, offerPlan, type OfferSubject } from "../model/offer-plan"
 
@@ -69,15 +69,31 @@ async function run(ports: OrgLinkPorts): Promise<boolean> {
       const link = status.link
       const here = link?.organizationId === keys.organizationId
       if (here && link.registeredUntilMs - ports.now() < REGISTRATION_LIFE_MS / 2) {
-        await linkMac(ports, gatewayId)
-        changed = true
+        await linkMac(ports, gatewayId, link.registeredUntilMs).then(
+          () => {
+            changed = true
+          },
+          (error: unknown) => {
+            if (!(
+              error instanceof NessaRpcError &&
+              error.code === OrgLinkErrorCode.OrgLinkChanged
+            ))
+              throw error
+          },
+        )
         status = await mac.org.linkStatus()
       }
-      const wanted = here ? subjects(status) : []
+      const linked = status.link?.organizationId === keys.organizationId
+      const wanted = linked ? subjects(status) : []
       const { offers } = await organization.shares.sentOffers()
-      const plan = offerPlan(wanted, offers, gatewayKey)
+      const plan = offerPlan(
+        wanted,
+        offers,
+        gatewayKey,
+        !linked || status.sharedWithComplete !== false,
+      )
       if (nothingToDo(plan)) continue
-      const relay = here ? status.link?.relay : undefined
+      const relay = linked ? status.link?.relay : undefined
       for (const subject of plan.post) {
         const name = await named()
         await organization.shares

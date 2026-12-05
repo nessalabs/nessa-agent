@@ -52,9 +52,15 @@ export function linkedName(name: string): string {
  * Link the Mac to the organization at `gatewayId`: the Mac proves it holds
  * its key for the person the window is there, the organization registers it
  * to them, and the Mac keeps the registration. A fresh proof every time,
- * also when it renews a link it holds.
+ * also when it renews a link it holds. A renewal names the link it renews
+ * (`renews`, its registeredUntilMs), so it never brings back a link that was
+ * removed while the renewal was on its way.
  */
-export async function linkMac(ports: OrgLinkPorts, gatewayId: string): Promise<void> {
+export async function linkMac(
+  ports: OrgLinkPorts,
+  gatewayId: string,
+  renews?: number,
+): Promise<void> {
   const [mac, organization] = await Promise.all([
     ports.mac(),
     ports.organization(gatewayId),
@@ -75,6 +81,7 @@ export async function linkMac(ports: OrgLinkPorts, gatewayId: string): Promise<v
     keys: keys.keys,
     registration: registration.statement,
     ...(keys.relay === undefined ? {} : { relay: keys.relay }),
+    ...(renews === undefined ? {} : { renews }),
   })
 }
 
