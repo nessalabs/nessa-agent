@@ -235,6 +235,7 @@ async fn change_profile(
     let profile_id = |id: String| ProfileId::new(id).ok_or(Refusal::Invalid);
     let connector_id = |id: String| ConnectorId::new(id).ok_or(Refusal::Invalid);
     let mut creates = false;
+    let mut now = Ok(());
     let (request, revision, change) = match method {
         ProductMethod::ProfileSave => {
             let params: ProfileSaveParams = read(params)?;
@@ -243,7 +244,7 @@ async fn change_profile(
                 return Err(Refusal::Code("profile_agent_unsupported"));
             }
             if !model_known(state, agent, &params.model) {
-                return Err(Refusal::Code("profile_model_unknown"));
+                now = Err(TeamRegistryError::Refused("profile_model_unknown"));
             }
             creates = params.profile_id.is_none();
             let id = match params.profile_id {
@@ -296,7 +297,7 @@ async fn change_profile(
     let profile = change.profile().as_str().to_owned();
     let _held = hold(state, session).await?;
     let applied = service
-        .change_profile(who, Revision::new(revision), &request, change, creates)
+        .change_profile(who, Revision::new(revision), &request, change, creates, now)
         .await?;
     Ok(Answer::Profile(ProfileChangeResult {
         request_id: request,

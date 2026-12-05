@@ -22,6 +22,7 @@ pub struct TurnProfile {
 pub(super) struct ProfileMoves {
     unbind: Vec<ConversationId>,
     bind: Vec<(ConversationId, ProfileId, GroupId)>,
+    before: Vec<(ConversationId, Option<(ProfileId, GroupId)>)>,
 }
 
 fn unavailable(error: TeamStoreError) -> ConversationError {
@@ -184,6 +185,7 @@ impl ConversationService {
         let mut moves = ProfileMoves {
             unbind: Vec::new(),
             bind: Vec::new(),
+            before: Vec::new(),
         };
         let set = team
             .profiles
@@ -209,6 +211,21 @@ impl ConversationService {
                 AccessDecision::Deny(_) => Ok(false),
             }
         };
+        if chosen.is_some() || !matches!(to.subject(), OwnerRef::Group(_)) {
+            for id in moving {
+                let bound = team
+                    .bindings
+                    .bound(id)
+                    .await
+                    .map_err(|_| ChannelError::Unavailable)?;
+                let kept = bound.and_then(|bound| {
+                    set.profiles
+                        .get(&bound)
+                        .map(|profile| (bound, profile.owner.clone()))
+                });
+                moves.before.push((id.clone(), kept));
+            }
+        }
         if let Some(chosen) = chosen {
             let profile = set
                 .profiles
@@ -250,7 +267,7 @@ impl ConversationService {
     pub(super) async fn apply_profile_moves(
         &self,
         caller: &ConversationCaller,
-        moves: Option<ProfileMoves>,
+        moves: Option<&ProfileMoves>,
     ) -> Result<(), ChannelError> {
         let (Some(team), Some(moves)) = (self.team_profiles(), moves) else {
             return Ok(());
@@ -273,6 +290,29 @@ impl ConversationService {
             }
         }
         Ok(())
+    }
+
+    pub(super) async fn undo_profile_moves(
+        &self,
+        caller: &ConversationCaller,
+        moves: Option<&ProfileMoves>,
+    ) {
+        let (Some(team), Some(moves)) = (self.team_profiles(), moves) else {
+            return;
+        };
+        for (id, before) in &moves.before {
+            let restored = match before {
+                Some((profile, owner)) => team
+                    .bindings
+                    .bind(&caller.organization_id, id, profile, owner)
+                    .await
+                    .map(|_| ()),
+                None => team.bindings.unbind(id).await,
+            };
+            if let Err(error) = restored {
+                tracing::warn!(%error, "a profile binding was not restored after a transfer failed");
+            }
+        }
     }
 
     pub(super) fn refuse_hosted_person_work(
