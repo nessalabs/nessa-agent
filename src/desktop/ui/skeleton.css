@@ -5,15 +5,3 @@
   border-radius: var(--desktop-radius-pill);
   background: color-mix(in oklab, var(--foreground) 9%, transparent);
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .desktop-skeleton {
-    animation: desktop-skeleton-pulse 1.6s ease-in-out infinite alternate;
-  }
-}
-
-@keyframes desktop-skeleton-pulse {
-  to {
-    opacity: 0.55;
-  }
-}

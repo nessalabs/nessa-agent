@@ -43,7 +43,6 @@ import {
 } from "../model/mcp-servers"
 import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons"
-import { Skeleton, SkeletonBar } from "../../ui/skeleton"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -399,12 +398,12 @@ function ServersBody({
   if (list.phase === "loading")
     return (
       <>
-        <Skeleton className="settings-skeleton" data-mcp-skeleton>
-          <SkeletonBar />
-        </Skeleton>
-        <Skeleton className="settings-skeleton" data-mcp-skeleton>
-          <SkeletonBar />
-        </Skeleton>
+        <div className="settings-skeleton" data-mcp-skeleton aria-hidden="true">
+          <span />
+        </div>
+        <div className="settings-skeleton" data-mcp-skeleton aria-hidden="true">
+          <span />
+        </div>
         <div className="settings-servers-add">{add}</div>
       </>
     )

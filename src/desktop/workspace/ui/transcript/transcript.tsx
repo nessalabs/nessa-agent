@@ -18,7 +18,7 @@ import {
 import { createPortal, flushSync } from "react-dom"
 import { curveToken, durationToken } from "../../../adapters/motion"
 import { IconButton } from "../../../ui/icon-button"
-import { Skeleton, SkeletonBar } from "../../../ui/skeleton"
+import { SkeletonBar } from "../../../ui/skeleton"
 import {
   loadEarlier,
   retryTranscript,
@@ -146,7 +146,7 @@ const standInBar = 10
 const standInLine = 24
 const standInParagraph = 12
 const standInSaid = 38
-const standInSaidGap = 12
+const standInSaidGap = 31
 const standInLinesInParagraph = 4
 
 export function standInLines(height: number): number {
@@ -764,8 +764,9 @@ function UnreadTurn({
     standInLines(size - standInTop - (row.head ? 0 : standInSaid + standInSaidGap)),
   )
   return (
-    <Skeleton
+    <div
       className="workspace-unread-turn"
+      aria-hidden
       data-unread-turn={row.turn}
       data-unread-head={row.head ? "" : undefined}
       style={
@@ -783,6 +784,6 @@ function UnreadTurn({
       {Array.from({ length: lines }, (_, line) => (
         <SkeletonBar key={line} data-line={line % standInLinesInParagraph} />
       ))}
-    </Skeleton>
+    </div>
   )
 }
