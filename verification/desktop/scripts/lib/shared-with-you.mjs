@@ -2,10 +2,10 @@
  * Clicks Shared with you in `page`. Null once the click lands; otherwise what
  * stopped it, naming the dialog over the window when one is open.
  */
-export async function clickSharedWithYou(page) {
+export async function clickSharedWithYou(page, timeout = 5_000) {
   const landed = await page
     .locator(".shared-with-you-entry")
-    .click({ timeout: 5_000 })
+    .click({ timeout })
     .then(
       () => true,
       () => false,

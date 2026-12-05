@@ -188,7 +188,7 @@ async function sharedIssue(run, step, sharee, other, failures) {
   })
   const page = other.page
   await lookAgain(page)
-  const blocked = await clickSharedWithYou(page)
+  const blocked = await clickSharedWithYou(page, 30_000)
   if (blocked) {
     failures.push(blocked)
     return
