@@ -1006,6 +1006,66 @@ fn a_thread_ending_forgets_a_kept_program_and_drops_the_row() {
         .list(&owner("ana"))
         .iter()
         .all(|entry| entry.id != "t_kept"));
+    let forget = store
+        .audits()
+        .into_iter()
+        .find(|audit| audit.fact == ResumeFact::Forget)
+        .expect("forget");
+    assert_eq!(forget.cause, ResumeCause::Helper);
+    assert_eq!(forget.initiator, "gateway");
+    assert_eq!(forget.target, "t_kept");
+    assert_eq!(forget.before, "saved");
+    assert_eq!(forget.after, "gone");
+}
+
+#[test]
+fn a_close_records_the_person_who_closed_it() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, _engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    hub.close(&owner("ana"), "t_kept").unwrap();
+    let forget = store
+        .audits()
+        .into_iter()
+        .find(|audit| audit.fact == ResumeFact::Forget)
+        .expect("forget");
+    assert_eq!(forget.cause, ResumeCause::Person);
+    assert_eq!(forget.initiator, "org:ana");
+    assert_eq!(forget.target, "t_kept");
+    assert_eq!(forget.before, "saved");
+    assert_eq!(forget.after, "gone");
+}
+
+#[test]
+fn a_close_whose_file_delete_fails_retries_as_the_same_person() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    store
+        .fail_audit
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        hub.close(&owner("ana"), "t_kept"),
+        Err(TerminalError::Storage(_))
+    ));
+    assert!(store
+        .audits()
+        .iter()
+        .all(|audit| audit.fact != ResumeFact::Forget));
+    assert_eq!(store.saved().len(), 1);
+    store
+        .fail_audit
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(Vec::new(), Vec::new());
+    assert!(store.saved().is_empty());
+    let forget = store
+        .audits()
+        .into_iter()
+        .find(|audit| audit.fact == ResumeFact::Forget)
+        .expect("forget");
+    assert_eq!(forget.cause, ResumeCause::Person);
+    assert_eq!(forget.initiator, "org:ana");
 }
 
 #[test]

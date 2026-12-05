@@ -356,7 +356,12 @@ impl TerminalHub {
                         }
                     }
                 }
-                self.forget_recorded(engine.as_ref(), &ids);
+                self.forget_recorded(
+                    engine.as_ref(),
+                    &ids,
+                    ResumeCause::Person,
+                    &actor(initiator),
+                );
             }
         }
         resume.retention_dirty.store(false, Ordering::Release);
@@ -366,7 +371,13 @@ impl TerminalHub {
         Ok(settings)
     }
 
-    fn forget_recorded(&self, engine: &dyn TerminalEngine, ids: &[String]) {
+    fn forget_recorded(
+        &self,
+        engine: &dyn TerminalEngine,
+        ids: &[String],
+        cause: ResumeCause,
+        initiator: &str,
+    ) {
         let Some(resume) = &self.resume else {
             return;
         };
@@ -376,7 +387,13 @@ impl TerminalHub {
                     .pending_forget
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .insert(id.clone());
+                    .insert(
+                        id.clone(),
+                        PendingForget {
+                            cause,
+                            initiator: initiator.to_owned(),
+                        },
+                    );
             }
         }
     }
@@ -434,7 +451,7 @@ impl TerminalHub {
                         id,
                         "saved",
                         "gone",
-                        ResumeCause::Person,
+                        ResumeCause::Reconnect,
                         "gateway",
                     ),
                 )
@@ -478,21 +495,21 @@ impl TerminalHub {
         let Some(resume) = &self.resume else {
             return;
         };
-        let pending: Vec<String> = resume
+        let pending: Vec<(String, PendingForget)> = resume
             .pending_forget
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .iter()
-            .cloned()
+            .map(|(id, pending)| (id.clone(), pending.clone()))
             .collect();
-        for id in pending {
+        for (id, pending) in pending {
             {
                 let _writing = resume.writing();
                 if !resume
                     .pending_forget
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .contains(&id)
+                    .contains_key(&id)
                 {
                     continue;
                 }
@@ -507,7 +524,7 @@ impl TerminalHub {
                 .pending_forget
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .contains(&id)
+                .contains_key(&id)
             {
                 continue;
             }
@@ -519,8 +536,8 @@ impl TerminalHub {
                     &id,
                     "saved",
                     "gone",
-                    ResumeCause::Reconnect,
-                    "gateway",
+                    pending.cause,
+                    &pending.initiator,
                 ),
             );
         }
@@ -597,7 +614,12 @@ impl TerminalHub {
                         })
                         .map(|session| session.id)
                         .collect::<Vec<_>>();
-                    self.forget_recorded(engine.as_ref(), &saved);
+                    self.forget_recorded(
+                        engine.as_ref(),
+                        &saved,
+                        ResumeCause::Reconnect,
+                        "gateway",
+                    );
                 }
             }
             Err(_) => {

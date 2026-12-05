@@ -62,6 +62,12 @@ pub struct ResumeParts {
     pub processes: Arc<dyn Processes>,
 }
 
+#[derive(Clone)]
+struct PendingForget {
+    cause: ResumeCause,
+    initiator: String,
+}
+
 struct Resume {
     store: Arc<dyn ResumeStore>,
     processes: Arc<dyn Processes>,
@@ -78,9 +84,10 @@ struct Resume {
     /// writes the saved title back.
     title_dirty: Mutex<HashSet<String>>,
     /// File deletes that failed after the helper had already accepted.
-    /// Reconcile retries them. A later save of the same terminal removes
-    /// its id, so the retry does not delete that newer record.
-    pending_forget: Mutex<HashSet<String>>,
+    /// Reconcile retries them, with the cause and initiator of the delete
+    /// that failed. A later save of the same terminal removes its id, so
+    /// the retry does not delete that newer record.
+    pending_forget: Mutex<HashMap<String, PendingForget>>,
     /// Held across "is it still open" and the write that follows, so a
     /// terminal closed meanwhile never has a record written after its
     /// close forgot it.
@@ -171,6 +178,10 @@ impl Resume {
     }
 
     fn forget(&self, id: &str, audit: ResumeAudit) -> Result<(), String> {
+        let pending = PendingForget {
+            cause: audit.cause,
+            initiator: audit.initiator.clone(),
+        };
         let result = self.store.commit(&ResumeWrite {
             settings: None,
             save: Vec::new(),
@@ -182,7 +193,7 @@ impl Resume {
             self.pending_forget
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .insert(id.to_owned());
+                .insert(id.to_owned(), pending);
         } else {
             self.keep(id);
         }
@@ -408,7 +419,7 @@ impl TerminalHub {
                 syncing: Mutex::new(()),
                 retention_dirty: AtomicBool::new(false),
                 title_dirty: Mutex::new(HashSet::new()),
-                pending_forget: Mutex::new(HashSet::new()),
+                pending_forget: Mutex::new(HashMap::new()),
                 writing: Mutex::new(()),
                 #[cfg(test)]
                 settings_hold: Mutex::new(None),
@@ -830,7 +841,7 @@ impl TerminalHub {
         };
         for id in stale {
             if self.take_running(&id, None).is_some() {
-                let _ = self.forget_kept(&id, true);
+                let _ = self.forget_kept(&id, false, "gateway");
             }
         }
     }
@@ -1224,7 +1235,7 @@ impl TerminalHub {
         };
         let Some(mut running) = self.take_running(id, Some(owner)) else {
             if confirmed {
-                self.forget_kept(id, true)?;
+                self.forget_kept(id, true, &resume::actor(owner))?;
                 return Ok(());
             }
             return Err(TerminalError::NotFound);
@@ -1232,13 +1243,13 @@ impl TerminalHub {
         if !confirmed {
             let _ = running.send(EngineCommand::Close);
         }
-        self.forget_kept(id, true)?;
+        self.forget_kept(id, true, &resume::actor(owner))?;
         Ok(())
     }
 
     fn thread_ended(&self, id: &str) {
         if self.take_running(id, None).is_some() {
-            let _ = self.forget_kept(id, false);
+            let _ = self.forget_kept(id, false, "gateway");
         }
     }
 
@@ -1256,12 +1267,12 @@ impl TerminalHub {
         Some(live.running)
     }
 
-    fn forget_kept(&self, id: &str, forget_resume: bool) -> Result<(), TerminalError> {
+    fn forget_kept(&self, id: &str, by_person: bool, initiator: &str) -> Result<(), TerminalError> {
         let Some(resume) = &self.resume else {
             return Ok(());
         };
         let _writing = resume.writing();
-        let forget = forget_resume || !resume.frozen.load(Ordering::Acquire);
+        let forget = by_person || !resume.frozen.load(Ordering::Acquire);
         if !forget {
             return Ok(());
         }
@@ -1274,12 +1285,12 @@ impl TerminalHub {
                     id,
                     "saved",
                     "gone",
-                    if forget_resume {
+                    if by_person {
                         ResumeCause::Person
                     } else {
                         ResumeCause::Helper
                     },
-                    "gateway",
+                    initiator,
                 ),
             )
             .map_err(TerminalError::Storage)
