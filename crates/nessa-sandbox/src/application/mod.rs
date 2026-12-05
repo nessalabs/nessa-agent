@@ -16,8 +16,8 @@ pub use admission::{
     egress_policy, Adoption, AdoptionConfig, Refused as AdmissionRefused, RunnerAdmission,
 };
 pub use audit::{
-    EffectKind, EffectOutcome, Initiator, SandboxAction, SandboxAudit, SandboxAuditError,
-    SandboxAuditEvent, SandboxEffect,
+    EffectKind, EffectOutcome, EgressDecisionEvent, Initiator, SandboxAction, SandboxAudit,
+    SandboxAuditError, SandboxAuditEvent, SandboxEffect,
 };
 pub use controller::{
     wall_clock, Admitted, Budgets, Clock, Closing, ControllerError, ControllerParts,
@@ -26,7 +26,7 @@ pub use controller::{
 };
 pub use egress_policy::{
     AllowSet, EgressAllowSet, EgressCandidate, EgressError, EgressHostPolicy, EgressOrigin,
-    NoProfileConnectors, ProfileGitHosts, GIT_PORT,
+    EgressVerdict, NoProfileConnectors, ProfileGitHosts, GIT_PORT,
 };
 pub use provider::{
     Asked, Created, Destroyed, EgressEnforcement, Idempotency, InstanceState, Listed,

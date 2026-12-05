@@ -4,9 +4,10 @@ use async_trait::async_trait;
 use nessa_sandbox::{
     application::{
         EgressAllowSet, EgressCandidate, EgressError, EgressHostPolicy, EgressOrigin,
-        ProfileGitHosts,
+        EgressVerdict, ProfileGitHosts,
     },
     egress::DEFAULT_HOSTS,
+    infrastructure::MemorySandboxAudit,
     HostName,
 };
 
@@ -26,27 +27,36 @@ impl ProfileGitHosts for Hosts {
 struct Refusing(Vec<(&'static str, EgressOrigin)>);
 
 impl EgressHostPolicy for Refusing {
-    fn admits(
+    fn decide(
         &self,
         _conversation: &str,
         candidate: &EgressCandidate,
-    ) -> Result<bool, EgressError> {
-        Ok(!self
+    ) -> Result<EgressVerdict, EgressError> {
+        let refused = self
             .0
             .iter()
-            .any(|(host, origin)| candidate.host.as_str() == *host && candidate.origin == *origin))
+            .any(|(host, origin)| candidate.host.as_str() == *host && candidate.origin == *origin);
+        Ok(if refused {
+            EgressVerdict::Forbidden {
+                policies: vec!["refuse".to_owned()],
+            }
+        } else {
+            EgressVerdict::Allowed {
+                policies: vec!["open".to_owned()],
+            }
+        })
     }
 }
 
 struct Unavailable;
 
 impl EgressHostPolicy for Unavailable {
-    fn admits(
+    fn decide(
         &self,
         _conversation: &str,
         _candidate: &EgressCandidate,
-    ) -> Result<bool, EgressError> {
-        Err(EgressError("policy down".to_owned()))
+    ) -> Result<EgressVerdict, EgressError> {
+        Ok(EgressVerdict::Unavailable)
     }
 }
 
@@ -54,9 +64,21 @@ async fn derive(
     hosts: Vec<&'static str>,
     policy: impl EgressHostPolicy,
 ) -> Result<nessa_sandbox::application::AllowSet, EgressError> {
-    EgressAllowSet::new(Arc::new(Hosts(hosts)), Arc::new(policy))
-        .derive("conversation-1")
-        .await
+    audited(hosts, policy, &MemorySandboxAudit::new()).await
+}
+
+async fn audited(
+    hosts: Vec<&'static str>,
+    policy: impl EgressHostPolicy,
+    audit: &MemorySandboxAudit,
+) -> Result<nessa_sandbox::application::AllowSet, EgressError> {
+    EgressAllowSet::new(
+        Arc::new(Hosts(hosts)),
+        Arc::new(policy),
+        Arc::new(audit.clone()),
+    )
+    .derive("conversation-1")
+    .await
 }
 
 #[tokio::test]
@@ -109,4 +131,47 @@ async fn a_refused_candidate_is_left_out_of_hosts_and_git_hosts() {
 #[tokio::test]
 async fn an_undecidable_policy_derives_no_set() {
     assert!(derive(vec![], Unavailable).await.is_err());
+}
+
+#[tokio::test]
+async fn every_candidate_decision_is_audited_with_its_policies() {
+    let audit = MemorySandboxAudit::new();
+    let set = audited(
+        vec!["github.com"],
+        Refusing(vec![("github.com", EgressOrigin::Connector)]),
+        &audit,
+    )
+    .await
+    .unwrap();
+    let decisions = audit.egress_decisions();
+    assert_eq!(decisions.len(), DEFAULT_HOSTS.len() + 1);
+    assert!(decisions
+        .iter()
+        .all(|decision| decision.conversation == "conversation-1"));
+    let refused = decisions.last().unwrap();
+    assert_eq!(refused.candidate.host.as_str(), "github.com");
+    assert_eq!(
+        refused.verdict,
+        EgressVerdict::Forbidden {
+            policies: vec!["refuse".to_owned()]
+        }
+    );
+    assert!(set.git_hosts.is_empty());
+}
+
+#[tokio::test]
+async fn an_undecided_candidate_is_audited_before_the_set_fails() {
+    let audit = MemorySandboxAudit::new();
+    assert!(audited(vec![], Unavailable, &audit).await.is_err());
+    assert_eq!(
+        audit.egress_decisions()[0].verdict,
+        EgressVerdict::Unavailable
+    );
+}
+
+#[tokio::test]
+async fn an_unrecorded_decision_fails_the_allow_set() {
+    let audit = MemorySandboxAudit::new();
+    audit.fail(true);
+    assert!(audited(vec![], Refusing(vec![]), &audit).await.is_err());
 }

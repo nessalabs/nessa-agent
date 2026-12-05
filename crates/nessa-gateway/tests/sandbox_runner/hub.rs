@@ -23,10 +23,10 @@ use nessa_sandbox::application::RunHold;
 use nessa_sandbox::{
     application::{
         AdoptionConfig, Budgets, ControllerParts, ControllerTerm, EgressAllowSet, EgressCandidate,
-        EgressError, EgressHostPolicy, EgressOrigin, Initiator, InstanceState, IssueError,
-        NativeSnapshots, Presence, ProfileGitHosts, RunnerAdmission, RunnerLink, RunnerTokens,
-        SandboxController, SandboxProvider, SandboxState, SandboxStore, SpecTemplate, Woken,
-        WorkloadCertificate, WorkloadIssuer, BOOTSTRAP_TOKEN,
+        EgressError, EgressHostPolicy, EgressOrigin, EgressVerdict, Initiator, InstanceState,
+        IssueError, NativeSnapshots, Presence, ProfileGitHosts, RunnerAdmission, RunnerLink,
+        RunnerTokens, SandboxController, SandboxProvider, SandboxState, SandboxStore, SpecTemplate,
+        Woken, WorkloadCertificate, WorkloadIssuer, BOOTSTRAP_TOKEN,
     },
     infrastructure::{
         write_test_root, MemoryProvider, MemoryRunnerTokenSigner, MemorySandboxAudit,
@@ -51,12 +51,14 @@ type Client =
 struct OpenPolicy;
 
 impl EgressHostPolicy for OpenPolicy {
-    fn admits(
+    fn decide(
         &self,
         _conversation: &str,
         _candidate: &EgressCandidate,
-    ) -> Result<bool, EgressError> {
-        Ok(true)
+    ) -> Result<EgressVerdict, EgressError> {
+        Ok(EgressVerdict::Allowed {
+            policies: vec!["open".to_owned()],
+        })
     }
 }
 
@@ -154,6 +156,7 @@ impl World {
                     gate: hosts.clone(),
                 }),
                 Arc::new(OpenPolicy),
+                Arc::new(MemorySandboxAudit::new()),
             ),
             uploads: Arc::new(NativeSnapshots),
             template: SpecTemplate {
@@ -615,9 +618,15 @@ fn cedar_egress_admits_hosts_of_the_leaders_organization_only() {
             port: 443,
             origin,
         };
-        assert!(hosts.admits("team-chat", &candidate).unwrap());
-        assert!(!hosts.admits("foreign-chat", &candidate).unwrap());
-        assert!(!hosts.admits("unknown-chat", &candidate).unwrap());
+        assert!(hosts.decide("team-chat", &candidate).unwrap().allowed());
+        assert_eq!(
+            hosts.decide("foreign-chat", &candidate).unwrap(),
+            EgressVerdict::NotPermitted
+        );
+        assert_eq!(
+            hosts.decide("unknown-chat", &candidate).unwrap(),
+            EgressVerdict::NoConversation
+        );
     }
 }
 

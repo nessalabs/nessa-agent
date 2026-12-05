@@ -14,10 +14,11 @@ use nessa_sandbox::application::{EffectKind, EffectOutcome, RunHold, SandboxEffe
 use nessa_sandbox::{
     application::{
         AdoptionConfig, Budgets, Closing, ControllerError, ControllerParts, ControllerTerm,
-        EgressAllowSet, EgressCandidate, EgressError, EgressHostPolicy, Initiator, InstanceState,
-        NativeSnapshots, Presence, ProfileGitHosts, Refusal, RunnerAdmission, RunnerLink,
-        RunnerSnapshot, RunnerTokens, SandboxAction, SandboxController, SandboxProvider,
-        SandboxSecrets, SandboxState, SandboxStore, SpecTemplate, Woken, BOOTSTRAP_TOKEN,
+        EgressAllowSet, EgressCandidate, EgressError, EgressHostPolicy, EgressVerdict, Initiator,
+        InstanceState, NativeSnapshots, Presence, ProfileGitHosts, Refusal, RunnerAdmission,
+        RunnerLink, RunnerSnapshot, RunnerTokens, SandboxAction, SandboxController,
+        SandboxProvider, SandboxSecrets, SandboxState, SandboxStore, SpecTemplate, Woken,
+        BOOTSTRAP_TOKEN,
     },
     infrastructure::{
         write_test_root, MemoryProvider, MemoryRunnerTokenSigner, MemorySandboxAudit,
@@ -35,12 +36,18 @@ fn person() -> Initiator {
 struct OpenPolicy;
 
 impl EgressHostPolicy for OpenPolicy {
-    fn admits(
+    fn decide(
         &self,
         _conversation: &str,
         candidate: &EgressCandidate,
-    ) -> Result<bool, EgressError> {
-        Ok(candidate.host.as_str() != "static.crates.io")
+    ) -> Result<EgressVerdict, EgressError> {
+        Ok(if candidate.host.as_str() == "static.crates.io" {
+            EgressVerdict::NotPermitted
+        } else {
+            EgressVerdict::Allowed {
+                policies: vec!["open".to_owned()],
+            }
+        })
     }
 }
 
@@ -154,7 +161,11 @@ impl World {
             provider: self.provider.clone(),
             secrets: self.secrets.clone(),
             tokens: RunnerTokens::new(self.signer.clone(), deployment, cell),
-            egress: EgressAllowSet::new(Arc::new(GitHub), Arc::new(OpenPolicy)),
+            egress: EgressAllowSet::new(
+                Arc::new(GitHub),
+                Arc::new(OpenPolicy),
+                Arc::new(self.audit.clone()),
+            ),
             uploads: Arc::new(NativeSnapshots),
             template: SpecTemplate {
                 image: ImageRef {

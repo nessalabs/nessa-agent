@@ -2,7 +2,7 @@ use std::fmt;
 
 use nessa_deployment::{application::Revision, Epoch};
 
-use super::SandboxRecord;
+use super::{EgressCandidate, EgressVerdict, SandboxRecord};
 use crate::domain::{InstanceKey, SandboxId, SnapshotRef};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -71,6 +71,14 @@ impl fmt::Display for SandboxAuditError {
 
 impl std::error::Error for SandboxAuditError {}
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EgressDecisionEvent {
+    pub conversation: String,
+    pub candidate: EgressCandidate,
+    pub verdict: EgressVerdict,
+}
+
 pub trait SandboxAudit: Send + Sync + 'static {
     fn record(&self, event: SandboxAuditEvent) -> Result<(), SandboxAuditError>;
+    fn egress(&self, event: EgressDecisionEvent) -> Result<(), SandboxAuditError>;
 }

@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner};
-use nessa_conversation::application::{AccessDecision, EgressAsk, SandboxEgressPolicyEvaluator};
-use nessa_sandbox::application::{EgressCandidate, EgressError, EgressHostPolicy};
+use nessa_conversation::application::{
+    AccessDecision, AccessDenial, EgressAsk, SandboxEgressPolicyEvaluator,
+};
+use nessa_sandbox::application::{EgressCandidate, EgressError, EgressHostPolicy, EgressVerdict};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SandboxConversation {
@@ -36,9 +38,13 @@ impl CedarEgressHosts {
 }
 
 impl EgressHostPolicy for CedarEgressHosts {
-    fn admits(&self, conversation: &str, candidate: &EgressCandidate) -> Result<bool, EgressError> {
+    fn decide(
+        &self,
+        conversation: &str,
+        candidate: &EgressCandidate,
+    ) -> Result<EgressVerdict, EgressError> {
         let Some(facts) = self.conversations.conversation(conversation)? else {
-            return Ok(false);
+            return Ok(EgressVerdict::NoConversation);
         };
         let decision = self.policy.evaluate_egress(&EgressAsk {
             organization: &self.organization,
@@ -49,14 +55,13 @@ impl EgressHostPolicy for CedarEgressHosts {
             port: candidate.port,
             origin: candidate.origin.as_str(),
         });
-        match decision {
-            AccessDecision::Allow { .. } => Ok(true),
-            AccessDecision::Deny(nessa_conversation::application::AccessDenial::Unavailable) => {
-                Err(EgressError(
-                    "the sandbox egress policy could not decide".to_owned(),
-                ))
+        Ok(match decision {
+            AccessDecision::Allow { policies } => EgressVerdict::Allowed { policies },
+            AccessDecision::Deny(AccessDenial::Forbidden { policies }) => {
+                EgressVerdict::Forbidden { policies }
             }
-            AccessDecision::Deny(_) => Ok(false),
-        }
+            AccessDecision::Deny(AccessDenial::NotPermitted) => EgressVerdict::NotPermitted,
+            AccessDecision::Deny(AccessDenial::Unavailable) => EgressVerdict::Unavailable,
+        })
     }
 }
