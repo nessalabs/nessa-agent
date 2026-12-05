@@ -12,6 +12,7 @@ const chats = [
   { kind: "issue", id: "a" },
   { kind: "issue", id: "b" },
   { kind: "channel", id: "a" },
+  { kind: "channel", id: "a", gatewayId: "guest:k.1" },
 ] as const
 const states: SidebarViewState[] = [
   ...(["tasks", "places"] as const).flatMap((view) =>

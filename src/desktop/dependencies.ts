@@ -462,6 +462,16 @@ export function createDesktopDependencies(
           Awaited<ReturnType<DesktopGatewayRegistry["remoteClient"]>> | undefined) ??
         gatewayRegistry.remoteClient(gatewayId)
     : undefined
+  /**
+   * The one client of any gateway the window reaches, by id: the Mac's own,
+   * a reached gateway's bridged session, else the registry's. Shared work
+   * reads and writes through it whichever way its gateway is reached.
+   */
+  const clientOf = async (gatewayId: string) => {
+    if (gatewayId === LOCAL_GATEWAY_ID && source) return source.connected()
+    if (gatewayId !== LOCAL_GATEWAY_ID && remoteClient) return remoteClient(gatewayId)
+    throw new Error("This gateway is not connected.")
+  }
   const workspace =
     options.workspace ??
     (gatewayRegistry
@@ -600,19 +610,13 @@ export function createDesktopDependencies(
       (source
         ? {
             gateway: (gatewayId, owner) =>
-              gatewayId === LOCAL_GATEWAY_ID
+              gatewayId === LOCAL_GATEWAY_ID || remoteClient
                 ? issueGateway(
-                    async () => asIssueClient(await source.connected()),
+                    async () => asIssueClient(await clientOf(gatewayId)),
                     gatewayId,
                     owner,
                   )
-                : remoteClient
-                  ? issueGateway(
-                      async () => asIssueClient(await remoteClient(gatewayId)),
-                      gatewayId,
-                      owner,
-                    )
-                  : undefined,
+                : undefined,
           }
         : samples?.issues),
     decisions: source
@@ -627,12 +631,7 @@ export function createDesktopDependencies(
           })
         : undefined),
     changes: source
-      ? changesGateway(async (gatewayId) => {
-          if (gatewayId === LOCAL_GATEWAY_ID)
-            return asChangesClient(await source.connected())
-          if (!remoteClient) throw new Error("This chat's gateway is not connected.")
-          return asChangesClient(await remoteClient(gatewayId))
-        })
+      ? changesGateway(async (gatewayId) => asChangesClient(await clientOf(gatewayId)))
       : samples?.changes,
     heldFiles: source
       ? (sessionId, file, signal) => {

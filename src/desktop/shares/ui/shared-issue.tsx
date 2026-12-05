@@ -2,36 +2,39 @@ import { useCallback, useEffect, useRef } from "react"
 import { IssueDetail } from "../../issues/ui/issue-detail"
 import { useFollowProject, useIssues } from "../../issues/ui/issues-context"
 import { sharedBoard } from "../../issues/model/board-key"
-import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import { lostAccess } from "../adapters/shares-gateway"
 import { subjectName, type Share } from "../model/shares"
-import { AccessEnded, useSharedViewer } from "./shared-access"
-import { useReceivedShares, useShareCandidates } from "./shares-context"
+import { AccessEnded, SharedAway, useSharedViewer } from "./shared-access"
+import { useShareCandidates } from "./shares-context"
 
 /**
  * An issue someone shared with the person, opened in the one issue view on
  * its owner's board (`sharedBoard`), at the access the newest share gives.
  * This board has no feed of its own: every new read of the shares reads the
  * issue again, unless the issue was refused, which only a change to the
- * share reaching it reads again. A refusal reads the shares again.
+ * share reaching it reads again. A refusal reads the shares again. The
+ * board and the shares are those of the gateway that shared it (`gatewayId`,
+ * the window's own when absent).
  */
 export function SharedIssue({
   issueId,
+  gatewayId,
   share: opened,
   onClose,
 }: {
   issueId: string
+  gatewayId?: string
   share: Share | undefined
   onClose: () => void
 }) {
   const work = { kind: "issue", id: issueId } as const
-  const { share, viewer, ended, refuse } = useSharedViewer(work, opened)
-  const { read: received } = useReceivedShares()
+  const { share, viewer, ended, refuse, place } = useSharedViewer(work, opened, gatewayId)
+  const received = place.read
   const candidates = useShareCandidates()
   const known = candidates.kind === "read" ? candidates.value : undefined
   const issues = useIssues()
   const owner = share?.owner
-  const board = owner && !ended ? sharedBoard(owner, LOCAL_GATEWAY_ID) : null
+  const board = owner && !ended ? sharedBoard(owner, place.gatewayId) : null
   const refused = useCallback(
     (_issueId: string, error: unknown) => {
       if (lostAccess(error)) refuse()
@@ -58,6 +61,7 @@ export function SharedIssue({
   const ownerName = subjectName(owner, known)
   return (
     <div className="shared-chat-scroll" data-shared-issue={issueId} data-access={viewer}>
+      {place.away ? <SharedAway name={place.title} /> : null}
       <IssueDetail
         project={board}
         issueId={issueId}

@@ -909,6 +909,7 @@ async fn a_guest_reaches_a_shared_issue_only_through_its_share_and_owns_no_board
         state,
         org,
         journal: _journal,
+        ..
     } = linked().await;
     let private = fixture._directory.path().join("conversations");
     let roster = state.accounts.guests.as_ref().unwrap().roster.clone();

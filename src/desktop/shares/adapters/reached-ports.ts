@@ -12,7 +12,7 @@ import {
   type Stage,
 } from "@nessa/client"
 import type { ReachedPorts, GuestSource } from "../application/reached-gateways"
-import { readReceived } from "./shares-gateway"
+import { readChats, readReceived } from "./shares-gateway"
 
 /** How the window connects to its own gateway: the bridged sessions connect the same way. */
 export interface BridgedConnect {
@@ -95,6 +95,7 @@ export function reachedPorts<W extends GuestSource>(
       }
     },
     received: (session, pages) => readReceived(session.shares, pages),
+    chats: (session, channelId) => readChats(session.shares, channelId),
     source: (gatewayKey, connect) => clients.source(gatewayKey, connect),
     lend,
   }

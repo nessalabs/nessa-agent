@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -15,8 +16,9 @@ import {
   type SharedChatSummary,
   type SharesGateway,
 } from "../adapters/shares-gateway"
-import type { ReachedGateways } from "../application/reached-gateways"
-import type { Reached } from "../model/reached"
+import { reachedGatewayId, type ReachedGateways } from "../application/reached-gateways"
+import { reachedAway, type Reached } from "../model/reached"
+import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import {
   guestChats,
   projectChatsKept,
@@ -61,7 +63,16 @@ interface CandidatesRead {
 const ProjectChatsContext = createContext<ProjectChats<SharedChatSummary>>(new Map())
 
 const nothingReached: Reached = new Map()
-const ReachedContext = createContext<Reached>(nothingReached)
+interface ReachedNow {
+  readonly reached: Reached
+  readonly asked: () => number
+  readonly reread: () => void
+}
+const ReachedContext = createContext<ReachedNow>({
+  reached: nothingReached,
+  asked: () => 0,
+  reread: () => {},
+})
 
 const CandidatesContext = createContext<CandidatesRead>({
   read: { kind: "reading" },
@@ -170,6 +181,14 @@ export function SharesProvider({
     if (!reached) return
     return () => void reached.stop()
   }, [reached])
+  const reachedValue = useMemo<ReachedNow>(
+    () => ({
+      reached: reachedNow,
+      asked: () => reached?.asked() ?? 0,
+      reread: () => reached?.read(pages),
+    }),
+    [reachedNow, reached, pages],
+  )
   useEffect(() => {
     if (!reached) return
     const read = () => reached.read(pages)
@@ -190,7 +209,7 @@ export function SharesProvider({
           value={{ read: shown(candidates), reread: rereadCandidates }}
         >
           <ProjectChatsContext.Provider value={projects}>
-            <ReachedContext.Provider value={reachedNow}>
+            <ReachedContext.Provider value={reachedValue}>
               {children}
             </ReachedContext.Provider>
           </ProjectChatsContext.Provider>
@@ -202,7 +221,71 @@ export function SharesProvider({
 
 /** Other people's own gateways the window reaches, and what each last said it shares with the person. */
 export function useReachedShares(): Reached {
-  return useContext(ReachedContext)
+  return useContext(ReachedContext).reached
+}
+
+/**
+ * One gateway's shares as a view of work shared from it reads them: the
+ * window's own gateway (`gatewayId` absent or local) or a gateway it
+ * reaches. Every view of shared work reads only its own gateway's place, so
+ * one gateway's read never ends or opens work listed by another.
+ */
+export interface SharedPlace {
+  readonly gatewayId: string
+  /** The gateway's name, for a gateway other than the window's own. */
+  readonly title?: string
+  /** Whether the gateway is away now while the window holds what it shared. */
+  readonly away: boolean
+  /**
+   * Whether the window no longer holds the gateway in the generation the id
+   * names: signed out, its offer withdrawn, or its reach ended. Work opened
+   * from it has ended.
+   */
+  readonly gone: boolean
+  readonly read: Shown<SharesRead>
+  readonly reread: () => void
+  /** How many reads the window has asked so far, counted as `askedAt` counts. */
+  readonly asked: () => number
+  /** Which read answered `value`, counted as `asked` counts. */
+  readonly askedAt: (value: SharesRead) => number
+  /** One shared project's chats, as `share.chats` on this gateway answered it. */
+  readonly projectChats: (channelId: string) => ProjectChatsEntry<SharedChatSummary>
+}
+
+export function useSharedPlace(gatewayId: string | undefined): SharedPlace {
+  const own = useContext(ReceivedContext)
+  const ownProjects = useContext(ProjectChatsContext)
+  const reachedNow = useContext(ReachedContext)
+  return useMemo<SharedPlace>(() => {
+    if (gatewayId === undefined || gatewayId === LOCAL_GATEWAY_ID)
+      return {
+        gatewayId: LOCAL_GATEWAY_ID,
+        away: false,
+        gone: false,
+        read: own.read,
+        reread: own.reread,
+        asked: own.asked,
+        askedAt: own.askedAt,
+        projectChats: (channelId) => ownProjects.get(channelId) ?? {},
+      }
+    const gateway = [...reachedNow.reached.values()].find(
+      (each) => reachedGatewayId(each.gatewayKey, each.generation) === gatewayId,
+    )
+    const held = gateway?.read
+    return {
+      gatewayId,
+      ...(gateway ? { title: gateway.title } : {}),
+      away: gateway ? reachedAway(gateway) : false,
+      gone: !gateway || gateway.shown === "ended",
+      read: held ? { kind: "read", value: held.value } : { kind: "reading" },
+      reread: reachedNow.reread,
+      asked: reachedNow.asked,
+      askedAt: (value) => (held?.value === value ? held.seq : 0),
+      projectChats: (channelId) =>
+        (gateway?.projects.get(channelId) as
+          ProjectChatsEntry<SharedChatSummary> | undefined) ?? {},
+    }
+  }, [gatewayId, own, ownProjects, reachedNow])
 }
 
 function noop() {}
@@ -214,13 +297,6 @@ export function useSharesGateway(): SharesGateway | undefined {
 /** What is shared with the person, as last read, and a way to read it again. */
 export function useReceivedShares(): Received {
   return useContext(ReceivedContext)
-}
-
-/** A shared project's chats as the window holds them: the newest list, and whether the newest read failed. */
-export function useSharedProjectChats(
-  channelId: string,
-): ProjectChatsEntry<SharedChatSummary> {
-  return useContext(ProjectChatsContext).get(channelId) ?? {}
 }
 
 /** The organization's people and teams, as last read. */

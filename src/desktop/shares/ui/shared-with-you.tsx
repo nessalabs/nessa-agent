@@ -1,19 +1,19 @@
 import { OwnerMark } from "../../teams"
 import { DesktopIcon } from "../../ui/icons"
-import { hereId, useSidebarView, useWorkspaceDispatch } from "../../workspace"
+import { useSidebarView, useWorkspaceDispatch } from "../../workspace"
 import { openSession } from "../../workspace/adapters/store/commands"
-import { qualifyEntityId } from "../../workspace/model/gateway-id"
+import { LOCAL_GATEWAY_ID, qualifyEntityId } from "../../workspace/model/gateway-id"
 import { reachedGatewayId } from "../application/reached-gateways"
-import {
-  reachedMore,
-  reachedReading,
-  reachedWork,
-  type ReachedWork,
-} from "../model/reached"
+import { reachedMore, reachedReading, reachedWork } from "../model/reached"
 import { accessLabels, receivedWork, subjectName, type Share } from "../model/shares"
 import { SharedIssue } from "./shared-issue"
 import { SharedProject } from "./shared-project"
-import { useReachedShares, useReceivedShares, useShareCandidates } from "./shares-context"
+import {
+  useReachedShares,
+  useReceivedShares,
+  useSharedPlace,
+  useShareCandidates,
+} from "./shares-context"
 import "./shares.css"
 
 /**
@@ -24,15 +24,11 @@ import "./shares.css"
 export function SharedWithYouPage() {
   const sidebar = useSidebarView()
   const dispatch = useWorkspaceDispatch()
-  const { read } = useReceivedShares()
   const open = sidebar?.state.shared ?? null
-  const shares = read.kind === "read" ? read.value : undefined
+  const place = useSharedPlace(open?.gatewayId)
+  const shares = place.read.kind === "read" ? place.read.value : undefined
   const close = () => sidebar?.dispatch({ type: "showShared", open: null })
-  const openChat = (conversationId: string, gatewayId?: string) => {
-    const sessionId =
-      gatewayId === undefined
-        ? hereId(conversationId)
-        : qualifyEntityId(gatewayId, conversationId)
+  const openSessionId = (sessionId: string) => {
     dispatch(openSession({ sessionId }))
     sidebar?.dispatch({ type: "workspaceMoved" })
   }
@@ -42,25 +38,39 @@ export function SharedWithYouPage() {
       )
     : undefined
   if (open?.kind === "issue")
-    return <SharedIssue issueId={open.id} share={share} onClose={close} />
+    return (
+      <SharedIssue
+        key={`${open.gatewayId ?? ""} ${open.id}`}
+        issueId={open.id}
+        gatewayId={open.gatewayId}
+        share={share}
+        onClose={close}
+      />
+    )
   if (open?.kind === "channel")
     return (
       <SharedProject
-        key={open.id}
+        key={`${open.gatewayId ?? ""} ${open.id}`}
         channelId={open.id}
+        gatewayId={open.gatewayId}
         share={share}
-        onOpenChat={openChat}
+        onOpenChat={openSessionId}
         onClose={close}
       />
     )
   return (
     <SharedList
       onOpen={(target) => {
-        if (target.kind === "conversation") openChat(target.id, target.gatewayId)
+        if (target.kind === "conversation")
+          openSessionId(qualifyEntityId(target.gatewayId ?? LOCAL_GATEWAY_ID, target.id))
         else
           sidebar?.dispatch({
             type: "showShared",
-            open: { kind: target.kind, id: target.id },
+            open: {
+              kind: target.kind,
+              id: target.id,
+              ...(target.gatewayId === undefined ? {} : { gatewayId: target.gatewayId }),
+            },
           })
       }}
     />
@@ -105,10 +115,16 @@ function SharedList({ onOpen }: { onOpen: (target: OpenTarget) => void }) {
           </li>
         ))}
         {reached.map((each) => (
-          <li key={`${each.gatewayKey}:${each.share.work.id}`}>
-            <ReachedRow
-              reached={each}
+          <li key={`${each.gatewayKey}:${each.share.work.kind}:${each.share.work.id}`}>
+            <SharedRow
+              share={each.share}
               ownerName={offeredBy(each.from, known)}
+              place={{
+                gatewayKey: each.gatewayKey,
+                gatewayId: reachedGatewayId(each.gatewayKey, each.generation),
+                title: each.title,
+                away: each.away,
+              }}
               onOpen={onOpen}
             />
           </li>
@@ -146,13 +162,29 @@ function ownerName(share: Share, known: Parameters<typeof subjectName>[1]): stri
   return share.owner ? subjectName(share.owner, known) : "Someone"
 }
 
+/** Where a row's work is, when it is on another person's own gateway the window reaches. */
+interface RowPlace {
+  readonly gatewayKey: string
+  readonly gatewayId: string
+  /** The gateway's name, as its offer gives it. */
+  readonly title: string
+  readonly away: boolean
+}
+
+/**
+ * One piece of work shared with the person, wherever it is: its owner and
+ * access, and for work on another person's own gateway, that gateway's name
+ * and whether it is away.
+ */
 function SharedRow({
   share,
   ownerName: owner,
+  place,
   onOpen,
 }: {
   share: Share
   ownerName: string
+  place?: RowPlace
   onOpen: (target: OpenTarget) => void
 }) {
   return (
@@ -160,11 +192,17 @@ function SharedRow({
       type="button"
       className="shared-row"
       data-shared-row={`${share.work.kind}:${share.work.id}`}
-      onClick={() => onOpen(share.work)}
+      data-shared-gateway={place?.gatewayKey}
+      data-shared-away={place?.away || undefined}
+      onClick={() =>
+        onOpen(place ? { ...share.work, gatewayId: place.gatewayId } : share.work)
+      }
     >
       <span className="shared-row-icon" aria-hidden="true">
-        {share.work.kind === "conversation" && share.owner ? (
-          <OwnerMark owner={share.owner} name={owner} />
+        {share.work.kind === "conversation" ? (
+          share.owner ? (
+            <OwnerMark owner={share.owner} name={owner} />
+          ) : null
         ) : (
           <DesktopIcon name={share.work.kind === "issue" ? "tag" : "folder"} />
         )}
@@ -172,42 +210,8 @@ function SharedRow({
       <span className="teams-row-text">
         <span className="teams-row-name">{share.title ?? untitled[share.work.kind]}</span>
         <span className="teams-row-detail">
-          {owner} · {accessLabels[share.access]}
-        </span>
-      </span>
-    </button>
-  )
-}
-
-/** A chat shared from another person's own gateway: named by that gateway, and whether it is away. */
-function ReachedRow({
-  reached: { gatewayKey, generation, title, away, share },
-  ownerName,
-  onOpen,
-}: {
-  reached: ReachedWork
-  ownerName: string
-  onOpen: (target: OpenTarget) => void
-}) {
-  return (
-    <button
-      type="button"
-      className="shared-row"
-      data-shared-row={`${share.work.kind}:${share.work.id}`}
-      data-shared-gateway={gatewayKey}
-      data-shared-away={away || undefined}
-      onClick={() =>
-        onOpen({ ...share.work, gatewayId: reachedGatewayId(gatewayKey, generation) })
-      }
-    >
-      <span className="shared-row-icon" aria-hidden="true">
-        {share.owner ? <OwnerMark owner={share.owner} name={ownerName} /> : null}
-      </span>
-      <span className="teams-row-text">
-        <span className="teams-row-name">{share.title ?? untitled.conversation}</span>
-        <span className="teams-row-detail">
-          {title} · {accessLabels[share.access]}
-          {away ? " · Away" : null}
+          {place ? place.title : owner} · {accessLabels[share.access]}
+          {place?.away ? " · Away" : null}
         </span>
       </span>
     </button>

@@ -1,0 +1,123 @@
+---
+id: desktop-workspace-shared-reach
+title: Open work shared from any gateway the window reaches
+kind: statechart
+status: implemented
+parent: desktop-workspace
+summary: Chats, projects and issues shared with the person are listed and opened
+  by the gateway that shared them, whichever way the window reaches it (the Mac
+  it is signed in to, or a colleague's own gateway through the Mac's guest
+  bridge). Each gateway answers what it shares for itself; the window keeps the
+  newest read of each gateway's generation, and an open view of shared work
+  reads only its own gateway, in the generation it was opened in.
+sources:
+  - docs/state/tla/services/desktop/workspace/SharedReach.tla
+  - src/desktop/shares/model/reached.ts
+  - src/desktop/shares/application/reached-gateways.ts
+  - src/desktop/shares/ui/shares-context.tsx
+  - src/desktop/shares/ui/shared-access.tsx
+  - src/desktop/shares/ui/shared-with-you.tsx
+  - src/desktop/shares/ui/shared-project.tsx
+  - src/desktop/shares/ui/shared-issue.tsx
+  - src/desktop/dependencies.ts
+  - crates/nessa-auth/src/adapters/cedar/guest_call/policies.cedar
+  - crates/nessa-gateway/src/product/issues.rs
+  - crates/nessa-gateway/src/product/state.rs
+diagramLinks: {}
+model:
+  spec: tla/services/desktop/workspace/SharedReach.tla
+  config: tla/services/desktop/workspace/SharedReach.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-05T09:07:01.751Z
+  config: tla/services/desktop/workspace/SharedReach.cfg
+  modelDigest: a7170a2eae070f9899133dd904dfe66839abe961301b646d605c60c84d2a48ff
+  states: 1602
+  held:
+    - TypeOK
+    - WithdrawnHoldsNothing
+    - ListedFromThisGeneration
+    - KeptAcrossReconnect
+    - RoutedHome
+    - EndedInItsGeneration
+  broke: []
+  unchecked: []
+---
+# Open work shared from any gateway the window reaches
+
+Sharing across Macs matters only for work a person owns themselves: what a
+team or the organization owns already lives on the organization's gateway,
+which every member's window signs in to. This page is the one path the
+window takes for both: a **reached gateway** is any gateway the window talks
+to, by one of two routes.
+
+- **Signed in**: the Mac, and any gateway in the registry the window has a
+  credential for. Its generation is the account it is signed in as.
+- **Bridged**: a colleague's own gateway, reached through the person's Mac
+  ([open chats a colleague shared](teammate-reach.md)). Its gateway id is
+  `guest:<key>.<generation>`, and its generation is the reach.
+
+Either route gives the window three things for that gateway: a client, a
+conversation source (a bridged one is never listed), and `share.received`,
+what the gateway shares with the person. Which work the person may read,
+comment on or use is decided by that gateway alone, from its own share rows;
+the route never widens it. A guest owns nothing there: every issue call from
+a guest names its owner, and a board is never the guest's own
+(`board_access`), whatever the share says.
+
+## Who owns what
+
+| Fact | Owner | How the window learns it |
+| --- | --- | --- |
+| What a gateway shares with the person | that gateway (`share.received`) | read when the window opens, is focused, every half minute, and after any refusal |
+| A shared project's chats | that gateway (`share.chats`, each row admitted by its own share) | asked after each newer read, for each project it shares |
+| Which methods a guest may call at all | the gateway's manifest (`guest: true`), decided by Cedar `guest_call` | refused `forbidden` otherwise |
+| Whether a guest's share-admitted issue write still holds | the gateway, under its share fence (`shared_steady`) | refused `issue_not_permitted` |
+| Which gateway an open view reads | the view (`gatewayId` on its open target) | fixed when it opens |
+
+## One open view
+
+```mermaid
+stateDiagram-v2
+    [*] --> Open: opened as a gateway's read lists it
+    Open --> Open: a read of another gateway (ignored)
+    Open --> Away: its gateway drops (what it holds stays)
+    Away --> Open: the same account or reach is back
+    Open --> Ended: a whole read of its gateway, newer than the view, lists it no more
+    Open --> Ended: its gateway is signed out of, withdrawn, or its reach ended
+    Away --> Ended: its gateway is withdrawn
+    Ended --> [*]: Close
+```
+
+- Every lookup of shared work, and every "access ended", takes the gateway
+  id: `useSharedPlace(gatewayId)` gives the view its own gateway's read,
+  project chats and away state, and nothing of any other gateway.
+- A read ends the view only in the generation it was opened in; a read taken
+  after signing in as another account, or over a later reach, never does.
+- While the gateway is away the view keeps what it showed and says "*name*
+  is away", the same note a bridged chat shows.
+- The client for a gateway id is one lookup (`clientOf`): the Mac's own
+  client, the reach's bridged session for `guest:`, or the registry's client.
+  Issues, outputs, changes and held files of shared work all go through it.
+
+## What is not shared
+
+`changes.*` and `attachment.*` stay owner-only by Cedar on every gateway; a
+guest calls only methods the manifest marks `guest: true`.
+
+## Verification
+
+`SharedReach.tla` checks two gateways (one signed in, one bridged), reads in
+flight across sign-out, sign-in and reconnect, and one open view:
+
+- **WithdrawnHoldsNothing**: a gateway let go lists nothing.
+- **ListedFromThisGeneration**: what is held was read in the gateway's
+  current generation.
+- **KeptAcrossReconnect**: a reconnect as the same account keeps the read.
+- **RoutedHome**: the view ends only by its own gateway's read.
+- **EndedInItsGeneration**: a read ends the view only in the generation it
+  was opened in.
+
+Each has a probe that breaks the step it rests on
+(`scripts/state-docs/probes/shared-reach.mjs`). The bridged reach's own
+steps are [TeammateReach](teammate-reach.md)'s.

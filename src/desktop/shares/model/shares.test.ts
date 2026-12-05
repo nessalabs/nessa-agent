@@ -228,6 +228,16 @@ describe("shares as the window reads them", () => {
     ])
   })
 
+  it("finds a project's chats on another gateway by the ids the window holds them under", () => {
+    const summary = (id: string) => ({ id }) as SessionSummary
+    const guests = { "there:a": summary("there:a"), b: summary("b") }
+    const listed = { seq: 2, rows: [row("b")], complete: true }
+    const there = (id: string) => `there:${id}`
+    expect(listedChats(guests, listed, "a", there).map((each) => each.id)).toEqual([
+      "there:a",
+    ])
+  })
+
   it("keeps a shared project's lead in its project when share.chats did not list it, whatever share reaches it", () => {
     const project = { ...base, work: { kind: "channel" as const, id: "p" }, lead: "a" }
     const direct = {

@@ -4,6 +4,7 @@ import {
   reachedReading,
   offeredGateways,
   reachedAnswered,
+  reachedProjectChats,
   reachedAway,
   reachedMore,
   reachedOffers,
@@ -136,10 +137,33 @@ describe("the gateways the window reaches", () => {
     expect(reachedMore(liveWith({ ...read(chat), more: true }))).toBe(true)
   })
 
-  it("lists only chats from a reached gateway", () => {
+  it("lists chats, projects and issues from a reached gateway", () => {
     const project: Share = { ...chat, work: { kind: "channel", id: "p1" }, lead: "c9" }
-    expect(reachedWork(liveWith(read(chat, project))).map((row) => row.share)).toEqual([
-      chat,
-    ])
+    const issue: Share = { ...chat, work: { kind: "issue", id: "iss_1" } }
+    expect(
+      reachedWork(liveWith(read(chat, project, issue))).map((row) => row.share),
+    ).toEqual([chat, project, issue])
+  })
+
+  it("takes a project's chats only in the reach they were asked in, and drops them with the share", () => {
+    const project: Share = { ...chat, work: { kind: "channel", id: "p1" }, lead: "c9" }
+    const held = liveWith(read(project))
+    const generation = held.get("k")?.generation ?? 0
+    const rows = [{ conversationId: "c3", title: "Tokens" }]
+    const stale = reachedProjectChats(held, "k", generation + 1, "p1", {
+      seq: 1,
+      answer: { rows, complete: true },
+    })
+    expect(stale).toBe(held)
+    const taken = reachedProjectChats(held, "k", generation, "p1", {
+      seq: 1,
+      answer: { rows, complete: true },
+    })
+    expect(taken.get("k")?.chats.map((each) => each.conversationId)).toContain("c3")
+    const unshared = reachedAnswered(taken, "k", generation, 99, read())
+    expect(unshared.get("k")?.projects.size).toBe(0)
+    expect(
+      unshared.get("k")?.chats.find((each) => each.conversationId === "c3")?.access,
+    ).toBe("ended")
   })
 })
