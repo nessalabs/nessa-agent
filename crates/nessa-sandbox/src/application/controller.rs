@@ -217,6 +217,7 @@ pub struct Swept {
     pub settled: Vec<SandboxId>,
     pub abandoned: Vec<SandboxId>,
     pub destroyed: Vec<InstanceKey>,
+    pub failed: Vec<(SandboxId, ControllerError)>,
 }
 
 pub struct ControllerParts {
@@ -852,7 +853,10 @@ impl SandboxController {
     ) -> Result<Swept, ControllerError> {
         let mut swept = Swept::default();
         for stored in self.parts.store.list()? {
-            self.sweep_record(trail, stored, link, &mut swept).await?;
+            let sandbox = stored.record.sandbox.clone();
+            if let Err(error) = self.sweep_record(trail, stored, link, &mut swept).await {
+                swept.failed.push((sandbox, kept_going(error)?));
+            }
         }
         let listed = self
             .parts
@@ -867,7 +871,13 @@ impl SandboxController {
                 .push(instance);
         }
         for (sandbox, instances) in by_sandbox {
-            let record = self.parts.store.load(&sandbox)?.map(|stored| stored.record);
+            let record = match self.parts.store.load(&sandbox) {
+                Ok(stored) => stored.map(|stored| stored.record),
+                Err(error) => {
+                    swept.failed.push((sandbox, kept_going(error.into())?));
+                    continue;
+                }
+            };
             for orphan in lifecycle::orphans(record.as_ref(), &instances) {
                 let outcome = self
                     .destroy_instance(trail, SandboxAction::SweepOrphan, &orphan.key, link)
@@ -966,6 +976,13 @@ struct HeldRuns<'a> {
 impl Drop for HeldRuns<'_> {
     fn drop(&mut self) {
         self.link.release_runs(self.key, self.hold);
+    }
+}
+
+fn kept_going(error: ControllerError) -> Result<ControllerError, ControllerError> {
+    match error {
+        ControllerError::NotLeading => Err(ControllerError::NotLeading),
+        error => Ok(error),
     }
 }
 

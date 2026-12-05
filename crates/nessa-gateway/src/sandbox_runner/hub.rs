@@ -93,6 +93,15 @@ struct Links {
     live: BTreeMap<SandboxId, Live>,
     last_seen: BTreeMap<InstanceKey, tokio::time::Instant>,
     next: u64,
+    derivations: u64,
+    derived: BTreeMap<SandboxId, u64>,
+}
+
+impl Links {
+    fn derive(&mut self, sandbox: &SandboxId) {
+        self.derivations += 1;
+        self.derived.insert(sandbox.clone(), self.derivations);
+    }
 }
 
 pub struct RunnerHub {
@@ -160,10 +169,17 @@ impl RunnerHub {
     pub async fn refresh_egress(&self, key: &InstanceKey) -> Result<(), NotSent> {
         let (admitted, connection, revision) = {
             let mut links = self.links();
+            if !links
+                .live
+                .get(&key.sandbox)
+                .is_some_and(|live| &live.key == key)
+            {
+                return Err(NotSent::NotConnected);
+            }
+            links.derive(&key.sandbox);
             let live = links
                 .live
                 .get_mut(&key.sandbox)
-                .filter(|live| &live.key == key)
                 .ok_or(NotSent::NotConnected)?;
             live.egress_revision += 1;
             (live.admitted.clone(), live.connection, live.egress_revision)
@@ -212,6 +228,7 @@ impl RunnerHub {
             }
             Ok(None) | Err(_) => return,
         };
+        let ticket = self.links().derivations;
         let adoption =
             match tokio::time::timeout(self.timing.silence, self.admission.admit(&hello)).await {
                 Ok(Ok(adoption)) => adoption,
@@ -224,9 +241,11 @@ impl RunnerHub {
                     return;
                 }
             };
+        let mut adoption = adoption;
         let admitted = adoption.admitted.clone();
         let (outbox, inbox) = mpsc::unbounded_channel();
-        let Some(connection) = self.register(&admitted, &adoption.allow, outbox) else {
+        let Some((connection, stale)) = self.register(&admitted, &adoption.allow, ticket, outbox)
+        else {
             refuse(&mut socket, RefusedReason::Superseded, self.timing.write).await;
             return;
         };
@@ -235,12 +254,24 @@ impl RunnerHub {
             refuse(&mut socket, RefusedReason::Superseded, self.timing.write).await;
             return;
         }
+        if stale {
+            adoption.adopt.egress_policy = egress_policy(&AllowSet::default(), 0);
+        }
         let adopt = LeaderFrame::Adopt(adoption.adopt);
         if send(&mut socket, &adopt, self.timing.write).await.is_err() {
             self.unregister(&admitted.key, connection);
             return;
         }
         self.frames.frame(&admitted.key, RunnerFrame::Hello(hello));
+        if stale {
+            let hub = Arc::clone(&self);
+            let key = admitted.key.clone();
+            tokio::spawn(async move {
+                if let Err(error) = hub.refresh_egress(&key).await {
+                    tracing::info!(?error, sandbox = %key, "a stale adoption's allow set was not refreshed");
+                }
+            });
+        }
         self.run(socket, admitted.clone(), connection, inbox).await;
         self.unregister(&admitted.key, connection);
     }
@@ -263,8 +294,9 @@ impl RunnerHub {
         &self,
         admitted: &Admitted,
         allow: &AllowSet,
+        ticket: u64,
         outbox: mpsc::UnboundedSender<Outgoing>,
-    ) -> Option<u64> {
+    ) -> Option<(u64, bool)> {
         let key = &admitted.key;
         let mut links = self.links();
         if links
@@ -276,6 +308,15 @@ impl RunnerHub {
         }
         links.next += 1;
         let connection = links.next;
+        let stale = links
+            .derived
+            .get(&key.sandbox)
+            .is_some_and(|derived| *derived > ticket);
+        let allow = if stale {
+            AllowSet::default()
+        } else {
+            allow.clone()
+        };
         links
             .last_seen
             .retain(|seen, _| seen.sandbox != key.sandbox);
@@ -284,7 +325,7 @@ impl RunnerHub {
             Live {
                 key: key.clone(),
                 admitted: admitted.clone(),
-                allow: allow.clone(),
+                allow,
                 allow_revision: 0,
                 retired: false,
                 held: false,
@@ -298,7 +339,7 @@ impl RunnerHub {
             let reason = (replaced.key != *key).then_some(RefusedReason::Superseded);
             let _ = replaced.outbox.send(Outgoing::Close(reason));
         }
-        Some(connection)
+        Some((connection, stale))
     }
 
     fn unregister(&self, key: &InstanceKey, connection: u64) {
@@ -455,6 +496,13 @@ impl RunnerHub {
 
     fn next_egress_revision(&self, key: &InstanceKey, connection: u64) -> Option<u64> {
         let mut links = self.links();
+        if links
+            .live
+            .get(&key.sandbox)
+            .is_some_and(|live| &live.key == key && live.connection == connection)
+        {
+            links.derive(&key.sandbox);
+        }
         links
             .live
             .get_mut(&key.sandbox)

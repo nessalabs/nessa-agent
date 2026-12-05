@@ -982,3 +982,28 @@ async fn a_snapshot_asked_under_a_replaced_connections_hold_is_refused() {
         "the successor was not asked for a snapshot"
     );
 }
+
+#[tokio::test]
+async fn an_adoption_derived_before_a_newer_refresh_starts_with_nothing_allowed() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let _first = world.adopted(&key).await;
+    world.hosts.closed.store(true, Ordering::SeqCst);
+    let mut second = world.dial(None).await.unwrap();
+    send(&mut second, RunnerFrame::Hello(world.hello(&key))).await;
+    world.hosts.entered.notified().await;
+    world.hub.refresh_egress(&key).await.unwrap();
+    world.hosts.open.notify_one();
+    let Some(LeaderFrame::Adopt(adopt)) = next(&mut second).await else {
+        panic!("expected adopt");
+    };
+    assert!(
+        adopt.egress_policy.git_hosts.is_empty(),
+        "the set derived before the refresh is not adopted"
+    );
+    let Some(LeaderFrame::EgressPolicy(policy)) = next(&mut second).await else {
+        panic!("expected a fresh egress policy");
+    };
+    assert_eq!(policy.revision, 1);
+    assert_eq!(policy.git_hosts, vec!["github.com"]);
+}

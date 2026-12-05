@@ -1039,3 +1039,37 @@ async fn an_orphan_whose_destroy_is_unconfirmed_is_audited_as_such_and_not_count
         })
     ));
 }
+
+#[tokio::test]
+async fn one_sandbox_failing_its_sweep_does_not_stop_the_others() {
+    const OTHER: &str = "1c8d3f5a-2b3c-4d5e-9f0a-b1c2d3e4f5a6";
+    let world = World::new();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&first).await;
+    admission.admit(&world.hello(&first, 1)).await.unwrap();
+    world
+        .provider
+        .write_workspace(&first, "big.bin", &vec![7; 2 << 20])
+        .unwrap();
+    let other = asked(controller.wake(OTHER, person()).await.unwrap());
+    *link.absent.lock().unwrap() = Duration::from_secs(200);
+    world.advance(Duration::from_secs(200));
+    let swept = controller.sweep(&link).await.unwrap();
+    assert_eq!(
+        swept
+            .failed
+            .iter()
+            .map(|(sandbox, _)| sandbox.clone())
+            .collect::<Vec<_>>(),
+        vec![first.sandbox.clone()],
+        "the oversized workspace is reported"
+    );
+    assert_eq!(swept.timed_out, vec![other.sandbox.clone()]);
+    assert!(
+        swept.destroyed.contains(&other),
+        "orphans are still collected"
+    );
+}
