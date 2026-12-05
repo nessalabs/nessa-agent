@@ -1,4 +1,3 @@
-import type { ConversationSummary } from "@nessa/client"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
 
 /**
@@ -236,24 +235,31 @@ export function reachingShare(read: SharesRead, work: SharedWork): Share | undef
 }
 
 /** A chat shared with the person, as the window's guest chats hold it. */
-export interface GuestChatEntry {
+export interface GuestChatEntry<Row extends SharedChatRow = SharedChatRow> {
   readonly conversationId: string
   readonly title?: string
   readonly access: ShareAccess | "ended"
   /** The project it leads, when a project's share names it as the lead. */
   readonly channelId?: string
   /** The chat's summary, when a shared project's `share.chats` listed it. */
-  readonly row?: SharedChatRow
+  readonly row?: Row
 }
 
-/** One chat of a shared project, as `share.chats` answered it. */
-export type SharedChatRow = ConversationSummary
+/**
+ * One chat of a shared project, as `share.chats` answered it: the model reads
+ * only which chat it is and its title, and carries the rest of the row as it
+ * came.
+ */
+export interface SharedChatRow {
+  readonly conversationId: string
+  readonly title?: string | null
+}
 
 /** One shared project's chats, as the newest `share.chats` answer the window took. */
-export interface ProjectChatsRead {
+export interface ProjectChatsRead<Row extends SharedChatRow = SharedChatRow> {
   /** Which read this is, counted by the window: a later one is newer. */
   readonly seq: number
-  readonly rows: readonly SharedChatRow[]
+  readonly rows: readonly Row[]
   /** Whether the answer left no chat out. */
   readonly complete: boolean
 }
@@ -264,10 +270,10 @@ export interface ProjectChatsRead {
  * cut short adds to what was held and takes nothing away
  * (`SharedProject.tla`: `ListedIsNewest`, `ListedWasAnswered`).
  */
-export function projectChatsAnswered(
-  held: ProjectChatsRead | undefined,
-  answer: ProjectChatsRead,
-): ProjectChatsRead {
+export function projectChatsAnswered<Row extends SharedChatRow>(
+  held: ProjectChatsRead<Row> | undefined,
+  answer: ProjectChatsRead<Row>,
+): ProjectChatsRead<Row> {
   if (held !== undefined && answer.seq <= held.seq) return held
   if (answer.complete || held === undefined) return answer
   const rows = new Map(held.rows.map((row) => [row.conversationId, row]))
@@ -279,21 +285,27 @@ export function projectChatsAnswered(
  * What the window holds of one shared project's chats: the newest list it
  * took, and whether the newest `share.chats` read that settled failed.
  */
-export interface ProjectChatsEntry {
-  readonly read?: ProjectChatsRead
+export interface ProjectChatsEntry<Row extends SharedChatRow = SharedChatRow> {
+  readonly read?: ProjectChatsRead<Row>
   /** The number of the newest read, when it failed after the list held. */
   readonly failedSeq?: number
 }
 
 /** Every shared project's chats, by project. */
-export type ProjectChats = ReadonlyMap<string, ProjectChatsEntry>
+export type ProjectChats<Row extends SharedChatRow = SharedChatRow> = ReadonlyMap<
+  string,
+  ProjectChatsEntry<Row>
+>
 
 /**
  * The projects' chats after a `share.received` read. Only a whole read says
  * a project is no longer shared, so only a whole read lets go of its chats;
  * one cut short keeps every project it left out.
  */
-export function projectChatsKept(held: ProjectChats, received: SharesRead): ProjectChats {
+export function projectChatsKept<Row extends SharedChatRow>(
+  held: ProjectChats<Row>,
+  received: SharesRead,
+): ProjectChats<Row> {
   if (received.more) return held
   const shared = new Set(sharedProjects(received).map((share) => share.work.id))
   return [...held.keys()].every((id) => shared.has(id))
@@ -308,18 +320,18 @@ export function projectChatsKept(held: ProjectChats, received: SharesRead): Proj
  * the project says it failed exactly while the newest read that settled
  * failed, and the list it held stays.
  */
-export function projectChatsSettled(
-  held: ProjectChats,
+export function projectChatsSettled<Row extends SharedChatRow>(
+  held: ProjectChats<Row>,
   received: SharesRead,
   channelId: string,
-  settled: { readonly seq: number; readonly answer?: Omit<ProjectChatsRead, "seq"> },
-): ProjectChats {
+  settled: { readonly seq: number; readonly answer?: Omit<ProjectChatsRead<Row>, "seq"> },
+): ProjectChats<Row> {
   if (
     !received.more &&
     !sharedProjects(received).some((share) => share.work.id === channelId)
   )
     return held
-  const was = held.get(channelId) ?? {}
+  const was: ProjectChatsEntry<Row> = held.get(channelId) ?? {}
   const read = settled.answer
     ? projectChatsAnswered(was.read, { seq: settled.seq, ...settled.answer })
     : was.read
@@ -348,12 +360,12 @@ export function sharedProjects(read: SharesRead): readonly Share[] {
  * complete. A read cut short (`more`) may leave a share unlisted, so a chat
  * it leaves out keeps what it had.
  */
-export function guestChats(
-  held: readonly GuestChatEntry[],
+export function guestChats<Row extends SharedChatRow>(
+  held: readonly GuestChatEntry<Row>[],
   read: SharesRead,
-  projects: ProjectChats = new Map(),
-): readonly GuestChatEntry[] {
-  const next = new Map<string, GuestChatEntry>()
+  projects: ProjectChats<Row> = new Map(),
+): readonly GuestChatEntry<Row>[] {
+  const next = new Map<string, GuestChatEntry<Row>>()
   for (const share of sharedProjects(read)) {
     for (const row of projects.get(share.work.id)?.read?.rows ?? []) {
       const work: SharedWork = { kind: "conversation", id: row.conversationId }
