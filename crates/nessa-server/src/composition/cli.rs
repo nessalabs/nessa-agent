@@ -2,7 +2,6 @@
 use super::local_auth::SystemClock;
 use crate::{
     cli::{
-        application::hosted::{self, HostedError},
         application::{invoke, issue_token, refusal_body, web_link, Gateway},
         infrastructure::{
             hosted::{FileTokenStore, LoopbackReturn, ReqwestHttp},
@@ -13,6 +12,7 @@ use crate::{
     env::Environment,
 };
 use nessa_auth::application::ports::Clock;
+use nessa_client_core::hosted::{self, HostedError};
 use nessa_client_core::local_product::{HostedAddress, ProductCaller};
 use nessa_gateway_endpoint::{
     application::DiscoverGatewayEndpoint, infrastructure::FileEndpointDiscovery,

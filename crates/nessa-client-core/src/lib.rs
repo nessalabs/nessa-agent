@@ -15,6 +15,7 @@
 #![deny(missing_docs)]
 #[cfg(feature = "cli")]
 pub mod composition;
+pub mod hosted;
 pub mod outbox;
 pub mod pairing;
 pub mod product;

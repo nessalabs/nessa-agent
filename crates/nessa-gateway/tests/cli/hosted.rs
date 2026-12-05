@@ -1,11 +1,11 @@
-use crate::cli::application::hosted::{
-    current_token, gateway_origin, sign_in, sign_out, token_times, Answer, HeldTokens, HostedError,
-    HostedHttp, HostedTokens, ReturnAddress, TokenStore,
-};
 use crate::cli::infrastructure::hosted::{
     answered_with_code, callback_path, FileTokenStore, ReqwestHttp,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use nessa_client_core::hosted::{
+    current_token, gateway_origin, sign_in, sign_out, token_times, Answer, HeldTokens, HostedError,
+    HostedHttp, HostedTokens, ReturnAddress, TokenStore,
+};
 use serde_json::{json, Value};
 use std::{
     cell::RefCell,
@@ -604,7 +604,7 @@ fn every_provider_answer_in_the_shared_table_means_what_the_table_says() {
 fn the_cli_reads_provider_answers_only_through_the_strict_decoder() {
     let infrastructure = include_str!("../../src/cli/infrastructure/hosted.rs");
     assert!(infrastructure.contains("Answer::from_bytes(status, &body)"));
-    let application = include_str!("../../src/cli/application/hosted.rs");
+    let application = include_str!("../../../nessa-client-core/src/hosted.rs");
     assert!(
         !application.contains("serde_json::from_slice")
             && !application.contains("serde_json::from_str"),

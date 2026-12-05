@@ -1,7 +1,7 @@
 //! The CLI's hosted sign-in adapters: HTTP to the gateway and its provider,
 //! a loopback return address for the provider's answer (RFC 8252 §7.3), and
 //! a private token file per gateway origin beneath the auth directory.
-use crate::cli::application::hosted::{
+use nessa_client_core::hosted::{
     Answer, HeldTokens, HostedError, HostedHttp, HostedTokens, ReturnAddress, TokenStore,
 };
 use sha2::{Digest, Sha256};

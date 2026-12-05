@@ -26,8 +26,10 @@ pub const REFRESH_LEAD_SECONDS: u64 = 60;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostedTokens {
+    /// The token presented to the gateway.
     pub token: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The provider's refresh token, when it issued one.
     pub refresh_token: Option<String>,
     /// The token's `exp`, in seconds.
     pub expires_at: u64,
@@ -52,6 +54,7 @@ pub enum HostedError {
     InvalidAddress,
     /// The gateway does not sign people in with an organization.
     NotHosted,
+    /// The gateway or its provider did not answer.
     Unreachable,
     /// The gateway or provider described itself wrongly.
     Mismatch,
@@ -94,11 +97,16 @@ impl std::error::Error for HostedError {}
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Discovery {
+    /// The provider's exact issuer URL.
     pub issuer: String,
+    /// This gateway's client at the provider.
     pub client_id: String,
+    /// The audience the gateway accepts.
     pub audience: String,
+    /// Scopes to ask for.
     pub scopes: Vec<String>,
     #[serde(default)]
+    /// Extra parameters the provider's authorize request needs.
     pub authorize_parameters: Vec<AuthorizeParameter>,
     /// `id_token` or `access_token`: the field of the token answer to keep.
     pub presented_token: PresentedToken,
@@ -106,8 +114,11 @@ pub struct Discovery {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Which of the provider's tokens the gateway takes.
 pub enum PresentedToken {
+    /// The OpenID Connect ID token.
     IdToken,
+    /// The OAuth access token.
     AccessToken,
 }
 
@@ -121,14 +132,19 @@ impl PresentedToken {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+/// One extra authorize parameter.
 pub struct AuthorizeParameter {
+    /// Its name.
     pub name: String,
+    /// Its value.
     pub value: String,
 }
 
 /// An HTTP answer: status and JSON body (`Value::Null` when it was not JSON).
 pub struct Answer {
+    /// HTTP status.
     pub status: u16,
+    /// JSON body.
     pub body: Value,
 }
 
@@ -146,7 +162,9 @@ impl Answer {
 
 /// Plain HTTP to the gateway and its provider. Redirects are not followed.
 pub trait HostedHttp {
+    /// GET `url`.
     fn get(&self, url: &str) -> Result<Answer, HostedError>;
+    /// POST `form` to `url`, form-encoded.
     fn post_form(&self, url: &str, form: &[(&str, &str)]) -> Result<Answer, HostedError>;
 }
 
@@ -160,6 +178,7 @@ pub trait TokenStore {
 
 /// One gateway's tokens, held.
 pub trait HeldTokens {
+    /// The tokens held, if any.
     fn tokens(&self) -> Option<&HostedTokens>;
     /// Moves on with every sign-in and sign-out, and never with a refresh.
     fn generation(&self) -> u64;
@@ -171,6 +190,7 @@ pub trait HeldTokens {
 
 /// The provider's way back to this process.
 pub trait ReturnAddress {
+    /// Where the provider sends the browser back.
     fn redirect_uri(&self) -> String;
     /// The address the provider sent the browser to.
     fn wait(&mut self) -> Result<String, HostedError>;
@@ -234,10 +254,13 @@ pub fn discover(http: &dyn HostedHttp, origin: &str) -> Result<Discovery, Hosted
 /// The provider's endpoints, from its own description of the exact issuer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Provider {
+    /// Where the person signs in.
     pub authorization_endpoint: Url,
+    /// Where codes and refresh tokens become tokens.
     pub token_endpoint: Url,
 }
 
+/// Check the provider the discovery names, and find its endpoints.
 pub fn provider(http: &dyn HostedHttp, discovery: &Discovery) -> Result<Provider, HostedError> {
     let issuer = discovery.issuer.trim_end_matches('/');
     let body = json_ok(http.get(&format!("{issuer}/.well-known/openid-configuration"))?)?;
@@ -259,8 +282,11 @@ pub fn provider(http: &dyn HostedHttp, discovery: &Discovery) -> Result<Provider
 /// What a sign-in keeps while the person is at the provider: no token.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AuthorizationRequest {
+    /// The value the answer must carry back.
     pub state: String,
+    /// The PKCE verifier.
     pub verifier: String,
+    /// The redirect URI the request named.
     pub redirect_uri: String,
 }
 
