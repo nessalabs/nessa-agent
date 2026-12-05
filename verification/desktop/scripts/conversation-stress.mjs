@@ -696,8 +696,9 @@ await main(
       // The probe's own refusal is the console line it is expected to leave.
       opened.noteHarmless(new RegExp(escapeRegExp(POLICY_PROBE)))
       const run = new Run(stack, opened, knobs, restartConsole, waitFor)
-      run.windowAs = (credential) =>
-        openPage(browser, {
+      run.windowAs = async (credential) => {
+        await stack.vault.unlock()
+        return openPage(browser, {
           contentPolicy,
           preparePage: (page) => stack.vault.install(page),
           url: `${origin}/desktop.html`,
@@ -716,6 +717,7 @@ await main(
             ],
           ],
         })
+      }
       run.reviewAnswers = reviewAnswers
       run.reviewAnswerEvidence = []
       run.accessRefusals = accessRefusals

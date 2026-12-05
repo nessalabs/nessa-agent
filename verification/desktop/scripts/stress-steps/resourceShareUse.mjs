@@ -114,7 +114,7 @@ async function openShared(run, page, conversationId, access, failures) {
   const shown = await waitFor(async () => {
     if ((await at.count()) > 0 && !(await list.isVisible())) return true
     await lookAgain(page)
-    await entry.click()
+    await entry.click({ timeout: 5_000 }).catch(() => {})
     await page
       .locator(`[data-shared-row="conversation:${conversationId}"]`)
       .click({ timeout: 5_000 })

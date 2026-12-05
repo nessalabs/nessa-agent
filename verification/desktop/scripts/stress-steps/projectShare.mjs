@@ -38,18 +38,29 @@ const seen = (locator, timeout) =>
     )
 
 /** The shared project open from Shared with you in the person's window, or null. */
-async function openProject(page, channelId) {
+async function openProject(page, channelId, failures) {
   const entry = page.locator(".shared-with-you-entry")
   const row = page.locator(`[data-shared-row="channel:${channelId}"]`)
   const project = page.locator(`[data-shared-project="${channelId}"]`)
+  const dialog = page.locator('[data-slot="dialog"]')
+  let covered = null
   const opened = await waitFor(async () => {
     if (await project.isVisible()) return true
     await lookAgain(page)
     if (!(await entry.isVisible())) return false
-    await entry.click()
+    covered = (await dialog.first().isVisible())
+      ? await dialog
+          .first()
+          .innerText()
+          .catch(() => "")
+      : null
+    if (covered !== null) return false
+    await entry.click({ timeout: 5_000 }).catch(() => {})
     await row.click({ timeout: 5_000 }).catch(() => {})
     return project.isVisible()
   }, 45_000)
+  if (!opened && covered !== null)
+    failures.push(`a dialog covers the person's window: ${JSON.stringify(covered)}`)
   return opened ? project : null
 }
 
@@ -60,7 +71,7 @@ async function openProject(page, channelId) {
  */
 async function projectInWindow(run, other, channelId, chats, issue, failures) {
   const page = other.page
-  const project = await openProject(page, channelId)
+  const project = await openProject(page, channelId, failures)
   if (!project) {
     failures.push(
       "the shared project does not open from Shared with you in the person's window",
@@ -113,7 +124,7 @@ async function projectInWindow(run, other, channelId, chats, issue, failures) {
   else if (await page.locator("[data-shared-with-you]").isVisible())
     failures.push("opening a chat of the shared project leaves Shared with you over it")
   await shot(run, page, "chat")
-  return openProject(page, channelId)
+  return openProject(page, channelId, failures)
 }
 const same = (left, right) =>
   JSON.stringify(sorted(left)) === JSON.stringify(sorted(right))
