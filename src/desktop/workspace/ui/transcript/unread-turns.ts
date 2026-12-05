@@ -55,6 +55,13 @@ export function withUnread(
     rows.push(message)
   }
   standInsBefore(Number.POSITIVE_INFINITY)
+  for (const head of [...heads].sort((a, b) => a - b)) {
+    const at = rows.findIndex((row) => {
+      const turn = row.role === "unread" ? undefined : turnOf(row)
+      return turn !== undefined && turn > head
+    })
+    rows.splice(at < 0 ? rows.length : at, 0, standIn(head, true))
+  }
   return rows
 }
 

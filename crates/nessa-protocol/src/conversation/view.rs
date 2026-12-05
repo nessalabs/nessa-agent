@@ -313,8 +313,6 @@ pub struct ConversationPoint {
     pub at: Option<ConversationPartPosition>,
 }
 
-/// One end of a stretch of history `conversation.readEarlier` reads: a
-/// point, or the start of a turn named by its place in the history.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConversationBound {
     Point(ConversationPoint),

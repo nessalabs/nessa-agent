@@ -163,8 +163,8 @@ describe("earlier turns", () => {
     })
     const held = withPage(noTurns, page([turn("c", 2, ["three"])], true), shown)!
     const read = withEarlier(shown, held)
-    expect(nextRead(read, [4, 6, 1])).toEqual({ before: 7, after: 3 })
-    expect(nextRead(read, [1, 0])).toEqual({ before: 2 })
+    expect(nextRead(read, [4, 6, 1])).toEqual({ place: 6, before: 7, after: 3 })
+    expect(nextRead(read, [1, 0])).toEqual({ place: 1, before: 2 })
     expect(nextRead(read, [2, 9, 12])).toBeUndefined()
   })
 
@@ -174,7 +174,7 @@ describe("earlier turns", () => {
     const first = withEarlier(shown, noTurns)
     expect(first.unread).toEqual({ runs: [{ from: 0, to: 4 }], heads: [4] })
     const read = nextRead(first, [4])
-    expect(read).toEqual({ before: startOf(piece), end: startOf(piece) })
+    expect(read).toEqual({ place: 4, before: startOf(piece), end: startOf(piece) })
     const held = withPage(
       noTurns,
       page([turn("d", 3, ["four"]), turn("e", 4, ["head"])], true),
@@ -255,7 +255,11 @@ describe("earlier turns", () => {
       earlier: true,
       messages: [turn("c", 2, ["three"]), turn("e", 4, ["five"])],
     })
-    expect(nextRead(withEarlier(shown, noTurns), [3])).toEqual({ before: 4, after: 3 })
+    expect(nextRead(withEarlier(shown, noTurns), [3])).toEqual({
+      place: 3,
+      before: 4,
+      after: 3,
+    })
     const held = withPage(noTurns, page([turn("d", 3, ["four"])], true), shown)
     if (!held) throw new Error("refused")
     const read = withEarlier(shown, held)
@@ -379,5 +383,94 @@ describe("earlier turns", () => {
     const after = absorbed(held, running, done)
     expect(after.turns.size).toBe(0)
     expect(withEarlier(done, after).unread.heads).toEqual([1])
+  })
+  it("reads the fork of a chat whose own turns all fit but whose copied turns did not", () => {
+    const fork = {
+      handoffId: "f",
+      kind: "fork" as const,
+      atMs: 1,
+      turns: [{ said: "x" }],
+    }
+    const shown = view(conversationId, {
+      earlier: true,
+      messages: [turn("a", 0, ["one"]), turn("b", 1, ["two"])],
+      handoffs: [{ ...fork, turns: [] }],
+    })
+    const before = withEarlier(shown, noTurns)
+    expect(before.unread.heads).toEqual([0])
+    const read = nextRead(before, [0])
+    expect(read).toEqual({ place: 0, before: 1 })
+    const held = withPage(
+      noTurns,
+      { ...page([turn("a", 0, ["one"])], false), handoffs: [fork] },
+      shown,
+      read?.end,
+      read?.place,
+    )
+    if (!held) throw new Error("refused")
+    const after = withEarlier(shown, held)
+    expect(after.earlier).toBe(false)
+    expect(after.handoffs).toEqual([fork])
+  })
+
+  it("gives up on a place no page can hold, saying the chat was cut", () => {
+    const shown = view(conversationId, {
+      earlier: true,
+      messages: [turn("e", 4, ["five"])],
+    })
+    const asked = nextRead(withEarlier(shown, noTurns), [3])
+    const held = withPage(
+      noTurns,
+      { ...page([], true), truncated: true },
+      shown,
+      asked?.end,
+      asked?.place,
+    )
+    if (!held) throw new Error("refused")
+    const after = withEarlier(shown, held)
+    expect(after.unread.runs).toEqual([{ from: 0, to: 3 }])
+    expect(after.truncated).toBe(true)
+    expect(nextRead(after, [3])).toBeUndefined()
+  })
+
+  it("reads again a turn whose tool rows the frame before had to cut", () => {
+    const tool = {
+      executionId: "b",
+      toolId: "t",
+      title: "run",
+      kind: "execute" as const,
+      status: "completed",
+      details: "[Output truncated]",
+      input: "",
+    }
+    const previous = view(conversationId, {
+      earlier: true,
+      messages: [turn("b", 1, ["two"]), turn("c", 2, ["three"])],
+      tools: [tool],
+    })
+    const next = view(conversationId, {
+      earlier: true,
+      messages: [turn("c", 2, ["three"])],
+    })
+    expect(absorbed(noTurns, previous, next).turns.size).toBe(0)
+  })
+
+  it("takes a fresh whole copy of a held turn over the one held", () => {
+    const shown = view(conversationId, {
+      earlier: true,
+      messages: [turn("e", 4, ["five"])],
+    })
+    const first = withPage(
+      noTurns,
+      page([turn("d", 3, ["fo"], { status: "cancelled" })], true),
+      shown,
+    )
+    if (!first) throw new Error("refused")
+    const again = withPage(
+      first,
+      page([turn("d", 3, ["four"], { status: "failed" })], true),
+      shown,
+    )
+    expect(again?.turns.get(3)?.message.status).toBe("failed")
   })
 })

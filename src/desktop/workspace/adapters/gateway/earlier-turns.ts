@@ -17,6 +17,7 @@ export interface EarlierTurns {
   readonly turns: ReadonlyMap<number, HeldTurn>
   readonly forks?: readonly Handoff[]
   readonly truncated: boolean
+  readonly skipped?: ReadonlySet<number>
 }
 
 export interface Unread {
@@ -118,6 +119,7 @@ export function withPage(
   page: ConversationEarlier,
   view: ConversationView,
   end?: ConversationPoint,
+  place?: number,
 ): EarlierTurns | undefined {
   const turns = new Map(held.turns)
   const calls = toolsByTurn(page.tools)
@@ -142,8 +144,18 @@ export function withPage(
       turns.delete(message.turn)
       continue
     }
-    if (!was || startsEarlier(kept.message, was.message)) turns.set(message.turn, kept)
+    if (
+      !was ||
+      startsEarlier(kept.message, was.message) ||
+      (kept.message.startsAt === undefined && !sameHeld(was, kept))
+    )
+      turns.set(message.turn, kept)
   }
+  const missed =
+    page.truncated &&
+    place !== undefined &&
+    !page.messages.some((message) => message.turn === place)
+  const skipped = missed ? new Set([...(held.skipped ?? []), place]) : held.skipped
   const oldest = page.messages[0]
   const reachedStart =
     !page.more &&
@@ -158,7 +170,15 @@ export function withPage(
         ? { forks: held.forks }
         : {}),
     truncated: held.truncated || page.truncated,
+    ...(skipped ? { skipped } : {}),
   }
+}
+
+const OUTPUT_CUT = "[Output truncated]"
+
+function cutRows(view: ConversationView, tools: readonly ConversationTool[]): boolean {
+  if (view.messages.length === 1 && tools.length > 0) return true
+  return tools.some((tool) => tool.changesCut === true || tool.details === OUTPUT_CUT)
 }
 
 function startsEarlier(a: ConversationMessage, b: ConversationMessage): boolean {
@@ -199,6 +219,7 @@ export function absorbed(
     const first = previous.messages[0]
     for (const message of previous.messages) {
       const shown: HeldTurn = { message, tools: tools.get(message.executionId) ?? [] }
+      if (cutRows(previous, shown.tools)) continue
       const head = message === first ? held.turns.get(message.turn) : undefined
       turns.set(
         message.turn,
@@ -251,7 +272,12 @@ function sameHeld(a: HeldTurn, b: HeldTurn): boolean {
 }
 
 export function sameEarlier(a: EarlierTurns, b: EarlierTurns): boolean {
-  return a.forks === b.forks && a.truncated === b.truncated && sameTurns(a.turns, b.turns)
+  return (
+    a.forks === b.forks &&
+    a.truncated === b.truncated &&
+    a.skipped === b.skipped &&
+    sameTurns(a.turns, b.turns)
+  )
 }
 
 function sameTurns(
@@ -295,22 +321,44 @@ export function withEarlier(view: ConversationView, held: EarlierTurns): ViewWit
   entries.sort((a, b) => a.place - b.place)
   const runs: { from: number; to: number }[] = []
   const heads: number[] = []
-  const unread = (from: number, to: number) => {
+  const skipped = held.skipped
+  const unreadOne = (from: number, to: number) => {
     if (to <= from) return
     const last = runs.at(-1)
     if (last && last.to === from) last.to = to
     else runs.push({ from, to })
+  }
+  const unread = (from: number, to: number) => {
+    if (!skipped) return unreadOne(from, to)
+    let start = from
+    for (const place of [...skipped]
+      .filter((each) => from <= each && each < to)
+      .sort((a, b) => a - b)) {
+      unreadOne(start, place)
+      start = place + 1
+    }
+    unreadOne(start, to)
   }
   const messages: ConversationMessage[] = []
   const heldTools: ConversationTool[] = []
   let next = 0
   for (const { place, turn } of entries) {
     unread(next, place)
-    if (turn.message.startsAt !== undefined) heads.push(place)
+    if (turn.message.startsAt !== undefined && !skipped?.has(place)) heads.push(place)
     messages.push(turn.message)
     heldTools.push(...turn.tools)
     next = Math.max(next, place + 1)
   }
+  const oldest = entries[0]
+  if (
+    view.earlier &&
+    held.forks === undefined &&
+    runs.length === 0 &&
+    heads.length === 0 &&
+    oldest?.place === 0 &&
+    oldest.turn.message.startsAt === undefined
+  )
+    heads.push(0)
   const earlier = runs.length > 0 || heads.length > 0
   const reachedStart = held.forks !== undefined && !earlier
   const handoffs = view.handoffs.filter((handoff) => handoff.kind !== "fork")
@@ -330,6 +378,7 @@ export function withEarlier(view: ConversationView, held: EarlierTurns): ViewWit
 }
 
 export interface NextRead {
+  readonly place: number
   readonly before: ConversationPoint | number
   readonly after?: number
   readonly end?: ConversationPoint
@@ -352,12 +401,17 @@ export function nextRead(
   if (heads.has(target)) {
     const message = shown.messages.find((each) => each.turn === target)
     if (!message) return undefined
+    if (message.startsAt === undefined) return { place: target, before: target + 1 }
     const end = startOf(message)
-    return { before: end, end }
+    return { place: target, before: end, end }
   }
   const run = shown.unread.runs.find((each) => each.from <= target && target < each.to)
   if (!run) return undefined
-  return { before: target + 1, ...(run.from > 0 ? { after: run.from } : {}) }
+  return {
+    place: target,
+    before: target + 1,
+    ...(run.from > 0 ? { after: run.from } : {}),
+  }
 }
 
 const utf8 = new TextEncoder()

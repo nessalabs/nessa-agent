@@ -1924,8 +1924,6 @@ pub(super) fn conversation_id(value: &str) -> Result<ConversationId, Conversatio
     ConversationId::new(value).map_err(|_| ConversationError::InvalidInput)
 }
 
-/// The ends of a read of earlier turns: exactly one end, at most one start,
-/// each a point or the start of a turn named by its place in the history.
 fn earlier_bounds(
     params: ConversationReadEarlierParams,
 ) -> Result<(ConversationBound, Option<ConversationBound>), ConversationError> {

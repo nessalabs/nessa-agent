@@ -285,8 +285,6 @@ pub struct CommittedCursor {
 /// ```
 pub struct Projection {
     view: ConversationView,
-    /// Each turn's place in the history, by execution id: the snapshot's
-    /// order, then turns met since in the order they were met.
     turns: HashMap<String, u32>,
     epoch: Uuid,
     revision: u64,

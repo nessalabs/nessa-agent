@@ -415,8 +415,6 @@ fn a_message_too_long_for_any_page_is_left_out() {
     }
 }
 
-/// Every turn says its place in the history, in a view and in a page alike,
-/// so a reader can lay out the turns it has not read yet.
 #[test]
 fn every_turn_names_its_place_in_the_history() {
     let replies: Vec<String> = (0..60).map(|index| format!("reply {index}")).collect();
@@ -435,9 +433,6 @@ fn every_turn_names_its_place_in_the_history() {
     assert_eq!(page.messages.last().unwrap().turn + 1, first);
 }
 
-/// A reader that has not read the turns around a place asks for them by
-/// place: the turns before turn `n`, from turn `m` on when it holds those
-/// before. A place past the history reads nothing.
 #[test]
 fn turns_are_read_by_their_place() {
     let replies: Vec<String> = (0..60).map(|index| format!("reply {index}")).collect();

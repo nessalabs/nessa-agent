@@ -89,4 +89,17 @@ describe("unread turns", () => {
     ])
     expect(turnHeight([...listed, standIn], sizes, 24, 360)).toBe(424)
   })
+  it("draws a head with no reply row of its own before the next turn", () => {
+    const rows = withUnread([said(40), reply(40), said(42), reply(42)], {
+      runs: [],
+      heads: [41],
+    })
+    expect(rows.map((row) => row.id)).toEqual([
+      "in:40",
+      "out:40",
+      "head:41",
+      "in:42",
+      "out:42",
+    ])
+  })
 })

@@ -75,7 +75,15 @@ held, or that names another turn at a place the view lists, is no progress:
 the transcript pauses before it asks again.
 
 The fork a whole chat showed belongs to the held turns once the chat outgrows
-its view, as it does when the page that reaches the start lands.
+its view, as it does when the page that reaches the start lands. A view that
+lists turn 0 whole but says it is earlier left out only the copied turns: the
+fork is read once, by a page before turn 1.
+
+A turn whose tool rows a frame had to cut to fit is not taken from that frame;
+it is read whole. A page that brings a whole turn held already replaces it
+when it says something else of it. A place a page could not hold, as a page
+cut short says, is given up: no stand-in asks for it again, and the chat says
+something was left out.
 
 What was shown is always the held piece joined to the frame before, so a cut
 never depends on whether anything was held.
