@@ -158,7 +158,12 @@ impl ModelGateway for FakeGateway {
             .boxed();
         Ok(UpstreamExchange {
             status,
-            headers: vec![("content-type".into(), "application/json".into())],
+            headers: vec![
+                ("content-type".into(), "application/json".into()),
+                ("request-id".into(), "req_fake".into()),
+                ("set-cookie".into(), "session=provider".into()),
+                ("anthropic-organization-id".into(), "org_provider".into()),
+            ],
             provider_request_id: Some(provider_request_id),
             body,
             usage,

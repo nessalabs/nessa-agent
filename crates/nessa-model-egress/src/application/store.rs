@@ -24,6 +24,7 @@ pub struct Attribution {
 pub enum Held {
     Holding { until_ms: u64 },
     Busy { until_ms: u64 },
+    Lapsed,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -93,6 +94,7 @@ pub trait EgressStore: Send + Sync + 'static {
     async fn rows(&self, query: &RowQuery) -> Result<RowPage, EgressStoreError>;
     async fn accounts(&self) -> Result<AccountsAt, EgressStoreError>;
     async fn hold(&self, ttl_ms: u64) -> Result<Held, EgressStoreError>;
+    async fn revoked(&self, run: &RunRef) -> Result<bool, EgressStoreError>;
     async fn reconcile(&self) -> Result<u64, EgressStoreError>;
 }
 

@@ -58,19 +58,38 @@ impl SignerFiles {
     }
 
     pub fn signer(&self) -> std::io::Result<Ed25519Signer> {
-        if let Ok(document) = std::fs::read(&self.private) {
-            return Ed25519KeyPair::from_pkcs8(&document)
-                .map(Ed25519Signer)
-                .map_err(|_| std::io::Error::other("the turn signer key is damaged"));
+        let document = match std::fs::read(&self.private) {
+            Ok(document) => document,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => self.create()?,
+            Err(error) => return Err(error),
+        };
+        let signer = Ed25519KeyPair::from_pkcs8(&document)
+            .map(Ed25519Signer)
+            .map_err(|_| std::io::Error::other("the turn signer key is damaged"))?;
+        let public = hex(&signer.public_key());
+        if std::fs::read_to_string(&self.public).ok().as_deref() != Some(public.as_str()) {
+            write_private(&self.public, public.as_bytes())?;
         }
-        let (signer, document) =
+        Ok(signer)
+    }
+
+    fn create(&self) -> std::io::Result<Vec<u8>> {
+        let (_, document) =
             Ed25519Signer::generate().map_err(|error| std::io::Error::other(error.to_string()))?;
         if let Some(parent) = self.private.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        write_private(&self.private, &document)?;
-        write_private(&self.public, hex(&signer.public_key()).as_bytes())?;
-        Ok(signer)
+        let staged = staged(&self.private)?;
+        write_file(&staged, &document)?;
+        let linked = std::fs::hard_link(&staged, &self.private);
+        let _ = std::fs::remove_file(&staged);
+        match linked {
+            Ok(()) => Ok(document),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                std::fs::read(&self.private)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     pub fn check(&self) -> std::io::Result<Ed25519Check> {
@@ -81,16 +100,28 @@ impl SignerFiles {
     }
 }
 
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let staged = path.with_extension("staged");
+fn staged(path: &Path) -> std::io::Result<PathBuf> {
+    let mut random = [0u8; 8];
+    getrandom::fill(&mut random).map_err(|error| std::io::Error::other(error.to_string()))?;
+    Ok(path.with_extension(format!("staged-{}", hex(&random))))
+}
+
+fn write_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(&staged)?;
+    let mut file = options.open(path)?;
     file.write_all(bytes)?;
-    file.sync_all()?;
-    std::fs::rename(&staged, path)
+    file.sync_all()
+}
+
+fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let staged = staged(path)?;
+    write_file(&staged, bytes)?;
+    std::fs::rename(&staged, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&staged);
+    })
 }
 
 fn hex(bytes: &[u8]) -> String {

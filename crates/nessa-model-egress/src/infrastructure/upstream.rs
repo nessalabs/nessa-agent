@@ -28,10 +28,14 @@ pub(crate) fn count(value: Option<&Value>) -> Reported {
         .map_or(Reported::Absent, Reported::Count)
 }
 
+pub(crate) const UPSTREAM_IDLE: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
 pub(crate) fn client() -> reqwest::Client {
     let _ = rustls::crypto::ring::default_provider().install_default();
     reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(10))
+        .read_timeout(UPSTREAM_IDLE)
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .expect("a TLS client builds")
 }

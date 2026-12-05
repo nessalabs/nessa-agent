@@ -42,7 +42,7 @@ impl ModelKeys for Keys {
 }
 
 struct Harness {
-    egress: Egress,
+    egress: std::sync::Arc<Egress>,
     mint: TokenMint,
     ledger: Ledger,
     anthropic: Arc<FakeGateway>,
@@ -58,6 +58,8 @@ fn price() -> ModelPrice {
         server_tool_use: 10_000_000_000,
         max_output_tokens: 1_000,
         max_server_tool_uses: 0,
+        max_input_tokens: 1_000_000,
+        long_context: None,
     }
 }
 
@@ -68,7 +70,7 @@ fn harness(key: Option<&'static str>) -> Harness {
     let check = Ed25519Check::new(signer.public_key());
     let read: TermRead = Arc::new(|| Box::pin(async { Ok(Some(cached(1, 2))) }));
     let anthropic = Arc::new(FakeGateway::new(EgressProvider::Anthropic));
-    let egress = Egress::new(EgressParts {
+    let egress = Arc::new(Egress::new(EgressParts {
         deployment: DEPLOYMENT.into(),
         term: Arc::new(CachedTerm::new(read, Duration::ZERO, None)),
         verifier: Arc::new(TokenVerifier::new(Arc::new(check), DEPLOYMENT)),
@@ -84,7 +86,7 @@ fn harness(key: Option<&'static str>) -> Harness {
             "m",
             price(),
         )),
-    });
+    }));
     let held = ledger.clone();
     tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current().block_on(async {
@@ -170,13 +172,17 @@ async fn a_reported_answer_settles_one_row_per_provider_request() {
     harness
         .anthropic
         .then(FakeAnswer::Usage(plain_usage(1_000, 50)));
-    let (status, body) = drain(
-        harness
-            .egress
-            .handle(messages(&token(&harness, &live_claims()), "m"))
-            .await,
-    )
-    .await;
+    let answer = harness
+        .egress
+        .handle(messages(&token(&harness, &live_claims()), "m"))
+        .await;
+    let answered: Vec<_> = answer
+        .headers
+        .iter()
+        .map(|(name, _)| name.clone())
+        .collect();
+    assert_eq!(answered, vec!["content-type", "request-id"]);
+    let (status, body) = drain(answer).await;
     assert_eq!((status, body.as_str()), (200, r#"{"ok":true}"#));
     let rows = rows(&harness.ledger, 1).await;
     let seen = harness.anthropic.seen();
@@ -367,4 +373,38 @@ async fn counting_tokens_passes_through_without_a_row() {
         .await
         .unwrap();
     assert!(page.rows.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_request_the_client_abandons_still_settles() {
+    let harness = harness(Some("sk-team"));
+    harness.anthropic.then(FakeAnswer::Delayed(
+        Duration::from_millis(300),
+        Box::new(FakeAnswer::Usage(plain_usage(1_000, 50))),
+    ));
+    let token = token(&harness, &live_claims());
+    let abandoned = tokio::time::timeout(
+        Duration::from_millis(20),
+        harness.egress.handle(messages(&token, "m")),
+    )
+    .await;
+    assert!(abandoned.is_err());
+    let rows = rows(&harness.ledger, 1).await;
+    assert_eq!(rows[0].outcome, LedgerOutcome::Settled);
+    assert!(harness.egress.work().drained(Duration::from_secs(5)).await);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_body_field_the_egress_cannot_price_is_refused_before_the_provider() {
+    let harness = harness(Some("sk-team"));
+    let token = token(&harness, &live_claims());
+    let mut fast = messages(&token, "m");
+    fast.body =
+        Bytes::from_static(br#"{"model":"m","max_tokens":10,"messages":[],"speed":"fast"}"#);
+    let (status, body) = drain(harness.egress.handle(fast).await).await;
+    assert_eq!(status, 400);
+    assert!(body.contains("nessa_request_unmetered"), "{body}");
+    assert!(harness.anthropic.seen().is_empty());
+    let rows = rows(&harness.ledger, 1).await;
+    assert_eq!(rows[0].outcome, LedgerOutcome::ProviderRefused);
 }

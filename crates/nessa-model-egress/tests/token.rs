@@ -37,3 +37,49 @@ fn the_signer_files_keep_one_key_and_publish_its_public_half() {
         assert_eq!(mode & 0o077, 0);
     }
 }
+
+#[test]
+fn processes_starting_together_agree_on_one_signer_and_a_damaged_key_is_never_replaced() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().to_path_buf();
+    let keys: Vec<Vec<u8>> = (0..8)
+        .map(|_| {
+            let path = path.clone();
+            std::thread::spawn(move || {
+                SignerFiles::in_directory(&path)
+                    .signer()
+                    .unwrap()
+                    .public_key()
+            })
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+        .map(|handle| handle.join().unwrap())
+        .collect();
+    assert!(keys.windows(2).all(|pair| pair[0] == pair[1]));
+    use nessa_model_egress::application::{SignatureCheck, TokenSigner};
+    let files = SignerFiles::in_directory(&path);
+    let signer = files.signer().unwrap();
+    assert!(files
+        .check()
+        .unwrap()
+        .verify(b"m", &signer.sign(b"m").unwrap()));
+    let leftovers = std::fs::read_dir(&path)
+        .unwrap()
+        .filter(|entry| {
+            entry
+                .as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .contains("staged")
+        })
+        .count();
+    assert_eq!(leftovers, 0);
+    std::fs::write(path.join("turn-signer.pk8"), b"damaged").unwrap();
+    assert!(files.signer().is_err());
+    assert_eq!(
+        std::fs::read(path.join("turn-signer.pk8")).unwrap(),
+        b"damaged"
+    );
+}

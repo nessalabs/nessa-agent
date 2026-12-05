@@ -24,6 +24,9 @@ pub fn normalize(provider: EgressProvider, report: &UsageReport, request: &Cache
     match split {
         Split::Known => {}
         Split::Unsplit(unsplit) => unsplit_at(&mut usage, unsplit, ceiling),
+        Split::Unannounced(unsplit) => {
+            unsplit_at(&mut usage, unsplit, InputBucket::CacheWrite(CacheTtl::H12))
+        }
         Split::Missing => return Usage::Missing,
     }
     Usage::Known(usage)
@@ -32,6 +35,7 @@ pub fn normalize(provider: EgressProvider, report: &UsageReport, request: &Cache
 enum Split {
     Known,
     Unsplit(u64),
+    Unannounced(u64),
     Missing,
 }
 
@@ -116,7 +120,7 @@ fn written(
         let mut sum = 0u64;
         for (ttl, count) in parts {
             if !request.ttls.contains(ttl) && *count > 0 {
-                return Split::Unsplit(total);
+                return Split::Unannounced(total);
             }
             placed[ttl.index()] = placed[ttl.index()].saturating_add(*count);
             sum = sum.saturating_add(*count);
@@ -130,6 +134,7 @@ fn written(
         return Split::Unsplit(total - sum);
     }
     match request.ttls.as_slice() {
+        [] => Split::Unannounced(total),
         [only] => {
             usage.cache_write[only.index()] += total;
             Split::Known

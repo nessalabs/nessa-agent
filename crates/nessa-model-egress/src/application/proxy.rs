@@ -16,6 +16,7 @@ use super::request::{read_request, RequestShape, ShapeError};
 use super::store::{AdmitRequest, Attribution, EgressStore, EgressStoreError, RowEnd};
 use super::term::EpochView;
 use super::token::{claims_term, TurnTokenVerifier};
+use super::work::{Work, Working};
 use crate::domain::{
     normalize, Admission, CostMicros, LedgerOutcome, PriceTable, RequestId, RunRef, Usage,
 };
@@ -109,6 +110,7 @@ pub struct EgressParts {
 
 pub struct Egress {
     parts: Arc<EgressParts>,
+    work: Arc<Work>,
     gateways: BTreeMap<EgressProviderKey, Arc<dyn ModelGateway>>,
 }
 
@@ -121,23 +123,6 @@ fn key_of(provider: EgressProvider) -> EgressProviderKey {
         EgressProvider::Openai => 1,
     })
 }
-
-const DROPPED_HEADERS: [&str; 14] = [
-    "host",
-    "authorization",
-    "x-api-key",
-    "content-length",
-    "connection",
-    "keep-alive",
-    "transfer-encoding",
-    "te",
-    "trailer",
-    "upgrade",
-    "cookie",
-    "idempotency-key",
-    "proxy-authorization",
-    "proxy-connection",
-];
 
 const FORWARDED_HEADERS: [&str; 6] = [
     "content-type",
@@ -159,12 +144,25 @@ fn forwarded(headers: &[(String, String)]) -> Vec<(String, String)> {
         .collect()
 }
 
+const ANSWERED_HEADERS: [&str; 5] = [
+    "content-type",
+    "retry-after",
+    "request-id",
+    "x-request-id",
+    "openai-processing-ms",
+];
+
+const ANSWERED_PREFIXES: [&str; 2] = ["anthropic-ratelimit-", "x-ratelimit-"];
+
 fn answered(headers: Vec<(String, String)>) -> Vec<(String, String)> {
     headers
         .into_iter()
         .filter(|(name, _)| {
             let name = name.to_ascii_lowercase();
-            !DROPPED_HEADERS.contains(&name.as_str()) && name != "content-encoding"
+            ANSWERED_HEADERS.contains(&name.as_str())
+                || ANSWERED_PREFIXES
+                    .iter()
+                    .any(|prefix| name.starts_with(prefix))
         })
         .collect()
 }
@@ -216,15 +214,20 @@ impl Egress {
             .collect();
         Self {
             parts: Arc::new(parts),
+            work: Arc::new(Work::default()),
             gateways,
         }
+    }
+
+    pub fn work(&self) -> Arc<Work> {
+        Arc::clone(&self.work)
     }
 
     pub fn deployment(&self) -> &str {
         &self.parts.deployment
     }
 
-    pub async fn handle(&self, incoming: Incoming) -> Answer {
+    pub async fn handle(self: &Arc<Self>, incoming: Incoming) -> Answer {
         let route = Route::of(&incoming.method, &incoming.path);
         let Some((provider, path)) = route.upstream() else {
             return Answer::not_found();
@@ -237,10 +240,20 @@ impl Egress {
             refused_metric(TokenRefusal::Malformed);
             return Answer::error(provider, 401, "authentication_error", "invalid_turn_token");
         }
-        match route {
-            Route::Billable(_) => self.billable(provider, path, *claims, incoming).await,
-            _ => self.passthrough(provider, path, &claims, incoming).await,
+        if !matches!(route, Route::Billable(_)) {
+            return self.passthrough(provider, path, &claims, incoming).await;
         }
+        let egress = Arc::clone(self);
+        let working = self.work.begin();
+        let billed = tokio::spawn(async move {
+            let answer = egress.billable(provider, path, *claims, incoming).await;
+            drop(working);
+            answer
+        });
+        billed.await.unwrap_or_else(|error| {
+            tracing::error!(%error, "a model request's work ended without an answer");
+            Answer::error(provider, 500, "api_error", "nessa_egress_failed")
+        })
     }
 
     async fn check(&self, provider: EgressProvider, incoming: &Incoming) -> Checked {
@@ -309,6 +322,26 @@ impl Egress {
         let Some(gateway) = self.gateway(provider) else {
             return Answer::not_found();
         };
+        let Some(term) = claims_term(claims) else {
+            return Answer::error(provider, 401, "authentication_error", "invalid_turn_token");
+        };
+        let run = RunRef {
+            store: term.store,
+            conversation: claims.conversation.clone(),
+            turn: claims.turn.clone(),
+            run_epoch: term.epoch,
+        };
+        match self.parts.store.revoked(&run).await {
+            Ok(false) => {}
+            Ok(true) => {
+                refused_metric(TokenRefusal::Revoked);
+                return Answer::error(provider, 401, "authentication_error", "invalid_turn_token");
+            }
+            Err(error) => {
+                tracing::warn!(%error, "the egress store cannot say whether a turn is revoked");
+                return Answer::error(provider, 503, "api_error", "nessa_egress_unavailable");
+            }
+        }
         let key = match self
             .parts
             .keys
@@ -364,12 +397,7 @@ impl Egress {
         let shape = read_request(provider, &incoming.body, &prices);
         let model = match &shape {
             Ok(shape) => shape.model.clone(),
-            Err(
-                ShapeError::Unpriced { model }
-                | ShapeError::UnknownLifetime { model, .. }
-                | ShapeError::UnmeteredTool { model, .. },
-            ) => model.clone(),
-            Err(ShapeError::NotJson | ShapeError::NoModel) => String::new(),
+            Err(error) => error.model().to_owned(),
         };
         let attribution = Attribution {
             organization: claims.org.clone(),
@@ -382,6 +410,7 @@ impl Egress {
             price_version: prices.version.clone(),
         };
         let settle = Settle {
+            work: Arc::clone(&self.work),
             store: Arc::clone(&self.parts.store),
             attribution: attribution.clone(),
             run: run.clone(),
@@ -390,17 +419,18 @@ impl Egress {
         let shape = match shape {
             Ok(shape) => shape,
             Err(error) => {
-                if matches!(error, ShapeError::Unpriced { .. }) {
-                    tracing::warn!(metric = "nessa.egress.unpriced_model", model = %attribution.model, "a model request names a model with no price");
+                match &error {
+                    ShapeError::Unpriced { .. } => {
+                        tracing::warn!(metric = "nessa.egress.unpriced_model", model = %attribution.model, "a model request names a model with no price");
+                    }
+                    ShapeError::UnmeteredTool { tool: what, .. }
+                    | ShapeError::UnmeteredField { field: what, .. } => {
+                        tracing::warn!(metric = "nessa.egress.unmetered_request", what = %what, "a model request asks for something the egress cannot price");
+                    }
+                    _ => {}
                 }
-                settle
-                    .refused(LedgerOutcome::ProviderRefused, CostMicros::ZERO)
-                    .await;
-                let code = match error {
-                    ShapeError::UnmeteredTool { .. } => "nessa_tool_unmetered",
-                    _ => "nessa_model_unpriced",
-                };
-                return Answer::error(provider, 400, "invalid_request_error", code);
+                settle.refused(LedgerOutcome::ProviderRefused, CostMicros::ZERO);
+                return Answer::error(provider, 400, "invalid_request_error", error.code());
             }
         };
         let Some(reserve) = prices.reservation(
@@ -411,9 +441,7 @@ impl Egress {
             shape.max_output,
             shape.max_server_tools,
         ) else {
-            settle
-                .refused(LedgerOutcome::ProviderRefused, CostMicros::ZERO)
-                .await;
+            settle.refused(LedgerOutcome::ProviderRefused, CostMicros::ZERO);
             return Answer::error(
                 provider,
                 400,
@@ -450,23 +478,17 @@ impl Egress {
         {
             Ok(Some(key)) => key,
             Ok(None) => {
-                settle
-                    .refused(LedgerOutcome::RefusedKeyRemoved, reserve)
-                    .await;
+                settle.refused(LedgerOutcome::RefusedKeyRemoved, reserve);
                 return Answer::error(provider, 403, "permission_error", "nessa_key_removed");
             }
             Err(error) => {
                 tracing::warn!(%error, "the model keys are unavailable");
-                settle
-                    .refused(LedgerOutcome::ProviderRefused, reserve)
-                    .await;
+                settle.refused(LedgerOutcome::ProviderRefused, reserve);
                 return Answer::error(provider, 503, "api_error", "nessa_egress_unavailable");
             }
         };
         let Some(gateway) = self.gateway(provider) else {
-            settle
-                .refused(LedgerOutcome::ProviderRefused, reserve)
-                .await;
+            settle.refused(LedgerOutcome::ProviderRefused, reserve);
             return Answer::not_found();
         };
         let request = UpstreamRequest {
@@ -481,15 +503,11 @@ impl Egress {
         match gateway.forward(request, key, request_id).await {
             Ok(exchange) => settle.stream(exchange, shape, reserve, prices),
             Err(UpstreamFailure::NotSent) => {
-                settle
-                    .refused(LedgerOutcome::ProviderRefused, reserve)
-                    .await;
+                settle.refused(LedgerOutcome::ProviderRefused, reserve);
                 Answer::error(provider, 502, "api_error", "nessa_provider_unreachable")
             }
             Err(UpstreamFailure::Lost) => {
-                settle
-                    .write(LedgerOutcome::Forfeit, None, reserve, reserve, None)
-                    .await;
+                settle.later(LedgerOutcome::Forfeit, reserve, reserve);
                 Answer::error(provider, 502, "api_error", "nessa_provider_unreachable")
             }
         }
@@ -502,6 +520,7 @@ fn refused_metric(reason: TokenRefusal) {
 
 #[derive(Clone)]
 struct Settle {
+    work: Arc<Work>,
     store: Arc<dyn EgressStore>,
     attribution: Attribution,
     run: RunRef,
@@ -509,9 +528,17 @@ struct Settle {
 }
 
 impl Settle {
-    async fn refused(&self, outcome: LedgerOutcome, reserved: CostMicros) {
-        self.write(outcome, None, CostMicros::ZERO, reserved, None)
-            .await;
+    fn refused(&self, outcome: LedgerOutcome, reserved: CostMicros) {
+        self.later(outcome, CostMicros::ZERO, reserved);
+    }
+
+    fn later(&self, outcome: LedgerOutcome, cost: CostMicros, reserved: CostMicros) {
+        let settle = self.clone();
+        let working = self.work.begin();
+        tokio::spawn(async move {
+            settle.write(outcome, None, cost, reserved, None).await;
+            drop::<Working>(working);
+        });
     }
 
     async fn write(
@@ -544,7 +571,7 @@ impl Settle {
                     attempt = attempt.saturating_add(1);
                 }
                 Err(error) => {
-                    tracing::error!(%error, request = %self.request_id, "the ledger refused a row; the next start forfeits its permit");
+                    tracing::error!(%error, request = %self.request_id, outcome = ?row.outcome, "the ledger refused a row; if it held a permit, the next start forfeits it");
                     return;
                 }
             }
@@ -567,7 +594,9 @@ impl Settle {
         } = exchange;
         let (sender, receiver) = tokio::sync::mpsc::channel::<Result<Bytes, std::io::Error>>(32);
         let refused = status >= 400;
+        let working = self.work.begin();
         tokio::spawn(async move {
+            let _working = working;
             let mut client = Some(sender);
             while let Some(chunk) = body.next().await {
                 let chunk = chunk.map_err(|_| std::io::Error::other("the provider stream was cut"));

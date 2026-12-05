@@ -30,6 +30,8 @@ fn price(vector: &Value) -> ModelPrice {
         server_tool_use: rate("serverToolUse"),
         max_output_tokens: 0,
         max_server_tool_uses: 0,
+        max_input_tokens: 1_000_000,
+        long_context: None,
     }
 }
 
@@ -112,6 +114,6 @@ fn the_shipped_price_book_loads_and_every_row_offers_rates_for_its_lifetimes() {
 #[test]
 fn a_price_book_with_an_unknown_lifetime_is_refused() {
     let book = r#"{"version":"v","models":[{"provider":"openai","model":"m","input":1,"cacheRead":1,
-        "cacheWrite":{"2h":1},"output":1,"serverToolUse":0,"maxOutputTokens":1,"maxServerToolUses":0}]}"#;
+        "cacheWrite":{"2h":1},"output":1,"serverToolUse":0,"maxOutputTokens":1,"maxServerToolUses":0,"maxInputTokens":1}]}"#;
     assert!(nessa_model_egress::infrastructure::price_book::load(book).is_err());
 }

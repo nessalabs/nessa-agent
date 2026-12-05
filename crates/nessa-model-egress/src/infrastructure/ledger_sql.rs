@@ -443,8 +443,10 @@ impl SqlLedger {
             let found = tx.query_one(sql, params![])?;
             let holder: String = found.get(0)?;
             let until = u64::try_from(found.get::<i64>(1)?).map_err(|_| corrupt("a hold"))?;
-            if holder != self.holder && until > now {
-                return Ok(Held::Busy { until_ms: until });
+            match (holder == self.holder, until > now) {
+                (false, true) => return Ok(Held::Busy { until_ms: until }),
+                (true, false) => return Ok(Held::Lapsed),
+                _ => {}
             }
             let until = now.saturating_add(ttl_ms);
             tx.execute(
@@ -460,15 +462,7 @@ impl SqlLedger {
             let now = self.now(tx)?;
             self.holding(tx, now)?;
             let run = &request.run;
-            let epoch = as_i64(run.run_epoch.get())?;
-            if tx
-                .query_opt(
-                    "SELECT 1 FROM turn_revocations WHERE store_incarnation = ?1 AND conversation_id = ?2
-                       AND turn_id = ?3 AND run_epoch = ?4",
-                    params![run.store.to_string(), run.conversation, run.turn, epoch],
-                )?
-                .is_some()
-            {
+            if revoked(tx, &request.run)? {
                 return Ok(Admission::Revoked);
             }
             let lock = match tx.dialect() {
@@ -799,9 +793,31 @@ impl EgressStore for Ledger {
         self.0.blocking(move |ledger| ledger.hold_now(ttl_ms)).await
     }
 
+    async fn revoked(&self, run: &RunRef) -> Result<bool, EgressStoreError> {
+        let run = run.clone();
+        self.0
+            .blocking(move |ledger| ledger.store.read(|tx| revoked(tx, &run)))
+            .await
+    }
+
     async fn reconcile(&self) -> Result<u64, EgressStoreError> {
         self.0.blocking(|ledger| ledger.reconcile_now()).await
     }
+}
+
+fn revoked(tx: &mut dyn Tx, run: &RunRef) -> Result<bool, EgressStoreError> {
+    Ok(tx
+        .query_opt(
+            "SELECT 1 FROM turn_revocations WHERE store_incarnation = ?1 AND conversation_id = ?2
+               AND turn_id = ?3 AND run_epoch = ?4",
+            params![
+                run.store.to_string(),
+                run.conversation.clone(),
+                run.turn.clone(),
+                as_i64(run.run_epoch.get())?
+            ],
+        )?
+        .is_some())
 }
 
 #[async_trait]

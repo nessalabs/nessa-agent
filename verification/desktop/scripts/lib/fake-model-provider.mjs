@@ -14,6 +14,7 @@ export const FAKE_PRICES = {
     serverToolUse: 10000000000,
     maxOutputTokens: 64000,
     maxServerToolUses: 20,
+    maxInputTokens: 200000,
   },
   openai: {
     input: 2000000,
@@ -23,6 +24,7 @@ export const FAKE_PRICES = {
     serverToolUse: 10000000000,
     maxOutputTokens: 64000,
     maxServerToolUses: 20,
+    maxInputTokens: 200000,
   },
 }
 

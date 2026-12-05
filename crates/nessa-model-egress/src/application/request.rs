@@ -21,6 +21,82 @@ pub enum ShapeError {
     Unpriced { model: String },
     UnknownLifetime { model: String, lifetime: String },
     UnmeteredTool { model: String, tool: String },
+    UnmeteredField { model: String, field: String },
+}
+
+impl ShapeError {
+    pub fn model(&self) -> &str {
+        match self {
+            Self::NotJson | Self::NoModel => "",
+            Self::Unpriced { model }
+            | Self::UnknownLifetime { model, .. }
+            | Self::UnmeteredTool { model, .. }
+            | Self::UnmeteredField { model, .. } => model,
+        }
+    }
+
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::NotJson | Self::NoModel => "nessa_request_unreadable",
+            Self::Unpriced { .. } => "nessa_model_unpriced",
+            Self::UnknownLifetime { .. } => "nessa_cache_lifetime_unpriced",
+            Self::UnmeteredTool { .. } => "nessa_tool_unmetered",
+            Self::UnmeteredField { .. } => "nessa_request_unmetered",
+        }
+    }
+}
+
+const ANTHROPIC_FIELDS: [&str; 15] = [
+    "model",
+    "messages",
+    "system",
+    "tools",
+    "tool_choice",
+    "max_tokens",
+    "temperature",
+    "top_p",
+    "top_k",
+    "stop_sequences",
+    "metadata",
+    "stream",
+    "thinking",
+    "output_config",
+    "context_management",
+];
+
+const OPENAI_FIELDS: [&str; 22] = [
+    "model",
+    "input",
+    "instructions",
+    "tools",
+    "tool_choice",
+    "parallel_tool_calls",
+    "max_output_tokens",
+    "max_tool_calls",
+    "temperature",
+    "top_p",
+    "reasoning",
+    "text",
+    "include",
+    "store",
+    "stream",
+    "stream_options",
+    "metadata",
+    "prompt_cache_key",
+    "prompt_cache_options",
+    "safety_identifier",
+    "user",
+    "service_tier",
+];
+
+const OPENAI_STANDARD_TIERS: [&str; 2] = ["auto", "default"];
+const ANTHROPIC_INLINE_SOURCES: [&str; 3] = ["base64", "text", "content"];
+const IMAGE_TOKEN_BOUND: u64 = 16_384;
+
+#[derive(Default)]
+struct Inputs {
+    images: u64,
+    opaque: bool,
 }
 
 const ANTHROPIC_DEFAULT_TTL: CacheTtl = CacheTtl::M5;
@@ -41,13 +117,32 @@ pub fn read_request(
     let Some(price) = prices.model(provider, &model) else {
         return Err(ShapeError::Unpriced { model });
     };
+    let unmetered = |field: String| ShapeError::UnmeteredField {
+        model: model.clone(),
+        field,
+    };
+    let inputs = match provider {
+        EgressProvider::Anthropic => anthropic_inputs(&json),
+        EgressProvider::Openai => openai_inputs(&json),
+    }
+    .map_err(unmetered)?;
     let (ttls, output_field) = match provider {
         EgressProvider::Anthropic => (
-            lifetimes(&json, "cache_control", ANTHROPIC_DEFAULT_TTL, &model)?,
+            lifetimes(
+                &anthropic_markable(&json),
+                "cache_control",
+                ANTHROPIC_DEFAULT_TTL,
+                &model,
+            )?,
             "max_tokens",
         ),
         EgressProvider::Openai => {
-            let mut ttls = lifetimes(&json, "prompt_cache_breakpoint", OPENAI_DEFAULT_TTL, &model)?;
+            let mut ttls = lifetimes(
+                &openai_markable(&json),
+                "prompt_cache_breakpoint",
+                OPENAI_DEFAULT_TTL,
+                &model,
+            )?;
             if !price.cache_write.is_empty() {
                 let chosen = match json.pointer("/prompt_cache_options/ttl") {
                     None | Some(Value::Null) => OPENAI_DEFAULT_TTL,
@@ -79,7 +174,13 @@ pub fn read_request(
     Ok(RequestShape {
         max_server_tools,
         stream: json.get("stream").and_then(Value::as_bool).unwrap_or(false),
-        counted_input: body.len() as u64,
+        counted_input: if inputs.opaque {
+            price.max_input_tokens
+        } else {
+            (body.len() as u64)
+                .saturating_add(inputs.images.saturating_mul(IMAGE_TOKEN_BOUND))
+                .min(price.max_input_tokens)
+        },
         max_output,
         cache: CacheRequest { ttls },
         model,
@@ -95,36 +196,161 @@ fn lifetime(value: &Value, model: &str) -> Result<CacheTtl, ShapeError> {
 }
 
 fn lifetimes(
-    json: &Value,
+    markable: &[&Value],
     key: &str,
     default: CacheTtl,
     model: &str,
 ) -> Result<Vec<CacheTtl>, ShapeError> {
     let mut found = Vec::new();
-    let mut pending = vec![json];
-    while let Some(value) = pending.pop() {
-        match value {
-            Value::Object(map) => {
-                for (name, inner) in map {
-                    if name == key {
-                        match inner {
-                            Value::Null => {}
-                            Value::Object(marker) => found.push(match marker.get("ttl") {
-                                None | Some(Value::Null) => default,
-                                Some(ttl) => lifetime(ttl, model)?,
-                            }),
-                            _ => found.push(default),
-                        }
-                    } else {
-                        pending.push(inner);
-                    }
-                }
-            }
-            Value::Array(items) => pending.extend(items),
-            _ => {}
+    for value in markable {
+        match value.get(key) {
+            None | Some(Value::Null) => {}
+            Some(Value::Object(marker)) => found.push(match marker.get("ttl") {
+                None | Some(Value::Null) => default,
+                Some(ttl) => lifetime(ttl, model)?,
+            }),
+            Some(_) => found.push(default),
         }
     }
     Ok(found)
+}
+
+fn items(value: Option<&Value>) -> impl Iterator<Item = &Value> {
+    value.and_then(Value::as_array).into_iter().flatten()
+}
+
+fn anthropic_blocks<'a>(blocks: impl Iterator<Item = &'a Value>, into: &mut Vec<&'a Value>) {
+    for block in blocks {
+        into.push(block);
+        if block.get("type").and_then(Value::as_str) == Some("tool_result") {
+            anthropic_blocks(items(block.get("content")), into);
+        }
+    }
+}
+
+fn anthropic_markable(json: &Value) -> Vec<&Value> {
+    let mut markable = vec![json];
+    markable.extend(items(json.get("tools")));
+    anthropic_blocks(items(json.get("system")), &mut markable);
+    for message in items(json.get("messages")) {
+        anthropic_blocks(items(message.get("content")), &mut markable);
+    }
+    markable
+}
+
+fn openai_parts<'a>(value: &'a Value, into: &mut Vec<&'a Value>) {
+    for part in items(value.get("content")).chain(items(value.get("output"))) {
+        into.push(part);
+    }
+}
+
+fn openai_markable(json: &Value) -> Vec<&Value> {
+    let mut markable = vec![json];
+    markable.extend(items(json.get("tools")));
+    for item in items(json.get("input")) {
+        markable.push(item);
+        openai_parts(item, &mut markable);
+    }
+    markable
+}
+
+fn kind(value: &Value) -> Option<&str> {
+    value.get("type").and_then(Value::as_str)
+}
+
+fn unknown_fields(json: &Value, known: &[&str]) -> Result<(), String> {
+    let Some(map) = json.as_object() else {
+        return Err("body".into());
+    };
+    match map.keys().find(|name| !known.contains(&name.as_str())) {
+        Some(name) => Err(name.clone()),
+        None => Ok(()),
+    }
+}
+
+fn anthropic_inputs(json: &Value) -> Result<Inputs, String> {
+    unknown_fields(json, &ANTHROPIC_FIELDS)?;
+    for edit in items(json.pointer("/context_management/edits")) {
+        let edit = kind(edit).unwrap_or("untyped");
+        if !edit.starts_with("clear_") {
+            return Err(format!("context_management.{edit}"));
+        }
+    }
+    let mut blocks = Vec::new();
+    anthropic_blocks(items(json.get("system")), &mut blocks);
+    for message in items(json.get("messages")) {
+        anthropic_blocks(items(message.get("content")), &mut blocks);
+    }
+    let mut inputs = Inputs::default();
+    for block in blocks {
+        let Some(source) = block.get("source") else {
+            continue;
+        };
+        let source_kind = kind(source).unwrap_or("untyped");
+        if !ANTHROPIC_INLINE_SOURCES.contains(&source_kind) {
+            return Err(format!("source.{source_kind}"));
+        }
+        match kind(block) {
+            Some("image") => inputs.images += 1,
+            Some("document")
+                if source_kind == "base64"
+                    && source.get("media_type").and_then(Value::as_str) != Some("text/plain") =>
+            {
+                inputs.opaque = true
+            }
+            _ => {}
+        }
+    }
+    Ok(inputs)
+}
+
+fn openai_inputs(json: &Value) -> Result<Inputs, String> {
+    unknown_fields(json, &OPENAI_FIELDS)?;
+    if let Some(tier) = json.get("service_tier").filter(|tier| !tier.is_null()) {
+        let tier = tier.as_str().unwrap_or("untyped");
+        if !OPENAI_STANDARD_TIERS.contains(&tier) {
+            return Err(format!("service_tier.{tier}"));
+        }
+    }
+    let mut inputs = Inputs::default();
+    if json
+        .get("input")
+        .is_some_and(|input| !input.is_string() && !input.is_array())
+    {
+        return Err("input".into());
+    }
+    for item in items(json.get("input")) {
+        if kind(item) == Some("item_reference") {
+            return Err("input.item_reference".into());
+        }
+        let mut parts = Vec::new();
+        openai_parts(item, &mut parts);
+        for part in parts {
+            match kind(part) {
+                Some("input_image") => {
+                    let inline = part
+                        .get("image_url")
+                        .and_then(Value::as_str)
+                        .is_some_and(|url| url.starts_with("data:"));
+                    if !inline || part.get("file_id").is_some() {
+                        return Err("input_image.reference".into());
+                    }
+                    inputs.images += 1;
+                }
+                Some("input_file") => {
+                    if part.get("file_data").is_none()
+                        || part.get("file_id").is_some()
+                        || part.get("file_url").is_some()
+                    {
+                        return Err("input_file.reference".into());
+                    }
+                    inputs.opaque = true;
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(inputs)
 }
 
 enum ToolBilling {
@@ -199,6 +425,8 @@ mod tests {
                 server_tool_use: 1,
                 max_output_tokens: 10,
                 max_server_tool_uses: 7,
+                max_input_tokens: 1_000_000,
+                long_context: None,
             },
         )
     }
@@ -251,6 +479,92 @@ mod tests {
         }
         assert!(
             matches!(shape(openai, r#"[{"name":"untyped"}]"#), Err(ShapeError::UnmeteredTool { tool, .. }) if tool == "untyped")
+        );
+    }
+
+    fn body(provider: EgressProvider, body: &str) -> Result<RequestShape, ShapeError> {
+        read_request(provider, body.as_bytes(), &table(provider))
+    }
+
+    #[test]
+    fn a_field_or_input_the_egress_cannot_price_is_refused() {
+        let anthropic = EgressProvider::Anthropic;
+        let openai = EgressProvider::Openai;
+        let refused = |provider, text: &str, wanted: &str| match body(provider, text) {
+            Err(ShapeError::UnmeteredField { field, .. }) => assert_eq!(field, wanted, "{text}"),
+            other => panic!("{text}: {other:?}"),
+        };
+        for field in [
+            "speed",
+            "fallbacks",
+            "inference_geo",
+            "container",
+            "mcp_servers",
+            "service_tier",
+        ] {
+            refused(anthropic, &format!(r#"{{"model":"m","{field}":1}}"#), field);
+        }
+        refused(
+            anthropic,
+            r#"{"model":"m","context_management":{"edits":[{"type":"compact_20260112"}]}}"#,
+            "context_management.compact_20260112",
+        );
+        refused(
+            anthropic,
+            r#"{"model":"m","messages":[{"role":"user","content":[{"type":"document","source":{"type":"file","file_id":"f"}}]}]}"#,
+            "source.file",
+        );
+        refused(
+            anthropic,
+            r#"{"model":"m","messages":[{"role":"user","content":[{"type":"tool_result","content":[{"type":"image","source":{"type":"url","url":"u"}}]}]}]}"#,
+            "source.url",
+        );
+        for field in [
+            "previous_response_id",
+            "conversation",
+            "prompt",
+            "background",
+        ] {
+            refused(openai, &format!(r#"{{"model":"m","{field}":"x"}}"#), field);
+        }
+        refused(
+            openai,
+            r#"{"model":"m","service_tier":"priority"}"#,
+            "service_tier.priority",
+        );
+        refused(
+            openai,
+            r#"{"model":"m","input":[{"type":"item_reference","id":"x"}]}"#,
+            "input.item_reference",
+        );
+        refused(
+            openai,
+            r#"{"model":"m","input":[{"role":"user","content":[{"type":"input_image","image_url":"https://x"}]}]}"#,
+            "input_image.reference",
+        );
+        refused(
+            openai,
+            r#"{"model":"m","input":[{"role":"user","content":[{"type":"input_file","file_id":"f"}]}]}"#,
+            "input_file.reference",
+        );
+
+        let plain = r#"{"model":"m","max_tokens":5,"context_management":{"edits":[{"type":"clear_tool_uses_20250919"}]},"messages":[{"role":"user","content":[{"type":"tool_use","id":"t","name":"n","input":{"source":{"type":"url"},"cache_control":{"ttl":"2h"}}}]}]}"#;
+        let shape = body(anthropic, plain).unwrap();
+        assert_eq!(shape.counted_input, plain.len() as u64);
+        assert!(shape.cache.ttls.is_empty());
+        let image = r#"{"model":"m","messages":[{"role":"user","content":[{"type":"image","source":{"type":"base64","data":"x"}}]}]}"#;
+        assert_eq!(
+            body(anthropic, image).unwrap().counted_input,
+            image.len() as u64 + IMAGE_TOKEN_BOUND
+        );
+        let pdf = r#"{"model":"m","messages":[{"role":"user","content":[{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"x"}}]}]}"#;
+        assert_eq!(body(anthropic, pdf).unwrap().counted_input, 1_000_000);
+        let inline = r#"{"model":"m","service_tier":"auto","input":[{"role":"user","content":[{"type":"input_file","file_data":"x"}]}]}"#;
+        assert_eq!(body(openai, inline).unwrap().counted_input, 1_000_000);
+        let schema = r#"{"model":"m","tools":[{"type":"function","parameters":{"properties":{"prompt_cache_breakpoint":{"type":"object"}}}}]}"#;
+        assert_eq!(
+            body(openai, schema).unwrap().cache.ttls,
+            Vec::<CacheTtl>::new()
         );
     }
 }

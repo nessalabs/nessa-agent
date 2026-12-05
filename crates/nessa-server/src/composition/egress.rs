@@ -23,6 +23,7 @@ use crate::core::RunError;
 const HOLD_TTL_MS: u64 = 10_000;
 const RENEW_EVERY: Duration = Duration::from_secs(3);
 const BUSY_RETRY: Duration = Duration::from_secs(1);
+const DRAIN_WITHIN: Duration = Duration::from_secs(30);
 
 const SHIPPED_PRICES: &str = include_str!("../../../../protocol/defaults/model-prices.json");
 
@@ -95,17 +96,30 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
         gateways,
         prices,
     }));
+    let work = egress.work();
     let listener = TcpListener::bind(&listen)
         .await
         .map_err(|error| RunError::Agent(format!("{listen}: cannot listen: {error}")))?;
     let address = listener.local_addr()?;
+    if !address.ip().is_loopback() {
+        return Err(RunError::Agent(format!(
+            "nessa egress serve: {address} is not a loopback address; until the sandbox mTLS listener exists the egress takes every caller as the local workload"
+        )));
+    }
     let _ = writeln!(std::io::stderr(), "Model egress listening on {address}");
-    tokio::select! {
+    let ended = tokio::select! {
         served = http::serve(listener, egress, peer, stopped()) => {
             served.map_err(|error| failed("serve")(&error))
         }
         lost = keep_hold(store) => Err(lost),
+    };
+    if !work.drained(DRAIN_WITHIN).await {
+        tracing::warn!(
+            open = work.open(),
+            "the egress stopped with ledger rows unwritten; the next start forfeits their permits"
+        );
     }
+    ended
 }
 
 async fn take_hold(store: &dyn EgressStore) -> Result<(), RunError> {
@@ -117,7 +131,7 @@ async fn take_hold(store: &dyn EgressStore) -> Result<(), RunError> {
             .map_err(|error| failed("ledger hold")(&error))?
         {
             Held::Holding { .. } => return Ok(()),
-            Held::Busy { .. } => {
+            Held::Busy { .. } | Held::Lapsed => {
                 if !waited {
                     tracing::warn!("another egress process holds the ledger; waiting for it");
                     waited = true;
@@ -138,6 +152,11 @@ async fn keep_hold(store: Arc<dyn EgressStore>) -> RunError {
             Ok(Held::Busy { .. }) => {
                 return RunError::Agent(
                     "nessa egress serve: another egress process took the ledger".into(),
+                )
+            }
+            Ok(Held::Lapsed) => {
+                return RunError::Agent(
+                    "nessa egress serve: the ledger hold ran out before it was renewed".into(),
                 )
             }
             Err(error) if renewed.elapsed() >= ttl => return failed("ledger hold")(&error),
