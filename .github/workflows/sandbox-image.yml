@@ -55,7 +55,7 @@ jobs:
         shell: bash
         run: |
           while read -r binary; do
-            sudo "$binary" < /dev/null
+            sudo --preserve-env=RUST_BACKTRACE,RUST_LOG "$binary" < /dev/null
           done < "$RUNNER_TEMP/root-tests"
 
   image:
