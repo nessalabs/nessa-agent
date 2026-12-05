@@ -16,7 +16,7 @@ use crate::native_product::NativeProductSession;
 use crate::session::SessionProduct;
 use nessa_auth::adapters::pairing::{OsEntropy, RngCore};
 use nessa_client_core::hosted::http::ReqwestHttp;
-use nessa_client_core::hosted::kept::{SlotTokenStore, TokenSlots, Turn};
+use nessa_client_core::hosted::kept::{process_turn, SlotTokenStore, TokenSlots, Turn};
 use nessa_client_core::hosted::{
     current_token, gateway_origin, sign_in, sign_out, HostedError, ReturnAddress, TokenStore,
 };
@@ -28,7 +28,7 @@ use nessa_protocol::product::generated::SessionRefreshParams;
 use std::cell::RefCell;
 use std::error::Error;
 use std::fmt::{Display, Formatter, Result as FormatResult};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -114,16 +114,15 @@ pub trait NativeHostedBrowser: Send + Sync {
     fn authenticate(&self, url: String) -> Option<String>;
 }
 
-/// The Keychain as token slots. The app is one process, so a lock here
-/// gives each holder its turn.
+/// The Keychain as token slots. The app is one process, so the process's
+/// turn for the origin gives each holder its turn, across every gateway
+/// built over the same Keychain.
 struct KeychainSlots {
     keychain: Arc<dyn NativeHostedKeychain>,
-    turns: Mutex<()>,
 }
 impl TokenSlots for KeychainSlots {
-    fn turn<'a>(&'a self, _origin: &str) -> Result<Box<dyn Turn + 'a>, HostedError> {
-        let turn = self.turns.lock().map_err(|_| HostedError::Store)?;
-        Ok(Box::new(turn))
+    fn turn<'a>(&'a self, origin: &str) -> Result<Box<dyn Turn + 'a>, HostedError> {
+        process_turn(origin)
     }
     fn read(&self, origin: &str) -> Result<Option<Zeroizing<Vec<u8>>>, HostedError> {
         self.keychain
@@ -181,10 +180,7 @@ impl NativeHostedGateway {
             origin,
             address,
             http: ReqwestHttp::new()?,
-            store: SlotTokenStore::new(Arc::new(KeychainSlots {
-                keychain,
-                turns: Mutex::new(()),
-            })),
+            store: SlotTokenStore::new(Arc::new(KeychainSlots { keychain })),
         }))
     }
     /// The origin the sign-in is kept under, `scheme://host[:port]`.
@@ -297,3 +293,7 @@ fn now_seconds() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
 }
+
+#[cfg(test)]
+#[path = "../tests/hosted/turns.rs"]
+mod turns;

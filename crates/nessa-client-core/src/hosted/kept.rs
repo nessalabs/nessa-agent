@@ -4,12 +4,47 @@
 //! the bytes mean, and how the generation moves, is decided here once.
 use super::{HeldTokens, HostedError, HostedTokens, TokenStore};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use zeroize::Zeroizing;
 
 /// Something held for the length of one turn: dropping it ends the turn.
 pub trait Turn {}
 impl<T> Turn for T {}
+
+/// The origins whose turn someone in this process holds. One set for the
+/// whole process, so every store over the same place waits on the same
+/// turn however many were built.
+static HELD: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static RELEASED: Condvar = Condvar::new();
+
+/// `origin`'s turn in this process: waits until no other holder in this
+/// process has it. A place kept by one process (a phone's Keychain) needs
+/// nothing more; a place several processes share adds its own lock.
+///
+/// # Errors
+/// [`HostedError::Store`] when a holder panicked while holding the set.
+pub fn process_turn(origin: &str) -> Result<Box<dyn Turn>, HostedError> {
+    let mut held = HELD.lock().map_err(|_| HostedError::Store)?;
+    while held.get_or_insert_with(HashSet::new).contains(origin) {
+        held = RELEASED.wait(held).map_err(|_| HostedError::Store)?;
+    }
+    held.get_or_insert_with(HashSet::new)
+        .insert(origin.to_owned());
+    Ok(Box::new(ProcessTurn(origin.to_owned())))
+}
+
+struct ProcessTurn(String);
+impl Drop for ProcessTurn {
+    fn drop(&mut self) {
+        let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(set) = held.as_mut() {
+            set.remove(&self.0);
+        }
+        drop(held);
+        RELEASED.notify_all();
+    }
+}
 
 /// Where one origin's sign-in is kept as bytes.
 pub trait TokenSlots: Send + Sync {
