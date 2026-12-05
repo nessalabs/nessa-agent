@@ -202,7 +202,6 @@ export type Message =
   | UnreadableOverflowMessage
   | HandoffMessage
 
-/** The turns of a transcript not read yet, by place. */
 export interface TranscriptUnread {
   readonly runs: readonly { readonly from: number; readonly to: number }[]
   readonly heads: readonly number[]
@@ -213,7 +212,6 @@ export interface TurnMessage {
   readonly id: string
   readonly role: "user" | "agent"
   readonly at: number
-  /** The turn's place in the conversation's history, when the source names it. */
   readonly turn?: number
   readonly parts: readonly Part[]
   /** Latest published execution observed when this local message began. */
@@ -552,12 +550,6 @@ export interface Transcript {
    * did not say, or said this is the whole confirmed history.
    */
   readonly history?: HistoryExtent
-  /**
-   * The turns not read yet, while `history.earlier`: stretches of places
-   * `[from, to)`, and turns read only from partway (`heads`). The window
-   * lays each out as a stand-in and reads the ones the reader reaches
-   * (`loadEarlier`).
-   */
   readonly unread?: TranscriptUnread
   /** A provider's typed authentication refusal on the latest turn. */
   readonly authenticationRefusal?: string

@@ -133,11 +133,11 @@ export function withPage(
     if (isHead) {
       const known = was?.message ?? (listed === first ? listed : undefined)
       if (!known || !samePoint(end, startOf(known))) continue
-      if (was) turns.set(message.turn, joinedTurn(read, was))
-      else turns.set(message.turn, read)
+      const head = admitted(view, was ? joinedTurn(read, was) : read)
+      if (head) turns.set(message.turn, head)
       continue
     }
-    const kept = cutAgainst(view, read)
+    const kept = admitted(view, read)
     if (!kept) {
       turns.delete(message.turn)
       continue
@@ -172,11 +172,12 @@ function joinedTurn(head: HeldTurn, rest: HeldTurn): HeldTurn {
   return { message: message ?? rest.message, tools: joinedTools(head.tools, rest.tools) }
 }
 
-function cutAgainst(view: ConversationView, turn: HeldTurn): HeldTurn | undefined {
+function admitted(view: ConversationView, turn: HeldTurn): HeldTurn | undefined {
   const listed = view.messages.find((each) => each.turn === turn.message.turn)
-  if (!listed) return turn
+  if (!listed) return finished(turn.message) ? turn : undefined
   if (listed !== view.messages[0] || listed.startsAt === undefined) return undefined
   if (listed.executionId !== turn.message.executionId) return undefined
+  if (listed.status !== turn.message.status) return undefined
   if (!startsEarlier(turn.message, listed)) return undefined
   return headBefore(turn, startOf(listed))
 }
@@ -188,7 +189,11 @@ export function absorbed(
 ): EarlierTurns {
   const turns = new Map(held.turns)
   const places = new Set(view.messages.map((message) => message.turn))
-  const shownBefore = new Set<number>()
+  const forks =
+    held.forks ??
+    (previous && !previous.earlier && !previous.truncated
+      ? previous.handoffs.filter((handoff) => handoff.kind === "fork")
+      : undefined)
   if (previous && !previous.truncated) {
     const tools = toolsByTurn(previous.tools)
     const first = previous.messages[0]
@@ -204,20 +209,45 @@ export function absorbed(
           : shown,
       )
       places.add(message.turn)
-      shownBefore.add(message.turn)
     }
   }
   for (const place of places) {
     const turn = turns.get(place)
     if (!turn) continue
-    const listed = view.messages.some((message) => message.turn === place)
-    const stale = !listed && shownBefore.has(place) && !finished(turn.message)
-    const kept = stale ? undefined : cutAgainst(view, turn)
-    if (kept) turns.set(place, kept)
-    else turns.delete(place)
+    const kept = admitted(view, turn)
+    const was = held.turns.get(place)
+    if (!kept) turns.delete(place)
+    else turns.set(place, was && sameHeld(was, kept) ? was : kept)
   }
-  if (sameTurns(turns, held.turns)) return held
-  return { ...held, turns }
+  if (forks === held.forks && sameTurns(turns, held.turns)) return held
+  return { ...held, turns, ...(forks ? { forks } : {}) }
+}
+
+function sameHeld(a: HeldTurn, b: HeldTurn): boolean {
+  const x = a.message
+  const y = b.message
+  return (
+    x.executionId === y.executionId &&
+    x.status === y.status &&
+    x.userText === y.userText &&
+    x.startsAt?.part === y.startsAt?.part &&
+    x.startsAt?.byte === y.startsAt?.byte &&
+    x.parts.length === y.parts.length &&
+    x.parts.every((part, at) => {
+      const other = y.parts[at]
+      return (
+        other !== undefined &&
+        part.kind === other.kind &&
+        part.text === other.text &&
+        part.toolId === other.toolId
+      )
+    }) &&
+    a.tools.length === b.tools.length &&
+    a.tools.every((tool, at) => {
+      const other = b.tools[at]
+      return tool === other || JSON.stringify(tool) === JSON.stringify(other)
+    })
+  )
 }
 
 export function sameEarlier(a: EarlierTurns, b: EarlierTurns): boolean {

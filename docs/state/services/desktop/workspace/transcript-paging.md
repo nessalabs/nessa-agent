@@ -84,8 +84,11 @@ while the read in flight is its head (`growsUp`), as the first row was while a
 page was read.
 
 Every read is tagged with the history it was asked of. The history is let go
-when the gateway refuses a read (another history now) or when the view lists
-every turn. A page that comes back for a history let go is dropped.
+when the gateway refuses a read (another history now), when the view lists
+every turn, when a view of another incarnation arrives, when a page names
+another turn at a place the view lists, and when the chat is removed or the
+client finds itself ahead of the gateway and starts over. A page that comes
+back for a history let go is dropped.
 
 Two buttons move the reader: Jump to Latest, and Back to the Top, which shows
 once the reader is several screens from the start and moving up. Either lands

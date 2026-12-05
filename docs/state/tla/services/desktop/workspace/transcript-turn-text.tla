@@ -4,7 +4,7 @@ EXTENDS Integers, FiniteSets
 P == 1..3
 N == 3
 Bytes == 0..(N - 1)
-NoFlight == [on |-> FALSE, place |-> 0, head |-> FALSE, end |-> 0, gen |-> 0, old |-> FALSE, moved |-> FALSE]
+NoFlight == [on |-> FALSE, place |-> 0, head |-> FALSE, end |-> 0, gen |-> 0, old |-> FALSE, moved |-> FALSE, done |-> TRUE]
 
 VARIABLES listed, vstart, vend, held, old, flight, gen, inc, lost, stuck, doubled
 vars == <<listed, vstart, vend, held, old, flight, gen, inc, lost, stuck, doubled>>
@@ -53,12 +53,13 @@ Ask ==
   /\ ~flight.on
   /\ \E p \in P :
        \/ /\ Known(p) = {}
-          /\ flight' = [on |-> TRUE, place |-> p, head |-> FALSE, end |-> N, gen |-> gen, old |-> FALSE, moved |-> FALSE]
+          /\ \E done \in BOOLEAN :
+               flight' = [on |-> TRUE, place |-> p, head |-> FALSE, end |-> N, gen |-> gen, old |-> FALSE, moved |-> FALSE, done |-> done]
        \/ /\ Known(p) # {} /\ MinOf(Known(p)) > 0
-          /\ flight' = [on |-> TRUE, place |-> p, head |-> TRUE, end |-> MinOf(Known(p)), gen |-> gen, old |-> FALSE, moved |-> FALSE]
+          /\ flight' = [on |-> TRUE, place |-> p, head |-> TRUE, end |-> MinOf(Known(p)), gen |-> gen, old |-> FALSE, moved |-> FALSE, done |-> TRUE]
   /\ UNCHANGED <<listed, vstart, vend, held, old, gen, inc, lost, stuck, doubled>>
 
-Page == 0..(flight.end - 1)
+Page == IF flight.done THEN 0..(flight.end - 1) ELSE 0..(N - 2)
 Fits == ~flight.head \/ (Known(flight.place) # {} /\ flight.end = MinOf(Known(flight.place)))
 
 Land ==
@@ -69,17 +70,11 @@ Land ==
      IN /\ held' = [held EXCEPT ![p] = after]
         /\ old' = IF joins /\ flight.old /\ after # {} THEN old \cup {p} ELSE old
         /\ lost' = (lost \/ Shrinks(held', listed, vstart, vend))
-        /\ stuck' = (stuck \/ (flight.gen = gen /\ ~flight.moved
+        /\ stuck' = (stuck \/ (flight.gen = gen /\ ~flight.moved /\ flight.done
                                 /\ after \cup ViewBytes(p, listed, vstart, vend) = Known(p)))
         /\ doubled' = (doubled \/ (joins /\ flight.head /\ Page \cap Known(p) # {}))
   /\ flight' = NoFlight
   /\ UNCHANGED <<listed, vstart, vend, gen, inc>>
-
-Forget ==
-  /\ gen = 0
-  /\ gen' = gen + 1
-  /\ held' = [p \in P |-> {}] /\ old' = {}
-  /\ UNCHANGED <<listed, vstart, vend, flight, inc, lost, stuck, doubled>>
 
 Reincarnate ==
   /\ inc = 0 /\ gen = 0
@@ -89,9 +84,6 @@ Reincarnate ==
   /\ flight' = IF flight.on THEN [flight EXCEPT !.old = TRUE] ELSE flight
   /\ UNCHANGED <<listed, vstart, vend, lost, stuck, doubled>>
 
-Broken == lost \/ stuck \/ doubled \/ old # {}
-Next == ~Broken /\ (ViewMove \/ Ask \/ Land \/ Forget \/ Reincarnate)
-Spec == Init /\ [][Next]_vars
 
 TypeOK == gen \in 0..1 /\ inc \in 0..1 /\ \A p \in P : held[p] \subseteq Bytes
 
@@ -106,4 +98,7 @@ OneHistory == old = {}
 ReadFills == ~stuck
 
 OneCopy == ~doubled
+Broken == lost \/ stuck \/ doubled \/ old # {} \/ ~Contiguous \/ ~HeldFinal
+Next == ~Broken /\ (ViewMove \/ Ask \/ Land \/ Reincarnate)
+Spec == Init /\ [][Next]_vars
 ====

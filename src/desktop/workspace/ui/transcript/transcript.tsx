@@ -138,6 +138,7 @@ const entranceWindow = 1000
 const messageKey = (message: MessageValue) => message.id
 const rowKey = (row: TranscriptRow) => row.id
 
+const standInStep = 64
 const fallbackTurnHeight = 360
 
 const topScreens = 3
@@ -545,7 +546,12 @@ export const Transcript = memo(function Transcript({
 
   const sizes = useMemo(() => sizesFor(`${sessionId}\u0000${view}`), [sessionId, view])
   const standInHeight = useMemo(
-    () => turnHeight(rows, sizes, 24, fallbackTurnHeight),
+    () =>
+      Math.max(
+        standInStep,
+        Math.round(turnHeight(rows, sizes, 24, fallbackTurnHeight) / standInStep) *
+          standInStep,
+      ),
     [rows, sizes],
   )
   for (const row of rows)

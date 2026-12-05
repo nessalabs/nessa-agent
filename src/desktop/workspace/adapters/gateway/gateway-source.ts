@@ -2008,7 +2008,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         if (held) earlier.set(sessionId, held)
         else forget(sessionId)
         reapply(sessionId)
-        return true
+        return held !== undefined
       }),
     retryReview: (sessionId, approvalId) => {
       const key = reviewOf(approvalId)

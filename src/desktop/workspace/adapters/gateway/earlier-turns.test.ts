@@ -4,6 +4,7 @@ import { view } from "./fake-gateway"
 import {
   absorbed,
   joined,
+  sameEarlier,
   nextRead,
   noTurns,
   startOf,
@@ -326,5 +327,57 @@ describe("earlier turns", () => {
     const shown = withEarlier(next, held)
     expect(said(shown.messages)).toEqual([["b", "asked b", ["AB"]]])
     expect(shown.unread.heads).toEqual([])
+  })
+  it("keeps the fork of a chat that outgrows its view while open", () => {
+    const fork = {
+      handoffId: "f",
+      kind: "fork" as const,
+      atMs: 1,
+      turns: [{ said: "x" }],
+    }
+    const whole = view(conversationId, {
+      messages: [turn("a", 0, ["one"]), turn("b", 1, ["two"])],
+      handoffs: [fork],
+    })
+    const grown = view(conversationId, {
+      earlier: true,
+      messages: [turn("b", 1, ["two"]), turn("c", 2, ["three"])],
+      handoffs: [],
+    })
+    const shown = withEarlier(grown, absorbed(noTurns, whole, grown))
+    expect(shown.earlier).toBe(false)
+    expect(shown.handoffs).toEqual([fork])
+  })
+
+  it("holds no read of a running turn the view does not list, so the read is no progress", () => {
+    const shown = view(conversationId, {
+      earlier: true,
+      messages: [turn("c", 2, ["three"]), turn("e", 4, ["five"])],
+    })
+    const held = withPage(
+      noTurns,
+      page([turn("d", 3, ["fo"], { status: "running" })], true),
+      shown,
+    )
+    if (!held) throw new Error("refused")
+    expect(held.turns.size).toBe(0)
+    expect(sameEarlier(held, noTurns)).toBe(true)
+  })
+
+  it("lets go of a held head once its turn finishes, to read it as it ended", () => {
+    const from = (status: "running" | "completed") =>
+      turn("b", 1, ["CDEF"], { userText: "", status, startsAt: { part: 0, byte: 2 } })
+    const previous = view(conversationId, {
+      earlier: true,
+      messages: [turn("b", 1, ["ABCDEF"], { status: "running" })],
+    })
+    const running = view(conversationId, { earlier: true, messages: [from("running")] })
+    const held = absorbed(noTurns, previous, running)
+    expect(held.turns.size).toBe(1)
+    expect(absorbed(held, running, running)).toBe(held)
+    const done = view(conversationId, { earlier: true, messages: [from("completed")] })
+    const after = absorbed(held, running, done)
+    expect(after.turns.size).toBe(0)
+    expect(withEarlier(done, after).unread.heads).toEqual([1])
   })
 })

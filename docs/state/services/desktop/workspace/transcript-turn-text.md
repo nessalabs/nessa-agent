@@ -65,6 +65,17 @@ the turns held, cut by bytes against the new frame:
   running turn may be stale, so it is let go and read again when drawn.
 - A head with no parts left still carries the person's message, so it is kept
   at its turn's start.
+- A head held while its turn ran is let go once the view says the turn's
+  status changed, so its tool runs are read again as they ended.
+
+A page that lands is admitted by the same rule as a frame's cut: one function
+decides what is held, whichever way a turn arrives. A page for a turn the view
+does not list that is still running is not held. A page that changes nothing
+held, or that names another turn at a place the view lists, is no progress:
+the transcript pauses before it asks again.
+
+The fork a whole chat showed belongs to the held turns once the chat outgrows
+its view, as it does when the page that reaches the start lands.
 
 What was shown is always the held piece joined to the frame before, so a cut
 never depends on whether anything was held.
@@ -96,9 +107,11 @@ Three places, turn 3 the newest, each turn three bytes, its last byte written
 when it finishes. The view lists turn 3 alone or turns 1 and 3, so turn 2 sits
 between two listed turns, and shows its first turn from a start to an end; the
 end only grows past what is known of that turn, as a running turn's does, and
-the view can move to any other such frame. One read is in flight at a time, for a place with
+the view can move to any other such frame. A read of a whole turn may find it
+finished or still running. One read is in flight at a time, for a place with
 nothing known (the whole turn) or a head (the bytes before its known start).
-The history changes once, by a refusal or by another incarnation. A ghost
+The history is let go once, which stands for a refusal and for another
+incarnation alike: both drop what is held and every read in flight. A ghost
 records every byte shown since the history was last let go that could have
 been kept; two more record a read that landed and added nothing, and a head
 page joined over known text. A model state with a broken rule has no next
