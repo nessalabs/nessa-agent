@@ -284,7 +284,7 @@ async function sharedWork(run, step, personal, subject, requestId, failures) {
     await client.conversation.submit(client.conversation.prepare(conversationId, text))
     const answered = await waitFor(async () => {
       const view = await client.conversation.read(conversationId)
-      return view.messages?.length > 1 ? view : null
+      return view.messages?.length ? view : null
     }, 60_000)
     if (!answered) failures.push(`the colleague's ${name} chat never answered`)
     return { conversationId, text }

@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
+import { QuietNote } from "../../ui/quiet-note"
 import type { Viewer } from "../../workspace/model/viewer"
 import { dayLabel, reachingShare, type Share, type SharedWork } from "../model/shares"
 import { useSharedPlace } from "./shares-context"
@@ -67,11 +68,17 @@ export function AccessEnded({
  * The note shared work shows while its gateway is away: what it showed
  * stays, and it opens again when the gateway is back, as a shared chat says.
  */
-export function SharedAway({ name }: { name: string | undefined }) {
+export function SharedAway({
+  name,
+  what,
+}: {
+  name: string | undefined
+  what: "project" | "issue"
+}) {
   return (
-    <p className="shared-away" data-shared-away role="status">
-      {name ?? "This gateway"} is away. This opens again when it’s back.
-    </p>
+    <QuietNote data-shared-away>
+      {name ?? "This gateway"} is away. This {what} opens again when it’s back.
+    </QuietNote>
   )
 }
 

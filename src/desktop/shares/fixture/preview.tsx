@@ -20,6 +20,7 @@ import { reachedGatewayId, type ReachedGateways } from "../application/reached-g
 import type { Reached } from "../model/reached"
 import { guestChats, type ProjectChats, type Share } from "../model/shares"
 import { qualifyEntityId } from "../../workspace/model/gateway-id"
+import { SharedIssue } from "../ui/shared-issue"
 import { SharedProject } from "../ui/shared-project"
 import { SharedWithYouPage } from "../ui/shared-with-you"
 import { SharesProvider } from "../ui/shares-context"
@@ -223,7 +224,10 @@ const board = sharedBoard(owner, "local", project)
 const issues = inMemoryIssues()
 const theirBoard = sharedBoard(owner, reachedId, theirProject)
 const theirIssues = inMemoryIssues()
-theirIssues.seed({ projectId: theirBoard, title: "Frost dates come out a week early" })
+const theirIssueId = theirIssues.seed({
+  projectId: theirBoard,
+  title: "Frost dates come out a week early",
+}).issueId
 theirIssues.seed({ projectId: theirBoard, title: "Add a second soil sensor" })
 issues.seed({ projectId: board, title: "Fix the hero image on small screens" })
 issues.seed({ projectId: board, title: "Write the launch post" })
@@ -272,6 +276,13 @@ function Preview() {
       <section className="place-view" data-place="shared" style={{ left: 0 }}>
         {view === "list" ? (
           <SharedWithYouPage />
+        ) : view === "issue" ? (
+          <SharedIssue
+            issueId={theirIssueId}
+            gatewayId={reachedId}
+            share={{ ...theirShares[1], work: { kind: "issue", id: theirIssueId } }}
+            onClose={() => undefined}
+          />
         ) : view === "reached" ? (
           <SharedProject
             channelId={theirProject}

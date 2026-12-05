@@ -1,4 +1,5 @@
 import { modelChanging, modelRequesting } from "../../adapters/store/model-commands"
+import { QuietNote } from "../../../ui/quiet-note"
 import { useRememberedValue } from "../../adapters/store/remembered-session"
 import { entry, type ComposerSelection } from "../../application/workspace-state"
 import { WorkspaceSendRecovery } from "../send-failure"
@@ -290,31 +291,25 @@ function GuestFoot({
   const [refused, setRefused] = useState(false)
   const away = useAway(sessionId)
   if (viewer === "ended")
-    return (
-      <p className="workspace-guest-note" data-shared-ended role="status">
-        Your access to this chat ended
-      </p>
-    )
+    return <QuietNote data-shared-ended>Your access to this chat ended</QuietNote>
   if (away !== undefined)
     return (
-      <p className="workspace-guest-note" data-shared-away role="status">
+      <QuietNote data-shared-away>
         {away} is away. This chat opens again when it’s back.
-      </p>
+      </QuietNote>
     )
   if (!given.comment && !given.send)
     return (
-      <p className="workspace-guest-note" data-shared-read-only>
+      <QuietNote status={false} data-shared-read-only>
         Read only
-      </p>
+      </QuietNote>
     )
   const text = draft?.text ?? ""
   return (
     <>
       {given.send ? <WorkspaceSendRecovery sessionId={sessionId} /> : null}
       {refused ? (
-        <p className="workspace-guest-note" role="status" data-shared-refused>
-          That didn’t go through. Try again.
-        </p>
+        <QuietNote data-shared-refused>That didn’t go through. Try again.</QuietNote>
       ) : null}
       <Composer
         text={text}

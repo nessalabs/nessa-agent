@@ -171,7 +171,19 @@ export const screens = [
       await page.locator(sharesPreview.tasks).click()
       await page.locator(sharesPreview.taskRow).first().waitFor()
     },
-    sources: [`${SHARES}ui/shared-issue.tsx`, `${SHARES}ui/shared-project.tsx`],
+    sources: [`${SHARES}ui/shared-project.tsx`],
+  },
+  {
+    name: "shared-issue-reached-away",
+    page: `${sharesPreview.page}?view=issue&reached=1&away=1`,
+    ready: "[data-shared-issue] .issue-detail",
+    size: { width: 1200, height: 800 },
+    sources: [
+      `${SHARES}ui/shared-issue.tsx`,
+      `${SHARES}ui/shared-access.tsx`,
+      "src/desktop/ui/quiet-note.tsx",
+      "src/desktop/ui/quiet-note.css",
+    ],
   },
   teams("list", ["teams-list.tsx"]),
   teams("team", ["team-page.tsx", "people-section.tsx"], "&team=design"),

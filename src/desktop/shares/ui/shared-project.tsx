@@ -171,7 +171,7 @@ function SharedProjectPage({
           )
         })}
       </ProjectTabList>
-      {place.away ? <SharedAway name={place.title} /> : null}
+      {place.away ? <SharedAway name={place.title} what="project" /> : null}
       <div
         className="project-tab-body nessa-inset-panel"
         role="tabpanel"

@@ -276,11 +276,3 @@
   flex: none;
   color: var(--desktop-muted);
 }
-
-.shared-away {
-  margin: 0;
-  padding: 8px 0;
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-footnote);
-  text-align: center;
-}

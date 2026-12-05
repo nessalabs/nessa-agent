@@ -61,7 +61,7 @@ export function SharedIssue({
   const ownerName = subjectName(owner, known)
   return (
     <div className="shared-chat-scroll" data-shared-issue={issueId} data-access={viewer}>
-      {place.away ? <SharedAway name={place.title} /> : null}
+      {place.away ? <SharedAway name={place.title} what="issue" /> : null}
       <IssueDetail
         project={board}
         issueId={issueId}
