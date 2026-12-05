@@ -6,7 +6,14 @@ import {
 import { NessaClientConfig } from "../application/client-config.js"
 import { StageConfigError } from "../application/stage.js"
 import type { ProductConnectOptions } from "../application/options.js"
+import {
+  NessaCredentialUnavailableError,
+  type CredentialSource,
+} from "../application/credential-source.js"
 import { NessaClient } from "./nessa-client.js"
+
+/** How long a bridged session waits for the window's credential before the reach tries again. */
+export const GUEST_CREDENTIAL_MS = 15_000
 
 export type GuestReachOptions = {
   /** A session on the organization's gateway, as the teammate. */
@@ -45,14 +52,28 @@ export function guestReachPorts(
     dial: async (gatewayKey, statement) =>
       (await options.laptop.guest.dial({ gatewayKey, statement })).path,
     hangUp: (gatewayKey) => options.laptop.guest.hangUp({ gatewayKey }),
-    open: (path) => {
+    open: (path, signal) => {
       const url = new URL(options.connect.url)
       url.pathname = path
-      return NessaClient.connect({
-        ...options.connect,
-        url: url.toString(),
-        config: bridged,
-      })
+      const credentialSource = options.connect.credentialSource
+      return untilAborted(
+        () =>
+          NessaClient.connect({
+            ...options.connect,
+            ...(credentialSource
+              ? {
+                  credentialSource: boundedCredential(
+                    credentialSource,
+                    GUEST_CREDENTIAL_MS,
+                  ),
+                }
+              : {}),
+            url: url.toString(),
+            config: bridged,
+          }),
+        (session) => session.close(),
+        signal,
+      )
     },
     closed: (session) =>
       new Promise((resolve) => {
@@ -74,6 +95,67 @@ export function guestReachPorts(
           resolve()
         }, ms)
         signal.addEventListener("abort", abort, { once: true })
+      }),
+  }
+}
+
+/**
+ * A session opened under `signal`: refused at once when already aborted,
+ * refused when aborted while opening, and closed if it opens after that.
+ */
+export function untilAborted<S>(
+  open: () => Promise<S>,
+  close: (session: S) => unknown,
+  signal: AbortSignal,
+): Promise<S> {
+  if (signal.aborted) return Promise.reject(signal.reason)
+  return new Promise<S>((resolve, reject) => {
+    const abort = () => reject(signal.reason)
+    signal.addEventListener("abort", abort, { once: true })
+    open().then(
+      (session) => {
+        signal.removeEventListener("abort", abort)
+        if (signal.aborted) {
+          void Promise.resolve(close(session)).catch(() => {})
+          return
+        }
+        resolve(session)
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", abort)
+        reject(error)
+      },
+    )
+  })
+}
+
+/** A credential source that gives up after `ms`, as unavailable. */
+export function boundedCredential(
+  source: CredentialSource,
+  ms: number,
+): CredentialSource {
+  return {
+    load: (context) =>
+      new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(
+          () =>
+            reject(
+              new NessaCredentialUnavailableError(
+                "The window's credential did not load in time for a bridged session.",
+              ),
+            ),
+          ms,
+        )
+        source.load(context).then(
+          (credential) => {
+            clearTimeout(timer)
+            resolve(credential)
+          },
+          (error: unknown) => {
+            clearTimeout(timer)
+            reject(error)
+          },
+        )
       }),
   }
 }

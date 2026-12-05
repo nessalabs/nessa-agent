@@ -55,7 +55,8 @@ to, by one of two routes.
   credential for. Its generation is the account it is signed in as.
 - **Bridged**: a colleague's own gateway, reached through the person's Mac
   ([open chats a colleague shared](teammate-reach.md)). Its gateway id is
-  `guest:<key>.<generation>`, and its generation is the reach.
+  `guest:<key>.<route>`: the route stays across client restarts, and each
+  restart is a new generation of the reach.
 
 Either route gives the window three things for that gateway: a client, a
 conversation source (a bridged one is never listed), and `share.received`,
