@@ -103,7 +103,7 @@ fn placeholder(slot: Placeholder) -> LaunchValue {
     value(vec![LaunchPart::Placeholder(slot)])
 }
 
-fn proxy_environment() -> BTreeMap<String, LaunchValue> {
+pub fn proxy_environment() -> BTreeMap<String, LaunchValue> {
     BTreeMap::from([
         (
             "HTTPS_PROXY".to_owned(),

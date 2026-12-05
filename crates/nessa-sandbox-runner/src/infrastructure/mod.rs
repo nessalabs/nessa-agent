@@ -1,2 +1,11 @@
 pub mod archive;
+pub mod egress_proxy;
+pub mod firewall;
+pub mod leader_socket;
+pub mod marked;
+pub mod model_forwarder;
+pub mod native_store;
+pub mod processes;
+pub mod snapshots;
+pub mod sockets;
 pub mod transfer;

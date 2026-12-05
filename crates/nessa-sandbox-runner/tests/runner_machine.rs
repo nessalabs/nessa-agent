@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use nessa_agent_launch::spec::{launch_spec, LaunchAgent};
 use nessa_protocol::sandbox_runner::{
-    Ack, Adopt, Cleanup, EgressPolicy, Input, Data, LaunchRefusal, LeaderFrame, Launch, Refused,
+    Ack, Adopt, Cleanup, Data, EgressPolicy, Input, Launch, LaunchRefusal, LeaderFrame, Refused,
     RefusedReason, RunKind, RunnerFrame, Secret, Snapshot, SnapshotFailure, StartTask, Stop,
     WorkloadCertificatePem,
 };
@@ -190,7 +190,11 @@ fn check(walk: &mut Walk, event: &Event, trace: &[Event]) {
     let after = &walk.runner;
     let at = || format!("after {trace:#?}\nthen {event:#?}\neffects {effects:#?}");
 
-    assert!(after.adopted() >= before.adopted(), "AdoptionNeverFalls {}", at());
+    assert!(
+        after.adopted() >= before.adopted(),
+        "AdoptionNeverFalls {}",
+        at()
+    );
     if after.adopted() != before.adopted() {
         let Event::Frame(_, LeaderFrame::Adopt(adopt)) = event else {
             panic!("the adopted epoch moved without an adopt {}", at());
@@ -200,10 +204,19 @@ fn check(walk: &mut Walk, event: &Event, trace: &[Event]) {
     }
     for (name, run) in after.runs() {
         if run.cmd_epoch < after.adopted() {
-            assert_eq!(run.phase, Phase::Killing, "NoLiveRunBelowAdopted {name} {}", at());
+            assert_eq!(
+                run.phase,
+                Phase::Killing,
+                "NoLiveRunBelowAdopted {name} {}",
+                at()
+            );
         }
         if run.phase != Phase::Killing {
-            assert!(run.unacked_bytes <= MAX_UNACKED_BYTES, "UnackedBounded {}", at());
+            assert!(
+                run.unacked_bytes <= MAX_UNACKED_BYTES,
+                "UnackedBounded {}",
+                at()
+            );
         }
     }
     let live_turns = after
@@ -223,17 +236,50 @@ fn check(walk: &mut Walk, event: &Event, trace: &[Event]) {
         );
         match effect {
             Effect::Launch { launch, .. } => {
-                assert_eq!(launch.cmd_epoch, after.adopted(), "LaunchOnlyAtAdopted {}", at());
-                assert_eq!(connection_of(event), after.adopter(), "a launch from another connection {}", at());
-                assert!(!before.is_snapshotting(), "a launch during a snapshot {}", at());
+                assert_eq!(
+                    launch.cmd_epoch,
+                    after.adopted(),
+                    "LaunchOnlyAtAdopted {}",
+                    at()
+                );
+                assert_eq!(
+                    connection_of(event),
+                    after.adopter(),
+                    "a launch from another connection {}",
+                    at()
+                );
+                assert!(
+                    !before.is_snapshotting(),
+                    "a launch during a snapshot {}",
+                    at()
+                );
             }
             Effect::StartTask { task, .. } => {
-                assert_eq!(task.cmd_epoch, after.adopted(), "LaunchOnlyAtAdopted {}", at());
-                assert!(!before.is_snapshotting(), "a task during a snapshot {}", at());
+                assert_eq!(
+                    task.cmd_epoch,
+                    after.adopted(),
+                    "LaunchOnlyAtAdopted {}",
+                    at()
+                );
+                assert!(
+                    !before.is_snapshotting(),
+                    "a task during a snapshot {}",
+                    at()
+                );
             }
             Effect::Send(connection, RunnerFrame::Output(output)) => {
-                assert_eq!(output.cmd_epoch, after.adopted(), "OutputOnlyAtAdopted {}", at());
-                assert_eq!(Some(*connection), after.adopter(), "output to another connection {}", at());
+                assert_eq!(
+                    output.cmd_epoch,
+                    after.adopted(),
+                    "OutputOnlyAtAdopted {}",
+                    at()
+                );
+                assert_eq!(
+                    Some(*connection),
+                    after.adopter(),
+                    "output to another connection {}",
+                    at()
+                );
             }
             Effect::TakeSnapshot { .. } => {
                 assert!(after.runs().is_empty(), "SnapshotQuiet {}", at());
@@ -248,7 +294,13 @@ fn check(walk: &mut Walk, event: &Event, trace: &[Event]) {
 }
 
 fn fresh() -> Walk {
-    let runner = Runner::new(boot(), UidPool::Isolated { first: 20000, last: 20001 });
+    let runner = Runner::new(
+        boot(),
+        UidPool::Isolated {
+            first: 20000,
+            last: 20001,
+        },
+    );
     Walk {
         runner,
         now: 0,
@@ -300,7 +352,12 @@ fn long_random_walks_keep_the_runner_rules_and_reach_the_hard_states() {
             if walk.exited {
                 reached.insert("exit");
             }
-            if walk.runner.runs().values().any(|run| run.unacked_bytes > MAX_UNACKED_BYTES) {
+            if walk
+                .runner
+                .runs()
+                .values()
+                .any(|run| run.unacked_bytes > MAX_UNACKED_BYTES)
+            {
                 reached.insert("unacked past the bound");
             }
             if walk.runner.is_snapshotting() {
@@ -310,7 +367,12 @@ fn long_random_walks_keep_the_runner_rules_and_reach_the_hard_states() {
     }
     assert_eq!(
         reached,
-        BTreeSet::from(["exit", "second adoption", "snapshot", "unacked past the bound"])
+        BTreeSet::from([
+            "exit",
+            "second adoption",
+            "snapshot",
+            "unacked past the bound"
+        ])
     );
 }
 
@@ -342,12 +404,21 @@ fn a_foreign_incarnation_kills_every_run_and_exits_zero() {
     walk.runner.handle(1, Event::Connected(A));
     walk.runner.handle(2, Event::Frame(A, adopt(1, BOOT)));
     walk.runner.handle(3, Event::Frame(A, launch("r1", 1)));
-    walk.runner.handle(4, Event::RunStarted { run: "r1".to_owned() });
+    walk.runner.handle(
+        4,
+        Event::RunStarted {
+            run: "r1".to_owned(),
+        },
+    );
     walk.runner.handle(5, Event::Disconnected(A));
     walk.runner.handle(6, Event::Connected(B));
     let effects = walk.runner.handle(7, Event::Frame(B, adopt(5, FOREIGN)));
-    assert!(effects.contains(&Effect::Kill { run: "r1".to_owned() }));
-    assert!(!effects.iter().any(|effect| matches!(effect, Effect::Exit(_))));
+    assert!(effects.contains(&Effect::Kill {
+        run: "r1".to_owned()
+    }));
+    assert!(!effects
+        .iter()
+        .any(|effect| matches!(effect, Effect::Exit(_))));
     let effects = walk.runner.handle(
         8,
         Event::RunGone {
@@ -365,7 +436,12 @@ fn a_run_past_the_unacked_bound_is_killed_and_sends_no_more() {
     walk.runner.handle(1, Event::Connected(A));
     walk.runner.handle(2, Event::Frame(A, adopt(1, BOOT)));
     walk.runner.handle(3, Event::Frame(A, launch("r1", 1)));
-    walk.runner.handle(4, Event::RunStarted { run: "r1".to_owned() });
+    walk.runner.handle(
+        4,
+        Event::RunStarted {
+            run: "r1".to_owned(),
+        },
+    );
     let output = |at| {
         Event::ProcessOutput {
             run: "r1".to_owned(),
@@ -378,7 +454,12 @@ fn a_run_past_the_unacked_bound_is_killed_and_sends_no_more() {
     let first = walk.runner.handle(5, output(5).1);
     assert_eq!(frames(&first).len(), BIG.div_ceil(65536));
     let second = walk.runner.handle(6, output(6).1);
-    assert_eq!(second, vec![Effect::Kill { run: "r1".to_owned() }]);
+    assert_eq!(
+        second,
+        vec![Effect::Kill {
+            run: "r1".to_owned()
+        }]
+    );
     let third = walk.runner.handle(7, output(7).1);
     assert!(third.is_empty());
 }
@@ -389,7 +470,12 @@ fn an_input_resent_after_a_reconnect_is_acked_but_written_once() {
     walk.runner.handle(1, Event::Connected(A));
     walk.runner.handle(2, Event::Frame(A, adopt(1, BOOT)));
     walk.runner.handle(3, Event::Frame(A, launch("r1", 1)));
-    walk.runner.handle(4, Event::RunStarted { run: "r1".to_owned() });
+    walk.runner.handle(
+        4,
+        Event::RunStarted {
+            run: "r1".to_owned(),
+        },
+    );
     let input = |seq| {
         LeaderFrame::Input(Input {
             run: "r1".to_owned(),
@@ -400,9 +486,17 @@ fn an_input_resent_after_a_reconnect_is_acked_but_written_once() {
         })
     };
     let first = walk.runner.handle(5, Event::Frame(A, input(0)));
-    assert_eq!(first.iter().filter(|e| matches!(e, Effect::WriteInput { .. })).count(), 1);
+    assert_eq!(
+        first
+            .iter()
+            .filter(|e| matches!(e, Effect::WriteInput { .. }))
+            .count(),
+        1
+    );
     let again = walk.runner.handle(6, Event::Frame(A, input(0)));
-    assert!(again.iter().all(|e| !matches!(e, Effect::WriteInput { .. })));
+    assert!(again
+        .iter()
+        .all(|e| !matches!(e, Effect::WriteInput { .. })));
     assert!(matches!(frames(&again)[..], [RunnerFrame::Ack(_)]));
     let gap = walk.runner.handle(7, Event::Frame(A, input(5)));
     assert!(gap.is_empty());
@@ -461,13 +555,22 @@ fn silence_past_the_grace_kills_every_run() {
     walk.runner.handle(1, Event::Connected(A));
     walk.runner.handle(2, Event::Frame(A, adopt(1, BOOT)));
     walk.runner.handle(3, Event::Frame(A, launch("r1", 1)));
-    walk.runner.handle(4, Event::RunStarted { run: "r1".to_owned() });
+    walk.runner.handle(
+        4,
+        Event::RunStarted {
+            run: "r1".to_owned(),
+        },
+    );
     let closed = walk.runner.handle(45_004, Event::Tick { disk_bytes: 0 });
     assert!(closed.contains(&Effect::Close(A)) && closed.contains(&Effect::Dial));
     let kept = walk.runner.handle(100_000, Event::Tick { disk_bytes: 0 });
-    assert!(!kept.contains(&Effect::Kill { run: "r1".to_owned() }));
+    assert!(!kept.contains(&Effect::Kill {
+        run: "r1".to_owned()
+    }));
     let killed = walk.runner.handle(135_004, Event::Tick { disk_bytes: 0 });
-    assert!(killed.contains(&Effect::Kill { run: "r1".to_owned() }));
+    assert!(killed.contains(&Effect::Kill {
+        run: "r1".to_owned()
+    }));
 }
 
 trait WithTime {

@@ -10,6 +10,18 @@ description = "The runner inside a team chat's org sandbox: it dials the leader,
 name = "nessa-sandbox-runner"
 path = "src/main.rs"
 
+[[bin]]
+name = "nessa-token-helper"
+path = "src/bin/nessa-token-helper.rs"
+
+[[bin]]
+name = "nessa-git-credential"
+path = "src/bin/nessa-git-credential.rs"
+
+[[bin]]
+name = "nessa-mcp-stand-in"
+path = "src/bin/nessa-mcp-stand-in.rs"
+
 [dependencies]
 base64 = "0.22"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }

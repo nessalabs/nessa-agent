@@ -4,4 +4,5 @@ pub mod application;
 pub mod cli;
 pub mod composition;
 pub mod domain;
+pub mod helpers;
 pub mod infrastructure;

@@ -9,10 +9,9 @@ use nessa_protocol::{
     sandbox_runner::{
         Accounted, Ack, Activity, Adopt, Adopted, Cleanup, Data, Draining, EgressConnection,
         EgressPolicy, Exited, GitCredentialAnswer, GitCredentialMint, Hello, HelloRun, Keepalive,
-        Killed, Launch, LaunchRefusal, LaunchRefused, LeaderFrame, McpOpened, Output,
-        OutputClosed, RunKind, RunnerFrame, Secret, SnapshotFailed, SnapshotFailure,
-        SnapshotUpload, Snapshotted, StartTask, Started, TaskEnded, WorkloadCertificatePem,
-        MAX_DATA_BYTES,
+        Killed, Launch, LaunchRefusal, LaunchRefused, LeaderFrame, McpOpened, Output, OutputClosed,
+        RunKind, RunnerFrame, Secret, SnapshotFailed, SnapshotFailure, SnapshotUpload, Snapshotted,
+        StartTask, Started, TaskEnded, WorkloadCertificatePem, MAX_DATA_BYTES,
     },
 };
 
@@ -353,9 +352,7 @@ impl Runner {
         let mut effects = Vec::new();
         match event {
             Event::Connected(connection) => self.connected(now_ms, connection, &mut effects),
-            Event::Disconnected(connection) => {
-                self.disconnected(now_ms, connection, &mut effects)
-            }
+            Event::Disconnected(connection) => self.disconnected(now_ms, connection, &mut effects),
             Event::Frame(connection, frame) => {
                 if self.current == Some(connection) {
                     self.last_heard_ms = now_ms;
@@ -387,7 +384,13 @@ impl Runner {
                 stdout,
                 stderr,
                 cleanup,
-            } => self.run_gone(&run, cleanup, None, Some((end, stdout, stderr)), &mut effects),
+            } => self.run_gone(
+                &run,
+                cleanup,
+                None,
+                Some((end, stdout, stderr)),
+                &mut effects,
+            ),
             Event::McpConnected {
                 ticket,
                 uid,
@@ -413,8 +416,7 @@ impl Runner {
                 bytes_down,
             } => self.egress_closed(ticket, bytes_up, bytes_down, &mut effects),
             Event::SnapshotAsked { ticket, max_bytes } => {
-                if self.snapshotting.is_some() || !self.runs.is_empty() || self.exiting.is_some()
-                {
+                if self.snapshotting.is_some() || !self.runs.is_empty() || self.exiting.is_some() {
                     effects.push(Effect::AnswerSnapshotBusy { ticket });
                 } else {
                     let request = SnapshotRequest::Local { ticket };
@@ -722,7 +724,13 @@ impl Runner {
         }
     }
 
-    fn adopt(&mut self, now_ms: u64, connection: ConnectionId, adopt: Adopt, effects: &mut Vec<Effect>) {
+    fn adopt(
+        &mut self,
+        now_ms: u64,
+        connection: ConnectionId,
+        adopt: Adopt,
+        effects: &mut Vec<Effect>,
+    ) {
         if adopt.store_incarnation != self.boot.store_incarnation {
             self.exit_after_runs(0, effects);
             return;
@@ -737,7 +745,12 @@ impl Runner {
         self.adopter = Some(connection);
         self.session = Some(adopt.session);
         self.idle_report_ms = adopt.idle_report_ms;
-        if rose || self.egress.as_ref().is_none_or(|known| adopt.egress_policy.revision >= known.revision) {
+        if rose
+            || self
+                .egress
+                .as_ref()
+                .is_none_or(|known| adopt.egress_policy.revision >= known.revision)
+        {
             self.egress = Some(adopt.egress_policy.clone());
         }
         effects.push(Effect::Configure(Box::new(Adoption {
@@ -794,7 +807,8 @@ impl Runner {
 
     fn resume_streams(&self, effects: &mut Vec<Effect>) {
         for (name, run) in &self.runs {
-            if run.cmd_epoch != self.adopted || !matches!(run.phase, Phase::Live | Phase::Stopping) {
+            if run.cmd_epoch != self.adopted || !matches!(run.phase, Phase::Live | Phase::Stopping)
+            {
                 continue;
             }
             for (channel, stream) in &run.outputs {
@@ -921,7 +935,12 @@ impl Runner {
             Ok(uid) => {
                 self.runs.insert(
                     launch.run.clone(),
-                    Run::new(RunKind::Turn, launch.cmd_epoch, uid, launch.conversation.clone()),
+                    Run::new(
+                        RunKind::Turn,
+                        launch.cmd_epoch,
+                        uid,
+                        launch.conversation.clone(),
+                    ),
                 );
                 effects.push(Effect::Launch {
                     run: launch.run.clone(),
@@ -1009,7 +1028,13 @@ impl Runner {
         self.settle_waits(name, None, effects);
     }
 
-    fn process_output(&mut self, name: &str, channel: &str, data: Vec<u8>, effects: &mut Vec<Effect>) {
+    fn process_output(
+        &mut self,
+        name: &str,
+        channel: &str,
+        data: Vec<u8>,
+        effects: &mut Vec<Effect>,
+    ) {
         let adopted = self.adopted;
         let Some(run) = self.runs.get_mut(name) else {
             return;
@@ -1128,7 +1153,9 @@ impl Runner {
     fn live_run_of_uid(&self, uid: u32, kinds: &[RunKind]) -> Option<(&String, &Run)> {
         if matches!(self.pool, UidPool::Shared(_)) {
             return self.runs.iter().find(|(_, run)| {
-                kinds.contains(&run.kind) && run.phase == Phase::Live && run.cmd_epoch == self.adopted
+                kinds.contains(&run.kind)
+                    && run.phase == Phase::Live
+                    && run.cmd_epoch == self.adopted
             });
         }
         self.runs.iter().find(|(_, run)| {
@@ -1139,7 +1166,13 @@ impl Runner {
         })
     }
 
-    fn mcp_connected(&mut self, ticket: Ticket, uid: u32, server: String, effects: &mut Vec<Effect>) {
+    fn mcp_connected(
+        &mut self,
+        ticket: Ticket,
+        uid: u32,
+        server: String,
+        effects: &mut Vec<Effect>,
+    ) {
         let Some(name) = self
             .live_run_of_uid(uid, &[RunKind::Turn])
             .map(|(name, _)| name.clone())
@@ -1177,7 +1210,13 @@ impl Runner {
         self.current.is_some() && self.current == self.adopter
     }
 
-    fn helper_asked(&mut self, ticket: Ticket, uid: u32, provider: EgressProvider, effects: &mut Vec<Effect>) {
+    fn helper_asked(
+        &mut self,
+        ticket: Ticket,
+        uid: u32,
+        provider: EgressProvider,
+        effects: &mut Vec<Effect>,
+    ) {
         let refusal = |refused| Effect::AnswerHelper {
             ticket,
             answer: HelperAnswer::Refused {
@@ -1248,7 +1287,14 @@ impl Runner {
         self.send_to_adopter(RunnerFrame::GitCredentialMint(mint), effects);
     }
 
-    fn egress_asked(&mut self, ticket: Ticket, uid: u32, host: String, port: u16, effects: &mut Vec<Effect>) {
+    fn egress_asked(
+        &mut self,
+        ticket: Ticket,
+        uid: u32,
+        host: String,
+        port: u16,
+        effects: &mut Vec<Effect>,
+    ) {
         let Some((name, run)) = self.live_run_of_uid(uid, &[RunKind::Turn, RunKind::Task]) else {
             effects.push(Effect::AnswerEgress {
                 ticket,
@@ -1289,7 +1335,13 @@ impl Runner {
         }
     }
 
-    fn egress_closed(&mut self, ticket: Ticket, bytes_up: u64, bytes_down: u64, effects: &mut Vec<Effect>) {
+    fn egress_closed(
+        &mut self,
+        ticket: Ticket,
+        bytes_up: u64,
+        bytes_down: u64,
+        effects: &mut Vec<Effect>,
+    ) {
         let Some(attempt) = self.egress_attempts.remove(&ticket) else {
             return;
         };
@@ -1370,12 +1422,7 @@ impl Runner {
     }
 
     pub fn activity(&self) -> Activity {
-        let count = |kind| {
-            self.runs
-                .values()
-                .filter(|run| run.kind == kind)
-                .count() as u32
-        };
+        let count = |kind| self.runs.values().filter(|run| run.kind == kind).count() as u32;
         Activity {
             runs: count(RunKind::Turn),
             tasks: count(RunKind::Task),

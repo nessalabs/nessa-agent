@@ -1,0 +1,375 @@
+use std::{
+    collections::HashMap,
+    fs, io,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
+};
+
+use nessa_agent_launch::protocol::{HelperAnswer, HelperRefusal, HelperRequest};
+use serde::{Deserialize, Serialize};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    net::{UnixListener, UnixStream},
+    sync::{mpsc::unbounded_channel, oneshot},
+};
+
+use crate::{
+    application::ports::{Answers, Inbox},
+    domain::runner::{Event, GitAnswer, Ticket, HELPER_V1},
+    infrastructure::{archive::ArchiveFile, processes::Channels},
+};
+
+pub const MAX_LINE: usize = 4096;
+
+#[derive(Debug)]
+pub enum ArchiveReply {
+    Busy,
+    Written(ArchiveFile),
+    TooLarge { max_bytes: u64 },
+    Failed(String),
+}
+
+type Pending<T> = Mutex<HashMap<Ticket, oneshot::Sender<T>>>;
+
+#[derive(Default)]
+pub struct Tickets {
+    next: AtomicU64,
+    helper: Mutex<HashMap<Ticket, oneshot::Sender<HelperAnswer>>>,
+    git: Mutex<HashMap<Ticket, oneshot::Sender<GitAnswer>>>,
+    egress: Mutex<HashMap<Ticket, oneshot::Sender<bool>>>,
+    mcp: Pending<Option<(String, String)>>,
+    archive: Mutex<HashMap<Ticket, oneshot::Sender<ArchiveReply>>>,
+}
+
+fn take<T>(
+    map: &Mutex<HashMap<Ticket, oneshot::Sender<T>>>,
+    ticket: Ticket,
+) -> Option<oneshot::Sender<T>> {
+    map.lock().ok()?.remove(&ticket)
+}
+
+impl Tickets {
+    fn open<T>(
+        &self,
+        map: &Mutex<HashMap<Ticket, oneshot::Sender<T>>>,
+    ) -> (Ticket, oneshot::Receiver<T>) {
+        let ticket = Ticket(self.next.fetch_add(1, Ordering::Relaxed) + 1);
+        let (sender, receiver) = oneshot::channel();
+        if let Ok(mut map) = map.lock() {
+            map.insert(ticket, sender);
+        }
+        (ticket, receiver)
+    }
+
+    pub fn open_egress(&self) -> (Ticket, oneshot::Receiver<bool>) {
+        self.open(&self.egress)
+    }
+
+    pub fn next_ticket(&self) -> Ticket {
+        Ticket(self.next.fetch_add(1, Ordering::Relaxed) + 1)
+    }
+
+    pub fn archive(&self, ticket: Ticket, reply: ArchiveReply) {
+        if let Some(sender) = take(&self.archive, ticket) {
+            let _ = sender.send(reply);
+        }
+    }
+}
+
+impl Answers for Tickets {
+    fn helper(&self, ticket: Ticket, answer: HelperAnswer) {
+        if let Some(sender) = take(&self.helper, ticket) {
+            let _ = sender.send(answer);
+        }
+    }
+
+    fn git(&self, ticket: Ticket, answer: GitAnswer) {
+        if let Some(sender) = take(&self.git, ticket) {
+            let _ = sender.send(answer);
+        }
+    }
+
+    fn egress(&self, ticket: Ticket, allowed: bool) {
+        if let Some(sender) = take(&self.egress, ticket) {
+            let _ = sender.send(allowed);
+        }
+    }
+
+    fn mcp(&self, ticket: Ticket, bound: Option<(String, String)>) {
+        if let Some(sender) = take(&self.mcp, ticket) {
+            let _ = sender.send(bound);
+        }
+    }
+
+    fn snapshot_busy(&self, ticket: Ticket) {
+        self.archive(ticket, ArchiveReply::Busy);
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct GitRequest {
+    pub host: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum GitReply {
+    Issued { username: String, password: String },
+    Refused { refused: bool },
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpHello {
+    pub server: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArchiveAsk {
+    pub max_bytes: u64,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ControlRequest {
+    pub archive: ArchiveAsk,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ControlReply {
+    Busy,
+    TooLarge {
+        max_bytes: u64,
+    },
+    Archived {
+        path: PathBuf,
+        bytes: u64,
+        sha256: String,
+        tree: String,
+    },
+    Failed(String),
+}
+
+pub fn bind(path: &Path, mode: u32) -> io::Result<UnixListener> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+        fs::set_permissions(parent, fs::Permissions::from_mode(0o755))?;
+    }
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let listener = UnixListener::bind(path)?;
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
+    Ok(listener)
+}
+
+async fn read_line(stream: &mut BufReader<UnixStream>) -> Option<String> {
+    let mut line = String::new();
+    let mut limited = (&mut *stream).take(MAX_LINE as u64);
+    limited.read_line(&mut line).await.ok()?;
+    line.ends_with('\n').then(|| line.trim_end().to_owned())
+}
+
+async fn write_line<T: Serialize>(stream: &mut BufReader<UnixStream>, value: &T) {
+    if let Ok(mut text) = serde_json::to_string(value) {
+        text.push('\n');
+        let _ = stream.get_mut().write_all(text.as_bytes()).await;
+    }
+}
+
+fn peer_uid(stream: &UnixStream) -> Option<u32> {
+    stream.peer_cred().ok().map(|credentials| credentials.uid())
+}
+
+pub fn serve_token(listener: UnixListener, tickets: Arc<Tickets>, inbox: Inbox) {
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let tickets = tickets.clone();
+            let inbox = inbox.clone();
+            tokio::spawn(async move {
+                let Some(uid) = peer_uid(&stream) else { return };
+                let mut stream = BufReader::new(stream);
+                let request = read_line(&mut stream)
+                    .await
+                    .and_then(|line| serde_json::from_str::<HelperRequest>(&line).ok());
+                let answer = match request {
+                    Some(request) if request.v == HELPER_V1 => {
+                        let (ticket, answer) = tickets.open(&tickets.helper);
+                        let _ = inbox.send(Event::HelperAsked {
+                            ticket,
+                            uid,
+                            provider: request.provider,
+                        });
+                        answer.await.unwrap_or(HelperAnswer::Refused {
+                            v: HELPER_V1,
+                            refused: HelperRefusal::LeaderUnreachable,
+                        })
+                    }
+                    _ => HelperAnswer::Refused {
+                        v: HELPER_V1,
+                        refused: HelperRefusal::NotThisTurn,
+                    },
+                };
+                write_line(&mut stream, &answer).await;
+            });
+        }
+    });
+}
+
+pub fn serve_git(listener: UnixListener, tickets: Arc<Tickets>, inbox: Inbox) {
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let tickets = tickets.clone();
+            let inbox = inbox.clone();
+            tokio::spawn(async move {
+                let Some(uid) = peer_uid(&stream) else { return };
+                let mut stream = BufReader::new(stream);
+                let request = read_line(&mut stream)
+                    .await
+                    .and_then(|line| serde_json::from_str::<GitRequest>(&line).ok());
+                let reply = match request {
+                    Some(request) => {
+                        let (ticket, answer) = tickets.open(&tickets.git);
+                        let _ = inbox.send(Event::GitAsked {
+                            ticket,
+                            uid,
+                            host: request.host,
+                        });
+                        match answer.await.unwrap_or(GitAnswer::Refused) {
+                            GitAnswer::Issued { username, password } => GitReply::Issued {
+                                username,
+                                password: password.0,
+                            },
+                            GitAnswer::Refused => GitReply::Refused { refused: true },
+                        }
+                    }
+                    None => GitReply::Refused { refused: true },
+                };
+                write_line(&mut stream, &reply).await;
+            });
+        }
+    });
+}
+
+pub fn serve_mcp(listener: UnixListener, tickets: Arc<Tickets>, channels: Channels, inbox: Inbox) {
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let tickets = tickets.clone();
+            let inbox = inbox.clone();
+            let channels = channels.clone();
+            tokio::spawn(async move {
+                let Some(uid) = peer_uid(&stream) else { return };
+                let mut stream = BufReader::new(stream);
+                let Some(hello) = read_line(&mut stream)
+                    .await
+                    .and_then(|line| serde_json::from_str::<McpHello>(&line).ok())
+                else {
+                    return;
+                };
+                let (ticket, bound) = tickets.open(&tickets.mcp);
+                let _ = inbox.send(Event::McpConnected {
+                    ticket,
+                    uid,
+                    server: hello.server,
+                });
+                let Ok(Some((run, channel))) = bound.await else {
+                    return;
+                };
+                let (writer, mut queue) = unbounded_channel::<Option<Vec<u8>>>();
+                if let Ok(mut channels) = channels.lock() {
+                    channels.insert((run.clone(), channel.clone()), writer);
+                }
+                let (mut reader, mut sink) = stream.into_inner().into_split();
+                tokio::spawn(async move {
+                    while let Some(Some(bytes)) = queue.recv().await {
+                        if sink.write_all(&bytes).await.is_err() {
+                            break;
+                        }
+                    }
+                });
+                let mut buffer = vec![0; 32 * 1024];
+                loop {
+                    match reader.read(&mut buffer).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(read) => {
+                            let _ = inbox.send(Event::ProcessOutput {
+                                run: run.clone(),
+                                channel: channel.clone(),
+                                data: buffer[..read].to_vec(),
+                            });
+                        }
+                    }
+                }
+                if let Ok(mut channels) = channels.lock() {
+                    channels.remove(&(run.clone(), channel.clone()));
+                }
+                let _ = inbox.send(Event::ChannelClosed { run, channel });
+            });
+        }
+    });
+}
+
+pub fn serve_control(listener: UnixListener, tickets: Arc<Tickets>, inbox: Inbox) {
+    let own = unsafe { libc::geteuid() };
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let tickets = tickets.clone();
+            let inbox = inbox.clone();
+            tokio::spawn(async move {
+                if peer_uid(&stream) != Some(own) {
+                    return;
+                }
+                let mut stream = BufReader::new(stream);
+                let Some(request) = read_line(&mut stream)
+                    .await
+                    .and_then(|line| serde_json::from_str::<ControlRequest>(&line).ok())
+                else {
+                    return;
+                };
+                let (ticket, reply) = tickets.open(&tickets.archive);
+                let _ = inbox.send(Event::SnapshotAsked {
+                    ticket,
+                    max_bytes: request.archive.max_bytes,
+                });
+                let reply = match reply.await {
+                    Ok(ArchiveReply::Busy) => ControlReply::Busy,
+                    Ok(ArchiveReply::TooLarge { max_bytes }) => {
+                        ControlReply::TooLarge { max_bytes }
+                    }
+                    Ok(ArchiveReply::Written(file)) => ControlReply::Archived {
+                        path: file.path,
+                        bytes: file.bytes,
+                        sha256: hex::encode(file.sha256),
+                        tree: hex::encode(file.tree),
+                    },
+                    Ok(ArchiveReply::Failed(message)) => ControlReply::Failed(message),
+                    Err(_) => ControlReply::Failed("the runner stopped".to_owned()),
+                };
+                write_line(&mut stream, &reply).await;
+            });
+        }
+    });
+}
+
+pub async fn ask_control(path: &Path, max_bytes: u64) -> io::Result<ControlReply> {
+    let stream = UnixStream::connect(path).await?;
+    let mut stream = BufReader::new(stream);
+    write_line(
+        &mut stream,
+        &ControlRequest {
+            archive: ArchiveAsk { max_bytes },
+        },
+    )
+    .await;
+    let mut line = String::new();
+    stream.read_line(&mut line).await?;
+    serde_json::from_str(line.trim_end()).map_err(io::Error::other)
+}
