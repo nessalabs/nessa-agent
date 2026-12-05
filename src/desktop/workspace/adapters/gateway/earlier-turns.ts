@@ -135,11 +135,11 @@ export function withPage(
     if (isHead) {
       const known = was?.message ?? (listed === first ? listed : undefined)
       if (!known || !samePoint(end, startOf(known))) continue
-      const head = admitted(view, was ? joinedTurn(read, was) : read)
+      const head = admitted(view, was ? joinedTurn(read, was) : read, true)
       if (head) turns.set(message.turn, head)
       continue
     }
-    const kept = admitted(view, read)
+    const kept = admitted(view, read, true)
     if (!kept) {
       turns.delete(message.turn)
       continue
@@ -155,20 +155,23 @@ export function withPage(
     page.truncated &&
     place !== undefined &&
     !page.messages.some((message) => message.turn === place)
-  const skipped = missed ? new Set([...(held.skipped ?? []), place]) : held.skipped
+  const skipped =
+    missed && !held.skipped?.has(place)
+      ? new Set([...(held.skipped ?? []), place])
+      : held.skipped
   const oldest = page.messages[0]
   const reachedStart =
     !page.more &&
-    oldest !== undefined &&
-    oldest.turn === 0 &&
-    oldest.startsAt === undefined
+    (oldest === undefined
+      ? place === 0 && !page.truncated
+      : oldest.turn === 0 && oldest.startsAt === undefined)
+  const sameForks =
+    held.forks !== undefined &&
+    JSON.stringify(held.forks) === JSON.stringify(page.handoffs)
+  const forks = reachedStart && !sameForks ? page.handoffs : held.forks
   return {
     turns,
-    ...(reachedStart
-      ? { forks: page.handoffs }
-      : held.forks
-        ? { forks: held.forks }
-        : {}),
+    ...(forks ? { forks } : {}),
     truncated: held.truncated || page.truncated,
     ...(skipped ? { skipped } : {}),
   }
@@ -192,14 +195,18 @@ function joinedTurn(head: HeldTurn, rest: HeldTurn): HeldTurn {
   return { message: message ?? rest.message, tools: joinedTools(head.tools, rest.tools) }
 }
 
-function admitted(view: ConversationView, turn: HeldTurn): HeldTurn | undefined {
+function admitted(
+  view: ConversationView,
+  turn: HeldTurn,
+  read = false,
+): HeldTurn | undefined {
   const listed = view.messages.find((each) => each.turn === turn.message.turn)
   if (!listed) return finished(turn.message) ? turn : undefined
   if (listed !== view.messages[0] || listed.startsAt === undefined) return undefined
   if (listed.executionId !== turn.message.executionId) return undefined
   if (listed.status !== turn.message.status) return undefined
   if (!startsEarlier(turn.message, listed)) return undefined
-  return headBefore(turn, startOf(listed))
+  return headBefore(turn, startOf(listed), read)
 }
 
 export function absorbed(
@@ -214,12 +221,15 @@ export function absorbed(
     (previous && !previous.earlier && !previous.truncated
       ? previous.handoffs.filter((handoff) => handoff.kind === "fork")
       : undefined)
-  if (previous && !previous.truncated) {
+  if (previous) {
     const tools = toolsByTurn(previous.tools)
     const first = previous.messages[0]
     for (const message of previous.messages) {
       const shown: HeldTurn = { message, tools: tools.get(message.executionId) ?? [] }
-      if (cutRows(previous, shown.tools)) continue
+      if (previous.truncated || cutRows(previous, shown.tools)) {
+        turns.delete(message.turn)
+        continue
+      }
       const head = message === first ? held.turns.get(message.turn) : undefined
       turns.set(
         message.turn,
@@ -356,7 +366,8 @@ export function withEarlier(view: ConversationView, held: EarlierTurns): ViewWit
     runs.length === 0 &&
     heads.length === 0 &&
     oldest?.place === 0 &&
-    oldest.turn.message.startsAt === undefined
+    oldest.turn.message.startsAt === undefined &&
+    !skipped?.has(0)
   )
     heads.push(0)
   const earlier = runs.length > 0 || heads.length > 0
@@ -401,7 +412,7 @@ export function nextRead(
   if (heads.has(target)) {
     const message = shown.messages.find((each) => each.turn === target)
     if (!message) return undefined
-    if (message.startsAt === undefined) return { place: target, before: target + 1 }
+    if (message.startsAt === undefined) return { place: target, before: startOf(message) }
     const end = startOf(message)
     return { place: target, before: end, end }
   }
@@ -417,14 +428,19 @@ export function nextRead(
 const utf8 = new TextEncoder()
 const fromUtf8 = new TextDecoder()
 
-function headBefore(turn: HeldTurn, before: ConversationPoint): HeldTurn | undefined {
+function headBefore(
+  turn: HeldTurn,
+  before: ConversationPoint,
+  read: boolean,
+): HeldTurn | undefined {
   const message = turn.message
   if (!before.at) return undefined
   const from = message.startsAt ?? { part: 0, byte: 0 }
   const part = before.at.part - from.part
   const byte = before.at.byte - (part === 0 ? from.byte : 0)
   if (part < 0 || byte < 0 || part > message.parts.length) return undefined
-  if (part === message.parts.length && byte === 0 && !finished(message)) return undefined
+  if (part === message.parts.length && byte === 0 && !read && !finished(message))
+    return undefined
   const parts = message.parts.slice(0, part)
   if (byte > 0) {
     const split = message.parts[part]

@@ -139,6 +139,8 @@ const messageKey = (message: MessageValue) => message.id
 const rowKey = (row: TranscriptRow) => row.id
 
 const standInStep = 64
+const standInLine = 22
+const standInSaid = 62
 const fallbackTurnHeight = 360
 
 const topScreens = 3
@@ -693,7 +695,7 @@ export const Transcript = memo(function Transcript({
       <IconButton
         ref={jumpUp}
         icon="chevronUp"
-        label="Back to the Top"
+        label="Jump to Top"
         size="lg"
         shape="pill"
         className="workspace-to-top"
@@ -737,17 +739,23 @@ function UnreadTurn({
     want(row.turn, true)
     return () => want(row.turn, false)
   }, [row.turn, want])
+  const size = standInSize(row, height)
+  const lines = Math.max(
+    2,
+    Math.floor((size - (row.head ? 0 : standInSaid)) / standInLine),
+  )
   return (
     <div
       className="workspace-unread-turn"
       data-unread-turn={row.turn}
       data-unread-head={row.head ? "" : undefined}
-      style={{ height: standInSize(row, height) }}
+      style={{ height: size }}
       aria-hidden
     >
       {row.head ? null : <span data-said />}
-      <span />
-      <span />
+      {Array.from({ length: lines }, (_, line) => (
+        <span key={line} data-line={line % 4} />
+      ))}
     </div>
   )
 }

@@ -90,7 +90,7 @@ another turn at a place the view lists, and when the chat is removed or the
 client finds itself ahead of the gateway and starts over. A page that comes
 back for a history let go is dropped.
 
-Two buttons move the reader: Jump to Latest, and Back to the Top, which shows
+Two buttons move the reader: Jump to Latest, and Jump to Top, which shows
 once the reader is several screens from the start and moving up. Either lands
 first and then lets the window hold it. A trackpad's momentum keeps sending
 wheel events after a fling. Wheel events that run on from a stream already

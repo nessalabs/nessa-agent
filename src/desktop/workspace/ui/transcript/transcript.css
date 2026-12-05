@@ -622,7 +622,7 @@
 }
 
 .desktop-icon-button.workspace-to-top {
-  top: 12px;
+  top: calc(var(--icon-button-size) / -2);
   bottom: auto;
 }
 
@@ -632,27 +632,35 @@
 
 .workspace-unread-turn {
   display: flex;
+  overflow: hidden;
   flex-direction: column;
   gap: 12px;
   padding-top: 4px;
 }
 
 .workspace-unread-turn span {
+  flex: none;
   width: 62%;
   height: 10px;
   border-radius: 5px;
-  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
 }
 
-.workspace-unread-turn span + span:last-child {
+.workspace-unread-turn span[data-line="1"] {
+  width: 58%;
+}
+
+.workspace-unread-turn span[data-line="3"] {
   width: 44%;
+  margin-bottom: 10px;
 }
 
 .workspace-unread-turn span[data-said] {
   align-self: flex-end;
   width: 32%;
-  height: 32px;
-  border-radius: 16px;
+  height: 38px;
+  border-radius: var(--desktop-radius-lg) var(--desktop-radius-lg)
+    var(--desktop-radius-xs) var(--desktop-radius-lg);
   margin-bottom: 12px;
 }
 

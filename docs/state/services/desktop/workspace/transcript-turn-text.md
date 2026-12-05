@@ -60,6 +60,8 @@ the turns held, cut by bytes against the new frame:
   the new start; a turn still running may have grown past what was shown, and
   a piece that stops short would leave a hole, so nothing is held and the
   stand-in reads the head again.
+- A head read from the gateway ends where the view starts even on a part's
+  edge of a running turn: a page is current text, not text shown earlier.
 - A turn the frame does not list, before its first turn or between two it
   lists: kept whole, as it was shown, once it has finished. Text shown of a
   running turn may be stale, so it is let go and read again when drawn.
@@ -77,10 +79,12 @@ the transcript pauses before it asks again.
 The fork a whole chat showed belongs to the held turns once the chat outgrows
 its view, as it does when the page that reaches the start lands. A view that
 lists turn 0 whole but says it is earlier left out only the copied turns: the
-fork is read once, by a page before turn 1.
+fork is read once, by a page before turn 0's start, which is the page the
+gateway gives copied turns that did not fit beside the start.
 
-A turn whose tool rows a frame had to cut to fit is not taken from that frame;
-it is read whole. A page that brings a whole turn held already replaces it
+A turn whose tool rows a frame had to cut to fit, and every turn of a frame
+that says it left something out, is not taken from that frame: what was held
+of it is let go too, and it is read whole. A page that brings a whole turn held already replaces it
 when it says something else of it. A place a page could not hold, as a page
 cut short says, is given up: no stand-in asks for it again, and the chat says
 something was left out.
@@ -136,5 +140,9 @@ state, so a broken design stops at its counterexample.
 ## Model coverage
 
 Disposition: direct model. It covers the cut on every frame move, head pages
-meeting the known start, a running first turn growing past what was shown, turns between listed ones, and the history change.
-Layout and the reader's place are `desktop-transcript-paging`.
+meeting the known start, a running first turn growing past what was shown,
+reads that find a turn finished or running, turns between listed ones, and the
+history being let go. Not modelled, and pinned by unit tests in
+`earlier-turns.test.ts` instead: frames not taken (cut rows or a frame that
+left something out), places given up, forks, tool rows, and a head let go on
+a status change. Layout and the reader's place are `desktop-transcript-paging`.
