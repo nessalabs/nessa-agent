@@ -946,16 +946,25 @@ impl SandboxController {
                     self.write(trail, SandboxAction::Settled, Some(&stored), &next)?;
                     return Ok(());
                 }
+                let Some(hold) = link.hold_runs(&key) else {
+                    return Ok(());
+                };
+                let held = HeldRuns {
+                    link,
+                    key: &key,
+                    hold,
+                };
                 let upload = self.parts.uploads.presign(&key).await?;
                 let snapshot = self
                     .parts
                     .provider
                     .snapshot(&key, SnapshotRequest { upload })
                     .await?;
-                match self
+                let stopped = self
                     .stop_with(trail, SandboxAction::RunnerLost, &stored, snapshot, link)
-                    .await
-                {
+                    .await;
+                drop(held);
+                match stopped {
                     Ok(_) => swept.abandoned.push(sandbox.clone()),
                     Err(ControllerError::Raced) => {}
                     Err(error) => return Err(error),

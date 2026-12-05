@@ -66,6 +66,7 @@ struct Link {
     closed: Mutex<Vec<(String, Closing)>>,
     absent: Mutex<Duration>,
     taken: Mutex<Option<RunnerSnapshot>>,
+    held: Mutex<Vec<String>>,
 }
 
 impl Link {
@@ -90,14 +91,20 @@ impl RunnerLink for Link {
     }
 
     fn hold_runs(&self, key: &InstanceKey) -> Option<RunHold> {
-        self.connected
-            .lock()
-            .unwrap()
-            .contains_key(&key.name())
-            .then_some(RunHold(1))
+        let mut held = self.held.lock().unwrap();
+        if held.contains(&key.sandbox.to_string()) {
+            return None;
+        }
+        held.push(key.sandbox.to_string());
+        Some(RunHold(1))
     }
 
-    fn release_runs(&self, _key: &InstanceKey, _hold: RunHold) {}
+    fn release_runs(&self, key: &InstanceKey, _hold: RunHold) {
+        self.held
+            .lock()
+            .unwrap()
+            .retain(|held| *held != key.sandbox.to_string());
+    }
 
     async fn snapshot(
         &self,
@@ -581,8 +588,19 @@ async fn a_runner_lost_on_a_running_instance_sleeps_with_its_disk() {
         "a runner seen within the budget is not lost"
     );
     world.advance(Duration::from_secs(120));
+    let sleeping = link.hold_runs(&first).unwrap();
+    let swept = controller.sweep(&link).await.unwrap();
+    assert!(
+        swept.abandoned.is_empty(),
+        "the sweep snapshots only while it holds the sandbox's runs"
+    );
+    link.release_runs(&first, sleeping);
     let swept = controller.sweep(&link).await.unwrap();
     assert_eq!(swept.abandoned.len(), 1);
+    assert!(
+        link.hold_runs(&first).is_some(),
+        "the sweep released its hold"
+    );
     let record = world.record();
     assert!(matches!(record.state, SandboxState::Stopping { .. }));
     assert!(record.snapshot.is_some(), "the provider snapshots the disk");

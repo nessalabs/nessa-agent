@@ -80,8 +80,10 @@ read. Two defences keep that snapshot from losing work:
   the ask until it closes the connection, and releases the hold on every path
   that gives up. The hold belongs to the sandbox, not to a connection: a
   runner that dials again during the provider's snapshot gets a connection
-  whose runs are still refused. The hub refuses `launch` and `runBound` while
-  the hold is on.
+  whose runs are still refused. The sweep's lost-runner snapshot takes the
+  same hold before the provider's snapshot and skips the sandbox when a sleep
+  already holds it. The hub refuses `launch` and `runBound` while the hold is
+  on.
 - `SnapshotHaltedDisk`: an instance the provider stopped (host maintenance, a
   reclaimed machine) still has its disk, so the sweep snapshots it like a
   running one; it puts a record to sleep without a snapshot only when the

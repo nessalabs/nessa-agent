@@ -64,6 +64,7 @@ impl EgressHostPolicy for OpenPolicy {
 
 #[derive(Default)]
 struct Gate {
+    failing: std::sync::atomic::AtomicBool,
     closed: std::sync::atomic::AtomicBool,
     entered: tokio::sync::Notify,
     open: tokio::sync::Notify,
@@ -79,6 +80,9 @@ impl ProfileGitHosts for GitHub {
         if self.gate.closed.swap(false, Ordering::SeqCst) {
             self.gate.entered.notify_one();
             self.gate.open.notified().await;
+        }
+        if self.gate.failing.load(Ordering::SeqCst) {
+            return Err(EgressError("connectors unavailable".to_owned()));
         }
         Ok(vec![HostName::new("github.com").unwrap()])
     }
@@ -1021,4 +1025,32 @@ async fn an_adoption_derived_before_a_newer_refresh_starts_with_nothing_allowed(
     };
     assert_eq!(policy.revision, 1);
     assert_eq!(policy.git_hosts, vec!["github.com"]);
+}
+
+#[tokio::test]
+async fn a_refresh_that_cannot_derive_the_set_leaves_nothing_allowed() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    world.hosts.failing.store(true, Ordering::SeqCst);
+    assert_eq!(
+        world.hub.refresh_egress(&key).await,
+        Err(NotSent::PolicyUnavailable)
+    );
+    let Some(LeaderFrame::EgressPolicy(policy)) = next(&mut client).await else {
+        panic!("expected an emptied egress policy");
+    };
+    assert_eq!(policy.revision, 1);
+    assert!(policy.git_hosts.is_empty() && policy.hosts.is_empty());
+    send(&mut client, git(3, CHAT, "github.com")).await;
+    let Some(LeaderFrame::GitCredential(answer)) = next(&mut client).await else {
+        panic!("expected the git answer");
+    };
+    assert!(matches!(
+        answer,
+        GitCredentialAnswer::Refused {
+            reason: GitCredentialRefusal::HostNotConnected,
+            ..
+        }
+    ));
 }

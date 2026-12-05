@@ -118,6 +118,7 @@ pub struct RunnerHub {
 pub enum NotSent {
     NotConnected,
     Snapshotting,
+    PolicyUnavailable,
 }
 
 impl RunnerHub {
@@ -184,12 +185,14 @@ impl RunnerHub {
             live.egress_revision += 1;
             (live.admitted.clone(), live.connection, live.egress_revision)
         };
-        let allow = self
-            .admission
-            .allow_set(&admitted)
-            .await
-            .map_err(|_| NotSent::NotConnected)?;
-        self.publish_allow(key, connection, revision, &allow)
+        match self.admission.allow_set(&admitted).await {
+            Ok(allow) => self.publish_allow(key, connection, revision, &allow),
+            Err(refused) => {
+                tracing::warn!(sandbox = %key, ?refused, "the egress allow set could not be derived; the connection keeps nothing allowed");
+                self.publish_allow(key, connection, revision, &AllowSet::default())?;
+                Err(NotSent::PolicyUnavailable)
+            }
+        }
     }
 
     fn publish_allow(
@@ -728,12 +731,7 @@ impl RunnerLink for RunnerHub {
 
     fn hold_runs(&self, key: &InstanceKey) -> Option<RunHold> {
         let mut links = self.links();
-        if !links
-            .live
-            .get(&key.sandbox)
-            .is_some_and(|live| &live.key == key)
-            || links.holds.contains_key(&key.sandbox)
-        {
+        if links.holds.contains_key(&key.sandbox) {
             return None;
         }
         links.next += 1;
