@@ -63,6 +63,7 @@ import { probes as teamProfile } from "./probes/team-profile.mjs"
 import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
 import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
+import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as cellRouting } from "./probes/cell-routing.mjs"
@@ -130,6 +131,7 @@ const probes = [
   ...sandboxController,
   ...sandboxLifecycle,
   ...sandboxProviderKey,
+  ...sandboxRunner,
   ...hostedRestore,
   ...costLimits,
   ...cellRouting,
