@@ -527,3 +527,50 @@ async fn an_org_subject_is_shared_only_while_that_org_is_linked_and_unlink_drops
         ]
     );
 }
+
+#[tokio::test]
+async fn the_link_is_read_with_the_org_people_and_teams_that_hold_a_live_share_here_and_whether_that_is_all(
+) {
+    use crate::application::OrgLinkStore;
+    let opened = opened();
+    let store = &opened.store;
+    let boss = PrincipalId::new("boss").unwrap();
+    assert_eq!(store.org_link_shares(1_000, 8).await.unwrap(), None);
+    store.link_org(acme_link(1), &boss, 10).await.unwrap();
+    let ending = ResourceShareChange {
+        transition: ResourceShareTransition::Grant {
+            role: ShareRole::Read,
+            ends_at_ms: Some(2_000),
+        },
+        ..grant("c3", person("org:acme/mo"), ShareRole::Read, "r5")
+    };
+    for change in [
+        grant("c1", person("org:acme/kai"), ShareRole::Read, "r1"),
+        grant("c2", person("org:acme/kai"), ShareRole::Comment, "r2"),
+        grant("c1", team("org:acme/platform"), ShareRole::Read, "r3"),
+        grant("c1", person("ana"), ShareRole::Read, "r4"),
+        ending,
+    ] {
+        assert!(store.change_share(change).await.unwrap().applied);
+    }
+    let shared = |at_ms: u64, most: usize| async move {
+        let held = store.org_link_shares(at_ms, most).await.unwrap().unwrap();
+        assert_eq!(held.link, acme_link(1));
+        (held.shared_with, held.complete)
+    };
+    assert_eq!(
+        shared(1_500, 8).await,
+        (vec![team("platform"), person("kai"), person("mo")], true)
+    );
+    assert_eq!(
+        shared(2_000, 8).await,
+        (vec![team("platform"), person("kai")], true)
+    );
+    assert_eq!(
+        shared(2_000, 2).await,
+        (vec![team("platform"), person("kai")], true)
+    );
+    assert_eq!(shared(2_000, 1).await, (vec![team("platform")], false));
+    store.unlink_org(&boss, 20).await.unwrap();
+    assert_eq!(store.org_link_shares(2_000, 8).await.unwrap(), None);
+}

@@ -137,6 +137,7 @@ const client = Object.assign(local.client, {
   groups: {} as import("@nessa/client").GroupApi,
   people: {} as import("@nessa/client").PeopleApi,
   shares: {} as import("@nessa/client").ShareApi,
+  org: {} as import("@nessa/client").OrgApi,
   issues: {} as import("@nessa/client").IssueApi,
   agents: {} as AgentsApi,
   attachments: {} as AttachmentApi,

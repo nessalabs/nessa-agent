@@ -1365,7 +1365,7 @@
       "result": "EmptyResult"
     },
     "share.offers": {
-      "params": null,
+      "params": "ShareOffersParams",
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ShareOffersResult"

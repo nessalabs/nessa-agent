@@ -45,6 +45,7 @@ import { probes as tokenUsageLedger } from "./probes/token-usage-ledger.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
+import { probes as orgOfferKeeper } from "./probes/org-offer-keeper.mjs"
 import { probes as demoRun } from "./probes/demo-run.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
 import { probes as shareDialog } from "./probes/share-dialog.mjs"
@@ -110,6 +111,7 @@ const probes = [
   ...hostBundle,
   ...cloudBoxInstall,
   ...browserTabPreview,
+  ...orgOfferKeeper,
   ...demoRun,
   ...teamOwners,
   ...shareDialog,

@@ -5,7 +5,7 @@ use super::{
 use crate::application::metadata_target::load_conversation;
 use crate::application::RequestShape;
 use crate::application::{
-    HeldOrgLink, OrgLinkStore, ReceivedCursor, ResourceShare, ResourceShareChange,
+    HeldOrgLink, OrgLinkShares, OrgLinkStore, ReceivedCursor, ResourceShare, ResourceShareChange,
     ResourceShareTransition, ResourceShares, ShareAnswer, ShareAsk, SharedTarget,
     MAX_RECEIVED_PAGE,
 };
@@ -45,6 +45,14 @@ impl ConversationService {
 
     pub async fn held_org_link(&self) -> Result<Option<HeldOrgLink>, ConversationError> {
         self.org_links()?.held_org_link().await
+    }
+
+    pub async fn org_link_shares(
+        &self,
+        at_ms: u64,
+        most: usize,
+    ) -> Result<Option<OrgLinkShares>, ConversationError> {
+        self.org_links()?.org_link_shares(at_ms, most).await
     }
 
     pub async fn link_org<E>(

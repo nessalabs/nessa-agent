@@ -364,16 +364,21 @@ async function hostedSignInHost(command, { port }) {
   }
 }
 
-async function desktopSignIn(run, hosted, failures) {
+export async function desktopSignIn(
+  run,
+  hosted,
+  failures,
+  { user = "user_desktop", keep = false } = {},
+) {
   const { idp, gateway } = hosted
   const page = run.page
   if (!withLoopback.has(page)) {
     await page.exposeFunction("__fakeHostedSignIn", hostedSignInHost)
     withLoopback.add(page)
   }
-  idp.member("user_desktop")
+  idp.member(user)
   await hosted.applied()
-  idp.signInAs("user_desktop")
+  idp.signInAs(user)
   await openDevices(page)
   const shot = (name) =>
     run.evidence
@@ -468,6 +473,10 @@ async function desktopSignIn(run, hosted, failures) {
     await page
       .screenshot({ path: join(run.evidence, "hosted-desktop-added.png") })
       .catch(() => {})
+  if (keep) {
+    await closeSettings(page).catch(() => {})
+    return connected
+  }
   const remove = row.getByRole("button", { name: "Remove" })
   if (await remove.count()) await remove.click().catch(() => {})
   await closeSettings(page).catch(() => {})

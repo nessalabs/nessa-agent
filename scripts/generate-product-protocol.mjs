@@ -754,6 +754,9 @@ const bounds = {
     toolPolicy.deny.items["x-utf8MaxBytes"],
   ]),
   maxShareGrants: schema.$defs.ConversationSharesResult["x-maxGrants"],
+  maxOfferTitleBytes: schema.$defs.ShareOfferParams.properties.title["x-utf8MaxBytes"],
+  maxOfferRelayBytes: schema.$defs.ShareOfferParams.properties.relay["x-utf8MaxBytes"],
+  maxOrgNameCharacters: schema.$defs.OrgLinkParams.properties.organizationName.maxLength,
   maxSharePage: sharePage,
   maxAgentInstallVersionBytes: agreeing("native installation version bytes", [
     schema.$defs.AgentInstallOffer.properties.version["x-utf8MaxBytes"],
