@@ -48,6 +48,7 @@ mod read_access;
 pub mod record_read;
 mod refusal_causes;
 mod session_journal;
+mod session_refresh;
 pub mod shared_chat;
 mod socket;
 mod state;

@@ -165,8 +165,8 @@ describe("TeamPage", () => {
     expect(document.body.textContent).toContain("Nobody yet")
   })
 
-  const menuItem = async (label: string) => {
-    const trigger = button("Team actions")
+  const menuItem = async (label: string, menu = "Team actions") => {
+    const trigger = button(menu)
     await act(async () => {
       trigger.focus()
       trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
@@ -229,7 +229,7 @@ describe("TeamPage", () => {
   it("names the team once and stops the crumb at its parent", () => {
     render(page())
     expect(texts(".teams-title")).toEqual(["Brand"])
-    expect(document.querySelector(".teams-crumb")?.textContent).toBe("TeamsDesign")
+    expect(document.querySelector(".teams-crumb")?.textContent).toBe("TeamsDesignBrand")
   })
 
   it("shows five people, then all of them", () => {
@@ -252,18 +252,18 @@ describe("TeamPage", () => {
         },
       }),
     )
-    const removes = [
-      ...document.querySelectorAll(".teams-item .teams-text-button"),
-    ].filter((each) => each.textContent === "Remove")
-    expect(removes).toHaveLength(2)
-    await act(async () => (removes[1] as HTMLElement).click())
+    expect(document.querySelectorAll(".teams-item .teams-text-button")).toHaveLength(0)
+    await menuItem("Remove from team", "Actions for Person 2")
     expect(changes).toEqual([{ kind: "remove", membershipId: "m2" }])
     render(page({ teamId: "org", people: listed([{ ...person(1), revision: 4 }]) }))
-    expect(document.body.textContent).not.toContain("Add people…")
+    expect(() => button("Add people")).toThrow()
+    const trigger = button("Actions for Person 1")
+    await act(async () => {
+      trigger.focus()
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    })
     expect(
-      [...document.querySelectorAll(".teams-item .teams-text-button")].map(
-        (each) => each.textContent,
-      ),
+      [...document.querySelectorAll('[role="menuitem"]')].map((each) => each.textContent),
     ).toEqual(["Rename"])
   })
 
@@ -282,12 +282,12 @@ describe("TeamPage", () => {
         },
       }),
     )
-    click(button("Rename Person 1"))
+    await menuItem("Rename", "Actions for Person 1")
     const field = document.querySelector<HTMLInputElement>(
       'input[aria-label="Person\'s name"]',
     )
     expect(field?.value).toBe("Ada")
-    expect(document.activeElement).toBe(field)
+    await vi.waitFor(() => expect(document.activeElement).toBe(field))
     type(field, "Ada Lovelace")
     await act(async () => {
       field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
@@ -295,7 +295,7 @@ describe("TeamPage", () => {
     expect(changes).toEqual([
       { kind: "name", principalId: "p1", name: "Ada Lovelace", revision: 4 },
     ])
-    click(button("Rename Person 2"))
+    await menuItem("Rename", "Actions for Person 2")
     expect(
       document.querySelector<HTMLInputElement>('input[aria-label="Person\'s name"]')
         ?.value,
@@ -313,7 +313,7 @@ describe("TeamPage", () => {
         },
       }),
     )
-    click(button("Add people…"))
+    click(button("Add people"))
     const boxes = [...document.querySelectorAll<HTMLInputElement>("input[type=checkbox]")]
     expect(boxes).toHaveLength(7)
     expect(button("Add").disabled).toBe(true)
@@ -326,7 +326,7 @@ describe("TeamPage", () => {
   it("says so in the sheet when everyone could not be read, and tries again", () => {
     const retry = vi.fn()
     render(page({ everyone: { kind: "failed", error: new Error("down"), retry } }))
-    click(button("Add people…"))
+    click(button("Add people"))
     expect(document.body.textContent).toContain("People couldn’t be read.")
     click(button("Try again"))
     expect(retry).toHaveBeenCalledOnce()

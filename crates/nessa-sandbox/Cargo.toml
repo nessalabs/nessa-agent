@@ -1,0 +1,27 @@
+[package]
+name = "nessa-sandbox"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "A team chat's org sandbox: its ids and spec, the provider, record store and workload issuer ports, their memory adapters and contract suites, and the default egress hosts (ADR 1705, P2-6)."
+
+[features]
+contract-tests = ["dep:x509-parser"]
+
+[dependencies]
+async-trait = "0.1"
+nessa-deployment = { path = "../nessa-deployment" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
+sha2 = "0.10"
+time = "0.3"
+x509-parser = { version = "0.18", features = ["verify"], optional = true }
+zeroize = "=1.9.0"
+
+[dev-dependencies]
+nessa-sandbox = { path = ".", features = ["contract-tests"] }
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "time"] }
+
+[lints]
+workspace = true

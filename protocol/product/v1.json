@@ -574,7 +574,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 233,
+          "maxItems": 234,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -5547,8 +5547,8 @@
         },
         "environment": {
           "type": "string",
-          "enum": ["here", "ssh", "peer", "boat"],
-          "description": "Where the agent runs. here: the gateway's own machine, the only place this build grants a lease (ADR 1417). ssh and peer are leases an older build granted on another computer, an SSH host or a paired machine, and are read only in a lease's history."
+          "enum": ["here", "ssh", "peer", "boat", "org_sandbox"],
+          "description": "Where the agent runs. here: the gateway's own machine, the only place this build grants a lease (ADR 1417). ssh and peer are leases an older build granted on another computer, an SSH host or a paired machine, and are read only in a lease's history. org_sandbox: the team chat's own sandbox in its organization's cloud (ADR 1705); one lease is one turn there."
         },
         "host": {
           "type": "string",
@@ -16062,6 +16062,26 @@
       "required": ["identityToken"],
       "description": "Wire request for session.refresh on a hosted organization gateway: renew the signed-in session with a new identity token before the current one expires, without reconnecting. The answer is ProductSessionReady with the new expiresAt. A refused token closes the session as credential_expired or authorization_lost."
     },
+    "AuthorizeParameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The query parameter's name on the authorization URL, such as organization_id."
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The query parameter's value, added to the authorization URL as it is."
+        }
+      },
+      "required": ["name", "value"],
+      "description": "One extra authorization-request parameter an identity provider needs."
+    },
     "IdentityProviderDiscovery": {
       "type": "object",
       "additionalProperties": false,
@@ -16085,7 +16105,7 @@
           "minLength": 1,
           "maxLength": 63,
           "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
-          "description": "The organization deployment's id. An identity token is accepted only when it names this audience."
+          "description": "The organization deployment's id. A client keys the tokens it holds for this gateway by it together with the gateway's origin."
         },
         "scopes": {
           "type": "array",
@@ -16093,10 +16113,21 @@
           "maxItems": 16,
           "items": { "type": "string", "minLength": 1, "maxLength": 128 },
           "description": "Scopes the client asks for; always includes openid."
+        },
+        "authorizeParameters": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/AuthorizeParameter" },
+          "description": "Extra parameters the provider needs on the authorization request, such as the organization to sign in to. Clients add them to the authorization URL as they are and read nothing else from them."
+        },
+        "presentedToken": {
+          "type": "string",
+          "enum": ["id_token", "access_token"],
+          "description": "Which token from the provider's token answer the client sends to this gateway: the ID token for plain OpenID Connect, the access token for a provider that names the organization only there (WorkOS). The client keeps and refreshes that token."
         }
       },
-      "required": ["issuer", "clientId", "audience", "scopes"],
-      "description": "What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the resulting ID token to session.authenticate or session.refresh on this host only."
+      "required": ["issuer", "clientId", "audience", "scopes", "presentedToken"],
+      "description": "What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the token named by presentedToken to session.authenticate or session.refresh on this host only."
     },
     "OrgKeysResult": {
       "type": "object",
@@ -16750,9 +16781,7 @@
           "x-utf8MaxBytes": 256,
           "description": "Catalogue model identifier for that agent; applied from the next turn after a change."
         },
-        "approvalMode": {
-          "$ref": "#/$defs/ApprovalMode"
-        },
+        "approvalMode": { "$ref": "#/$defs/ApprovalMode" },
         "connectorIds": {
           "type": "array",
           "maxItems": 32,
@@ -16789,11 +16818,7 @@
       "additionalProperties": false,
       "required": ["revision"],
       "properties": {
-        "revision": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        }
+        "revision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
       }
     },
     "BudgetErrorCode": {
@@ -16821,35 +16846,17 @@
         "revision"
       ],
       "properties": {
-        "scope": {
-          "$ref": "#/$defs/BudgetScopeRef"
-        },
-        "period": {
-          "$ref": "#/$defs/BudgetPeriod"
-        },
-        "limitMicros": {
-          "$ref": "#/$defs/CostMicros"
-        },
-        "spentMicros": {
-          "$ref": "#/$defs/CostMicros"
-        },
+        "scope": { "$ref": "#/$defs/BudgetScopeRef" },
+        "period": { "$ref": "#/$defs/BudgetPeriod" },
+        "limitMicros": { "$ref": "#/$defs/CostMicros" },
+        "spentMicros": { "$ref": "#/$defs/CostMicros" },
         "reservedMicros": {
           "$ref": "#/$defs/CostMicros",
           "description": "Worst case of requests in flight now."
         },
-        "periodEndMs": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "setBy": {
-          "type": "string"
-        },
-        "setAtMs": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
+        "periodEndMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "setBy": { "type": "string" },
+        "setAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "revision": {
           "type": "integer",
           "minimum": 0,
@@ -16872,9 +16879,7 @@
         "limits": {
           "type": "array",
           "maxItems": 1024,
-          "items": {
-            "$ref": "#/$defs/BudgetLimitView"
-          }
+          "items": { "$ref": "#/$defs/BudgetLimitView" }
         }
       }
     },
@@ -16901,12 +16906,8 @@
           "maximum": 9007199254740991,
           "description": "The revision budget.list last read; any other is refused revision_conflict."
         },
-        "scope": {
-          "$ref": "#/$defs/BudgetScopeRef"
-        },
-        "period": {
-          "$ref": "#/$defs/BudgetPeriod"
-        }
+        "scope": { "$ref": "#/$defs/BudgetScopeRef" },
+        "period": { "$ref": "#/$defs/BudgetPeriod" }
       }
     },
     "BudgetRevisionConflictDetails": {
@@ -16914,11 +16915,7 @@
       "additionalProperties": false,
       "required": ["revision"],
       "properties": {
-        "revision": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        }
+        "revision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
       }
     },
     "BudgetScopeRef": {
@@ -16926,10 +16923,7 @@
       "additionalProperties": false,
       "required": ["kind"],
       "properties": {
-        "kind": {
-          "type": "string",
-          "enum": ["organization", "team", "person"]
-        },
+        "kind": { "type": "string", "enum": ["organization", "team", "person"] },
         "id": {
           "type": "string",
           "minLength": 1,
@@ -16958,15 +16952,9 @@
           "maximum": 9007199254740991,
           "description": "The revision budget.list last read; any other is refused revision_conflict."
         },
-        "scope": {
-          "$ref": "#/$defs/BudgetScopeRef"
-        },
-        "period": {
-          "$ref": "#/$defs/BudgetPeriod"
-        },
-        "limitMicros": {
-          "$ref": "#/$defs/CostMicros"
-        }
+        "scope": { "$ref": "#/$defs/BudgetScopeRef" },
+        "period": { "$ref": "#/$defs/BudgetPeriod" },
+        "limitMicros": { "$ref": "#/$defs/CostMicros" }
       }
     },
     "ConnectorAuthorizeResult": {
@@ -17018,10 +17006,7 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command."
         },
-        "applied": {
-          "type": "boolean",
-          "description": "Whether anything changed."
-        },
+        "applied": { "type": "boolean", "description": "Whether anything changed." },
         "revision": {
           "type": "integer",
           "minimum": 0,
@@ -17063,9 +17048,7 @@
           "x-utf8MaxBytes": 256,
           "description": "A live group of the caller's organization; the root group is the organization itself."
         },
-        "kind": {
-          "$ref": "#/$defs/ConnectorKind"
-        },
+        "kind": { "$ref": "#/$defs/ConnectorKind" },
         "name": {
           "type": "string",
           "minLength": 1,
@@ -17138,9 +17121,7 @@
         "connectors": {
           "type": "array",
           "maxItems": 256,
-          "items": {
-            "$ref": "#/$defs/TeamConnector"
-          }
+          "items": { "$ref": "#/$defs/TeamConnector" }
         }
       },
       "required": ["revision", "connectors"]
@@ -17203,13 +17184,8 @@
       "additionalProperties": false,
       "required": ["scope", "period", "periodEndMs"],
       "properties": {
-        "scope": {
-          "type": "string",
-          "enum": ["organization", "team", "person"]
-        },
-        "period": {
-          "$ref": "#/$defs/BudgetPeriod"
-        },
+        "scope": { "type": "string", "enum": ["organization", "team", "person"] },
+        "period": { "$ref": "#/$defs/BudgetPeriod" },
         "periodEndMs": {
           "type": "integer",
           "minimum": 1704067200000,
@@ -17259,9 +17235,7 @@
           "x-utf8MaxBytes": 256,
           "description": "The requestId of the reset."
         },
-        "sandbox": {
-          "$ref": "#/$defs/ConversationSandbox"
-        }
+        "sandbox": { "$ref": "#/$defs/ConversationSandbox" }
       },
       "required": ["requestId", "sandbox"]
     },
@@ -17415,10 +17389,7 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command."
         },
-        "applied": {
-          "type": "boolean",
-          "description": "Whether anything changed."
-        },
+        "applied": { "type": "boolean", "description": "Whether anything changed." },
         "revision": {
           "type": "integer",
           "minimum": 0,
@@ -17453,9 +17424,7 @@
           "x-utf8MaxBytes": 256,
           "description": "A live group of the caller's organization; the root group is the organization itself."
         },
-        "provider": {
-          "$ref": "#/$defs/ModelProviderName"
-        }
+        "provider": { "$ref": "#/$defs/ModelProviderName" }
       },
       "required": ["requestId", "revision", "groupId", "provider"]
     },
@@ -17524,9 +17493,7 @@
           "x-utf8MaxBytes": 256,
           "description": "A live group of the caller's organization; the root group is the organization itself."
         },
-        "provider": {
-          "$ref": "#/$defs/ModelProviderName"
-        },
+        "provider": { "$ref": "#/$defs/ModelProviderName" },
         "apiKey": {
           "type": "string",
           "minLength": 1,
@@ -17559,9 +17526,7 @@
           "type": "array",
           "maxItems": 2,
           "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/ModelProviderName"
-          },
+          "items": { "$ref": "#/$defs/ModelProviderName" },
           "description": "Providers this account holds a key for.",
           "x-whole": "crates/nessa-agent-launch/src/spec.rs#EgressProvider"
         },
@@ -17624,9 +17589,7 @@
         "rows": {
           "type": "array",
           "maxItems": 500,
-          "items": {
-            "$ref": "#/$defs/ModelUsageRow"
-          }
+          "items": { "$ref": "#/$defs/ModelUsageRow" }
         },
         "cursor": {
           "type": "string",
@@ -17736,9 +17699,7 @@
           "type": "boolean",
           "description": "True when the owning team had no key for this provider and the organization paid."
         },
-        "provider": {
-          "$ref": "#/$defs/ModelProviderName"
-        },
+        "provider": { "$ref": "#/$defs/ModelProviderName" },
         "model": {
           "type": "string",
           "minLength": 1,
@@ -17769,9 +17730,7 @@
           "x-utf8MaxBytes": 256,
           "description": "The protocol/defaults/model-prices.json version the cost was computed with."
         },
-        "outcome": {
-          "$ref": "#/$defs/ModelUsageOutcome"
-        },
+        "outcome": { "$ref": "#/$defs/ModelUsageOutcome" },
         "admittedAtMs": {
           "type": "integer",
           "minimum": 0,
@@ -17908,10 +17867,7 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command."
         },
-        "applied": {
-          "type": "boolean",
-          "description": "Whether anything changed."
-        },
+        "applied": { "type": "boolean", "description": "Whether anything changed." },
         "revision": {
           "type": "integer",
           "minimum": 0,
@@ -18009,9 +17965,7 @@
         "profiles": {
           "type": "array",
           "maxItems": 256,
-          "items": {
-            "$ref": "#/$defs/AgentProfile"
-          }
+          "items": { "$ref": "#/$defs/AgentProfile" }
         }
       },
       "required": ["revision", "profiles"]
@@ -18108,9 +18062,7 @@
           "x-utf8MaxBytes": 256,
           "description": "Catalogue model identifier for that agent; applied from the next turn after a change."
         },
-        "approvalMode": {
-          "$ref": "#/$defs/ApprovalMode"
-        }
+        "approvalMode": { "$ref": "#/$defs/ApprovalMode" }
       },
       "required": ["requestId", "revision", "ownerId", "name", "agent", "model"]
     },
@@ -18133,9 +18085,7 @@
           "x-utf8MaxBytes": 256,
           "description": "A live group of the caller's organization; the root group is the organization itself."
         },
-        "kind": {
-          "$ref": "#/$defs/ConnectorKind"
-        },
+        "kind": { "$ref": "#/$defs/ConnectorKind" },
         "name": {
           "type": "string",
           "minLength": 1,
@@ -18153,9 +18103,7 @@
           "maximum": 9007199254740991,
           "description": "github_app: the installation id."
         },
-        "status": {
-          "$ref": "#/$defs/ConnectorStatus"
-        },
+        "status": { "$ref": "#/$defs/ConnectorStatus" },
         "generation": {
           "type": "integer",
           "minimum": 0,
@@ -18191,17 +18139,9 @@
         "issuesClosed"
       ],
       "properties": {
-        "subject": {
-          "$ref": "#/$defs/BudgetScopeRef"
-        },
-        "costMicros": {
-          "$ref": "#/$defs/CostMicros"
-        },
-        "requests": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
+        "subject": { "$ref": "#/$defs/BudgetScopeRef" },
+        "costMicros": { "$ref": "#/$defs/CostMicros" },
+        "requests": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "turns": {
           "type": "integer",
           "minimum": 0,
@@ -18214,16 +18154,8 @@
           "description": "Chats with at least one model request in the window.",
           "maximum": 9007199254740991
         },
-        "chatsCreated": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "issuesCreated": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
+        "chatsCreated": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "issuesCreated": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "issuesClosed": {
           "type": "integer",
           "minimum": 0,
@@ -18238,19 +18170,13 @@
       "additionalProperties": false,
       "required": ["from", "to", "by"],
       "properties": {
-        "from": {
-          "type": "string",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-        },
+        "from": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
         "to": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
           "description": "Exclusive. At most 366 days after from."
         },
-        "by": {
-          "type": "string",
-          "enum": ["organization", "team", "person"]
-        },
+        "by": { "type": "string", "enum": ["organization", "team", "person"] },
         "teamId": {
           "type": "string",
           "minLength": 1,
@@ -18270,12 +18196,8 @@
       "additionalProperties": false,
       "required": ["from", "to", "asOfMs", "reconciledThrough", "rows", "total"],
       "properties": {
-        "from": {
-          "type": "string"
-        },
-        "to": {
-          "type": "string"
-        },
+        "from": { "type": "string" },
+        "to": { "type": "string" },
         "asOfMs": {
           "type": "integer",
           "minimum": 0,
@@ -18293,13 +18215,9 @@
         "rows": {
           "type": "array",
           "maxItems": 1000,
-          "items": {
-            "$ref": "#/$defs/UsageRow"
-          }
+          "items": { "$ref": "#/$defs/UsageRow" }
         },
-        "total": {
-          "$ref": "#/$defs/UsageRow"
-        },
+        "total": { "$ref": "#/$defs/UsageRow" },
         "next": {
           "type": "string",
           "minLength": 1,

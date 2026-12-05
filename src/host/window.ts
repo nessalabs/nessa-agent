@@ -154,6 +154,27 @@ export async function lingerStatus(): Promise<unknown> {
   return invoke("linger_status")
 }
 
+/**
+ * A loopback port for one hosted organization sign-in's return
+ * (`src-tauri/src/hosted_sign_in.rs`).
+ */
+export async function hostedSignInListen(): Promise<number> {
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<number>("hosted_sign_in_listen")
+}
+
+/** The address the identity provider sent the browser back to on `port`. */
+export async function hostedSignInWait(port: number): Promise<string> {
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<string>("hosted_sign_in_wait", { port })
+}
+
+/** Stop waiting on `port`. */
+export async function hostedSignInCancel(port: number): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("hosted_sign_in_cancel", { port })
+}
+
 /** Ask logind to enable linger. The answer is the confirming read. */
 export async function lingerAccept(): Promise<unknown> {
   if (!inTauri) return { shown: "not-applicable" }

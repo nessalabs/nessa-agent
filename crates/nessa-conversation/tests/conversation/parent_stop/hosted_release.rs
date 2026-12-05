@@ -1,6 +1,6 @@
 //! Real hosted ACP cleanup retains executable-use ownership across remote End.
 use super::*;
-use crate::application::{GrantedTerms, LeaseHold, LeaseRelease};
+use crate::application::{GrantedTerms, LeaseHold, LeaseRelease, LeaseScope};
 use nessa_sdk::application::agent_execution::{
     agents::AgentFuture,
     executions::{ExecutionAudit, ExecutionAuditRecord},
@@ -144,6 +144,7 @@ impl Environment for RemoteEnvironment {
         EnvironmentDeclaration {
             environment: EnvironmentRef::Here,
             sandbox: SandboxProfiles::HARNESS_DEFAULT,
+            lease_scope: LeaseScope::Conversation,
         }
     }
     fn open<'a>(

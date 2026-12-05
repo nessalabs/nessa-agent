@@ -159,7 +159,7 @@ impl EnterGuestSession<'_> {
         let session = GuestSession {
             identity: AuthenticatedSession {
                 context,
-                expires_at: Some(facts.until_ms().div_ceil(1000)),
+                expires_at: Some(facts.until_ms().div_ceil(1000)).into(),
                 auth_revision: facts.registry_revision(),
             },
             facts,

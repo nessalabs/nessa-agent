@@ -6975,11 +6975,20 @@ pub struct SessionRefreshParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AuthorizeParameter {
+    pub name: String,
+    pub value: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IdentityProviderDiscovery {
     pub issuer: String,
     pub client_id: String,
     pub audience: String,
     pub scopes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authorize_parameters: Option<Vec<AuthorizeParameter>>,
+    pub presented_token: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -8028,6 +8037,7 @@ pub const NON_NULL_EVENT_SUBSCRIPTION_OPTIONS: &[&str] = &["after", "replay", "k
 pub mod product_method {
     pub const SESSION_AUTHENTICATE: &str = "session.authenticate";
     pub const AUTH_SESSION: &str = "auth.session";
+    pub const SESSION_REFRESH: &str = "session.refresh";
     pub const SERVER_HEALTH: &str = "server.health";
     pub const SERVER_REACH: &str = "server.reach";
     pub const SERVER_ACTIVITY: &str = "server.activity";
@@ -8466,7 +8476,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 233
+                items.len() <= 234
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -8493,6 +8503,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
 pub const PRODUCT_HANDSHAKE_METHOD: &str = "session.authenticate";
 pub const PRODUCT_READY_METHODS: &[&str] = &[
     "auth.session",
+    "session.refresh",
     "server.health",
     "server.reach",
     "server.activity",
@@ -8796,6 +8807,8 @@ pub enum ProductMethod {
     SessionAuthenticate,
     /// `auth.session`
     AuthSession,
+    /// `session.refresh`
+    SessionRefresh,
     /// `server.health`
     ServerHealth,
     /// `server.reach`
@@ -9267,6 +9280,7 @@ impl ProductMethod {
     pub const ALL: &'static [ProductMethod] = &[
         ProductMethod::SessionAuthenticate,
         ProductMethod::AuthSession,
+        ProductMethod::SessionRefresh,
         ProductMethod::ServerHealth,
         ProductMethod::ServerReach,
         ProductMethod::ServerActivity,
@@ -9507,6 +9521,7 @@ impl ProductMethod {
         match method {
             "session.authenticate" => Some(ProductMethod::SessionAuthenticate),
             "auth.session" => Some(ProductMethod::AuthSession),
+            "session.refresh" => Some(ProductMethod::SessionRefresh),
             "server.health" => Some(ProductMethod::ServerHealth),
             "server.reach" => Some(ProductMethod::ServerReach),
             "server.activity" => Some(ProductMethod::ServerActivity),
@@ -9754,6 +9769,7 @@ impl ProductMethod {
         match self {
             ProductMethod::SessionAuthenticate => "session.authenticate",
             ProductMethod::AuthSession => "auth.session",
+            ProductMethod::SessionRefresh => "session.refresh",
             ProductMethod::ServerHealth => "server.health",
             ProductMethod::ServerReach => "server.reach",
             ProductMethod::ServerActivity => "server.activity",
@@ -9997,6 +10013,7 @@ impl ProductMethod {
         match self {
             ProductMethod::SessionAuthenticate => None,
             ProductMethod::AuthSession => None,
+            ProductMethod::SessionRefresh => None,
             ProductMethod::ServerHealth => Some("server.read"),
             ProductMethod::ServerReach => Some("server.read"),
             ProductMethod::ServerActivity => Some("credential.manage"),
@@ -10237,6 +10254,7 @@ impl ProductMethod {
         match self {
             ProductMethod::SessionAuthenticate => ProductLane::Requests,
             ProductMethod::AuthSession => ProductLane::Requests,
+            ProductMethod::SessionRefresh => ProductLane::Requests,
             ProductMethod::ServerHealth => ProductLane::Requests,
             ProductMethod::ServerReach => ProductLane::Requests,
             ProductMethod::ServerActivity => ProductLane::Requests,
@@ -10478,6 +10496,7 @@ impl ProductMethod {
         match self {
             ProductMethod::SessionAuthenticate => Some(&["ProductSessionReady"]),
             ProductMethod::AuthSession => Some(&["ProductSessionReady"]),
+            ProductMethod::SessionRefresh => Some(&["ProductSessionReady"]),
             ProductMethod::ServerHealth => None,
             ProductMethod::ServerReach => Some(&["ServerReachResult"]),
             ProductMethod::ServerActivity => Some(&["ServerActivityResult"]),
@@ -10742,6 +10761,9 @@ impl ProductMethod {
                 Value::Object(fields) if fields.is_empty() => ProductParams::AuthSession,
                 _ => return Err(ParamsRefused),
             },
+            ProductMethod::SessionRefresh => ProductParams::SessionRefresh(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ServerHealth => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::ServerHealth,
                 _ => return Err(ParamsRefused),
@@ -11515,6 +11537,7 @@ pub struct ParamsRefused;
 pub enum ProductParams {
     SessionAuthenticate(SessionAuthenticateParams),
     AuthSession,
+    SessionRefresh(SessionRefreshParams),
     ServerHealth,
     ServerReach,
     ServerActivity,
@@ -11755,6 +11778,7 @@ impl ProductParams {
         match self {
             ProductParams::SessionAuthenticate(_) => ProductMethod::SessionAuthenticate,
             ProductParams::AuthSession => ProductMethod::AuthSession,
+            ProductParams::SessionRefresh(_) => ProductMethod::SessionRefresh,
             ProductParams::ServerHealth => ProductMethod::ServerHealth,
             ProductParams::ServerReach => ProductMethod::ServerReach,
             ProductParams::ServerActivity => ProductMethod::ServerActivity,

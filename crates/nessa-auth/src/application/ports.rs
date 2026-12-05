@@ -261,6 +261,9 @@ pub enum IssuePath {
     /// The local operator replaces the owner credential offline.
     OwnerRecovery,
     Window,
+    /// An identity-provider member's first sign-in on a hosted gateway. The
+    /// provider, not a Nessa admin, decided the membership and its role.
+    ExternalSignIn,
     /// A credential already in the registry, checked again when it is read.
     StoredOnLoad,
 }

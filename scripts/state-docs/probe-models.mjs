@@ -51,6 +51,8 @@ import { probes as shareDialog } from "./probes/share-dialog.mjs"
 import { probes as sharedWithYou } from "./probes/shared-with-you.mjs"
 import { probes as teamMembers } from "./probes/team-members.mjs"
 import { probes as deploymentLeader } from "./probes/deployment-leader.mjs"
+import { probes as hostedSignIn } from "./probes/hosted-sign-in.mjs"
+import { probes as hostedTokenHolder } from "./probes/hosted-token-holder.mjs"
 import { probes as leaderRelay } from "./probes/leader-relay.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
@@ -111,6 +113,8 @@ const probes = [
   ...sharedWithYou,
   ...teamMembers,
   ...deploymentLeader,
+  ...hostedSignIn,
+  ...hostedTokenHolder,
   ...leaderRelay,
   ...sandboxTurn,
   ...modelEgress,

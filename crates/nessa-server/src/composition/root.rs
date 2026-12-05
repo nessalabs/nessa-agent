@@ -114,7 +114,16 @@ impl CompositionRoot {
                 method,
                 params,
                 credential_file,
+                gateway: None,
             } => super::cli::call(&method, &params, credential_file),
+            Command::Call {
+                method,
+                params,
+                gateway: Some(gateway),
+                ..
+            } => blocking(move || super::cli::hosted_call(&method, &params, &gateway)).await,
+            Command::Login { gateway } => blocking(move || super::cli::login(&gateway)).await,
+            Command::Logout { gateway } => blocking(move || super::cli::logout(&gateway)).await,
             Command::Mcp { credential_file } => super::cli::mcp(credential_file),
             Command::WebLink { credential_file } => super::cli::print_web_link(credential_file),
             Command::InstallAgent { agent } => super::install_command::execute(&agent).await,
@@ -472,7 +481,14 @@ impl CompositionRoot {
                 .filter(|web| web.is_dir())
         }) {
             match crate::web_app::infrastructure::open_web_app(&web) {
-                Ok(app) => {
+                Ok(mut app) => {
+                    if let Some(origin) = config
+                        .hosted_identity()
+                        .and_then(|hosted| reqwest::Url::parse(&hosted.issuer).ok())
+                        .map(|issuer| issuer.origin().ascii_serialization())
+                    {
+                        app = app.with_identity_provider(origin);
+                    }
                     tracing::info!(bundle = %web.display(), "serving the desktop window to browsers");
                     router =
                         router.merge(crate::web_app::entrypoint::router(std::sync::Arc::new(app)));
@@ -2447,3 +2463,11 @@ mod mcp_shutdown_tests;
 #[cfg(test)]
 #[path = "../../tests/composition/review_notice_shutdown.rs"]
 mod review_notice_shutdown_tests;
+
+async fn blocking(
+    work: impl FnOnce() -> Result<(), RunError> + Send + 'static,
+) -> Result<(), RunError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| RunError::Runtime(error.to_string()))?
+}

@@ -94,7 +94,7 @@ pub enum HelperRefusal {
     LeaderUnreachable,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum HelperAnswer {
     #[serde(rename_all = "camelCase")]
@@ -110,12 +110,7 @@ pub enum HelperAnswer {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(
-    tag = "type",
-    rename = "turnToken.mint",
-    rename_all = "camelCase",
-    deny_unknown_fields
-)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MintRequest {
     pub request: String,
     pub conversation_id: String,
@@ -135,8 +130,8 @@ pub enum MintRefusal {
     ModelAccountMissing,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
+#[derive(Clone, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", deny_unknown_fields)]
 pub enum MintAnswer {
     #[serde(rename = "turnToken.issued", rename_all = "camelCase")]
     Issued {
@@ -149,4 +144,48 @@ pub enum MintAnswer {
         request: String,
         reason: MintRefusal,
     },
+}
+
+const HIDDEN: &str = "<secret>";
+
+impl std::fmt::Debug for HelperAnswer {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Token {
+                v, expires_at_ms, ..
+            } => formatter
+                .debug_struct("Token")
+                .field("v", v)
+                .field("token", &HIDDEN)
+                .field("expires_at_ms", expires_at_ms)
+                .finish(),
+            Self::Refused { v, refused } => formatter
+                .debug_struct("Refused")
+                .field("v", v)
+                .field("refused", refused)
+                .finish(),
+        }
+    }
+}
+
+impl std::fmt::Debug for MintAnswer {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Issued {
+                request,
+                expires_at_ms,
+                ..
+            } => formatter
+                .debug_struct("Issued")
+                .field("request", request)
+                .field("token", &HIDDEN)
+                .field("expires_at_ms", expires_at_ms)
+                .finish(),
+            Self::Refused { request, reason } => formatter
+                .debug_struct("Refused")
+                .field("request", request)
+                .field("reason", reason)
+                .finish(),
+        }
+    }
 }

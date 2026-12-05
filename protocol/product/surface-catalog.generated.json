@@ -5,6 +5,10 @@
       "reason": "Opens the session. A signed-in call cannot send it; the gateway answers already_authenticated."
     },
     {
+      "method": "session.refresh",
+      "reason": "Renews a hosted sign-in on the open socket with a new identity token. The client's sign-in flow sends it, never a person or an agent."
+    },
+    {
       "method": "attachment.write",
       "reason": "One piece of an upload's bytes for a surface that cannot reach PUT /attachments. The action is attachment.begin; the bytes are not a JSON call."
     },

@@ -246,7 +246,9 @@ pub use workspace_windows::{
 // Input resolution holds a lease on every host, independently of composition.
 pub use environment::LeaseHold;
 #[cfg(any(unix, test, feature = "test-support"))]
-pub use environment::{EnvironmentDeclaration, EnvironmentLease, GrantedTerms, LeaseRelease};
+pub use environment::{
+    EnvironmentDeclaration, EnvironmentLease, GrantedTerms, LeaseRelease, LeaseScope,
+};
 pub use error::{ConversationError, DeletionFailures, StopFailure};
 pub use error_code::error_code;
 pub use live_changes::{LiveChangePublisher, LiveChanges};

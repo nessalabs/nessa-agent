@@ -226,6 +226,23 @@ export {
   type CredentialSource,
 } from "./application/credential-source.js"
 export { LocalFileCredentialSource } from "./transport/local-credential-source.js"
+export {
+  HostedSignIn,
+  HostedSignInError,
+  MemoryHostedTokenStore,
+  HOSTED_REFRESH_LEAD_SECONDS,
+  discoverHostedSignIn,
+  gatewayOrigin,
+  tokenTimes,
+  type HostedTokens,
+  type HostedTokenStore,
+  type PendingHostedSignIn,
+  type HostedAuthorizationRequest,
+} from "./application/hosted-sign-in.js"
+export type {
+  IdentityProviderDiscovery,
+  AuthorizeParameter,
+} from "./generated/product.js"
 
 export type {
   ConversationApi,

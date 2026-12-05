@@ -26,6 +26,7 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
         .route("/preview/{channel}", get(crate::product::preview::upgrade))
         .route("/session", get(product_upgrade))
         .route("/guest/{key}/session", get(guest_upgrade))
+        .route("/.well-known/nessa-identity", get(identity_discovery))
         .route("/browser/login", post(browser::login))
         .route("/browser/claim", post(browser::claim))
         .route("/browser/check", post(browser::check))
@@ -49,6 +50,44 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
                 .options(mcp_resources_handler::handle_preflight),
         )
         .with_state(product)
+}
+
+/// Readable from any page: a desktop app's window and a browser window on
+/// another origin both ask before they can sign in. The answer names no
+/// person and no secret, and no cookie is read or sent with it.
+async fn identity_discovery(State(state): State<crate::product::ProductRouteState>) -> Response {
+    use nessa_protocol::product::generated::{AuthorizeParameter, IdentityProviderDiscovery};
+    const ANY_ORIGIN: (header::HeaderName, &str) = (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
+    let Some(descriptor) = &state.browser.hosted_sign_in else {
+        return ([ANY_ORIGIN], StatusCode::NOT_FOUND).into_response();
+    };
+    let parameters: Vec<AuthorizeParameter> = descriptor
+        .authorize_parameters
+        .iter()
+        .map(|(name, value)| AuthorizeParameter {
+            name: name.clone(),
+            value: value.clone(),
+        })
+        .collect();
+    let body = IdentityProviderDiscovery {
+        issuer: descriptor.issuer.clone(),
+        client_id: descriptor.client_id.clone(),
+        audience: descriptor.audience.clone(),
+        scopes: descriptor.scopes.clone(),
+        authorize_parameters: (!parameters.is_empty()).then_some(parameters),
+        presented_token: match descriptor.presented_token {
+            nessa_auth::application::identity_verifier::PresentedToken::IdToken => "id_token",
+            nessa_auth::application::identity_verifier::PresentedToken::AccessToken => {
+                "access_token"
+            }
+        }
+        .to_owned(),
+    };
+    (
+        [(header::CACHE_CONTROL, "no-store"), ANY_ORIGIN],
+        axum::Json(body),
+    )
+        .into_response()
 }
 
 async fn product_upgrade(
