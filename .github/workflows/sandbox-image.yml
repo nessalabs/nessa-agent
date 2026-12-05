@@ -6,14 +6,6 @@
 name: Sandbox runner
 on:
   pull_request:
-    paths:
-      - .github/workflows/sandbox-image.yml
-      - deploy/sandbox-image/**
-      - crates/nessa-sandbox-runner/**
-      - crates/nessa-agent-launch/**
-      - crates/nessa-protocol/src/sandbox_runner.rs
-      - crates/nessa-protocol/src/sandbox_runner_cli.rs
-      - crates/nessa-sdk/harnesses/**
   push:
     branches: [main]
   workflow_dispatch:
@@ -26,8 +18,53 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Does this change reach the runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /scripts/ci-plan.mjs
+            /scripts/documentation-only.mjs
+            /scripts/sandbox-runner-inputs.mjs
+            /Cargo.toml
+            /crates/**/Cargo.toml
+            /crates/**/*.rs
+            /src-tauri/Cargo.toml
+            /src-tauri/**/*.rs
+          sparse-checkout-cone-mode: false
+          fetch-depth: 1
+          filter: blob:none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            gh api --paginate \
+              "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}/files" \
+              --jq '.[] | {filename, previous_filename} | @json' > changed.jsonl
+          else
+            : > changed.jsonl
+          fi
+          node scripts/sandbox-runner-inputs.mjs < changed.jsonl
+
   root:
     name: Runner as root (case 8)
+    needs: changes
+    if: ${{ needs.changes.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -43,6 +80,8 @@ jobs:
       - name: Build the root test
         run: cargo test -p nessa-sandbox-runner --test root_sandbox --test firewall --no-run
       - name: Run it as root
+        env:
+          NESSA_REQUIRE_ROOT_TESTS: "1"
         run: |
           for test in root_sandbox firewall; do
             binary=$(ls -t target/debug/deps/${test}-* | grep -v '\.d$' | head -1)
@@ -51,6 +90,8 @@ jobs:
 
   image:
     name: Sandbox image boots
+    needs: changes
+    if: ${{ needs.changes.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
