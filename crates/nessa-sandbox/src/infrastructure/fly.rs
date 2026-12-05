@@ -31,7 +31,7 @@ pub struct FlyConfig {
     pub token: SecretValue,
     pub region: Option<String>,
     pub snapshot_max_bytes: u64,
-    pub disk_gib: u32,
+    pub max_disk_gib: u32,
     pub max_cpus: u32,
     pub runner_path: String,
     pub call_timeout: Duration,
@@ -49,7 +49,7 @@ impl FlyConfig {
             token,
             region: None,
             snapshot_max_bytes: 2 * 1024 * 1024 * 1024,
-            disk_gib: 8,
+            max_disk_gib: 50,
             max_cpus: 8,
             runner_path: RUNNER_PATH.to_owned(),
             call_timeout: Duration::from_secs(60),
@@ -66,7 +66,7 @@ pub struct FlyMachinesProvider {
     blobs: Arc<dyn SnapshotBlobs>,
     region: Option<String>,
     snapshot_max_bytes: u64,
-    disk_gib: u32,
+    max_disk_gib: u32,
     max_cpus: u32,
     runner_path: String,
     archive_timeout: Duration,
@@ -142,7 +142,7 @@ impl FlyMachinesProvider {
             blobs,
             region: config.region,
             snapshot_max_bytes: config.snapshot_max_bytes,
-            disk_gib: config.disk_gib,
+            max_disk_gib: config.max_disk_gib,
             max_cpus: config.max_cpus,
             runner_path: config.runner_path,
             archive_timeout: config.archive_timeout,
@@ -184,7 +184,8 @@ impl FlyMachinesProvider {
         if cpus == 0
             || spec.size.vcpu_milli % 1000 != 0
             || cpus > self.max_cpus
-            || spec.size.disk_gib != self.disk_gib
+            || spec.size.disk_gib == 0
+            || spec.size.disk_gib > self.max_disk_gib
             || spec.size.memory_mib == 0
             || spec.size.memory_mib % 256 != 0
         {
@@ -223,6 +224,7 @@ impl FlyMachinesProvider {
                     "cpus": cpus,
                     "memory_mb": spec.size.memory_mib,
                 },
+                "rootfs": { "size_gb": spec.size.disk_gib },
                 "env": environment,
                 "metadata": metadata,
                 "restart": { "policy": "no" },

@@ -442,6 +442,7 @@ async fn every_spec_field_reaches_the_machine_or_is_refused() {
         }),
         ("whole cpus", |spec| spec.size.vcpu_milli = 2000),
         ("memory", |spec| spec.size.memory_mib = 4096),
+        ("disk", |spec| spec.size.disk_gib = 16),
         ("another allowed host", |spec| {
             spec.egress.push(EgressRule::Allow {
                 host: HostName::new("blobs.acme.example").unwrap(),
@@ -488,8 +489,8 @@ async fn every_spec_field_reaches_the_machine_or_is_refused() {
             SandboxError::Refused(SandboxRefusal::SizeNotOffered),
         ),
         (
-            "a disk Fly does not give",
-            |spec| spec.size.disk_gib = 16,
+            "a disk beyond the app's ceiling",
+            |spec| spec.size.disk_gib = 51,
             SandboxError::Refused(SandboxRefusal::SizeNotOffered),
         ),
         (

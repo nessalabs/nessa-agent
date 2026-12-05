@@ -102,10 +102,10 @@ stateDiagram-v2
   through it. `SnapshotBlobs` and `SecretSource` stand in for P2-3's
   `BlobStore` and read-only `SecretStore` handle until those land.
 - **Every spec field reaches the instance, or the create is refused.** An
-  adapter never accepts a field it cannot carry out. Fly gives each machine
-  one fixed root disk (`FlyConfig.disk_gib`, Fly's 8 GiB), whole shared CPUs
-  and memory in 256 MiB steps, so any other `disk_gib`, a part of a CPU or
-  memory off that step is `SizeNotOffered`. The fake-API test
+  adapter never accepts a field it cannot carry out. Fly sizes the root disk
+  from `config.rootfs.size_gb` (up to `FlyConfig.max_disk_gib`) and gives
+  whole shared CPUs and memory in 256 MiB steps, so a disk above the ceiling,
+  a part of a CPU or memory off that step is `SizeNotOffered`. The fake-API test
   `every_spec_field_reaches_the_machine_or_is_refused` destructures
   `SandboxSpec` without `..`, so a new field fails to compile until the test
   says where it goes.
