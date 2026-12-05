@@ -279,6 +279,8 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         groupDeletes: "0",
         groupStoresOffline: "0",
         groupAsks: "0",
+        teamProfiles: "0",
+        teamChatProfiles: "0",
         largeApps: "0",
         zooms: "0",
         dynamicApps: "0",
