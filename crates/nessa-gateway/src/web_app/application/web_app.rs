@@ -51,9 +51,21 @@ pub struct WebApp {
     pages: HashMap<String, Page>,
     assets: HashMap<String, Vec<Encoding>>,
     files: Box<dyn AssetFiles>,
+    providers: Vec<String>,
 }
 
 impl WebApp {
+    /// Let the page call a hosted gateway's identity provider at `origin`.
+    pub fn with_identity_provider(mut self, origin: String) -> Self {
+        self.providers.push(origin);
+        self
+    }
+
+    /// Origins of the identity providers the page may call.
+    pub fn providers(&self) -> &[String] {
+        &self.providers
+    }
+
     pub fn new(
         pages: HashMap<String, Page>,
         listed: HashSet<String>,
@@ -80,6 +92,7 @@ impl WebApp {
             pages,
             assets,
             files,
+            providers: Vec::new(),
         })
     }
 

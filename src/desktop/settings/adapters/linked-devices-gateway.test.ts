@@ -68,6 +68,7 @@ function client(partial: Partial<LinkedDevicesClient> = {}): LinkedDevicesClient
       loginCode: vi.fn(),
     },
     auth: {
+      refresh: vi.fn(),
       session: vi.fn(async () => ({
         version: 1 as const,
         gatewayId: "gateway",

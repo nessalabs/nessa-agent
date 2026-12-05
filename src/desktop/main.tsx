@@ -46,10 +46,17 @@ import {
   runSshHost,
   openSshHost,
 } from "../host"
-import { ClipboardProvider, HeldFilesProvider } from "../conversation"
+import { ClipboardProvider, HeldFilesProvider, monotonicWallClock } from "../conversation"
 import { ClockProvider, monotonicElapsed } from "../clock"
 import { environmentFromVite } from "../env/vite"
-import { connectBrowserSession, createBrowserAuth, takeLoginCode } from "../session"
+import {
+  connectBrowserSession,
+  createBrowserAuth,
+  isAuthenticationFailure,
+  loadHostedBrowserSignIn,
+  returnedFromProvider,
+  takeLoginCode,
+} from "../session"
 import { StartupMounted } from "../startup/ui/mounted-signal"
 import { createDesktopDependencies } from "./dependencies"
 import type { SampleWorkspace } from "./sample-workspace"
@@ -159,18 +166,56 @@ function startWindow(
         let loginCode = takeLoginCode(window.location, (url) =>
           window.history.replaceState(window.history.state, "", url),
         )
+        let hosted: ReturnType<typeof startHosted> | undefined
+        const startHosted = () =>
+          loadHostedBrowserSignIn().then(({ createHostedBrowserSignIn }) =>
+            createHostedBrowserSignIn({
+              fetch: window.fetch.bind(window),
+              now: monotonicWallClock(),
+              storage: {
+                getItem: (key) => window.sessionStorage.getItem(key),
+                setItem: (key, value) => window.sessionStorage.setItem(key, value),
+                removeItem: (key) => window.sessionStorage.removeItem(key),
+              },
+              pageUrl: () => window.location.href,
+              replace: (url) =>
+                window.history.replaceState(window.history.state, "", url),
+              navigate: (url) => window.location.assign(url),
+              login: (token) => auth.login(token),
+            }),
+          )
+        const hostedSignIn = () =>
+          (hosted ??= startHosted().catch((error: unknown) => {
+            hosted = undefined
+            throw error
+          }))
+        let returning: Promise<boolean> | undefined = returnedFromProvider(
+          window.location.href,
+        )
+          ? hostedSignIn().then((signIn) => signIn.finish())
+          : undefined
         return async () => {
           const code = loginCode
           loginCode = undefined
           if (code) await auth.claim(code).catch(() => undefined)
-          const session = await connectBrowserSession({
-            auth,
-            stage: environment.stage,
-            clientId: "nessa-browser",
-            surfaceKind: "desktop",
-            pageUrl: window.location.href,
-          })
-          return session.client
+          const back = returning
+          returning = undefined
+          if (back) await back
+          const connect = () =>
+            connectBrowserSession({
+              auth,
+              stage: environment.stage,
+              clientId: "nessa-browser",
+              surfaceKind: "desktop",
+              pageUrl: window.location.href,
+            })
+          try {
+            return (await connect()).client
+          } catch (error) {
+            if (isAuthenticationFailure(error) && (await (await hostedSignIn()).start()))
+              return new Promise<never>(() => {})
+            throw error
+          }
         }
       }
       case "sample":

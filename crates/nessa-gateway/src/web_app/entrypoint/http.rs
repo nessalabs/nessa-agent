@@ -35,10 +35,16 @@ async fn window(
             None => StatusCode::FORBIDDEN.into_response(),
         };
     };
-    if query.as_deref() != Some("gateway") {
+    let window_query = query.as_deref().is_some_and(|query| {
+        query
+            .split('&')
+            .next()
+            .is_some_and(|first| first == "gateway" || first == "gateway=")
+    });
+    if !window_query {
         return with_common(Redirect::to(WINDOW).into_response(), "no-store");
     }
-    serve_page(app.window(), host)
+    serve_page(app.window(), host, app.providers())
 }
 
 /// Another page the build made, such as a published file's own window
@@ -52,13 +58,13 @@ async fn named_page(
         return StatusCode::FORBIDDEN.into_response();
     };
     match app.page(&name) {
-        Some(page) => serve_page(page, host),
+        Some(page) => serve_page(page, host, app.providers()),
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
-fn serve_page(page: &Page, host: &str) -> Response {
-    let Ok(policy) = HeaderValue::from_str(&page.content_policy(host)) else {
+fn serve_page(page: &Page, host: &str, providers: &[String]) -> Response {
+    let Ok(policy) = HeaderValue::from_str(&page.content_policy(host, providers)) else {
         return StatusCode::FORBIDDEN.into_response();
     };
     let mut response = page.html().to_vec().into_response();
