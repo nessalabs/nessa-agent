@@ -1,15 +1,20 @@
-import { useCallback, useMemo, useState, type CSSProperties } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import { sharedBoard } from "../../issues/model/board-key"
 import type { ChatsSort } from "../../issues/model/project-chats"
-import { tabWidth } from "../../issues/model/tab-width"
 import { ChatsList } from "../../issues/ui/project-chats"
 import { IssuesView } from "../../issues/ui/issues-view"
-import { placeTabLabel, TabButton } from "../../issues/ui/project-page"
+import {
+  placeTabLabel,
+  ProjectTabList,
+  TabButton,
+  useTabWidth,
+} from "../../issues/ui/project-page"
 import "../../issues/ui/project-page.css"
 import { useWorkspaceSelector } from "../../workspace"
 import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import { lostAccess } from "../adapters/shares-gateway"
-import { subjectName, type Share } from "../model/shares"
+import { OwnerMark } from "../../teams"
+import { accessLabels, subjectName, type Share } from "../model/shares"
 import { AccessEnded, useSharedViewer } from "./shared-access"
 import { useSharedProjectChats, useShareCandidates } from "./shares-context"
 
@@ -52,6 +57,13 @@ export function SharedProject({
     },
     [refuse],
   )
+  const strip = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const width = useTabWidth(strip, tabs.length)
+  const choose = (tab: SharedTab) => {
+    if (tab === "tasks" && front === "tasks") setPage(null)
+    setFront(tab)
+  }
   const owner = share?.owner
   if (ended)
     return (
@@ -60,6 +72,7 @@ export function SharedProject({
   if (!share || !owner || !viewer) return null
   const board = sharedBoard(owner, LOCAL_GATEWAY_ID, channelId)
   const name = share.title ?? "Untitled project"
+  const ownerName = subjectName(owner, known)
   const tabId = (tab: SharedTab) => `project-tab-${channelId}-${tab}`
   return (
     <div
@@ -68,44 +81,44 @@ export function SharedProject({
       data-access={viewer}
       data-front={front}
     >
-      <div className="project-tabs">
-        <div
-          className="project-tabs-list"
-          style={{ "--project-tab-width": `${tabWidth.widest}px` } as CSSProperties}
-          role="tablist"
-          aria-label={name}
-          onKeyDown={(event) => {
-            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
-            event.preventDefault()
-            const by = event.key === "ArrowRight" ? 1 : tabs.length - 1
-            const next = tabs[(tabs.indexOf(front) + by) % tabs.length] as SharedTab
-            setFront(next)
-            const list = event.currentTarget
-            requestAnimationFrame(() =>
-              list.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus(),
-            )
-          }}
-        >
-          {tabs.map((tab) => {
-            const label = placeTabLabel(tab)
-            return (
-              <TabButton
-                key={tab}
-                project={channelId}
-                id={tab}
-                selected={front === tab}
-                label={label.text}
-                icon={label.icon}
-                onSelect={() => {
-                  setFront(tab)
-                  if (tab === "tasks" && front === "tasks") setPage(null)
-                }}
-              />
-            )
-          })}
-        </div>
-        <span className="project-tabs-space" data-tauri-drag-region />
-      </div>
+      <ProjectTabList
+        strip={strip}
+        list={list}
+        name={name}
+        ids={tabs}
+        front={front}
+        width={width}
+        onChoose={(tab) => choose(tab as SharedTab)}
+        before={
+          <div
+            className="shared-project-name"
+            data-shared-project-name
+            title={`${ownerName}’s project · ${accessLabels[viewer]}`}
+          >
+            <span className="project-tab-icon">
+              <OwnerMark owner={owner} name={ownerName} />
+            </span>
+            <span className="shared-project-title">{name}</span>
+            <span className="shared-project-access">{accessLabels[viewer]}</span>
+          </div>
+        }
+        after={<span className="project-tabs-space" data-tauri-drag-region />}
+      >
+        {tabs.map((tab) => {
+          const label = placeTabLabel(tab)
+          return (
+            <TabButton
+              key={tab}
+              project={channelId}
+              id={tab}
+              selected={front === tab}
+              label={label.text}
+              icon={label.icon}
+              onSelect={() => choose(tab)}
+            />
+          )
+        })}
+      </ProjectTabList>
       <div
         className="project-tab-body nessa-inset-panel"
         role="tabpanel"

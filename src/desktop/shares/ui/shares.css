@@ -236,3 +236,40 @@
 .shared-ended p {
   margin: 0;
 }
+
+.place-view[data-place="shared"]:has(> .project-page) {
+  margin: 0;
+  border-radius: 0;
+}
+
+.shared-project-name {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 280px;
+  height: 30px;
+  padding: 0 10px;
+  color: var(--foreground);
+  font-size: 13px;
+}
+
+.shared-project-name .teams-person,
+.shared-project-name .teams-team {
+  width: 18px;
+  height: 18px;
+}
+
+.shared-project-title {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-project-access {
+  flex: none;
+  color: var(--desktop-muted);
+}
