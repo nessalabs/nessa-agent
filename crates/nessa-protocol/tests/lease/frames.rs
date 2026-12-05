@@ -9,6 +9,7 @@ use super::{
     MAX_MACHINE_DISKS, MAX_MACHINE_FIGURE, MAX_MACHINE_TEXT_BYTES,
 };
 use crate::pairing::FrameReader;
+use base64::{engine::general_purpose::STANDARD, Engine};
 use std::collections::BTreeMap;
 
 fn body(bytes: &[u8]) -> Vec<u8> {
@@ -758,13 +759,15 @@ fn data_and_frames_are_bounded() {
     };
     let decoded: FromEnvironment = decode(&body(&encode(&frame).unwrap())).unwrap();
     assert_eq!(decoded, frame);
-    let over = serde_json::to_vec(&FromEnvironment::Output {
+    assert!(encode(&FromEnvironment::Output {
         lease: "l".into(),
         channel: 1,
         data: Data(vec![7; MAX_DATA_BYTES + 1]),
     })
-    .unwrap();
-    assert!(decode::<FromEnvironment>(&over).is_err());
+    .is_err());
+    let mut over = serde_json::to_value(&frame).unwrap();
+    over["data"] = STANDARD.encode(vec![7; MAX_DATA_BYTES + 1]).into();
+    assert!(decode::<FromEnvironment>(&serde_json::to_vec(&over).unwrap()).is_err());
     let oversized = ToEnvironment::Grant {
         lease: "l".repeat(MAX_FRAME_BYTES),
         agent: "claude".into(),

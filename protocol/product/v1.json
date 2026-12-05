@@ -5541,8 +5541,8 @@
         },
         "environment": {
           "type": "string",
-          "enum": ["here", "ssh", "peer", "boat"],
-          "description": "Where the agent runs. here: the gateway's own machine, the only place this build grants a lease (ADR 1417). ssh and peer are leases an older build granted on another computer, an SSH host or a paired machine, and are read only in a lease's history."
+          "enum": ["here", "ssh", "peer", "boat", "org_sandbox"],
+          "description": "Where the agent runs. here: the gateway's own machine, the only place this build grants a lease (ADR 1417). ssh and peer are leases an older build granted on another computer, an SSH host or a paired machine, and are read only in a lease's history. org_sandbox: the team chat's own sandbox in its organization's cloud (ADR 1705); one lease is one turn there."
         },
         "host": {
           "type": "string",

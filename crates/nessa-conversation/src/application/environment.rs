@@ -79,6 +79,13 @@ use std::{
 pub struct EnvironmentDeclaration {
     pub environment: EnvironmentRef,
     pub sandbox: SandboxProfiles,
+    pub lease_scope: LeaseScope,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeaseScope {
+    Conversation,
+    Turn,
 }
 
 /// What an environment answers, when the answer can wait on it.
