@@ -94,6 +94,16 @@ async fn the_bare_address_sends_the_browser_to_the_gateway_window() {
 }
 
 #[tokio::test]
+async fn an_identity_providers_answer_on_the_window_address_is_served_the_window() {
+    for path in ["/?gateway&code=c&state=s", "/?gateway=&code=c&state=s"] {
+        let response = get(path, "127.0.0.1:51235").await;
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+    }
+    let response = get("/?code=c&gateway", "127.0.0.1:51235").await;
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+}
+
+#[tokio::test]
 async fn the_window_is_served_uncached_under_a_policy_naming_its_own_scripts() {
     let response = get("/?gateway", "127.0.0.1:51235").await;
     assert_eq!(response.status(), StatusCode::OK);

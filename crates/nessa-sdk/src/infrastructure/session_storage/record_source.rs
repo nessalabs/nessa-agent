@@ -1346,7 +1346,7 @@ mod tests {
             provider: ProviderIdentity::new("provider", "model", "workspace").unwrap(),
             context: ProviderContext::Absent,
         };
-        let mut writer = RecordWriter::replay(runtime, session.clone(), stream.clone())
+        let mut writer = RecordWriter::replay(runtime, session.clone(), stream.clone(), None)
             .await
             .unwrap();
         let original = writer.readable_snapshot().unwrap().binding().clone();
@@ -2462,7 +2462,7 @@ mod tests {
             provider: ProviderIdentity::new("provider", "model", "workspace").unwrap(),
             context: ProviderContext::Absent,
         };
-        let mut writer = RecordWriter::replay(&runtime, session.clone(), stream.clone())
+        let mut writer = RecordWriter::replay(&runtime, session.clone(), stream.clone(), None)
             .await
             .unwrap();
         let binding = writer.readable_snapshot().unwrap().binding().clone();

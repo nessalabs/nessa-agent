@@ -90,7 +90,8 @@ impl CredentialOrigin {
             | IssuanceCause::DevicePairing
             | IssuanceCause::SurfaceProvision
             | IssuanceCause::OwnerRecovery
-            | IssuanceCause::WindowIssue => false,
+            | IssuanceCause::WindowIssue
+            | IssuanceCause::ExternalSignIn => false,
         }
     }
 }

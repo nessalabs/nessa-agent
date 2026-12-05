@@ -211,6 +211,8 @@ jobs:
       - run: cargo clippy -p nessa-images --all-targets -- -D warnings
       - run: cargo test -p nessa-deployment
       - run: cargo clippy -p nessa-deployment --all-targets -- -D warnings
+      - run: cargo test -p nessa-sandbox
+      - run: cargo clippy -p nessa-sandbox --all-targets -- -D warnings
       - run: node scripts/check-architecture.mjs
       # The official client and protocol checks do not require the desktop UI's
       # separate repository. Install only their tooling in an isolated harness.

@@ -2,7 +2,7 @@
 use super::*;
 use crate::application::{
     Environment, EnvironmentDeclaration, EnvironmentFuture, EnvironmentLease, GrantedTerms,
-    LeaseHold, LeaseRelease,
+    LeaseHold, LeaseRelease, LeaseScope,
 };
 use nessa_sdk::application::agent_execution::providers::HarnessHostIdentity;
 use nessa_sdk::application::agent_execution::providers::{
@@ -80,6 +80,7 @@ impl Environment for AdaptedEnvironment {
         EnvironmentDeclaration {
             environment: EnvironmentRef::Here,
             sandbox: SandboxProfiles::HARNESS_DEFAULT,
+            lease_scope: LeaseScope::Conversation,
         }
     }
     fn open<'a>(

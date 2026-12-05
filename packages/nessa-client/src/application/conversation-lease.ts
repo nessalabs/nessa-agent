@@ -32,7 +32,8 @@ export function conversationLeaseStatus(
         case "lost":
           return lease.environment === "ssh" ||
             lease.environment === "peer" ||
-            lease.environment === "boat"
+            lease.environment === "boat" ||
+            lease.environment === "org_sandbox"
             ? "Ended when the connection to its host was lost"
             : "Ended when Nessa restarted"
         case "stopped":
@@ -117,6 +118,8 @@ export function conversationLeasePlace(
     case "boat":
       // Any cloud's VM: the lease does not say which cloud made it.
       return "Cloud workspace"
+    case "org_sandbox":
+      return "Team sandbox"
     case "here":
       return "This computer"
     case "ssh":

@@ -141,8 +141,9 @@ impl SignIn<'_> {
         let now = self.authentication.clock.unix_seconds();
         let session =
             BrowserSessionState::new(identity.context().credential_id().clone(), origin, now)
-                .ok_or(AccessError::InvalidCredential)?;
-        let idle_expires_at = session.idle_expires_at();
+                .ok_or(AccessError::InvalidCredential)?
+                .ending_at(identity.expires_at());
+        let idle_expires_at = session.cookie_expires_at();
         let replaced = self
             .store
             .insert(id, session, prior.map(str::to_owned), now)

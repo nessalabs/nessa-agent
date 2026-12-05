@@ -26,10 +26,10 @@ export async function startReplicaPair({
   const deployment = `stress-${randomBytes(6).toString("hex")}`
   const identity = workloadIdentity(deployment)
   const shared = {
-    ...environment,
     NESSA_DEPLOYMENT_DATABASE_URL: postgres,
     NESSA_DEPLOYMENT_ID: deployment,
     NESSA_LEASE_TTL_MS: String(ttlMs),
+    ...environment,
     NESSA_WORKLOAD_IDENTITY_DIR: identity,
     NESSA_RELAY_LISTEN: "127.0.0.1:0",
   }

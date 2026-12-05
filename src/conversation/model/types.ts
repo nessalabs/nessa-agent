@@ -58,7 +58,7 @@ export type ConversationLease = {
   revision?: number
   /** `here` is the gateway's own machine; `ssh` a host reached over SSH;
    * `peer` a paired machine that dials the gateway. */
-  environment?: "here" | "ssh" | "peer" | "boat"
+  environment?: "here" | "ssh" | "peer" | "boat" | "org_sandbox"
   /** The SSH destination, or the paired machine's `peer:<key>`, exactly when
    * `environment` is `ssh` or `peer`. */
   host?: string

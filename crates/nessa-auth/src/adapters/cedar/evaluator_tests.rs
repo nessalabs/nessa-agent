@@ -234,7 +234,8 @@ fn which_grants_each_kind_may_hold() {
     }
 }
 
-const PATHS: [IssuePath; 7] = [
+const PATHS: [IssuePath; 8] = [
+    IssuePath::ExternalSignIn,
     IssuePath::Bootstrap,
     IssuePath::ProductIssue,
     IssuePath::WebhookIssue,
@@ -374,6 +375,7 @@ fn who_may_be_issued_a_credential_on_each_path() {
                     | IssuePath::SurfaceProvision
                     | IssuePath::OwnerRecovery
                     | IssuePath::Window
+                    | IssuePath::ExternalSignIn
             ) {
                 Decision::Allow
             } else {

@@ -25,6 +25,28 @@ pub mod key {
     pub const REPLICA_SLOT: &str = "NESSA_REPLICA_SLOT";
     /// How long a lease grant lasts, in milliseconds (default 10 000).
     pub const LEASE_TTL_MS: &str = "NESSA_LEASE_TTL_MS";
+    /// A hosted organization gateway's identity provider (ADR 1705). Set,
+    /// people sign in with identity tokens from this exact issuer.
+    pub const IDENTITY_ISSUER: &str = "NESSA_IDENTITY_ISSUER";
+    /// `oidc` (default) or `workos`.
+    pub const IDENTITY_PROVIDER: &str = "NESSA_IDENTITY_PROVIDER";
+    /// The OAuth client id clients sign in with.
+    pub const IDENTITY_CLIENT_ID: &str = "NESSA_IDENTITY_CLIENT_ID";
+    /// The provider's id of this deployment's organization.
+    pub const IDENTITY_ORGANIZATION: &str = "NESSA_IDENTITY_ORGANIZATION";
+    /// The role value that means admin (default `admin`).
+    pub const IDENTITY_ADMIN_ROLE: &str = "NESSA_IDENTITY_ADMIN_ROLE";
+    /// Plain OIDC: the claim naming the organization (default `org_id`).
+    pub const IDENTITY_ORGANIZATION_CLAIM: &str = "NESSA_IDENTITY_ORGANIZATION_CLAIM";
+    /// Plain OIDC: the claim naming the role (default `role`).
+    pub const IDENTITY_ROLE_CLAIM: &str = "NESSA_IDENTITY_ROLE_CLAIM";
+    /// WorkOS: the API base URL (default `https://api.workos.com`).
+    pub const IDENTITY_API_URL: &str = "NESSA_IDENTITY_API_URL";
+    /// WorkOS: the API key the directory feed reads with.
+    pub const IDENTITY_API_KEY: &str = "NESSA_IDENTITY_API_KEY";
+    /// WorkOS: the `aud` its access tokens carry: the environment's client id,
+    /// or the resource the application asks for.
+    pub const IDENTITY_TOKEN_AUDIENCE: &str = "NESSA_IDENTITY_TOKEN_AUDIENCE";
     /// Where this replica accepts sockets its peers relay to it while it leads
     /// (default `127.0.0.1:0`).
     pub const RELAY_LISTEN: &str = "NESSA_RELAY_LISTEN";
