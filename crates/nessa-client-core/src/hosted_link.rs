@@ -85,7 +85,6 @@ pub(crate) fn dial(address: &HostedAddress, timeout: Duration) -> IoResult<std::
                         return;
                     }
                 };
-                // A caller that gave up drops the socket, which ends the bridge.
                 if sender.send(Ok(theirs)).is_ok() {
                     bridge(websocket, ours).await;
                 }
@@ -142,7 +141,10 @@ async fn open(address: &HostedAddress) -> IoResult<Opened> {
 }
 
 /// Copy text messages to frames and frames to text messages until either
-/// side ends, then close both.
+/// side ends, then close both: the gateway hears a WebSocket close, as a
+/// TCP close would tell it, and dropping the other half closes the socket.
+/// Pongs are answered by the WebSocket as it reads. A caller that gave up
+/// before the bridge began dropped its socket, which ends it at once.
 async fn bridge<S>(websocket: WebSocketStream<S>, socket: TcpStream)
 where
     S: AsyncRead + AsyncWrite + Unpin,
@@ -161,7 +163,6 @@ where
                         break;
                     }
                 }
-                // Pongs are answered by the WebSocket itself as it reads.
                 Message::Ping(_) | Message::Pong(_) => {}
                 Message::Binary(_) | Message::Close(_) | Message::Frame(_) => break,
             }
@@ -198,12 +199,9 @@ where
                 break;
             }
         }
-        // Tell the gateway the session is over, as a TCP close would.
         let _ = sink.send(Message::Close(None)).await;
         let _ = sink.close().await;
     };
-    // Whichever direction ends first ends the bridge; dropping the other
-    // half closes the socket and the WebSocket's transport.
     tokio::select! {
         () = inbound => {}
         () = outbound => {}
