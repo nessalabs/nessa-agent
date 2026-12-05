@@ -3,7 +3,7 @@ id: desktop-workspace-teammate-reach
 title: Open chats a colleague shared from their own gateway
 kind: statechart
 status: implemented
-sourceRevision: "6b1f9d1387f199af221cd06d900a8bb8b063bba9"
+sourceRevision: "f3a9e7a3ce43d3b0ee44c91b1921f163111c0d0a"
 parent: desktop-workspace
 summary: A teammate's window reaches each personal gateway the organization
   offers them something on, through the teammate's own Mac, and lists what that
