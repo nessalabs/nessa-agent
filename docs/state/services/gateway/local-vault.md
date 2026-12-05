@@ -152,23 +152,29 @@ stateDiagram-v2
     Kept --> NotKept: turned off in Settings
 ```
 
-The window hears the gateway's answer before the save. One writer owns every
-write to the keychain item (`KeptPassphrase`): saves, replacements and
-turn-offs run one at a time in the order they were asked, so a turn-off is
-never undone by a save asked before it and never undoes one asked after it.
+`KeptPassphrase` is the one owner of whether a copy is kept and of every
+write to the keychain item. The window hears the gateway's answer before the
+save. Saves, replacements and turn-offs run one at a time on one writer, in
+the order they were asked, so a turn-off is never undone by a save asked
+before it and never undoes one asked after it. Asking for a write updates
+what is kept at once (a save: kept; a turn-off: not; a replacement: as it
+was), and once the last write asked has run, the writer sets it from the
+item itself, so a save that failed reads as not kept. A status read answers
+from that and never touches the item, except to learn it the first time.
+
 The login keychain can stop on a dialog of its own (it is locked, an item
 another build of the app saved asks for access, or no keychain can be found)
 for as long as the person leaves it, and that dialog holds any write to the
-item. So only a person turning Touch ID off waits for the writer (Settings
-answers once the copy is gone, so a quit right after cannot leave one); an
-unlock never sits on "Unlocking…" behind it, and a status read answers at
-once from what the queued writes will leave. A save that then fails reads as
-not kept once the writer is done. A copy the fingerprints no longer match, or the gateway refuses, is dropped
-through the same writer, and only that copy: a fingerprint unlock reads the
-item outside the writer's order, so its drop names the copy it read and is
-skipped once any save was asked since (or was still queued when it read). A
-save still queued when the app quits is lost, and the next read of the item
-says so. An app at the `ci` stage (automation, the demo's window under a home of
+item. So only a person turning Touch ID off waits for the writer: Settings
+answers once the copy is gone, so a quit right after cannot leave one. An
+unlock never sits on "Unlocking…" behind it.
+
+A fingerprint unlock reads the item outside the writer's order. When the copy
+it read no longer matches the fingerprints, or the gateway refuses it, it is
+dropped, but only if no write was waiting when it read and none was asked
+since: a save asked since replaces that copy anyway. A save still queued when
+the app quits is lost, and the next read of the item says so. If the writer
+cannot start, the app offers no Touch ID at all. An app at the `ci` stage (automation, the demo's window under a home of
 its own) never offers Touch ID and never reads or writes the keychain.
 
 A dismissed prompt leaves the passphrase form and a Use Touch ID button; it is

@@ -442,32 +442,33 @@ fn nothing_but_a_turn_off_waits_for_a_stuck_keychain() {
     assert_eq!(status(), json!({"available": true, "saved": false}));
 }
 
+struct HeldForget {
+    inner: Arc<Store>,
+    stopped: SyncSender<()>,
+    go: Mutex<Receiver<()>>,
+}
+impl BiometricStore for HeldForget {
+    fn available(&self) -> bool {
+        true
+    }
+    fn saved(&self) -> bool {
+        self.inner.saved()
+    }
+    fn save(&self, passphrase: &str) -> Result<(), BiometricFailure> {
+        self.inner.save(passphrase)
+    }
+    fn release(&self) -> Result<Zeroizing<String>, BiometricFailure> {
+        self.inner.release()
+    }
+    fn forget(&self) {
+        let _ = self.stopped.send(());
+        let _ = self.go.lock().unwrap().recv();
+        self.inner.forget()
+    }
+}
+
 #[test]
 fn a_save_asked_after_a_turn_off_is_kept() {
-    struct HeldForget {
-        inner: Arc<Store>,
-        stopped: SyncSender<()>,
-        go: Mutex<Receiver<()>>,
-    }
-    impl BiometricStore for HeldForget {
-        fn available(&self) -> bool {
-            true
-        }
-        fn saved(&self) -> bool {
-            self.inner.saved()
-        }
-        fn save(&self, passphrase: &str) -> Result<(), BiometricFailure> {
-            self.inner.save(passphrase)
-        }
-        fn release(&self) -> Result<Zeroizing<String>, BiometricFailure> {
-            self.inner.release()
-        }
-        fn forget(&self) {
-            let _ = self.stopped.send(());
-            let _ = self.go.lock().unwrap().recv();
-            self.inner.forget()
-        }
-    }
     let inner = Store::new(true, Ok(()), Some("an older passphrase"));
     let (stopped, forgetting) = sync_channel(1);
     let (go, held) = sync_channel(1);
@@ -663,4 +664,36 @@ fn an_unlock_never_drops_a_copy_saved_after_what_it_read() {
         Some(next),
         "the refused old copy's drop took the replacement with it"
     );
+}
+
+#[test]
+fn status_reads_not_kept_as_soon_as_an_unlock_finds_the_copy_stale() {
+    let inner = Store::new(true, Err(BiometricFailure::Changed), Some(WORDS));
+    let (stopped, forgetting) = sync_channel(1);
+    let (go, held) = sync_channel(1);
+    let kept = Arc::new(KeptPassphrase::new(Arc::new(HeldForget {
+        inner: inner.clone(),
+        stopped,
+        go: Mutex::new(held),
+    })));
+    let ask = |operation: &str| {
+        run(execute_biometric(
+            Vault::new(WORDS),
+            kept.clone(),
+            command(operation),
+            DEADLINE,
+        ))
+    };
+    assert_eq!(
+        ask("unlock").unwrap_err(),
+        BiometricRefusal::Biometric(BiometricFailure::Changed)
+    );
+    forgetting.recv().unwrap();
+    assert_eq!(
+        ask("status").unwrap(),
+        json!({"available": true, "saved": false})
+    );
+    go.send(()).unwrap();
+    kept.flush();
+    assert_eq!(inner.saved_copy(), None);
 }

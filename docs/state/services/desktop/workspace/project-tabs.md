@@ -205,9 +205,9 @@ browser: one answer at most, the front tab's own first, and only Command-W
 overlaps `workspaceShortcuts` (its `closePane`). `key-bindings.test.ts`
 checks that a page that takes a chord hides it from the window's keys, a page
 that answers nothing does not, and a page key that throws still keeps it. The stress step
-`projectTabs` presses both browser chords on New tabs: the tab goes, its
-neighbour comes forward, nothing opens in its place, no pane under the page
-closes, a repeat closes nothing, and on the lead nothing happens.
+`projectTabs` presses the surface's close chords on New tabs: the tab goes,
+its neighbour comes forward with focus on its tab, nothing opens in its place,
+no pane under the page closes, and a repeat closes nothing, on the lead too.
 
 Keys reach the page only while the caret is in Nessa's own page. When the
 caret is inside the web page a browser tab draws, that native view gets the
