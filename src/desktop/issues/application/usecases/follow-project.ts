@@ -25,6 +25,7 @@ export interface FollowContext {
   readonly copy: () => IssuesCopy
   readonly events: IssuesEvents
   readonly feed?: boolean
+  readonly readsSource?: boolean
   readonly refused?: (issueId: string, error: unknown) => void
 }
 
@@ -211,7 +212,8 @@ export function followProject(context: FollowContext): ProjectFollower {
   }
 
   function readSource(stamp: number, mine: number) {
-    if (!alive(stamp, mine) || isEveryProject(project)) return
+    if (!alive(stamp, mine) || isEveryProject(project) || context.readsSource === false)
+      return
     events.sourceAsked({ project, feed: stamp })
     gateway.readSource(project).then(
       (answer) => {

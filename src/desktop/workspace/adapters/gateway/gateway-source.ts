@@ -330,6 +330,8 @@ export interface GuestChat {
   readonly conversationId: string
   readonly title?: string
   readonly access: Viewer | "ended"
+  /** Its summary, when a shared project's chat list named it. */
+  readonly row?: ConversationSummary
 }
 
 /** Who is told each conversation view as it is applied, and each conversation deleted (#384). */
@@ -2405,10 +2407,16 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       for (const chat of next.values()) {
         const sessionId = chat.conversationId
         const held = guestChats.get(sessionId)
-        if (held && held.access === chat.access && held.title === chat.title) continue
+        if (
+          held &&
+          held.access === chat.access &&
+          held.title === chat.title &&
+          (chat.row === undefined || sameRow(held.row, chat.row))
+        )
+          continue
         guestChats.set(sessionId, {
           ...chat,
-          row: {
+          row: chat.row ?? {
             conversationId: sessionId,
             title: chat.title ?? null,
             preview: null,
@@ -2909,4 +2917,8 @@ function reasonFor(
     case ConversationErrorCode.McpInsufficientScope:
       return "unavailable"
   }
+}
+
+function sameRow(held: ConversationSummary, next: ConversationSummary): boolean {
+  return JSON.stringify(held) === JSON.stringify(next)
 }

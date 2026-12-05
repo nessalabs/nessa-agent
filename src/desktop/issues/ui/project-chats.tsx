@@ -21,6 +21,7 @@ import {
 } from "../../workspace/adapters/store/hooks"
 import { selectSession } from "../../workspace/adapters/store/selectors"
 import { sessionTime } from "../../workspace/model/time-labels"
+import type { SessionSummary } from "../../workspace/model/workspace-index"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
 import { chatsGroups, chatsSorts, type ChatsSort } from "../model/project-chats"
 import { leadOf } from "../adapters/store/project-tabs-root"
@@ -60,21 +61,74 @@ export function ProjectChats({
   const sort = useWorkspaceSelector((root) =>
     selectChatsSort(root as unknown as WithIssues, project),
   )
-  const [query, setQuery] = useState("")
-  const [surface, setSurface] = useState<HTMLElement | null>(null)
   const all = useMemo(() => Object.values(sessions), [sessions])
+  const [surface, setSurface] = useState<HTMLElement | null>(null)
+  return (
+    <ChatsList
+      project={project}
+      sessions={all}
+      lead={lead}
+      sort={sort}
+      onSort={(next) => dispatch(issuesActions.chatsSorted({ project, sort: next }))}
+      onPick={(sessionId, inTab) =>
+        inTab
+          ? dispatch(pickChat(project, sessionId, true))
+          : dispatch(peekChat(project, sessionId))
+      }
+      onOpen={(sessionId) => dispatch(pickChat(project, sessionId, false))}
+      onPeek={(sessionId) => dispatch(peekChat(project, sessionId))}
+      onNew={() => dispatch(newChatTab(project))}
+      onSurface={setSurface}
+    >
+      {(order) =>
+        peek !== null && surface !== null ? (
+          <ChatPeek
+            project={project}
+            sessionId={peek}
+            order={order}
+            panes={panes}
+            surface={surface}
+          />
+        ) : null
+      }
+    </ChatsList>
+  )
+}
+
+export function ChatsList({
+  project,
+  sessions,
+  lead,
+  sort,
+  onSort,
+  onPick,
+  onOpen,
+  onPeek,
+  onNew,
+  onSurface,
+  children,
+}: {
+  project: string
+  sessions: readonly SessionSummary[]
+  lead: string | undefined
+  sort: ChatsSort
+  onSort: (sort: ChatsSort) => void
+  onPick: (sessionId: string, inTab: boolean) => void
+  onOpen: (sessionId: string) => void
+  onPeek?: (sessionId: string) => void
+  onNew?: () => void
+  onSurface?: (surface: HTMLElement | null) => void
+  children?: (order: readonly string[]) => ReactNode
+}) {
+  const [query, setQuery] = useState("")
   const groups = useMemo(
-    () => chatsGroups(all, { project, lead, query, sort }),
-    [all, project, lead, query, sort],
+    () => chatsGroups(sessions, { project, lead, query, sort }),
+    [sessions, project, lead, query, sort],
   )
   const order = useMemo(
     () => groups.flatMap((group) => group.sessions.map((session) => session.id)),
     [groups],
   )
-  const pick = (sessionId: string, inTab: boolean) =>
-    inTab
-      ? dispatch(pickChat(project, sessionId, true))
-      : dispatch(peekChat(project, sessionId))
   const onListKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return
     const row = (event.target as HTMLElement).closest<HTMLElement>("[data-chat]")
@@ -82,13 +136,13 @@ export function ProjectChats({
     let next: string | undefined
     if (down.has(event.key)) next = order[Math.min(order.length - 1, at + 1)]
     else if (up.has(event.key)) next = order[Math.max(0, at - 1)]
-    else if (event.key === " " && row?.dataset.chat) {
+    else if (event.key === " " && row?.dataset.chat && onPeek) {
       event.preventDefault()
-      dispatch(peekChat(project, row.dataset.chat))
+      onPeek(row.dataset.chat)
       return
     } else if (event.key === "Enter" && row?.dataset.chat) {
       event.preventDefault()
-      dispatch(pickChat(project, row.dataset.chat, false))
+      onOpen(row.dataset.chat)
       return
     } else return
     event.preventDefault()
@@ -102,7 +156,11 @@ export function ProjectChats({
       className="project-chats"
       data-project={project}
       onKeyDown={onListKey}
-      ref={(node) => setSurface(node?.closest<HTMLElement>(".project-tab-body") ?? null)}
+      ref={
+        onSurface
+          ? (node) => onSurface(node?.closest<HTMLElement>(".project-tab-body") ?? null)
+          : undefined
+      }
     >
       <div className="project-chats-in">
         <div className="project-chats-head">
@@ -120,21 +178,18 @@ export function ProjectChats({
               }
             }}
           />
-          <SortMenu
-            sort={sort}
-            onSort={(next) =>
-              dispatch(issuesActions.chatsSorted({ project, sort: next }))
-            }
-          />
-          <Button
-            variant="inverse"
-            size="30"
-            className="project-chats-new"
-            onClick={() => dispatch(newChatTab(project))}
-          >
-            <DesktopIcon name="add" />
-            New chat
-          </Button>
+          <SortMenu sort={sort} onSort={onSort} />
+          {onNew ? (
+            <Button
+              variant="inverse"
+              size="30"
+              className="project-chats-new"
+              onClick={onNew}
+            >
+              <DesktopIcon name="add" />
+              New chat
+            </Button>
+          ) : null}
         </div>
         {groups.length === 0 ? (
           <EmptyState
@@ -155,22 +210,14 @@ export function ProjectChats({
               />
               <ul className="project-chats-rows">
                 {group.sessions.map((session) => (
-                  <ChatRow key={session.id} sessionId={session.id} onPick={pick} />
+                  <ChatRow key={session.id} sessionId={session.id} onPick={onPick} />
                 ))}
               </ul>
             </section>
           ))
         )}
       </div>
-      {peek !== null && surface !== null ? (
-        <ChatPeek
-          project={project}
-          sessionId={peek}
-          order={order}
-          panes={panes}
-          surface={surface}
-        />
-      ) : null}
+      {children?.(order)}
     </div>
   )
 }

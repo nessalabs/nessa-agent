@@ -12,8 +12,11 @@ import { useTeamRead, type Shown } from "../../teams"
 import { RECEIVED_PAGES, type SharesGateway } from "../adapters/shares-gateway"
 import {
   guestChats,
+  projectChatsAnswered,
+  sharedProjects,
   type Candidates,
   type GuestChatEntry,
+  type ProjectChatsRead,
   type SharesRead,
 } from "../model/shares"
 
@@ -46,6 +49,10 @@ interface CandidatesRead {
   readonly reread: () => void
 }
 
+type ProjectChats = ReadonlyMap<string, ProjectChatsRead>
+
+const ProjectChatsContext = createContext<ProjectChats>(new Map())
+
 const CandidatesContext = createContext<CandidatesRead>({
   read: { kind: "reading" },
   reread: () => {},
@@ -57,8 +64,10 @@ const CandidatesContext = createContext<CandidatesRead>({
  * focused, after the person changes a share, and every half minute (the
  * gateway sends no notice of a new share). Reads are numbered; an older
  * answer never replaces a newer one (`teams/model/team-reads.ts`). Each
- * newer read hands the chats it reaches to the window's conversations as
- * guest chats (`guestChats`), and a refused step in one reads again.
+ * newer read asks `share.chats` for every project it shares, numbered the
+ * same way (`projectChatsAnswered`), and hands the chats the shares reach to
+ * the window's conversations as guest chats (`guestChats`); a refused step
+ * in one reads again.
  */
 export function SharesProvider({
   gateway: given,
@@ -91,11 +100,36 @@ export function SharesProvider({
   )
   const guests = useRef<readonly GuestChatEntry[]>([])
   const value = read.kind === "read" ? read.value : undefined
+  const [projects, setProjects] = useState<ProjectChats>(() => new Map())
+  const chatsAsked = useRef(0)
   useEffect(() => {
     if (!gateway || !value) return
-    guests.current = guestChats(guests.current, value)
-    gateway.guests(guests.current)
+    const shared = new Set(sharedProjects(value).map((share) => share.work.id))
+    setProjects((held) =>
+      [...held.keys()].every((id) => shared.has(id))
+        ? held
+        : new Map([...held].filter(([id]) => shared.has(id))),
+    )
+    for (const channelId of shared) {
+      chatsAsked.current += 1
+      const seq = chatsAsked.current
+      gateway.chats(channelId).then(
+        ({ rows, complete }) =>
+          setProjects((held) => {
+            if (!shared.has(channelId)) return held
+            const was = held.get(channelId)
+            const next = projectChatsAnswered(was, { seq, rows, complete })
+            return next === was ? held : new Map(held).set(channelId, next)
+          }),
+        () => undefined,
+      )
+    }
   }, [gateway, value])
+  useEffect(() => {
+    if (!gateway || !value) return
+    guests.current = guestChats(guests.current, value, projects)
+    gateway.guests(guests.current)
+  }, [gateway, value, projects])
   useEffect(() => gateway?.onGuestRefused(() => reread()), [gateway, reread])
   const shown = <T,>(value: Shown<T>): Shown<T> => (gateway ? value : { kind: "reading" })
   useEffect(() => {
@@ -117,7 +151,9 @@ export function SharesProvider({
         <CandidatesContext.Provider
           value={{ read: shown(candidates), reread: rereadCandidates }}
         >
-          {children}
+          <ProjectChatsContext.Provider value={projects}>
+            {children}
+          </ProjectChatsContext.Provider>
         </CandidatesContext.Provider>
       </ReceivedContext.Provider>
     </SharesContext.Provider>
@@ -131,6 +167,11 @@ export function useSharesGateway(): SharesGateway | undefined {
 /** What is shared with the person, as last read, and a way to read it again. */
 export function useReceivedShares(): Received {
   return useContext(ReceivedContext)
+}
+
+/** A shared project's chats as the newest `share.chats` answer the window took; none before one. */
+export function useSharedProjectChats(channelId: string): ProjectChatsRead | undefined {
+  return useContext(ProjectChatsContext).get(channelId)
 }
 
 /** The organization's people and teams, as last read. */

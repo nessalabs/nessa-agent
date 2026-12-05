@@ -4,6 +4,9 @@ import {
   endFromDateField,
   hasEnded,
   guestChats,
+  projectChatsAnswered,
+  type ProjectChatsRead,
+  type SharedChatRow,
   offeredAccess,
   reachingShare,
   receivedWork,
@@ -148,5 +151,67 @@ describe("shares as the window reads them", () => {
     expect(whole.find((each) => each.conversationId === "c3")?.access).toBe("ended")
     const back = guestChats(whole, { shares: [chat("c2", "comment")], nowMs: 4 })
     expect(back.find((each) => each.conversationId === "c2")?.access).toBe("comment")
+  })
+
+  const row = (id: string): SharedChatRow => ({
+    conversationId: id,
+    channelId: "p",
+    title: `chat ${id}`,
+    preview: null,
+    createdAtMs: 1,
+    updatedAtMs: 1,
+    running: false,
+    archived: false,
+  })
+
+  it("holds a project's chats as the newest answer said, whatever order answers come in", () => {
+    const answers: ProjectChatsRead[] = []
+    for (const seq of [1, 2, 3])
+      for (const rows of [[], ["a"], ["b"], ["a", "b"]])
+        for (const complete of [true, false])
+          answers.push({ seq, rows: rows.map(row), complete })
+    const ids = (read: ProjectChatsRead | undefined) =>
+      (read?.rows ?? []).map((each) => each.conversationId).sort()
+    for (const first of answers)
+      for (const second of answers) {
+        if (first.seq === second.seq) continue
+        for (const order of [
+          [first, second],
+          [second, first],
+        ]) {
+          let held: ProjectChatsRead | undefined
+          const answered = new Set<string>()
+          for (const answer of order) {
+            held = projectChatsAnswered(held, answer)
+            for (const each of answer.rows) answered.add(each.conversationId)
+          }
+          const newest = first.seq > second.seq ? first : second
+          expect(held?.seq).toBe(newest.seq)
+          if (newest.complete) expect(ids(held)).toEqual(ids(newest))
+          for (const id of ids(held)) expect(answered.has(id)).toBe(true)
+          for (const id of ids(newest)) expect(ids(held)).toContain(id)
+        }
+      }
+  })
+
+  it("lists a shared project's chats as guests at the most any share gives, with their rows", () => {
+    const project = { ...base, work: { kind: "channel" as const, id: "p" }, lead: "a" }
+    const projects = new Map([
+      ["p", { seq: 1, rows: [row("a"), row("b")], complete: true }],
+    ])
+    const shares = read(project, {
+      ...base,
+      work: { kind: "conversation", id: "b" },
+      access: "use",
+    })
+    const guests = guestChats([], shares, projects)
+    expect(
+      guests.map((each) => [each.conversationId, each.access, each.row?.title]),
+    ).toEqual([
+      ["a", "read", "chat a"],
+      ["b", "use", "chat b"],
+    ])
+    const stopped = guestChats(guests, read(), projects)
+    expect(stopped.map((each) => each.access)).toEqual(["ended", "ended"])
   })
 })

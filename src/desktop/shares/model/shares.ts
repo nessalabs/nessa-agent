@@ -1,3 +1,5 @@
+import type { ConversationSummary } from "@nessa/client"
+
 /**
  * Sharing a project, a chat or an issue with a person or a team, as the
  * window holds it: what the gateway last answered (`share.list`,
@@ -237,6 +239,42 @@ export interface GuestChatEntry {
   readonly conversationId: string
   readonly title?: string
   readonly access: ShareAccess | "ended"
+  /** The chat's summary, when a shared project's `share.chats` listed it. */
+  readonly row?: SharedChatRow
+}
+
+/** One chat of a shared project, as `share.chats` answered it. */
+export type SharedChatRow = ConversationSummary
+
+/** One shared project's chats, as the newest `share.chats` answer the window took. */
+export interface ProjectChatsRead {
+  /** Which read this is, counted by the window: a later one is newer. */
+  readonly seq: number
+  readonly rows: readonly SharedChatRow[]
+  /** Whether the answer left no chat out. */
+  readonly complete: boolean
+}
+
+/**
+ * A project's chats after an answer arrives, in any order. Only an answer
+ * newer than the one held moves them: a complete one is the whole list, one
+ * cut short adds to what was held and takes nothing away
+ * (`SharedProject.tla`: `ListedIsNewest`, `ListedWasAnswered`).
+ */
+export function projectChatsAnswered(
+  held: ProjectChatsRead | undefined,
+  answer: ProjectChatsRead,
+): ProjectChatsRead {
+  if (held !== undefined && answer.seq <= held.seq) return held
+  if (answer.complete || held === undefined) return answer
+  const rows = new Map(held.rows.map((row) => [row.conversationId, row]))
+  for (const row of answer.rows) rows.set(row.conversationId, row)
+  return { seq: answer.seq, rows: [...rows.values()], complete: false }
+}
+
+/** The projects shared with the person now, by the newest `share.received` read. */
+export function sharedProjects(read: SharesRead): readonly Share[] {
+  return receivedWork(read).filter((share) => share.work.kind === "channel")
 }
 
 /**
@@ -250,8 +288,22 @@ export interface GuestChatEntry {
 export function guestChats(
   held: readonly GuestChatEntry[],
   read: SharesRead,
+  projects: ReadonlyMap<string, ProjectChatsRead> = new Map(),
 ): readonly GuestChatEntry[] {
   const next = new Map<string, GuestChatEntry>()
+  for (const share of sharedProjects(read)) {
+    for (const row of projects.get(share.work.id)?.rows ?? []) {
+      const work: SharedWork = { kind: "conversation", id: row.conversationId }
+      const access = offeredAccess(read, work, share.work.id)
+      if (access === undefined) continue
+      next.set(row.conversationId, {
+        conversationId: row.conversationId,
+        access,
+        row,
+        ...(row.title ? { title: row.title } : {}),
+      })
+    }
+  }
   for (const share of read.shares) {
     if (!inForce(share)) continue
     const conversationId =
@@ -262,6 +314,7 @@ export function guestChats(
           : undefined
     if (conversationId === undefined) continue
     const was = next.get(conversationId)
+    if (was?.row !== undefined) continue
     if (was && was.access !== "ended" && rank(was.access) >= rank(share.access)) continue
     next.set(conversationId, {
       conversationId,

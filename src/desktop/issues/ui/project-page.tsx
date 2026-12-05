@@ -602,6 +602,15 @@ function BrowserTabCard({
   )
 }
 
+export function placeTabLabel(kind: "tasks" | "chats"): {
+  text: string
+  icon: ReactNode
+} {
+  return kind === "tasks"
+    ? { text: "Tasks", icon: <PlaceGlyph name="issues" /> }
+    : { text: "Chats", icon: <DesktopIcon name="search" /> }
+}
+
 function useTabLabel(
   project: string,
   tab: ProjectTab,
@@ -613,8 +622,7 @@ function useTabLabel(
       ? root.workspace.sessions[tab.sessionId]
       : undefined,
   )
-  if (tab.kind === "tasks") return { text: "Tasks", icon: <PlaceGlyph name="issues" /> }
-  if (tab.kind === "chats") return { text: "Chats", icon: <DesktopIcon name="search" /> }
+  if (tab.kind === "tasks" || tab.kind === "chats") return placeTabLabel(tab.kind)
   if (tab.kind === "new") return { text: "New tab", icon: <DesktopIcon name="newTab" /> }
   if (tab.kind === "task") {
     const card: IssueCard | undefined = Object.hasOwn(copy.held, tab.issueId)
@@ -652,7 +660,7 @@ function useTabLabel(
   }
 }
 
-function TabButton({
+export function TabButton({
   project,
   id,
   selected,
