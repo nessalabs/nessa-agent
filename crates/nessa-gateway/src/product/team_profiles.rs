@@ -175,6 +175,8 @@ fn request_entropy(caller: &ConversationCaller, kind: &str, request: &str) -> [u
     let digest = Sha256::new()
         .chain_update(caller.organization_id.as_str().as_bytes())
         .chain_update([0])
+        .chain_update(caller.principal_id.as_str().as_bytes())
+        .chain_update([0])
         .chain_update(kind.as_bytes())
         .chain_update([0])
         .chain_update(request.as_bytes())
@@ -286,9 +288,11 @@ async fn change_profile(
                 name: ProfileName::new(params.name).ok_or(Refusal::Invalid)?,
                 agent,
                 model: ConversationModelId::new(params.model).map_err(|_| Refusal::Invalid)?,
-                approval_mode: params
-                    .approval_mode
-                    .map_or(ConversationApprovalMode::Ask, stored_mode),
+                approval_mode: match params.approval_mode {
+                    Some(mode) => stored_mode(mode),
+                    None if creates => ConversationApprovalMode::Ask,
+                    None => return Err(Refusal::Invalid),
+                },
                 connectors: Default::default(),
             };
             (

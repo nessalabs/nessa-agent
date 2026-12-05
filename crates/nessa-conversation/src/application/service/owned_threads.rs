@@ -201,7 +201,9 @@ impl ConversationService {
         })
         .await
         .map_err(|error| CreationFailure::TaskFault(CreationTaskFault::from_join_error(error)))??;
-        self.inherit_profile(&asking, &parent, &made).await;
+        self.inherit_profile(&asking, &parent, &made)
+            .await
+            .map_err(CreationFailure::Target)?;
         if let Some(ownership) = self.inner.ownership.get() {
             if ownership.live_threads.is_some() {
                 ownership.unstarted().insert(made);

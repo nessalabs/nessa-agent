@@ -15,14 +15,16 @@ import {
 } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
 
-export type ProfileDraft = {
-  profileId?: string
+type ProfileFields = {
   ownerId: string
   name: string
   agent: ProfileSaveParams["agent"]
   model: string
-  approvalMode?: ApprovalMode
 }
+
+export type ProfileDraft =
+  | (ProfileFields & { profileId?: undefined; approvalMode?: ApprovalMode })
+  | (ProfileFields & { profileId: string; approvalMode: ApprovalMode })
 
 export type ConnectorDraft = Omit<ConnectorCreateParams, "requestId" | "revision">
 

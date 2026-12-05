@@ -86,6 +86,7 @@ export default async function teamProfileStep(run, step, failures) {
           name: `${base} renamed`,
           agent: ours.agent,
           model: ours.model,
+          approvalMode: ours.approvalMode,
         }),
       ),
       "allowed",
@@ -100,10 +101,25 @@ export default async function teamProfileStep(run, step, failures) {
           name: `${base} org renamed`,
           agent: ours.agent,
           model: ours.model,
+          approvalMode: ours.approvalMode,
         }),
       ),
       "profile_forbidden",
       "a member changing the organization's profile",
+    )
+    expect(
+      failures,
+      await refusal(
+        save(member.client, {
+          profileId: ours.profileId,
+          ownerId: group.groupId,
+          name: `${base} renamed again`,
+          agent: ours.agent,
+          model: ours.model,
+        }),
+      ),
+      "invalid_request",
+      "an edit that does not name its approval mode",
     )
     const memberSees = (await member.client.team.profiles()).profiles.map(
       (each) => each.profileId,

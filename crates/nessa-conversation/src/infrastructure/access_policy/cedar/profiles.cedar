@@ -1,9 +1,3 @@
-// Team agent profiles and team connectors (P2-5, enterprise-contracts.md §14.2).
-// A person's own sign-ins never reach a team chat: a person-owned connector
-// is never attached (profile.no_person_connector) and never used
-// (team_chat.no_person_connector), and the team resolver reads only org-scope
-// credentials.
-
 @id("profile.read")
 permit (
   principal is NessaConversation::Person,

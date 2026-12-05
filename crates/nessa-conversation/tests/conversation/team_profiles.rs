@@ -367,3 +367,89 @@ async fn spec_tprof_005_replay_before_current_checks() {
     assert_eq!(taken.await, Err(TeamRegistryError::Reused));
     team.stored.service.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn spec_tprof_005_replay_at_a_refreshed_revision() {
+    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
+    let ours = profile(1, "team");
+    let first = owner();
+    let other = caller("org", "someone");
+    let as_member = |caller| RegistryCaller {
+        caller,
+        role: MembershipRole::Member,
+    };
+    let saving = |caller, revision| {
+        team.stored.service.change_profile(
+            as_member(caller),
+            revision,
+            "save-once",
+            ProfileChange::Save(ours.clone()),
+            true,
+            Ok(()),
+        )
+    };
+    let saved = saving(&first, Revision::new(0)).await.unwrap();
+    assert!(saved.applied);
+    assert_eq!(
+        saving(&first, saved.revision).await,
+        Ok(RegistryApplied {
+            applied: false,
+            revision: saved.revision
+        })
+    );
+    assert_eq!(
+        saving(&other, saved.revision).await,
+        Err(TeamRegistryError::Refused("profile_not_found"))
+    );
+    team.stored.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_tprof_003_inherit_profile() {
+    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
+    let ours = profile(1, "team");
+    save(&team, MembershipRole::Admin, &ours).await.unwrap();
+    let mut chats = stored_owned(&team.stored, "org", ("group", "team"), 2, false, |n| n + 1);
+    let source = chats.pop().unwrap();
+    let fork = chats.pop().unwrap();
+    let own = stored_many(&team.stored, "org", "person", 1, false, |n| n + 5)
+        .pop()
+        .unwrap();
+    let elsewhere = stored_owned(&team.stored, "org", ("group", "other"), 1, false, |n| n + 9)
+        .pop()
+        .unwrap();
+    let service = &team.stored.service;
+    service
+        .set_profile(source.clone(), owner(), ours.id.clone())
+        .await
+        .unwrap();
+    for created in [&fork, &own, &elsewhere] {
+        service
+            .inherit_profile(&owner(), &source, created)
+            .await
+            .unwrap();
+    }
+    service
+        .inherit_profile(&owner(), &source, &fork)
+        .await
+        .unwrap();
+    let caller = owner();
+    let (_, listed) = service
+        .list_profiles(
+            RegistryCaller {
+                caller: &caller,
+                role: MembershipRole::Admin,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        listed
+            .iter()
+            .find(|each| each.profile.id == ours.id)
+            .map(|each| each.bound),
+        Some(2)
+    );
+    team.stored.service.shutdown().await.unwrap();
+}
