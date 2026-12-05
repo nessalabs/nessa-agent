@@ -79,8 +79,7 @@ await main(meta, async ({ options, rep, url }) => {
         const sheet = box(".issues-view")
         const cell = box(".issues-list-cell")
         const tabs = box(".issues-tabs")
-        const search = box(".issues-search")
-        const title = box(".issues-title")
+        const search = box(".issues-tabs-row > :last-child")
         const ages = [...document.querySelectorAll(".issues-list-row .issue-age")]
         const shown = ages[0].textContent
         ages[0].textContent = "Yesterday"
@@ -91,14 +90,13 @@ await main(meta, async ({ options, rep, url }) => {
           right: sheet.right - cell.right,
           width: cell.width / sheet.width,
           tabs: Math.abs(tabs.left - cell.left),
-          title: Math.abs(title.left - cell.left),
           search: Math.abs(search.right - cell.right),
           clipped,
         }
       })
       if (column.left < 20 || column.right < 20 || column.width > 0.92)
         throw new Error(`the rows run edge to edge: ${JSON.stringify(column)}`)
-      if (column.tabs > 2 || column.title > 2 || column.search > 2)
+      if (column.tabs > 2 || column.search > 2)
         throw new Error(`the bar is off the rows' column: ${JSON.stringify(column)}`)
       if (column.clipped) throw new Error("the age column clips Yesterday")
       await page.locator(".issues-list").focus()
@@ -488,7 +486,7 @@ await main(meta, async ({ options, rep, url }) => {
       await page.locator("[data-channel-settings]").waitFor({ state: "hidden" })
       await page.waitForFunction(
         () =>
-          ![...document.querySelectorAll(".issues-header button")].some(
+          ![...document.querySelectorAll(".issues-view button")].some(
             (button) => button.textContent?.trim() === "New task",
           ),
       )
