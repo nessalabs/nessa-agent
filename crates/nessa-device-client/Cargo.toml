@@ -33,6 +33,7 @@ uniffi = { version = "=0.32.2", default-features = false }
 zeroize = "=1.9.0"
 [dev-dependencies]
 tempfile = "3"
+url = "2"
 
 [lints]
 workspace = true

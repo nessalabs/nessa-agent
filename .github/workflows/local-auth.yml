@@ -405,6 +405,9 @@ jobs:
       # Built inside the run, it blocks the stress process for minutes.
       - name: Build the app server example
         run: cargo build -p nessa-app-package --example app_server
+      # The hostedSignIn step signs the phone's Rust path in through this example.
+      - name: Build the hosted phone example
+        run: cargo build -p nessa-device-client --example hosted_phone
       # The private Swift phone product is exercised by nessa-ios's macOS
       # phone-files-stress workflow against this exact gateway source.
       # This Ubuntu job cannot build that product; it retains core window load.
@@ -505,6 +508,9 @@ jobs:
       # Built inside the run, it blocks the stress process for minutes.
       - name: Build the app server example
         run: cargo build -p nessa-app-package --example app_server
+      # The hostedSignIn step signs the phone's Rust path in through this example.
+      - name: Build the hosted phone example
+        run: cargo build -p nessa-device-client --example hosted_phone
       # The reset-boundary regression needs both engines, including WebKit's
       # ticking-clock path.
       - name: Run the scripted gateway checks in both browsers
