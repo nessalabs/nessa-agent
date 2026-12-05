@@ -40,7 +40,7 @@ async function nessaClient() {
  */
 export async function startHostedGateway(
   run,
-  { instance, ttl = 300, web, provider = "workos" } = {},
+  { instance, ttl = 300, web, provider = "workos", environment = {} } = {},
 ) {
   const idp = await startFakeOidc({ ttl, provider })
   const launch = scriptedLaunch(run.stack.agent, { scenario: run.stack.scenario })
@@ -57,7 +57,7 @@ export async function startHostedGateway(
       model: launch.command.model,
       mcpServers: [],
       signedOut: true,
-      environment: idp.environment(),
+      environment: { ...idp.environment(), ...environment },
       serverArgs: web ? ["--web", web] : [],
     })
   } catch (error) {

@@ -1,8 +1,5 @@
 use super::*;
-use crate::domain::{
-    org_statement::{OrgStatement, StatementBody},
-    PrincipalId,
-};
+use crate::domain::org_statement::{OrgStatement, StatementBody};
 
 fn key(byte: u8) -> DeviceKey {
     DeviceKey::new([byte; DeviceKey::LENGTH])
@@ -34,6 +31,11 @@ fn link(
     name: &str,
     held: Option<&OrgLink>,
 ) -> Result<OrgLink, LinkRefusal> {
+    let saurav = PrincipalId::new("saurav").unwrap();
+    let held = held.map(|link| HeldLink {
+        link,
+        owner: &saurav,
+    });
     LinkOrg {
         this_gateway: &key(9),
         now_ms: 1_000,
@@ -82,4 +84,29 @@ fn a_relink_needs_a_newer_registration() {
         Err(LinkRefusal::Statement(StatementRefusal::Older))
     );
     assert!(link(&registration(1, 9, "saurav", 1_001), "Acme", Some(&held)).is_ok());
+}
+
+#[test]
+fn a_linked_gateway_relinks_only_to_the_same_person_of_the_same_organization() {
+    let held = link(&registration(1, 9, "saurav", 1_000), "Acme", None).unwrap();
+    assert_eq!(
+        link(&registration(1, 9, "kai", 1_001), "Acme", Some(&held)),
+        Err(LinkRefusal::OtherPerson)
+    );
+    let saurav = PrincipalId::new("saurav").unwrap();
+    let kai = PrincipalId::new("kai").unwrap();
+    let holding = Some(HeldLink {
+        link: &held,
+        owner: &saurav,
+    });
+    assert_eq!(may_hold(holding, &org("acme"), &saurav), Ok(()));
+    assert_eq!(
+        may_hold(holding, &org("acme"), &kai),
+        Err(LinkRefusal::OtherPerson)
+    );
+    assert_eq!(
+        may_hold(holding, &org("other"), &saurav),
+        Err(LinkRefusal::OtherOrganization)
+    );
+    assert_eq!(may_hold(None, &org("other"), &kai), Ok(()));
 }

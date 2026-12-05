@@ -10,7 +10,7 @@
 import type { ShareApi, ShareView } from "@nessa/client"
 import { NessaRpcError } from "@nessa/client"
 import type { GuestChat } from "../../workspace"
-import { personName } from "../../teams"
+import { personName } from "../../../conversation"
 import {
   hasEnded,
   type Candidates,

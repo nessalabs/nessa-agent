@@ -1,0 +1,35 @@
+{
+  "NessaLink": {
+    "entityTypes": {
+      "Person": {
+        "shape": {
+          "type": "Record",
+          "attributes": {},
+          "additionalAttributes": false
+        }
+      },
+      "Link": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "linkedBy": { "type": "Entity", "name": "Person", "required": true }
+          },
+          "additionalAttributes": false
+        }
+      }
+    },
+    "actions": {
+      "use": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Link"],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      }
+    }
+  }
+}

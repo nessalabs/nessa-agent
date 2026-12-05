@@ -280,6 +280,16 @@ adapters and hands the core the ports.
   is an explicit operator step.
 - **Lease.** The lease row's deadline is measured by the database's own
   clock (`clock_timestamp()`), so replicas never compare clocks.
+- **The lease has its own connections.** `PostgresLease::open` takes
+  `LeaseConnections`, not a pool: a two-connection pool that only
+  `LeaseConnections::open(url)` makes, so no other store can share it. Its
+  keep-alive must never wait behind the work the lease guards: when it shared
+  the record store's pool, a new leader replaying and carrying conversations
+  could hold every connection, and its first keep-alive waited past the
+  trusted window (1.2 s of the stress TTL's 1.5 s), so the leader stopped a
+  second after it won. A busy data pool cannot touch the lease now; the
+  Postgres test `a_leader_keeps_its_lease_while_every_data_connection_is_busy`
+  holds every data connection through four TTLs.
 - **Pool.** The connection pool is small on purpose: at most `size`
   connections, idle ones reused, closed ones dropped. Connections are
   plaintext for now, so the database must sit on a private network. The

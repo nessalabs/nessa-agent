@@ -221,6 +221,14 @@ impl GuestRoster {
             .cloned()
     }
 
+    pub fn ended_by_credential(&self, credential: &CredentialId) -> Option<SessionEnd> {
+        self.held()
+            .last
+            .values()
+            .find(|last| last.session.identity().context().credential_id() == credential)
+            .and_then(|last| last.end.as_ref().map(|(end, _)| *end))
+    }
+
     pub fn refresh_by_credential(
         &self,
         transition: &Transition,

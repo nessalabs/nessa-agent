@@ -117,3 +117,18 @@ fn a_new_person_needs_a_name_and_a_second_issue_keeps_the_first() {
     store.issue_sync(again).unwrap();
     assert!(names(&store).contains(&("reader".into(), Some("Ada".into()))));
 }
+
+#[test]
+fn names_are_read_for_members_and_nobody_else() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, base) = opened(&directory);
+    rename(&store, base, "reader", "Grace Hopper").unwrap();
+    let people = ["reader", "outsider"].map(|id| PrincipalId::new(id).unwrap());
+    let named = ready(store.names(&organization(), &people)).unwrap();
+    assert_eq!(
+        named.into_iter().collect::<Vec<_>>(),
+        vec![(people[0].clone(), PersonName::new("Grace Hopper").unwrap())]
+    );
+    let elsewhere = OrganizationId::new("org-2").unwrap();
+    assert!(ready(store.names(&elsewhere, &people)).unwrap().is_empty());
+}

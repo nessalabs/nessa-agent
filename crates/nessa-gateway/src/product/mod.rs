@@ -59,12 +59,14 @@ pub mod wire;
 mod workspace;
 
 pub use guest::follow_guests;
+pub use guest_bridge_route::serve_bridge;
 pub use operational_limits::ConfiguredLimits;
 pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
-    GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState, SessionSettings,
+    GatewayProver, GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState,
+    SessionSettings,
 };
 
 mod agent37;
@@ -88,6 +90,8 @@ pub use issues::{
     wire_entry as issue_entry_wire, wire_issue as issue_wire,
 };
 mod guest;
+mod guest_bridge_route;
+mod guest_dial;
 mod mcp_apps;
 pub mod mcp_servers;
 mod native;
