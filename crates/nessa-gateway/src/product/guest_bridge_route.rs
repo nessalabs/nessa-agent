@@ -199,6 +199,7 @@ where
                 return Some(SessionCloseReason::CredentialExpired);
             },
             _ = recheck.tick() => {
+                bridges.follow_link(&ServiceLinks(service)).await;
                 let checked = match current_identity(state, &session).await {
                     Ok((current, _)) => bridge_admits(state, &current).await,
                     Err(error) => Err(close_reason(error)),

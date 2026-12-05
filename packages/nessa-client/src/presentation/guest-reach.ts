@@ -4,6 +4,7 @@ import {
   type GuestReachView,
 } from "../application/guest-reach.js"
 import { NessaClientConfig } from "../application/client-config.js"
+import { StageConfigError } from "../application/stage.js"
 import type { ProductConnectOptions } from "../application/options.js"
 import { NessaClient } from "./nessa-client.js"
 
@@ -12,13 +13,20 @@ export type GuestReachOptions = {
   org: NessaClient
   /** A session on the teammate's own gateway, which holds the guest key and bridges. */
   laptop: NessaClient
-  /** How the window connects to its own gateway: the bridged sessions open there with the same credential. */
-  connect: ProductConnectOptions & { url: string }
+  /** How the window connects to its own gateway: the bridged sessions open there with the same bearer credential (a browser cookie session has no guest route). */
+  connect: Omit<ProductConnectOptions, "auth"> & {
+    url: string
+    auth?: { credential: string }
+  }
   changed(gatewayKey: string, view: GuestReachView<NessaClient> | undefined): void
 }
 
 /** Reach every personal gateway an offers read names, through the window's own gateway (`read` after each `share.offers`). */
 export function guestReaches(options: GuestReachOptions): GuestReaches<NessaClient> {
+  if (options.connect.auth !== undefined && !("credential" in options.connect.auth))
+    throw new StageConfigError(
+      "guestReaches needs a bearer credential; a browser cookie session has no guest route",
+    )
   return new GuestReaches(guestReachPorts(options), options.changed)
 }
 

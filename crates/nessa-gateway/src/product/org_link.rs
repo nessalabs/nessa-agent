@@ -196,6 +196,9 @@ async fn link(
             ConversationError::OrgLinkStale => OrgLinkErrorCode::StatementOlder,
             other => unavailable(other),
         })?;
+    if let Some(bridges) = state.accounts.bridges.as_ref() {
+        bridges.follow_link(&ServiceLinks(service)).await;
+    }
     Ok(success(
         &frame.id,
         &OrgLinkStatusResult {
@@ -231,6 +234,9 @@ async fn unlink(
         None => service.unlink_org(&principal, at_ms).await,
     }
     .map_err(unavailable)?;
+    if let Some(bridges) = state.accounts.bridges.as_ref() {
+        bridges.follow_link(&ServiceLinks(service)).await;
+    }
     Ok(success(
         &frame.id,
         &OrgUnlinkResult {

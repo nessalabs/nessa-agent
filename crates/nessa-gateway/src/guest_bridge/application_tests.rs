@@ -49,6 +49,10 @@ impl OrgLinks for Linked {
 }
 
 fn linked_with(relay: Option<&str>) -> Linked {
+    linked_as(relay, kai())
+}
+
+fn linked_as(relay: Option<&str>, owner: PrincipalId) -> Linked {
     let registration = OrgStatement::new(
         acme(),
         org().device_key(),
@@ -56,7 +60,7 @@ fn linked_with(relay: Option<&str>) -> Linked {
         NOW + 60_000,
         StatementBody::GatewayRegistration {
             gateway_key: laptop(),
-            owner: kai(),
+            owner,
         },
     )
     .unwrap();
@@ -388,4 +392,34 @@ async fn dials_past_the_limit_answer_capacity_and_a_held_gateway_still_refreshes
             .await,
         Ok(())
     );
+}
+
+#[tokio::test]
+async fn a_link_that_ends_or_names_another_person_drops_every_dial_and_ends_its_bridge() {
+    let (bridges, _) = bridges();
+    let links = linked();
+    for (relink, label) in [
+        (Linked(None), "unlinked"),
+        (
+            linked_as(Some("relay.acme:7443"), PrincipalId::new("mia").unwrap()),
+            "relinked as another person",
+        ),
+    ] {
+        bridges
+            .dial(
+                &links,
+                personal(9),
+                Statement::for_gateway(personal(9)).sealed(),
+            )
+            .await
+            .unwrap();
+        let lease = bridges.open_bridge(&links, &personal(9)).await.unwrap();
+        bridges.follow_link(&relink).await;
+        assert_eq!(*lease.ended.borrow(), Some(BridgeEnd::HungUp), "{label}");
+        assert_eq!(bridges.held(), 0, "{label}");
+        assert!(
+            bridges.open_bridge(&relink, &personal(9)).await.is_none(),
+            "{label}"
+        );
+    }
 }

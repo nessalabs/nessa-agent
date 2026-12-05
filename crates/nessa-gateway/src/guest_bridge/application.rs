@@ -4,7 +4,7 @@ use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::org_statement::{
     accept_guest_dial, GuestSessionFacts, StatementRefusal, VerifiedStatement,
 };
-use nessa_auth::domain::{pairing::DeviceKey, PrincipalId};
+use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PrincipalId};
 use std::collections::HashMap;
 use std::io;
 use std::pin::Pin;
@@ -90,6 +90,21 @@ pub struct GuestBridges {
 struct Dials {
     held: HashMap<DeviceKey, Dial>,
     next_bridge: u64,
+    under: Option<(OrganizationId, PrincipalId)>,
+}
+
+impl Dials {
+    fn follow(&mut self, under: Option<(OrganizationId, PrincipalId)>) {
+        if self.under == under {
+            return;
+        }
+        for (_, dial) in self.held.drain() {
+            if let Some(bridge) = dial.bridge {
+                let _ = bridge.end.send(Some(BridgeEnd::HungUp));
+            }
+        }
+        self.under = under;
+    }
 }
 
 struct Linked {
@@ -118,7 +133,30 @@ impl GuestBridges {
         self.dials.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn under(&self, linked: &Linked) -> MutexGuard<'_, Dials> {
+        let mut dials = self.dials();
+        dials.follow(Some((
+            linked.link.organization().clone(),
+            linked.person.clone(),
+        )));
+        dials
+    }
+
+    pub async fn follow_link(&self, links: &dyn OrgLinks) {
+        if let Ok(linked) = self.linked(links).await {
+            drop(self.under(&linked));
+        }
+    }
+
     async fn linked(&self, links: &dyn OrgLinks) -> Result<Linked, DialRefusal> {
+        let linked = self.read_link(links).await;
+        if matches!(linked, Err(DialRefusal::NotLinked)) {
+            self.dials().follow(None);
+        }
+        linked
+    }
+
+    async fn read_link(&self, links: &dyn OrgLinks) -> Result<Linked, DialRefusal> {
         let link = links
             .current()
             .await
@@ -138,7 +176,8 @@ impl GuestBridges {
     }
 
     pub async fn key(&self, links: &dyn OrgLinks) -> Result<DeviceKey, DialRefusal> {
-        self.linked(links).await?;
+        let linked = self.linked(links).await?;
+        drop(self.under(&linked));
         Ok(self.guest_key)
     }
 
@@ -160,7 +199,7 @@ impl GuestBridges {
             now,
         )
         .map_err(DialRefusal::Statement)?;
-        let mut dials = self.dials();
+        let mut dials = self.under(&linked);
         sweep(&mut dials.held, now);
         let full = dials.held.len() >= MAX_GUEST_DIALS;
         match dials.held.get_mut(&gateway) {
@@ -196,8 +235,8 @@ impl GuestBridges {
         links: &dyn OrgLinks,
         gateway: &DeviceKey,
     ) -> Result<(), DialRefusal> {
-        self.linked(links).await?;
-        if let Some(dial) = self.dials().held.remove(gateway) {
+        let linked = self.linked(links).await?;
+        if let Some(dial) = self.under(&linked).held.remove(gateway) {
             if let Some(bridge) = dial.bridge {
                 let _ = bridge.end.send(Some(BridgeEnd::HungUp));
             }
@@ -212,7 +251,7 @@ impl GuestBridges {
     ) -> Option<BridgeLease> {
         let linked = self.linked(links).await.ok()?;
         let now = self.clock.unix_milliseconds();
-        let mut dials = self.dials();
+        let mut dials = self.under(&linked);
         sweep(&mut dials.held, now);
         dials.next_bridge += 1;
         let id = dials.next_bridge;
