@@ -203,7 +203,11 @@ process (its stop grace, its reaping, the end of its output) is bounded, and
 when the bound passes the run is reported gone with `cleanup.confirmed:
 false` instead of waiting for an event that may never come. The firewall is
 default-deny for turn uids and for the runner uid: it names what may pass,
-and drops every other packet whatever its protocol.
+and drops every other packet whatever its protocol. A native home that still
+exists when a turn is about to copy in, or when a snapshot starts, is one a
+failed copy-out left behind: it is copied out first, and if that fails the
+launch is refused `nativeStateCorrupt` and the snapshot fails, so the newest
+transcript is never overwritten by an older stored one.
 
 ## Negative controls and witnesses
 

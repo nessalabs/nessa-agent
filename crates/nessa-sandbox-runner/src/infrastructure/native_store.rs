@@ -6,7 +6,7 @@ use std::{
 
 use glob::{MatchOptions, Pattern};
 use nessa_agent_launch::spec::{
-    codex_config_file, AgentLaunchSpec, Placeholder, CODEX_CONFIG_FILE,
+    codex_config_file, launch_spec, AgentLaunchSpec, LaunchAgent, Placeholder, CODEX_CONFIG_FILE,
 };
 
 use crate::domain::paths::RunnerPaths;
@@ -97,10 +97,7 @@ pub fn copy_in(
     at: &dyn Fn(Placeholder) -> String,
 ) -> io::Result<()> {
     let home = native_home(paths, spec);
-    match fs::remove_dir_all(&home) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
+    recover(paths, spec)?;
     fs::create_dir_all(&home)?;
     match ownership {
         Ownership::Turn { uid } => {
@@ -149,4 +146,28 @@ pub fn copy_out(paths: &RunnerPaths, spec: &AgentLaunchSpec) -> io::Result<()> {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
+}
+
+pub fn recover(paths: &RunnerPaths, spec: &AgentLaunchSpec) -> io::Result<()> {
+    if fs::symlink_metadata(native_home(paths, spec)).is_ok() {
+        copy_out(paths, spec)?;
+    }
+    Ok(())
+}
+
+fn every_agent() -> [LaunchAgent; 2] {
+    let all = [LaunchAgent::Claude, LaunchAgent::Codex];
+    for agent in all {
+        match agent {
+            LaunchAgent::Claude | LaunchAgent::Codex => {}
+        }
+    }
+    all
+}
+
+pub fn recover_all(paths: &RunnerPaths) -> io::Result<()> {
+    for agent in every_agent() {
+        recover(paths, &launch_spec(agent))?;
+    }
+    Ok(())
 }

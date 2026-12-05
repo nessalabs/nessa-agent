@@ -467,6 +467,7 @@ impl Processes for LocalProcesses {
                 }
                 drop(stdin);
             });
+            let _ = inbox.send(Event::RunStarted { run: run.clone() });
             let output = child.stdout.take().map(|stdout| {
                 tokio::spawn(pump(
                     stdout,
@@ -478,7 +479,6 @@ impl Processes for LocalProcesses {
             if let Some(stderr) = child.stderr.take() {
                 tokio::spawn(log_lines(stderr, run.clone()));
             }
-            let _ = inbox.send(Event::RunStarted { run: run.clone() });
             let mut drain = MAX_KILL_WAIT;
             tokio::select! {
                 _ = child.wait() => {}
