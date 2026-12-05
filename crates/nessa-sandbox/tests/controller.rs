@@ -492,7 +492,7 @@ async fn a_destroyed_sandbox_keeps_its_record_and_never_wakes() {
     assert!(matches!(
         controller.wake(CHAT, person()).await,
         Err(ControllerError::Refused(Refusal::Wake(
-            nessa_sandbox::application::lifecycle::WakeRefusal::Destroyed
+            nessa_sandbox::domain::lifecycle::WakeRefusal::Destroyed
         )))
     ));
     assert_eq!(
@@ -623,7 +623,7 @@ async fn destroying_a_chat_with_no_sandbox_yet_leaves_a_tombstone() {
     assert!(matches!(
         controller.wake(CHAT, person()).await,
         Err(ControllerError::Refused(Refusal::Wake(
-            nessa_sandbox::application::lifecycle::WakeRefusal::Destroyed
+            nessa_sandbox::domain::lifecycle::WakeRefusal::Destroyed
         )))
     ));
 }

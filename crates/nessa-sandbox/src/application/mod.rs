@@ -2,7 +2,6 @@ mod admission;
 mod audit;
 mod controller;
 mod egress_policy;
-pub mod lifecycle;
 mod provider;
 mod runner_tokens;
 mod secrets;
@@ -12,6 +11,7 @@ mod workload;
 #[cfg(feature = "contract-tests")]
 pub mod contract_tests;
 
+pub use crate::domain::{SandboxRecord, SandboxState};
 pub use admission::{
     egress_policy, Adoption, AdoptionConfig, Refused as AdmissionRefused, RunnerAdmission,
 };
@@ -38,5 +38,5 @@ pub use runner_tokens::{
     SESSION_RENEWAL, SESSION_TTL,
 };
 pub use secrets::{bootstrap_token, sandbox_root_ca, SandboxSecrets, SecretError};
-pub use store::{SandboxRecord, SandboxState, SandboxStore, SandboxStoreError, Stored};
+pub use store::{SandboxStore, SandboxStoreError, Stored};
 pub use workload::{IssueError, WorkloadCertificate, WorkloadIssuer, WORKLOAD_TTL};

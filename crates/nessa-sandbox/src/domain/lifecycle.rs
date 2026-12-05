@@ -2,8 +2,10 @@ use std::time::Duration;
 
 use nessa_deployment::StoreIncarnation;
 
-use super::{InstanceState, Listed, ProviderKind, SandboxRecord, SandboxState};
-use crate::domain::{Generation, InstanceKey, InstanceNonce, SandboxId, SnapshotRef};
+use super::{
+    Generation, InstanceKey, InstanceNonce, InstanceState, Listed, ProviderKind, SandboxId,
+    SandboxRecord, SandboxState, SnapshotRef,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Decide {

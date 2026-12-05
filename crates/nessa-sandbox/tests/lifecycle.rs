@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use nessa_deployment::StoreIncarnation;
 use nessa_sandbox::{
-    application::{
+    domain::{
         lifecycle::{self, Decide, Hello, Wake, WakeRefusal},
         InstanceState, Listed, ProviderKind, SandboxRecord, SandboxState,
     },

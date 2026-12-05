@@ -11,13 +11,13 @@ use super::{
         EffectKind, EffectOutcome, Initiator, SandboxAction, SandboxAudit, SandboxAuditError,
         SandboxAuditEvent, SandboxEffect,
     },
-    bootstrap_token,
-    lifecycle::{self, Decide, Hello, HelloRefusal, ResetRefusal, Wake, WakeRefusal},
-    AllowSet, Asked, Destroyed, EgressAllowSet, EgressError, InstanceState, Listed,
-    PresignedUpload, RunnerTokens, SandboxError, SandboxProvider, SandboxRecord, SandboxSecrets,
-    SandboxState, SandboxStore, SandboxStoreError, SecretError, SignError, SnapshotRequest, Stored,
+    bootstrap_token, AllowSet, Asked, Destroyed, EgressAllowSet, EgressError, InstanceState,
+    Listed, PresignedUpload, RunnerTokens, SandboxError, SandboxProvider, SandboxRecord,
+    SandboxSecrets, SandboxState, SandboxStore, SandboxStoreError, SecretError, SignError,
+    SnapshotRequest, Stored,
 };
 use crate::domain::{
+    lifecycle::{self, Decide, Hello, HelloRefusal, ResetRefusal, Wake, WakeRefusal},
     EgressRule, EnvName, EnvValue, ImageRef, InstanceKey, InstanceNonce, SandboxId, SandboxIdError,
     SandboxLabels, SandboxSize, SandboxSpec, SnapshotRef,
 };

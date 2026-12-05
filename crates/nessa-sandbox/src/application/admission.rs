@@ -4,9 +4,11 @@ use nessa_protocol::sandbox_runner::{
     self, Adopt, EgressHost, EgressPolicy, Hello, RefusedReason, Secret, WorkloadCertificatePem,
 };
 
+use crate::domain::lifecycle::HelloRefusal;
+
 use super::{
-    lifecycle::HelloRefusal, Admitted, AllowSet, ControllerError, SandboxController,
-    WorkloadIssuer, SESSION_TTL, WORKLOAD_TTL,
+    Admitted, AllowSet, ControllerError, SandboxController, WorkloadIssuer, SESSION_TTL,
+    WORKLOAD_TTL,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
