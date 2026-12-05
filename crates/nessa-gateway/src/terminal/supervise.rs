@@ -714,13 +714,13 @@ impl RunningTerminal for RemoteTerminal {
             Outgoing::Data(message) => self.supervisor.enqueue_frames(vec![message]),
             Outgoing::Attach { message, key, out } => self.register_attach(message, key, out),
             Outgoing::Detach { message, key } => {
-                self.supervisor.enqueue_frames(vec![message])?;
+                let queued = self.supervisor.enqueue_frames(vec![message]);
                 let mut state = self.supervisor.lock();
                 if let Some(session) = state.sessions.get_mut(&self.id) {
                     session.views.remove(&key);
                     session.redraw_pending.remove(&key);
                 }
-                Ok(())
+                queued
             }
         }
     }
@@ -1984,6 +1984,42 @@ mod delivery {
             );
         }
         (engine, mailbox)
+    }
+
+    #[test]
+    fn a_detach_with_no_writer_drops_the_view() {
+        let (engine, _mailbox) = ready_session();
+        let key = ViewKey {
+            connection: 7,
+            view: "pane".into(),
+        };
+        let (out, _incoming) = mpsc::channel(1);
+        {
+            let mut state = engine.supervisor.lock();
+            state.writer = None;
+            state
+                .sessions
+                .get_mut("t")
+                .unwrap()
+                .views
+                .insert(key.clone(), out);
+            state
+                .sessions
+                .get_mut("t")
+                .unwrap()
+                .redraw_pending
+                .insert(key.clone());
+        }
+        let remote = RemoteTerminal {
+            id: "t".into(),
+            supervisor: Arc::clone(&engine.supervisor),
+        };
+        let error = remote.send(EngineCommand::Detach { key: key.clone() });
+        assert!(matches!(error, Err(TerminalError::Unavailable)));
+        let state = engine.supervisor.lock();
+        let session = state.sessions.get("t").unwrap();
+        assert!(!session.views.contains_key(&key));
+        assert!(!session.redraw_pending.contains(&key));
     }
 
     fn pad() -> HelperMessage {

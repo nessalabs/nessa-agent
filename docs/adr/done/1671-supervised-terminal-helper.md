@@ -160,7 +160,9 @@ cannot take asks the helper to redraw. That request goes on the control
 queue, which is not bounded by input. If the writer is gone, the request
 stays until a writer can take it. Views belong to the server.
 After the inventory is complete the server sends `Attach` again for every
-view it still holds.
+view it still holds. A disconnect drops that view even when the detach
+frame cannot be queued, so a replaced socket does not attach a window
+that has already gone.
 
 A close is a change to that record. The helper takes the session out of
 the record before it reports the close. The server drops its row only
@@ -169,10 +171,13 @@ nor lists it as omitted. A close that does not change the record leaves
 the row, and the call fails. A forget of a program the helper still has
 writes `Forgotten` on the record before the server removes the saved
 file. If that write does not land, the file stays, so a later snapshot
-cannot recreate it. Turning resume off is that forget for every program
-the helper still has: `Forgotten` is written on each retained record
-before those files are removed and before the live saved state is
-cleared. A write that does not land leaves that file. A saved program
+cannot recreate it. Turning resume off tells the helper to stop accepting
+new saves. That tell does not mark the records already kept. The settings
+and the file removals commit together, and only then does the server write
+`Forgotten` on each removed program. A commit that fails tells the helper
+the previous bit. The records stay `Saved` and the files stay, because
+they were not forgotten. A `Forgotten` write that does not land after the
+commit is retried on the next inventory. A saved program
 that is no longer a helper session has no record to update. The
 settings and the saved files change only after the helper accepts, in
 the same commit as the audit row. A refusal or a timeout leaves the
@@ -183,8 +188,9 @@ is on. Turning resume off writes that, and while it is off a new save
 does not become `Saved`. Turning resume on tells the helper before the
 settings are stored as on. A tell that does not land leaves the settings
 as they were. On the next connection the stored enabled bit is written
-on the helper whether that bit is on or off, and a save the helper
-recorded while retention was off is forgotten by the off write. The record is inserted before the session thread can
+on the helper whether that bit is on or off. A save reported while that
+bit is off does not become `Saved`, and a record still `Saved` from
+before the bit was off is forgotten then. The record is inserted before the session thread can
 report, and storing the pump afterwards does not mark the session
 running again.
 

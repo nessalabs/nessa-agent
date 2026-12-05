@@ -664,26 +664,8 @@ fn forget_resume(sessions: &Mutex<HashMap<String, Record>>, link: &Link, id: Str
     });
 }
 
-fn set_retention(sessions: &Mutex<HashMap<String, Record>>, link: &Link, enabled: bool) {
+fn set_retention(_sessions: &Mutex<HashMap<String, Record>>, link: &Link, enabled: bool) {
     link.retain.store(enabled, Ordering::Release);
-    if enabled {
-        return;
-    }
-    let mut records = pumps(sessions);
-    let mut forgotten = Vec::new();
-    for (id, record) in records.iter_mut() {
-        if matches!(record.resume, InventoryResume::Saved { .. }) {
-            record.resume = InventoryResume::Forgotten;
-            forgotten.push(id.clone());
-        }
-    }
-    for id in forgotten {
-        link.send(HelperMessage::Resume {
-            id,
-            change: super::ResumeChange::Forget,
-            token: 0,
-        });
-    }
 }
 
 fn send(sessions: &Mutex<HashMap<String, Record>>, id: &str, command: PumpCommand) {
@@ -871,15 +853,17 @@ mod record_order {
         events.resume("t", saved("nvim"));
         set_retention(&records, &link, false);
         events.resume("t", saved("vim"));
-        set_retention(&records, &link, true);
         let pages = inventory(1, &records);
         let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
             panic!("snapshot");
         };
-        assert!(matches!(
-            sessions[0].resume,
-            crate::terminal::ipc::InventoryResume::Forgotten
-        ));
+        match &sessions[0].resume {
+            crate::terminal::ipc::InventoryResume::Saved { record } => {
+                assert_eq!(record.argv, vec!["nvim".to_owned()]);
+            }
+            other => panic!("retention off left the earlier save, got {other:?}"),
+        }
+        set_retention(&records, &link, true);
         events.resume("t", saved("vim"));
         let pages = inventory(1, &records);
         let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
@@ -999,7 +983,7 @@ mod record_order {
     }
 
     #[test]
-    fn a_retention_off_forget_is_not_followed_by_a_save_it_passed() {
+    fn turning_retention_off_does_not_forget_a_save_already_taken() {
         let records = Arc::new(Mutex::new(HashMap::new()));
         let link = Arc::new(Link::new(true));
         let outbox = published(&records, &link);
@@ -1028,13 +1012,16 @@ mod record_order {
         let messages = queued(&outbox);
         for id in ["kept", "live"] {
             assert!(
-                !saved_after_forget(&resume_changes(&messages, id)),
-                "{id}: {messages:?}"
+                resume_changes(&messages, id)
+                    .iter()
+                    .all(|change| !matches!(change, ResumeChange::Forget)),
+                "{id}: retention off waits for the settings commit, {messages:?}"
             );
         }
-        let live = resume_changes(&messages, "live");
-        assert!(matches!(live.first(), Some(ResumeChange::Saved(_))));
-        assert!(matches!(live.last(), Some(ResumeChange::Forget)));
+        assert!(matches!(
+            resume_changes(&messages, "live").first(),
+            Some(ResumeChange::Saved(_))
+        ));
         let pages = inventory(1, &records);
         let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
             panic!("snapshot");
@@ -1044,7 +1031,7 @@ mod record_order {
             assert!(
                 matches!(
                     session.resume,
-                    crate::terminal::ipc::InventoryResume::Forgotten
+                    crate::terminal::ipc::InventoryResume::Saved { .. }
                 ),
                 "{id}"
             );

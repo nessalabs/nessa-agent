@@ -1121,10 +1121,9 @@ impl TerminalEngine for SnapshotEngine {
             return Err(TerminalError::Unavailable);
         }
         let mut sessions = self.sessions.lock().unwrap();
-        let Some(session) = sessions.iter_mut().find(|session| session.id == id) else {
-            return Err(TerminalError::Unavailable);
-        };
-        session.resume = ipc::InventoryResume::Forgotten;
+        if let Some(session) = sessions.iter_mut().find(|session| session.id == id) {
+            session.resume = ipc::InventoryResume::Forgotten;
+        }
         Ok(())
     }
 
@@ -1143,13 +1142,6 @@ impl TerminalEngine for SnapshotEngine {
         }
         self.retain
             .store(enabled, std::sync::atomic::Ordering::SeqCst);
-        if !enabled {
-            for session in self.sessions.lock().unwrap().iter_mut() {
-                if matches!(session.resume, ipc::InventoryResume::Saved { .. }) {
-                    session.resume = ipc::InventoryResume::Forgotten;
-                }
-            }
-        }
         Ok(())
     }
 }
@@ -2095,7 +2087,22 @@ fn a_settings_commit_whose_audit_fails_leaves_the_mirror() {
             rules: Vec::new(),
         })
         .unwrap();
-    let engine = snapshot_of(Vec::new());
+    store.save(&kept_nvim()).unwrap();
+    let engine = snapshot_of(vec![described(
+        "t_kept",
+        ipc::SessionLife::Running,
+        ipc::InventoryResume::Saved {
+            record: AcceptedRecord {
+                pid: 10,
+                started: None,
+                uid: 501,
+                argv: vec!["nvim".into()],
+                cwd: None,
+                owner_cwd: None,
+                time: 1,
+            },
+        },
+    )]);
     let hub = TerminalHub::with_resume(
         Some(engine.clone()),
         Arc::new(Fixed),
@@ -2119,6 +2126,11 @@ fn a_settings_commit_whose_audit_fails_leaves_the_mirror() {
     ));
     assert!(hub.resume_settings().unwrap().enabled);
     assert!(store.settings().enabled);
+    assert!(store.saved().iter().any(|saved| saved.id == "t_kept"));
+    assert!(matches!(
+        engine.sessions.lock().unwrap()[0].resume,
+        ipc::InventoryResume::Saved { .. }
+    ));
     assert!(engine.retain.load(std::sync::atomic::Ordering::SeqCst));
     assert!(store.audits().is_empty());
 }

@@ -253,9 +253,10 @@ impl TerminalHub {
         self.resume.as_ref().map(Resume::settings)
     }
 
-    /// Keep `settings` and answer what is kept. Turning resume off forgets
-    /// every kept program. The helper is told, and the stored settings change,
-    /// as one transaction: a refusal leaves both as they were.
+    /// Keep `settings` and answer what is kept. Turning resume off tells the
+    /// helper to stop saving, then commits the settings and the file removals.
+    /// The helper's saved records are forgotten only after that commit. A
+    /// refusal or a failed commit leaves the records and the files as they were.
     pub fn set_resume_settings(
         &self,
         initiator: &TerminalOwner,
@@ -320,26 +321,61 @@ impl TerminalHub {
                         *held = settings.clone();
                     }
                     self.clear_saved_rows(&remove);
-                    Ok(())
+                    Ok(remove)
                 }
                 Err(error) => Err(error),
             }
         };
-        if let Err(error) = outcome {
-            if tell && was.enabled != settings.enabled {
-                if let Some(engine) = &self.engine {
-                    if engine.set_retention(was.enabled).is_err() {
-                        resume.retention_dirty.store(true, Ordering::Release);
+        let removed = match outcome {
+            Ok(removed) => removed,
+            Err(error) => {
+                if tell && was.enabled != settings.enabled {
+                    if let Some(engine) = &self.engine {
+                        if engine.set_retention(was.enabled).is_err() {
+                            resume.retention_dirty.store(true, Ordering::Release);
+                        }
                     }
                 }
+                return Err(ResumeSettingsError::Storage(error));
             }
-            return Err(ResumeSettingsError::Storage(error));
+        };
+        if !settings.enabled {
+            if let Some(engine) = &self.engine {
+                let mut ids = removed;
+                if let Some(sessions) = engine.inventory() {
+                    for session in sessions {
+                        if matches!(
+                            session.resume,
+                            crate::terminal::ipc::InventoryResume::Saved { .. }
+                        ) && !ids.iter().any(|id| id == &session.id)
+                        {
+                            ids.push(session.id);
+                        }
+                    }
+                }
+                self.forget_recorded(engine.as_ref(), &ids);
+            }
         }
         resume.retention_dirty.store(false, Ordering::Release);
         if !settings.enabled {
             resume.suppress.store(false, Ordering::Release);
         }
         Ok(settings)
+    }
+
+    fn forget_recorded(&self, engine: &dyn TerminalEngine, ids: &[String]) {
+        let Some(resume) = &self.resume else {
+            return;
+        };
+        for id in ids {
+            if engine.forget_resume(id).is_err() {
+                resume
+                    .pending_forget
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .insert(id.clone());
+            }
+        }
     }
 
     fn clear_saved_rows(&self, ids: &[String]) {
@@ -447,6 +483,11 @@ impl TerminalHub {
             .cloned()
             .collect();
         for id in pending {
+            if let Some(engine) = &self.engine {
+                if engine.forget_resume(&id).is_err() {
+                    continue;
+                }
+            }
             let _writing = resume.writing();
             let _ = resume.forget(
                 &id,
@@ -522,6 +563,19 @@ impl TerminalHub {
                 if !desired {
                     resume.suppress.store(false, Ordering::Release);
                     self.drop_saved(resume, false);
+                    let saved = engine
+                        .inventory()
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|session| {
+                            matches!(
+                                session.resume,
+                                crate::terminal::ipc::InventoryResume::Saved { .. }
+                            )
+                        })
+                        .map(|session| session.id)
+                        .collect::<Vec<_>>();
+                    self.forget_recorded(engine.as_ref(), &saved);
                 }
             }
             Err(_) => {
