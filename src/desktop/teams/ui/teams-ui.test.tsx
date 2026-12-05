@@ -252,13 +252,54 @@ describe("TeamPage", () => {
         },
       }),
     )
-    const removes = [...document.querySelectorAll(".teams-item .teams-text-button")]
+    const removes = [
+      ...document.querySelectorAll(".teams-item .teams-text-button"),
+    ].filter((each) => each.textContent === "Remove")
     expect(removes).toHaveLength(2)
     await act(async () => (removes[1] as HTMLElement).click())
     expect(changes).toEqual([{ kind: "remove", membershipId: "m2" }])
-    render(page({ teamId: "org", people: listed([person(1)]) }))
+    render(page({ teamId: "org", people: listed([{ ...person(1), revision: 4 }]) }))
     expect(document.body.textContent).not.toContain("Add people…")
-    expect(document.querySelectorAll(".teams-item .teams-text-button")).toHaveLength(0)
+    expect(
+      [...document.querySelectorAll(".teams-item .teams-text-button")].map(
+        (each) => each.textContent,
+      ),
+    ).toEqual(["Rename"])
+  })
+
+  it("renames a person in their row, starting from the name they have", async () => {
+    const changes: TeamChange[] = []
+    render(
+      page({
+        teamId: "org",
+        people: listed([
+          { ...person(1), displayName: "Ada", revision: 4 },
+          { ...person(2), revision: 4 },
+        ]),
+        onChange: (change) => {
+          changes.push(change)
+          return Promise.resolve()
+        },
+      }),
+    )
+    click(button("Rename Person 1"))
+    const field = document.querySelector<HTMLInputElement>(
+      'input[aria-label="Person\'s name"]',
+    )
+    expect(field?.value).toBe("Ada")
+    expect(document.activeElement).toBe(field)
+    type(field, "Ada Lovelace")
+    await act(async () => {
+      field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    })
+    expect(changes).toEqual([
+      { kind: "name", principalId: "p1", name: "Ada Lovelace", revision: 4 },
+    ])
+    click(button("Rename Person 2"))
+    expect(
+      document.querySelector<HTMLInputElement>('input[aria-label="Person\'s name"]')
+        ?.value,
+    ).toBe("")
   })
 
   it("adds the people picked from those not yet in the team, in one go", async () => {

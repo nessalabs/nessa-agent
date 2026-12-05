@@ -713,6 +713,7 @@ fn credential_admin_code(error: CredentialAdminError) -> &'static str {
         CredentialAdminError::Capacity => "credential_capacity",
         CredentialAdminError::NotFound => "credential_not_found",
         CredentialAdminError::Unavailable => "credential_store_unavailable",
+        CredentialAdminError::NameRequired => "display_name_required",
     }
 }
 
@@ -2692,6 +2693,7 @@ async fn dispatch_authorized(
         | ProductMethod::GroupRemoveMember => {
             super::groups::dispatch(state, session, method, frame).await
         }
+        ProductMethod::PersonRename => super::people::dispatch(state, session, frame).await,
         ProductMethod::ShareGrant
         | ProductMethod::ShareRevoke
         | ProductMethod::ShareList
@@ -8259,6 +8261,7 @@ mod tests {
                 principal: PrincipalInputDto {
                     id: "principal".into(),
                     kind: PrincipalKindDto::Human,
+                    display_name: Some("Ada".to_owned()),
                 },
                 membership: MembershipInputDto {
                     id: "membership".into(),

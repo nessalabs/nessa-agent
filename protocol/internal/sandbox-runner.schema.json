@@ -1,0 +1,1243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "nessa:internal/sandbox-runner/v1",
+  "title": "Runner <-> leader frames",
+  "$comment": "File protocol/internal/sandbox-runner.schema.json, landed by the P2-0 contracts PR (P2-0 owns protocol/internal/). Rust authority: crates/nessa-protocol/src/sandbox_runner.rs (P2-6), serde tag 'type', camelCase, deny_unknown_fields, with sandbox_runner::fingerprint() over the canonical schema; a round-trip test checks it against this file. Transport: one WebSocket per runner to wss://<public origin host>/v1/sandbox-runner, a bearer-class route of ServedOrigin (Host must equal the public origin, no Origin header; enterprise-contracts.md section 10). A standby relays it to the leader unchanged (P2-2 relay); the route answers only on the leader's router. Each binary WebSocket message is one frame: JSON at most 262144 bytes; harness bytes base64, at most 65536 per frame. Term: every connection is bound to (storeIncarnation, epoch) = LeaseTerm. The runner adopts an epoch only upward and only for the store incarnation it booted with (from its bootstrap token); it kills runs below the adopted epoch. The leader drops, with a counted refusal, any frame whose cmdEpoch is not its own epoch or that arrives on a connection whose (sandbox, storeIncarnation, generation, instance) is not the sandbox record's. The turn-token frames (turnToken.mint, turnToken.issued, turnToken.refused) are nessa:internal/turn-token/v1 and ride this channel unchanged.",
+  "$defs": {
+    "Epoch": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "StoreIncarnation": {
+      "$ref": "nessa:internal/turn-token/v1#/$defs/StoreIncarnation"
+    },
+    "RunId": {
+      "type": "string",
+      "minLength": 36,
+      "maxLength": 36,
+      "description": "The conversation lease id (LeaseId, a UUID): one run = one lease = one turn in a sandbox (LeaseScope::Turn)."
+    },
+    "SandboxId": {
+      "type": "string",
+      "pattern": "^sbx-[0-9a-f-]{36}$"
+    },
+    "Generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "InstanceKey": {
+      "type": "string",
+      "pattern": "^sbx-[0-9a-f-]{36}-[0-9a-f]{8}-g[1-9][0-9]*$",
+      "maxLength": 63,
+      "description": "InstanceKey::name() = {sandbox}-{inc8}-g{generation}, inc8 = the first 8 hex digits of the store incarnation. Provider name and idempotency key. After a restore every key is new, so no wake asks for a key the provider retired (SandboxLifecycle NoRetiredKeyAsked)."
+    },
+    "WorkloadName": {
+      "type": "string",
+      "pattern": "^sbx-[0-9a-f-]{36}-[0-9a-f]{8}-g[1-9][0-9]*\\.sandboxes\\.[a-z0-9-]{1,63}\\.nessa\\.internal$",
+      "description": "Subject of the sandbox workload certificate: <InstanceKey>.sandboxes.<deployment>.nessa.internal, issued by WorkloadIssuer from the sandbox root CA: a self-signed root of its own, not under the replica CA. The egress trusts only that root, and it is never among the leader relay's roots. Its key is written only by nessa deployment import-sandbox-ca, sealed with the cell KMS key the cell manifest names."
+    },
+    "InstanceNonce": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "16 random bytes the runner draws at boot; bound into the sandbox record at the first accepted hello of a generation."
+    },
+    "Data": {
+      "type": "string",
+      "contentEncoding": "base64",
+      "maxLength": 87384
+    },
+    "Channel": {
+      "oneOf": [
+        {
+          "const": "acp"
+        },
+        {
+          "type": "string",
+          "pattern": "^mcp:[0-9]{1,4}$",
+          "description": "An MCP stand-in connection, numbered by the runner per run."
+        }
+      ]
+    },
+    "Cleanup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "confirmed": {
+          "type": "boolean",
+          "description": "Every process of the run's Unix user is gone (cgroup.kill, then no /proc entry with that uid)."
+        },
+        "forced": {
+          "type": "boolean"
+        }
+      },
+      "required": ["confirmed", "forced"]
+    },
+    "CommandEnd": {
+      "description": "nessa_protocol::lease::CommandEnd, serialized as it is today (tag 'outcome', camelCase).",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "outcome": {
+              "const": "exited"
+            },
+            "code": {
+              "type": "integer"
+            }
+          },
+          "required": ["outcome", "code"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "outcome": {
+              "const": "signalled"
+            },
+            "signal": {
+              "type": "integer"
+            }
+          },
+          "required": ["outcome", "signal"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "outcome": {
+              "const": "timedOut"
+            }
+          },
+          "required": ["outcome"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "outcome": {
+              "const": "stopped"
+            }
+          },
+          "required": ["outcome"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "outcome": {
+              "const": "drained"
+            }
+          },
+          "required": ["outcome"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "outcome": {
+              "const": "notStarted"
+            }
+          },
+          "required": ["outcome"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "outcome": {
+              "const": "unknown"
+            }
+          },
+          "required": ["outcome"]
+        }
+      ]
+    },
+    "LaunchPart": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "literal": {
+              "type": "string",
+              "maxLength": 4096
+            }
+          },
+          "required": ["literal"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "placeholder": {
+              "enum": [
+                "ModelBaseUrl",
+                "TokenHelper",
+                "Workspace",
+                "TurnHome",
+                "EgressProxy"
+              ]
+            }
+          },
+          "required": ["placeholder"]
+        }
+      ],
+      "description": "nessa_agent_launch::LaunchPart. Placeholders are the only values that differ per launcher. Runner: ModelBaseUrl=http://127.0.0.1:7480, TokenHelper=/opt/nessa/bin/nessa-token-helper, Workspace=/workspace, TurnHome=/run/nessa/turns/<run>/home, EgressProxy=nessa_agent_launch::protocol::RUNNER_EGRESS_PROXY (http://127.0.0.1:7481). Local launcher: the gateway's persisted egress listen address, its own helper path, the conversation's workspace, the agent's usual home, and EgressProxy resolves to the empty string. A variable whose whole value resolves to the empty string is not set."
+    },
+    "LaunchValue": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/LaunchPart"
+      },
+      "description": "Concatenation of its parts after the launcher resolves placeholders."
+    },
+    "AgentLaunchSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "nessa_agent_launch::spec::AgentLaunchSpec, built by launch_spec(agent, egress) on the leader and executed unchanged by the runner and by the local launcher. It takes no initiator, turn or person, so it is equal for every turn of a chat; fingerprint is sha256 of the canonical JSON with placeholders unresolved.",
+      "properties": {
+        "agent": {
+          "enum": ["claude", "codex"],
+          "description": "OpenCode stays plan-only (profile_agent_unsupported)."
+        },
+        "version": {
+          "type": "string",
+          "description": "Pinned ACP adapter version: Claude ACP 0.76.0, Codex ACP 1.12.0."
+        },
+        "executable": {
+          "type": "string",
+          "pattern": "^/opt/nessa/agents/",
+          "description": "Absolute path inside the sandbox image."
+        },
+        "arguments": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/LaunchValue"
+          },
+          "description": "Fixed per agent. Empty for Claude. For Codex only when codexDelivery is arguments (the -c model_providers.nessa... pairs). Never --settings."
+        },
+        "provider": {
+          "$ref": "nessa:internal/turn-token/v1#/$defs/Provider"
+        },
+        "identityEnvironment": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "$ref": "#/$defs/LaunchValue"
+          },
+          "description": "AcpConfig.environment, part of the restoration fingerprint: Claude ANTHROPIC_BASE_URL=[ModelBaseUrl,'/anthropic'] and CLAUDE_CONFIG_DIR=/var/lib/nessa/agents/claude; Codex CODEX_HOME=/var/lib/nessa/agents/codex."
+        },
+        "runtimeEnvironment": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "$ref": "#/$defs/LaunchValue"
+          },
+          "description": "AcpConfig.runtime_environment (launch fingerprint only): Claude CLAUDE_CODE_API_KEY_HELPER_TTL_MS, DISABLE_TELEMETRY, DISABLE_ERROR_REPORTING, DISABLE_AUTOUPDATER, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC; Codex CODEX_CONFIG when codexDelivery is environment."
+        },
+        "removedCredentials": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string"
+          },
+          "description": "Must be absent from every environment the agent process sees: Claude ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_AUTH_TOKEN; Codex OPENAI_API_KEY, CODEX_API_KEY."
+        },
+        "session": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "agent": {
+                  "const": "claude"
+                },
+                "apiKeyHelper": {
+                  "$ref": "#/$defs/LaunchValue"
+                }
+              },
+              "required": ["agent", "apiKeyHelper"],
+              "description": "Merged into ACP session/new _meta.claudeCode.options.settings.apiKeyHelper: [TokenHelper,' anthropic']."
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "agent": {
+                  "const": "codex"
+                },
+                "codexDelivery": {
+                  "enum": ["environment", "arguments"],
+                  "description": "Decided once by the pinned Codex ACP 1.12.0 test in the first P2-5 PR: environment = CODEX_CONFIG carries the provider entry; arguments = -c pairs in arguments."
+                },
+                "baseUrl": {
+                  "$ref": "#/$defs/LaunchValue"
+                },
+                "authCommand": {
+                  "$ref": "#/$defs/LaunchValue"
+                },
+                "authArgs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 4
+                },
+                "refreshIntervalMs": {
+                  "type": "integer",
+                  "minimum": 1000
+                }
+              },
+              "required": [
+                "agent",
+                "codexDelivery",
+                "baseUrl",
+                "authCommand",
+                "authArgs",
+                "refreshIntervalMs"
+              ],
+              "description": "Rendered as model_provider=nessa, model_providers.nessa={name,base_url=[ModelBaseUrl,'/openai/v1'],wire_api=responses,requires_openai_auth=false,auth={command,args=['openai'],refresh_interval_ms}}."
+            }
+          ]
+        },
+        "nativeHome": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "variable": {
+              "enum": ["CLAUDE_CONFIG_DIR", "CODEX_HOME"]
+            },
+            "path": {
+              "enum": ["/var/lib/nessa/agents/claude", "/var/lib/nessa/agents/codex"]
+            }
+          },
+          "required": ["variable", "path"],
+          "description": "Fixed per agent, never per run. The runner copies its native store /var/lib/nessa-runner/native/<agent> into the path before the run (directory root:turn 1770 sticky, config files rebuilt from the template, root 0444) and copies the copyOut allowlist back after."
+        },
+        "copyOut": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string"
+          },
+          "description": "Allowlist globs relative to nativeHome: Claude projects/**/*.jsonl; Codex sessions/**/*.jsonl."
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "agent",
+        "version",
+        "executable",
+        "arguments",
+        "provider",
+        "identityEnvironment",
+        "runtimeEnvironment",
+        "removedCredentials",
+        "session",
+        "nativeHome",
+        "copyOut",
+        "fingerprint"
+      ]
+    },
+    "AgentLaunch": {
+      "$ref": "#/$defs/AgentLaunchSpec"
+    },
+    "Hello": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Runner -> leader, first frame on every connection.",
+      "properties": {
+        "type": {
+          "const": "hello"
+        },
+        "protocol": {
+          "type": "string",
+          "description": "sandbox_runner::fingerprint() of the runner build; the leader refuses any other with refused{reason: protocolMismatch}."
+        },
+        "build": {
+          "type": "string"
+        },
+        "sandbox": {
+          "$ref": "#/$defs/SandboxId"
+        },
+        "generation": {
+          "$ref": "#/$defs/Generation"
+        },
+        "instance": {
+          "$ref": "#/$defs/InstanceNonce"
+        },
+        "credential": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "First hello of a generation: the bootstrap token (nsb1.<claims>.<sig>, DeploymentSigner, claims {deployment, cell, sandbox, storeIncarnation, generation, exp <= wake budget}), delivered by the provider from a CredentialRef. Later hellos: the session token from the last adopt."
+        },
+        "adopted": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Epoch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runs": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "run": {
+                "$ref": "#/$defs/RunId"
+              },
+              "cmdEpoch": {
+                "$ref": "#/$defs/Epoch"
+              },
+              "kind": {
+                "enum": ["turn", "task"]
+              }
+            },
+            "required": ["run", "cmdEpoch", "kind"]
+          }
+        },
+        "storeIncarnation": {
+          "$ref": "#/$defs/StoreIncarnation",
+          "description": "The incarnation in the runner's bootstrap token; fixed for the instance's life."
+        }
+      },
+      "required": [
+        "type",
+        "protocol",
+        "build",
+        "sandbox",
+        "storeIncarnation",
+        "generation",
+        "instance",
+        "credential",
+        "adopted",
+        "runs"
+      ]
+    },
+    "Adopt": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Leader -> runner, answering an accepted hello. The runner sets adopted := epoch only if storeIncarnation equals its own and epoch >= adopted, else closes the connection; on a rise it kills every run with cmdEpoch < epoch, answers adopted{}, and from then on accepts commands only from this connection.",
+      "properties": {
+        "type": {
+          "const": "adopt"
+        },
+        "epoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "session": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "Session token (nss1, DeploymentSigner, claims {deployment, sandbox, storeIncarnation, generation, instance, exp = now + 1 h}); renewed by a later adopt on the same connection every 30 min."
+        },
+        "proxy": {
+          "type": "string",
+          "format": "uri",
+          "description": "The egress URL (NESSA_MODEL_EGRESS_URL) the runner's model forwarder dials with the sandbox workload certificate. TLS ends at the egress itself (raw TCP passthrough at every front)."
+        },
+        "idleReportMs": {
+          "type": "integer",
+          "minimum": 1000
+        },
+        "storeIncarnation": {
+          "$ref": "#/$defs/StoreIncarnation",
+          "description": "The leader's LeaseTerm.store. A runner that booted with another incarnation closes and exits 0 (the instance belongs to a store that was restored away)."
+        },
+        "workloadCertificate": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "certPem": {
+              "type": "string",
+              "maxLength": 16384
+            },
+            "keyPem": {
+              "type": "string",
+              "maxLength": 16384
+            },
+            "chainPem": {
+              "type": "string",
+              "maxLength": 16384
+            },
+            "subject": {
+              "$ref": "#/$defs/WorkloadName"
+            },
+            "expiresAtMs": {
+              "type": "integer"
+            }
+          },
+          "required": ["certPem", "keyPem", "chainPem", "subject", "expiresAtMs"],
+          "description": "Issued by WorkloadIssuer for this instance key, 24 h, re-issued on each adopt."
+        },
+        "egressPolicy": {
+          "$ref": "#/$defs/EgressPolicy"
+        }
+      },
+      "required": [
+        "type",
+        "epoch",
+        "storeIncarnation",
+        "session",
+        "proxy",
+        "workloadCertificate",
+        "egressPolicy",
+        "idleReportMs"
+      ]
+    },
+    "Refused": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Leader -> runner, then the leader closes. foreignIncarnation, foreignGeneration and superseded are final: the runner exits 0 and the sweep destroys the instance. notLeading: redial after backoff.",
+      "properties": {
+        "type": {
+          "const": "refused"
+        },
+        "reason": {
+          "enum": [
+            "protocolMismatch",
+            "badCredential",
+            "foreignIncarnation",
+            "foreignGeneration",
+            "superseded",
+            "notLeading",
+            "destroyed"
+          ]
+        }
+      },
+      "required": ["type", "reason"]
+    },
+    "Adopted": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "adopted"
+        },
+        "epoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "killed": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "run": {
+                "$ref": "#/$defs/RunId"
+              },
+              "cmdEpoch": {
+                "$ref": "#/$defs/Epoch"
+              },
+              "cleanup": {
+                "$ref": "#/$defs/Cleanup"
+              }
+            },
+            "required": ["run", "cmdEpoch", "cleanup"]
+          }
+        }
+      },
+      "required": ["type", "epoch", "killed"]
+    },
+    "EgressPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Leader -> runner (in adopt, and as its own frame when the set changes): the hosts the runner's HTTP CONNECT proxy (127.0.0.1:7481) may open for this conversation. The leader derives the set; it is not edited by anyone: the fixed default list in nessa_sandbox::egress::DEFAULT_HOSTS (public package registries) plus the host of each GitHub App connector bound to the conversation's profile. Turn and task processes reach the proxy through HTTPS_PROXY=HTTP_PROXY=http://127.0.0.1:7481, NO_PROXY=127.0.0.1,localhost and git http.proxy (GIT_CONFIG_COUNT), which the runner sets; an nftables owner match drops every other TCP connection of turn and task uids except 127.0.0.1:7480 and 127.0.0.1:7481. A CONNECT to any other host:port is refused 403 and reported in egressConnection. The runner never decides the set.",
+      "properties": {
+        "type": {
+          "const": "egressPolicy"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hosts": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "host": {
+                "type": "string",
+                "maxLength": 253,
+                "description": "Exact name or a leading-wildcard label (*.npmjs.org)."
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              }
+            },
+            "required": ["host", "port"]
+          }
+        },
+        "gitHosts": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "description": "Hosts the git credential helper answers for (the bound profile's GitHub connector host)."
+        }
+      },
+      "required": ["type", "revision", "hosts", "gitHosts"]
+    },
+    "Launch": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Leader -> runner: start one run's harness under a fresh Unix user (uid from the image's pool 20000-20999, never reused while any process of it lives), HOME = TurnHome, native state copied into the spec's fixed nativeHome from /var/lib/nessa-runner/native/<agent>, workspace /workspace (group nessa-ws, setgid, umask 002), git config by GIT_CONFIG_COUNT env (core.hooksPath=/var/empty, http.proxy=http://127.0.0.1:7481), git credentials only through nessa-git-credential. Environment adds HTTPS_PROXY=HTTP_PROXY=http://127.0.0.1:7481 and NO_PROXY=127.0.0.1,localhost. Egress for the uid: 127.0.0.1:7480 (model forwarder) and the CONNECT proxy under egressPolicy; nftables owner match drops the rest. Refused with launchRefused when cmdEpoch < adopted or a run of cmdEpoch is live.",
+      "properties": {
+        "type": {
+          "const": "launch"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "conversation": {
+          "type": "string"
+        },
+        "agent": {
+          "$ref": "#/$defs/AgentLaunch"
+        },
+        "binding": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "maxProperties": 32,
+          "description": "HarnessLaunch.environment: binding-owned variables only (model, output budget, preset); a name the launch spec sets is refused."
+        }
+      },
+      "required": ["type", "run", "cmdEpoch", "conversation", "agent", "binding"]
+    },
+    "RunBound": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Leader -> runner: the turn (ExecutionId) this run serves, sent before the prompt's input; the runner answers turnToken.mint for this run only after it.",
+      "properties": {
+        "type": {
+          "const": "runBound"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "executionId": {
+          "type": "string"
+        }
+      },
+      "required": ["type", "run", "cmdEpoch", "executionId"]
+    },
+    "Started": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "started"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "uid": {
+          "type": "integer"
+        }
+      },
+      "required": ["type", "run", "cmdEpoch", "uid"]
+    },
+    "LaunchRefused": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "launchRefused"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "reason": {
+          "enum": [
+            "staleEpoch",
+            "busy",
+            "agentUnavailable",
+            "userPoolExhausted",
+            "nativeStateCorrupt",
+            "launchSpecInvalid"
+          ]
+        }
+      },
+      "required": ["type", "run", "cmdEpoch", "reason"]
+    },
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "input"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "data": {
+          "$ref": "#/$defs/Data"
+        }
+      },
+      "required": ["type", "run", "cmdEpoch", "channel", "seq", "data"]
+    },
+    "InputClosed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "inputClosed"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        }
+      },
+      "required": ["type", "run", "cmdEpoch", "channel"]
+    },
+    "Output": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Runner -> leader: the harness's stdout (channel acp) or an MCP stand-in's frames (channel mcp:n). seq per (run, channel) from 0; the leader acks; the runner keeps at most 4 MiB unacked per run and kills the run past it.",
+      "properties": {
+        "type": {
+          "const": "output"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "data": {
+          "$ref": "#/$defs/Data"
+        }
+      },
+      "required": ["type", "run", "cmdEpoch", "channel", "seq", "data"]
+    },
+    "OutputClosed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "outputClosed"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        }
+      },
+      "required": ["type", "run", "cmdEpoch", "channel"]
+    },
+    "Ack": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "ack"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["type", "run", "cmdEpoch", "channel", "seq"]
+    },
+    "McpOpened": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Runner -> leader: a stand-in connected to /run/nessa/mcp.sock; SO_PEERCRED uid is this run's user. The grant the stand-in presents (its NESSA_MCP_SESSION, delivered to it only inside the ACP session/new on channel acp) is the first input of the channel; the leader resolves it with ConversationGrants bound to (conversation, run, cmdEpoch).",
+      "properties": {
+        "type": {
+          "const": "mcpOpened"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        },
+        "server": {
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": ["type", "run", "cmdEpoch", "channel", "server"]
+    },
+    "EgressConnection": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Runner -> leader, one per CONNECT attempt of a run or task user; the leader records it in the changes audit of that turn.",
+      "properties": {
+        "type": {
+          "const": "egressConnection"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        },
+        "allowed": {
+          "type": "boolean"
+        },
+        "policyRevision": {
+          "type": "integer"
+        },
+        "bytesUp": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytesDown": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type",
+        "run",
+        "cmdEpoch",
+        "host",
+        "port",
+        "allowed",
+        "policyRevision",
+        "bytesUp",
+        "bytesDown"
+      ]
+    },
+    "GitCredentialMint": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Runner -> leader. Asked by /opt/nessa/bin/nessa-git-credential (a git credential helper) over the root socket /run/nessa/git-credential.sock; the runner answers only the live run's uid (SO_PEERCRED) or itself for a re-clone (run null). The leader answers with a fresh GitHub App installation token of the conversation's bound profile connector (GithubInstallationTokens), never stored in the sandbox beyond the helper's answer.",
+      "properties": {
+        "type": {
+          "const": "gitCredential.mint"
+        },
+        "request": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "run": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/RunId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "conversation": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string",
+          "maxLength": 253
+        }
+      },
+      "required": ["type", "request", "run", "cmdEpoch", "conversation", "host"]
+    },
+    "GitCredentialAnswer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "gitCredential.issued"
+            },
+            "request": {
+              "type": "string"
+            },
+            "username": {
+              "const": "x-access-token"
+            },
+            "password": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "expiresAtMs": {
+              "type": "integer"
+            }
+          },
+          "required": ["type", "request", "username", "password", "expiresAtMs"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "gitCredential.refused"
+            },
+            "request": {
+              "type": "string"
+            },
+            "reason": {
+              "enum": [
+                "host_not_connected",
+                "no_profile_connector",
+                "run_not_live",
+                "epoch_mismatch",
+                "github_unavailable"
+              ]
+            }
+          },
+          "required": ["type", "request", "reason"]
+        }
+      ]
+    },
+    "Stop": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Leader -> runner: close input, wait graceMs, then cgroup.kill the run's user and reap, within lease::stop_steps(grace, kill).",
+      "properties": {
+        "type": {
+          "const": "stop"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "graceMs": {
+          "type": "integer",
+          "maximum": 60000
+        },
+        "killMs": {
+          "type": "integer",
+          "maximum": 60000
+        }
+      },
+      "required": ["type", "run", "cmdEpoch", "graceMs", "killMs"]
+    },
+    "Exited": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Runner -> leader: the run's processes are gone; the spec's copyOut allowlist copied from nativeHome into /var/lib/nessa-runner/native/<agent>; the uid released.",
+      "properties": {
+        "type": {
+          "const": "exited"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "cleanup": {
+          "$ref": "#/$defs/Cleanup"
+        },
+        "workspaceChanged": {
+          "type": "boolean"
+        }
+      },
+      "required": ["type", "run", "cmdEpoch", "cleanup", "workspaceChanged"]
+    },
+    "Account": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "account"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        }
+      },
+      "required": ["type", "run"]
+    },
+    "Accounted": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "accounted"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "held": {
+          "type": "boolean"
+        },
+        "cleanup": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Cleanup"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["type", "run", "held", "cleanup"]
+    },
+    "Snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Leader -> runner: quiesce (refuse launches until done; only allowed with no live run), then hand the provider-neutral snapshot step to the provider adapter (native snapshot) or, for providers without one, archive /workspace and /var/lib/nessa-runner/native (the runner's native store) as tar+zstd to the presigned upload URL.",
+      "properties": {
+        "type": {
+          "const": "snapshot"
+        },
+        "request": {
+          "type": "string"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "upload": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "expiresAtMs": {
+                  "type": "integer"
+                },
+                "maxBytes": {
+                  "type": "integer"
+                }
+              },
+              "required": ["url", "expiresAtMs", "maxBytes"]
+            }
+          ]
+        }
+      },
+      "required": ["type", "request", "cmdEpoch", "upload"]
+    },
+    "Snapshotted": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "snapshotted"
+        },
+        "request": {
+          "type": "string"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "bytes": {
+          "type": "integer"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "head": {
+          "type": ["string", "null"],
+          "description": "git HEAD of /workspace, for the record and the re-clone fallback."
+        }
+      },
+      "required": ["type", "request", "cmdEpoch", "bytes", "sha256", "head"]
+    },
+    "SnapshotFailed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "snapshotFailed"
+        },
+        "request": {
+          "type": "string"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "reason": {
+          "enum": ["busy", "tooLarge", "uploadFailed", "staleEpoch"]
+        }
+      },
+      "required": ["type", "request", "cmdEpoch", "reason"]
+    },
+    "StartTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Leader -> runner: a background task (BackgroundTarget::Sandbox) as its own Unix user from the pool, no turn token, no MCP grant; egress only through the CONNECT proxy under egressPolicy, with the same HTTPS_PROXY, HTTP_PROXY, NO_PROXY and git http.proxy environment as a run; holds the sandbox awake; killed on adopt like a run.",
+      "properties": {
+        "type": {
+          "const": "startTask"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "argv": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "maximum": 7200000
+        }
+      },
+      "required": ["type", "run", "cmdEpoch", "argv", "cwd", "timeoutMs"]
+    },
+    "TaskEnded": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "taskEnded"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "cmdEpoch": {
+          "$ref": "#/$defs/Epoch"
+        },
+        "end": {
+          "$ref": "#/$defs/CommandEnd"
+        },
+        "stdout": {
+          "$ref": "#/$defs/Data"
+        },
+        "stderr": {
+          "$ref": "#/$defs/Data"
+        },
+        "cleanup": {
+          "$ref": "#/$defs/Cleanup"
+        }
+      },
+      "required": ["type", "run", "cmdEpoch", "end", "stdout", "stderr", "cleanup"]
+    },
+    "Activity": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Runner -> leader every idleReportMs and on change: what still runs. The controller's idle decision reads its own lease and task records, never this alone.",
+      "properties": {
+        "type": {
+          "const": "activity"
+        },
+        "runs": {
+          "type": "integer"
+        },
+        "tasks": {
+          "type": "integer"
+        },
+        "diskBytes": {
+          "type": "integer"
+        }
+      },
+      "required": ["type", "runs", "tasks", "diskBytes"]
+    },
+    "Draining": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Runner -> leader: the provider is stopping the instance (SIGTERM); maps to LeaseEndCause::Stopped on every live run.",
+      "properties": {
+        "type": {
+          "const": "draining"
+        }
+      },
+      "required": ["type"]
+    },
+    "Keepalive": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Both ways at least every 15 s (lease::KEEPALIVE_INTERVAL); silence for 45 s (lease::SILENCE_LIMIT) ends the connection. A runner that loses its connection keeps its runs for 2 * SILENCE_LIMIT while it redials; the leader keeps the run's lease Live meanwhile and resumes streams from the last ack. Past that the leader ends the lease Lost and the runner kills the run.",
+      "properties": {
+        "type": {
+          "const": "keepalive"
+        }
+      },
+      "required": ["type"]
+    }
+  }
+}

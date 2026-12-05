@@ -44,6 +44,7 @@ KillAtTurnEnd == TRUE       \* runner kills every process of the turn's user at 
 GitHooksOff == TRUE         \* workspace git hooks are off
 NativeDirReadOnly == TRUE   \* agent native state owned by the runner, read-only to the agent user
 EgressAllowlist == TRUE     \* sandbox egress only to the proxy and the leader
+OutputEpochChecked == TRUE  \* the leader takes a runner output only at its own command epoch (P2-6)
 
 Turns  == {1, 2}
 Epochs == {1, 2}
@@ -224,14 +225,19 @@ DirectCall(p) ==
   /\ \E a \in Authors(p) : AddLog(Entry("conn", p, p, Init0(p), a, "person", p \in Live))
   /\ UNCHANGED <<epoch, st, init, alive, zview, pending, planted, redirect>>
 
-\* A leader commits a record of run r it believes live (tool result,
-\* transcript). The store accepts it at or above its fence.
-Commit(e, r) ==
+\* Leader e commits a record (tool result, transcript) from an output frame
+\* the runner sent for process p, tagged with p's command epoch. The leader
+\* attributes it to its own run of that turn, <<p[1], e>>, which it must
+\* believe live; it refuses a frame whose tag is not e. The store accepts the
+\* commit at or above its fence.
+Commit(e, p) ==
+  LET ar == <<p[1], e>> IN
   /\ e <= epoch
-  /\ r \in LeaderView(e)
-  /\ r \in alive
+  /\ ar \in LeaderView(e)
+  /\ p \in alive
+  /\ OutputEpochChecked => p[2] = e
   /\ StoreFence => e = epoch
-  /\ AddLog(Entry("commit", r, r, None, None, "none", r \in Live))
+  /\ AddLog(Entry("commit", ar, p, None, None, "none", ar \in Live))
   /\ UNCHANGED <<epoch, st, init, alive, zview, pending, planted, redirect>>
 
 \* A live run's model token leaves the sandbox for another host: the agent

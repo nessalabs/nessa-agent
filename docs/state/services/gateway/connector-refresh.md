@@ -1,0 +1,207 @@
+---
+id: gateway-connector-refresh
+title: "Refresh a team connector's token once, and bind consent to its attempt"
+kind: statechart
+status: proposed
+parent: gateway
+summary: "A team- or org-owned connector's token lives in one SecretStore row. A
+  refresh persists a claim before it sends the refresh token, so no refresh
+  token reaches the authorization server twice, even across a leader change with
+  a zombie; a claim a deposed leader made ends in a consent request. Consent
+  completes only for the latest attempt, in the browser session of the admin who
+  started it, with that attempt's PKCE verifier, through one central callback
+  host, and is stored only after that admin confirms the consented account on
+  the completion page. The first callback for an attempt ends it, whichever
+  session delivered it. The state is not signed."
+sources:
+  - docs/state/tla/services/gateway/ConnectorRefresh.tla
+  - docs/adr/todo/1705-logical-gateway-per-organization.md
+  - crates/nessa-mcp-authorization/src/application/owner.rs
+  - crates/nessa-mcp-authorization/src/infrastructure/callback.rs
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/ConnectorRefresh.tla
+  config: tla/services/gateway/ConnectorRefresh.cfg
+  steps:
+    Read: "A refresh flight reads the row (only an unclaimed, ready row)."
+    Claim: "The flight writes 'refresh dispatched for generation g' with a fenced
+      compare-and-set."
+    Takeover: "The new leader finds a claim a lower epoch made and marks the
+      connector for consent."
+    Post: "The refresh token is sent; the server rotates it, or revokes the family
+      on reuse; the answer may be lost."
+    Publish: "The new pair, or a consent mark, is written with a fenced
+      compare-and-set on the flight's own claim."
+    Acquire: "A new leader takes the lease and raises the SecretStore fence."
+    Start: "An admin starts a consent attempt (new verifier, state = deployment and
+      a random nonce) and consents."
+    Inject: "The adversary opens another deployment's leaked consent URL and
+      consents with its own account."
+    Callback: "A callback with some state and some code reaches the central host
+      from some browser session. It ends the attempt; if it passes every check
+      it becomes a pending result."
+    Lure: "The victim admin's browser loads the adversary's consent URL and delivers
+      a code for the victim's own account, which leaks afterwards."
+    Confirm: "The person of the session that holds a pending result confirms the
+      shown account; the token is stored."
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-04T13:34:33.587Z
+  config: tla/services/gateway/ConnectorRefresh.cfg
+  modelDigest: e4f658280ecea6f884a2085e9c50ea009c3aa75e04fcd938ca54fde6bae4d212
+  states: 1029
+  held:
+    - TypeOK
+    - NoRefreshReuse
+    - ReadyRowIsLive
+    - ConsentByOwnAdmin
+    - LatestAttemptOnly
+    - Witness
+  broke: []
+  unchecked: []
+---
+# Refresh a team connector's token once, and bind consent to its attempt
+
+A team chat calls connectors only with a credential its team or the org owns
+(owner decision 2026-12-03 20:26). That credential is one row in the
+`SecretStore` (scope org, subject `connector:<id>`), and the row is the one
+authority on which token generation is current and whether a refresh is in
+flight. The leader holds the only refresh flight per connector in memory
+(today's `flights` map, `nessa-mcp-authorization/src/application/owner.rs:113-114`);
+what the model adds is what happens across a leader change.
+
+## One refresh
+
+1. The flight reads the row: generation g, revision r, no claim.
+2. It writes the claim `(epoch, g)` with `apply(scope, expected r, write_set)`
+   under the leader's epoch. Today's code already persists
+   `refresh_dispatched = true` before the POST (`owner.rs:918-923`); this is
+   that write, now fenced.
+3. It sends refresh token g. The server rotates to g+1, or, if g was used
+   before, revokes the whole family.
+4. It writes g+1 (or a consent mark when the server refused or the answer was
+   lost) with a compare-and-set that requires its own claim to still be there.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Ready
+    Ready --> Claimed: Claim (fenced CAS on revision)
+    Claimed --> Posted: Post refresh token g
+    Posted --> Ready: Publish g+1 (own claim still there)
+    Posted --> NeedsConsent: refused or answer lost
+    Claimed --> NeedsConsent: new leader finds a lower epoch's claim (Takeover)
+    NeedsConsent --> Pending: first callback of the attempt (latest attempt, PKCE, starting session)
+    Pending --> Ready: the starting admin confirms the shown account
+```
+
+## What the model shows about the design
+
+- **The claim must be persisted before the POST.** A single flight held only
+  in memory lets a paused zombie and the new leader both send generation g;
+  reuse detection then revokes the family (`NoRefreshReuse`). It also leaves
+  a ready row holding a dead token whenever an answer is lost
+  (`ReadyRowIsLive`).
+- **A claim a deposed leader made must end in consent, never a re-send.**
+  The new leader cannot tell a zombie that is about to publish from one that
+  died; re-sending g is reuse. The cost is one consent request when a leader
+  changes inside a refresh, which is rare and safe.
+- **The fence or the compare-and-set alone is enough for the refresh path**
+  (checked: turning off either one alone holds; turning off both breaks
+  `NoRefreshReuse`). The plan keeps both because the fence also protects the
+  other writes of this row (revoke, consent).
+- **Four bindings, each against a different attack.** Every state and
+  every consent URL is assumed to leak, and the adversary is the admin of
+  another deployment on the same callback host.
+  - *Code theft.* PKCE binds a code to the attempt whose challenge it was
+    issued for. Without it, the adversary redeems a code it saw from another
+    deployment's admin with the state of its own deployment, in its own
+    session, and confirms it (`ConsentByOwnAdmin` breaks).
+  - *Account injection.* PKCE does not stop this: the adversary opens the
+    victim deployment's leaked consent URL, consents with its own account,
+    and gets a code that carries the victim attempt's challenge. When the
+    adversary completes it in its own browser, the session check stops it:
+    the central host redirects to the deployment's own origin, and the
+    attempt completes only for the session cookie of the admin who started
+    it (`SessionBound`; without it `ConsentByOwnAdmin` breaks).
+  - *Login CSRF.* The adversary can make the victim admin's own browser
+    present that injected code (a link or an image), and the session check
+    then passes. The confirm step stops this: a completed callback is only a
+    pending result; the completion page shows the consented account and the
+    admin confirms it, which an honest admin does only for an account they
+    control. Storing the token at the callback breaks `ConsentByOwnAdmin`;
+    the witness shows the injected code reaching the admin's session and
+    waiting there.
+  - *Consent lure.* The callback host serves every deployment of the cell,
+    so one OAuth client is shared. The adversary makes the victim admin's
+    browser load the adversary's own consent URL. A provider that does not
+    force a prompt (GitHub OAuth Apps do not) issues a code for the victim's
+    account on the adversary's attempt, and the victim's browser delivers
+    it in the victim's session, which the session check refuses. If the
+    attempt stayed open, the adversary would present the leaked code in its
+    own session, pass the session check and PKCE, and confirm it
+    (`ConsentByOwnAdmin` breaks). So the first callback carrying an
+    attempt's nonce ends the attempt, whatever its session, and a replay
+    finds `NoSuchAttempt`. Every authorize URL also asks for
+    `prompt=consent` where the provider supports it; the model does not
+    count on that.
+- **The state is not signed.** It is `(deployment, attempt nonce)`. The
+  central host routes on the deployment field; that deployment's leader
+  completes only a nonce of its own live attempt, so a forged deployment
+  field reaches a leader that does not know the nonce. Signing would add a
+  key that no checked property needs.
+- **Only the latest attempt completes** (`LatestAttemptOnly`): a superseded
+  attempt's callback must not overwrite the newer consent.
+
+## Bounded rule model
+
+Scenario `refresh`: one connector, generations 0..2, one leader change with
+a zombie, at most two refresh POSTs. The POST log is a log, not a set: each
+entry carries its position, so a second POST of the same token by the same
+leader is caught by `NoRefreshReuse` alone. Scenario `consent`: two
+deployments on one callback host, two attempts each, an adversary that
+holds every code, may consent with its own account, may lure the victim
+admin onto its own consent URL and may deliver any code to any browser
+session, one stored token. 1029 distinct states.
+
+## Adversary actions
+
+Each row is an action of the model that the design text gives an adversary
+or a fault, the defence that stops it, and the negative control that removes
+that defence and must break the named rule.
+`scripts/state-docs/adversary-actions.test.mjs` checks that each action and
+defence is in the model and that the control removes the defence.
+
+| Adversary action | Defence | Control | Breaks |
+| --- | --- | --- | --- |
+| `Acquire`: a new leader takes the lease while the deposed one keeps refreshing | `ClaimBeforePost` | Keep the single flight in memory only: nothing is persisted before the POST | `NoRefreshReuse` |
+| `Post`: the authorization server's answer is lost | `ClaimBeforePost` | Keep the single flight in memory only: nothing is persisted before the POST | `ReadyRowIsLive` |
+| `Claim`: the deposed leader claims after the new leader read the row | `CasClaim`, `StoreFence` | Claim with a blind write on a store with no fence | `NoRefreshReuse` |
+| `Takeover`: the new leader finds a claim whose flight may still be running | `StaleClaimToConsent` | Re-send the refresh token of a claim a deposed leader made | `NoRefreshReuse` |
+| `Callback`: the adversary redeems another admin's leaked code with its own state, in its own session (code theft) | `Pkce` | Exchange a code without the attempt's PKCE verifier (the adversary redeems a stolen code of another deployment's admin in its own session) | `ConsentByOwnAdmin` |
+| `Inject`: the adversary consents with its own account on a leaked consent URL (account injection) | `SessionBound` | Complete an attempt in any browser session, not only the one that started it (account injection) | `ConsentByOwnAdmin` |
+| `Callback`: the victim admin's browser presents an injected code (login CSRF) | `ConfirmStep` | Store the token as soon as the callback completes, with no confirmation of the shown account (login CSRF) | `ConsentByOwnAdmin` |
+| `Callback`: a superseded attempt's leaked state is presented | `LatestOnly` | Complete a superseded consent attempt | `LatestAttemptOnly` |
+| `Lure`: the victim admin's browser loads the adversary's consent URL and delivers a code for the victim's account (consent lure) | `OneDelivery` | Keep the attempt open after a callback from another session (consent lure) | `ConsentByOwnAdmin` |
+
+## Negative controls and witnesses
+
+`scripts/state-docs/probes/connector-refresh.mjs`:
+
+| Scenario | Probe | Expected to break |
+| --- | --- | --- |
+| `refresh` | Keep the single flight in memory only | `ReadyRowIsLive`, `NoRefreshReuse` |
+| `refresh` | Same, with `ReadyRowIsLive` set aside (the POST log alone) | `NoRefreshReuse` |
+| `refresh` | Claim with a blind write on a store with no fence | `NoRefreshReuse` |
+| `refresh` | Re-send the refresh token of a claim a deposed leader made | `NoRefreshReuse` |
+| `consent` | Exchange a code without the attempt's PKCE verifier (code theft) | `ConsentByOwnAdmin` |
+| `consent` | Complete an attempt in any browser session (account injection) | `ConsentByOwnAdmin` |
+| `consent` | Witness: the adversary consents with its own account on a leaked consent URL | `Witness` |
+| `consent` | Complete a superseded consent attempt | `LatestAttemptOnly` |
+| `consent` | Store the token at the callback with no confirmation (login CSRF) | `ConsentByOwnAdmin` |
+| `consent` | Witness: the admin's own browser presents an injected code, which waits for a confirmation it never gets | `Witness` |
+| `consent` | Keep the attempt open after a callback from another session (consent lure) | `ConsentByOwnAdmin` |
+| `consent` | Witness: the victim admin's browser delivers a code for its own account on the adversary's attempt | `Witness` |
+| `refresh` | Witness: the new leader completes a refresh at epoch 2 | `Witness` |
+| `refresh` | Witness: a zombie's refresh ends in a consent request | `Witness` |
+| `refresh` | Witness: two rotations in a row | `Witness` |
+| `consent` | Witness: a consent completes | `Witness` |

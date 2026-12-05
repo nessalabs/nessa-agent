@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef } from "react"
-import { groupRefusal } from "@nessa/client"
+import { groupRefusal, personRefusal } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import {
   DropdownMenu,
@@ -9,8 +9,19 @@ import {
   MenuSeparator,
 } from "../../ui/menu"
 import { DesktopIcon } from "../../ui/icons"
-import { countOf, peopleCount, type OwnedWork, type TeamPerson } from "../model/owner"
-import { initialTeamPage, teamPageReducer, type TeamChange } from "../model/team-page"
+import {
+  countOf,
+  peopleCount,
+  personName,
+  type OwnedWork,
+  type TeamPerson,
+} from "../model/owner"
+import {
+  initialTeamPage,
+  teamPageReducer,
+  type TeamChange,
+  type TeamPageState,
+} from "../model/team-page"
 import type { Shown } from "../model/team-reads"
 import { childrenOf, pathOf, insideOf, type TeamTree } from "../model/team-tree"
 import { AddPeopleDialog } from "./add-people-dialog"
@@ -32,6 +43,23 @@ type TeamPageProps = {
   everyone: Shown<readonly TeamPerson[]>
   onChange: (change: TeamChange) => Promise<void>
   startRenaming?: boolean
+}
+
+function pendingName(people: Shown<PeopleList>, state: TeamPageState): Shown<PeopleList> {
+  if (people.kind !== "read" || state.kind !== "sending" || state.change.kind !== "name")
+    return people
+  const { principalId, name } = state.change
+  return {
+    ...people,
+    value: {
+      ...people.value,
+      people: people.value.people.map((person) =>
+        person.principalId === principalId
+          ? { ...person, name: personName({ displayName: name }), displayName: name }
+          : person,
+      ),
+    },
+  }
 }
 
 export function TeamPage(props: TeamPageProps) {
@@ -57,6 +85,7 @@ function OneTeamPage({
       : initial,
   )
   const renameRef = useRef<HTMLInputElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
   const sent = useRef(0)
   const stateRef = useRef(state)
   stateRef.current = state
@@ -70,6 +99,13 @@ function OneTeamPage({
     renameRef.current?.focus()
     renameRef.current?.select()
   }, [])
+
+  const namingPerson = state.kind === "naming" ? state.principalId : undefined
+  useEffect(() => {
+    if (namingPerson === undefined) return
+    nameRef.current?.focus()
+    nameRef.current?.select()
+  }, [namingPerson])
 
   useEffect(() => {
     const idle = state.kind === "idle"
@@ -93,7 +129,7 @@ function OneTeamPage({
         dispatch({
           type: "refused",
           seq,
-          code: groupRefusal(error),
+          code: groupRefusal(error) ?? personRefusal(error),
         }),
     )
   }, [state, onChange])
@@ -193,7 +229,7 @@ function OneTeamPage({
 
       <PeopleSection
         title="People"
-        people={people}
+        people={pendingName(people, state)}
         empty="Nobody yet"
         action={
           team.parentId === null ? undefined : (
@@ -207,9 +243,56 @@ function OneTeamPage({
             </button>
           )
         }
+        nameOf={(person) => {
+          if (state.kind === "naming" && state.principalId === person.principalId)
+            return (
+              <input
+                ref={nameRef}
+                className="teams-rename"
+                data-person
+                aria-label="Person's name"
+                value={state.draft}
+                onChange={(event) =>
+                  dispatch({ type: "edit", draft: event.target.value })
+                }
+                onBlur={() => {
+                  if (document.hasFocus()) commit()
+                }}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return
+                  if (event.key === "Enter") commit()
+                  if (event.key === "Escape") {
+                    event.preventDefault()
+                    dispatch({ type: "cancel" })
+                  }
+                }}
+              />
+            )
+          return undefined
+        }}
         side={(person) => (
           <>
             {person.admin ? <span>Admin</span> : null}
+            {person.revision === undefined ? null : (
+              <button
+                type="button"
+                className="teams-text-button"
+                data-quiet
+                disabled={state.kind !== "idle"}
+                aria-label={`Rename ${person.name}`}
+                onClick={() =>
+                  person.revision !== undefined &&
+                  dispatch({
+                    type: "namePerson",
+                    principalId: person.principalId,
+                    revision: person.revision,
+                    name: person.displayName,
+                  })
+                }
+              >
+                Rename
+              </button>
+            )}
             {team.parentId !== null && person.membershipId !== undefined ? (
               <button
                 type="button"

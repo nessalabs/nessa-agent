@@ -1,0 +1,19 @@
+name: Hosted gateway image
+
+on:
+  workflow_dispatch:
+
+env:
+  NESSA_PLACEHOLDER: "P2-H"
+
+permissions:
+  contents: read
+
+jobs:
+  hosted-image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Not built
+        run: |
+          echo "hosted-image: not built (thread P2-H-B)"
+          exit 1

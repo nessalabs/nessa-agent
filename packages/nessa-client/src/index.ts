@@ -590,6 +590,7 @@ export type { DevicesApi } from "./presentation/devices-api.js"
 export type { RemoteApi } from "./presentation/remote-api.js"
 export type { ReplyStyleApi } from "./presentation/reply-style-api.js"
 export { type GroupApi, groupRefusal } from "./presentation/group-api.js"
+export { type PeopleApi, personRefusal } from "./presentation/people-api.js"
 export { type ShareApi, shareRefusal } from "./presentation/share-api.js"
 export { type OrgApi, orgRefusal, orgLinkRefusal } from "./presentation/org-api.js"
 export { type GuestApi, guestDialRefusal } from "./presentation/guest-api.js"
@@ -629,6 +630,7 @@ export {
   type GroupMemberView,
   type GroupView,
 } from "./generated/product.js"
+export { PersonErrorCode, type PersonRenameResult } from "./generated/product.js"
 export type { ChangesApi } from "./presentation/changes-api.js"
 export {
   ChangedStatus,

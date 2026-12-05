@@ -128,6 +128,7 @@ pub(super) async fn owned(
             principal: PrincipalInputDto {
                 id: owner.clone(),
                 kind: PrincipalKindDto::Human,
+                display_name: Some("Ada".to_owned()),
             },
             membership: MembershipInputDto {
                 id: uuid(),

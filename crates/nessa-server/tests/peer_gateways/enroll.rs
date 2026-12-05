@@ -717,6 +717,7 @@ fn member_token(fixture: &Fixture) -> String {
             principal: PrincipalInputDto {
                 id: "member-principal".into(),
                 kind: PrincipalKindDto::Human,
+                display_name: Some("Ada".to_owned()),
             },
             membership: MembershipInputDto {
                 id: "member-membership".into(),
