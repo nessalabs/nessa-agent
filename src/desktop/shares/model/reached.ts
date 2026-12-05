@@ -137,6 +137,11 @@ export function reachedRestarted(held: Reached, generation: () => number): Reach
   )
 }
 
+function withoutUnread(gateway: ReachedGateway): ReachedGateway {
+  const { unread: _unread, ...rest } = gateway
+  return rest
+}
+
 function withoutFrom(gateway: ReachedGateway): ReachedGateway {
   const { from: _from, ...rest } = gateway
   return rest
@@ -163,7 +168,9 @@ export function reachedShown(
           shown,
           chats: [],
         }
-      : { ...was, ...settled, shown }
+      : shown === "live"
+        ? { ...withoutUnread(was), ...settled, shown }
+        : { ...was, ...settled, shown }
   return new Map(held).set(gatewayKey, next)
 }
 

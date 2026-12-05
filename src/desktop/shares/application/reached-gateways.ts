@@ -64,7 +64,7 @@ export interface ReachedPorts<S, W extends GuestSource> {
   organization(): Promise<ReachOrganization<S> | "unlinked" | "unreachable">
   /** What a gateway shares with the person, read over its live session, at most `pages` pages. */
   received(session: S, pages: number): Promise<SharesRead>
-  /** Hears each change of which organizations the window is signed in to or connected to. */
+  /** Hears each change of which organizations the window is connected to. */
   onOrganizations(listener: () => void): () => void
   /** Whether a session is still open: a closed one is not lent, and a source waits for the next. */
   open(session: S): boolean
@@ -94,7 +94,7 @@ export interface ReachedGateways<W> {
   entries(): readonly ReachedEntry<W>[]
   /** Hears each change of `reached` or `entries`. */
   subscribe(listener: () => void): () => void
-  /** Hears each change of which organizations the window is signed in to: a time to read again. */
+  /** Hears each change of which organizations the window is connected to: a time to read again. */
   onOrganizations(listener: () => void): () => void
   /** Ends every reach and holds nothing; a later read starts again. */
   stop(): Promise<void>
@@ -148,6 +148,7 @@ export function reachedGateways<S, W extends GuestSource>(
     { promise: Promise<S>; resolve: (s: S) => void; reject: (e: unknown) => void }
   >()
   const listeners = new Set<() => void>()
+  const newestAsked = new Map<string, number>()
 
   const liveSession = (gatewayKey: string): S | undefined => {
     const session = sessions.get(gatewayKey)
@@ -251,11 +252,13 @@ export function reachedGateways<S, W extends GuestSource>(
     if (ending || gateway === undefined || session === undefined) return
     asked += 1
     const seq = asked
+    newestAsked.set(gatewayKey, seq)
     const { generation } = gateway
     ports.received(session, pages).then(
       (value) => set(reachedAnswered(held, gatewayKey, generation, seq, value)),
       (error: unknown) => {
-        set(reachedUnread(held, gatewayKey, generation))
+        if (newestAsked.get(gatewayKey) === seq)
+          set(reachedUnread(held, gatewayKey, generation))
         console.warn("A personal gateway's shares were not read", gatewayKey, error)
       },
     )

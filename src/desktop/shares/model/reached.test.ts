@@ -133,6 +133,12 @@ describe("the gateways the window reaches", () => {
     expect(reachedReading(live)).toBe(true)
     expect(reachedReading(reachedUnread(live, "k", 1))).toBe(false)
     expect(reachedUnread(live, "k", 2)).toBe(live)
+    const back = reachedShown(
+      reachedShown(reachedUnread(live, "k", 1), "k", "away"),
+      "k",
+      "live",
+    )
+    expect(reachedReading(back)).toBe(true)
     const read = reachedAnswered(live, "k", 1, 1, { shares: [chat], nowMs: 1 })
     expect(reachedReading(read)).toBe(false)
     expect(reachedReading(reachedShown(offered, "k", "ended"))).toBe(false)
