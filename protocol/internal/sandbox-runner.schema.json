@@ -1238,6 +1238,34 @@
         }
       },
       "required": ["type"]
+    },
+    "BootstrapClaims": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The signed body of a bootstrap token: nsb1.<base64url-nopad(claims JSON)>.<base64url-nopad(Ed25519 signature by the deployment's DeploymentSigner over 'nessa-sandbox-bootstrap/v1' || the claims bytes as sent)>. The leader mints it for one generation's create and the provider delivers it to the runner as a secret (NESSA_BOOTSTRAP_TOKEN). The runner reads sandbox, storeIncarnation and generation from it without verifying (sandbox_runner::read_bootstrap_claims_unverified); the leader verifies it on the first hello.",
+      "properties": {
+        "deployment": { "type": "string", "minLength": 1 },
+        "cell": { "type": "string", "minLength": 1 },
+        "sandbox": { "$ref": "#/$defs/SandboxId" },
+        "storeIncarnation": { "$ref": "#/$defs/StoreIncarnation" },
+        "generation": { "$ref": "#/$defs/Generation" },
+        "exp": { "type": "integer", "minimum": 0, "description": "Unix ms; at most the wake budget after minting." }
+      },
+      "required": ["deployment", "cell", "sandbox", "storeIncarnation", "generation", "exp"]
+    },
+    "SessionClaims": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The signed body of a session token: nss1.<base64url-nopad(claims JSON)>.<base64url-nopad(Ed25519 signature by the deployment's DeploymentSigner over 'nessa-sandbox-session/v1' || the claims bytes as sent)>. Carried in adopt; the runner presents it in every later hello of the instance.",
+      "properties": {
+        "deployment": { "type": "string", "minLength": 1 },
+        "sandbox": { "$ref": "#/$defs/SandboxId" },
+        "storeIncarnation": { "$ref": "#/$defs/StoreIncarnation" },
+        "generation": { "$ref": "#/$defs/Generation" },
+        "instance": { "$ref": "#/$defs/InstanceNonce" },
+        "exp": { "type": "integer", "minimum": 0, "description": "Unix ms; one hour after minting." }
+      },
+      "required": ["deployment", "sandbox", "storeIncarnation", "generation", "instance", "exp"]
     }
   }
 }
