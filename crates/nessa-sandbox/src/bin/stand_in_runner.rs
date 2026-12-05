@@ -12,13 +12,16 @@ use std::{
     time::Duration,
 };
 
+use nessa_sandbox::infrastructure::{
+    labels::hex,
+    runner_cli::{
+        digest_line, ArchiveLine, Archived, ARCHIVE, DIGEST, EXIT_RESTORE_FAILED, EXIT_TOO_LARGE,
+        RESTORE_SHA256, RESTORE_URL,
+    },
+};
 use sha2::{Digest, Sha256};
 
 type Tree = BTreeMap<String, Vec<u8>>;
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
 
 fn walk(base: &Path, folder: &Path, tree: &mut Tree) -> std::io::Result<()> {
     let Ok(entries) = std::fs::read_dir(folder) else {
@@ -48,7 +51,7 @@ fn tree(root: &Path) -> std::io::Result<Tree> {
     Ok(tree)
 }
 
-fn tree_digest(tree: &Tree) -> String {
+fn tree_digest(tree: &Tree) -> [u8; 32] {
     let mut hash = Sha256::new();
     for (path, bytes) in tree {
         hash.update(path.as_bytes());
@@ -56,7 +59,7 @@ fn tree_digest(tree: &Tree) -> String {
         hash.update(hex(&Sha256::digest(bytes)).as_bytes());
         hash.update(b"\n");
     }
-    hex(&hash.finalize())
+    hash.finalize().into()
 }
 
 fn unpack(root: &Path, archive: &[u8]) -> std::io::Result<()> {
@@ -107,9 +110,9 @@ fn arguments() -> Arguments {
 fn main() -> ExitCode {
     let arguments = arguments();
     match arguments.command.as_str() {
-        "digest" => match tree(&arguments.root) {
+        DIGEST => match tree(&arguments.root) {
             Ok(tree) => {
-                println!("{{\"tree\":\"{}\"}}", tree_digest(&tree));
+                println!("{}", digest_line(&tree_digest(&tree)));
                 ExitCode::SUCCESS
             }
             Err(error) => {
@@ -117,14 +120,17 @@ fn main() -> ExitCode {
                 ExitCode::from(1)
             }
         },
-        "archive" => {
+        ARCHIVE => {
             let Ok(tree) = tree(&arguments.root) else {
                 return ExitCode::from(1);
             };
             let bytes = serde_json::to_vec(&tree).unwrap_or_default();
             if bytes.len() as u64 > arguments.max_bytes {
-                println!("{{\"tooLarge\":true,\"maxBytes\":{}}}", arguments.max_bytes);
-                return ExitCode::from(3);
+                let line = ArchiveLine::TooLarge {
+                    max_bytes: arguments.max_bytes,
+                };
+                println!("{}", line.line());
+                return ExitCode::from(EXIT_TOO_LARGE);
             }
             let Some(out) = arguments.out else {
                 eprintln!("archive: no --out or file:// --upload");
@@ -134,27 +140,27 @@ fn main() -> ExitCode {
                 eprintln!("archive: {error}");
                 return ExitCode::from(1);
             }
-            println!(
-                "{{\"bytes\":{},\"sha256\":\"{}\",\"tree\":\"{}\"}}",
-                bytes.len(),
-                hex(&Sha256::digest(&bytes)),
-                tree_digest(&tree)
-            );
+            let archived = Archived {
+                bytes: bytes.len() as u64,
+                sha256: Sha256::digest(&bytes).into(),
+                tree: tree_digest(&tree),
+            };
+            println!("{}", ArchiveLine::Archived(archived).line());
             ExitCode::SUCCESS
         }
         _ => {
-            if let Ok(url) = std::env::var("NESSA_RESTORE_URL") {
-                let expected = std::env::var("NESSA_RESTORE_SHA256").unwrap_or_default();
+            if let Ok(url) = std::env::var(RESTORE_URL) {
+                let expected = std::env::var(RESTORE_SHA256).unwrap_or_default();
                 let archive = url
                     .strip_prefix("file://")
                     .and_then(|path| std::fs::read(path).ok());
                 match archive {
                     Some(archive) if hex(&Sha256::digest(&archive)) == expected => {
                         if unpack(&arguments.root, &archive).is_err() {
-                            return ExitCode::from(5);
+                            return ExitCode::from(EXIT_RESTORE_FAILED);
                         }
                     }
-                    _ => return ExitCode::from(5),
+                    _ => return ExitCode::from(EXIT_RESTORE_FAILED),
                 }
             }
             // What a harness waits for before it reads the tree: the real

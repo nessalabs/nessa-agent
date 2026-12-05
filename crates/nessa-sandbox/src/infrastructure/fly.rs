@@ -6,7 +6,7 @@
 //! model are `docs/state/services/gateway/sandbox-provider-key.md`.
 //!
 //! Secrets never pass through here: an `EnvValue::Secret` becomes a Fly app
-//! secret reference (`fly_secret_name`) that the machine's process maps into
+//! secret reference (`secret_variable_name`) that the machine's process maps into
 //! its environment, and the process ignores every other app secret.
 //! Snapshots are runner archives (`runner_cli`), uploaded by the runner to a
 //! `SnapshotBlobs` address through the Machines exec API.
@@ -27,11 +27,9 @@ use crate::{
         ProviderCapabilities, ProviderKind, SandboxError, SandboxProvider, SandboxRefusal,
         SecretValue, SnapshotBlobs, SnapshotMode, SnapshotRequest,
     },
-    domain::{
-        EnvValue, InstanceKey, ProviderInstanceId, SandboxId, SandboxSpec, SecretRef, SnapshotRef,
-    },
+    domain::{EnvValue, InstanceKey, ProviderInstanceId, SandboxId, SandboxSpec, SnapshotRef},
     infrastructure::{
-        labels::{snapshot_id, InstanceLabels, KEY},
+        labels::{secret_variable_name, snapshot_id, InstanceLabels, KEY},
         runner_cli::{archive_answer, archive_arguments, restore_environment, ArchiveTarget},
     },
 };
@@ -98,24 +96,6 @@ pub struct FlyMachinesProvider {
     conflict_retries: u32,
     conflict_backoff: Duration,
     egress: EgressEnforcement,
-}
-
-/// The Fly app secret an `EnvValue::Secret` names: `NESSA_<SCOPE>__<NAME>`,
-/// upper case, with every other character an underscore. Whoever writes the
-/// secret (the leader, through the Machines secrets API) uses this name.
-pub fn fly_secret_name(secret: &SecretRef) -> String {
-    let part = |text: &str| -> String {
-        text.chars()
-            .map(|character| {
-                if character.is_ascii_alphanumeric() {
-                    character.to_ascii_uppercase()
-                } else {
-                    '_'
-                }
-            })
-            .collect()
-    };
-    format!("NESSA_{}__{}", part(&secret.scope), part(&secret.name))
 }
 
 /// Fly's machine states, read as the port's.
@@ -247,7 +227,7 @@ impl FlyMachinesProvider {
                 }
                 EnvValue::Secret(secret) => secrets.push(json!({
                     "env_var": name.as_str(),
-                    "name": fly_secret_name(secret),
+                    "name": secret_variable_name(secret),
                 })),
             }
         }
@@ -316,13 +296,22 @@ impl FlyMachinesProvider {
         )))
     }
 
-    fn listed(machines: Vec<Machine>) -> Vec<Listed> {
+    /// Every live machine the filter matched, or an error: a machine whose
+    /// labels do not read back is never left out, since a restore destroys
+    /// what `list_deployment` shows.
+    fn listed(machines: Vec<Machine>) -> Result<Vec<Listed>, SandboxError> {
         machines
             .into_iter()
             .filter(|machine| !destroyed(machine))
-            .filter_map(|machine| {
-                let labels = InstanceLabels::from_pairs(&machine.config.metadata)?;
-                Some(Listed {
+            .map(|machine| {
+                let labels =
+                    InstanceLabels::from_pairs(&machine.config.metadata).ok_or_else(|| {
+                        SandboxError::Unavailable(format!(
+                            "machine {} carries labels this adapter did not write",
+                            machine.id
+                        ))
+                    })?;
+                Ok(Listed {
                     key: labels.key,
                     instance: ProviderInstanceId(machine.id),
                     state: instance_state(&machine.state),
@@ -425,9 +414,9 @@ impl SandboxProvider for FlyMachinesProvider {
             .await
             .map_err(read_error)?;
         let archived = archive_answer(&answer.stdout, limit).map_err(|error| match error {
-            SandboxError::SnapshotTooLarge { .. } => SandboxError::SnapshotTooLarge {
-                max_bytes: self.snapshot_max_bytes,
-            },
+            SandboxError::SnapshotTooLarge { .. } => {
+                SandboxError::SnapshotTooLarge { max_bytes: limit }
+            }
             other if answer.exit_code != 0 => SandboxError::Unavailable(format!(
                 "the runner's archive exited {}: {other}; {}",
                 answer.exit_code,
@@ -472,7 +461,7 @@ impl SandboxProvider for FlyMachinesProvider {
             .list("nessa_sandbox", sandbox.as_str(), false)
             .await
             .map_err(read_error)?;
-        Ok(Self::listed(machines))
+        Self::listed(machines)
     }
 
     async fn list_deployment(
@@ -484,7 +473,7 @@ impl SandboxProvider for FlyMachinesProvider {
             .list("nessa_deployment", deployment.as_str(), false)
             .await
             .map_err(read_error)?;
-        Ok(Self::listed(machines))
+        Self::listed(machines)
     }
 }
 
@@ -509,18 +498,6 @@ mod tests {
         ] {
             assert_eq!(instance_state(fly), ours, "{fly}");
         }
-    }
-
-    #[test]
-    fn a_secret_name_is_upper_case_and_plain() {
-        let secret = SecretRef {
-            scope: "deployment".to_owned(),
-            name: "sandbox-bootstrap/sbx-1".to_owned(),
-        };
-        assert_eq!(
-            fly_secret_name(&secret),
-            "NESSA_DEPLOYMENT__SANDBOX_BOOTSTRAP_SBX_1"
-        );
     }
 
     fn machine(id: &str, state: &str, created_at: &str) -> Machine {

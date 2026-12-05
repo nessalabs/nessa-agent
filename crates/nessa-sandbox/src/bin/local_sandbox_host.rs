@@ -7,7 +7,7 @@
 //! `{"id", "op", ...}` and each answer `{"id", "ok": ...}` or
 //! `{"id", "error": ...}`. A spec's bootstrap token is the secret
 //! `deployment/sandbox-bootstrap`, revealed from the host's environment under
-//! its Fly secret name (`NESSA_DEPLOYMENT__SANDBOX_BOOTSTRAP`).
+//! its `secret_variable_name` (`NESSA_DEPLOYMENT__SANDBOX_2DBOOTSTRAP`).
 #![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 
 use std::{collections::BTreeMap, path::PathBuf, process::ExitCode, sync::Arc};
@@ -19,9 +19,9 @@ use nessa_sandbox::{
         InstanceState, SandboxError, SandboxProvider, SecretSource, SecretValue, SnapshotRequest,
     },
     infrastructure::{
-        fly_secret_name,
+        labels::{hex, unhex32},
         local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider},
-        FileSnapshotBlobs,
+        secret_variable_name, FileSnapshotBlobs,
     },
     EgressRule, EnvName, EnvValue, Generation, HostName, ImageRef, InstanceKey, SandboxId,
     SandboxLabels, SandboxSize, SandboxSpec, SecretRef, SnapshotRef,
@@ -34,10 +34,10 @@ struct EnvironmentSecrets;
 #[async_trait]
 impl SecretSource for EnvironmentSecrets {
     async fn reveal(&self, secret: &SecretRef) -> Result<SecretValue, SandboxError> {
-        std::env::var(fly_secret_name(secret))
+        std::env::var(secret_variable_name(secret))
             .map(SecretValue::new)
             .map_err(|_| {
-                SandboxError::InvalidSpec(format!("no secret {}", fly_secret_name(secret)))
+                SandboxError::InvalidSpec(format!("no secret {}", secret_variable_name(secret)))
             })
     }
 }
@@ -47,21 +47,6 @@ fn bootstrap() -> SecretRef {
         scope: "deployment".to_owned(),
         name: "sandbox-bootstrap".to_owned(),
     }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-fn unhex32(text: &str) -> Option<[u8; 32]> {
-    if text.len() != 64 {
-        return None;
-    }
-    let mut bytes = [0u8; 32];
-    for (index, byte) in bytes.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(text.get(index * 2..index * 2 + 2)?, 16).ok()?;
-    }
-    Some(bytes)
 }
 
 fn text<'a>(request: &'a Value, field: &str) -> Result<&'a str, String> {
@@ -167,7 +152,7 @@ async fn answer(provider: &LocalProcessProvider, request: &Value) -> Result<Valu
                 .create(&key, &spec(request, &key)?)
                 .await
                 .map_err(error)?;
-            json!({ "instance": created.instance.0, "state": state(created.state) })
+            json!({ "instance": created.instance.0, "name": key.name(), "state": state(created.state) })
         }
         "restore" => {
             let key = key(request)?;
@@ -175,7 +160,7 @@ async fn answer(provider: &LocalProcessProvider, request: &Value) -> Result<Valu
                 .restore(&key, &spec(request, &key)?, &snapshot(request)?)
                 .await
                 .map_err(error)?;
-            json!({ "instance": created.instance.0, "state": state(created.state) })
+            json!({ "instance": created.instance.0, "name": key.name(), "state": state(created.state) })
         }
         "start" => {
             provider.start(&key(request)?).await.map_err(error)?;

@@ -1,5 +1,10 @@
-//! The runner's command line, as both providers call it (P2-6a owns the
-//! runner and its archive format):
+//! The runner's command line: the one owner of its words, answers and boot
+//! variables. The providers call it and the runner (P2-6a) prints its
+//! answers with `ArchiveLine` and `digest_line`, so neither side types them
+//! again. `archive` is the provider's trigger of the runner's one snapshot
+//! handler: the leader's `snapshot` frame (§9, `cmdEpoch`-fenced) reaches the
+//! same handler over the lease channel, and both quiesce the runner first.
+//! `SandboxProvider::snapshot` of a `RunnerArchive` provider takes this path.
 //! - `archive --max-bytes N (--upload URL | --out FILE) [--root DIR]` prints
 //!   one JSON line: `{"bytes","sha256","tree"}`, or `{"tooLarge":true,
 //!   "maxBytes":N}` (exit 3, nothing written), or `{"busy":true}` (exit 4: a
@@ -17,6 +22,15 @@ use crate::{
 pub const RESTORE_URL: &str = "NESSA_RESTORE_URL";
 pub const RESTORE_SHA256: &str = "NESSA_RESTORE_SHA256";
 
+pub const ARCHIVE: &str = "archive";
+pub const DIGEST: &str = "digest";
+/// The answer's exit codes besides 0.
+pub const EXIT_TOO_LARGE: u8 = 3;
+pub const EXIT_BUSY: u8 = 4;
+/// A restore that cannot fetch or check its archive exits with this, before
+/// any hello.
+pub const EXIT_RESTORE_FAILED: u8 = 5;
+
 pub enum ArchiveTarget<'a> {
     Upload(&'a str),
     Out(&'a str),
@@ -28,7 +42,7 @@ pub fn archive_arguments(max_bytes: u64, target: ArchiveTarget<'_>) -> Vec<Strin
         ArchiveTarget::Out(path) => ("--out", path),
     };
     vec![
-        "archive".to_owned(),
+        ARCHIVE.to_owned(),
         "--max-bytes".to_owned(),
         max_bytes.to_string(),
         flag.to_owned(),
@@ -41,6 +55,36 @@ pub struct Archived {
     pub bytes: u64,
     pub sha256: [u8; 32],
     pub tree: [u8; 32],
+}
+
+/// What `archive` prints, as one JSON line.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ArchiveLine {
+    Archived(Archived),
+    TooLarge { max_bytes: u64 },
+    Busy,
+}
+
+impl ArchiveLine {
+    pub fn line(&self) -> String {
+        match self {
+            Self::Archived(archived) => serde_json::json!({
+                "bytes": archived.bytes,
+                "sha256": hex(&archived.sha256),
+                "tree": hex(&archived.tree),
+            }),
+            Self::TooLarge { max_bytes } => {
+                serde_json::json!({ "tooLarge": true, "maxBytes": max_bytes })
+            }
+            Self::Busy => serde_json::json!({ "busy": true }),
+        }
+        .to_string()
+    }
+}
+
+/// What `digest` prints.
+pub fn digest_line(tree: &[u8; 32]) -> String {
+    serde_json::json!({ "tree": hex(tree) }).to_string()
 }
 
 #[derive(Deserialize)]
@@ -139,6 +183,28 @@ mod tests {
     use super::*;
 
     const SHA: &str = "abababababababababababababababababababababababababababababababab";
+
+    #[test]
+    fn every_line_the_runner_prints_reads_back() {
+        let archived = Archived {
+            bytes: 9,
+            sha256: [1; 32],
+            tree: [2; 32],
+        };
+        assert_eq!(
+            archive_answer(&ArchiveLine::Archived(archived).line(), 64),
+            Ok(archived)
+        );
+        assert_eq!(
+            archive_answer(&ArchiveLine::TooLarge { max_bytes: 9 }.line(), 64),
+            Err(SandboxError::SnapshotTooLarge { max_bytes: 64 })
+        );
+        assert!(matches!(
+            archive_answer(&ArchiveLine::Busy.line(), 64),
+            Err(SandboxError::Unavailable(_))
+        ));
+        assert_eq!(digest_answer(&digest_line(&[3; 32])), Ok([3; 32]));
+    }
 
     #[test]
     fn every_archive_answer_is_read() {

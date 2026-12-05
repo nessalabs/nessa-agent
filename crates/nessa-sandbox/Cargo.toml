@@ -45,3 +45,4 @@ workspace = true
 [[bin]]
 name = "nessa-local-sandbox-host"
 path = "src/bin/local_sandbox_host.rs"
+required-features = ["contract-tests"]

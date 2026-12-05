@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { setTimeout as sleep } from "node:timers/promises"
+import { waitFor } from "../lib/gateway-stack.mjs"
 import { startLocalSandboxHost } from "../lib/local-sandbox-host.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
@@ -9,6 +9,7 @@ export const plan = {
   default: 1,
   what: "a team chat's sandbox on the local-process provider: create twice, stop and start, snapshot, restore to the next generation, a crashed runner, destroy, and a retired key refused",
   after: 350,
+  needs: ["sandboxHost"],
   make: (knobs) =>
     Array.from({ length: knobs.sandboxLifecycles }, (_, slot) => ({
       kind: "sandboxLifecycle",
@@ -23,25 +24,16 @@ function conversation(slot) {
   return `5b0c0000-0000-4000-8000-${String(slot).padStart(12, "0")}`
 }
 
-async function settles(host, fields, wanted, ms = 15_000) {
-  const end = Date.now() + ms
+async function settles(host, fields, wanted) {
   let last
-  while (Date.now() < end) {
+  await waitFor(async () => {
     last = (await host.call("state", fields)).ok
-    if (wanted.includes(last)) return last
-    await sleep(100)
-  }
+    return wanted.includes(last)
+  }, 15_000)
   return last
 }
 
-async function appears(path, ms = 15_000) {
-  const end = Date.now() + ms
-  while (Date.now() < end) {
-    if (existsSync(path)) return true
-    await sleep(100)
-  }
-  return false
-}
+const appears = (path) => waitFor(() => existsSync(path), 15_000)
 
 /**
  * sandboxLifecycle (P2-6b, the provider half; P2-6e adds the gateway's): the
@@ -54,19 +46,21 @@ async function appears(path, ms = 15_000) {
  */
 export default async function sandboxLifecycleStep(run, step, failures) {
   const say = (message) => failures.push(`sandboxLifecycle: ${message}`)
-  const host = run?.fixtures?.sandboxHost ?? (await startLocalSandboxHost())
-  const owned = !run?.fixtures?.sandboxHost
+  // The fixture registry starts the host for `plan.needs`; without it the
+  // step starts and ends its own.
+  const fixture = run?.fixtures?.sandboxHost
+  const own = fixture ? null : await startLocalSandboxHost()
+  const host = fixture ?? own
   const g1 = { conversation: conversation(step.slot), deployment: DEPLOYMENT, generation: 1 }
   const g2 = { ...g1, generation: 2 }
-  const name = (fields) =>
-    `sbx-${fields.conversation}-5a5a5a5a-g${fields.generation}`
   try {
     const first = await host.call("create", g1)
     const again = await host.call("create", g1)
+    const g1Name = first.ok?.name
     if (!first.ok || again.ok?.instance !== first.ok.instance)
       say(`a second create did not answer the same instance: ${JSON.stringify([first, again])}`)
     if ((await settles(host, g1, ["running"])) !== "running") say("g1 never ran")
-    const table = host.instances().find((entry) => entry.name === name(g1))
+    const table = host.instances().find((entry) => entry.name === g1Name)
     if (!table?.alive) say(`g1's runner is not in the process table: ${JSON.stringify(table)}`)
     if (JSON.stringify(table?.labels ?? {}).includes("nsb1."))
       say("the bootstrap token was written into instance.json")
@@ -86,18 +80,19 @@ export default async function sandboxLifecycleStep(run, step, failures) {
     if (!shot.ok) say(`snapshot failed: ${shot.error}`)
     const restored = await host.call("restore", { ...g2, snapshot: shot.ok })
     if (!restored.ok) say(`restore failed: ${restored.error}`)
+    const g2Name = restored.ok?.name
     await host.call("stop", g1)
     await settles(host, g1, ["stopped"])
     if ((await host.call("state", g2)).ok !== "running") say("stopping g1 touched g2")
-    const g2Table = host.instances().find((entry) => entry.name === name(g2))
+    const g2Table = host.instances().find((entry) => entry.name === g2Name)
     const restoredFile = join(g2Table?.workspace ?? "", "work.txt")
     if (!(await appears(restoredFile)) || readFileSync(restoredFile, "utf8") !== "turn one")
       say("g2 does not hold the snapshotted work")
 
-    host.crash(name(g2))
+    host.crash(g2Name)
     if ((await settles(host, g2, ["stopped"])) !== "stopped") say("a crashed runner did not read as stopped")
     const listed = await host.call("list", { conversation: g1.conversation })
-    if (!listed.ok?.some((entry) => entry.name === name(g2)))
+    if (!listed.ok?.some((entry) => entry.name === g2Name))
       say("the crashed instance is not listed for the sweep")
     await host.call("start", g2)
     if ((await settles(host, g2, ["running"])) !== "running") say("g2 did not start after its crash")
@@ -116,8 +111,8 @@ export default async function sandboxLifecycleStep(run, step, failures) {
   } catch (error) {
     say(error.message)
   } finally {
-    if (owned) {
-      const left = await host.close()
+    if (own) {
+      const left = await own.close()
       if (left.length) say(`runners outlived the host: ${left.join(", ")}`)
     }
   }

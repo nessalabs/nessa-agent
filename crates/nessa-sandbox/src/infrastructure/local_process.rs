@@ -298,9 +298,13 @@ impl LocalProcessProvider {
             let Some(file) = self.read_instance(&entry.path()).await? else {
                 continue;
             };
-            let Some(labels) = InstanceLabels::from_pairs(&file.labels) else {
-                continue;
-            };
+            // Never left out: a restore destroys what `list_deployment` shows.
+            let labels = InstanceLabels::from_pairs(&file.labels).ok_or_else(|| {
+                SandboxError::Unavailable(format!(
+                    "{} carries labels this provider did not write",
+                    entry.path().display()
+                ))
+            })?;
             if !keep(&labels) {
                 continue;
             }
@@ -401,9 +405,9 @@ impl SandboxProvider for LocalProcessProvider {
             .run(&folder, &archive_arguments(limit, target))
             .await?;
         let archived = archive_answer(&stdout, limit).map_err(|error| match error {
-            SandboxError::SnapshotTooLarge { .. } => SandboxError::SnapshotTooLarge {
-                max_bytes: self.snapshot_max_bytes,
-            },
+            SandboxError::SnapshotTooLarge { .. } => {
+                SandboxError::SnapshotTooLarge { max_bytes: limit }
+            }
             other if code != 0 => {
                 SandboxError::Unavailable(format!("the runner's archive exited {code}: {other}"))
             }

@@ -29,7 +29,7 @@ use nessa_sandbox::{
         EgressEnforcement, SandboxError, SandboxProvider, SandboxRefusal, SecretValue,
     },
     infrastructure::{
-        fly_secret_name, runner_cli::digest_answer, FileSnapshotBlobs, FlyConfig,
+        runner_cli::digest_answer, secret_variable_name, FileSnapshotBlobs, FlyConfig,
         FlyMachinesProvider,
     },
     ImageRef, InstanceKey, SecretRef,
@@ -306,7 +306,7 @@ async fn set_app_secret(setup: &Setup, name: &str, value: &str) {
 async fn the_fly_provider_keeps_the_provider_contract() {
     let setup = setup(5).await;
     let (reference, value) = secret();
-    set_app_secret(&setup, &fly_secret_name(&reference), &value).await;
+    set_app_secret(&setup, &secret_variable_name(&reference), &value).await;
     // Another sandbox's secret, which this machine must not receive.
     set_app_secret(&setup, "NESSA_DEPLOYMENT__OTHER", "someone-elses").await;
     let harness = Harness {
