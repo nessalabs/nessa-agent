@@ -150,6 +150,34 @@ describe("guest reach", () => {
     expect(fake.calls.filter((call) => call.startsWith("dial"))).toEqual(["dial k s1"])
   })
 
+  it("stopping hangs up every reach, live or with its dial still answering", async () => {
+    const fake = new Fake()
+    const { reach } = reaches(fake)
+    reach.read(offers("k", "m"))
+    await settle()
+    fake.attests[0]!.resolve("s1")
+    fake.attests[1]!.resolve("s2")
+    await settle()
+    fake.dials[0]!.resolve("/guest/k/session")
+    await settle()
+    const session = fake.session()
+    fake.opens[0]!.resolve(session)
+    await settle()
+    const stopped = reach.stop()
+    await settle()
+    expect(fake.calls).not.toContain("hangUp m")
+    fake.dials[1]!.resolve("/guest/m/session")
+    await stopped
+    expect(session.ended).toBe(true)
+    expect(fake.calls.filter((call) => call.startsWith("hangUp")).sort()).toEqual([
+      "hangUp k",
+      "hangUp m",
+    ])
+    expect(fake.calls.filter((call) => call.startsWith("open"))).toEqual([
+      "open /guest/k/session",
+    ])
+  })
+
   it("an answer for an earlier generation never dials", async () => {
     const fake = new Fake()
     const { reach } = reaches(fake)

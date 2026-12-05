@@ -1,11 +1,14 @@
 use super::state::{GuestRoutes, ProductRouteState};
+use crate::guest_bridge::application::BridgeEnd;
 use nessa_auth::adapters::guest_roster::GuestSlot;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{
     AuthenticatedSession, RefusedSignIn, SessionEnd, SessionEvent, SessionJournal, SessionKind,
     SessionRecord,
 };
-use std::sync::Arc;
+use nessa_auth::domain::{pairing::DeviceKey, PrincipalId};
+use std::sync::{Arc, OnceLock};
+use tokio::sync::watch;
 
 pub(super) struct SocketJournal {
     journal: Option<Arc<dyn SessionJournal>>,
@@ -13,6 +16,8 @@ pub(super) struct SocketJournal {
     session: String,
     identity: AuthenticatedSession,
     guest: Option<(Arc<GuestRoutes>, GuestSlot)>,
+    bridge: OnceLock<DeviceKey>,
+    lease: OnceLock<watch::Receiver<Option<BridgeEnd>>>,
 }
 
 impl SocketJournal {
@@ -28,6 +33,8 @@ impl SocketJournal {
             session: identity.context().credential_id().as_str().to_owned(),
             identity,
             guest: Some((guests, slot)),
+            bridge: OnceLock::new(),
+            lease: OnceLock::new(),
         }
     }
 
@@ -42,6 +49,8 @@ impl SocketJournal {
             session: uuid::Uuid::new_v4().to_string(),
             identity,
             guest: None,
+            bridge: OnceLock::new(),
+            lease: OnceLock::new(),
         };
         let Some(journal) = state.accounts.sessions.clone() else {
             return Ok(entered);
@@ -65,8 +74,30 @@ impl SocketJournal {
         let Some(journal) = self.journal.clone() else {
             return;
         };
-        let record = SessionRecord::denied(self.kind, &self.session, current, method);
+        let record = SessionRecord {
+            bridge: self.bridge.get().copied(),
+            ..SessionRecord::denied(self.kind, &self.session, current, method)
+        };
         spawn_record(journal, record);
+    }
+
+    pub(super) fn bridging(&self, gateway: DeviceKey) {
+        let _ = self.bridge.set(gateway);
+    }
+
+    pub(super) fn ends_with(&self, lease: watch::Receiver<Option<BridgeEnd>>) {
+        let _ = self.lease.set(lease);
+    }
+
+    fn end(&self) -> (SessionEnd, Option<PrincipalId>) {
+        let ended = self.lease.get().and_then(|lease| lease.borrow().clone());
+        match ended {
+            None => (SessionEnd::Closed, None),
+            Some(BridgeEnd::Replaced) => (SessionEnd::Replaced, None),
+            Some(BridgeEnd::Unlinked) => (SessionEnd::Unlinked, None),
+            Some(BridgeEnd::RefreshRefused) => (SessionEnd::RefreshRefused, None),
+            Some(BridgeEnd::HungUp { by }) => (SessionEnd::HungUp, Some(by)),
+        }
     }
 }
 
@@ -80,12 +111,17 @@ impl Drop for SocketJournal {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
-        let ended = SessionRecord::of(
-            SessionEvent::Ended(SessionEnd::Closed),
-            self.kind,
-            &self.session,
-            &self.identity,
-        );
+        let (end, initiator) = self.end();
+        let ended = SessionRecord {
+            initiator,
+            bridge: self.bridge.get().copied(),
+            ..SessionRecord::of(
+                SessionEvent::Ended(end),
+                self.kind,
+                &self.session,
+                &self.identity,
+            )
+        };
         runtime.spawn(async move {
             let ended = match guest {
                 None => Some(ended),
@@ -135,6 +171,7 @@ pub(super) fn refused_sign_in(state: &ProductRouteState, refused: &RefusedSignIn
             initiator: None,
             method: None,
             guest: None,
+            bridge: None,
         },
     );
 }

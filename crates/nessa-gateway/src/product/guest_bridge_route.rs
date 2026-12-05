@@ -66,6 +66,7 @@ where
         handshake,
         ..
     } = *signed;
+    journal.bridging(gateway);
     match bridge_admits(state, &session, &journal).await {
         Ok(()) => {}
         Err(SessionCloseReason::TemporaryUnavailable) => {
@@ -88,6 +89,7 @@ where
         id: lease.id,
     };
     let mut ended = lease.ended;
+    journal.ends_with(ended.clone());
     let mut refreshes = lease.refreshes;
     let statement = lease.route.statement.clone();
     let handshake_timeout = state.settings.handshake_timeout();
@@ -272,11 +274,10 @@ async fn unless_ended<T>(
 }
 
 async fn lease_end(ended: &mut watch::Receiver<Option<BridgeEnd>>) -> SessionCloseReason {
-    match ended.wait_for(Option::is_some).await.map(|end| *end) {
+    match ended.wait_for(Option::is_some).await.map(|end| end.clone()) {
         Ok(Some(BridgeEnd::RefreshRefused)) => SessionCloseReason::GuestRetry,
-        Ok(Some(BridgeEnd::Replaced | BridgeEnd::HungUp) | None) | Err(_) => {
-            SessionCloseReason::GuestEnded
-        }
+        Ok(Some(BridgeEnd::Replaced | BridgeEnd::HungUp { .. } | BridgeEnd::Unlinked) | None)
+        | Err(_) => SessionCloseReason::GuestEnded,
     }
 }
 

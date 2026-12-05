@@ -244,7 +244,7 @@ where
                 }
             }
         }
-        Entered::Guest(session, journal) => (session, journal),
+        Entered::Guest(session, journal) => (session, *journal),
         Entered::App(app) => {
             let journal =
                 match SocketJournal::enter(state, SessionKind::App, app.app_identity().clone())
@@ -492,7 +492,11 @@ where
     let proved = proof.proved_key(socket);
     if let Some(entered) = enter_guest(state, proved, &params.credential).await {
         return match entered {
-            Ok((identity, journal)) => Ok((frame.id, Entered::Guest(identity, journal), handshake)),
+            Ok((identity, journal)) => Ok((
+                frame.id,
+                Entered::Guest(identity, Box::new(journal)),
+                handshake,
+            )),
             Err(AccessError::Unavailable) => Err((frame.id, "temporarily_unavailable")),
             Err(_) => Err((frame.id, "unauthorized")),
         };
@@ -534,7 +538,7 @@ where
 /// or an installed app.
 enum Entered {
     Person(AuthenticatedSession),
-    Guest(AuthenticatedSession, SocketJournal),
+    Guest(AuthenticatedSession, Box<SocketJournal>),
     App(Box<ScopedAppSession>),
 }
 
@@ -641,8 +645,12 @@ fn guest_current(
         .roster
         .current_by_credential(credential)
         .ok_or_else(|| match guests.roster.ended_by_credential(credential) {
-            Some(SessionEnd::Unlinked | SessionEnd::Replaced) => AccessError::InactiveMembership,
-            Some(SessionEnd::Closed | SessionEnd::Expired) | None => AccessError::CredentialExpired,
+            Some(SessionEnd::Unlinked | SessionEnd::Replaced | SessionEnd::HungUp) => {
+                AccessError::InactiveMembership
+            }
+            Some(SessionEnd::Closed | SessionEnd::Expired | SessionEnd::RefreshRefused) | None => {
+                AccessError::CredentialExpired
+            }
         })?;
     if current.principal() != session.context().principal_id() {
         return Err(AccessError::IdentityMismatch);

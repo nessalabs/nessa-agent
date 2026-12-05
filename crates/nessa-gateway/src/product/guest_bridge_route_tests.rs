@@ -94,7 +94,13 @@ async fn a_lease_end_closes_the_bridge_by_its_cause() {
     for (end, reason) in [
         (BridgeEnd::RefreshRefused, SessionCloseReason::GuestRetry),
         (BridgeEnd::Replaced, SessionCloseReason::GuestEnded),
-        (BridgeEnd::HungUp, SessionCloseReason::GuestEnded),
+        (
+            BridgeEnd::HungUp {
+                by: nessa_auth::domain::PrincipalId::new("kai").unwrap(),
+            },
+            SessionCloseReason::GuestEnded,
+        ),
+        (BridgeEnd::Unlinked, SessionCloseReason::GuestEnded),
     ] {
         let (sender, mut ended) = watch::channel(None);
         sender.send(Some(end)).unwrap();

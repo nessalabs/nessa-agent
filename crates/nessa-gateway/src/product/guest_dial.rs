@@ -64,7 +64,7 @@ pub(super) async fn dispatch(
     let answer = match method {
         ProductMethod::GuestKey => key(state, &frame).await,
         ProductMethod::GuestDial => dial(state, &frame).await,
-        ProductMethod::GuestHangUp => hang_up(state, &frame).await,
+        ProductMethod::GuestHangUp => hang_up(state, session, &frame).await,
         _ => Err(GuestDialErrorCode::InvalidRequest),
     };
     answer.unwrap_or_else(|code| {
@@ -107,14 +107,22 @@ async fn dial(state: &ProductRouteState, frame: &RequestFrame) -> Answer {
     ))
 }
 
-async fn hang_up(state: &ProductRouteState, frame: &RequestFrame) -> Answer {
+async fn hang_up(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: &RequestFrame,
+) -> Answer {
     let params: GuestHangUpParams = serde_json::from_value(frame.params.clone())
         .map_err(|_| GuestDialErrorCode::InvalidRequest)?;
     let gateway =
         DeviceKey::from_hex(&params.gateway_key).ok_or(GuestDialErrorCode::InvalidRequest)?;
     let (bridges, service) = parts(state)?;
     bridges
-        .hang_up(&ServiceLinks(service), &gateway)
+        .hang_up(
+            &ServiceLinks(service),
+            &gateway,
+            session.context().principal_id(),
+        )
         .await
         .map_err(refusal_code)?;
     Ok(success(&frame.id, &EmptyResult {}))

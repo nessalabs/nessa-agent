@@ -154,7 +154,7 @@ async fn an_unlinked_gateway_or_a_link_without_a_relay_answers_not_linked() {
             Err(DialRefusal::NotLinked)
         );
         assert_eq!(
-            bridges.hang_up(&links, &personal(9)).await,
+            bridges.hang_up(&links, &personal(9), &kai()).await,
             Err(DialRefusal::NotLinked)
         );
         assert!(bridges.open_bridge(&links, &personal(9)).await.is_none());
@@ -319,8 +319,8 @@ async fn hang_up_ends_the_bridge_and_no_bridge_opens_without_a_dial() {
         .await
         .unwrap();
     let lease = bridges.open_bridge(&links, &personal(9)).await.unwrap();
-    bridges.hang_up(&links, &personal(9)).await.unwrap();
-    assert_eq!(*lease.ended.borrow(), Some(BridgeEnd::HungUp));
+    bridges.hang_up(&links, &personal(9), &kai()).await.unwrap();
+    assert_eq!(*lease.ended.borrow(), Some(BridgeEnd::HungUp { by: kai() }));
     assert_eq!(bridges.held(), 0);
     assert!(bridges.open_bridge(&links, &personal(9)).await.is_none());
 }
@@ -415,7 +415,7 @@ async fn a_link_that_ends_or_names_another_person_drops_every_dial_and_ends_its_
             .unwrap();
         let lease = bridges.open_bridge(&links, &personal(9)).await.unwrap();
         bridges.follow_link(&relink).await;
-        assert_eq!(*lease.ended.borrow(), Some(BridgeEnd::HungUp), "{label}");
+        assert_eq!(*lease.ended.borrow(), Some(BridgeEnd::Unlinked), "{label}");
         assert_eq!(bridges.held(), 0, "{label}");
         assert!(
             bridges.open_bridge(&relink, &personal(9)).await.is_none(),

@@ -52,10 +52,11 @@ pub enum DialRefusal {
     Statement(StatementRefusal),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BridgeEnd {
     Replaced,
-    HungUp,
+    HungUp { by: PrincipalId },
+    Unlinked,
     RefreshRefused,
 }
 
@@ -100,7 +101,7 @@ impl Dials {
         }
         for (_, dial) in self.held.drain() {
             if let Some(bridge) = dial.bridge {
-                let _ = bridge.end.send(Some(BridgeEnd::HungUp));
+                let _ = bridge.end.send(Some(BridgeEnd::Unlinked));
             }
         }
         self.under = under;
@@ -234,11 +235,12 @@ impl GuestBridges {
         &self,
         links: &dyn OrgLinks,
         gateway: &DeviceKey,
+        by: &PrincipalId,
     ) -> Result<(), DialRefusal> {
         let linked = self.linked(links).await?;
         if let Some(dial) = self.under(&linked).held.remove(gateway) {
             if let Some(bridge) = dial.bridge {
-                let _ = bridge.end.send(Some(BridgeEnd::HungUp));
+                let _ = bridge.end.send(Some(BridgeEnd::HungUp { by: by.clone() }));
             }
         }
         Ok(())

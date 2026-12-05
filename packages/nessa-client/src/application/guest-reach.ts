@@ -99,7 +99,7 @@ export class GuestReaches<S> {
     for (const [gatewayKey, reach] of this.reaches) {
       if (reached.has(gatewayKey)) continue
       this.reaches.delete(gatewayKey)
-      const ending = reach.end(true)
+      const ending = reach.end()
       this.endings.set(gatewayKey, ending)
       void ending.finally(() => {
         if (this.endings.get(gatewayKey) === ending) this.endings.delete(gatewayKey)
@@ -122,7 +122,7 @@ export class GuestReaches<S> {
 
   async stop(): Promise<void> {
     this.stopped = true
-    const ending = [...this.reaches.values()].map((reach) => reach.end(false))
+    const ending = [...this.reaches.values()].map((reach) => reach.end())
     this.reaches.clear()
     await Promise.all([...ending, ...this.endings.values()])
   }
@@ -147,13 +147,13 @@ class GuestReach<S> {
     this.running = { abort, done }
   }
 
-  async end(hangUp: boolean): Promise<void> {
+  async end(): Promise<void> {
     const running = this.running
     this.running = undefined
     running?.abort.abort()
     if (this.current.session !== undefined) this.ports.close(this.current.session)
     await running?.done
-    if (hangUp) await this.ports.hangUp(this.gatewayKey).catch(() => {})
+    await this.ports.hangUp(this.gatewayKey).catch(() => {})
   }
 
   private show(view: GuestReachView<S>, signal: AbortSignal): void {
