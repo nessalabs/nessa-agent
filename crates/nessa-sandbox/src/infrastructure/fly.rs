@@ -1,15 +1,3 @@
-//! `FlyMachinesProvider`: one Fly app per cell, one Machine per instance key
-//! (contracts §2.5). Fly has no idempotency key, so the adapter makes one
-//! ("Tagged"): the machine is named `key.name()`, which Fly refuses to give a
-//! second live machine, and its metadata carries the key and the spec's labels,
-//! which every call lists on, destroyed machines included. The design and its
-//! model are `docs/state/services/gateway/sandbox-provider-key.md`.
-//!
-//! Secrets never pass through here: an `EnvValue::Secret` becomes a Fly app
-//! secret reference (`secret_variable_name`) that the machine's process maps into
-//! its environment, and the process ignores every other app secret.
-//! Snapshots are runner archives (`runner_cli`), uploaded by the runner to a
-//! `SnapshotBlobs` address through the Machines exec API.
 mod machines;
 
 use std::{sync::Arc, time::Duration};
@@ -38,29 +26,18 @@ pub const DEFAULT_API: &str = "https://api.machines.dev";
 pub const RUNNER_PATH: &str = "/opt/nessa/bin/nessa-sandbox-runner";
 
 pub struct FlyConfig {
-    /// `DEFAULT_API`, or a test server.
     pub api: String,
-    /// The cell's sandbox app (`NESSA_FLY_APP`).
     pub app: String,
-    /// `NESSA_FLY_API_TOKEN`, scoped to the app.
     pub token: SecretValue,
     pub region: Option<String>,
     pub snapshot_max_bytes: u64,
-    /// The largest disk a spec may ask for: a machine's root file system.
     pub max_disk_gib: u32,
     pub max_cpus: u32,
     pub runner_path: String,
-    /// One API call; longer than Fly's own answer time.
     pub call_timeout: Duration,
-    /// How long the runner may take to archive a snapshot.
     pub archive_timeout: Duration,
-    /// Lookups after Fly says the name is taken but the list does not show
-    /// the machine yet.
     pub conflict_retries: u32,
     pub conflict_backoff: Duration,
-    /// What the image's runner enforces: `InsideOnly` with P2-6a's runner,
-    /// through its nftables owner match. A test against a fake Machines API,
-    /// which runs no runner, says `None`; hosted composition refuses `None`.
     pub egress: EgressEnforcement,
 }
 
@@ -98,14 +75,12 @@ pub struct FlyMachinesProvider {
     egress: EgressEnforcement,
 }
 
-/// Fly's machine states, read as the port's.
 pub fn instance_state(state: &str) -> InstanceState {
     match state {
         "started" => InstanceState::Running,
         "stopping" | "suspending" => InstanceState::Stopping,
         "stopped" | "suspended" | "failed" => InstanceState::Stopped,
         "destroying" | "destroyed" => InstanceState::Gone,
-        // created, starting, replacing, updating, and anything new
         _ => InstanceState::Starting,
     }
 }
@@ -114,16 +89,12 @@ fn destroyed(machine: &Machine) -> bool {
     instance_state(&machine.state) == InstanceState::Gone
 }
 
-/// What a lookup of one key found.
 enum Found {
     Nothing,
     Retired,
     Live(Machine),
 }
 
-/// A destroyed machine of the key retires it, whatever else is listed; among
-/// live ones the oldest is the key's (there is at most one while Fly keeps
-/// names unique).
 fn found(machines: Vec<Machine>) -> Found {
     if machines.iter().any(destroyed) {
         return Found::Retired;
@@ -144,8 +115,6 @@ fn read_error(error: CallError) -> SandboxError {
     }
 }
 
-/// A failed call that changes something: a lost answer or a server error
-/// may have taken effect.
 fn write_error(error: CallError) -> SandboxError {
     match error {
         CallError::NotSent(detail) => SandboxError::Unavailable(detail),
@@ -266,9 +235,6 @@ impl FlyMachinesProvider {
         Ok(body)
     }
 
-    /// The create path of the model: look the key up; make the machine if
-    /// nothing is listed; after a delivered create, look again and undo it
-    /// if the key was destroyed meanwhile (`CheckAfterPost`).
     async fn ensure(&self, key: &InstanceKey, body: Value) -> Result<Created, SandboxError> {
         for attempt in 0..=self.conflict_retries {
             if attempt > 0 {
@@ -296,9 +262,6 @@ impl FlyMachinesProvider {
         )))
     }
 
-    /// Every live machine the filter matched, or an error: a machine whose
-    /// labels do not read back is never left out, since a restore destroys
-    /// what `list_deployment` shows.
     fn listed(machines: Vec<Machine>) -> Result<Vec<Listed>, SandboxError> {
         machines
             .into_iter()
@@ -440,8 +403,6 @@ impl SandboxProvider for FlyMachinesProvider {
     async fn destroy(&self, key: &InstanceKey) -> Result<Destroyed, SandboxError> {
         let machines = self.lookup(key).await?;
         if machines.is_empty() {
-            // Nothing listed: there may be a machine Fly does not list yet,
-            // and an absent key leaves no trace to retire it by.
             return Ok(Destroyed::Uncertain);
         }
         let mut answer = Destroyed::Confirmed;
@@ -507,7 +468,6 @@ mod tests {
     #[test]
     fn a_lookup_reads_retired_before_live_and_the_oldest_live_machine() {
         let states = ["created", "started", "stopped", "destroying", "destroyed"];
-        // Every list of up to three machines, in every order.
         let mut lists: Vec<Vec<(usize, &str)>> = vec![vec![]];
         for _ in 0..3 {
             let mut longer = Vec::new();

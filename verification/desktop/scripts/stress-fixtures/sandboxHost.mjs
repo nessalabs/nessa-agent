@@ -1,10 +1,5 @@
 import { startLocalSandboxHost } from "../lib/local-sandbox-host.mjs"
 
-/**
- * The local-process sandbox provider and its process table
- * (`lib/local-sandbox-host.mjs`). The registry ends it through the deferred
- * close alone, which fails when a runner outlives the host.
- */
 export default {
   name: "sandboxHost",
   needs: [],

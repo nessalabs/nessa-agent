@@ -1,6 +1,3 @@
-//! Snapshots as files in one folder, for the local-process provider and the
-//! fake Machines API in tests. Addresses are `file://` URLs, which the runner
-//! reads and writes directly.
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
@@ -39,7 +36,6 @@ pub fn file_url(path: &Path) -> String {
     format!("file://{}", path.display())
 }
 
-/// The path of a `file://` URL this module made.
 pub fn url_path(url: &str) -> Option<&Path> {
     url.strip_prefix("file://").map(Path::new)
 }

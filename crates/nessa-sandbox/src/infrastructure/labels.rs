@@ -1,7 +1,3 @@
-//! What a provider writes on an instance so a later call can find it again:
-//! the instance key and the spec's labels, as string pairs (Fly machine
-//! metadata, the local provider's `instance.json`). One codec for both, so
-//! `list_deployment` reads back exactly what `create` wrote.
 use std::collections::BTreeMap;
 
 use nessa_deployment::{CellId, DeploymentId, StoreIncarnation};
@@ -46,8 +42,6 @@ impl InstanceLabels {
         ])
     }
 
-    /// `None` for pairs this codec did not write, or that disagree with the
-    /// key name they carry.
     pub fn from_pairs(pairs: &BTreeMap<String, String>) -> Option<Self> {
         let key = InstanceKey {
             sandbox: SandboxId::parse(pairs.get(SANDBOX)?).ok()?,
@@ -70,7 +64,6 @@ pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// 64 lower-case hex digits, as `hex` writes them; anything else is `None`.
 pub fn unhex32(text: &str) -> Option<[u8; 32]> {
     let digits = text.as_bytes();
     if digits.len() != 64 || digits.iter().any(u8::is_ascii_uppercase) {
@@ -85,12 +78,6 @@ pub fn unhex32(text: &str) -> Option<[u8; 32]> {
     Some(bytes)
 }
 
-/// The one environment-variable name a `SecretRef` takes outside the
-/// process that holds its value: a Fly app secret, or the local sandbox
-/// host's environment. `NESSA_<scope>__<name>`, upper case; every character
-/// other than a lower-case letter or a digit is `_` and its two hex digits,
-/// so two references never share a name and `__` appears only as the
-/// separator.
 pub fn secret_variable_name(secret: &SecretRef) -> String {
     let part = |text: &str| -> String {
         text.chars()
@@ -110,7 +97,6 @@ pub fn secret_variable_name(secret: &SecretRef) -> String {
     format!("NESSA_{}__{}", part(&secret.scope), part(&secret.name))
 }
 
-/// A fresh snapshot id for `key`: the key name and 16 random hex digits.
 pub(crate) fn snapshot_id(key: &InstanceKey) -> Result<String, crate::application::SandboxError> {
     let mut nonce = [0u8; 8];
     getrandom::fill(&mut nonce).map_err(|error| {

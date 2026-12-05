@@ -1,14 +1,3 @@
-//! `LocalProcessProvider`: an instance is a folder `<root>/instances/<name>/`
-//! and a runner child process started with `--root <folder>/fs` (contracts
-//! §2.5). It is idempotent by key natively: one lock is held across each call,
-//! and the folder is the key's one record. A destroyed key leaves a tombstone
-//! in `<root>/retired/`, so it stays retired across restarts of the host.
-//!
-//! The process table is on disk for the `local-sandbox-host.mjs` fixture:
-//! each folder holds `instance.json` (the key's labels and environment
-//! references, never a secret value) and `runner.pid` while its runner lives.
-//! Run as an ordinary user, the runner cannot hold turns to the proxy, so the
-//! provider reports egress `None`.
 mod process;
 
 use std::{
@@ -46,27 +35,17 @@ use crate::{
 pub const INSTANCE_FILE: &str = "instance.json";
 pub const PID_FILE: &str = "runner.pid";
 
-/// What the provider needs from the operating system: start and stop one
-/// runner per instance, and run the runner's command line to completion.
-/// `ChildRunners` is the real one.
 #[async_trait]
 pub trait RunnerProcesses: Send + Sync + 'static {
-    /// Starts the runner of `name` on `folder` with exactly `environment`, and
-    /// writes its pid to `<folder>/runner.pid`.
     async fn spawn(
         &self,
         name: &str,
         folder: &Path,
         environment: &BTreeMap<String, String>,
     ) -> Result<(), SandboxError>;
-    /// Whether the runner of `name` is still running; reaps it if not.
     async fn alive(&self, name: &str) -> bool;
-    /// Asks the runner of `name` to stop; it is killed after the grace.
     async fn stop(&self, name: &str);
-    /// Kills the runner of `name` now and waits for it.
     async fn kill(&self, name: &str);
-    /// Runs the runner's command line on `folder` and gives its exit code and
-    /// standard output.
     async fn run(&self, folder: &Path, arguments: &[String])
         -> Result<(i32, String), SandboxError>;
 }
@@ -86,7 +65,6 @@ pub struct LocalProcessProvider {
     lose_next_answer: AtomicBool,
 }
 
-/// An environment entry as `instance.json` keeps it: a secret by reference.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 enum Entry {
@@ -123,8 +101,6 @@ impl LocalProcessProvider {
         }
     }
 
-    /// The contract's fault hook (case 12): the next call that changes
-    /// something takes effect and then loses its answer.
     pub fn lose_next_answer(&self) {
         self.lose_next_answer.store(true, Ordering::SeqCst);
     }
@@ -140,7 +116,6 @@ impl LocalProcessProvider {
         self.root.join("instances").join(key.name())
     }
 
-    /// The runner's root inside an instance folder.
     pub fn runner_root(&self, key: &InstanceKey) -> PathBuf {
         self.instance_folder(key).join("fs")
     }
@@ -298,7 +273,6 @@ impl LocalProcessProvider {
             let Some(file) = self.read_instance(&entry.path()).await? else {
                 continue;
             };
-            // Never left out: a restore destroys what `list_deployment` shows.
             let labels = InstanceLabels::from_pairs(&file.labels).ok_or_else(|| {
                 SandboxError::Unavailable(format!(
                     "{} carries labels this provider did not write",

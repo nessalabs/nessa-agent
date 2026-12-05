@@ -5,15 +5,6 @@ import { join } from "node:path"
 import { createInterface } from "node:readline"
 import { repoRoot } from "./server.mjs"
 
-/**
- * The local-process sandbox provider for stress steps (P2-6b): the host
- * binary `nessa-local-sandbox-host` drives `LocalProcessProvider`, one JSON
- * line per call, and the provider's process table is read straight from its
- * folders (`instance.json` and `runner.pid` per instance). The runner is the
- * stand-in with P2-6a's command line, which needs no leader; a step that has
- * a leader for it names P2-6a's binary in `NESSA_SANDBOX_RUNNER`.
- * `cargo build -p nessa-sandbox --features contract-tests --bins` builds both.
- */
 export function sandboxBinaries(environment = process.env) {
   const debug = join(repoRoot, "target/debug")
   return {
@@ -34,7 +25,6 @@ function alive(pid) {
   }
 }
 
-/** Starts a host on a fresh folder. `close()` ends it and every runner. */
 export async function startLocalSandboxHost(options = {}) {
   const { host, runner } = sandboxBinaries(options.environment)
   if (!existsSync(host) || !existsSync(runner))
@@ -43,7 +33,6 @@ export async function startLocalSandboxHost(options = {}) {
     )
   const root = options.root ?? mkdtempSync(join(tmpdir(), "nessa-sandbox-host-"))
   const child = spawn(host, ["--root", root, "--runner", runner], {
-    // The secret `deployment/sandbox-bootstrap` under its `secret_variable_name`.
     env: { PATH: process.env.PATH, NESSA_DEPLOYMENT__SANDBOX_2DBOOTSTRAP: BOOTSTRAP },
     stdio: ["pipe", "pipe", "inherit"],
   })
@@ -81,7 +70,6 @@ export async function startLocalSandboxHost(options = {}) {
   return {
     root,
     runner,
-    /** One provider call; resolves to `{ok}` or `{error}`. */
     call(op, fields = {}) {
       const id = ++next
       return new Promise((resolve) => {
@@ -89,9 +77,7 @@ export async function startLocalSandboxHost(options = {}) {
         child.stdin.write(`${JSON.stringify({ id, op, store: STORE, ...fields })}\n`)
       })
     },
-    /** The process table: each instance's labels, runner pid and whether it lives. */
     instances: table,
-    /** Kills an instance's runner as a crash would. */
     crash(name) {
       const instance = table().find((entry) => entry.name === name)
       if (instance?.alive) process.kill(instance.pid, "SIGKILL")
@@ -103,7 +89,6 @@ export async function startLocalSandboxHost(options = {}) {
       await Promise.race([ended, new Promise((resolve) => setTimeout(resolve, 5_000))])
       if (child.exitCode === null) child.kill("SIGKILL")
       await ended
-      // A runner killed with its host is gone once it is reaped.
       const end = Date.now() + 5_000
       while (pids.some(alive) && Date.now() < end)
         await new Promise((resolve) => setTimeout(resolve, 100))

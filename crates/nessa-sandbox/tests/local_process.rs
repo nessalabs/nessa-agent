@@ -1,5 +1,3 @@
-//! The provider contract on `LocalProcessProvider`, with the stand-in runner
-//! (`src/bin/stand_in_runner.rs`) until P2-6a's runner binary lands.
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
@@ -105,7 +103,6 @@ impl ProviderHarness for Harness {
     }
 
     async fn adapter_log(&self) -> String {
-        // What the provider writes about its instances: every instance.json.
         let mut log = String::new();
         let instances = self
             .provider

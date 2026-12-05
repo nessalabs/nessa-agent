@@ -3,7 +3,6 @@ import { join } from "node:path"
 import { waitFor } from "../lib/gateway-stack.mjs"
 import { startLocalSandboxHost } from "../lib/local-sandbox-host.mjs"
 
-/** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
   knob: "sandboxLifecycles",
   default: 1,
@@ -19,7 +18,6 @@ export const plan = {
 
 const DEPLOYMENT = "stress"
 
-/** A conversation UUID per slot, so two slots never share a sandbox. */
 function conversation(slot) {
   return `5b0c0000-0000-4000-8000-${String(slot).padStart(12, "0")}`
 }
@@ -35,19 +33,8 @@ async function settles(host, fields, wanted) {
 
 const appears = (path) => waitFor(() => existsSync(path), 15_000)
 
-/**
- * sandboxLifecycle (P2-6b, the provider half; P2-6e adds the gateway's): the
- * local-process provider keeps its contract with real runner processes. A
- * second create answers the same instance; a stop settles at rest and a start
- * brings the same disk back; a snapshot restored into the next generation
- * holds the work, and the old generation's stop leaves the new one running;
- * a crashed runner reads as stopped and starts again; destroy retires the key,
- * so a create of it is refused; no runner outlives the host.
- */
 export default async function sandboxLifecycleStep(run, step, failures) {
   const say = (message) => failures.push(`sandboxLifecycle: ${message}`)
-  // The fixture registry starts the host for `plan.needs`; without it the
-  // step starts and ends its own.
   const fixture = run?.fixtures?.sandboxHost
   const own = fixture ? null : await startLocalSandboxHost()
   const host = fixture ?? own
@@ -65,7 +52,6 @@ export default async function sandboxLifecycleStep(run, step, failures) {
     if (JSON.stringify(table?.labels ?? {}).includes("nsb1."))
       say("the bootstrap token was written into instance.json")
 
-    // The turn's work, written on g1's disk.
     if (!(await appears(join(table.folder, "fs", "ready")))) say("g1's runner never got ready")
     mkdirSync(table.workspace, { recursive: true })
     writeFileSync(join(table.workspace, "work.txt"), "turn one")

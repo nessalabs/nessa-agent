@@ -1,5 +1,3 @@
-// A process adapter: it starts and holds the local provider's runner
-// children for `RunnerProcesses` (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 use std::{
     collections::{BTreeMap, HashMap},
@@ -16,8 +14,6 @@ use tokio::{
 use super::{RunnerProcesses, PID_FILE};
 use crate::application::SandboxError;
 
-/// The runner binary as child processes, one per instance name. A child is
-/// killed when this is dropped, so a host that exits leaves no runner behind.
 pub struct ChildRunners {
     runner: PathBuf,
     children: Mutex<HashMap<String, (Child, PathBuf)>>,

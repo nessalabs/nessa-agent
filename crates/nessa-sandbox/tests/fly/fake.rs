@@ -1,8 +1,3 @@
-//! A fake of the Fly Machines API, as much as the provider and its harness
-//! use: machines with metadata and names Fly keeps unique, a list that can lag
-//! its writes, app secrets, and exec of the runner's `archive` and `digest`,
-//! a workspace write and `cat /proc/1/environ`. Its archive is the stand-in
-//! runner's JSON map, so a snapshot round-trips through `FileSnapshotBlobs`.
 use std::{
     collections::BTreeMap,
     net::SocketAddr,
@@ -33,7 +28,6 @@ pub struct FakeMachine {
     pub secrets: Vec<(String, String)>,
     pub ignore_app_secrets: bool,
     pub workspace: Tree,
-    /// Lists that still leave this machine out.
     pub hidden_for: u32,
 }
 
@@ -42,7 +36,6 @@ pub struct Fly {
     pub machines: Vec<FakeMachine>,
     pub secrets: BTreeMap<String, String>,
     pub made: u64,
-    /// Lists that leave out each new machine.
     pub lag: u32,
     pub requests: Vec<String>,
 }
@@ -53,7 +46,6 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The stand-in runner's tree digest, over `workspace/...` paths.
 pub fn tree_digest(tree: &Tree) -> String {
     let mut hash = Sha256::new();
     for (path, bytes) in tree {

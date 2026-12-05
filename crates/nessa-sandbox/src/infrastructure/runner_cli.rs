@@ -1,17 +1,3 @@
-//! The runner's command line: the one owner of its words, answers and boot
-//! variables. The providers call it and the runner (P2-6a) prints its
-//! answers with `ArchiveLine` and `digest_line`, so neither side types them
-//! again. `archive` is the provider's trigger of the runner's one snapshot
-//! handler: the leader's `snapshot` frame (§9, `cmdEpoch`-fenced) reaches the
-//! same handler over the lease channel, and both quiesce the runner first.
-//! `SandboxProvider::snapshot` of a `RunnerArchive` provider takes this path.
-//! - `archive --max-bytes N (--upload URL | --out FILE) [--root DIR]` prints
-//!   one JSON line: `{"bytes","sha256","tree"}`, or `{"tooLarge":true,
-//!   "maxBytes":N}` (exit 3, nothing written), or `{"busy":true}` (exit 4: a
-//!   run or task is live, so the runner will not quiesce);
-//! - `digest [--root DIR]` prints `{"tree":"<hex>"}`;
-//! - at boot, `NESSA_RESTORE_URL` and `NESSA_RESTORE_SHA256` make the runner
-//!   fetch, check and unpack an archive before its first hello.
 use serde::Deserialize;
 
 use crate::{
@@ -24,11 +10,8 @@ pub const RESTORE_SHA256: &str = "NESSA_RESTORE_SHA256";
 
 pub const ARCHIVE: &str = "archive";
 pub const DIGEST: &str = "digest";
-/// The answer's exit codes besides 0.
 pub const EXIT_TOO_LARGE: u8 = 3;
 pub const EXIT_BUSY: u8 = 4;
-/// A restore that cannot fetch or check its archive exits with this, before
-/// any hello.
 pub const EXIT_RESTORE_FAILED: u8 = 5;
 
 pub enum ArchiveTarget<'a> {
@@ -57,7 +40,6 @@ pub struct Archived {
     pub tree: [u8; 32],
 }
 
-/// What `archive` prints, as one JSON line.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ArchiveLine {
     Archived(Archived),
@@ -82,7 +64,6 @@ impl ArchiveLine {
     }
 }
 
-/// What `digest` prints.
 pub fn digest_line(tree: &[u8; 32]) -> String {
     serde_json::json!({ "tree": hex(tree) }).to_string()
 }
@@ -118,8 +99,6 @@ struct DigestLine {
     tree: String,
 }
 
-/// Reads `archive`'s answer. `limit` is the provider's own snapshot limit,
-/// which a too-large answer is reported against.
 pub fn archive_answer(stdout: &str, limit: u64) -> Result<Archived, SandboxError> {
     let line = last_line(stdout);
     if let Ok(archived) = serde_json::from_str::<ArchivedLine>(line) {

@@ -1,8 +1,3 @@
-//! A stand-in for `nessa-sandbox-runner` (P2-6a) with the same command line,
-//! so the provider tests run before the real runner exists: it restores an
-//! archive at boot and then idles, and `archive` and `digest` work on its
-//! `--root`. Its archive is a JSON map of paths to bytes, not the runner's
-//! tar; only this binary reads it back.
 #![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 
 use std::{
@@ -163,8 +158,6 @@ fn main() -> ExitCode {
                     _ => return ExitCode::from(EXIT_RESTORE_FAILED),
                 }
             }
-            // What a harness waits for before it reads the tree: the real
-            // runner's first hello comes at the same point.
             if std::fs::create_dir_all(&arguments.root)
                 .and_then(|()| std::fs::write(arguments.root.join("ready"), b""))
                 .is_err()

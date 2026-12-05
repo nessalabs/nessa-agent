@@ -1,7 +1,3 @@
-//! The Fly Machines REST API (`https://api.machines.dev/v1`), only as far as
-//! the provider needs it. Every call says whether the request may have taken
-//! effect when it failed: a refused connect never reached Fly, while a timeout
-//! or a cut connection after the request was sent may have.
 use std::{collections::BTreeMap, time::Duration};
 
 use reqwest::{Method, StatusCode};
@@ -52,15 +48,11 @@ struct ExecRequest<'a> {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CallError {
-    /// The request never reached Fly.
     NotSent(String),
-    /// Sent, and the answer was lost: it may have taken effect.
     Lost(String),
-    /// Fly answered with this status.
     Status(u16, String),
 }
 
-/// What the error body may show: Fly's `error` field, cut short.
 fn reason(body: &str) -> String {
     let text = serde_json::from_str::<Value>(body)
         .ok()
@@ -80,8 +72,6 @@ pub fn install_tls_backend() {
     }
 }
 
-/// A Fly id or app name goes into a path, so it may hold only the characters
-/// Fly gives them.
 fn path_part(text: &str) -> Result<&str, CallError> {
     let plain = !text.is_empty()
         && text.len() <= 64
@@ -164,8 +154,6 @@ impl MachinesApi {
             .map_err(|error| CallError::Lost(format!("unreadable answer: {error}")))
     }
 
-    /// Machines whose metadata `key` is `value`; destroyed ones too with
-    /// `include_deleted`.
     pub async fn list(
         &self,
         key: &str,
@@ -183,7 +171,6 @@ impl MachinesApi {
             )
             .await?;
         let machines: Vec<Machine> = Self::decode(&text)?;
-        // A filter Fly ignored must not widen the answer.
         Ok(machines
             .into_iter()
             .filter(|machine| machine.config.metadata.get(key).map(String::as_str) == Some(value))
@@ -231,8 +218,6 @@ impl MachinesApi {
     }
 }
 
-/// The kind of a transport failure, never its URL (a query may carry a
-/// metadata value, and nothing here may carry a token).
 fn error_kind(error: &reqwest::Error) -> String {
     let kind = if error.is_timeout() {
         "timed out"
@@ -248,8 +233,6 @@ fn error_kind(error: &reqwest::Error) -> String {
     kind.to_owned()
 }
 
-/// Statuses on which a create should look the key up again: Fly refuses a
-/// second machine with a name in use.
 pub fn name_taken(status: u16) -> bool {
     status == StatusCode::CONFLICT.as_u16() || status == StatusCode::UNPROCESSABLE_ENTITY.as_u16()
 }

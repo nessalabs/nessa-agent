@@ -1,13 +1,3 @@
-//! `nessa-local-sandbox-host`: the local-process provider on its own, driven
-//! one JSON line at a time on stdin, for the stress fixture
-//! (`verification/desktop/scripts/lib/local-sandbox-host.mjs`) before a
-//! gateway composes the provider (P2-6e).
-//!
-//! `--root DIR --runner PATH [--snapshot-max-bytes N]`. Each request is
-//! `{"id", "op", ...}` and each answer `{"id", "ok": ...}` or
-//! `{"id", "error": ...}`. A spec's bootstrap token is the secret
-//! `deployment/sandbox-bootstrap`, revealed from the host's environment under
-//! its `secret_variable_name` (`NESSA_DEPLOYMENT__SANDBOX_2DBOOTSTRAP`).
 #![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 
 use std::{collections::BTreeMap, path::PathBuf, process::ExitCode, sync::Arc};
@@ -262,7 +252,6 @@ fn main() -> ExitCode {
                 break;
             }
         }
-        // Dropping the provider kills every runner it started.
         ExitCode::SUCCESS
     })
 }

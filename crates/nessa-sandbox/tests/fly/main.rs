@@ -1,7 +1,3 @@
-//! `FlyMachinesProvider` against a fake Machines API, through a proxy that
-//! can lose one answer after the call took effect (contract case 12). The
-//! harness reaches into the instance only through the Machines exec API, as
-//! it will on Fly itself.
 mod fake;
 
 use std::{
@@ -58,7 +54,6 @@ fn image() -> ImageRef {
     }
 }
 
-/// Everything the provider logs, for case 9.
 fn log() -> &'static Arc<Mutex<Vec<u8>>> {
     static LOG: OnceLock<Arc<Mutex<Vec<u8>>>> = OnceLock::new();
     LOG.get_or_init(|| {
@@ -85,8 +80,6 @@ impl Write for LogWriter {
     }
 }
 
-/// Forwards every call to the Machines API; after `lose_next` the next call
-/// that changes something reaches it and its answer comes too late.
 #[derive(Clone)]
 struct Proxy {
     upstream: String,
@@ -161,7 +154,6 @@ async fn setup(conflict_retries: u32) -> Setup {
     config.call_timeout = CALL_TIMEOUT;
     config.conflict_retries = conflict_retries;
     config.conflict_backoff = Duration::from_millis(20);
-    // The fake runs no runner, so nothing in its machines enforces egress.
     config.egress = EgressEnforcement::None;
     let provider =
         FlyMachinesProvider::new(config, Arc::new(FileSnapshotBlobs::new(snapshots.path())))
@@ -300,14 +292,11 @@ async fn set_app_secret(setup: &Setup, name: &str, value: &str) {
         .unwrap();
 }
 
-/// Cases 1 to 12 against the fake. The fake has no runner, so egress (8) and
-/// hello (13) wait for P2-6a's image on Fly itself.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_fly_provider_keeps_the_provider_contract() {
     let setup = setup(5).await;
     let (reference, value) = secret();
     set_app_secret(&setup, &secret_variable_name(&reference), &value).await;
-    // Another sandbox's secret, which this machine must not receive.
     set_app_secret(&setup, "NESSA_DEPLOYMENT__OTHER", "someone-elses").await;
     let harness = Harness {
         setup: &setup,
@@ -334,8 +323,6 @@ fn spec_for(key: &InstanceKey) -> nessa_sandbox::SandboxSpec {
     fixture.spec(key, &fixture.deployment, &image(), &secret().0)
 }
 
-/// `AtMostOneLive` and `AnswersAgree`: creates racing while the list lags
-/// still make one machine and answer it to everyone.
 #[tokio::test(flavor = "multi_thread")]
 async fn racing_creates_while_the_list_lags_make_one_machine() {
     let setup = setup(20).await;
@@ -362,9 +349,6 @@ async fn racing_creates_while_the_list_lags_make_one_machine() {
     assert_eq!(fly.machines[0].id, answers[0].0);
 }
 
-/// `CheckAfterPost`: a create whose lookup missed the destroyed machine (the
-/// list had not caught up) makes a machine, then sees the key retired,
-/// destroys what it made and answers `KeyRetired`.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_create_that_lands_after_the_destroy_undoes_itself() {
     let setup = setup(5).await;
@@ -372,7 +356,6 @@ async fn a_create_that_lands_after_the_destroy_undoes_itself() {
     let spec = spec_for(&key);
     setup.provider.create(&key, &spec).await.unwrap();
     setup.provider.destroy(&key).await.unwrap();
-    // The first lookup of the next create does not list the destroyed machine.
     setup.fly.lock().unwrap().machines[0].hidden_for = 1;
     assert_eq!(
         setup.provider.create(&key, &spec).await,
@@ -388,8 +371,6 @@ async fn a_create_that_lands_after_the_destroy_undoes_itself() {
     );
 }
 
-/// A name Fly says is taken but never lists runs out of retries as
-/// `Unavailable`, never as a guessed machine.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_name_taken_but_never_listed_is_unavailable() {
     let setup = setup(2).await;
@@ -403,7 +384,6 @@ async fn a_name_taken_but_never_listed_is_unavailable() {
     ));
 }
 
-/// A size Fly is not offered here is refused before any call.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_size_beyond_the_app_is_refused() {
     let setup = setup(0).await;
