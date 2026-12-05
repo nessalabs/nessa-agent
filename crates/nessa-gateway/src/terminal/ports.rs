@@ -20,10 +20,26 @@ pub trait EngineEvents: Send + Sync {
     }
 }
 
+/// The title the helper recorded for one rename, and which request it was.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordedRename {
+    pub token: u64,
+    pub title: String,
+}
+
+/// Who records that a close landed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionClose {
+    /// This engine has no helper record. The hub closes the terminal it holds.
+    Local,
+    /// The helper record no longer has the session.
+    Confirmed,
+}
+
 /// A running terminal's engine side.
 pub trait RunningTerminal: Send + Sync {
     /// Ask its thread; a thread that has gone ignores it.
-    fn send(&self, command: EngineCommand);
+    fn send(&self, command: EngineCommand) -> Result<(), TerminalError>;
 }
 
 /// What starts terminals. The Ghostty engine in a build with terminals.
@@ -34,6 +50,72 @@ pub trait TerminalEngine: Send + Sync {
         spec: &StartSpec,
         events: Arc<dyn EngineEvents>,
     ) -> Result<Box<dyn RunningTerminal>, TerminalError>;
+
+    /// Sessions the helper still has. `None` until it has answered; an empty
+    /// vec is a helper with no sessions, not a helper that has not answered.
+    fn inventory(&self) -> Option<Vec<super::ipc::InventorySession>> {
+        None
+    }
+
+    /// Sessions the helper still has but could not describe in one frame.
+    /// They are not absent.
+    fn omitted(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Called with each completed inventory before the engine reports ready.
+    /// The hook runs on the reader thread and returns before the next frame
+    /// is read.
+    fn on_inventory(&self, _hook: super::ipc::InventoryHook) {}
+
+    /// Block until the helper has answered, or until `limit`.
+    fn wait_ready(&self, limit: std::time::Duration) -> bool {
+        let _ = limit;
+        false
+    }
+
+    /// Ask the helper to drop `id`. `Local` means this engine has no helper
+    /// record, so the hub closes the running terminal itself. `Confirmed`
+    /// means the helper record no longer has the session.
+    fn close_session(&self, id: &str) -> Result<SessionClose, TerminalError> {
+        let _ = id;
+        Ok(SessionClose::Local)
+    }
+
+    /// Write a forget onto the helper record for a live session. `Ok`
+    /// means there is no helper record to update, or the record now says
+    /// forgotten.
+    fn forget_resume(&self, id: &str) -> Result<(), TerminalError> {
+        let _ = id;
+        Ok(())
+    }
+
+    fn set_retention(&self, enabled: bool) -> Result<(), TerminalError> {
+        let _ = enabled;
+        Ok(())
+    }
+
+    /// Write `title` onto the helper record. `Ok(None)` means there is no
+    /// helper record to update. `Ok(Some)` is the title that record now
+    /// holds for this request.
+    fn rename_session(
+        &self,
+        id: &str,
+        title: &str,
+    ) -> Result<Option<RecordedRename>, TerminalError> {
+        let _ = (id, title);
+        Ok(None)
+    }
+
+    /// A session the helper already has. Does not spawn.
+    fn bind(
+        &self,
+        id: &str,
+        events: Arc<dyn EngineEvents>,
+    ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
+        let _ = (id, events);
+        Err(TerminalError::Unavailable)
+    }
 }
 
 /// Milliseconds since the epoch, injected so tests can fix it.

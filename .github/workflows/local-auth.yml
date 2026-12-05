@@ -380,6 +380,8 @@ jobs:
       - id: gateway-build
         run: |
           eval "$(scripts/terminal/ghostty.sh)"
+          cargo build -p nessa-terminal-helper --features engine
+          scripts/terminal/assert-server-omits-ghostty.sh
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
           # The local sandbox host and runner (stress step sandboxLifecycle).
           cargo build -p nessa-sandbox --features contract-tests --bins
@@ -499,6 +501,8 @@ jobs:
       - id: gateway-build
         run: |
           eval "$(scripts/terminal/ghostty.sh)"
+          cargo build -p nessa-terminal-helper --features engine
+          scripts/terminal/assert-server-omits-ghostty.sh
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
           # The local sandbox host and runner (stress step sandboxLifecycle).
           cargo build -p nessa-sandbox --features contract-tests --bins

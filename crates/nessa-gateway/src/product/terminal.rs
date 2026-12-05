@@ -117,9 +117,13 @@ pub(super) async fn dispatch(
             let Ok(hub) = link.hub() else {
                 return failure(&id, "terminal_unavailable");
             };
-            return match hub.set_resume_settings(settings_from_wire(params)) {
+            return match hub.set_resume_settings(link.owner(), settings_from_wire(params)) {
                 Ok(_) => resume_state(&id, link),
-                Err(ResumeSettingsError::Unavailable) => failure(&id, "terminal_unavailable"),
+                Err(
+                    ResumeSettingsError::Unavailable
+                    | ResumeSettingsError::Rejected
+                    | ResumeSettingsError::Unknown,
+                ) => failure(&id, "terminal_unavailable"),
                 Err(ResumeSettingsError::Invalid(RuleError::TooMany)) => {
                     failure(&id, "terminal_resume_rules_limit")
                 }
@@ -346,6 +350,7 @@ fn refused(id: &str, error: &TerminalError) -> OutgoingMessage {
             tracing::warn!(target: "nessa::terminal", %reason, "kept program not changed");
             failure(id, "terminal_resume_storage_unavailable")
         }
+        TerminalError::Refused | TerminalError::Unknown => failure(id, "terminal_unavailable"),
     }
 }
 

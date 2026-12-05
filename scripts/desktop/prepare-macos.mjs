@@ -43,7 +43,7 @@ export function prepareMacosRuntime({
     finalizeExecutables({ executables, out: runtime }) {
       // Sign the nested executables before fingerprinting: Tauri treats resources
       // as files, so these ship with the signatures they have at this point.
-      for (const name of Object.values(executables)) {
+      for (const name of executables) {
         const plist = runtimeEntitlements(name)
         execFileSync(
           "codesign",
@@ -56,7 +56,7 @@ export function prepareMacosRuntime({
       }
       // Read back before the bundler reaches Apple's notary service.
       if (identity) {
-        const problems = Object.values(executables).flatMap((name) => {
+        const problems = executables.flatMap((name) => {
           const shown = spawnSync(
             "codesign",
             ["--display", "--verbose=2", join(runtime, name)],

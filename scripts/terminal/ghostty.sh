@@ -3,6 +3,7 @@
 # the gateway can be built with terminals (docs/design/terminals.md):
 #
 #   eval "$(scripts/terminal/ghostty.sh)"
+#   cargo build -p nessa-terminal-helper --features engine
 #   cargo build -p nessa-server --features nessa-server/terminals
 #
 # pty-runtime's own bootstrap fetches its pinned Zig and Ghostty and checks
