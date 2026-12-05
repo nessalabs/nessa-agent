@@ -23,6 +23,23 @@ impl std::fmt::Debug for ProviderKey {
 }
 
 #[async_trait]
+pub trait ModelKeyWriter: Send + Sync + 'static {
+    async fn set(
+        &self,
+        org: &str,
+        group: &str,
+        provider: EgressProvider,
+        key: &ProviderKey,
+    ) -> Result<(), EgressStoreError>;
+    async fn clear(
+        &self,
+        org: &str,
+        group: &str,
+        provider: EgressProvider,
+    ) -> Result<(), EgressStoreError>;
+}
+
+#[async_trait]
 pub trait ModelKeys: Send + Sync + 'static {
     async fn key(
         &self,

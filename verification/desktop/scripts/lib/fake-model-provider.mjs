@@ -328,6 +328,14 @@ export async function startFakeModelProvider({
       req.method === "GET" &&
       (url.pathname === "/v1/models" || url.pathname === "/openai/v1/models")
     ) {
+      const api =
+        url.pathname === "/v1/models" && req.headers["x-api-key"] ? "anthropic" : "openai"
+      const presented = credentialOf(api, req.headers)
+      if (presented && keys.get(presented)?.revoked) {
+        res.writeHead(401, { "content-type": "application/json" })
+        res.end(JSON.stringify(errorBody(api, 401)))
+        return
+      }
       res.writeHead(200, { "content-type": "application/json" })
       res.end(
         JSON.stringify({

@@ -607,7 +607,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 249,
+          "maxItems": 252,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -2997,7 +2997,15 @@
           "description": "Where the first listed part starts in the whole turn, when the view begins partway through it. The person's message and the parts before it are read with conversation.readEarlier. Absent when the turn is listed from its start."
         }
       },
-      "required": ["executionId", "turn", "userText", "attachments", "files", "status", "parts"]
+      "required": [
+        "executionId",
+        "turn",
+        "userText",
+        "attachments",
+        "files",
+        "status",
+        "parts"
+      ]
     },
     "ConversationPending": {
       "type": "object",
@@ -17562,9 +17570,10 @@
         "revision_conflict",
         "group_not_found",
         "model_key_rejected",
+        "model_provider_unanswered",
         "model_account_store_unavailable"
       ],
-      "description": "Why the gateway refused a model account method; nothing changed. model_key_rejected: the provider refused the key on the probe. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails)."
+      "description": "Why the gateway refused a model account method; nothing changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails)."
     },
     "ModelAccountParams": {
       "type": "object",
@@ -17884,7 +17893,6 @@
         "payerId",
         "payerFallback",
         "provider",
-        
         "costMicros",
         "reservedMicros",
         "priceVersion",

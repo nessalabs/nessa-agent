@@ -2,8 +2,12 @@ use crate::application::agent_profiles::{
     AgentProfile, AgentProfiles, BindingApplied, ProfileApplied, ProfileBindings, ProfileChange,
     ProfileFacts, ProfileName, ProfileSet,
 };
+use crate::application::model_accounts::{
+    ModelAccount, ModelAccountApplied, ModelAccountChange, ModelAccountStore, ModelAccounts,
+};
 use crate::domain::ProfileId;
 use async_trait::async_trait;
+use nessa_agent_launch::spec::EgressProvider;
 use nessa_auth::domain::{GroupId, OrganizationId};
 use nessa_deployment::application::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
@@ -25,7 +29,7 @@ pub const SCHEMA: SqlSchema = SqlSchema {
     sqlite: "PRAGMA user_version = 1;
 CREATE TABLE documents(
     organization TEXT NOT NULL,
-    kind TEXT NOT NULL CHECK(kind IN ('profiles', 'connectors')),
+    kind TEXT NOT NULL CHECK(kind IN ('profiles', 'connectors', 'model_accounts')),
     revision INTEGER NOT NULL CHECK(revision > 0),
     body TEXT NOT NULL,
     PRIMARY KEY(organization, kind));
@@ -44,7 +48,7 @@ CREATE TABLE bindings(
 CREATE INDEX bindings_by_profile ON bindings(organization, profile);",
     postgres: "CREATE TABLE documents(
     organization text NOT NULL,
-    kind text NOT NULL CHECK(kind IN ('profiles', 'connectors')),
+    kind text NOT NULL CHECK(kind IN ('profiles', 'connectors', 'model_accounts')),
     revision bigint NOT NULL CHECK(revision > 0),
     body text NOT NULL,
     PRIMARY KEY(organization, kind));
@@ -66,6 +70,7 @@ CREATE INDEX bindings_by_profile ON bindings(organization, profile);",
 const KEPT_REQUESTS: u64 = 1024;
 const PROFILES: &str = "profiles";
 const CONNECTORS: &str = "connectors";
+const MODEL_ACCOUNTS: &str = "model_accounts";
 
 #[derive(Clone)]
 pub struct TeamProfileStore {
@@ -625,6 +630,163 @@ impl TeamConnectors for TeamProfileStore {
                     &text,
                 )?;
                 Ok(ConnectorApplied::Committed(next.revision))
+            })
+        })
+        .await
+    }
+}
+
+fn provider_name(provider: EgressProvider) -> &'static str {
+    match provider {
+        EgressProvider::Anthropic => "anthropic",
+        EgressProvider::Openai => "openai",
+    }
+}
+
+fn provider_named(name: &str) -> Option<EgressProvider> {
+    match name {
+        "anthropic" => Some(EgressProvider::Anthropic),
+        "openai" => Some(EgressProvider::Openai),
+        _ => None,
+    }
+}
+
+fn accounts_in(tx: &mut dyn Tx, organization: &str) -> Result<ModelAccounts, SqlError> {
+    let Some((revision, stored)) =
+        document::<BTreeMap<String, BTreeSet<String>>>(tx, organization, MODEL_ACCOUNTS)?
+    else {
+        return Ok(ModelAccounts::empty());
+    };
+    let invalid =
+        |field: &str| unreadable(format!("a stored model account has an invalid {field}"));
+    let accounts = stored
+        .into_iter()
+        .map(|(group, keys)| {
+            let group = GroupId::new(group).map_err(|_| invalid("group"))?;
+            let keys = keys
+                .iter()
+                .map(|name| provider_named(name).ok_or_else(|| invalid("provider")))
+                .collect::<Result<BTreeSet<_>, _>>()?;
+            Ok((group.clone(), ModelAccount { group, keys }))
+        })
+        .collect::<Result<_, SqlError>>()?;
+    Ok(ModelAccounts {
+        revision: Revision::new(revision),
+        accounts,
+    })
+}
+
+fn save_accounts(tx: &mut dyn Tx, organization: &str, set: &ModelAccounts) -> Result<(), SqlError> {
+    let stored: BTreeMap<&str, BTreeSet<&str>> = set
+        .accounts
+        .values()
+        .map(|account| {
+            (
+                account.group.as_str(),
+                account.keys.iter().map(|key| provider_name(*key)).collect(),
+            )
+        })
+        .collect();
+    save_document(
+        tx,
+        organization,
+        MODEL_ACCOUNTS,
+        set.revision.get(),
+        &stored,
+    )
+}
+
+fn account_change_text(change: &ModelAccountChange, fingerprint: &str) -> String {
+    let verb = match change {
+        ModelAccountChange::KeySet { .. } => "set",
+        ModelAccountChange::KeyCleared { .. } => "clear",
+    };
+    format!(
+        "{verb} {} {} {fingerprint}",
+        change.group().as_str(),
+        provider_name(change.provider())
+    )
+}
+
+fn account_replay(
+    tx: &mut dyn Tx,
+    organization: &str,
+    request: &str,
+    change: &ModelAccountChange,
+    fingerprint: &str,
+) -> Result<Option<ModelAccountApplied>, SqlError> {
+    let text = account_change_text(change, fingerprint);
+    Ok(
+        match kept_request(tx, organization, MODEL_ACCOUNTS, request, &text)? {
+            Kept::Fresh => None,
+            Kept::Repeated { revision, .. } => {
+                Some(ModelAccountApplied::Repeated(Revision::new(revision)))
+            }
+            Kept::Reused => Some(ModelAccountApplied::Reused),
+        },
+    )
+}
+
+#[async_trait]
+impl ModelAccountStore for TeamProfileStore {
+    async fn read(&self, organization: &OrganizationId) -> Result<ModelAccounts, TeamStoreError> {
+        let organization = organization.as_str().to_owned();
+        self.run(move |store| store.read(|tx| accounts_in(tx, &organization)))
+            .await
+    }
+
+    async fn replayed(
+        &self,
+        organization: &OrganizationId,
+        request: &str,
+        change: &ModelAccountChange,
+        fingerprint: &str,
+    ) -> Result<Option<ModelAccountApplied>, TeamStoreError> {
+        let organization = organization.as_str().to_owned();
+        let request = request.to_owned();
+        let change = change.clone();
+        let fingerprint = fingerprint.to_owned();
+        self.run(move |store| {
+            store.read(|tx| account_replay(tx, &organization, &request, &change, &fingerprint))
+        })
+        .await
+    }
+
+    async fn apply(
+        &self,
+        organization: &OrganizationId,
+        expected: Revision,
+        request: &str,
+        change: ModelAccountChange,
+        fingerprint: &str,
+    ) -> Result<ModelAccountApplied, TeamStoreError> {
+        let organization = organization.as_str().to_owned();
+        let request = request.to_owned();
+        let fingerprint = fingerprint.to_owned();
+        self.run(move |store| {
+            store.write(|tx| {
+                hold_organization(tx, &organization)?;
+                if let Some(replayed) =
+                    account_replay(tx, &organization, &request, &change, &fingerprint)?
+                {
+                    return Ok(replayed);
+                }
+                let current = accounts_in(tx, &organization)?;
+                if current.revision != expected {
+                    return Ok(ModelAccountApplied::Stale(current.revision));
+                }
+                let next = current.apply(&change);
+                save_accounts(tx, &organization, &next)?;
+                keep_request(
+                    tx,
+                    &organization,
+                    MODEL_ACCOUNTS,
+                    &request,
+                    next.revision.get(),
+                    change.group().as_str(),
+                    &account_change_text(&change, &fingerprint),
+                )?;
+                Ok(ModelAccountApplied::Committed(next.revision))
             })
         })
         .await

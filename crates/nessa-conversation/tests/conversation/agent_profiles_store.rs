@@ -419,3 +419,122 @@ async fn spec_tprof_005_concurrent_saves_postgres() {
     ))
     .await;
 }
+
+async fn model_account_suite(open: impl Fn(u64) -> TeamProfileStore) {
+    let store = open(1);
+    let org = organization();
+    let set = ModelAccountChange::KeySet {
+        group: team(),
+        provider: EgressProvider::Anthropic,
+    };
+    assert_eq!(
+        ModelAccountStore::read(&store, &org).await.unwrap(),
+        ModelAccounts::empty()
+    );
+    assert_eq!(
+        ModelAccountStore::replayed(&store, &org, "key-1", &set, "fp-1")
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        ModelAccountStore::apply(&store, &org, Revision::new(0), "key-1", set.clone(), "fp-1")
+            .await
+            .unwrap(),
+        ModelAccountApplied::Committed(Revision::new(1))
+    );
+    assert_eq!(
+        ModelAccountStore::replayed(&store, &org, "key-1", &set, "fp-1")
+            .await
+            .unwrap(),
+        Some(ModelAccountApplied::Repeated(Revision::new(1)))
+    );
+    assert_eq!(
+        ModelAccountStore::apply(&store, &org, Revision::new(7), "key-1", set.clone(), "fp-1")
+            .await
+            .unwrap(),
+        ModelAccountApplied::Repeated(Revision::new(1))
+    );
+    assert_eq!(
+        ModelAccountStore::replayed(&store, &org, "key-1", &set, "fp-2")
+            .await
+            .unwrap(),
+        Some(ModelAccountApplied::Reused)
+    );
+    let clear = ModelAccountChange::KeyCleared {
+        group: team(),
+        provider: EgressProvider::Anthropic,
+    };
+    assert_eq!(
+        ModelAccountStore::replayed(&store, &org, "key-1", &clear, "fp-1")
+            .await
+            .unwrap(),
+        Some(ModelAccountApplied::Reused)
+    );
+    assert_eq!(
+        ModelAccountStore::apply(
+            &store,
+            &org,
+            Revision::new(0),
+            "key-2",
+            clear.clone(),
+            "fp-1"
+        )
+        .await
+        .unwrap(),
+        ModelAccountApplied::Stale(Revision::new(1))
+    );
+    let profiles = AgentProfiles::read(&store, &org).await.unwrap();
+    assert_eq!(profiles.revision, Revision::new(0));
+    drop(store);
+    let successor = open(2);
+    let read = ModelAccountStore::read(&successor, &org).await.unwrap();
+    assert_eq!(read.revision, Revision::new(1));
+    assert_eq!(
+        read.keys(&team()),
+        [EgressProvider::Anthropic].into_iter().collect()
+    );
+    assert_eq!(
+        ModelAccountStore::apply(&successor, &org, Revision::new(1), "key-2", clear, "fp-1")
+            .await
+            .unwrap(),
+        ModelAccountApplied::Committed(Revision::new(2))
+    );
+    assert!(ModelAccountStore::read(&successor, &org)
+        .await
+        .unwrap()
+        .accounts
+        .is_empty());
+    assert_eq!(
+        ModelAccountStore::read(&successor, &OrganizationId::new("org-2").unwrap())
+            .await
+            .unwrap(),
+        ModelAccounts::empty()
+    );
+}
+
+#[tokio::test]
+async fn spec_macc_002_account_store_sqlite() {
+    let directory = tempfile::tempdir().unwrap();
+    nessa_local_storage::create_directory(&directory.path().join("private")).unwrap();
+    let path = directory.path().join("private/accounts.sqlite3");
+    model_account_suite(|epoch| sqlite(&path, epoch)).await;
+}
+
+#[tokio::test]
+async fn spec_macc_002_account_store_postgres() {
+    let Ok(url) = std::env::var("NESSA_POSTGRES_URL") else {
+        return;
+    };
+    let target = nessa_sql::PostgresTarget {
+        database: nessa_sql::BlockingDatabase::open(&url, nessa_sql::PoolOptions::default())
+            .unwrap(),
+        schema: format!("team_profiles_accounts_{}", std::process::id()),
+    };
+    model_account_suite(|epoch| {
+        TeamProfileStore::new(
+            SqlStore::postgres(&target, SCHEMA, Epoch::new(epoch).unwrap()).unwrap(),
+        )
+    })
+    .await;
+}

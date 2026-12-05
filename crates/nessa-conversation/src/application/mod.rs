@@ -146,6 +146,7 @@
 //! the adapter.
 pub mod agent_profiles;
 mod app_reviews;
+pub mod model_accounts;
 mod team_turn;
 pub use team_turn::{FactsError, TeamTurnFacts};
 mod audit_records;

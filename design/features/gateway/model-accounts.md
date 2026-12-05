@@ -1,0 +1,52 @@
+# Model accounts: which group pays for model requests
+
+## User intent
+
+An organization admin gives the organization, or one team, its own model
+provider key (Anthropic for Claude, OpenAI for Codex), sees which providers
+each group holds a key for, and removes a key. A team chat is billed to its
+owning team's key when that team has one for the agent's provider, and to the
+organization's key otherwise. The egress reads the key when it forwards a
+request (P2-5a PR 1); this feature is the admin's side, `modelAccount.get`,
+`modelAccount.setKey` and `modelAccount.clearKey`, and the payer rule the turn
+admission uses (next PR).
+
+The key change order is the ModelAccountKeys model
+(`docs/state/services/gateway/model-account-keys.md`). The contract is
+`docs/design/logical-gateway/enterprise-contracts.md` §2.2 and §15.
+
+## Requirements
+
+- **MACC-001** [model]: A key change applies only at the revision the admin read. The key is written or deleted before the change and its request are committed, under one lock for all key changes, so the key the egress reads is the last change answered and a provider is listed exactly when its key is there. A `requestId` names one command, key included: its retry answers its first result with `applied: false`, and the same id with another key is refused.
+  Model rules: gateway-model-account-keys#KeyIsLastAnswer, gateway-model-account-keys#FlagMeansKey
+  Required scenarios: set-read-and-clear-a-team-key
+- **MACC-002**: The model accounts are one document per organization in the leader's fenced `team_profiles` store, beside profiles and connectors; every change moves its revision, and a new leader reads what the last one committed.
+  Required scenarios: account-store-sqlite, account-store-postgres
+- **MACC-003**: A key is probed once with its provider before anything is saved. A key the provider refuses (401 or 403) is refused `model_key_rejected`; no answer, or any other answer, is refused `model_provider_unanswered`. Neither writes a key or moves the revision.
+  Required scenarios: a-key-the-provider-refuses-is-not-saved, a-key-probe-reads-only-the-answer-status
+- **MACC-004**: Only a live group of the caller's organization has an account (the root group is the organization's), and only an active admin who manages the gateway's credentials reads or changes one (Cedar `credential.manage`). A key is 1 to 512 visible ASCII characters and is never returned.
+  Required scenarios: only-live-groups-and-well-formed-commands, members-are-refused
+- **MACC-005**: The payer of a team turn is the owning team when it has a key for the provider, otherwise the organization (`fallback: true`), otherwise none (`model_account_missing`). It never depends on who started the turn and never walks through a parent group.
+  Required scenarios: payer-is-the-team-or-the-root, a-parent-key-never-pays-for-a-child-team
+
+## Plan
+
+- [x] `model` ModelAccountKeys: per-organization lock, key before record, with negative controls for both.
+- [x] `store` `ModelAccountStore` as a third document kind in the `team_profiles` store (local deployments have no `RegistryStore`).
+- [x] `payer` `model_accounts::payer` with exhaustive tests over every key set of a root, a parent and a team.
+- [x] `probe` `ModelGateway::probe` on both provider adapters; `ModelKeyWriter` on the local key file.
+- [x] `wire` Move the three methods out of `pending-wire.json` with their handler; add `model_provider_unanswered`.
+- [ ] `admission` Use `payer` at turn admission and refuse `model_account_missing` (next PR).
+
+## Adversarial review
+
+Local review rounds (Codex out of quota); decisions are recorded here.
+
+## Verification
+
+- `spec_macc_001_set_read_and_clear_a_team_key`, `spec_macc_003_a_key_the_provider_refuses_is_not_saved`, `spec_macc_004_only_live_groups_and_well_formed_commands`, `spec_macc_004_members_are_refused` in `crates/nessa-gateway/tests/product/model_accounts.rs`.
+- `spec_macc_002_account_store_sqlite`, `spec_macc_002_account_store_postgres` in `crates/nessa-conversation/tests/conversation/agent_profiles_store.rs`.
+- `spec_macc_005_payer_is_the_team_or_the_root`, `spec_macc_005_a_parent_key_never_pays_for_a_child_team` in `crates/nessa-conversation/tests/conversation/model_accounts.rs`.
+- `spec_macc_003_a_key_probe_reads_only_the_answer_status`, `the_key_file_keeps_each_key_until_it_is_cleared` in `crates/nessa-model-egress/tests/gateways.rs`.
+- Model `gateway-model-account-keys` with probes in `scripts/state-docs/probes/model-account-keys.mjs`.
+- Stress step `modelAccountKeys`.

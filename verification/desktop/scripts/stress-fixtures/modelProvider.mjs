@@ -10,6 +10,14 @@ export default {
     })
     context.defer(() => provider.close())
     const prices = provider.priceBook(join(context.directory, "model-prices.json"))
-    return { ...provider, prices, environment: {}, close: undefined }
+    return {
+      ...provider,
+      prices,
+      environment: {
+        NESSA_EGRESS_ANTHROPIC_URL: provider.url,
+        NESSA_EGRESS_OPENAI_URL: `${provider.url}/v1`,
+      },
+      close: undefined,
+    }
   },
 }

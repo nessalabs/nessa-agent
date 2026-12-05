@@ -14,24 +14,6 @@
           "grant": "conversation.write",
           "lane": "requests",
           "result": "ConnectorChangeResult"
-        },
-        "modelAccount.clearKey": {
-          "params": "ModelAccountClearKeyParams",
-          "grant": "credential.manage",
-          "lane": "requests",
-          "result": "ModelAccountChangeResult"
-        },
-        "modelAccount.get": {
-          "params": "ModelAccountParams",
-          "grant": "credential.manage",
-          "lane": "requests",
-          "result": "ModelAccountView"
-        },
-        "modelAccount.setKey": {
-          "params": "ModelAccountSetKeyParams",
-          "grant": "credential.manage",
-          "lane": "requests",
-          "result": "ModelAccountChangeResult"
         }
       },
       "surfaceHints": {
@@ -42,18 +24,6 @@
         "connector.revoke": {
           "readOnly": false,
           "destructive": true
-        },
-        "modelAccount.clearKey": {
-          "readOnly": false,
-          "destructive": true
-        },
-        "modelAccount.get": {
-          "readOnly": true,
-          "destructive": false
-        },
-        "modelAccount.setKey": {
-          "readOnly": false,
-          "destructive": false
         }
       },
       "edits": [

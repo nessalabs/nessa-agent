@@ -18,6 +18,7 @@ futures-util = "0.3"
 getrandom = "0.3"
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-deployment = { path = "../nessa-deployment" }
+nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-postgres = { path = "../nessa-postgres" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
@@ -31,7 +32,6 @@ tracing = "0.1"
 zeroize = "=1.9.0"
 
 [dev-dependencies]
-nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-model-egress = { path = ".", features = ["contract-tests"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "net", "rt", "rt-multi-thread", "time"] }

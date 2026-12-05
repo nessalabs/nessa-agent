@@ -8,7 +8,7 @@ use tokio::sync::oneshot;
 
 use super::sse::{SseEvent, SseReader};
 use crate::application::{
-    ProviderKey, UpstreamExchange, UpstreamFailure, UpstreamRequest, UpstreamUsage,
+    KeyProbe, ProviderKey, UpstreamExchange, UpstreamFailure, UpstreamRequest, UpstreamUsage,
 };
 use crate::domain::{Reported, RequestId};
 
@@ -16,6 +16,8 @@ pub(crate) const MAX_WHOLE_BODY: usize = 64 * 1024 * 1024;
 
 pub(crate) trait UsageWire: Send + Sync + 'static {
     fn auth(&self, key: &ProviderKey) -> (&'static str, String);
+    fn probe_path(&self) -> &'static str;
+    fn probe_headers(&self) -> &'static [(&'static str, &'static str)];
     fn request_id_header(&self) -> &'static str;
     fn keeps(&self, event: &SseEvent) -> bool;
     fn usage_in_events(&self, events: &[SseEvent]) -> UpstreamUsage;
@@ -29,6 +31,7 @@ pub(crate) fn count(value: Option<&Value>) -> Reported {
 }
 
 pub(crate) const UPSTREAM_IDLE: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+const PROBE_WITHIN: std::time::Duration = std::time::Duration::from_secs(20);
 
 pub(crate) fn client() -> reqwest::Client {
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -177,5 +180,24 @@ impl Stream for Metered {
 impl Drop for Metered {
     fn drop(&mut self) {
         self.finish(true);
+    }
+}
+
+pub(crate) async fn probe(
+    client: &reqwest::Client,
+    base: &str,
+    wire: &dyn UsageWire,
+    key: &ProviderKey,
+) -> KeyProbe {
+    let url = format!("{}{}", base.trim_end_matches('/'), wire.probe_path());
+    let (header, value) = wire.auth(key);
+    let mut builder = client.get(url).header(header, value).timeout(PROBE_WITHIN);
+    for (name, value) in wire.probe_headers() {
+        builder = builder.header(*name, *value);
+    }
+    match builder.send().await {
+        Ok(response) if response.status().is_success() => KeyProbe::Accepted,
+        Ok(response) if matches!(response.status().as_u16(), 401 | 403) => KeyProbe::Rejected,
+        _ => KeyProbe::Unanswered,
     }
 }
