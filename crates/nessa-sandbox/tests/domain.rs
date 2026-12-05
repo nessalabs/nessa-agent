@@ -124,3 +124,27 @@ fn the_default_egress_hosts_are_registries_over_https() {
         );
     }
 }
+
+#[test]
+fn hex_is_parsed_only_from_lowercase_ascii_digits_of_the_exact_length() {
+    let digest = "ab".repeat(32);
+    assert_eq!(
+        nessa_sandbox::domain::parse_hex::<32>(&digest),
+        Some([0xab; 32])
+    );
+    let multibyte = format!("€{}", "a".repeat(61));
+    assert_eq!(multibyte.len(), 64);
+    assert_eq!(nessa_sandbox::domain::parse_hex::<32>(&multibyte), None);
+    assert_eq!(
+        nessa_sandbox::domain::parse_hex::<32>(&"AB".repeat(32)),
+        None
+    );
+    assert_eq!(
+        nessa_sandbox::domain::parse_hex::<32>(&"ab".repeat(31)),
+        None
+    );
+    assert_eq!(
+        nessa_sandbox::domain::parse_hex::<32>(&"zz".repeat(32)),
+        None
+    );
+}

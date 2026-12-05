@@ -1,5 +1,6 @@
 //! Independent real TLS evidence for the native product transport ordering table.
 mod fixtures;
+mod hosted;
 use crate::product::{
     ConnectedProduct, LocalProductConnector, ProductCompletion, ProductConnector, ProductFailure,
     ProductInterrupt, ProductLimits, ProductSession, ProductStream, ProductWake, ThreadProductWake,

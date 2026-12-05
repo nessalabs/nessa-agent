@@ -117,6 +117,18 @@ impl SqlStore {
         self.engine.dialect()
     }
 
+    pub fn raise(&self, epoch: Epoch) -> Result<(), SqlError> {
+        self.engine.raise(epoch)
+    }
+
+    pub fn write_at<T, E: From<SqlError>>(
+        &self,
+        epoch: Epoch,
+        work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
+    ) -> Result<T, E> {
+        self.run(Some(epoch), work)
+    }
+
     pub fn read<T, E: From<SqlError>>(
         &self,
         work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,

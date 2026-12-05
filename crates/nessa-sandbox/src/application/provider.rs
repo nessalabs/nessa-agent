@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use nessa_deployment::DeploymentId;
 
 use crate::domain::{InstanceKey, ProviderInstanceId, SandboxId, SandboxSpec, SnapshotRef};
+pub use crate::domain::{InstanceState, Listed, ProviderKind};
 
 #[async_trait]
 pub trait SandboxProvider: Send + Sync + 'static {
@@ -36,14 +37,6 @@ pub struct ProviderCapabilities {
     pub snapshots: SnapshotMode,
     pub egress: EgressEnforcement,
     pub idempotency: Idempotency,
-}
-
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum ProviderKind {
-    Memory,
-    LocalProcess,
-    Cloudflare,
-    FlyMachines,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -84,33 +77,10 @@ pub enum Asked {
     Asked,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum InstanceState {
-    Absent,
-    Starting,
-    Running,
-    Stopping,
-    Stopped,
-    Gone,
-}
-
-impl InstanceState {
-    pub fn at_rest(self) -> bool {
-        matches!(self, Self::Absent | Self::Stopped | Self::Gone)
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Destroyed {
     Confirmed,
     Uncertain,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Listed {
-    pub key: InstanceKey,
-    pub instance: ProviderInstanceId,
-    pub state: InstanceState,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]

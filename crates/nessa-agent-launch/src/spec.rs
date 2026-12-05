@@ -103,27 +103,22 @@ fn placeholder(slot: Placeholder) -> LaunchValue {
     value(vec![LaunchPart::Placeholder(slot)])
 }
 
-fn proxy_environment() -> BTreeMap<String, LaunchValue> {
-    BTreeMap::from([
-        (
-            "HTTPS_PROXY".to_owned(),
-            placeholder(Placeholder::EgressProxy),
-        ),
-        (
-            "HTTP_PROXY".to_owned(),
-            placeholder(Placeholder::EgressProxy),
-        ),
-        (
-            "NO_PROXY".to_owned(),
-            plain(crate::protocol::RUNNER_NO_PROXY),
-        ),
+pub fn proxy_environment() -> BTreeMap<String, LaunchValue> {
+    let mut environment = BTreeMap::from([
         ("GIT_CONFIG_COUNT".to_owned(), plain("1")),
         ("GIT_CONFIG_KEY_0".to_owned(), plain("http.proxy")),
         (
             "GIT_CONFIG_VALUE_0".to_owned(),
             placeholder(Placeholder::EgressProxy),
         ),
-    ])
+    ]);
+    for name in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"] {
+        environment.insert(name.to_owned(), placeholder(Placeholder::EgressProxy));
+    }
+    for name in ["NO_PROXY", "no_proxy"] {
+        environment.insert(name.to_owned(), plain(crate::protocol::RUNNER_NO_PROXY));
+    }
+    environment
 }
 
 pub fn launch_spec(agent: LaunchAgent) -> AgentLaunchSpec {
@@ -255,7 +250,7 @@ pub fn codex_config_file(
     };
     let args: Vec<String> = auth_args.iter().map(|arg| toml_string(arg)).collect();
     Some(format!(
-        "model_provider = {provider}\n\n[model_providers.{PROVIDER_ID}]\nname = {provider}\nbase_url = {base_url}\nwire_api = \"responses\"\nrequires_openai_auth = false\n\n[model_providers.{PROVIDER_ID}.auth]\ncommand = {command}\nargs = [{args}]\nrefresh_interval_ms = {refresh_interval_ms}\n",
+        "model_provider = {provider}\nweb_search = \"disabled\"\n\n[model_providers.{PROVIDER_ID}]\nname = {provider}\nbase_url = {base_url}\nwire_api = \"responses\"\nrequires_openai_auth = false\n\n[model_providers.{PROVIDER_ID}.auth]\ncommand = {command}\nargs = [{args}]\nrefresh_interval_ms = {refresh_interval_ms}\n",
         provider = toml_string(PROVIDER_ID),
         base_url = toml_string(&resolve(base_url, at)),
         command = toml_string(&resolve(auth_command, at)),

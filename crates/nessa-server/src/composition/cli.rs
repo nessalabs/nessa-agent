@@ -2,10 +2,9 @@
 use super::local_auth::SystemClock;
 use crate::{
     cli::{
-        application::hosted::{self, HostedError},
         application::{invoke, issue_token, refusal_body, web_link, Gateway},
         infrastructure::{
-            hosted::{FileTokenStore, LoopbackReturn, ReqwestHttp},
+            hosted::{token_store, LoopbackReturn},
             serve_mcp, LocalGateway,
         },
     },
@@ -13,6 +12,7 @@ use crate::{
     env::Environment,
 };
 use nessa_auth::application::ports::Clock;
+use nessa_client_core::hosted::{self, HostedError};
 use nessa_client_core::local_product::{HostedAddress, ProductCaller};
 use nessa_gateway_endpoint::{
     application::DiscoverGatewayEndpoint, infrastructure::FileEndpointDiscovery,
@@ -46,7 +46,7 @@ pub(super) fn hosted_call(method: &str, params: &str, gateway: &str) -> Result<(
     let (origin, store) = hosted_store(gateway)?;
     let address = HostedAddress::parse(&origin)
         .ok_or_else(|| failure(HostedError::InvalidAddress.to_string()))?;
-    let http = ReqwestHttp::new().map_err(hosted_failure)?;
+    let http = nessa_client_core::hosted::http::ReqwestHttp::new().map_err(hosted_failure)?;
     let now = SystemClock.unix_milliseconds() / 1000;
     let id_token =
         Zeroizing::new(hosted::current_token(&http, &store, &origin, now).map_err(hosted_failure)?);
@@ -59,7 +59,7 @@ pub(super) fn hosted_call(method: &str, params: &str, gateway: &str) -> Result<(
 /// this computer, and keep the provider's tokens for that gateway only.
 pub(super) fn login(gateway: &str) -> Result<(), RunError> {
     let (origin, store) = hosted_store(gateway)?;
-    let http = ReqwestHttp::new().map_err(hosted_failure)?;
+    let http = nessa_client_core::hosted::http::ReqwestHttp::new().map_err(hosted_failure)?;
     let mut back = LoopbackReturn::open(LOGIN_WAIT).map_err(hosted_failure)?;
     let mut entropy = Zeroizing::new([0u8; 72]);
     getrandom::fill(entropy.as_mut()).map_err(|_| failure("no randomness for the sign-in"))?;
@@ -80,14 +80,16 @@ pub(super) fn logout(gateway: &str) -> Result<(), RunError> {
 /// How long `login` waits for the person to finish in the browser.
 const LOGIN_WAIT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
-fn hosted_store(gateway: &str) -> Result<(String, FileTokenStore), RunError> {
+fn hosted_store(
+    gateway: &str,
+) -> Result<(String, nessa_client_core::hosted::kept::SlotTokenStore), RunError> {
     let origin = hosted::gateway_origin(gateway).map_err(hosted_failure)?;
     let config = Environment::from_system()?;
     let root = config
         .auth_directory
         .as_ref()
         .ok_or_else(|| failure("local credential directory unavailable"))?;
-    Ok((origin, FileTokenStore::new(root)))
+    Ok((origin, token_store(root)))
 }
 
 fn hosted_failure(error: HostedError) -> RunError {

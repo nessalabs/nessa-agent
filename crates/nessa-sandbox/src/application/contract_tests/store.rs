@@ -1,4 +1,4 @@
-use nessa_deployment::{application::Applied, Epoch, StoreIncarnation};
+use nessa_deployment::{application::Applied, Epoch, Fenced, StoreIncarnation};
 
 use crate::{
     application::{ProviderKind, SandboxRecord, SandboxState, SandboxStore},
@@ -36,7 +36,7 @@ pub fn sandbox_store_contract(first: &dyn SandboxStore, second: &dyn SandboxStor
     let a = SandboxId::for_conversation(A).unwrap();
     let b = SandboxId::for_conversation(B).unwrap();
 
-    first.raise(one).unwrap();
+    assert_eq!(first.raise(one).unwrap(), Fenced::Holds);
     assert_eq!(first.load(&a).unwrap(), None);
     assert!(first.list().unwrap().is_empty());
 
@@ -81,7 +81,7 @@ pub fn sandbox_store_contract(first: &dyn SandboxStore, second: &dyn SandboxStor
     expected.sort();
     assert_eq!(listed, expected);
 
-    second.raise(two).unwrap();
+    assert_eq!(second.raise(two).unwrap(), Fenced::Holds);
     let awake = record(
         A,
         2,
@@ -102,7 +102,11 @@ pub fn sandbox_store_contract(first: &dyn SandboxStore, second: &dyn SandboxStor
     );
     assert_eq!(second.load(&a).unwrap().unwrap().record, waking);
 
-    first.raise(one).unwrap();
+    assert_eq!(
+        first.raise(one).unwrap(),
+        Fenced::Deposed,
+        "a raise below the fence reports the writer deposed"
+    );
     assert_eq!(
         second.apply(one, &a, Some(woke), &awake).unwrap(),
         Applied::Deposed,
@@ -153,11 +157,33 @@ pub fn sandbox_store_contract(first: &dyn SandboxStore, second: &dyn SandboxStor
         Err(crate::application::SandboxStoreError::Corrupt(_))
     ));
 
-    first.raise(three).unwrap();
+    assert_eq!(first.raise(three).unwrap(), Fenced::Holds);
     assert_eq!(
         second
             .apply(two, &b, None, &record(B, 1, SandboxState::Asleep))
             .unwrap(),
         Applied::Deposed
     );
+
+    for round in 0..16u32 {
+        let conversation = format!("{round:08x}-1a2b-4c3d-8e9f-a0b1c2d3e4f5");
+        let sandbox = SandboxId::for_conversation(&conversation).unwrap();
+        let created = record(&conversation, 1, SandboxState::Asleep);
+        let answers: Vec<Applied> = std::thread::scope(|scope| {
+            let racers = [first, second].map(|store| {
+                let (sandbox, created) = (&sandbox, &created);
+                scope.spawn(move || store.apply(three, sandbox, None, created).unwrap())
+            });
+            racers.map(|racer| racer.join().unwrap()).into()
+        });
+        let won = answers
+            .iter()
+            .filter(|answer| matches!(answer, Applied::Committed(_)))
+            .count();
+        assert_eq!(won, 1, "two first writes race to one commit: {answers:?}");
+        assert!(
+            answers.contains(&Applied::Conflict),
+            "the loser conflicts: {answers:?}"
+        );
+    }
 }

@@ -244,10 +244,12 @@ fn no_removed_credential_is_ever_set_by_either_launcher() {
 fn the_runner_sends_every_request_through_its_egress_proxy() {
     for agent in AGENTS {
         let env = whole(&launch_spec(agent), &runner);
-        for name in ["HTTPS_PROXY", "HTTP_PROXY"] {
+        for name in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"] {
             assert_eq!(env[name], RUNNER_EGRESS_PROXY, "{agent:?} {name}");
         }
-        assert_eq!(env["NO_PROXY"], RUNNER_NO_PROXY);
+        for name in ["NO_PROXY", "no_proxy"] {
+            assert_eq!(env[name], RUNNER_NO_PROXY, "{agent:?} {name}");
+        }
         assert_eq!(env["GIT_CONFIG_COUNT"], "1");
         assert_eq!(env["GIT_CONFIG_KEY_0"], "http.proxy");
         assert_eq!(env["GIT_CONFIG_VALUE_0"], RUNNER_EGRESS_PROXY);
@@ -260,7 +262,9 @@ fn the_local_launcher_sets_no_proxy_and_no_half_git_config() {
         let env = whole(&launch_spec(agent), &local);
         for name in [
             "HTTPS_PROXY",
+            "https_proxy",
             "HTTP_PROXY",
+            "http_proxy",
             "GIT_CONFIG_COUNT",
             "GIT_CONFIG_KEY_0",
             "GIT_CONFIG_VALUE_0",
@@ -268,6 +272,7 @@ fn the_local_launcher_sets_no_proxy_and_no_half_git_config() {
             assert!(!env.contains_key(name), "{agent:?} sets {name}");
         }
         assert_eq!(env["NO_PROXY"], RUNNER_NO_PROXY);
+        assert_eq!(env["no_proxy"], RUNNER_NO_PROXY);
     }
 }
 
@@ -318,6 +323,7 @@ fn codex_gets_one_provider_entry_with_a_helper_command_in_its_config_file() {
     let config: toml::Value = codex_config_file(&spec, &runner).unwrap().parse().unwrap();
     let expected: toml::Value = toml::toml! {
         model_provider = "nessa"
+        web_search = "disabled"
         [model_providers.nessa]
         name = "nessa"
         base_url = "http://127.0.0.1:7480/openai/v1"

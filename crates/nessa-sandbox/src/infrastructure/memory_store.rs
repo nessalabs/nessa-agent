@@ -42,10 +42,10 @@ impl MemorySandboxStore {
 }
 
 impl SandboxStore for MemorySandboxStore {
-    fn raise(&self, epoch: Epoch) -> Result<(), SandboxStoreError> {
+    fn raise(&self, epoch: Epoch) -> Result<Fenced, SandboxStoreError> {
         let mut database = self.database();
         database.fence = database.fence.max(epoch.get());
-        Ok(())
+        Ok(epoch.against(database.fence))
     }
 
     fn load(&self, sandbox: &SandboxId) -> Result<Option<Stored>, SandboxStoreError> {

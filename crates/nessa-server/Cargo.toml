@@ -67,6 +67,7 @@ zeroize = "=1.9.0"
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
 nessa-auth = { path = "../nessa-auth" }
+nessa-model-egress = { path = "../nessa-model-egress" }
 nessa-types = { path = "../nessa-types" }
 nessa-agent-credentials = { path = "../nessa-agent-credentials" }
 axum = { version = "0.8", features = ["ws"] }
@@ -95,6 +96,7 @@ sha2 = "0.10"
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-postgres = { path = "../nessa-postgres" }
 nessa-sql = { path = "../nessa-sql" }
+nessa-sandbox = { path = "../nessa-sandbox" }
 
 [target.'cfg(unix)'.dependencies]
 workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "228c65ce651c9a223ab5efb87e1aff075a0d8f50" }

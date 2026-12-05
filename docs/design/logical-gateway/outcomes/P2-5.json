@@ -30,5 +30,17 @@
     ],
     "text": "Port `SecretStore` CAS refresh, P2-5",
     "note": "Contract 13. Profile / org scope: team/org-owned connectors only in team chats."
+  },
+  {
+    "id": "B-P5-1",
+    "item": "Egress ledger hold renewal and stop signal (`nessa egress serve`) **[new]**",
+    "sites": ["crates/nessa-server/src/composition/egress.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per egress process",
+    "note": "Each egress process renews its own hold on the ledger's single `egress_holder` row from the moment it holds until its last write drains, and stops when the hold lapses or another process holds it; admit, settle and reconcile check the hold in their own transaction (enterprise-contracts.md \u00a72.1.1, EgressLedgerHold)."
   }
 ]

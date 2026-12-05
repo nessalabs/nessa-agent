@@ -6,9 +6,12 @@ import { probes as cellRouting } from "./probes/cell-routing.mjs"
 import { probes as connectorRefresh } from "./probes/connector-refresh.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
+import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
+import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
 import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
+import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as teamProfile } from "./probes/team-profile.mjs"
 
@@ -17,9 +20,12 @@ const probes = [
   ...connectorRefresh,
   ...costLimits,
   ...hostedRestore,
+  ...egressLedgerHold,
   ...modelEgress,
+  ...sandboxController,
   ...sandboxLifecycle,
   ...sandboxProviderKey,
+  ...sandboxRunner,
   ...sandboxTurn,
   ...teamProfile,
 ]
@@ -28,12 +34,17 @@ const pages = [
   "services/cells/cell-routing.md",
   "services/gateway/connector-refresh.md",
   "services/gateway/cost-limits.md",
+  "services/gateway/egress-ledger-hold.md",
   "services/gateway/hosted-restore.md",
   "services/gateway/model-egress.md",
   "services/gateway/model-egress-budget.md",
+  "services/gateway/sandbox-controller.md",
+  "services/gateway/sandbox-controller-restore.md",
+  "services/gateway/sandbox-controller-lost.md",
   "services/gateway/sandbox-lifecycle.md",
   "services/gateway/sandbox-lost-wake.md",
   "services/gateway/sandbox-provider-key.md",
+  "services/gateway/sandbox-runner.md",
   "services/gateway/sandbox-turn.md",
   "services/gateway/sandbox-turn-defences.md",
   "services/gateway/team-profile.md",

@@ -817,6 +817,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0ad534f4357a5264cce5019c989cf66a4f0dc4e0d1b1d15f8aacec0ff7360273"
 dependencies = [
  "find-msvc-tools",
+ "jobserver",
+ "libc",
  "shlex 2.0.1",
 ]
 
@@ -3198,6 +3200,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "jobserver"
+version = "0.1.35"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
+dependencies = [
+ "getrandom 0.4.3",
+ "libc",
+]
+
+[[package]]
 name = "js-sys"
 version = "0.3.104"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3974,6 +3986,7 @@ dependencies = [
  "nessa-sync",
  "nessa-timer",
  "regex",
+ "reqwest 0.13.4",
  "rustls",
  "rustls-platform-verifier",
  "serde",
@@ -3987,6 +4000,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tungstenite",
+ "url",
  "uuid",
  "zeroize",
 ]
@@ -4080,6 +4094,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "uniffi",
+ "url",
  "uuid",
  "zeroize",
 ]
@@ -4143,6 +4158,7 @@ dependencies = [
  "mdns-sd",
  "nessa-agent-credentials",
  "nessa-agent-install",
+ "nessa-agent-launch",
  "nessa-app-package",
  "nessa-attachments",
  "nessa-auth",
@@ -4163,6 +4179,7 @@ dependencies = [
  "nessa-peer-gateways",
  "nessa-projection",
  "nessa-protocol",
+ "nessa-sandbox",
  "nessa-sdk",
  "nessa-sql",
  "nessa-ssh-forward",
@@ -4317,6 +4334,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-model-egress"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "futures-util",
+ "getrandom 0.3.4",
+ "nessa-agent-launch",
+ "nessa-deployment",
+ "nessa-local-storage",
+ "nessa-model-egress",
+ "nessa-postgres",
+ "nessa-sql",
+ "nessa-timer",
+ "reqwest 0.13.4",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "zeroize",
+]
+
+[[package]]
 name = "nessa-peer-gateways"
 version = "0.1.0"
 dependencies = [
@@ -4400,11 +4445,14 @@ dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
  "nessa-deployment",
+ "nessa-local-storage",
  "nessa-protocol",
  "nessa-sandbox",
+ "nessa-sql",
  "nessa-timer",
  "rcgen",
  "reqwest 0.13.4",
+ "ring",
  "rustls",
  "serde",
  "serde_json",
@@ -4416,6 +4464,36 @@ dependencies = [
  "tracing-subscriber",
  "x509-parser",
  "zeroize",
+]
+
+[[package]]
+name = "nessa-sandbox-runner"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures-util",
+ "getrandom 0.3.4",
+ "glob",
+ "hex",
+ "libc",
+ "nessa-agent-install",
+ "nessa-agent-launch",
+ "nessa-protocol",
+ "nessa-timer",
+ "rcgen",
+ "reqwest 0.13.4",
+ "rustls",
+ "rustls-pki-types",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
+ "webpki-roots 1.0.9",
+ "zstd",
 ]
 
 [[package]]
@@ -4480,10 +4558,12 @@ dependencies = [
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-mcp-authorization",
+ "nessa-model-egress",
  "nessa-peer-gateways",
  "nessa-postgres",
  "nessa-projection",
  "nessa-protocol",
+ "nessa-sandbox",
  "nessa-sdk",
  "nessa-sql",
  "nessa-ssh-forward",
@@ -9858,6 +9938,34 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zstd"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b04655dc7bf4abd8ebe23dac6bef20fceea52a29ad19e37a4101b3951d7e8b45"
+dependencies = [
+ "zstd-safe",
+]
+
+[[package]]
+name = "zstd-safe"
+version = "7.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df2575690b2a3eccad509fe7898cdde32a5afca06a06449ff4dcfb318c7b7281"
+dependencies = [
+ "zstd-sys",
+]
+
+[[package]]
+name = "zstd-sys"
+version = "2.2.0+zstd.1.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3f4089cda6dda4dc43c43dd9f8964140064fd2f752f3da46c3a483c3c175160"
+dependencies = [
+ "cc",
+ "pkg-config",
+]
 
 [[package]]
 name = "zune-core"

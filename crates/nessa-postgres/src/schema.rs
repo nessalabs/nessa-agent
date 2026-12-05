@@ -23,6 +23,10 @@ impl DeploymentSchemas {
         }
     }
 
+    pub fn usage(id: &DeploymentId) -> String {
+        name("u", id)
+    }
+
     pub fn store(id: &DeploymentId, store: &str) -> Result<String, PostgresError> {
         let plain = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
         if store.is_empty() || !store.bytes().all(plain) || store.len() > 24 {

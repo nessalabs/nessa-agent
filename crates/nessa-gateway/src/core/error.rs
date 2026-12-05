@@ -252,6 +252,14 @@ impl RunError {
         }
     }
 
+    pub fn dataset_refused(
+        dataset: Dataset,
+        path: &Path,
+        cause: impl std::error::Error + Send + Sync + 'static,
+    ) -> Self {
+        Self::Dataset(DatasetRefusal::new(dataset, path, cause))
+    }
+
     pub fn registry(primary: LocalStoreError, audit: Option<CredentialRegistryAuditError>) -> Self {
         Self::Registry(RegistryFailure::new(primary, audit))
     }
@@ -268,6 +276,7 @@ pub enum Dataset {
     ThreadReports,
     ScheduledMessages,
     Channels,
+    Sandboxes,
 }
 
 impl fmt::Display for Dataset {
@@ -281,6 +290,7 @@ impl fmt::Display for Dataset {
             Self::ThreadReports => "thread reports",
             Self::ScheduledMessages => "scheduled messages",
             Self::Channels => "channels",
+            Self::Sandboxes => "sandboxes",
         })
     }
 }

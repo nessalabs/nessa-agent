@@ -3187,3 +3187,55 @@ fn a_shared_turns_tools_are_decided_by_its_persons_share() {
         );
     }
 }
+
+#[test]
+fn sandbox_egress_admits_a_default_or_connector_host_of_the_conversations_organization() {
+    use crate::application::{EgressAsk, SandboxEgressPolicyEvaluator};
+    use nessa_auth::domain::{GroupId, Owner, OwnerRef};
+    let policy = policy();
+    let owners = [
+        Owner::person(organization("org"), principal("owner")),
+        Owner::new(
+            organization("org"),
+            OwnerRef::Group(GroupId::new("team").unwrap()),
+        ),
+        Owner::person(organization("elsewhere"), principal("owner")),
+    ];
+    for owner in &owners {
+        for leader in ["org", "elsewhere"] {
+            for origin in ["default", "connector", "admin", ""] {
+                for deleted in [false, true] {
+                    let leader = organization(leader);
+                    let decision = policy.evaluate_egress(&EgressAsk {
+                        organization: &leader,
+                        owner,
+                        app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+                        deleted,
+                        host: "github.com",
+                        port: 443,
+                        origin,
+                    });
+                    let expected = owner.organization() == &leader
+                        && !deleted
+                        && matches!(origin, "default" | "connector");
+                    assert_eq!(
+                        allowed(&decision),
+                        expected,
+                        "{owner:?} {leader:?} {origin} {deleted}"
+                    );
+                    if expected {
+                        assert_eq!(
+                            allowed_by(&decision),
+                            Some(&["sandbox.egress".to_owned()][..])
+                        );
+                    } else {
+                        assert!(matches!(
+                            decision,
+                            AccessDecision::Deny(AccessDenial::NotPermitted)
+                        ));
+                    }
+                }
+            }
+        }
+    }
+}
