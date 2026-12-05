@@ -62,13 +62,15 @@ export function AccessEnded({
 /**
  * Who views shared work in the one chat or issue view, and the share behind
  * it: the most a share in force gives by the newest read (or the share the
- * view was opened with, before any read), and whether access ended.
+ * view was opened with, before any read), and whether access ended. The
+ * viewer is the held share's access, so a read cut short that leaves the
+ * work out keeps both, until a whole read ends it.
  */
 export function useSharedViewer(work: SharedWork, opened: Share | undefined) {
   const { read: received } = useReceivedShares()
   const reach = received.kind === "read" ? reachingShare(received.value, work) : opened
   const share = useLastShare(reach ?? opened)
   const { ended, refuse } = useEnded(work)
-  const viewer: Viewer | undefined = reach?.access ?? opened?.access
+  const viewer: Viewer | undefined = share?.access
   return { share, viewer, ended, refuse }
 }
