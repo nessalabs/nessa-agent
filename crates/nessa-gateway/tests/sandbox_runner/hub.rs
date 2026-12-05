@@ -111,10 +111,16 @@ impl WorkloadIssuer for GatedIssuer {
 }
 
 #[derive(Default)]
-struct Recorded(std::sync::Mutex<Vec<RunnerFrame>>);
+struct Recorded(
+    std::sync::Mutex<Vec<RunnerFrame>>,
+    std::sync::Mutex<Vec<u64>>,
+);
 
 impl RunnerFrames for Recorded {
-    fn frame(&self, _key: &InstanceKey, _connection: u64, frame: RunnerFrame) {
+    fn frame(&self, _key: &InstanceKey, connection: u64, frame: RunnerFrame) {
+        if matches!(frame, RunnerFrame::Hello(_)) {
+            self.1.lock().unwrap().push(connection);
+        }
         self.0.lock().unwrap().push(frame);
     }
 
@@ -599,6 +605,34 @@ async fn a_second_connection_of_the_same_instance_replaces_the_first() {
     let _second = world.adopted(&key).await;
     assert_eq!(next(&mut first).await, None);
     assert_eq!(world.hub.presence(&key), Presence::Connected);
+}
+
+#[tokio::test]
+async fn a_send_naming_a_replaced_connection_is_refused() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let _first = world.adopted(&key).await;
+    let mut second = world.adopted(&key).await;
+    let greeted = world.frames.1.lock().unwrap().clone();
+    let [first_connection, second_connection] = greeted[..] else {
+        panic!("expected two hellos, got {greeted:?}");
+    };
+    let bound = || {
+        LeaderFrame::RunBound(sandbox_runner::RunBound {
+            run: "run-1".to_owned(),
+            cmd_epoch: 3,
+            execution_id: "execution-1".to_owned(),
+        })
+    };
+    assert_eq!(
+        world.hub.send_to(&key, first_connection, bound()),
+        Err(NotSent::NotConnected)
+    );
+    assert_eq!(world.hub.send_to(&key, second_connection, bound()), Ok(()));
+    assert!(matches!(
+        next(&mut second).await,
+        Some(LeaderFrame::RunBound(_))
+    ));
 }
 
 #[tokio::test(start_paused = true)]

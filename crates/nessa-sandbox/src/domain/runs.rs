@@ -25,6 +25,7 @@ pub enum Lost {
     Superseded,
     OutputGap,
     NotSent,
+    Unanswered,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -77,6 +78,7 @@ pub struct Entry {
     phase: Phase,
     started: bool,
     stop: Option<StopAsk>,
+    stop_by_ms: Option<u64>,
     output: Outputs,
     input: Inputs,
     reports: Vec<EgressConnection>,
@@ -140,7 +142,7 @@ pub enum Dropped {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Effect {
-    Send(LeaderFrame),
+    Send(u64, LeaderFrame),
     Deliver {
         run: String,
         seq: u64,
@@ -230,6 +232,7 @@ impl RunTable {
                 phase: Phase::Unlaunched,
                 started: false,
                 stop: None,
+                stop_by_ms: None,
                 output: Outputs::default(),
                 input: Inputs::default(),
                 reports: Vec::new(),
@@ -240,6 +243,10 @@ impl RunTable {
 
     pub fn forget(&mut self, run: &str) -> Option<Entry> {
         self.entries.remove(run)
+    }
+
+    fn connection(&self) -> u64 {
+        self.link.as_ref().map_or(0, |link| link.connection)
     }
 
     fn sendable(&self, entry: &Entry) -> bool {
@@ -254,6 +261,7 @@ impl RunTable {
         frame: LeaderFrame,
         effects: &mut Vec<Effect>,
     ) -> Result<(), Refused> {
+        let to = self.connection();
         let entry = self.entries.get(run).ok_or(Refused::Unknown)?;
         if entry.phase != Phase::Unlaunched {
             return Err(Refused::NotOpen);
@@ -265,7 +273,7 @@ impl RunTable {
         if let Some(entry) = self.entries.get_mut(run) {
             entry.phase = Phase::Launching;
         }
-        effects.push(Effect::Send(frame));
+        effects.push(Effect::Send(to, frame));
         Ok(())
     }
 
@@ -285,6 +293,7 @@ impl RunTable {
         data: &[u8],
         effects: &mut Vec<Effect>,
     ) -> Result<(), Refused> {
+        let to = self.connection();
         let sendable = {
             let entry = self.entries.get(run).ok_or(Refused::Unknown)?;
             if entry.ended().is_some() || entry.phase == Phase::Unlaunched {
@@ -305,13 +314,17 @@ impl RunTable {
             entry.input.unacked.push_back((seq, chunk.to_vec()));
             entry.input.bytes += chunk.len() as u64;
             if sendable {
-                effects.push(Effect::Send(input_frame(run, entry.cmd_epoch, seq, chunk)));
+                effects.push(Effect::Send(
+                    to,
+                    input_frame(run, entry.cmd_epoch, seq, chunk),
+                ));
             }
         }
         Ok(())
     }
 
     pub fn close_input(&mut self, run: &str, effects: &mut Vec<Effect>) -> Result<(), Refused> {
+        let to = self.connection();
         let sendable = {
             let entry = self.entries.get(run).ok_or(Refused::Unknown)?;
             if entry.input.closed {
@@ -322,12 +335,13 @@ impl RunTable {
         let entry = self.entries.get_mut(run).ok_or(Refused::Unknown)?;
         entry.input.closed = true;
         if sendable {
-            effects.push(Effect::Send(input_closed_frame(run, entry.cmd_epoch)));
+            effects.push(Effect::Send(to, input_closed_frame(run, entry.cmd_epoch)));
         }
         Ok(())
     }
 
     pub fn read(&mut self, run: &str, seq: u64, effects: &mut Vec<Effect>) {
+        let to = self.connection();
         let sendable = self
             .entries
             .get(run)
@@ -340,27 +354,49 @@ impl RunTable {
         }
         entry.output.read = seq + 1;
         if sendable && entry.ended().is_none() {
-            effects.push(Effect::Send(ack_frame(run, entry.cmd_epoch, seq)));
+            effects.push(Effect::Send(to, ack_frame(run, entry.cmd_epoch, seq)));
         }
     }
 
-    pub fn stop(&mut self, run: &str, ask: StopAsk, effects: &mut Vec<Effect>) {
+    pub fn stop(&mut self, run: &str, ask: StopAsk, now_ms: u64, effects: &mut Vec<Effect>) {
+        let to = self.connection();
+        let lost_after_ms = self.lost_after_ms;
         let Some(entry) = self.entries.get(run) else {
             return;
         };
-        match entry.phase {
-            Phase::Unlaunched => self.end(run, Ended::NeverLaunched, effects),
-            Phase::Launching | Phase::Live => {
-                let sendable = self.sendable(entry);
-                if let Some(entry) = self.entries.get_mut(run) {
-                    entry.phase = Phase::Stopping;
-                    entry.stop = Some(ask);
-                    if sendable {
-                        effects.push(Effect::Send(stop_frame(run, entry.cmd_epoch, ask)));
-                    }
-                }
+        let stricter = match (&entry.phase, entry.stop) {
+            (Phase::Launching | Phase::Live, _) => true,
+            (Phase::Stopping, Some(asked)) => {
+                ask.grace_ms < asked.grace_ms || ask.kill_ms < asked.kill_ms
             }
-            Phase::Stopping | Phase::Ended(_) => {}
+            (Phase::Unlaunched, _) => {
+                self.end(run, Ended::NeverLaunched, effects);
+                return;
+            }
+            _ => false,
+        };
+        if !stricter {
+            return;
+        }
+        let sendable = self.sendable(entry);
+        if let Some(entry) = self.entries.get_mut(run) {
+            let ask = match entry.stop {
+                Some(asked) => StopAsk {
+                    grace_ms: ask.grace_ms.min(asked.grace_ms),
+                    kill_ms: ask.kill_ms.min(asked.kill_ms),
+                },
+                None => ask,
+            };
+            let by = now_ms
+                .saturating_add(ask.grace_ms)
+                .saturating_add(ask.kill_ms)
+                .saturating_add(lost_after_ms);
+            entry.phase = Phase::Stopping;
+            entry.stop = Some(ask);
+            entry.stop_by_ms = Some(entry.stop_by_ms.map_or(by, |earlier| earlier.min(by)));
+            if sendable {
+                effects.push(Effect::Send(to, stop_frame(run, entry.cmd_epoch, ask)));
+            }
         }
     }
 
@@ -369,8 +405,10 @@ impl RunTable {
         connection: u64,
         key: &InstanceKey,
         runs: &[HelloRun],
+        now_ms: u64,
         effects: &mut Vec<Effect>,
     ) {
+        self.unlinked_since_ms.get_or_insert(now_ms);
         self.link = Some(Link {
             connection,
             key: key.clone(),
@@ -392,6 +430,7 @@ impl RunTable {
     }
 
     pub fn adopted(&mut self, connection: u64, killed: &[Killed], effects: &mut Vec<Effect>) {
+        let to = self.connection();
         let Some(link) = self
             .link
             .as_mut()
@@ -438,40 +477,46 @@ impl RunTable {
         self.abandoned = kept;
         for (_, run, epoch) in owed {
             if listed.contains(&(run.clone(), epoch)) {
-                effects.push(Effect::Send(stop_frame(
-                    &run,
-                    epoch,
-                    StopAsk {
-                        grace_ms: 0,
-                        kill_ms: 0,
-                    },
-                )));
+                effects.push(Effect::Send(
+                    to,
+                    stop_frame(
+                        &run,
+                        epoch,
+                        StopAsk {
+                            grace_ms: 0,
+                            kill_ms: 0,
+                        },
+                    ),
+                ));
             }
         }
     }
 
     fn resend(&self, run: &str, effects: &mut Vec<Effect>) {
+        let to = self.connection();
         let Some(entry) = self.entries.get(run) else {
             return;
         };
         if let Some(ask) = entry.stop {
-            effects.push(Effect::Send(stop_frame(run, entry.cmd_epoch, ask)));
+            effects.push(Effect::Send(to, stop_frame(run, entry.cmd_epoch, ask)));
         }
         if !entry.takes_input() {
             return;
         }
         for (seq, data) in &entry.input.unacked {
-            effects.push(Effect::Send(input_frame(run, entry.cmd_epoch, *seq, data)));
+            effects.push(Effect::Send(
+                to,
+                input_frame(run, entry.cmd_epoch, *seq, data),
+            ));
         }
         if entry.input.closed {
-            effects.push(Effect::Send(input_closed_frame(run, entry.cmd_epoch)));
+            effects.push(Effect::Send(to, input_closed_frame(run, entry.cmd_epoch)));
         }
         if entry.output.read > 0 {
-            effects.push(Effect::Send(ack_frame(
-                run,
-                entry.cmd_epoch,
-                entry.output.read - 1,
-            )));
+            effects.push(Effect::Send(
+                to,
+                ack_frame(run, entry.cmd_epoch, entry.output.read - 1),
+            ));
         }
     }
 
@@ -487,6 +532,17 @@ impl RunTable {
     }
 
     pub fn tick(&mut self, now_ms: u64, effects: &mut Vec<Effect>) {
+        let unanswered: Vec<String> = self
+            .entries
+            .iter()
+            .filter(|(_, entry)| {
+                entry.phase == Phase::Stopping && entry.stop_by_ms.is_some_and(|by| now_ms >= by)
+            })
+            .map(|(run, _)| run.clone())
+            .collect();
+        for run in unanswered {
+            self.end(&run, Ended::Lost(Lost::Unanswered), effects);
+        }
         let Some(since) = self.unlinked_since_ms else {
             return;
         };
@@ -505,6 +561,9 @@ impl RunTable {
     }
 
     pub fn holds(&self, key: &InstanceKey, run: &str) -> Option<bool> {
+        if self.entries.contains_key(run) {
+            return None;
+        }
         self.link
             .as_ref()
             .filter(|link| link.adopted && link.key == *key)
@@ -634,6 +693,7 @@ impl RunTable {
     }
 
     fn started(&mut self, run: &str, effects: &mut Vec<Effect>) {
+        let to = self.connection();
         let sendable = self
             .entries
             .get(run)
@@ -649,10 +709,13 @@ impl RunTable {
             return;
         }
         for (seq, data) in &entry.input.unacked {
-            effects.push(Effect::Send(input_frame(run, entry.cmd_epoch, *seq, data)));
+            effects.push(Effect::Send(
+                to,
+                input_frame(run, entry.cmd_epoch, *seq, data),
+            ));
         }
         if entry.input.closed {
-            effects.push(Effect::Send(input_closed_frame(run, entry.cmd_epoch)));
+            effects.push(Effect::Send(to, input_closed_frame(run, entry.cmd_epoch)));
         }
     }
 
@@ -662,6 +725,7 @@ impl RunTable {
         output: &nessa_protocol::sandbox_runner::Output,
         effects: &mut Vec<Effect>,
     ) {
+        let to = self.connection();
         let sendable = self
             .entries
             .get(run)
@@ -680,11 +744,10 @@ impl RunTable {
         if output.seq < entry.output.next {
             effects.push(Effect::Dropped(Dropped::Repeat));
             if sendable && output.seq < entry.output.read {
-                effects.push(Effect::Send(ack_frame(
-                    run,
-                    entry.cmd_epoch,
-                    entry.output.read - 1,
-                )));
+                effects.push(Effect::Send(
+                    to,
+                    ack_frame(run, entry.cmd_epoch, entry.output.read - 1),
+                ));
             }
             return;
         }
@@ -694,7 +757,7 @@ impl RunTable {
                     grace_ms: 0,
                     kill_ms: 0,
                 };
-                effects.push(Effect::Send(stop_frame(run, entry.cmd_epoch, ask)));
+                effects.push(Effect::Send(to, stop_frame(run, entry.cmd_epoch, ask)));
             }
             self.end(run, Ended::Lost(Lost::OutputGap), effects);
             return;
@@ -717,7 +780,13 @@ impl RunTable {
         let abandoned = entry.launched()
             && matches!(
                 ended,
-                Ended::Lost(Lost::Unreachable | Lost::OutputGap | Lost::NotSent | Lost::Superseded)
+                Ended::Lost(
+                    Lost::Unreachable
+                        | Lost::OutputGap
+                        | Lost::NotSent
+                        | Lost::Superseded
+                        | Lost::Unanswered
+                )
             );
         if abandoned {
             if self.abandoned.len() >= MAX_ABANDONED {

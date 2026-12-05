@@ -11,7 +11,11 @@
 \* runner restarts and forgets its runs; another generation (key 2) dials
 \* after a reset. Frames of an older connection still arrive, and so do
 \* frames of a run of the same name at another epoch. Time passes while no
-\* adopted link exists.
+\* adopted link exists. The hub routes a key's frames to the connection it
+\* registered last, which can be newer than the table's link: a runner that
+\* redials is registered before its hello reaches the table. A stop the
+\* runner leaves unanswered ends the run past its deadline, and the table
+\* owes the runner a stop for it on the next adopt that lists it.
 EXTENDS Naturals, Sequences, FiniteSets, TLC
 
 CONSTANTS
@@ -26,6 +30,8 @@ LostByListing == TRUE     \* an adopt whose hello did not list a launched run en
 BudgetBeforeLost == TRUE  \* an unadopted link ends the run only past the lost budget
 BoundInput == TRUE        \* a write past the unacked input bound is refused
 AbsorbEnd == TRUE         \* an ended run takes no frame
+RouteByLink == TRUE       \* a send names the table's connection; the hub refuses any other
+OweStop == TRUE           \* a launched run ended without its runner's word owes a stop
 
 Keys == {1, 2}
 Bound == 1
@@ -50,10 +56,13 @@ VARIABLES
   ran,       \* the runner incarnation of key 1 the launch reached (0: none)
   applied,   \* inputs the run's process took, in order
   sends,     \* every frame the leader sent: [ok]
-  misjudged  \* a run was ended lost while its runner still held it
+  misjudged, \* a run was ended lost while its runner still held it
+  hub,       \* the connection the hub routes to: the one it registered last
+  pending,   \* a registered connection whose hello the table has not taken: [conn, key, listed]
+  owe        \* the table owes the runner a stop for the ended run
 
 vars == <<scenario, phase, cause, ends, started, next, delivered, read, inNext, inAcked,
-          link, conns, unlinked, long, runner, ran, applied, sends, misjudged>>
+          link, conns, unlinked, long, runner, ran, applied, sends, misjudged, hub, pending, owe>>
 
 \* Scenarios.
 \*   "output":    key 1 only; output, its acks and replays, connections closing.
@@ -62,17 +71,22 @@ vars == <<scenario, phase, cause, ends, started, next, delivered, read, inNext, 
 \*   "supersede": key 2 dials, as after a reset.
 \*   "budget":    the link closes and the lost budget passes.
 \*   "stale":     frames of an older connection and of another epoch arrive.
+\*   "redial":    key 1's runner redials; the hub registers it before the table takes its hello.
+\*   "unanswered": the run is stopped and its runner never answers.
 Outputs == scenario = "output"
 Inputs == scenario = "input"
 Restarts == scenario = "restart"
 Supersedes == scenario = "supersede"
 Budgets == scenario = "budget"
 Stale == scenario = "stale"
+Redials == scenario = "redial"
+Unanswers == scenario = "unanswered"
 RunnerKeys == IF Supersedes THEN Keys ELSE {1}
-MaxOut == CASE Outputs -> 2 [] Inputs -> 0 [] OTHER -> 1
+MaxOut == CASE Outputs -> 2 [] Inputs -> 0 [] Redials -> 0 [] Unanswers -> 0 [] OTHER -> 1
 MaxIn == IF Inputs THEN 2 ELSE 0
 
 NoLink == [conn |-> 0, key |-> 0, adopted |-> FALSE, listed |-> FALSE]
+NoPending == [conn |-> 0, key |-> 0, listed |-> FALSE]
 Fresh == [inc |-> 1, has |-> FALSE, owed |-> FALSE, produced |-> 0, acked |-> 0, sent |-> 0, applied |-> 0]
 Launched == phase \in {"launching", "live", "stopping"}
 Open == phase # "ended"
@@ -86,7 +100,7 @@ TypeOK ==
   /\ next \in Nat \ {0} /\ read \in Nat
   /\ inNext \in 0..2 /\ inAcked \in 0..2
   /\ conns \in 0..MaxConns /\ unlinked \in BOOLEAN /\ long \in BOOLEAN
-  /\ misjudged \in BOOLEAN
+  /\ misjudged \in BOOLEAN /\ hub \in 0..MaxConns /\ owe \in BOOLEAN
 
 Init ==
   /\ scenario \in Scenarios
@@ -94,10 +108,14 @@ Init ==
   /\ next = 1 /\ delivered = <<>> /\ read = 0 /\ inNext = 0 /\ inAcked = 0
   /\ link = NoLink /\ conns = 0 /\ unlinked = FALSE /\ long = FALSE
   /\ runner = [k \in Keys |-> Fresh] /\ ran = 0 /\ applied = <<>>
-  /\ sends = {} /\ misjudged = FALSE
+  /\ sends = {} /\ misjudged = FALSE /\ hub = 0 /\ pending = NoPending /\ owe = FALSE
 
 End(c) ==
   /\ phase' = "ended" /\ cause' = c /\ ends' = ends + 1
+
+Abandon(c) ==
+  /\ End(c)
+  /\ owe' = (owe \/ (OweStop /\ Launched))
 
 Unchanged(vs) == UNCHANGED vs
 
@@ -111,15 +129,37 @@ Apply(k, first) ==
 
 \* A runner instance of key k dials and says hello, listing what it holds.
 Hello(k) ==
+  /\ ~Redials
   /\ k \in RunnerKeys /\ conns < MaxConns
   /\ link' = [conn |-> conns + 1, key |-> k, adopted |-> FALSE, listed |-> runner[k].has]
   /\ conns' = conns + 1
+  /\ hub' = conns + 1
   /\ runner' = [runner EXCEPT ![k].sent = runner[k].acked]
   /\ IF k # 1 /\ Open
-       THEN End("superseded")
-       ELSE UNCHANGED <<phase, cause, ends>>
+       THEN Abandon("superseded")
+       ELSE UNCHANGED <<phase, cause, ends, owe>>
   /\ UNCHANGED <<scenario, started, next, delivered, read, inNext, inAcked, unlinked, long,
-                 ran, applied, sends, misjudged>>
+                 ran, applied, sends, misjudged, pending>>
+
+\* Key 1's runner dials and the hub registers the connection, listing what
+\* the runner holds now; the table has not taken its hello yet.
+Dial ==
+  /\ Redials /\ conns < MaxConns /\ pending.conn = 0
+  /\ pending' = [conn |-> conns + 1, key |-> 1, listed |-> runner[1].has]
+  /\ conns' = conns + 1
+  /\ hub' = conns + 1
+  /\ runner' = [runner EXCEPT ![1].sent = runner[1].acked]
+  /\ UNCHANGED <<scenario, phase, cause, ends, started, next, delivered, read, inNext, inAcked,
+                 link, unlinked, long, ran, applied, sends, misjudged, owe>>
+
+\* The table takes the hello of the registered connection.
+Greet ==
+  /\ Redials /\ pending.conn # 0
+  /\ link' = [conn |-> pending.conn, key |-> pending.key, adopted |-> FALSE,
+               listed |-> pending.listed]
+  /\ pending' = NoPending
+  /\ UNCHANGED <<scenario, phase, cause, ends, started, next, delivered, read, inNext, inAcked,
+                 conns, unlinked, long, runner, ran, applied, sends, misjudged, hub, owe>>
 
 \* The runner replays the end it owes, then says adopted; the table resends
 \* what the run still needs, or ends it lost when the hello did not list it.
@@ -128,58 +168,73 @@ Adopted ==
   /\ LET k == link.key
          replay == runner[k].owed /\ k = 1 /\ Launched
          notheld == ~replay /\ k = 1 /\ Launched /\ ~link.listed /\ LostByListing
+         stops == owe /\ k = 1 /\ link.listed /\ ~Launched
      IN /\ link' = [link EXCEPT !.adopted = TRUE]
         /\ unlinked' = FALSE /\ long' = FALSE
         /\ IF replay
              THEN /\ End("exited")
-                  /\ UNCHANGED <<runner, applied, sends, misjudged>>
+                  /\ UNCHANGED <<runner, applied, sends, misjudged, owe>>
              ELSE IF notheld
                THEN /\ End("notheld")
                     /\ misjudged' = (misjudged \/ runner[1].has \/ runner[1].owed)
-                    /\ UNCHANGED <<runner, applied, sends>>
+                    /\ UNCHANGED <<runner, applied, sends, owe>>
+               ELSE IF stops
+                 THEN /\ runner' = [runner EXCEPT ![1].has = FALSE]
+                      /\ owe' = FALSE
+                      /\ Sent(TRUE)
+                      /\ UNCHANGED <<phase, cause, ends, applied, misjudged>>
                ELSE IF k = 1 /\ Launched /\ started
                  THEN /\ Apply(1, inAcked + 1)
                       /\ Sent(TRUE)
-                      /\ UNCHANGED <<phase, cause, ends, misjudged>>
-                 ELSE UNCHANGED <<phase, cause, ends, runner, applied, sends, misjudged>>
-  /\ UNCHANGED <<scenario, started, next, delivered, read, inNext, inAcked, conns, ran>>
+                      /\ UNCHANGED <<phase, cause, ends, misjudged, owe>>
+                 ELSE UNCHANGED <<phase, cause, ends, runner, applied, sends, misjudged, owe>>
+  /\ UNCHANGED <<scenario, started, next, delivered, read, inNext, inAcked, conns, ran, hub,
+                 pending>>
 
 \* The connection closes.
 Close ==
-  /\ link.conn # 0
+  /\ link.conn # 0 /\ ~Redials
   /\ link' = NoLink
   /\ unlinked' = Budgets
   /\ UNCHANGED <<scenario, phase, cause, ends, started, next, delivered, read, inNext, inAcked,
-                 conns, long, runner, ran, applied, sends, misjudged>>
+                 conns, long, runner, ran, applied, sends, misjudged, hub, pending, owe>>
 
 \* The lost budget passes with no adopted link since the close.
 Elapse ==
   /\ Budgets /\ unlinked /\ ~long
   /\ long' = TRUE
   /\ UNCHANGED <<scenario, phase, cause, ends, started, next, delivered, read, inNext, inAcked,
-                 link, conns, unlinked, runner, ran, applied, sends, misjudged>>
+                 link, conns, unlinked, runner, ran, applied, sends, misjudged, hub, pending, owe>>
 
 \* The table's tick.
 Tick ==
   /\ Open /\ (BudgetBeforeLost => long) /\ unlinked
-  /\ End("unreachable")
+  /\ Abandon("unreachable")
   /\ misjudged' = (misjudged \/ ~long)
   /\ UNCHANGED <<scenario, started, next, delivered, read, inNext, inAcked, link, conns,
-                 unlinked, long, runner, ran, applied, sends>>
+                 unlinked, long, runner, ran, applied, sends, hub, pending>>
+
+\* The table's tick past a stop's deadline, the runner silent: the run ends
+\* unanswered and the table owes its runner the stop again.
+Unanswered ==
+  /\ Unanswers /\ phase = "stopping"
+  /\ Abandon("unanswered")
+  /\ UNCHANGED <<scenario, started, next, delivered, read, inNext, inAcked, link, conns,
+                 unlinked, long, runner, ran, applied, sends, misjudged, hub, pending>>
 
 \* A turn starts: the table opens the run and launches it.
 Launch ==
   /\ phase = "unlaunched"
-  /\ IF MaySend /\ link.conn # 0
+  /\ IF MaySend /\ link.conn # 0 /\ (RouteByLink => hub = link.conn)
        THEN /\ phase' = "launching"
             /\ Sent(Sendable)
             /\ runner' = [runner EXCEPT ![link.key].has = TRUE]
             /\ ran' = IF link.key = 1 THEN runner[1].inc ELSE 0
-            /\ UNCHANGED <<cause, ends>>
-       ELSE /\ End("unsent")
+            /\ UNCHANGED <<cause, ends, owe>>
+       ELSE /\ Abandon("unsent")
             /\ UNCHANGED <<runner, ran, sends>>
   /\ UNCHANGED <<scenario, started, next, delivered, read, inNext, inAcked, link, conns,
-                 unlinked, long, applied, misjudged>>
+                 unlinked, long, applied, misjudged, hub, pending>>
 
 \* The harness writes an input.
 Write ==
@@ -194,7 +249,7 @@ Write ==
                   /\ applied' = applied \o [i \in 1..took |-> r.applied + 1]
        ELSE UNCHANGED <<runner, applied, sends>>
   /\ UNCHANGED <<scenario, phase, cause, ends, started, next, delivered, read, inAcked, link,
-                 conns, unlinked, long, ran, misjudged>>
+                 conns, unlinked, long, ran, misjudged, hub, pending, owe>>
 
 \* The harness reads an output frame; the table acks it.
 Read ==
@@ -205,33 +260,35 @@ Read ==
             /\ runner' = [runner EXCEPT ![link.key].acked = IF link.key = 1 THEN read + 1 ELSE @]
        ELSE UNCHANGED <<runner, sends>>
   /\ UNCHANGED <<scenario, phase, cause, ends, started, next, delivered, inNext, inAcked, link,
-                 conns, unlinked, long, ran, applied, misjudged>>
+                 conns, unlinked, long, ran, applied, misjudged, hub, pending, owe>>
 
 \* The leader stops the run.
 Stop ==
-  /\ Inputs /\ phase \in {"launching", "live"}
+  /\ (Inputs \/ Unanswers) /\ phase \in {"launching", "live"}
   /\ phase' = "stopping"
   /\ IF MaySend /\ link.conn # 0
        THEN /\ Sent(Sendable)
-            /\ runner' = [runner EXCEPT ![link.key].has = FALSE,
+            /\ IF Unanswers
+                 THEN UNCHANGED runner
+                 ELSE runner' = [runner EXCEPT ![link.key].has = FALSE,
                                         ![link.key].owed = runner[link.key].has \/ runner[link.key].owed]
        ELSE UNCHANGED <<runner, sends>>
   /\ UNCHANGED <<scenario, cause, ends, started, next, delivered, read, inNext, inAcked, link,
-                 conns, unlinked, long, ran, applied, misjudged>>
+                 conns, unlinked, long, ran, applied, misjudged, hub, pending, owe>>
 
 \* The run's process writes output.
 Produce ==
   /\ runner[1].has /\ runner[1].produced < MaxOut
   /\ runner' = [runner EXCEPT ![1].produced = @ + 1]
   /\ UNCHANGED <<scenario, phase, cause, ends, started, next, delivered, read, inNext, inAcked,
-                 link, conns, unlinked, long, ran, applied, sends, misjudged>>
+                 link, conns, unlinked, long, ran, applied, sends, misjudged, hub, pending, owe>>
 
 \* The run's process exits.
 Exit ==
-  /\ ~Outputs /\ runner[1].has
+  /\ ~Outputs /\ ~Unanswers /\ runner[1].has
   /\ runner' = [runner EXCEPT ![1].has = FALSE, ![1].owed = TRUE]
   /\ UNCHANGED <<scenario, phase, cause, ends, started, next, delivered, read, inNext, inAcked,
-                 link, conns, unlinked, long, ran, applied, sends, misjudged>>
+                 link, conns, unlinked, long, ran, applied, sends, misjudged, hub, pending, owe>>
 
 \* Key 1's runner restarts and forgets its runs.
 Restart ==
@@ -240,7 +297,7 @@ Restart ==
   /\ link' = IF link.key = 1 THEN NoLink ELSE link
   /\ unlinked' = FALSE
   /\ UNCHANGED <<scenario, phase, cause, ends, started, next, delivered, read, inNext, inAcked,
-                 conns, long, ran, applied, sends, misjudged>>
+                 conns, long, ran, applied, sends, misjudged, hub, pending, owe>>
 
 \* The table takes one runner frame: kind, from connection c, of epoch e,
 \* naming output <<inc, e, seq>>.
@@ -258,23 +315,25 @@ Taken(kind, c, k, e, inc, seq) ==
             /\ IF Sendable \/ ~SendOnAdopted
                  THEN /\ Apply(1, inAcked + 1) /\ Sent(Sendable)
                  ELSE UNCHANGED <<runner, applied, sends>>
-            /\ UNCHANGED <<cause, ends, next, delivered, inAcked>>
+            /\ UNCHANGED <<cause, ends, next, delivered, inAcked, owe>>
        [] kind = "output" ->
             IF DropRepeats /\ seq < next
-              THEN UNCHANGED <<phase, cause, ends, started, next, delivered, inAcked, applied, sends>>
+              THEN UNCHANGED <<phase, cause, ends, started, next, delivered, inAcked, applied, sends,
+                               owe>>
               ELSE IF seq > next
-                THEN /\ End("gap")
+                THEN /\ Abandon("gap")
                      /\ UNCHANGED <<started, next, delivered, inAcked, applied, sends>>
                 ELSE /\ next' = next + 1
                      /\ delivered' = Append(delivered, <<inc, e, seq>>)
-                     /\ UNCHANGED <<phase, cause, ends, started, inAcked, applied, sends>>
+                     /\ UNCHANGED <<phase, cause, ends, started, inAcked, applied, sends, owe>>
        [] kind = "exited" ->
             /\ End("exited")
-            /\ UNCHANGED <<started, next, delivered, inAcked, applied, sends>>
+            /\ UNCHANGED <<started, next, delivered, inAcked, applied, sends, owe>>
        [] kind = "ack" ->
             /\ inAcked' = IF seq > inAcked /\ seq <= inNext THEN seq ELSE inAcked
-            /\ UNCHANGED <<phase, cause, ends, started, next, delivered, applied, sends>>
-  /\ UNCHANGED <<scenario, read, inNext, link, conns, unlinked, long, ran, misjudged>>
+            /\ UNCHANGED <<phase, cause, ends, started, next, delivered, applied, sends, owe>>
+  /\ UNCHANGED <<scenario, read, inNext, link, conns, unlinked, long, ran, misjudged, hub,
+                 pending>>
 
 Dropped ==
   UNCHANGED vars
@@ -293,7 +352,7 @@ Honest ==
                 THEN /\ Taken("output", link.conn, k, 1, r.inc, r.sent + 1)
                 ELSE UNCHANGED <<scenario, phase, cause, ends, started, next, delivered, read,
                                  inNext, inAcked, link, conns, unlinked, long, ran, applied,
-                                 sends, misjudged>>
+                                 sends, misjudged, hub, pending, owe>>
         \/ /\ r.owed
            /\ \/ Taken("exited", link.conn, k, 1, r.inc, 0) /\ UNCHANGED runner
               \/ ~Takes(link.conn, k, 1) /\ Dropped
@@ -312,7 +371,8 @@ Forged ==
 
 Next ==
   \/ \E k \in Keys : Hello(k)
-  \/ Adopted \/ Close \/ Elapse \/ Tick
+  \/ Dial \/ Greet
+  \/ Adopted \/ Close \/ Elapse \/ Tick \/ Unanswered
   \/ Launch \/ Write \/ Read \/ Stop
   \/ Produce \/ Exit \/ Restart
   \/ Honest \/ Forged
@@ -343,6 +403,9 @@ NoGhostRun == (Launched /\ Sendable) => (runner[1].has \/ runner[1].owed)
 \* A run is ended lost only when its runner no longer holds it, or past the lost budget.
 LostOnlyWhenUnheld == ~misjudged
 
+\* A run that ended while its runner still holds it is owed a stop.
+AbandonedIsOwed == (phase = "ended" /\ runner[1].has) => (owe \/ runner[1].owed)
+
 \* Witnesses: claims the model must be able to break, so the invariants above
 \* are not vacuous.
 NoFullDelivery == Len(delivered) < MaxOut
@@ -351,6 +414,9 @@ NoNotHeld == cause # "notheld"
 NoUnreachable == cause # "unreachable"
 NoSupersede == cause # "superseded"
 NoInput == Len(applied) = 0
+NoUnanswered == cause # "unanswered"
+NoOwedStop == ~(cause = "unanswered" /\ ~owe /\ ~runner[1].has)
+NoUnsentRedial == ~(Redials /\ cause = "unsent")
 
 \* Witness slot. It holds in the design. A witness probe replaces it.
 Witness == TRUE

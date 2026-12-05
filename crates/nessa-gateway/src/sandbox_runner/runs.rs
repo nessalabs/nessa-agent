@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     future::Future,
     path::{Path, PathBuf},
     pin::Pin,
@@ -76,6 +76,7 @@ struct Pipe {
 struct SideState {
     table: RunTable,
     pipes: BTreeMap<String, Pipe>,
+    let_go: BTreeSet<String>,
     sleeping: bool,
     idle_since_ms: u64,
 }
@@ -154,6 +155,7 @@ impl SandboxRuns {
                     state: Mutex::new(SideState {
                         table: RunTable::new(self.lost_after_ms()),
                         pipes: BTreeMap::new(),
+                        let_go: BTreeSet::new(),
                         sleeping: false,
                         idle_since_ms: self.now_ms(),
                     }),
@@ -180,13 +182,13 @@ impl SandboxRuns {
         let mut queue: std::collections::VecDeque<Effect> = effects.into();
         while let Some(effect) = queue.pop_front() {
             match effect {
-                Effect::Send(frame) => {
+                Effect::Send(connection, frame) => {
                     let Some(key) = state.table.adopted_key().cloned() else {
                         continue;
                     };
                     let launched = launched_run(&frame);
                     let sent = match self.hub() {
-                        Some(hub) => hub.send(&key, frame),
+                        Some(hub) => hub.send_to(&key, connection, frame),
                         None => Err(super::NotSent::NotConnected),
                     };
                     if let (Err(why), Some(run)) = (sent, launched) {
@@ -216,6 +218,10 @@ impl SandboxRuns {
                     if let Some(pipe) = state.pipes.get(&run) {
                         pipe.ended.send_replace(ended);
                         pipe.acked.send_modify(|version| *version += 1);
+                    }
+                    if state.let_go.remove(&run) {
+                        state.table.forget(&run);
+                        state.pipes.remove(&run);
                     }
                 }
                 Effect::Report { run, report } => {
@@ -365,7 +371,10 @@ impl SandboxRuns {
     }
 
     fn stop(&self, side: &Side, run: &str, ask: StopAsk) {
-        self.with_side(side, |state, effects| state.table.stop(run, ask, effects));
+        let now = self.now_ms();
+        self.with_side(side, |state, effects| {
+            state.table.stop(run, ask, now, effects)
+        });
     }
 
     async fn ended(&self, side: &Side, run: &str, within: Option<Duration>) -> Option<Ended> {
@@ -383,15 +392,19 @@ impl SandboxRuns {
         }
     }
 
-    fn forget(&self, side: &Side, run: &str) {
+    fn let_go(&self, side: &Side, run: &str) {
         let mut state = side.state();
-        if state
-            .table
-            .entry(run)
-            .is_some_and(|entry| entry.ended().is_some())
-        {
-            state.table.forget(run);
-            state.pipes.remove(run);
+        match state.table.entry(run).map(|entry| entry.ended().is_some()) {
+            Some(true) => {
+                state.table.forget(run);
+                state.pipes.remove(run);
+            }
+            Some(false) => {
+                state.let_go.insert(run.to_owned());
+            }
+            None => {
+                state.pipes.remove(run);
+            }
         }
     }
 
@@ -466,7 +479,8 @@ impl SandboxRuns {
             });
             if sleep {
                 side.bump();
-                self.sleep(&side).await;
+                let runs = Arc::clone(self);
+                tokio::spawn(async move { runs.sleep(&side).await });
             }
         }
     }
@@ -578,10 +592,13 @@ impl RunnerFrames for SandboxRuns {
             RunnerFrame::Ack(ack) => Some(ack.run.clone()),
             _ => None,
         };
+        let now = self.now_ms();
         self.with_side(&side, |state, effects| {
             match &frame {
                 RunnerFrame::Hello(hello) => {
-                    state.table.hello(connection, key, &hello.runs, effects)
+                    state
+                        .table
+                        .hello(connection, key, &hello.runs, now, effects)
                 }
                 RunnerFrame::Adopted(adopted) => {
                     state.table.adopted(connection, &adopted.killed, effects)
@@ -658,7 +675,7 @@ impl SandboxRun for SandboxLease {
                 .ended(&lease.opened.side, &lease.run, Some(lease.stop_within(ask)))
                 .await;
             let released = release(ended.as_ref());
-            lease.runs.forget(&lease.opened.side, &lease.run);
+            lease.runs.let_go(&lease.opened.side, &lease.run);
             released
         })
     }
@@ -670,7 +687,7 @@ impl Drop for SandboxLease {
             grace_ms: 0,
             kill_ms: 0,
         });
-        self.0.runs.forget(&self.0.opened.side, &self.0.run);
+        self.0.runs.let_go(&self.0.opened.side, &self.0.run);
     }
 }
 
@@ -916,25 +933,28 @@ impl OrgSandboxes for OrgSandboxService {
         lease: &'a LeaseId,
     ) -> SandboxFuture<'a, Option<LeaseCleanup>> {
         Box::pin(async move {
+            let sandbox = SandboxId::for_conversation(conversation).ok()?;
+            {
+                let side = self.side(&sandbox);
+                let state = side.state();
+                if let Some(entry) = state.table.entry(lease.as_str()) {
+                    return match release(entry.ended()) {
+                        LeaseRelease::Released(cleanup) => Some(cleanup),
+                        _ => None,
+                    };
+                }
+            }
             let record = self.controller.record(conversation).ok()?;
             let Some(record) = record else {
                 return Some(LeaseCleanup::NotHeld);
             };
-            if !matches!(record.state, SandboxState::Awake { .. }) {
-                return Some(LeaseCleanup::NotHeld);
+            match record.state {
+                SandboxState::Awake { .. } => {}
+                SandboxState::Asleep => return Some(LeaseCleanup::NotHeld),
+                _ => return None,
             }
             let side = self.side(&record.sandbox);
             let state = side.state();
-            if let Some(ended) = state
-                .table
-                .entry(lease.as_str())
-                .and_then(|entry| entry.ended())
-            {
-                return match release(Some(ended)) {
-                    LeaseRelease::Released(cleanup) => Some(cleanup),
-                    _ => None,
-                };
-            }
             match state.table.holds(&record.instance_key(), lease.as_str()) {
                 Some(false) => Some(LeaseCleanup::NotHeld),
                 Some(true) | None => None,
@@ -981,7 +1001,22 @@ impl OrgSandboxes for OrgSandboxService {
             match reset {
                 Ok(()) => {
                     self.clear_failure(conversation);
-                    Ok(self.view_of(conversation))
+                    match self.controller.record(conversation) {
+                        Ok(None) => Ok(Some(SandboxView {
+                            phase: SandboxPhase::Asleep,
+                            generation: 0,
+                            since_ms: self.now_ms().max(1),
+                            wake_budget_ms: None,
+                        })),
+                        Ok(Some(_)) => self
+                            .view_of(conversation)
+                            .map(Some)
+                            .ok_or(SandboxResetError::Unavailable),
+                        Err(error) => {
+                            tracing::info!(%error, %conversation, "the reset sandbox's record could not be read");
+                            Err(SandboxResetError::Unavailable)
+                        }
+                    }
                 }
                 Err(ControllerError::NotLeading) => Err(SandboxResetError::NotLeading),
                 Err(ControllerError::Refused(Refusal::Reset(_))) => {
@@ -1037,17 +1072,22 @@ impl OrgSandboxes for OrgSandboxService {
                 timeout_ms,
             });
             let side = opened.side.clone();
+            let guard = TaskGuard {
+                runs: self,
+                side: side.clone(),
+                run: run.clone(),
+            };
             let launched = self.with_side(&side, |state, effects| {
                 state.table.launch(&run, frame, effects)
             });
             if launched.is_err() {
-                self.forget(&side, &run);
+                drop(guard);
                 outcome.error = Some("the task was not launched".to_owned());
                 return outcome;
             }
             let stopped = async {
-                if stop.borrow().is_none() {
-                    let _ = stop.changed().await;
+                if stop.borrow().is_none() && stop.changed().await.is_err() {
+                    std::future::pending::<()>().await;
                 }
             };
             let ended = tokio::select! {
@@ -1059,9 +1099,29 @@ impl OrgSandboxes for OrgSandboxService {
                     self.ended(&side, &run, Some(within)).await
                 }
             };
-            self.forget(&side, &run);
+            drop(guard);
             task_outcome(outcome, ended)
         })
+    }
+}
+
+struct TaskGuard<'a> {
+    runs: &'a SandboxRuns,
+    side: Arc<Side>,
+    run: String,
+}
+
+impl Drop for TaskGuard<'_> {
+    fn drop(&mut self) {
+        self.runs.stop(
+            &self.side,
+            &self.run,
+            StopAsk {
+                grace_ms: 0,
+                kill_ms: 0,
+            },
+        );
+        self.runs.let_go(&self.side, &self.run);
     }
 }
 

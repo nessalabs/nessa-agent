@@ -159,11 +159,33 @@ impl RunnerHub {
     }
 
     pub fn send(&self, key: &InstanceKey, frame: LeaderFrame) -> Result<(), NotSent> {
+        self.send_on(key, None, frame)
+    }
+
+    pub fn send_to(
+        &self,
+        key: &InstanceKey,
+        connection: u64,
+        frame: LeaderFrame,
+    ) -> Result<(), NotSent> {
+        self.send_on(key, Some(connection), frame)
+    }
+
+    fn send_on(
+        &self,
+        key: &InstanceKey,
+        connection: Option<u64>,
+        frame: LeaderFrame,
+    ) -> Result<(), NotSent> {
         let links = self.links();
         let live = links
             .live
             .get(&key.sandbox)
-            .filter(|live| &live.key == key && live.closing.get().is_none())
+            .filter(|live| {
+                &live.key == key
+                    && live.closing.get().is_none()
+                    && connection.is_none_or(|connection| live.connection == connection)
+            })
             .ok_or(NotSent::NotConnected)?;
         if matches!(frame, LeaderFrame::Launch(_) | LeaderFrame::RunBound(_))
             && (links.holds.contains_key(&key.sandbox) || !live.snapshots.is_empty())

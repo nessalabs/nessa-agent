@@ -33,7 +33,7 @@ fn launch() -> LeaderFrame {
     }))
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
     Launch,
     Write,
@@ -147,8 +147,13 @@ impl World {
             Vec::new()
         };
         let mut effects = Vec::new();
-        self.table
-            .hello(self.connection, &key(generation), &runs, &mut effects);
+        self.table.hello(
+            self.connection,
+            &key(generation),
+            &runs,
+            self.now,
+            &mut effects,
+        );
         self.apply(effects);
     }
 
@@ -207,7 +212,8 @@ impl World {
     fn apply(&mut self, effects: Vec<Effect>) {
         for effect in effects {
             match effect {
-                Effect::Send(frame) => {
+                Effect::Send(to, frame) => {
+                    assert_eq!(Some(to), self.connected, "SendsOnTheTablesConnection");
                     let entry = self.table.entry(RUN).unwrap();
                     assert_eq!(
                         self.table.adopted_key(),
@@ -298,6 +304,7 @@ impl World {
                         grace_ms: 1,
                         kill_ms: 1,
                     },
+                    self.now,
                     &mut effects,
                 );
                 self.apply(effects);
@@ -462,6 +469,11 @@ impl World {
                     self.trace
                 ),
                 Lost::Superseded => assert_eq!(self.generation, 2),
+                Lost::Unanswered => assert!(
+                    self.trace.contains(&Step::Stop),
+                    "Unanswered only after a stop: {:?}",
+                    self.trace
+                ),
                 Lost::OutputGap | Lost::Killed(_) | Lost::NotSent => {}
             }
         }
@@ -575,4 +587,130 @@ fn a_link_gone_past_the_budget_loses_the_run_and_not_before() {
         world.table.entry(RUN).unwrap().ended(),
         Some(&Ended::Lost(Lost::Unreachable))
     );
+}
+
+fn adopted_table(connection: u64, runs: &[HelloRun]) -> RunTable {
+    let mut table = RunTable::new(LOST_AFTER);
+    let mut effects = Vec::new();
+    table.hello(connection, &key(1), runs, 0, &mut effects);
+    table.adopted(connection, &[], &mut effects);
+    table
+}
+
+fn listed() -> Vec<HelloRun> {
+    vec![HelloRun {
+        run: RUN.to_owned(),
+        cmd_epoch: EPOCH,
+        kind: RunKind::Turn,
+    }]
+}
+
+fn sends(effects: &[Effect]) -> Vec<(u64, &LeaderFrame)> {
+    effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Send(to, frame) => Some((*to, frame)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn every_send_names_the_connection_the_table_adopted() {
+    let mut table = adopted_table(3, &[]);
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    let mut effects = Vec::new();
+    table.launch(RUN, launch(), &mut effects).unwrap();
+    assert!(matches!(sends(&effects)[..], [(3, LeaderFrame::Launch(_))]));
+}
+
+#[test]
+fn a_stop_left_unanswered_ends_the_run_past_its_deadline_and_is_owed_on_the_next_adopt() {
+    let mut table = adopted_table(1, &[]);
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    let mut effects = Vec::new();
+    table.launch(RUN, launch(), &mut effects).unwrap();
+    let ask = StopAsk {
+        grace_ms: 10,
+        kill_ms: 20,
+    };
+    table.stop(RUN, ask, 1_000, &mut effects);
+    effects.clear();
+    table.tick(1_000 + 30 + LOST_AFTER - 1, &mut effects);
+    assert!(table.entry(RUN).unwrap().ended().is_none());
+    table.tick(1_000 + 30 + LOST_AFTER, &mut effects);
+    assert_eq!(
+        table.entry(RUN).unwrap().ended(),
+        Some(&Ended::Lost(Lost::Unanswered))
+    );
+    assert!(!table.busy());
+    table.closed(1, 2_000);
+    effects.clear();
+    table.hello(2, &key(1), &listed(), 2_000, &mut effects);
+    table.adopted(2, &[], &mut effects);
+    assert!(matches!(
+        sends(&effects)[..],
+        [(2, LeaderFrame::Stop(stop))] if stop.grace_ms == 0 && stop.kill_ms == 0
+    ));
+}
+
+#[test]
+fn a_stricter_stop_on_a_stopping_run_is_sent_and_a_milder_one_is_not() {
+    let mut table = adopted_table(1, &[]);
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    let mut effects = Vec::new();
+    table.launch(RUN, launch(), &mut effects).unwrap();
+    let gentle = StopAsk {
+        grace_ms: 2_000,
+        kill_ms: 5_000,
+    };
+    table.stop(RUN, gentle, 0, &mut effects);
+    effects.clear();
+    table.stop(RUN, gentle, 0, &mut effects);
+    assert!(sends(&effects).is_empty());
+    table.stop(
+        RUN,
+        StopAsk {
+            grace_ms: 0,
+            kill_ms: 0,
+        },
+        0,
+        &mut effects,
+    );
+    assert!(matches!(
+        sends(&effects)[..],
+        [(1, LeaderFrame::Stop(stop))] if stop.grace_ms == 0 && stop.kill_ms == 0
+    ));
+    effects.clear();
+    table.tick(LOST_AFTER, &mut effects);
+    assert_eq!(
+        table.entry(RUN).unwrap().ended(),
+        Some(&Ended::Lost(Lost::Unanswered))
+    );
+}
+
+#[test]
+fn a_hello_never_adopted_loses_the_runs_past_the_budget() {
+    let mut table = adopted_table(1, &[]);
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    let mut effects = Vec::new();
+    table.launch(RUN, launch(), &mut effects).unwrap();
+    table.hello(2, &key(1), &listed(), 500, &mut effects);
+    table.tick(500 + LOST_AFTER - 1, &mut effects);
+    assert!(table.entry(RUN).unwrap().ended().is_none());
+    table.tick(500 + LOST_AFTER, &mut effects);
+    assert_eq!(
+        table.entry(RUN).unwrap().ended(),
+        Some(&Ended::Lost(Lost::Unreachable))
+    );
+}
+
+#[test]
+fn a_run_the_table_knows_is_not_judged_by_the_hello_listing() {
+    let mut table = adopted_table(1, &[]);
+    assert_eq!(table.holds(&key(1), RUN), Some(false));
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    let mut effects = Vec::new();
+    table.launch(RUN, launch(), &mut effects).unwrap();
+    assert_eq!(table.holds(&key(1), RUN), None);
 }

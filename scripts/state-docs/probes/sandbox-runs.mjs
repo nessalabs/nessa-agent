@@ -16,14 +16,14 @@ export const probes = [
   {
     document,
     name: "A table that takes frames from any connection",
-    expectedRules: ["DeliveredIsPrefix"],
-    mutate: off("CheckLink"),
+    expectedRules: ["DeliveredIsPrefix", "AbandonedIsOwed"],
+    mutate: both(off("CheckLink"), only("stale")),
   },
   {
     document,
     name: "A table that takes frames of any command epoch",
-    expectedRules: ["DeliveredIsPrefix"],
-    mutate: off("CheckEpoch"),
+    expectedRules: ["DeliveredIsPrefix", "AbandonedIsOwed"],
+    mutate: both(off("CheckEpoch"), only("stale")),
   },
   {
     document,
@@ -47,19 +47,31 @@ export const probes = [
     document,
     name: "A table that loses a run as soon as its link closes",
     expectedRules: ["LostOnlyWhenUnheld"],
-    mutate: off("BudgetBeforeLost"),
+    mutate: both(off("BudgetBeforeLost"), only("budget")),
   },
   {
     document,
     name: "A table that takes input past the unacked bound",
     expectedRules: ["UnackedInputBounded"],
-    mutate: off("BoundInput"),
+    mutate: both(off("BoundInput"), only("input")),
   },
   {
     document,
     name: "A table that takes an end after the run ended",
     expectedRules: ["EndAbsorbs"],
     mutate: both(off("AbsorbEnd"), scope(`scenario = "input" /\\ ends <= 2`)),
+  },
+  {
+    document,
+    name: "A hub that routes a launch to the newest connection of the key",
+    expectedRules: ["LostOnlyWhenUnheld"],
+    mutate: both(off("RouteByLink"), only("redial")),
+  },
+  {
+    document,
+    name: "A table that forgets the stop an abandoned run is owed",
+    expectedRules: ["AbandonedIsOwed"],
+    mutate: off("OweStop"),
   },
   {
     document,
@@ -96,5 +108,23 @@ export const probes = [
     name: "Witness: the process takes input",
     expectedRules: ["Witness"],
     mutate: witness("NoInput"),
+  },
+  {
+    document,
+    name: "Witness: a stop left unanswered ends the run past its deadline",
+    expectedRules: ["Witness"],
+    mutate: witness("NoUnanswered"),
+  },
+  {
+    document,
+    name: "Witness: the owed stop reaches the runner on the next adopt",
+    expectedRules: ["Witness"],
+    mutate: witness("NoOwedStop"),
+  },
+  {
+    document,
+    name: "Witness: a launch meant for a replaced connection is not sent",
+    expectedRules: ["Witness"],
+    mutate: witness("NoUnsentRedial"),
   },
 ]
