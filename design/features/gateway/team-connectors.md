@@ -161,7 +161,7 @@ that must go. Two authorize
 calls with the same request could each start an attempt, the second
 superseding the first: the attempt is now started under the same lock as the
 replay check. Capacity and removal are checked before a client is
-registered, so a refused start registers nothing. A callback for an attempt
+registered, so a start refused then registers nothing. A callback for an attempt
 whose start page was never opened ends it as "unopened" instead of saying
 another browser holds it. A release that finds its revocation claimed is a
 typed outcome, not a sentinel message. A revoke whose answer was lost reads
@@ -171,8 +171,17 @@ Review round 8 (local reviews) found nothing above low. Fixed: a kept sign-in
 that has expired with no way to refresh no longer answers authorize with
 `ready`; a queue entry whose row cannot be read is left for its claim to run
 out instead of using up one of its tries; queue kicks coalesce so at most one
-sweep waits behind a running one. Accepted: the connector probe and discovery
-reach the URL an admin entered (https only, no redirects, coarse answers).
+sweep waits behind a running one. A public server that answers the probe
+with 405 (the Streamable HTTP answer when it has no GET stream) needs no
+sign-in when it publishes no protected-resource metadata; a 405 from a server
+that does publish it goes on to consent. Revoke keeps the admission hold
+through its store write, so a demotion cannot land between the role check
+and the write; authorize still drops it before the provider calls. Accepted:
+the connector probe and discovery reach the URL an admin entered (https
+only, no redirects, coarse answers); a consent started just before its
+starter is demoted can still be confirmed until it expires, as one started
+earlier could; a client registered just before a removal or a full cap is
+refused at start stays registered at the provider.
 
 Accepted, with reason: whoever can manage a connector can hand its start link
 to someone else, who then consents with their own account. The start and

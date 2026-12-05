@@ -398,38 +398,39 @@ impl OwnerCore {
             });
         }
         let resource = url.as_str().to_owned();
-        let challenge = match self.wire.http.get(&resource).await {
+        let probed = self.wire.http.get(&resource).await;
+        let challenge = match probed {
             Ok(response) if response.status == 401 => response.www_authenticate,
             Ok(response) if response.status == 405 => None,
             Ok(response) if (200..300).contains(&response.status) => {
-                return Ok(
-                    match self
-                        .store_not_required(organization, &connector.id, ticket, initiator)
-                        .await?
-                    {
-                        Some(generation) => TeamAuthorize::Ready { generation },
-                        None => TeamAuthorize::NotRequired,
-                    },
-                );
+                return self
+                    .not_required(organization, &connector.id, ticket, initiator)
+                    .await;
             }
             Ok(_) | Err(_) => return Err(TeamAuthorizeRefusal::DiscoveryFailed),
         };
+        let unauthorized = challenge.is_some();
+        let discovered =
+            match discovery::discover(&self.wire.http, &resource, challenge.as_deref()).await {
+                Ok(discovered) => discovered,
+                Err(DiscoverFailure::Unprotected) if !unauthorized => {
+                    return self
+                        .not_required(organization, &connector.id, ticket, initiator)
+                        .await;
+                }
+                Err(DiscoverFailure::UnsupportedRegistration) => {
+                    return Err(TeamAuthorizeRefusal::RegistrationUnsupported)
+                }
+                Err(_) => return Err(TeamAuthorizeRefusal::DiscoveryFailed),
+            };
+        if !(discovered.pkce_s256 && discovered.resource_matches && discovered.issuer_matches) {
+            return Err(TeamAuthorizeRefusal::DiscoveryFailed);
+        }
         let attempt_key = key(organization, &connector.id);
         self.with_attempts(|attempts| {
             attempts.admits(&attempt_key, ticket, self.wire.clock.now_ms())
         })
         .map_err(refused)?;
-        let discovered = discovery::discover(&self.wire.http, &resource, challenge.as_deref())
-            .await
-            .map_err(|failure| match failure {
-                DiscoverFailure::UnsupportedRegistration => {
-                    TeamAuthorizeRefusal::RegistrationUnsupported
-                }
-                _ => TeamAuthorizeRefusal::DiscoveryFailed,
-            })?;
-        if !(discovered.pkce_s256 && discovered.resource_matches && discovered.issuer_matches) {
-            return Err(TeamAuthorizeRefusal::DiscoveryFailed);
-        }
         let mut scopes: Vec<String> =
             match challenge.as_deref().and_then(discovery::challenge_scope) {
                 Some(scope) => scope.split_whitespace().map(str::to_owned).collect(),
@@ -792,6 +793,24 @@ impl OwnerCore {
             removed,
             revoked: self.wire.sweep_due().await,
         }
+    }
+
+    async fn not_required(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        ticket: RetireTicket,
+        initiator: &str,
+    ) -> Result<TeamAuthorize, TeamAuthorizeRefusal> {
+        Ok(
+            match self
+                .store_not_required(organization, connector, ticket, initiator)
+                .await?
+            {
+                Some(generation) => TeamAuthorize::Ready { generation },
+                None => TeamAuthorize::NotRequired,
+            },
+        )
     }
 
     async fn store_not_required(
@@ -1309,9 +1328,10 @@ impl Wire {
             return;
         }
         let wire = self.clone();
+        let kicked = Kicked(self.kicked.clone());
         runtime.spawn(async move {
             let _sweeping = wire.sweeping.lock().await;
-            wire.kicked.store(false, Ordering::Release);
+            drop(kicked);
             wire.sweep_held().await;
         });
     }
@@ -1594,6 +1614,14 @@ fn revocation(tokens: &Dropped, token: &str, hint: TokenHint) -> Revocation {
         issuer: tokens.grant.issuer.clone(),
         token: token.to_owned(),
         hint,
+    }
+}
+
+struct Kicked(Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for Kicked {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
     }
 }
 

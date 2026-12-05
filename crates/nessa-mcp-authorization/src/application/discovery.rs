@@ -26,6 +26,7 @@ pub enum DiscoverFailure {
     UnsupportedRegistration,
     Binding,
     Malformed,
+    Unprotected,
 }
 
 /// The challenge's `scope` parameter, which is authoritative when present.
@@ -112,8 +113,10 @@ pub async fn discover(
         Some(_) => return Err(DiscoverFailure::Binding),
         None => {
             let mut found = None;
+            let mut absent = true;
             for candidate in protected_resource_urls(resource) {
                 if !https_url(&candidate) {
+                    absent = false;
                     continue;
                 }
                 match http.get(&candidate).await {
@@ -121,13 +124,17 @@ pub async fn discover(
                         found = Some((candidate, response.body));
                         break;
                     }
-                    Ok(_) => continue,
-                    Err(OAuthCallFailure::NotSent) => continue,
+                    Ok(response) => absent &= response.status == 404,
+                    Err(OAuthCallFailure::NotSent) => absent = false,
                     Err(OAuthCallFailure::Lost) => return Err(DiscoverFailure::Unreachable),
                 }
             }
             let Some((url, body)) = found else {
-                return Err(DiscoverFailure::Malformed);
+                return Err(if absent {
+                    DiscoverFailure::Unprotected
+                } else {
+                    DiscoverFailure::Malformed
+                });
             };
             return finish(http, resource, &url, &body).await;
         }

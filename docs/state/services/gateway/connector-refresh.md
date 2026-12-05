@@ -296,10 +296,12 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   generation cannot force a refresh of a newer token.
 - **Nothing dropped stays live.** Tokens an attempt drops (cancel, another
   browser, expiry, supersession, a failed store) and tokens a new consent
-  replaces are revoked at the provider. Only a 2xx probe means "no
-  authorization"; a 405 goes on to discovery, any other answer but 401 fails
-  discovery, and neither overwrites a sign-in. A "no authorization" probe
-  keeps any token already held.
+  replaces are revoked at the provider. A 2xx probe, or a 405 whose resource
+  publishes no protected-resource metadata (every well-known URL answers
+  404), means "no authorization"; any other answer but 401 fails discovery
+  and never overwrites a sign-in. A "no authorization" probe keeps a sign-in
+  that still works; an expired one with no way to refresh is replaced and
+  its tokens queued for revocation.
 - **Audit.** Consent, revoke and refresh record their intent, with the principal who
   started them, before they write and refuse when the audit cannot be
   written; every write's outcome, takeovers and refreshes included, is

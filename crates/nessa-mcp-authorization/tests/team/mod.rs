@@ -2313,7 +2313,7 @@ async fn spec_conn_001_method_not_allowed_is_not_a_public_server() {
 }
 
 #[tokio::test]
-async fn spec_conn_004_capacity_checked_before_registration() {
+async fn spec_conn_004_removed_start_registers_no_client() {
     let memory = Arc::new(MemoryAuthorization::new());
     let credentials = MemoryConnectorCredentials::new();
     let owner = owner(&memory, &credentials);
@@ -2385,4 +2385,83 @@ async fn spec_conn_006_negative_expiry_as_text() {
         .1
         .unwrap();
     assert_eq!(row.expires_at_ms, Some(1_000));
+}
+
+#[tokio::test]
+async fn spec_conn_001_public_server_answering_405_needs_no_sign_in() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    memory.push_route(RESOURCE, answer(405, "")).await;
+    for metadata in [
+        "https://mcp.example:443/.well-known/oauth-protected-resource/mcp",
+        "https://mcp.example:443/.well-known/oauth-protected-resource",
+    ] {
+        memory.push_route(metadata, answer(404, "")).await;
+    }
+    let ticket = owner.ticket();
+    assert_eq!(
+        owner
+            .authorize(
+                &organization(),
+                &connector(),
+                "request-public",
+                ticket,
+                "principal:admin",
+            )
+            .await,
+        Ok(TeamAuthorize::NotRequired)
+    );
+}
+
+#[tokio::test]
+async fn spec_conn_001_expired_sign_in_is_not_ready() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let mut row = seeded(1, 500);
+    row.material.as_mut().unwrap().refresh_token = None;
+    credentials
+        .apply(
+            &organization(),
+            &connector().id,
+            SecretRevision::ABSENT,
+            Some(row),
+        )
+        .await
+        .unwrap();
+    let owner = owner(&memory, &credentials);
+    memory.push_route(RESOURCE, answer(200, "")).await;
+    let ticket = owner.ticket();
+    assert_eq!(
+        owner
+            .authorize(
+                &organization(),
+                &connector(),
+                "request-stuck",
+                ticket,
+                "principal:admin",
+            )
+            .await,
+        Ok(TeamAuthorize::NotRequired)
+    );
+}
+
+#[tokio::test]
+async fn spec_conn_004_same_request_twice_is_one_attempt() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    push_discovery(&memory).await;
+    push_discovery(&memory).await;
+    let (org, conn) = (organization(), connector());
+    let (one, two) = (owner.ticket(), owner.ticket());
+    let (first, second) = tokio::join!(
+        owner.authorize(&org, &conn, "request-twice", one, "principal:admin"),
+        owner.authorize(&org, &conn, "request-twice", two, "principal:admin"),
+    );
+    let attempt = |answer: Result<TeamAuthorize, TeamAuthorizeRefusal>| match answer {
+        Ok(TeamAuthorize::PendingConsent { attempt_id, .. }) => attempt_id,
+        other => panic!("expected consent, got {other:?}"),
+    };
+    assert_eq!(attempt(first), attempt(second));
 }
