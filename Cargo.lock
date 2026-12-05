@@ -4448,6 +4448,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "getrandom 0.3.4",
+ "nessa-agent-launch",
  "nessa-deployment",
  "nessa-local-storage",
  "nessa-protocol",

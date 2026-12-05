@@ -1,4 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { QuietNote } from "../../ui/quiet-note"
+import { useThread, useThreadOf, type ThreadOf } from "./threads"
+import { boardGateway } from "../model/board-key"
 import { Button } from "@nessa-ui/react/button"
 import { DescriptionCut, WholeComment } from "./issue-texts"
 import { Meter } from "@nessa-ui/react/meter"
@@ -19,7 +22,7 @@ import {
 import { sharedHere, useSharePeople } from "../../workspace/ui/share-people"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { openSession } from "../../workspace/adapters/store/commands"
-import { parseQualifiedId, qualifyEntityId } from "../../workspace/model/gateway-id"
+import { qualifyEntityId } from "../../workspace/model/gateway-id"
 import {
   agentName,
   agentOf,
@@ -79,12 +82,10 @@ export function useIssueDetail(project: string, issueId: string | null) {
   }, [dispatch, issues, project, issueId])
 }
 
-type Sessions = Record<string, { title: string; model: Parameters<typeof agentOf>[0] }>
-
 function authorOf(
   project: string,
   entry: IssueEntry,
-  sessions: Sessions,
+  threadOf: ThreadOf,
   nameOf?: (personId: string) => string,
 ) {
   if (entry.author.kind === "person")
@@ -95,8 +96,8 @@ function authorOf(
     }
   if (entry.author.kind === "tracker")
     return { name: "GitHub", thread: undefined, seed: "tracker:github" }
-  const id = qualifyEntityId(parseQualifiedId(project).gatewayId, entry.author.id)
-  const session = Object.hasOwn(sessions, id) ? sessions[id] : undefined
+  const id = qualifyEntityId(boardGateway(project), entry.author.id)
+  const session = threadOf(id)
   return {
     name: session ? agentName(agentOf(session.model)) : "A thread",
     thread: session ? { id, title: session.title || "Untitled" } : undefined,
@@ -121,6 +122,7 @@ export function IssueDetail({
   viewer = "owner",
   whose,
   nameOf,
+  away = false,
   onRefused,
 }: {
   project: string
@@ -131,6 +133,7 @@ export function IssueDetail({
   viewer?: Viewer
   whose?: string
   nameOf?: (personId: string) => string
+  away?: boolean
   onRefused?: (error: unknown) => void
 }) {
   useIssueDetail(project, issueId)
@@ -142,7 +145,7 @@ export function IssueDetail({
   const channel = useWorkspaceSelector((state) =>
     state.workspace.channels.find((candidate) => candidate.id === project),
   )
-  const sessions = useWorkspaceSelector((state) => state.workspace.sessions) as Sessions
+  const threadOf = useThreadOf()
   const [view, setView] = useState<"comments" | "activity">("comments")
   const [earlier, setEarlier] = useState<{
     readonly entries: readonly IssueEntry[]
@@ -178,7 +181,7 @@ export function IssueDetail({
       ? (nameOf?.(card.createdBy.id) ?? "you")
       : card.createdBy.kind === "tracker"
         ? "GitHub"
-        : authorOf(project, { author: card.createdBy } as IssueEntry, sessions, nameOf)
+        : authorOf(project, { author: card.createdBy } as IssueEntry, threadOf, nameOf)
             .name
   const showEarlier = async () => {
     const before = entries[0]?.entryId
@@ -306,7 +309,7 @@ export function IssueDetail({
                     project={project}
                     issueId={issueId}
                     entry={item.entry}
-                    sessions={sessions}
+                    threadOf={threadOf}
                     onOpenThread={onOpenThread}
                     own={given.own}
                     nameOf={nameOf}
@@ -316,12 +319,12 @@ export function IssueDetail({
             )}
             {given.own ? <LiveLine project={project} card={card} /> : null}
           </div>
-          {given.comment ? (
+          {away ? null : given.comment ? (
             <CommentBox project={project} issueId={issueId} onRefused={onRefused} />
           ) : (
-            <p className="issue-detail-quiet" data-shared-read-only>
+            <QuietNote status={false} data-shared-read-only>
               Read only
-            </p>
+            </QuietNote>
           )}
         </section>
       </IssueAnswering>
@@ -372,19 +375,12 @@ function Owner({
 }) {
   const lead = useLead(project, card)
   const issues = useIssues()
-  const gatewayId = parseQualifiedId(project).gatewayId
-  const sessions = useWorkspaceSelector((state) => state.workspace.sessions) as Sessions &
-    Record<
-      string,
-      { now?: string; status: string; runningSince?: number; plan?: PlanProgress }
-    >
+  const gatewayId = boardGateway(project)
+  const threadOf = useThreadOf()
   const [picking, setPicking] = useState(false)
   const handOffButton = useRef<HTMLButtonElement>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const session =
-    lead.threadId && Object.hasOwn(sessions, lead.threadId)
-      ? sessions[lead.threadId]
-      : undefined
+  const session = lead.threadId ? threadOf(lead.threadId) : undefined
   const handOff = async (to: LeadPick) => {
     setPicking(false)
     setProblem(null)
@@ -408,7 +404,7 @@ function Owner({
   }
   const helpers = card.helpers.map((helper) => {
     const id = qualifyEntityId(gatewayId, helper.threadId)
-    const helping = Object.hasOwn(sessions, id) ? sessions[id] : undefined
+    const helping = threadOf(id)
     return { id, session: helping, state: helperState(helping?.status) }
   })
   const showsRole = helpers.length > 0 || card.childCount > 0
@@ -702,11 +698,7 @@ function sameWords(description: string, title: string): boolean {
 
 function LiveLine({ project, card }: { project: string; card: IssueCard }) {
   const lead = useLead(project, card)
-  const session = useWorkspaceSelector((state) =>
-    lead.threadId && Object.hasOwn(state.workspace.sessions, lead.threadId)
-      ? state.workspace.sessions[lead.threadId]
-      : undefined,
-  )
+  const session = useThread(lead.threadId)
   if (lead.state !== "working" || !session) return null
   return (
     <p className="issue-live">
@@ -756,7 +748,7 @@ function TimelineEntry({
   project,
   issueId,
   entry,
-  sessions,
+  threadOf,
   onOpenThread,
   own,
   nameOf,
@@ -764,12 +756,12 @@ function TimelineEntry({
   project: string
   issueId: string
   entry: IssueEntry
-  sessions: Sessions
+  threadOf: ThreadOf
   onOpenThread: (threadId: string) => void
   own: boolean
   nameOf: ((personId: string) => string) | undefined
 }) {
-  const who = authorOf(project, entry, sessions, nameOf)
+  const who = authorOf(project, entry, threadOf, nameOf)
   const when = useAge(entry.at)
   const issues = useIssues()
   const readWhole = async (entryId: string) => {

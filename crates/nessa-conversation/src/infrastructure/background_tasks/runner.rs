@@ -38,8 +38,11 @@ impl BackgroundRunner for ShepherdBackgroundTasks {
         mut stop: watch::Receiver<Option<TaskStop>>,
     ) -> BackgroundRun<'_, TaskOutcome> {
         Box::pin(async move {
-            let BackgroundTarget::Local(workspace) = target;
             let mut result = TaskOutcome::not_started();
+            let BackgroundTarget::Local(workspace) = target else {
+                result.error = Some("this runner starts tasks on this machine only".to_owned());
+                return result;
+            };
             if stop.borrow().is_some() {
                 result.cause = TaskCause::Cancelled;
                 return result;

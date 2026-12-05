@@ -141,7 +141,7 @@ export class NessaClient {
   readonly groups: GroupApi
   /** The organization's cost limits and model usage, for an organization admin. */
   readonly budgets: BudgetApi
-  /** Team agent profiles and connectors, and the profile a chat runs on. */
+  /** A team's agent profiles and connectors, for its members to pick and its admins to manage. */
   readonly team: TeamApi
   /** The names of the organization's people, for an organization admin. */
   readonly people: PeopleApi

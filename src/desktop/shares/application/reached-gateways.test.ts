@@ -1,3 +1,4 @@
+import type { ConversationSummary } from "@nessa/client"
 import { describe, expect, it, vi } from "vitest"
 import type { GuestChat } from "../../workspace"
 import type { Share, SharesRead } from "../model/shares"
@@ -51,6 +52,12 @@ function setup() {
     pages: number
     resolve: (value: SharesRead) => void
   }[] = []
+  const chatAsks: {
+    session: Session
+    channelId: string
+    resolve: (value: { rows: readonly ConversationSummary[]; complete: boolean }) => void
+    reject: (error: unknown) => void
+  }[] = []
   let organizationId = "org"
   let link: "linked" | "unlinked" | "unreachable" = "linked"
   const sources: FakeSource[] = []
@@ -91,6 +98,10 @@ function setup() {
     onOrganizations: () => () => {},
     received: (session, pages) =>
       new Promise((resolve) => answers.push({ session, pages, resolve })),
+    chats: (session, channelId) =>
+      new Promise((resolve, reject) =>
+        chatAsks.push({ session, channelId, resolve, reject }),
+      ),
     source: (_key, connect) => {
       const source = new FakeSource(connect)
       sources.push(source)
@@ -103,6 +114,7 @@ function setup() {
     reached,
     read,
     answers,
+    chatAsks,
     sources,
     stop,
     settle,
@@ -149,6 +161,33 @@ describe("the window's reaches", () => {
     expect(run.sources[0]?.told.at(-1)).toEqual([
       { conversationId: "c1", access: "comment", title: "Spacing tokens" },
     ])
+  })
+
+  it("asks a reached gateway the chats of each project it shares, and takes the newest settled", async () => {
+    const run = setup()
+    run.offer("k")
+    run.reached.read()
+    await run.settle()
+    run.show("k", { shown: "live", session: { id: "s1" } })
+    const project: Share = {
+      ...chat,
+      work: { kind: "channel", id: "ch_aaaaaaaaaa" },
+      title: "Design",
+      lead: "lead",
+    }
+    run.answers[0]?.resolve({ shares: [project], nowMs: 1 })
+    await run.settle()
+    expect(run.chatAsks.map((ask) => ask.channelId)).toEqual(["ch_aaaaaaaaaa"])
+    const row = { conversationId: "c9", title: "Tokens" } as ConversationSummary
+    run.chatAsks[0]?.resolve({ rows: [row], complete: true })
+    await run.settle()
+    const held = run.reached.reached().get("k")
+    expect(held?.projects.get("ch_aaaaaaaaaa")?.read?.rows).toEqual([row])
+    expect(run.sources[0]?.told.at(-1)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ conversationId: "c9", access: "comment", row }),
+      ]),
+    )
   })
 
   it("says the chats are away while the gateway is, and connects only to a live session", async () => {

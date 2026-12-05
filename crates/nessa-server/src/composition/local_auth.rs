@@ -176,6 +176,7 @@ pub(super) struct LocalProduct {
     /// not match: the root stops this run and starts the gateway again.
     #[cfg(unix)]
     pub(super) restart: Arc<crate::core::self_restart::SelfRestart>,
+    pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
 }
 
 #[cfg(unix)]
@@ -529,6 +530,8 @@ pub(super) async fn product_state(
     // Work a group owns is reached through the registry's closure, read for
     // every question about it.
     let share_rows = Arc::new(crate::conversation::infrastructure::LateShareRows::default());
+    let sandboxes =
+        super::sandboxes::LeaderSandboxes::compose(config, leader, organization.clone())?;
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()
             .map_err(RunError::Agent)?
@@ -617,6 +620,7 @@ pub(super) async fn product_state(
                         github: github.as_ref().map(|github| github.connections.clone()),
                         telemetry: telemetry.clone(),
                         issues: issues.clone(),
+                        sandboxes: sandboxes.clone(),
                     },
                 )
                 .await?;
@@ -1070,6 +1074,7 @@ pub(super) async fn product_state(
         native,
         #[cfg(unix)]
         restart,
+        sandboxes,
     })
 }
 
@@ -1186,6 +1191,7 @@ struct ConversationSettings {
     telemetry: nessa_telemetry::Telemetry,
     /// The issues a thread works, when their store opened.
     issues: Option<super::issues::ComposedIssues>,
+    sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     /// The origin this gateway's records carry when another reads them.
     record_origin: RecordId,
 }
@@ -1538,6 +1544,7 @@ async fn conversations(
         telemetry,
         issues,
         record_origin,
+        sandboxes,
     } = settings;
     let mut warm_ups = Vec::new();
     // The gateway holds the one connection to each MCP server (ADR 344), so
@@ -1879,7 +1886,10 @@ async fn conversations(
         )),
         None => Arc::new(NoMcpToolUis),
     };
-    let environment = environments(&root);
+    let environment = match &sandboxes {
+        Some(sandboxes) => sandboxes.environments(environments(&root)),
+        None => environments(&root),
+    };
     let dependencies = ConversationDependencies {
         input_files: Some(Arc::new(
             crate::conversation::application::InputFileDelivery {
@@ -2074,13 +2084,23 @@ async fn conversations(
         super::mcp_servers::server_environment(|key| std::env::var_os(key))
             .into_iter()
             .collect();
+    let background_runner: Arc<
+        dyn crate::conversation::application::background_tasks::BackgroundRunner,
+    > = Arc::new(ShepherdBackgroundTasks::new(
+        shepherd::SupervisorBuilder::new().build(),
+        background_environment,
+        Arc::new(shepherd::SystemClock),
+    ));
+    let background_runner = match &sandboxes {
+        Some(sandboxes) => {
+            sandboxes.attach(&service);
+            sandboxes.background(background_runner)
+        }
+        None => background_runner,
+    };
     service.bind_background_tasks(
         Arc::new(background_store),
-        Arc::new(ShepherdBackgroundTasks::new(
-            shepherd::SupervisorBuilder::new().build(),
-            background_environment,
-            Arc::new(shepherd::SystemClock),
-        )),
+        background_runner,
         Arc::new(super::background_tools::Arguments),
         Arc::new(crate::timer::TokioTimer::new()),
     );

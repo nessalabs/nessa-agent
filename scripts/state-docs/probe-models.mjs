@@ -47,6 +47,7 @@ import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
 import { probes as orgOfferKeeper } from "./probes/org-offer-keeper.mjs"
 import { probes as teammateReach } from "./probes/teammate-reach.mjs"
+import { probes as sharedReach } from "./probes/shared-reach.mjs"
 import { probes as demoRun } from "./probes/demo-run.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
 import { probes as shareDialog } from "./probes/share-dialog.mjs"
@@ -67,6 +68,7 @@ import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
 import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
 import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
+import { probes as sandboxRuns } from "./probes/sandbox-runs.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as cellRouting } from "./probes/cell-routing.mjs"
@@ -118,6 +120,7 @@ const probes = [
   ...browserTabPreview,
   ...orgOfferKeeper,
   ...teammateReach,
+  ...sharedReach,
   ...demoRun,
   ...teamOwners,
   ...shareDialog,
@@ -138,6 +141,7 @@ const probes = [
   ...sandboxLifecycle,
   ...sandboxProviderKey,
   ...sandboxRunner,
+  ...sandboxRuns,
   ...hostedRestore,
   ...costLimits,
   ...cellRouting,

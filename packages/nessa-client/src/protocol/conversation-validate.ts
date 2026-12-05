@@ -540,6 +540,13 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
       if (part.messageId !== undefined) identity(part, "messageId")
     }
     const userText = text(message, "userText", 65536)
+    if (
+      typeof message.turn !== "number" ||
+      !Number.isSafeInteger(message.turn) ||
+      message.turn < 0 ||
+      message.turn > 4294967295
+    )
+      throw new Error("Conversation turn place is invalid")
     // Present only on a turn the gateway sent again for the person, and then true.
     if (message.retried !== undefined && message.retried !== true)
       throw new Error("Conversation retried mark is not true")

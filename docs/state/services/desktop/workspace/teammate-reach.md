@@ -3,7 +3,7 @@ id: desktop-workspace-teammate-reach
 title: Open chats a colleague shared from their own gateway
 kind: statechart
 status: implemented
-sourceRevision: "f3a9e7a3ce43d3b0ee44c91b1921f163111c0d0a"
+sourceRevision: "f5dc09ce0edbff761ce6753a6361066d4baa77a4"
 parent: desktop-workspace
 summary: A teammate's window reaches each personal gateway the organization
   offers them something on, through the teammate's own Mac, and lists what that
@@ -32,9 +32,9 @@ model:
   spec: tla/services/desktop/workspace/TeammateReach.tla
   config: tla/services/desktop/workspace/TeammateReach.cfg
 modelCheck:
-  sourceRevision: "254830c781120074e7578fcc8c0dbfdbbb4db151"
+  sourceRevision: "f5dc09ce0edbff761ce6753a6361066d4baa77a4"
   checker: tlc-1.7.4
-  date: 2026-12-05T09:34:24.347Z
+  date: 2026-12-05T10:59:44.466Z
   config: tla/services/desktop/workspace/TeammateReach.cfg
   modelDigest: 3752d756c3df4a65ff45d22a5d141ac26338d4e24a52c77efead0132f791a244
   states: 1016
@@ -166,8 +166,8 @@ chats, marked by who offered the gateway and named by the gateway's offer
 title with the access and, while away, "Away". While a gateway held is live
 and has not answered (and its read has not failed), or is still opening for
 the first time, the page does not say nothing is shared. An offer without a title names its gateway "A teammate’s
-gateway". A reached gateway's projects and issues are not listed: a guest
-session reads chats only.
+gateway". A reached gateway's projects and issues are listed and opened
+as [shared work from any reached gateway](shared-reach.md) says.
 
 ## Model
 

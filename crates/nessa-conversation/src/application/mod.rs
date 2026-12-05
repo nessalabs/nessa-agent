@@ -185,7 +185,12 @@ pub use ports::{ConversationAdmissionSnapshot, ConversationAdmissionToken, Revie
 mod passive_read;
 mod permission_rules;
 pub use passive_read::AdmittedCatalogueRead;
+mod org_sandbox;
 mod placement;
+pub use org_sandbox::{
+    OrgSandboxes, SandboxFuture, SandboxOpen, SandboxPhase, SandboxResetError, SandboxRun,
+    SandboxView,
+};
 mod ports;
 mod publish_file;
 pub use publish_file::{
@@ -274,7 +279,7 @@ pub use app_call_policy::{
 #[cfg(any(unix, test, feature = "test-support"))]
 pub use placement::Environments;
 #[cfg(any(unix, test, feature = "test-support"))]
-pub use placement::{ConversationPlaces, PlacementError};
+pub use placement::{ConversationPlaces, PlacementError, SandboxEnvironments};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
 pub use agent_switches::{ConversationAgentSwitch, ConversationAgentSwitchState};
 pub use drive_tools::MAX_ADMITTED_POLICIES;

@@ -56,6 +56,7 @@ source.transcripts.set(
       },
       messages: [
         {
+          turn: 0,
           executionId: "refused",
           userText: "Hello",
           attachments: [],
@@ -99,6 +100,7 @@ function publishRetry(phase: "queued" | "running" | "completed") {
         },
         messages: [
           {
+            turn: 0,
             executionId: "refused",
             userText: "Hello",
             attachments: [],
@@ -120,6 +122,7 @@ function publishRetry(phase: "queued" | "running" | "completed") {
             : [
                 {
                   executionId: retryId,
+                  turn: 1,
                   userText: "Try again",
                   attachments: [],
                   files: [],
@@ -173,6 +176,7 @@ function publishRefusal(executionId: string) {
       },
       messages: [
         {
+          turn: 0,
           executionId,
           userText: "Later wire input",
           attachments: [],

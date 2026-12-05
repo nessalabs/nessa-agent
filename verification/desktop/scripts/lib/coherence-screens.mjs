@@ -1,4 +1,15 @@
-import { css, keys, sharesPreview, teamsPreview } from "./selectors.mjs"
+import { seededSearch } from "./seeded-load.mjs"
+import { css, keys, selectorFor, sharesPreview, teamsPreview } from "./selectors.mjs"
+
+const longChatSpec = {
+  seed: 1795,
+  now: 1_700_000_000_000,
+  sessions: 3,
+  longTranscripts: 1,
+  messages: 12,
+  messageCharacters: 600,
+  unreadTurns: 60,
+}
 
 const TEAMS = "src/desktop/teams/ui/"
 
@@ -59,6 +70,31 @@ export const screens = [
       "src/styles.css",
       "src/main.tsx",
       "desktop.html",
+      "nessa-ui-revision",
+    ],
+  },
+  {
+    name: "long-chat",
+    page: `/desktop.html${seededSearch(longChatSpec)}`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(selectorFor.sessionListRowFor("load-00000")).click()
+      const scroller = page.locator(css.transcript)
+      await scroller.waitFor()
+      await page.locator(css.message).first().waitFor()
+      await scroller.evaluate((element) => {
+        element.scrollTop = Math.max(0, element.scrollTop - element.clientHeight * 3)
+      })
+      await page.locator(css.unreadTurn).first().waitFor()
+      await page.locator(`${css.transcriptToTop}:not([aria-hidden="true"])`).waitFor()
+      const box = await scroller.boundingBox()
+      if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    },
+    sources: [
+      "src/desktop/ui/skeleton.",
+      "src/desktop/workspace/ui/transcript/",
+      "src/desktop/workspace/adapters/in-memory/seeded-workspace.ts",
       "nessa-ui-revision",
     ],
   },
@@ -155,6 +191,68 @@ export const screens = [
     ],
   },
   {
+    name: "shared-with-you-reached",
+    page: `${sharesPreview.page}?view=list&reached=1&away=1`,
+    ready: sharesPreview.ready,
+    size: { width: 1200, height: 800 },
+    sources: [
+      `${SHARES}ui/shared-with-you.tsx`,
+      `${SHARES}model/reached.ts`,
+      `${SHARES}ui/shares-context.tsx`,
+    ],
+  },
+  {
+    name: "shared-project-reached",
+    page: `${sharesPreview.page}?view=reached&reached=1`,
+    ready: sharesPreview.ready,
+    size: { width: 1200, height: 800 },
+    sources: [`${SHARES}ui/shared-project.tsx`, `${SHARES}ui/shared-access.tsx`],
+  },
+  {
+    name: "shared-project-reached-away",
+    page: `${sharesPreview.page}?view=reached&reached=1&away=1`,
+    ready: sharesPreview.ready,
+    size: { width: 1200, height: 800 },
+    sources: [
+      `${SHARES}ui/shared-project.tsx`,
+      `${SHARES}ui/shared-access.tsx`,
+      `${SHARES}ui/shares.css`,
+    ],
+  },
+  {
+    name: "shared-project-reached-tasks",
+    page: `${sharesPreview.page}?view=reached&reached=1`,
+    ready: sharesPreview.ready,
+    size: { width: 1200, height: 800 },
+    open: async (page) => {
+      await page.locator(sharesPreview.tasks).click()
+      await page.locator(sharesPreview.taskRow).first().waitFor()
+    },
+    sources: [
+      `${SHARES}ui/shared-project.tsx`,
+      "src/desktop/issues/ui/issues-view.tsx",
+      "src/desktop/issues/ui/issues-parts.tsx",
+      "src/desktop/issues/ui/issues-list.tsx",
+    ],
+  },
+  {
+    name: "shared-issue-reached-away",
+    page: `${sharesPreview.page}?view=issue&reached=1&away=1`,
+    ready: "[data-shared-issue] .issue-detail",
+    size: { width: 1200, height: 800 },
+    sources: [
+      `${SHARES}ui/shared-issue.tsx`,
+      `${SHARES}ui/shared-access.tsx`,
+      "src/desktop/ui/quiet-note.tsx",
+      "src/desktop/ui/quiet-note.css",
+      "src/desktop/issues/ui/issue-detail.tsx",
+      "src/desktop/issues/ui/issue-card.tsx",
+      "src/desktop/issues/ui/sections/question-entry.tsx",
+      "src/desktop/issues/ui/threads.ts",
+      "src/desktop/issues/ui/issue-page.tsx",
+    ],
+  },
+  {
     name: "project-new-tab",
     page: "/desktop.html",
     ready: css.workspace,
@@ -175,6 +273,46 @@ export const screens = [
       "src/desktop/issues/ui/new-tab.",
       "src/desktop/issues/ui/project-page.",
       "src/desktop/issues/ui/tab-keys.ts",
+    ],
+  },
+  {
+    name: "issues-all-tasks",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.keyboard.press(keys.settings)
+      await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
+      await page.locator(css.settingsTab, { hasText: "Layout" }).click()
+      await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
+      await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
+      await page.locator(css.settings).waitFor({ state: "detached" })
+      await page.locator(".issues-side-nav button", { hasText: "Tasks" }).first().click()
+      await page.locator(".issues-title", { hasText: "Tasks" }).waitFor()
+    },
+    sources: ["src/desktop/issues/ui/issues-all.tsx"],
+  },
+  {
+    name: "issues-task-page",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.keyboard.press(keys.settings)
+      await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
+      await page.locator(css.settingsTab, { hasText: "Layout" }).click()
+      await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
+      await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
+      await page.locator(css.settings).waitFor({ state: "detached" })
+      await page.locator(".issues-side-nav button", { hasText: "Tasks" }).first().click()
+      await page.locator(".issues-title", { hasText: "Tasks" }).waitFor()
+      await page.locator('[id^="issue-row-"]').first().click()
+      await page.locator(".issues-view[data-showing=page] .issue-detail").waitFor()
+    },
+    sources: [
+      "src/desktop/issues/ui/issue-page.tsx",
+      "src/desktop/issues/ui/issues-view.tsx",
+      "src/desktop/issues/ui/issue-detail.tsx",
     ],
   },
   teams("list", ["teams-list.tsx"]),

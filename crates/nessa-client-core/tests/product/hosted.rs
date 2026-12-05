@@ -133,10 +133,17 @@ fn a_hosted_gateway_that_cannot_be_reached_fails_the_opening() {
         "id-token",
     );
     session.start().unwrap();
-    assert!(session.wait_ready().is_err());
+    let cause = session
+        .wait_ready()
+        .err()
+        .expect("an unreachable gateway is not ready");
+    assert!(
+        matches!(cause, ProductFailure::Transport | ProductFailure::TimedOut),
+        "{cause:?}"
+    );
     assert!(session.ready().is_none());
-    assert!(matches!(
-        session.request("conversation.list", "{}"),
-        Err(ProductFailure::Cancelled | ProductFailure::Transport)
-    ));
+    assert_eq!(
+        session.request("conversation.list", "{}").err(),
+        Some(cause)
+    );
 }

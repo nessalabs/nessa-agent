@@ -135,6 +135,7 @@
       "result": "ConversationCreateResult"
     },
     "conversation.read": {
+      "guest": true,
       "params": "ConversationReadParams",
       "grant": "conversation.write",
       "lane": "requests",
@@ -159,18 +160,21 @@
       "result": "ConversationListResult"
     },
     "conversation.observe": {
+      "guest": true,
       "params": "ConversationObserveParams",
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ConversationObserveResult"
     },
     "conversation.send": {
+      "guest": true,
       "params": "ConversationSendParams",
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ConversationReceipt"
     },
     "conversation.steer": {
+      "guest": true,
       "params": "ConversationSendParams",
       "grant": "conversation.write",
       "lane": "requests",
@@ -183,48 +187,56 @@
       "result": "ConversationMutationResult"
     },
     "conversation.stop": {
+      "guest": true,
       "params": "ConversationStopParams",
       "grant": "conversation.write",
       "lane": "controls",
       "result": "ConversationCommandReceipt"
     },
     "conversation.receipt": {
+      "guest": true,
       "params": "ConversationReceiptParams",
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ConversationReceiptResult"
     },
     "conversation.message": {
+      "guest": true,
       "params": "ConversationMessageParams",
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ConversationMessageReceipt"
     },
     "conversation.messageStatus": {
+      "guest": true,
       "params": "ConversationMessageStatusParams",
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ConversationMessageStatusResult"
     },
     "conversation.answer": {
+      "guest": true,
       "params": "ConversationAnswerParams",
       "grant": "conversation.write",
       "lane": "controls",
       "result": "ConversationMutationResult"
     },
     "conversation.permissionReview": {
+      "guest": true,
       "params": "ConversationPermissionReviewParams",
       "grant": "conversation.write",
       "lane": "controls",
       "result": "ConversationPermissionReviewResult"
     },
     "conversation.questionReview": {
+      "guest": true,
       "params": "ConversationQuestionReviewParams",
       "grant": "conversation.write",
       "lane": "controls",
       "result": "ConversationQuestionReviewResult"
     },
     "conversation.answerQuestion": {
+      "guest": true,
       "params": "ConversationAnswerQuestionParams",
       "grant": "conversation.write",
       "lane": "controls",
@@ -261,6 +273,7 @@
       "result": "ConversationMutationResult"
     },
     "conversation.decisions": {
+      "guest": true,
       "params": "ConversationDecisionsParams",
       "grant": "conversation.write",
       "lane": "requests",
@@ -297,6 +310,7 @@
       "result": "ConversationReorderResult"
     },
     "artifact.read": {
+      "guest": true,
       "params": "ArtifactReadParams",
       "grant": "conversation.read",
       "lane": "artifactReads",
@@ -723,6 +737,7 @@
       "result": "ConversationSubscribeResult"
     },
     "conversation.subscribe": {
+      "guest": true,
       "params": "ConversationSubscribeParams",
       "grant": "conversation.write",
       "lane": "requests",
@@ -735,6 +750,7 @@
       "result": "ConversationSubscribeResult"
     },
     "conversation.unsubscribe": {
+      "guest": true,
       "params": "ConversationUnsubscribeParams",
       "grant": "conversation.write",
       "lane": "requests",
@@ -885,18 +901,21 @@
       "result": "ReplyStyles"
     },
     "conversation.subscribeEvents": {
+      "guest": true,
       "params": "ConversationSubscribeEventsParams",
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ConversationSubscribeResult"
     },
     "conversation.readEarlier": {
+      "guest": true,
       "params": "ConversationReadEarlierParams",
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ConversationEarlier"
     },
     "conversation.peek": {
+      "guest": true,
       "params": "ConversationReadParams",
       "grant": "conversation.write",
       "lane": "requests",
@@ -1070,6 +1089,12 @@
       "lane": "requests",
       "result": "ConversationWebhookResetResult"
     },
+    "conversation.resetSandbox": {
+      "params": "ConversationResetSandboxParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ConversationResetSandboxResult"
+    },
     "voice.status": {
       "params": null,
       "grant": "credential.manage",
@@ -1179,18 +1204,21 @@
       "result": "IssueCreateResult"
     },
     "issue.list": {
+      "guest": true,
       "params": "IssueListParams",
       "grant": "conversation.write",
       "lane": "requests",
       "result": "IssueListResult"
     },
     "issue.read": {
+      "guest": true,
       "params": "IssueReadParams",
       "grant": "conversation.write",
       "lane": "requests",
       "result": "IssueReadResult"
     },
     "issue.readText": {
+      "guest": true,
       "params": "IssueReadTextParams",
       "grant": "conversation.write",
       "lane": "requests",
@@ -1221,6 +1249,7 @@
       "result": "IssueSetHelperResult"
     },
     "issue.comment": {
+      "guest": true,
       "params": "IssueCommentParams",
       "grant": "conversation.write",
       "lane": "requests",
@@ -1281,18 +1310,21 @@
       "result": "IssueReadGithubResult"
     },
     "issue.subscribe": {
+      "guest": true,
       "params": "IssueSubscribeParams",
       "grant": "conversation.write",
       "lane": "requests",
       "result": "IssueSubscribeResult"
     },
     "issue.page": {
+      "guest": true,
       "params": "IssuePageParams",
       "grant": "conversation.write",
       "lane": "requests",
       "result": "IssuePageResult"
     },
     "issue.unsubscribe": {
+      "guest": true,
       "params": "IssueUnsubscribeParams",
       "grant": "conversation.write",
       "lane": "requests",
@@ -1317,12 +1349,14 @@
       "result": "ShareListResult"
     },
     "share.received": {
+      "guest": true,
       "params": "ShareReceivedParams",
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ShareReceivedResult"
     },
     "share.chats": {
+      "guest": true,
       "params": "ShareChatsParams",
       "grant": "conversation.write",
       "lane": "requests",
@@ -1395,6 +1429,7 @@
       "result": "OrgLinkStatusResult"
     },
     "guest.refresh": {
+      "guest": true,
       "params": "GuestRefreshParams",
       "grant": "conversation.write",
       "lane": "requests",

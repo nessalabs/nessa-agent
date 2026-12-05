@@ -86,6 +86,7 @@ const app = { executionId: "run", toolId: "call-1", instanceId: "mount" }
 
 const ended: ConversationMessage = {
   executionId: app.executionId,
+  turn: 0,
   userText: "Show me the stale rows.",
   attachments: [],
   files: [],
@@ -288,6 +289,7 @@ const mcpApps = {
             if (!allowed) return
             turns.push({
               executionId: turn,
+              turn: turns.length,
               userText: text,
               attachments: [],
               files: [],
