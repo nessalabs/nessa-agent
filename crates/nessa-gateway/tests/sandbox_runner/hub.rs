@@ -113,9 +113,11 @@ impl WorkloadIssuer for GatedIssuer {
 struct Recorded(std::sync::Mutex<Vec<RunnerFrame>>);
 
 impl RunnerFrames for Recorded {
-    fn frame(&self, _key: &InstanceKey, frame: RunnerFrame) {
+    fn frame(&self, _key: &InstanceKey, _connection: u64, frame: RunnerFrame) {
         self.0.lock().unwrap().push(frame);
     }
+
+    fn closed(&self, _key: &InstanceKey, _connection: u64) {}
 }
 
 struct World {
@@ -126,11 +128,22 @@ struct World {
     gate: Arc<Gate>,
     hosts: Arc<Gate>,
     frames: Arc<Recorded>,
+    runs: Option<Arc<SandboxRuns>>,
+    audit: MemorySandboxAudit,
+    clock: Arc<AtomicU64>,
     address: std::net::SocketAddr,
 }
 
 impl World {
     async fn new(timing: HubTiming) -> Self {
+        Self::build(timing, None).await
+    }
+
+    async fn with_runs(timing: HubTiming, runs: RunTiming) -> Self {
+        Self::build(timing, Some(runs)).await
+    }
+
+    async fn build(timing: HubTiming, run_timing: Option<RunTiming>) -> Self {
         let secrets = Arc::new(MemorySandboxSecrets::new());
         write_test_root(secrets.as_ref()).unwrap();
         let store = MemorySandboxStore::new();
@@ -140,6 +153,7 @@ impl World {
         let clock = Arc::new(AtomicU64::new(1_000_000));
         let hosts = Arc::new(Gate::default());
         let frames = Arc::new(Recorded::default());
+        let audit = MemorySandboxAudit::new();
         let controller = SandboxController::new(ControllerParts {
             term: ControllerTerm {
                 epoch: Epoch::new(3).unwrap(),
@@ -179,9 +193,15 @@ impl World {
                     port: 443,
                 }],
             },
-            budgets: Budgets::default(),
-            clock: Arc::new(move || clock.load(Ordering::SeqCst)),
-            audit: Arc::new(MemorySandboxAudit::new()),
+            budgets: Budgets {
+                wake: Duration::from_secs(20),
+                lost_runner: Duration::from_secs(90),
+            },
+            clock: {
+                let clock = clock.clone();
+                Arc::new(move || clock.load(Ordering::SeqCst))
+            },
+            audit: Arc::new(audit.clone()),
         });
         controller.acquire().unwrap();
         let controller = Arc::new(controller);
@@ -197,13 +217,23 @@ impl World {
                 idle_report_ms: 30_000,
             },
         ));
+        let runs = run_timing.map(|run_timing| {
+            SandboxRuns::new(controller.clone(), Arc::new(audit.clone()), run_timing)
+        });
+        let sink: Arc<dyn RunnerFrames> = match &runs {
+            Some(runs) => runs.clone(),
+            None => frames.clone(),
+        };
         let hub = Arc::new(RunnerHub::new(
             admission,
             Arc::new(NoModelAccounts),
             Arc::new(NoGithubInstallations),
-            frames.clone(),
+            sink,
             timing,
         ));
+        if let Some(runs) = &runs {
+            runs.attach(&hub);
+        }
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let routes = router(
@@ -219,6 +249,9 @@ impl World {
             gate,
             hosts,
             frames,
+            runs,
+            audit,
+            clock,
             address,
         }
     }
@@ -1140,3 +1173,6 @@ async fn a_run_queued_before_a_reset_is_never_sent() {
         other => panic!("the queued run was sent after the reset: {other:?}"),
     }
 }
+
+#[path = "runs.rs"]
+mod runs;

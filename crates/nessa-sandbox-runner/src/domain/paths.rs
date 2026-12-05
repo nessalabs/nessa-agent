@@ -2,7 +2,7 @@ use std::path::{Component, Path, PathBuf};
 
 use nessa_agent_launch::protocol::{GIT_CREDENTIAL_SOCKET, TOKEN_SOCKET};
 
-pub const WORKSPACE: &str = "/workspace";
+pub use nessa_protocol::sandbox_runner::WORKSPACE;
 pub const NATIVE_STORE: &str = "/var/lib/nessa-runner/native";
 pub const RUN_DIRECTORY: &str = "/run/nessa";
 pub const TURNS: &str = "/run/nessa/turns";

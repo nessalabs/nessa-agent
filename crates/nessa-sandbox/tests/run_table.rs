@@ -248,7 +248,11 @@ impl World {
                 self.runner.holds = true;
             }
             LeaderFrame::Input(input) => {
-                assert!(self.runner.started, "input only after started: {:?}", self.trace);
+                assert!(
+                    self.runner.started,
+                    "input only after started: {:?}",
+                    self.trace
+                );
                 if input.seq == self.runner.in_next && self.runner.holds {
                     self.runner.in_next += 1;
                     self.runner.applied.extend_from_slice(&input.data.0);
@@ -395,8 +399,13 @@ impl World {
                     }),
                     &mut effects,
                 );
-                assert!(effects.iter().all(|effect| matches!(effect, Effect::Dropped(_))));
-                assert_eq!(before, self.table, "a frame of an old connection changes nothing");
+                assert!(effects
+                    .iter()
+                    .all(|effect| matches!(effect, Effect::Dropped(_))));
+                assert_eq!(
+                    before, self.table,
+                    "a frame of an old connection changes nothing"
+                );
             }
             Step::OtherEpoch => {
                 if let Some(connection) = self.connected {
@@ -415,7 +424,9 @@ impl World {
                         }),
                         &mut effects,
                     );
-                    assert!(effects.iter().all(|effect| matches!(effect, Effect::Dropped(_))));
+                    assert!(effects
+                        .iter()
+                        .all(|effect| matches!(effect, Effect::Dropped(_))));
                     assert_eq!(before, self.table, "OutputEpochChecked");
                 }
             }
@@ -468,10 +479,12 @@ impl World {
             "InputAppliedOnce after {step:?}"
         );
         let entry = self.table.entry(RUN).unwrap();
-        assert!(entry.unacked_input_bytes() <= nessa_sandbox::domain::runs::MAX_UNACKED_INPUT_BYTES);
+        assert!(
+            entry.unacked_input_bytes() <= nessa_sandbox::domain::runs::MAX_UNACKED_INPUT_BYTES
+        );
         assert!(self.ended_effects <= 1, "EndAbsorbs: one end");
         assert_eq!(self.ended_effects == 1, entry.ended().is_some());
-        }
+    }
 }
 
 fn walk(world: &World, depth: usize, visited: &mut u64) {
@@ -535,11 +548,7 @@ fn a_restarted_runner_ends_the_run_lost_at_adoption() {
 #[test]
 fn an_end_replayed_before_adoption_is_taken_as_the_result() {
     let mut world = World::new();
-    for step in [
-        Step::Launch,
-        Step::Started,
-        Step::Close,
-    ] {
+    for step in [Step::Launch, Step::Started, Step::Close] {
         world.step(step);
     }
     world.runner.holds = false;

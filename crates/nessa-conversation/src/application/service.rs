@@ -2632,7 +2632,7 @@ impl ConversationService {
                             let environment = service
                                 .inner
                                 .environment
-                                .for_lease(&id)
+                                .for_lease(&id, Some(actor.principal_id()))
                                 .await
                                 .map_err(|cause| OpeningFailure { cause, holds: false })?;
                             // Check the same lifetime before the lease is

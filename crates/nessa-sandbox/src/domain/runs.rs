@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use nessa_protocol::sandbox_runner::{
-    Ack, Cleanup, Data, EgressConnection, HelloRun, InputClosed, Input, Killed, LaunchRefusal,
+    Ack, Cleanup, Data, EgressConnection, HelloRun, Input, InputClosed, Killed, LaunchRefusal,
     LeaderFrame, RunnerFrame, Stop, TaskEnded, ACP_CHANNEL, MAX_DATA_BYTES,
 };
 
@@ -30,7 +30,10 @@ pub enum Lost {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Ended {
     NeverLaunched,
-    Exited { cleanup: Cleanup, workspace_changed: bool },
+    Exited {
+        cleanup: Cleanup,
+        workspace_changed: bool,
+    },
     Refused(LaunchRefusal),
     Task(Box<TaskEnded>),
     Lost(Lost),
@@ -138,10 +141,21 @@ pub enum Dropped {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Effect {
     Send(LeaderFrame),
-    Deliver { run: String, seq: u64, data: Vec<u8> },
-    EndOfOutput { run: String },
-    Ended { run: String },
-    Report { run: String, report: EgressConnection },
+    Deliver {
+        run: String,
+        seq: u64,
+        data: Vec<u8>,
+    },
+    EndOfOutput {
+        run: String,
+    },
+    Ended {
+        run: String,
+    },
+    Report {
+        run: String,
+        report: EgressConnection,
+    },
     Dropped(Dropped),
 }
 
@@ -378,7 +392,11 @@ impl RunTable {
     }
 
     pub fn adopted(&mut self, connection: u64, killed: &[Killed], effects: &mut Vec<Effect>) {
-        let Some(link) = self.link.as_mut().filter(|link| link.connection == connection) else {
+        let Some(link) = self
+            .link
+            .as_mut()
+            .filter(|link| link.connection == connection)
+        else {
             effects.push(Effect::Dropped(Dropped::ForeignLink));
             return;
         };
@@ -486,6 +504,13 @@ impl RunTable {
         }
     }
 
+    pub fn holds(&self, key: &InstanceKey, run: &str) -> Option<bool> {
+        self.link
+            .as_ref()
+            .filter(|link| link.adopted && link.key == *key)
+            .map(|link| link.listed.iter().any(|(listed, _)| listed == run))
+    }
+
     pub fn unlinked_since(&self) -> Option<u64> {
         self.unlinked_since_ms
     }
@@ -562,8 +587,7 @@ impl RunTable {
                         .is_some_and(|(seq, _)| *seq <= ack.seq)
                     {
                         if let Some((_, data)) = entry.input.unacked.pop_front() {
-                            entry.input.bytes =
-                                entry.input.bytes.saturating_sub(data.len() as u64);
+                            entry.input.bytes = entry.input.bytes.saturating_sub(data.len() as u64);
                         }
                     }
                 }

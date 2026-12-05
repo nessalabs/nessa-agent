@@ -536,7 +536,7 @@ impl ConversationService {
                 ..
             } => Some(cleanup),
             _ => {
-                let Ok(environment) = self.inner.environment.for_lease(id).await else {
+                let Ok(environment) = self.inner.environment.for_lease(id, None).await else {
                     return unknown;
                 };
                 if environment.declaration().environment != lease.terms().environment {

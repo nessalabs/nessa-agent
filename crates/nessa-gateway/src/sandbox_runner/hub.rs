@@ -31,14 +31,19 @@ use tokio::{
 use super::{GitCredentialSource, TurnTokenMinter};
 
 pub trait RunnerFrames: Send + Sync + 'static {
-    fn frame(&self, key: &InstanceKey, frame: RunnerFrame);
+    fn frame(&self, key: &InstanceKey, connection: u64, frame: RunnerFrame);
+    fn closed(&self, key: &InstanceKey, connection: u64);
 }
 
 pub struct DropRunFrames;
 
 impl RunnerFrames for DropRunFrames {
-    fn frame(&self, key: &InstanceKey, frame: RunnerFrame) {
-        tracing::debug!(sandbox = %key, ?frame, "no conversation reads this sandbox's frames yet");
+    fn frame(&self, key: &InstanceKey, connection: u64, frame: RunnerFrame) {
+        tracing::debug!(sandbox = %key, connection, ?frame, "no conversation reads this sandbox's frames");
+    }
+
+    fn closed(&self, key: &InstanceKey, connection: u64) {
+        tracing::debug!(sandbox = %key, connection, "a runner connection closed");
     }
 }
 
@@ -270,7 +275,8 @@ impl RunnerHub {
             self.unregister(&admitted.key, connection);
             return;
         }
-        self.frames.frame(&admitted.key, RunnerFrame::Hello(hello));
+        self.frames
+            .frame(&admitted.key, connection, RunnerFrame::Hello(hello));
         if stale {
             let hub = Arc::clone(&self);
             let key = admitted.key.clone();
@@ -353,6 +359,11 @@ impl RunnerHub {
     }
 
     fn unregister(&self, key: &InstanceKey, connection: u64) {
+        self.forget(key, connection);
+        self.frames.closed(key, connection);
+    }
+
+    fn forget(&self, key: &InstanceKey, connection: u64) {
         let mut links = self.links();
         let retired = match links.live.get(&key.sandbox) {
             Some(live) if live.connection == connection => live.retired,
@@ -595,7 +606,7 @@ impl RunnerHub {
                 reason: RefusedReason::ProtocolMismatch,
             })),
             other => {
-                self.frames.frame(&admitted.key, other);
+                self.frames.frame(&admitted.key, connection, other);
                 None
             }
         }
