@@ -438,9 +438,14 @@ struct CloseNote<'a> {
     id: &'a str,
 }
 
+enum CloseClaim {
+    Calling(String),
+    Unresolved(String),
+}
+
 impl Drop for CloseNote<'_> {
     fn drop(&mut self) {
-        self.hub.end_close(self.id);
+        self.hub.end_close_call(self.id);
     }
 }
 
@@ -517,7 +522,7 @@ pub struct TerminalHub {
     terminal_gates: Mutex<HashMap<String, Arc<TerminalGate>>>,
     /// A close that has started and not yet committed its file delete.
     /// The pump can end the row first; that cleanup leaves the file to this close.
-    closing: Mutex<HashMap<String, String>>,
+    closing: Mutex<HashMap<String, CloseClaim>>,
     /// A test pause before a dirty title is read inside its transaction.
     #[cfg(test)]
     before_title_reconcile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -1089,7 +1094,7 @@ impl TerminalHub {
         };
         for id in stale {
             if self.take_running(&id, None).is_some() {
-                let _ = self.forget_kept(&id, false, "gateway");
+                self.forget_ended(&id);
             }
         }
     }
@@ -1484,6 +1489,8 @@ impl TerminalHub {
                 Err(error) => {
                     if !self.lock().terminals.iter().any(|live| live.entry.id == id) {
                         self.forget_kept(id, true, &initiator)?;
+                    } else if matches!(error, TerminalError::Unknown) {
+                        self.unresolved_close(id);
                     }
                     return Err(error);
                 }
@@ -1509,31 +1516,71 @@ impl TerminalHub {
         self.closing
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(id.to_owned(), initiator.to_owned());
+            .insert(id.to_owned(), CloseClaim::Calling(initiator.to_owned()));
     }
 
-    fn end_close(&self, id: &str) {
-        self.closing
+    fn end_close_call(&self, id: &str) {
+        let mut closing = self
+            .closing
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(id);
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if matches!(closing.get(id), Some(CloseClaim::Calling(_))) {
+            closing.remove(id);
+        }
+    }
+
+    fn unresolved_close(&self, id: &str) {
+        let mut closing = self
+            .closing
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(CloseClaim::Calling(person)) = closing.get(id) {
+            let person = person.clone();
+            closing.insert(id.to_owned(), CloseClaim::Unresolved(person));
+        }
+    }
+
+    fn take_unresolved_close(&self, id: &str) -> Option<String> {
+        let mut closing = self
+            .closing
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match closing.get(id) {
+            Some(CloseClaim::Unresolved(person)) => {
+                let person = person.clone();
+                closing.remove(id);
+                Some(person)
+            }
+            _ => None,
+        }
     }
 
     fn close_owns(&self, id: &str) -> bool {
-        self.closing
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .contains_key(id)
+        matches!(
+            self.closing
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .get(id),
+            Some(CloseClaim::Calling(_))
+        )
     }
 
-    fn thread_ended(&self, id: &str) {
-        if self.take_running(id, None).is_none() {
+    fn forget_ended(&self, id: &str) {
+        if let Some(person) = self.take_unresolved_close(id) {
+            let _ = self.forget_kept(id, true, &person);
             return;
         }
         if self.close_owns(id) {
             return;
         }
         let _ = self.forget_kept(id, false, "gateway");
+    }
+
+    fn thread_ended(&self, id: &str) {
+        if self.take_running(id, None).is_none() {
+            return;
+        }
+        self.forget_ended(id);
     }
 
     fn take_running(&self, id: &str, owner: Option<&TerminalOwner>) -> Option<Process> {

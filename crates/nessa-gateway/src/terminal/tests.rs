@@ -2920,6 +2920,112 @@ fn a_replacement_session_still_forgets_the_saved_file() {
 }
 
 #[test]
+fn an_unknown_close_keeps_the_person_until_the_session_ends() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    engine
+        .unknown_close
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        hub.close(&owner("ana"), "t_kept"),
+        Err(TerminalError::Unknown)
+    );
+    assert_eq!(store.saved().len(), 1);
+    assert!(store
+        .audits()
+        .iter()
+        .all(|audit| audit.fact != ResumeFact::Forget));
+    events.thread_ended("t_kept");
+    assert!(store.saved().is_empty());
+    let forget = store
+        .audits()
+        .into_iter()
+        .find(|audit| audit.fact == ResumeFact::Forget)
+        .expect("forget");
+    assert_eq!(forget.cause, ResumeCause::Person);
+    assert_eq!(forget.initiator, "org:ana");
+
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    engine
+        .unknown_close
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        hub.close(&owner("ana"), "t_kept"),
+        Err(TerminalError::Unknown)
+    );
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(Vec::new(), Vec::new());
+    assert!(store.saved().is_empty());
+    let forget = store
+        .audits()
+        .into_iter()
+        .find(|audit| audit.fact == ResumeFact::Forget)
+        .expect("forget");
+    assert_eq!(forget.cause, ResumeCause::Person);
+    assert_eq!(forget.initiator, "org:ana");
+
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    engine
+        .refuse_close
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        hub.close(&owner("ana"), "t_kept"),
+        Err(TerminalError::Refused)
+    );
+    events.thread_ended("t_kept");
+    assert!(store.saved().is_empty());
+    let forget = store
+        .audits()
+        .into_iter()
+        .find(|audit| audit.fact == ResumeFact::Forget)
+        .expect("forget");
+    assert_eq!(forget.cause, ResumeCause::Helper);
+    assert_eq!(forget.initiator, "gateway");
+}
+
+#[test]
+fn an_explicit_forget_keeps_a_save_that_lands_after_the_acknowledgement() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    events.resume_revision("t_kept", 2);
+    let saving = events.clone();
+    *engine.during_forget.lock().unwrap() = Some(Box::new(move || {
+        saving.resume_revision("t_kept", 3);
+        saving.resume(
+            "t_kept",
+            ResumeChange::Saved(AcceptedRecord {
+                pid: 40,
+                started: None,
+                uid: 501,
+                argv: vec!["vim".into()],
+                cwd: None,
+                owner_cwd: None,
+                time: 11,
+            }),
+        );
+    }));
+    hub.forget_saved(&owner("ana"), "t_kept").unwrap();
+    assert_eq!(store.saved().len(), 1);
+    assert_eq!(store.saved()[0].generation, 3);
+    assert_eq!(store.saved()[0].record.argv, vec!["vim".to_owned()]);
+    assert!(hub.list(&owner("ana"))[0].resume_command.is_some());
+    assert!(store
+        .audits()
+        .iter()
+        .all(|audit| audit.fact != ResumeFact::Forget));
+    assert_eq!(engine.forget_times.lock().unwrap().as_slice(), [Some(2)]);
+}
+
+#[test]
 fn a_close_whose_outcome_is_unknown_leaves_the_row() {
     let (hub, engine) = setup();
     let (link, _out) = hub.connect(owner("p"));

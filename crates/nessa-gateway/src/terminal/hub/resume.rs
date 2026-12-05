@@ -793,17 +793,18 @@ impl TerminalHub {
 
     fn forget_saved_in(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
         let resume = self.resume.as_ref().ok_or(TerminalError::Unavailable)?;
-        let held = {
+        let acked = {
             let _writing = resume.writing();
-            resume.store.saved().into_iter().any(|saved| {
+            let held = resume.store.saved().into_iter().any(|saved| {
                 saved.id == id
                     && saved.organization == owner.organization
                     && saved.principal == owner.principal
-            })
+            });
+            if !held {
+                return Err(TerminalError::NotFound);
+            }
+            resume.generation_of(id)
         };
-        if !held {
-            return Err(TerminalError::NotFound);
-        }
         let live = self
             .lock()
             .terminals
@@ -811,12 +812,13 @@ impl TerminalHub {
             .any(|live| live.entry.id == id && live.entry.ended.is_none());
         if live {
             if let Some(engine) = &self.engine {
-                engine.forget_resume(id, None)?;
+                engine.forget_resume(id, Some(acked))?;
             }
         }
-        // An explicit forget answers only once the file is gone; otherwise
-        // the program would still come back.
         let _writing = resume.writing();
+        if resume.generation_of(id) > acked {
+            return Ok(());
+        }
         resume
             .forget(
                 id,
