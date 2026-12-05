@@ -38,8 +38,25 @@ struct LiveSession {
     redraw_pending: HashSet<ViewKey>,
 }
 
+#[derive(Clone)]
+enum ControlFailure {
+    TimedOut,
+    Stopped,
+    Rejected,
+    Failed(String),
+}
+
+fn control_error(failure: ControlFailure) -> TerminalError {
+    match failure {
+        ControlFailure::Stopped => TerminalError::Unknown,
+        ControlFailure::TimedOut | ControlFailure::Rejected | ControlFailure::Failed(_) => {
+            TerminalError::Refused
+        }
+    }
+}
+
 struct OpenWait {
-    result: Mutex<Option<Result<(), String>>>,
+    result: Mutex<Option<Result<(), ControlFailure>>>,
     title: Mutex<Option<String>>,
     done: Condvar,
 }
@@ -73,7 +90,7 @@ impl OpenWait {
             .clone()
     }
 
-    fn wait(&self, limit: Duration) -> Result<(), String> {
+    fn wait(&self, limit: Duration) -> Result<(), ControlFailure> {
         let deadline = clock::os::now() + limit;
         let mut result = self
             .result
@@ -82,7 +99,7 @@ impl OpenWait {
         while result.is_none() {
             let now = clock::os::now();
             if now >= deadline {
-                return Err("terminal helper did not open the session".into());
+                return Err(ControlFailure::TimedOut);
             }
             let (guard, timeout) = self
                 .done
@@ -90,15 +107,13 @@ impl OpenWait {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             result = guard;
             if timeout.timed_out() && result.is_none() {
-                return Err("terminal helper did not open the session".into());
+                return Err(ControlFailure::TimedOut);
             }
         }
-        result
-            .clone()
-            .unwrap_or(Err("terminal helper did not open the session".into()))
+        result.clone().unwrap_or(Err(ControlFailure::TimedOut))
     }
 
-    fn finish(&self, value: Result<(), String>) {
+    fn finish(&self, value: Result<(), ControlFailure>) {
         let mut result = self
             .result
             .lock()
@@ -470,19 +485,27 @@ impl TerminalEngine for SupervisedEngine {
                 id: id.to_owned(),
                 supervisor: Arc::clone(&self.supervisor),
             })),
-            Err(reason) => {
+            Err(failure) => {
                 {
                     let mut state = self.supervisor.lock();
                     state.sessions.remove(id);
                     state.pending.remove(id);
                 }
-                if reason.contains("did not open") {
+                if matches!(failure, ControlFailure::TimedOut) {
                     self.supervisor.push_control(HelperMessage::Close {
                         id: id.to_owned(),
                         token: 0,
                     });
                 }
-                Err(TerminalError::Spawn(reason))
+                Err(match failure {
+                    ControlFailure::Failed(reason) => TerminalError::Spawn(reason),
+                    ControlFailure::TimedOut => {
+                        TerminalError::Spawn("terminal helper did not open the session".into())
+                    }
+                    ControlFailure::Stopped | ControlFailure::Rejected => {
+                        TerminalError::Unavailable
+                    }
+                })
             }
         }
     }
@@ -816,11 +839,11 @@ impl Supervisor {
         let (token, queued) = queued;
         if !queued {
             self.drop_control(id, wait, token);
-            return Err(TerminalError::Unavailable);
+            return Err(TerminalError::Refused);
         }
-        if pending.wait(OPEN_WAIT).is_err() {
+        if let Err(failure) = pending.wait(OPEN_WAIT) {
             self.drop_control(id, wait, token);
-            return Err(TerminalError::Unavailable);
+            return Err(control_error(failure));
         }
         Ok((token, pending.title()))
     }
@@ -933,11 +956,9 @@ impl Supervisor {
         let (token, queued) = queued;
         if !queued {
             self.lock().retaining.retain(|held| held.token != token);
-            return Err(TerminalError::Unavailable);
+            return Err(TerminalError::Refused);
         }
-        let result = pending
-            .wait(OPEN_WAIT)
-            .map_err(|_| TerminalError::Unavailable);
+        let result = pending.wait(OPEN_WAIT).map_err(control_error);
         if result.is_err() {
             self.lock().retaining.retain(|held| held.token != token);
         }
@@ -982,7 +1003,7 @@ impl Supervisor {
             .chain(renaming.into_values().flatten())
             .chain(retaining)
         {
-            waiter.wait.finish(Err("terminal helper stopped".into()));
+            waiter.wait.finish(Err(ControlFailure::Stopped));
         }
     }
 
@@ -1230,7 +1251,7 @@ impl Supervisor {
         pending: HashMap<String, Arc<OpenWait>>,
     ) {
         for (_, pending) in pending {
-            pending.finish(Err("terminal helper stopped".into()));
+            pending.finish(Err(ControlFailure::Stopped));
         }
         let [error, exit] = ipc::ended_messages();
         for (id, session) in sessions {
@@ -1560,7 +1581,7 @@ impl Supervisor {
                     state.pending.remove(&id)
                 };
                 if let Some(pending) = pending {
-                    pending.finish(Err(reason));
+                    pending.finish(Err(ControlFailure::Failed(reason)));
                 }
             }
             HelperMessage::Output {
@@ -1628,7 +1649,7 @@ impl Supervisor {
                     if waiter.enabled == enabled {
                         waiter.wait.finish(Ok(()));
                     } else {
-                        waiter.wait.finish(Err("retention".into()));
+                        waiter.wait.finish(Err(ControlFailure::Rejected));
                     }
                 }
             }

@@ -190,6 +190,10 @@ pub enum TerminalError {
     Spawn(String),
     /// A kept program's file could not be changed.
     Storage(String),
+    /// The helper refused the change, or the wait ended while it was still there.
+    Refused,
+    /// The helper went away after the change was sent. Whether it landed is unknown.
+    Unknown,
 }
 
 /// A message for one view, as pty-runtime's client protocol JSON text.

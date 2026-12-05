@@ -3,8 +3,12 @@
 use super::*;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[cfg(test)]
+use std::sync::Condvar;
+use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, watch};
 
 mod resume;
@@ -39,10 +43,6 @@ struct Live {
     /// The view whose fit the terminal has; `None` once it went.
     size_owner: Option<ViewKey>,
     size: GridSize,
-    /// The newest rename token already applied. The token is taken when
-    /// the request is queued, so a higher token is the title the helper
-    /// applied later. An older acknowledgement does not replace it.
-    applied_rename: u64,
 }
 
 #[derive(Default)]
@@ -74,6 +74,8 @@ struct Resume {
     frozen: AtomicBool,
     suppress: AtomicBool,
     syncing: Mutex<()>,
+    /// Set when a retention tell was sent and the helper then went away.
+    retention_dirty: AtomicBool,
     /// Held across "is it still open" and the write that follows, so a
     /// terminal closed meanwhile never has a record written after its
     /// close forgot it.
@@ -163,8 +165,13 @@ impl Resume {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn forget(&self, id: &str) {
-        if let Err(error) = self.store.remove(id) {
+    fn forget(&self, id: &str, audit: ResumeAudit) {
+        if let Err(error) = self.store.commit(&ResumeWrite {
+            settings: None,
+            save: Vec::new(),
+            remove: vec![id.to_owned()],
+            audit,
+        }) {
             tracing::warn!(target: "nessa::terminal", terminal = %id, %error, "resume record not forgotten");
         }
     }
@@ -192,6 +199,10 @@ pub enum ResumeSettingsError {
     Unavailable,
     Invalid(RuleError),
     Storage(String),
+    /// The helper refused the change. The stored settings are unchanged.
+    Rejected,
+    /// The helper went away. The stored settings are unchanged, and retention is reconciled on the next inventory.
+    Unknown,
 }
 
 /// The person's terminals on this gateway.
@@ -204,6 +215,10 @@ pub struct TerminalHub {
     /// Ticks whenever any list changes, for tests and diagnostics.
     changes: watch::Sender<u64>,
     snapshot_applied: AtomicBool,
+    /// Inventory adoption. Held for the whole adopt, which does not wait on the helper.
+    adopt_tx: Mutex<()>,
+    /// One transaction at a time for each terminal's helper-facing changes.
+    terminal_gates: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     me: std::sync::Weak<TerminalHub>,
 }
 
@@ -290,6 +305,7 @@ impl TerminalHub {
                 frozen: AtomicBool::new(false),
                 suppress: AtomicBool::new(suppress),
                 syncing: Mutex::new(()),
+                retention_dirty: AtomicBool::new(false),
                 writing: Mutex::new(()),
                 #[cfg(test)]
                 settings_hold: Mutex::new(None),
@@ -304,6 +320,8 @@ impl TerminalHub {
             next_connection: AtomicU64::new(1),
             changes: watch::channel(0).0,
             snapshot_applied: AtomicBool::new(false),
+            adopt_tx: Mutex::new(()),
+            terminal_gates: Mutex::new(HashMap::new()),
             me: me.clone(),
         });
         if let Some(engine) = hooked {
@@ -354,6 +372,24 @@ impl TerminalHub {
         self.hub
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn terminal_gate(&self, id: &str) -> Arc<Mutex<()>> {
+        let mut gates = self
+            .terminal_gates
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        gates
+            .entry(id.to_owned())
+            .or_insert_with(|| Arc::new(Mutex::new(())))
+            .clone()
+    }
+
+    /// Runs `body` only after every other transaction on `id` has committed.
+    fn with_terminal_tx<T>(&self, id: &str, body: impl FnOnce() -> T) -> T {
+        let gate = self.terminal_gate(id);
+        let _held = gate.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        body()
     }
 
     /// The owner's terminals, oldest first; one still starting is not one
@@ -467,7 +503,6 @@ impl TerminalHub {
             views: HashMap::new(),
             size_owner: None,
             size: request.size,
-            applied_rename: 0,
         });
         Ok(Reserved::New { entry, engine })
     }
@@ -576,6 +611,10 @@ impl TerminalHub {
     }
 
     fn adopt(&self, sessions: Vec<ipc::InventorySession>, omitted: Vec<String>, reconcile: bool) {
+        let _adopt = self
+            .adopt_tx
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         {
             let mut hub = self.lock();
             hub.omitted = omitted.into_iter().collect();
@@ -651,7 +690,6 @@ impl TerminalHub {
                     views: HashMap::new(),
                     size_owner: None,
                     size: session.spec.size,
-                    applied_rename: 0,
                 });
                 self.announce(&mut hub, &owner);
             }
@@ -700,6 +738,10 @@ impl TerminalHub {
     }
 
     fn apply_recorded_fit(&self, session: &ipc::InventorySession) {
+        let gate = self.terminal_gate(&session.id);
+        let Ok(_held) = gate.try_lock() else {
+            return;
+        };
         let mut hub = self.lock();
         let Some(live) = hub
             .terminals
@@ -793,7 +835,18 @@ impl TerminalHub {
                 // first look and here keeps the record.
                 let _writing = resume.writing();
                 if !resume.frozen.load(Ordering::Acquire) {
-                    resume.forget(terminal);
+                    resume.forget(
+                        terminal,
+                        resume::evidence(
+                            at_ms,
+                            ResumeFact::Forget,
+                            terminal,
+                            "saved",
+                            "gone",
+                            ResumeCause::Helper,
+                            "program",
+                        ),
+                    );
                 }
             }
         }
@@ -860,6 +913,16 @@ impl TerminalHub {
         view: &str,
         fit: GridSize,
     ) -> Result<(), TerminalError> {
+        self.with_terminal_tx(id, || self.attach_in(link, id, view, fit))
+    }
+
+    fn attach_in(
+        &self,
+        link: &TerminalLink,
+        id: &str,
+        view: &str,
+        fit: GridSize,
+    ) -> Result<(), TerminalError> {
         let key = link.key(view);
         self.with_terminal(&link.owner, id, |live| {
             if !live.views.contains_key(&key) && live.views.len() >= MAX_VIEWS_PER_TERMINAL {
@@ -882,6 +945,16 @@ impl TerminalHub {
 
     /// The view becomes the size owner; the terminal takes its fit.
     fn focus(
+        &self,
+        link: &TerminalLink,
+        id: &str,
+        view: &str,
+        fit: GridSize,
+    ) -> Result<(), TerminalError> {
+        self.with_terminal_tx(id, || self.focus_in(link, id, view, fit))
+    }
+
+    fn focus_in(
         &self,
         link: &TerminalLink,
         id: &str,
@@ -912,6 +985,16 @@ impl TerminalHub {
     /// The view's box changed. The size owner's change resizes; an unowned
     /// terminal is taken by the view whose box changed.
     fn fit(
+        &self,
+        link: &TerminalLink,
+        id: &str,
+        view: &str,
+        fit: GridSize,
+    ) -> Result<(), TerminalError> {
+        self.with_terminal_tx(id, || self.fit_in(link, id, view, fit))
+    }
+
+    fn fit_in(
         &self,
         link: &TerminalLink,
         id: &str,
@@ -950,8 +1033,10 @@ impl TerminalHub {
     }
 
     fn detach(&self, link: &TerminalLink, id: &str, view: &str) -> Result<(), TerminalError> {
-        let key = link.key(view);
-        self.with_terminal(&link.owner, id, |live| Self::detach_key(live, &key))
+        self.with_terminal_tx(id, || {
+            let key = link.key(view);
+            self.with_terminal(&link.owner, id, |live| Self::detach_key(live, &key))
+        })
     }
 
     fn input(&self, owner: &TerminalOwner, id: &str, bytes: Vec<u8>) -> Result<(), TerminalError> {
@@ -983,6 +1068,10 @@ impl TerminalHub {
 
     /// End `id` and take it off the list.
     pub fn close(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
+        self.with_terminal_tx(id, || self.close_in(owner, id))
+    }
+
+    fn close_in(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
         let owned = self
             .lock()
             .terminals
@@ -1035,7 +1124,22 @@ impl TerminalHub {
             let _writing = resume.writing();
             let forget = forget_resume || !resume.frozen.load(Ordering::Acquire);
             if forget {
-                resume.forget(id);
+                resume.forget(
+                    id,
+                    resume::evidence(
+                        self.clock.now_ms(),
+                        ResumeFact::Forget,
+                        id,
+                        "saved",
+                        "gone",
+                        if forget_resume {
+                            ResumeCause::Person
+                        } else {
+                            ResumeCause::Helper
+                        },
+                        "gateway",
+                    ),
+                );
             }
         }
     }
@@ -1063,6 +1167,15 @@ impl TerminalHub {
         id: &str,
         title: String,
     ) -> Result<(), TerminalError> {
+        self.with_terminal_tx(id, || self.rename_in(owner, id, title))
+    }
+
+    fn rename_in(
+        &self,
+        owner: &TerminalOwner,
+        id: &str,
+        title: String,
+    ) -> Result<(), TerminalError> {
         {
             let hub = self.lock();
             let live = hub
@@ -1079,6 +1192,36 @@ impl TerminalHub {
         } else {
             None
         };
+        let title = match &recorded {
+            Some(recorded) => recorded.title.clone(),
+            None => title,
+        };
+        if let Some(resume) = &self.resume {
+            if let Some(mut saved) = self.saved_terminal(id) {
+                let before = saved.title.clone();
+                if before != title {
+                    saved.title = title.clone();
+                    let _writing = resume.writing();
+                    resume
+                        .store
+                        .commit(&ResumeWrite {
+                            settings: None,
+                            save: vec![saved],
+                            remove: Vec::new(),
+                            audit: ResumeAudit {
+                                at_ms: self.clock.now_ms(),
+                                fact: ResumeFact::Title,
+                                target: id.to_owned(),
+                                before,
+                                after: title.clone(),
+                                cause: ResumeCause::Person,
+                                initiator: resume::actor(owner),
+                            },
+                        })
+                        .map_err(TerminalError::Storage)?;
+                }
+            }
+        }
         {
             let mut hub = self.lock();
             let live = hub
@@ -1086,26 +1229,9 @@ impl TerminalHub {
                 .iter_mut()
                 .find(|live| live.entry.id == id && &live.owner == owner)
                 .ok_or(TerminalError::NotFound)?;
-            let title = match &recorded {
-                Some(recorded) if recorded.token < live.applied_rename => return Ok(()),
-                Some(recorded) => {
-                    live.applied_rename = recorded.token;
-                    recorded.title.clone()
-                }
-                None => title,
-            };
             if live.entry.title != title {
                 live.entry.title = title;
                 self.announce(&mut hub, owner);
-            }
-        }
-        // A kept terminal comes back under the name it has now.
-        if let Some(resume) = &self.resume {
-            let _writing = resume.writing();
-            if let Some(saved) = self.saved_terminal(id) {
-                if let Err(error) = resume.store.save(&saved) {
-                    tracing::warn!(target: "nessa::terminal", terminal = %id, %error, "resume record not renamed");
-                }
             }
         }
         Ok(())
@@ -1129,6 +1255,46 @@ impl TerminalHub {
                 Self::forget_view(live, &key);
             }
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn resize_for_test(
+        &self,
+        owner: &TerminalOwner,
+        id: &str,
+        fit: GridSize,
+    ) -> Result<(), TerminalError> {
+        self.with_terminal_tx(id, || {
+            self.with_terminal(owner, id, |live| {
+                live.running.send(EngineCommand::Resize(fit))?;
+                live.size = fit;
+                Ok(())
+            })
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn attach_for_test(
+        &self,
+        owner: &TerminalOwner,
+        id: &str,
+        view: &str,
+    ) -> Result<(), TerminalError> {
+        self.with_terminal_tx(id, || {
+            let (out, _output) = mpsc::channel(1);
+            self.with_terminal(owner, id, |live| {
+                let key = ViewKey {
+                    connection: 1,
+                    view: view.to_owned(),
+                };
+                live.running.send(EngineCommand::Attach {
+                    key: key.clone(),
+                    out,
+                })?;
+                live.views.insert(key, GridSize { cols: 80, rows: 24 });
+                Ok(())
+            })
+        })
     }
 
     /// The size owner and size of `id`, for tests and diagnostics.

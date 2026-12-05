@@ -174,18 +174,17 @@ the helper still has: `Forgotten` is written on each retained record
 before those files are removed and before the live saved state is
 cleared. A write that does not land leaves that file. A saved program
 that is no longer a helper session has no record to update. The
-settings are stored as off first, so a save that arrives while those
-forgets are in flight is not kept. The helper records whether retention
+settings and the saved files change only after the helper accepts, in
+the same commit as the audit row. A refusal or a timeout leaves the
+stored settings and the files as they were. If the helper goes away
+after the tell was sent, the stored settings stay as they were, the
+retention fact is marked dirty, and the next inventory reconciles. The helper records whether retention
 is on. Turning resume off writes that, and while it is off a new save
 does not become `Saved`. Turning resume on tells the helper before the
 settings are stored as on. A tell that does not land leaves the settings
-off, so a later snapshot is not allowed to restore a save from that
-period. The enabled bit is read under the same lock that covers that
-tell and the store, including an update that leaves resume on. A
-disable cannot land between the read and the store, so Settings cannot
-stay on while the helper has already been told to stop keeping saves. On the next connection, while resume is still off, that state is
-written on the helper before a `Saved` row is kept. A save the helper
-recorded before it was told is forgotten by that write. The record is inserted before the session thread can
+as they were. On the next connection the stored enabled bit is written
+on the helper whether that bit is on or off, and a save the helper
+recorded while retention was off is forgotten by the off write. The record is inserted before the session thread can
 report, and storing the pump afterwards does not mark the session
 running again.
 
@@ -195,20 +194,31 @@ pump can take it. A fit the pump cannot take leaves the recorded size.
 The helper writes `spec.identity.title` before it reports the rename. The
 server changes the row, and the saved resume file, only after that report.
 A rename the record did not take leaves both. A close, a forget, and
-a rename can overlap on one session. Each request has its own token,
-taken in the same step that pushes the message, and the acknowledgement
-echoes that token. A request pushed later has a higher token. The
-helper applies one control frame at a time in that order, so the
-higher token is the title the record holds. The first acknowledgement
-cannot finish the second call. The row's title changes to the title
-the helper recorded for that token. An older acknowledgement does not
-replace a newer title, and it does not rewrite the saved file. A
-retention change uses the same token. The snapshot copies the
-spec, so the next server adopts the size and the title the session has
-now. It also copies program status. A described session whose status is
-empty had that status cleared. Reconciling the row copies the empty
-value. Nothing is queued on the socket to replay a resize or a rename the
-record already holds.
+a rename of one terminal run one after another. The helper is asked
+inside that transaction, so the order it sees is the commit order.
+The acknowledgement still carries the token taken as the message is
+queued, which names that waiter and no other. The row's title changes
+to the title that acknowledgement carries, and the saved file changes
+in the same commit. A snapshot copies the size and the title only when
+that terminal's transaction is not in progress. It also copies program
+status. A described session whose status is empty had that status
+cleared. Reconciling the row copies the empty value. Nothing is queued
+on the socket to replay a resize or a rename the record already holds.
+
+Helper-facing changes are transactions. A transaction reads the current
+mirror, decides, asks the helper, and commits the mirror only if the
+helper accepts. The next transaction on that scope does not start until
+this one commits or rolls back.
+
+| Fact | Scope | Commit |
+| --- | --- | --- |
+| Resume settings and retention | Gateway | `Retain` is sent inside the transaction. Settings, removed save files, and the audit row commit together only after `Retained`. Refusal or timeout rolls the mirror back. The helper going away marks retention dirty and leaves the mirror. |
+| Inventory rows | Gateway adoption | One adoption at a time. It does not wait on the helper, so the reader can register rows before ready. A second adoption does not bind an id the first one inserted. |
+| Title | Terminal | `Rename` runs inside the transaction. The row and the saved file change only to the title `Renamed` carries. |
+| Size, attach, detach | Terminal | The view and the cached size change only after the frame is queued. A refused enqueue leaves them. |
+| Close, forget | Terminal | The row drops only after the helper drops the session. The file is removed only after the helper records `Forgotten`. Refusal, timeout, and an unknown outcome leave both. The next inventory is the reconcile. |
+
+On every completed inventory, a reconcile transaction sends `Retain` with the stored enabled bit, including when that bit is on. It forgets save files only after the helper accepts off.
 
 The record is a session the pump can still serve. When the pump thread
 leaves `drive`, the record is removed before `ThreadEnded` is sent, and
@@ -385,9 +395,9 @@ does not adopt it. A server exit is not that loss.
 | H26 | Session starting | The program exits before the pump is stored | Exited on the record | The snapshot says exited. Storing the pump does not put `Running` back |
 | H27 | Running | The size owner's fit changes | Running | The helper writes `spec.size` and resizes the PTY in that step. A fit the pump cannot take leaves the recorded size. The next snapshot carries the recorded size |
 | H28 | Running, or the session is still on the record | The person renames it | The title is the new one, or it is unchanged | The helper writes `identity.title` before the server changes the row or the saved file. A rename the record did not take leaves both. The next snapshot carries the title the record holds |
-| H29 | Ready, saved commands, some sessions still on the helper | Resume is turned off | The settings are off. A file remains only when its helper write did not land | Each retained record is `Forgotten` before that file is removed and before the live saved state is cleared. A saved program that is not a helper session has no record to update. Turning resume back on and adopting does not recreate a file the record forgot |
+| H29 | Ready, saved commands, some sessions still on the helper | Resume is turned off | The settings are off and the files are gone, or both are unchanged | The helper accepts `Retain(false)` before the settings, the files, and the audit row commit. A refusal or a timeout leaves the settings on and the files in place. The helper going away does the same and marks retention dirty |
 | H30 | Running | The person pastes | Running, and the paste was queued, or the call failed | Every frame is queued in order. A paste that fits in the data queue is queued entirely or not at all. A full queue waits for room, bounded by the same open wait, except on a current-thread runtime worker, which rejects instead of waiting. A wait that ends without room fails the call. A closed writer fails the call |
-| H31 | Ready, resume off, the helper may not have been told | A program saves, or the socket returns | The save is not a command that comes back | While the helper has recorded that retention is off, a save does not become `Saved`. Turning resume on stores the settings as on only after the helper has been told. Until that tell lands, a snapshot's `Saved` row is not kept. On the next connection, resume still off is written on the helper before that row is kept, and a save recorded before the tell is forgotten |
+| H31 | Ready, the stored enabled bit may not match the helper | A program saves, or the socket returns | The helper's retention matches the stored bit | While the helper has recorded that retention is off, a save does not become `Saved`. Settings change only after the helper accepts the new bit. On the next connection that stored bit is written whether it is on or off. An off write forgets a save recorded before it |
 | H32 | Running, the data queue is full | Attach, detach, resize, or history | The frame is queued, or the call fails | The output destination is registered before `Attach` can be taken, and removed if the frame is not queued. The hub's view and the cached size change only after the call succeeds. A full queue waits for room, bounded by the same open wait, except on a current-thread runtime worker, which rejects. The wait does not hold the supervisor lock. A rejected resize leaves the cached size, so the same fit is sent again. The frame stays behind input already queued |
 | H33 | Running, the view cannot take a frame | The data queue is also full | The helper is asked to redraw | The redraw request is sent on the control queue. A full data queue does not drop it. If the writer is gone, the request stays until a writer can take it |
 | H34 | Running | The pump thread leaves `drive` | The record is gone | The next inventory does not describe the id, including when `ThreadEnded` cannot be delivered. Adopt does not bind that id again. A close had already removed the record |
@@ -395,8 +405,8 @@ does not adopt it. A server exit is not that loss.
 | H36 | Desktop runtime prepare | Terminals are enabled, or they are not | The staged executable list is what signing and validation see | The helper is on that list only when it was copied. It is signed without Node's JIT entitlements. A prepare that did not copy it does not sign or validate it |
 | H37 | Running, a save is on the record and its notification is not yet queued | Forget, or retention is turned off | Forgotten. The queued notifications follow the record | The save is queued before the records lock is released, so the forget cannot be queued ahead of it. The next inventory says Forgotten. A `Saved` notification is not delivered after that forget |
 | H38 | Starting, the hook has registered the snapshot, and the call waiting for ready has not continued | The pump thread ends | The row stays gone | `ThreadEnded` drops the cached id and the hub row before that call continues. The call does not adopt the snapshot again, so `bind` does not register the id. The row is not open. The next inventory does not describe it. An engine that never called the hook is adopted by that call, once |
-| H39 | Running, a close, a forget, or a rename is queued | The acknowledgement for that token arrives, or it does not | That call returns, or it times out | See the control-request table. One acknowledgement finishes exactly the request it names. A later request cannot take an earlier waiter. The hub title and the saved title change only to the title the helper recorded for that token. An older token does not roll them back. A snapshot is not applied again after a later lifecycle event |
-| H40 | Ready, resume on | Two settings updates overlap, and one of them leaves resume on | The stored enabled bit matches the helper | The enabled bit is read under the same lock that covers the helper tell and the store. The update that leaves resume on holds that lock too. A disable cannot land between the read and the store |
+| H39 | Running, a close, a forget, or a rename is in a transaction | The helper accepts, refuses, times out, or goes away | The mirror matches the accept, or it is unchanged | One transaction per terminal. The helper is asked inside it, so commit order is the order the helper sees. The acknowledgement names that waiter. The title and the saved file change only to the accepted title. A snapshot does not write the size or the title while the transaction holds the terminal |
+| H40 | Ready | Two settings updates, a refused tell, an unknown tell, or a new inventory | The stored enabled bit matches what the helper was last asked, or the tell is still dirty | The gateway transaction reads the bit, tells the helper, and commits settings, files, and the audit together. A later update does not read until that commit or rollback. Inventory reconcile sends the stored bit even when it is on |
 
 A control request is queued, acknowledged, failed, or timed out.
 
@@ -418,12 +428,13 @@ A control request is queued, acknowledged, failed, or timed out.
 | Resume notifications for a session follow that session's record, including the resume state in a snapshot. | The records lock is held from the resume change through the enqueue of the matching notification. A snapshot takes the records lock before the link-slot lock and enqueues its pages before releasing the records lock. The link slot is never taken before the records lock. The records lock is not held across a socket write. |
 | A close or a forget the helper record did not take is not success. | The server drops a row only after the record drops the session, or when the snapshot no longer has that id. The server removes a saved file for a live session only after the record says `Forgotten`, including when resume is turned off for every retained session. A saved program that is not a helper session has no record to update. The record exists before the session thread can report, and a later pump store does not mark it running. |
 | A paste is delivered in order or it is not success. | Input frames are queued together when they fit in the data queue. A later frame is not queued after an earlier one was dropped. The call fails when the writer is closed or the frames were not queued. A multi-thread runtime waits off the worker, bounded by the open wait. A current-thread runtime worker rejects instead of waiting. |
-| A save while retention is off does not come back. | The helper stores whether retention is on. While it is off, a save does not become `Saved`, and turning it off forgets the `Saved` records it already has. The server stores settings as on only after the helper has been told. Until that tell lands, a snapshot's `Saved` row is not kept. On the next connection, resume still off is written to the helper before that row is kept. The enabled bit is read under the same lock that covers the tell and the store, including an update that leaves resume on, so a disable cannot leave Settings on after the helper was told to stop. |
+| A save while retention is off does not come back. | The helper stores whether retention is on. While it is off, a save does not become `Saved`, and turning it off forgets the `Saved` records it already has. The server commits settings only after the helper accepts the bit. A refusal leaves the stored bit. On the next connection the stored bit is written whether it is on or off. |
 | A described session's program status is the helper record's, including when it is empty. | Reconciling a running row copies `program_status` whether or not it is present. An empty value clears the status the hub was showing. |
 | A data-queue frame the caller treats as done is queued, or the call fails. | Attach, detach, resize, history, and input wait for a slot on the data queue, bounded by the open wait, off a multi-thread worker. A current-thread worker rejects instead of waiting. The output destination is registered before `Attach` can be taken by the writer, and removed if the frame is not queued. The hub's view and the cached size change only after the call succeeds. A rejected resize leaves the cached size, so the same fit is sent again. Those frames stay behind input already queued. The supervisor lock is not held while waiting for room. |
 | A redraw request is kept until the helper can receive it. | When a view cannot take a frame, `Saturated` is sent on the control queue. A full data queue does not drop it. If the writer is gone, the request stays on the session until a writer can take it. |
 | The snapshot's size and title are the ones the helper last recorded. | `Resize` writes `spec.size` when the pump takes it. `Rename` writes `identity.title` before `Renamed`. Inventory copies `spec`. A new row and a row reconciled from the snapshot take that size and that title. |
-| A rename the helper record did not take is not success. | The server changes the row and the saved file only after `Renamed` for that request, and only to the title that acknowledgement carries. An older token does not replace a newer title. A second request has its own token, so the first acknowledgement cannot finish it. A close and a forget carry their own token. A request that times out drops its waiter. An engine with no helper record reports success, as a close with no record does. |
+| One transaction per fact, and the helper sees the commit order. | Gateway transactions cover settings, retention, and adoption. Terminal transactions cover title, size, attach, close, and forget. The helper is asked before the transaction commits, and the next transaction on that scope waits. The mirror and the saved files change only on accept, together with the audit row. Refusal and timeout roll back. The helper going away leaves the mirror and marks retention dirty. |
+| A rename the helper record did not take is not success. | The terminal transaction changes the row and the saved file only after `Renamed`, and only to the title that acknowledgement carries. A second rename does not enter the helper until the first commits. A close and a forget are the same scope. A request that times out leaves the mirror. An engine with no helper record reports success, as a close with no record does. |
 | A terminals build installs the helper beside `nessa`. | The headless image copies both into `/usr/local/bin`. The desktop and host assembler copies the helper when it builds with terminals. The staged executable list is what signing and validation use, and the helper is on that list only when it was copied. The helper is not signed with Node's JIT entitlements. The server resolves the sibling of its own executable unless `NESSA_TERMINAL_HELPER` names the program. |
 | A session whose pump can no longer serve it is not in the inventory. | The pump thread removes the record when it leaves `drive`, including when `ThreadEnded` has no reader. A program exit that leaves the pump running stays, and the next inventory describes it. |
 | A completed snapshot is adopted once, before the next frame. | The inventory hook registers rows before ready is signaled. The call that was waiting for ready does not read that snapshot again. `wait_ready` is how that call knows the helper answered. A later snapshot is a new hook call. `ThreadEnded` removes the id from the cached snapshot before the hub row is dropped, so a later adoption cannot bind it. `bind` does not register an id a completed inventory no longer contains. An engine that never calls the hook is adopted by the waiting call, once. |
@@ -657,12 +668,26 @@ owner.
   that title and then the earlier token's title. The hub treats the
   higher token as newer and keeps the title the helper has already
   replaced. The next server adopts the other title.
-- **Read whether resume was on, then take the lock only on the path that changes it.** An update that leaves resume on stores the settings after a concurrent disable has told the helper to stop. Settings stay on. The next connection sees them on and does not write retention off, so a later save is discarded. The lock is taken before the read and held across the tell and the store on every path.
-- **Have the helper assign a revision when it applies the rename.**
-  The helper already applies one control frame at a time, in the order
-  the server pushed. A revision on the way back is a second order. The
-  token taken in the push is that order. It still names the request.
-  It is not a reason to discard an acknowledgement.
+- **Per-call locks.** A lock taken after the read, or only on the
+  branch that changes the bit, still lets another update tell the
+  helper and commit the mirror from the value it read. The settings
+  bug was that shape: two updates read that resume was on, one turned
+  the helper off, and the other stored on. Holding a lock around one
+  call does not define the commit, and a second lock around the file
+  write is a second writer.
+- **Tokens as the order.** A token names one acknowledgement so it
+  cannot finish a different waiter. It does not stop a second caller
+  from reading, sending, and committing beside the first. A token
+  taken before the message is queued also lets the helper apply a
+  higher token first, and the server then has to reconstruct an order
+  the transaction would have kept. Reconnect has no token to compare
+  with the stored settings.
+- **A helper revision.** The revision comes back after the server has
+  already chosen what to send from a stale read, and the mirror can
+  commit the loser. It is a second order beside the order the
+  transaction already imposed by not starting the next send until the
+  first one finished. Reconnect still needs the stored desire, which a
+  revision on one rename does not remember.
 
 ## Consequences
 
@@ -737,14 +762,17 @@ falsify a pump that ends after the inventory hook has registered its
 row and before the call waiting for ready continues, so that call
 adopts the cached snapshot and the row comes back with no pump. The
 state model does not check that second adopt. Also try to falsify two
-renames of one session in flight, where the first acknowledgement
-completes the second call, or the earlier caller writes its title
-after the later one and rolls the row back, or a token taken before
-the push so the helper applies the higher token first and the hub
-keeps that title while the record has the later one. Also try to
-falsify two settings updates in flight, one of them leaving resume on,
-where the stored enabled bit is on and the helper has already been told
-to stop keeping saves. A close and a forget use the same waiter. A rename the helper does not acknowledge, because
+renames of one terminal whose helper calls overlap, or whose later
+title loses to the earlier call, or a snapshot that writes the title
+or the size while that terminal's transaction is in progress. Also try
+to falsify two settings updates whose stored bit does not match the
+helper, a refused or timed-out tell that still changes the stored
+settings or the files, an audit write that fails and still leaves the
+new settings, and a reconnect that skips `Retain` because the stored
+bit is on while the helper has retention off. A read of helper-facing
+state that sends to the helper after the scope lock was released, or
+that commits the mirror from that read instead of from the accept, is
+the bug. A close and a forget use the same waiter. A rename the helper does not acknowledge, because
 the session has no identity, must not finish another request. The
 state model does not check that token. `Open` still has one waiter.
 A second start of the same id would replace it. The hub does not

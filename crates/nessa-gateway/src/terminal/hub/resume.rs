@@ -10,6 +10,30 @@
 //! ```
 use super::*;
 
+pub(super) fn actor(owner: &TerminalOwner) -> String {
+    format!("{}:{}", owner.organization, owner.principal)
+}
+
+pub(super) fn evidence(
+    at_ms: u64,
+    fact: ResumeFact,
+    target: &str,
+    before: &str,
+    after: &str,
+    cause: ResumeCause,
+    initiator: &str,
+) -> ResumeAudit {
+    ResumeAudit {
+        at_ms,
+        fact,
+        target: target.to_owned(),
+        before: before.to_owned(),
+        after: after.to_owned(),
+        cause,
+        initiator: initiator.to_owned(),
+    }
+}
+
 /// Why a kept terminal is not opened again.
 #[derive(Debug)]
 enum Skip {
@@ -109,7 +133,20 @@ impl TerminalHub {
         match command {
             Some(_) => {
                 if let Some(saved) = self.saved_terminal(terminal) {
-                    match resume.store.save(&saved) {
+                    match resume.store.commit(&ResumeWrite {
+                        settings: None,
+                        save: vec![saved.clone()],
+                        remove: Vec::new(),
+                        audit: evidence(
+                            now,
+                            ResumeFact::Saved,
+                            terminal,
+                            "absent",
+                            "saved",
+                            ResumeCause::Helper,
+                            "program",
+                        ),
+                    }) {
                         Ok(()) => tracing::info!(
                             target: "nessa::terminal",
                             terminal = %terminal,
@@ -125,7 +162,18 @@ impl TerminalHub {
                     }
                 }
             }
-            None => resume.forget(terminal),
+            None => resume.forget(
+                terminal,
+                evidence(
+                    now,
+                    ResumeFact::Forget,
+                    terminal,
+                    "saved",
+                    "gone",
+                    ResumeCause::Helper,
+                    "program",
+                ),
+            ),
         }
     }
 
@@ -204,10 +252,11 @@ impl TerminalHub {
     }
 
     /// Keep `settings` and answer what is kept. Turning resume off forgets
-    /// every kept program; terminals already open keep their token, but
-    /// nothing they report is kept.
+    /// every kept program. The helper is told, and the stored settings change,
+    /// as one transaction: a refusal leaves both as they were.
     pub fn set_resume_settings(
         &self,
+        initiator: &TerminalOwner,
         settings: ResumeSettings,
     ) -> Result<ResumeSettings, ResumeSettingsError> {
         let resume = self
@@ -215,11 +264,8 @@ impl TerminalHub {
             .as_ref()
             .ok_or(ResumeSettingsError::Unavailable)?;
         let settings = settings.checked().map_err(ResumeSettingsError::Invalid)?;
-        // The enabled bit, the helper tell, and the store are one section.
-        // An update that leaves resume on holds it too, so a disable cannot
-        // turn the helper off between the read and the store.
         let _syncing = resume.syncing();
-        let was_enabled = resume.settings().enabled;
+        let was = resume.settings();
         #[cfg(test)]
         self.pause_settings_update(resume);
         tracing::info!(
@@ -228,63 +274,91 @@ impl TerminalHub {
             rules = settings.rules.len(),
             "terminal resume settings changed"
         );
-        if settings.enabled {
-            if !was_enabled {
-                self.tell_retention_on(resume)?;
+        let tell =
+            settings.enabled != was.enabled || resume.retention_dirty.load(Ordering::Acquire);
+        if tell {
+            if let Some(engine) = &self.engine {
+                if let Err(error) = engine.set_retention(settings.enabled) {
+                    if matches!(error, TerminalError::Unknown) {
+                        resume.retention_dirty.store(true, Ordering::Release);
+                        return Err(ResumeSettingsError::Unknown);
+                    }
+                    return Err(ResumeSettingsError::Rejected);
+                }
             }
-            self.store_resume_settings(resume, &settings)?;
-            return Ok(settings);
         }
-        if was_enabled {
-            self.store_resume_settings(resume, &settings)?;
-            resume.suppress.store(true, Ordering::Release);
-            let told = match &self.engine {
-                Some(engine) => engine.set_retention(false).is_ok(),
-                None => true,
-            };
-            if told {
-                resume.suppress.store(false, Ordering::Release);
-                self.drop_saved(resume, false);
+        let outcome = {
+            let _writing = resume.writing();
+            let remove: Vec<String> = if was.enabled && !settings.enabled {
+                resume
+                    .store
+                    .saved()
+                    .into_iter()
+                    .map(|saved| saved.id)
+                    .collect()
             } else {
-                self.drop_saved(resume, true);
+                Vec::new()
+            };
+            match resume.store.commit(&ResumeWrite {
+                settings: Some(settings.clone()),
+                save: Vec::new(),
+                remove: remove.clone(),
+                audit: evidence(
+                    self.clock.now_ms(),
+                    ResumeFact::Settings,
+                    "gateway",
+                    if was.enabled { "on" } else { "off" },
+                    if settings.enabled { "on" } else { "off" },
+                    ResumeCause::Person,
+                    &actor(initiator),
+                ),
+            }) {
+                Ok(()) => {
+                    if let Ok(mut held) = resume.settings.lock() {
+                        *held = settings.clone();
+                    }
+                    self.clear_saved_rows(&remove);
+                    Ok(())
+                }
+                Err(error) => Err(error),
             }
-            return Ok(settings);
+        };
+        if let Err(error) = outcome {
+            if tell && was.enabled != settings.enabled {
+                if let Some(engine) = &self.engine {
+                    if engine.set_retention(was.enabled).is_err() {
+                        resume.retention_dirty.store(true, Ordering::Release);
+                    }
+                }
+            }
+            return Err(ResumeSettingsError::Storage(error));
         }
-        self.store_resume_settings(resume, &settings)?;
+        resume.retention_dirty.store(false, Ordering::Release);
+        if !settings.enabled {
+            resume.suppress.store(false, Ordering::Release);
+        }
         Ok(settings)
     }
 
-    fn store_resume_settings(
-        &self,
-        resume: &Resume,
-        settings: &ResumeSettings,
-    ) -> Result<(), ResumeSettingsError> {
-        let _writing = resume.writing();
-        resume
-            .store
-            .save_settings(settings)
-            .map_err(ResumeSettingsError::Storage)?;
-        if let Ok(mut held) = resume.settings.lock() {
-            *held = settings.clone();
+    fn clear_saved_rows(&self, ids: &[String]) {
+        if ids.is_empty() {
+            return;
         }
-        Ok(())
-    }
-
-    fn tell_retention_on(&self, resume: &Resume) -> Result<(), ResumeSettingsError> {
-        if resume.suppress.load(Ordering::Acquire) {
-            if let Some(engine) = &self.engine {
-                engine
-                    .set_retention(false)
-                    .map_err(|_| ResumeSettingsError::Unavailable)?;
+        let mut owners = Vec::new();
+        let mut hub = self.lock();
+        for id in ids {
+            let Some(live) = hub.terminals.iter_mut().find(|live| live.entry.id == *id) else {
+                continue;
+            };
+            live.saved = None;
+            if live.entry.resume_command.take().is_some() {
+                owners.push(live.owner.clone());
             }
-            resume.suppress.store(false, Ordering::Release);
         }
-        if let Some(engine) = &self.engine {
-            engine
-                .set_retention(true)
-                .map_err(|_| ResumeSettingsError::Unavailable)?;
+        owners.dedup();
+        for owner in owners {
+            self.announce(&mut hub, &owner);
         }
-        Ok(())
     }
 
     fn drop_saved(&self, resume: &Resume, live_stay: bool) {
@@ -310,7 +384,18 @@ impl TerminalHub {
         let mut owners = Vec::new();
         let mut hub = self.lock();
         for id in &remove {
-            resume.forget(id);
+            resume.forget(
+                id,
+                evidence(
+                    self.clock.now_ms(),
+                    ResumeFact::Forget,
+                    id,
+                    "saved",
+                    "gone",
+                    ResumeCause::Person,
+                    "gateway",
+                ),
+            );
             let Some(live) = hub.terminals.iter_mut().find(|live| live.entry.id == *id) else {
                 continue;
             };
@@ -326,37 +411,39 @@ impl TerminalHub {
     }
 
     pub(super) fn sync_retention_after_inventory(self: &Arc<Self>) {
-        let Some(resume) = &self.resume else {
-            return;
-        };
-        if resume.settings().enabled {
+        if self.resume.is_none() {
             return;
         }
         if std::thread::current().name() == Some("terminal-helper-read") {
             let hub = Arc::clone(self);
-            std::thread::spawn(move || hub.sync_retention_if_off());
+            std::thread::spawn(move || hub.reconcile_retention());
         } else {
-            self.sync_retention_if_off();
+            self.reconcile_retention();
         }
     }
 
-    fn sync_retention_if_off(&self) {
+    /// Tell the helper the stored retention, on or off, and forget files only
+    /// after it accepts off. Runs after inventory, including when settings are on.
+    fn reconcile_retention(&self) {
         let Some(resume) = &self.resume else {
             return;
         };
-        if resume.settings().enabled {
-            return;
-        }
         let _syncing = resume.syncing();
-        if resume.settings().enabled {
-            return;
-        }
+        let desired = resume.settings().enabled;
         let Some(engine) = &self.engine else {
             return;
         };
-        if engine.set_retention(false).is_ok() {
-            resume.suppress.store(false, Ordering::Release);
-            self.drop_saved(resume, false);
+        match engine.set_retention(desired) {
+            Ok(()) => {
+                resume.retention_dirty.store(false, Ordering::Release);
+                if !desired {
+                    resume.suppress.store(false, Ordering::Release);
+                    self.drop_saved(resume, false);
+                }
+            }
+            Err(_) => {
+                resume.retention_dirty.store(true, Ordering::Release);
+            }
         }
     }
 
@@ -392,6 +479,10 @@ impl TerminalHub {
 
     /// Forget one of `owner`'s kept programs; it does not come back.
     pub fn forget_saved(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
+        self.with_terminal_tx(id, || self.forget_saved_in(owner, id))
+    }
+
+    fn forget_saved_in(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
         let resume = self.resume.as_ref().ok_or(TerminalError::Unavailable)?;
         let held = {
             let _writing = resume.writing();
@@ -417,7 +508,23 @@ impl TerminalHub {
         // An explicit forget answers only once the file is gone; otherwise
         // the program would still come back.
         let _writing = resume.writing();
-        resume.store.remove(id).map_err(TerminalError::Storage)?;
+        resume
+            .store
+            .commit(&ResumeWrite {
+                settings: None,
+                save: Vec::new(),
+                remove: vec![id.to_owned()],
+                audit: evidence(
+                    self.clock.now_ms(),
+                    ResumeFact::Forget,
+                    id,
+                    "saved",
+                    "gone",
+                    ResumeCause::Person,
+                    &actor(owner),
+                ),
+            })
+            .map_err(TerminalError::Storage)?;
         let mut hub = self.lock();
         if let Some(live) = hub.terminals.iter_mut().find(|live| live.entry.id == id) {
             live.saved = None;
@@ -453,7 +560,18 @@ impl TerminalHub {
             if let Some(ended) = existing {
                 if ended {
                     let _writing = resume.writing();
-                    resume.forget(&saved.id);
+                    resume.forget(
+                        &saved.id,
+                        evidence(
+                            self.clock.now_ms(),
+                            ResumeFact::Forget,
+                            &saved.id,
+                            "saved",
+                            "gone",
+                            ResumeCause::Reconnect,
+                            "gateway",
+                        ),
+                    );
                 }
                 continue;
             }
@@ -470,7 +588,18 @@ impl TerminalHub {
                         "kept terminal program not resumed"
                     );
                     let _writing = resume.writing();
-                    resume.forget(&saved.id);
+                    resume.forget(
+                        &saved.id,
+                        evidence(
+                            self.clock.now_ms(),
+                            ResumeFact::Forget,
+                            &saved.id,
+                            "saved",
+                            "gone",
+                            ResumeCause::Reconnect,
+                            "gateway",
+                        ),
+                    );
                     continue;
                 }
             };
@@ -507,9 +636,33 @@ impl TerminalHub {
             };
             {
                 let _writing = resume.writing();
-                if let Err(error) = resume.store.save(&marked) {
+                if let Err(error) = resume.store.commit(&ResumeWrite {
+                    settings: None,
+                    save: vec![marked.clone()],
+                    remove: Vec::new(),
+                    audit: evidence(
+                        self.clock.now_ms(),
+                        ResumeFact::Saved,
+                        &saved.id,
+                        "kept",
+                        "resumed",
+                        ResumeCause::Reconnect,
+                        "gateway",
+                    ),
+                }) {
                     tracing::warn!(target: "nessa::terminal", terminal = %saved.id, %error, "kept terminal not marked; not resumed");
-                    resume.forget(&saved.id);
+                    resume.forget(
+                        &saved.id,
+                        evidence(
+                            self.clock.now_ms(),
+                            ResumeFact::Forget,
+                            &saved.id,
+                            "saved",
+                            "gone",
+                            ResumeCause::Reconnect,
+                            "gateway",
+                        ),
+                    );
                     continue;
                 }
             }
@@ -528,7 +681,18 @@ impl TerminalHub {
                 Err(error) => {
                     tracing::warn!(target: "nessa::terminal", terminal = %saved.id, ?error, "kept terminal program did not start");
                     let _writing = resume.writing();
-                    resume.forget(&saved.id);
+                    resume.forget(
+                        &saved.id,
+                        evidence(
+                            self.clock.now_ms(),
+                            ResumeFact::Forget,
+                            &saved.id,
+                            "saved",
+                            "gone",
+                            ResumeCause::Reconnect,
+                            "gateway",
+                        ),
+                    );
                 }
             }
         }

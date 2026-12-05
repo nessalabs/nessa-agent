@@ -52,6 +52,7 @@ struct FakeEngine {
     during_start: Mutex<Option<DuringStart>>,
     next_error: Mutex<Option<TerminalError>>,
     refuse_close: std::sync::atomic::AtomicBool,
+    unknown_close: std::sync::atomic::AtomicBool,
     refuse_forget: std::sync::atomic::AtomicBool,
 }
 
@@ -76,8 +77,11 @@ impl TerminalEngine for FakeEngine {
     }
 
     fn close_session(&self, _id: &str) -> Result<SessionClose, TerminalError> {
+        if self.unknown_close.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(TerminalError::Unknown);
+        }
         if self.refuse_close.load(std::sync::atomic::Ordering::SeqCst) {
-            return Err(TerminalError::Unavailable);
+            return Err(TerminalError::Refused);
         }
         Ok(SessionClose::Local)
     }
@@ -143,7 +147,7 @@ fn a_close_the_helper_does_not_record_leaves_the_row() {
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
         .unwrap()
         .id;
-    assert_eq!(link.close(&id), Err(TerminalError::Unavailable));
+    assert_eq!(link.close(&id), Err(TerminalError::Refused));
     assert_eq!(hub.list(&owner("p")).len(), 1);
     assert!(log(&engine).is_empty());
 }
@@ -364,14 +368,14 @@ fn a_terminal_takes_the_name_its_person_gives_it() {
     assert!(super::named(&"x".repeat(80)).is_some());
 }
 
-/// The first rename blocks inside the engine until the second has returned.
-struct HeldRename {
-    next: std::sync::atomic::AtomicU64,
-    later_applied: Mutex<bool>,
-    released: std::sync::Condvar,
+struct OrderedRename {
+    entered: std::sync::atomic::AtomicUsize,
+    release_first: Mutex<bool>,
+    wake: std::sync::Condvar,
+    titles: Mutex<Vec<String>>,
 }
 
-impl TerminalEngine for HeldRename {
+impl TerminalEngine for OrderedRename {
     fn start(
         &self,
         _id: &str,
@@ -386,22 +390,26 @@ impl TerminalEngine for HeldRename {
         _id: &str,
         title: &str,
     ) -> Result<Option<RecordedRename>, TerminalError> {
-        let token = self.next.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        self.titles.lock().unwrap().push(title.to_owned());
+        let token = self
+            .entered
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            + 1;
         if token == 1 {
-            let mut later = self.later_applied.lock().unwrap();
-            while !*later {
-                later = self.released.wait(later).unwrap();
+            let mut release = self.release_first.lock().unwrap();
+            while !*release {
+                release = self.wake.wait(release).unwrap();
             }
         }
         Ok(Some(RecordedRename {
-            token,
+            token: token as u64,
             title: title.to_owned(),
         }))
     }
 }
 
 #[test]
-fn an_older_rename_does_not_replace_a_newer_recorded_title() {
+fn a_second_rename_runs_only_after_the_first_commits() {
     let store = Arc::new(MemoryResumeStore::default());
     store
         .save_settings(&ResumeSettings {
@@ -415,10 +423,11 @@ fn an_older_rename_does_not_replace_a_newer_recorded_title() {
         })
         .unwrap();
     store.save(&kept_nvim()).unwrap();
-    let gate = Arc::new(HeldRename {
-        next: std::sync::atomic::AtomicU64::new(0),
-        later_applied: Mutex::new(false),
-        released: std::sync::Condvar::new(),
+    let gate = Arc::new(OrderedRename {
+        entered: std::sync::atomic::AtomicUsize::new(0),
+        release_first: Mutex::new(false),
+        wake: std::sync::Condvar::new(),
+        titles: Mutex::new(Vec::new()),
     });
     let hub = TerminalHub::with_resume(
         Some(gate.clone()),
@@ -432,19 +441,22 @@ fn an_older_rename_does_not_replace_a_newer_recorded_title() {
     let first = Arc::clone(&hub);
     let first_call =
         std::thread::spawn(move || first.rename(&owner("ana"), "t_kept", "logs".into()));
-    while gate.next.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+    while gate.entered.load(std::sync::atomic::Ordering::SeqCst) == 0 {
         std::thread::yield_now();
     }
     let second = Arc::clone(&hub);
-    let release = Arc::clone(&gate);
-    let second_call = std::thread::spawn(move || {
-        let result = second.rename(&owner("ana"), "t_kept", "build".into());
-        *release.later_applied.lock().unwrap() = true;
-        release.released.notify_all();
-        result
-    });
-    assert!(second_call.join().unwrap().is_ok());
+    let second_call =
+        std::thread::spawn(move || second.rename(&owner("ana"), "t_kept", "build".into()));
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert_eq!(gate.entered.load(std::sync::atomic::Ordering::SeqCst), 1);
+    *gate.release_first.lock().unwrap() = true;
+    gate.wake.notify_all();
     assert!(first_call.join().unwrap().is_ok());
+    assert!(second_call.join().unwrap().is_ok());
+    assert_eq!(
+        gate.titles.lock().unwrap().as_slice(),
+        ["logs".to_owned(), "build".to_owned()]
+    );
     assert_eq!(hub.list(&owner("ana"))[0].title, "build");
     assert_eq!(store.saved()[0].title, "build");
 }
@@ -707,6 +719,12 @@ impl ResumeStore for Unremovable {
     }
     fn remove(&self, _id: &str) -> Result<(), String> {
         Err("read-only".into())
+    }
+    fn commit(&self, write: &ResumeWrite) -> Result<(), String> {
+        if !write.remove.is_empty() {
+            return Err("read-only".into());
+        }
+        self.0.commit(write)
     }
 }
 
@@ -975,6 +993,7 @@ struct SnapshotEngine {
     refuse_forget: std::sync::atomic::AtomicBool,
     retain: std::sync::atomic::AtomicBool,
     refuse_retention: std::sync::atomic::AtomicBool,
+    unknown_retention: std::sync::atomic::AtomicBool,
 }
 
 impl TerminalEngine for SnapshotEngine {
@@ -1047,10 +1066,16 @@ impl TerminalEngine for SnapshotEngine {
 
     fn set_retention(&self, enabled: bool) -> Result<(), TerminalError> {
         if self
+            .unknown_retention
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(TerminalError::Unknown);
+        }
+        if self
             .refuse_retention
             .load(std::sync::atomic::Ordering::SeqCst)
         {
-            return Err(TerminalError::Unavailable);
+            return Err(TerminalError::Refused);
         }
         self.retain
             .store(enabled, std::sync::atomic::Ordering::SeqCst);
@@ -1161,6 +1186,7 @@ fn an_inventory_snapshot_registers_rows_before_resume_starts_anything() {
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),
         refuse_retention: std::sync::atomic::AtomicBool::new(false),
+        unknown_retention: std::sync::atomic::AtomicBool::new(false),
     });
     let hub = TerminalHub::with_resume(
         Some(engine.clone()),
@@ -1232,6 +1258,7 @@ fn a_cleared_program_status_is_gone_after_the_next_inventory() {
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),
         refuse_retention: std::sync::atomic::AtomicBool::new(false),
+        unknown_retention: std::sync::atomic::AtomicBool::new(false),
     });
     let hub = TerminalHub::new(Some(engine.clone()), Arc::new(Fixed));
     let hook = engine.hook.lock().unwrap().clone().unwrap();
@@ -1265,6 +1292,7 @@ fn a_pump_that_ended_is_not_adopted_again() {
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),
         refuse_retention: std::sync::atomic::AtomicBool::new(false),
+        unknown_retention: std::sync::atomic::AtomicBool::new(false),
     });
     let hub = TerminalHub::new(Some(engine.clone()), Arc::new(Fixed));
     let hook = engine.hook.lock().unwrap().clone().unwrap();
@@ -1308,6 +1336,7 @@ fn snapshot_of(sessions: Vec<ipc::InventorySession>) -> Arc<SnapshotEngine> {
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),
         refuse_retention: std::sync::atomic::AtomicBool::new(false),
+        unknown_retention: std::sync::atomic::AtomicBool::new(false),
     })
 }
 
@@ -1416,6 +1445,7 @@ fn a_later_snapshot_replaces_the_size_and_the_title() {
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),
         refuse_retention: std::sync::atomic::AtomicBool::new(false),
+        unknown_retention: std::sync::atomic::AtomicBool::new(false),
     });
     let hub = TerminalHub::new(Some(engine.clone()), Arc::new(Fixed));
     let hook = engine.hook.lock().unwrap().clone().unwrap();
@@ -1452,6 +1482,7 @@ fn a_rename_the_record_refuses_leaves_the_row() {
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),
         refuse_retention: std::sync::atomic::AtomicBool::new(false),
+        unknown_retention: std::sync::atomic::AtomicBool::new(false),
     });
     let hub = TerminalHub::new(Some(engine.clone()), Arc::new(Fixed));
     let hook = engine.hook.lock().unwrap().clone().unwrap();
@@ -1524,6 +1555,7 @@ fn turning_resume_off_forgets_the_record_before_the_file_can_return() {
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),
         refuse_retention: std::sync::atomic::AtomicBool::new(false),
+        unknown_retention: std::sync::atomic::AtomicBool::new(false),
     });
     let hub = TerminalHub::with_resume(
         Some(engine.clone()),
@@ -1536,25 +1568,31 @@ fn turning_resume_off_forgets_the_record_before_the_file_can_return() {
     let hook = engine.hook.lock().unwrap().clone().unwrap();
     hook(engine.sessions.lock().unwrap().clone(), Vec::new());
     assert!(store.saved().iter().any(|saved| saved.id == "t_live"));
-    hub.set_resume_settings(ResumeSettings {
-        enabled: false,
-        rules: Vec::new(),
-    })
+    hub.set_resume_settings(
+        &owner("ana"),
+        ResumeSettings {
+            enabled: false,
+            rules: Vec::new(),
+        },
+    )
     .unwrap();
     assert!(store.saved().is_empty());
     assert!(matches!(
         engine.sessions.lock().unwrap()[0].resume,
         ipc::InventoryResume::Forgotten
     ));
-    hub.set_resume_settings(ResumeSettings {
-        enabled: true,
-        rules: vec![ResumeRule {
-            program: "nvim".into(),
-            folder: None,
-            args: Vec::new(),
-            action: RuleAction::Allow,
-        }],
-    })
+    hub.set_resume_settings(
+        &owner("ana"),
+        ResumeSettings {
+            enabled: true,
+            rules: vec![ResumeRule {
+                program: "nvim".into(),
+                folder: None,
+                args: Vec::new(),
+                action: RuleAction::Allow,
+            }],
+        },
+    )
     .unwrap();
     hook(engine.sessions.lock().unwrap().clone(), Vec::new());
     assert!(store.saved().is_empty());
@@ -1597,6 +1635,7 @@ fn a_forget_resume_off_does_not_take_leaves_the_file() {
         refuse_forget: std::sync::atomic::AtomicBool::new(true),
         retain: std::sync::atomic::AtomicBool::new(true),
         refuse_retention: std::sync::atomic::AtomicBool::new(true),
+        unknown_retention: std::sync::atomic::AtomicBool::new(false),
     });
     let hub = TerminalHub::with_resume(
         Some(engine.clone()),
@@ -1608,11 +1647,17 @@ fn a_forget_resume_off_does_not_take_leaves_the_file() {
     );
     let hook = engine.hook.lock().unwrap().clone().unwrap();
     hook(engine.sessions.lock().unwrap().clone(), Vec::new());
-    hub.set_resume_settings(ResumeSettings {
-        enabled: false,
-        rules: Vec::new(),
-    })
-    .unwrap();
+    assert_eq!(
+        hub.set_resume_settings(
+            &owner("ana"),
+            ResumeSettings {
+                enabled: false,
+                rules: Vec::new(),
+            },
+        ),
+        Err(ResumeSettingsError::Rejected)
+    );
+    assert!(hub.resume_settings().unwrap().enabled);
     assert!(store.saved().iter().any(|saved| saved.id == "t_live"));
     assert!(matches!(
         engine.sessions.lock().unwrap()[0].resume,
@@ -1663,6 +1708,7 @@ fn a_save_after_resume_is_off_stays_gone_when_resume_comes_back() {
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),
         refuse_retention: std::sync::atomic::AtomicBool::new(false),
+        unknown_retention: std::sync::atomic::AtomicBool::new(false),
     });
     let hub = TerminalHub::with_resume(
         Some(engine.clone()),
@@ -1674,32 +1720,38 @@ fn a_save_after_resume_is_off_stays_gone_when_resume_comes_back() {
     );
     let hook = engine.hook.lock().unwrap().clone().unwrap();
     hook(engine.sessions.lock().unwrap().clone(), Vec::new());
-    hub.set_resume_settings(ResumeSettings {
-        enabled: false,
-        rules: Vec::new(),
-    })
+    hub.set_resume_settings(
+        &owner("ana"),
+        ResumeSettings {
+            enabled: false,
+            rules: Vec::new(),
+        },
+    )
     .unwrap();
     engine.note_save("t_live", record);
     assert!(matches!(
         engine.sessions.lock().unwrap()[0].resume,
         ipc::InventoryResume::Forgotten
     ));
-    hub.set_resume_settings(ResumeSettings {
-        enabled: true,
-        rules: vec![ResumeRule {
-            program: "nvim".into(),
-            folder: None,
-            args: Vec::new(),
-            action: RuleAction::Allow,
-        }],
-    })
+    hub.set_resume_settings(
+        &owner("ana"),
+        ResumeSettings {
+            enabled: true,
+            rules: vec![ResumeRule {
+                program: "nvim".into(),
+                folder: None,
+                args: Vec::new(),
+                action: RuleAction::Allow,
+            }],
+        },
+    )
     .unwrap();
     hook(engine.sessions.lock().unwrap().clone(), Vec::new());
     assert!(store.saved().is_empty());
 }
 
 #[test]
-fn a_save_while_the_helper_was_not_told_is_forgotten_on_the_next_connection() {
+fn a_refused_disable_leaves_resume_on_until_the_helper_accepts() {
     let store = Arc::new(MemoryResumeStore::default());
     store
         .save_settings(&ResumeSettings {
@@ -1736,6 +1788,7 @@ fn a_save_while_the_helper_was_not_told_is_forgotten_on_the_next_connection() {
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),
         refuse_retention: std::sync::atomic::AtomicBool::new(true),
+        unknown_retention: std::sync::atomic::AtomicBool::new(false),
     });
     let hub = TerminalHub::with_resume(
         Some(engine.clone()),
@@ -1748,47 +1801,28 @@ fn a_save_while_the_helper_was_not_told_is_forgotten_on_the_next_connection() {
     let hook = engine.hook.lock().unwrap().clone().unwrap();
     let initial = engine.sessions.lock().unwrap().clone();
     hook(initial, Vec::new());
-    hub.set_resume_settings(ResumeSettings {
-        enabled: false,
-        rules: Vec::new(),
-    })
-    .unwrap();
-    engine.note_save("t_live", record);
-    assert!(matches!(
-        engine.sessions.lock().unwrap()[0].resume,
-        ipc::InventoryResume::Saved { .. }
-    ));
-    assert!(hub
-        .set_resume_settings(ResumeSettings {
-            enabled: true,
-            rules: Vec::new(),
-        })
-        .is_err());
     assert_eq!(
-        hub.resume_settings().map(|settings| settings.enabled),
-        Some(false)
+        hub.set_resume_settings(
+            &owner("ana"),
+            ResumeSettings {
+                enabled: false,
+                rules: Vec::new(),
+            },
+        ),
+        Err(ResumeSettingsError::Rejected)
     );
-    let during = engine.sessions.lock().unwrap().clone();
-    hook(during, Vec::new());
+    assert!(hub.resume_settings().unwrap().enabled);
     assert!(store.saved().iter().any(|saved| saved.id == "t_live"));
     engine
         .refuse_retention
         .store(false, std::sync::atomic::Ordering::SeqCst);
-    let repaired = engine.sessions.lock().unwrap().clone();
-    hook(repaired, Vec::new());
-    assert!(store.saved().is_empty());
-    assert!(matches!(
-        engine.sessions.lock().unwrap()[0].resume,
-        ipc::InventoryResume::Forgotten
-    ));
-    hub.set_resume_settings(ResumeSettings {
-        enabled: true,
-        rules: Vec::new(),
-    })
-    .unwrap();
-    let afterward = engine.sessions.lock().unwrap().clone();
-    hook(afterward, Vec::new());
-    assert!(store.saved().is_empty());
+    engine
+        .retain
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    hook(engine.sessions.lock().unwrap().clone(), Vec::new());
+    assert!(engine.retain.load(std::sync::atomic::Ordering::SeqCst));
+    assert!(hub.resume_settings().unwrap().enabled);
+    assert!(store.saved().iter().any(|saved| saved.id == "t_live"));
 }
 
 #[test]
@@ -1810,6 +1844,7 @@ fn an_enabled_settings_update_cannot_outrun_a_disable() {
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),
         refuse_retention: std::sync::atomic::AtomicBool::new(false),
+        unknown_retention: std::sync::atomic::AtomicBool::new(false),
     });
     let hub = TerminalHub::with_resume(
         Some(engine.clone()),
@@ -1823,20 +1858,26 @@ fn an_enabled_settings_update_cannot_outrun_a_disable() {
     let keeping = Arc::clone(&hub);
     let keep = std::thread::spawn(move || {
         keeping
-            .set_resume_settings(ResumeSettings {
-                enabled: true,
-                rules: Vec::new(),
-            })
+            .set_resume_settings(
+                &owner("ana"),
+                ResumeSettings {
+                    enabled: true,
+                    rules: Vec::new(),
+                },
+            )
             .unwrap();
     });
     hold.wait_entered();
     let disabling = Arc::clone(&hub);
     let turn_off = std::thread::spawn(move || {
         disabling
-            .set_resume_settings(ResumeSettings {
-                enabled: false,
-                rules: Vec::new(),
-            })
+            .set_resume_settings(
+                &owner("ana"),
+                ResumeSettings {
+                    enabled: false,
+                    rules: Vec::new(),
+                },
+            )
             .unwrap();
     });
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
@@ -1865,4 +1906,254 @@ fn closing_while_the_gateway_is_frozen_still_forgets_the_record() {
     hub.mark_frozen();
     hub.close(&owner("ana"), "t_kept").unwrap();
     assert!(store.saved().is_empty());
+}
+
+#[test]
+fn a_reconnect_turns_retention_on_when_settings_are_on() {
+    let store = Arc::new(MemoryResumeStore::default());
+    store
+        .save_settings(&ResumeSettings {
+            enabled: true,
+            rules: Vec::new(),
+        })
+        .unwrap();
+    let engine = snapshot_of(Vec::new());
+    engine
+        .retain
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let hub = TerminalHub::with_resume(
+        Some(engine.clone()),
+        Arc::new(Fixed),
+        Some(ResumeParts {
+            store,
+            processes: Arc::new(OneAccount),
+        }),
+    );
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(Vec::new(), Vec::new());
+    assert!(engine.retain.load(std::sync::atomic::Ordering::SeqCst));
+    assert!(hub.resume_settings().unwrap().enabled);
+}
+
+#[test]
+fn a_reconnect_forgets_saves_when_settings_are_off() {
+    let store = Arc::new(MemoryResumeStore::default());
+    store
+        .save_settings(&ResumeSettings {
+            enabled: false,
+            rules: Vec::new(),
+        })
+        .unwrap();
+    let mut kept = kept_nvim();
+    kept.id = "t_live".into();
+    store.save(&kept).unwrap();
+    let engine = snapshot_of(vec![described(
+        "t_live",
+        ipc::SessionLife::Running,
+        ipc::InventoryResume::Saved {
+            record: AcceptedRecord {
+                pid: 20,
+                started: None,
+                uid: 501,
+                argv: vec!["nvim".into()],
+                cwd: None,
+                owner_cwd: None,
+                time: 2,
+            },
+        },
+    )]);
+    let hub = TerminalHub::with_resume(
+        Some(engine.clone()),
+        Arc::new(Fixed),
+        Some(ResumeParts {
+            store: store.clone(),
+            processes: Arc::new(OneAccount),
+        }),
+    );
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    let sessions = engine.sessions.lock().unwrap().clone();
+    hook(sessions, Vec::new());
+    assert!(!engine.retain.load(std::sync::atomic::Ordering::SeqCst));
+    assert!(store.saved().is_empty());
+    assert!(!hub.resume_settings().unwrap().enabled);
+}
+
+#[test]
+fn an_unknown_retention_tell_is_reconciled_from_the_stored_settings() {
+    let store = Arc::new(MemoryResumeStore::default());
+    store
+        .save_settings(&ResumeSettings {
+            enabled: true,
+            rules: Vec::new(),
+        })
+        .unwrap();
+    let engine = snapshot_of(Vec::new());
+    let hub = TerminalHub::with_resume(
+        Some(engine.clone()),
+        Arc::new(Fixed),
+        Some(ResumeParts {
+            store,
+            processes: Arc::new(OneAccount),
+        }),
+    );
+    engine
+        .unknown_retention
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        hub.set_resume_settings(
+            &owner("ana"),
+            ResumeSettings {
+                enabled: false,
+                rules: Vec::new(),
+            },
+        ),
+        Err(ResumeSettingsError::Unknown)
+    );
+    assert!(hub.resume_settings().unwrap().enabled);
+    engine
+        .unknown_retention
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    engine
+        .retain
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(Vec::new(), Vec::new());
+    assert!(engine.retain.load(std::sync::atomic::Ordering::SeqCst));
+    assert!(hub.resume_settings().unwrap().enabled);
+}
+
+#[test]
+fn a_settings_commit_whose_audit_fails_leaves_the_mirror() {
+    let store = Arc::new(MemoryResumeStore::default());
+    store
+        .save_settings(&ResumeSettings {
+            enabled: true,
+            rules: Vec::new(),
+        })
+        .unwrap();
+    let engine = snapshot_of(Vec::new());
+    let hub = TerminalHub::with_resume(
+        Some(engine.clone()),
+        Arc::new(Fixed),
+        Some(ResumeParts {
+            store: store.clone(),
+            processes: Arc::new(OneAccount),
+        }),
+    );
+    store
+        .fail_audit
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        hub.set_resume_settings(
+            &owner("ana"),
+            ResumeSettings {
+                enabled: false,
+                rules: Vec::new(),
+            },
+        ),
+        Err(ResumeSettingsError::Storage(_))
+    ));
+    assert!(hub.resume_settings().unwrap().enabled);
+    assert!(store.settings().enabled);
+    assert!(engine.retain.load(std::sync::atomic::Ordering::SeqCst));
+    assert!(store.audits().is_empty());
+}
+
+#[test]
+fn a_close_whose_outcome_is_unknown_leaves_the_row() {
+    let (hub, engine) = setup();
+    let (link, _out) = hub.connect(owner("p"));
+    let id = link
+        .open(request(&owner("p"), "r1"), "/bin/sh".into())
+        .unwrap()
+        .id;
+    engine
+        .unknown_close
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(link.close(&id), Err(TerminalError::Unknown));
+    assert_eq!(hub.list(&owner("p"))[0].id, id);
+}
+
+#[test]
+fn a_refused_close_leaves_the_row() {
+    let (hub, engine) = setup();
+    let (link, _out) = hub.connect(owner("p"));
+    let id = link
+        .open(request(&owner("p"), "r1"), "/bin/sh".into())
+        .unwrap()
+        .id;
+    engine
+        .refuse_close
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(link.close(&id), Err(TerminalError::Refused));
+    assert_eq!(hub.list(&owner("p"))[0].id, id);
+}
+
+#[test]
+fn two_fits_leave_the_size_of_the_later_commit() {
+    let (hub, engine) = setup();
+    let (link, _out) = hub.connect(owner("p"));
+    let id = link
+        .open(request(&owner("p"), "r1"), "/bin/sh".into())
+        .unwrap()
+        .id;
+    link.attach(&id, "v", size(80, 24)).unwrap();
+    let one = Arc::clone(&hub);
+    let two = Arc::clone(&hub);
+    let id_one = id.clone();
+    let id_two = id.clone();
+    let first =
+        std::thread::spawn(move || one.resize_for_test(&owner("p"), &id_one, size(100, 40)));
+    let second =
+        std::thread::spawn(move || two.resize_for_test(&owner("p"), &id_two, size(120, 50)));
+    first.join().unwrap().unwrap();
+    second.join().unwrap().unwrap();
+    let recorded = engine.recorded.0.lock().unwrap().clone();
+    let last = recorded
+        .iter()
+        .rev()
+        .find(|line| line.starts_with("resize "))
+        .unwrap();
+    let size = hub.size_of(&owner("p"), &id).unwrap().1;
+    let rendered = format!("resize {}x{}", size.cols, size.rows);
+    assert_eq!(last, &rendered);
+}
+
+#[test]
+fn two_attaches_both_commit() {
+    let (hub, engine) = setup();
+    let (link, _out) = hub.connect(owner("p"));
+    let id = link
+        .open(request(&owner("p"), "r1"), "/bin/sh".into())
+        .unwrap()
+        .id;
+    let left = Arc::clone(&hub);
+    let right = Arc::clone(&hub);
+    let id_left = id.clone();
+    let id_right = id.clone();
+    let first = std::thread::spawn(move || left.attach_for_test(&owner("p"), &id_left, "a"));
+    let second = std::thread::spawn(move || right.attach_for_test(&owner("p"), &id_right, "b"));
+    first.join().unwrap().unwrap();
+    second.join().unwrap().unwrap();
+    let recorded = engine.recorded.0.lock().unwrap().clone();
+    assert!(recorded.iter().any(|line| line == "attach a"));
+    assert!(recorded.iter().any(|line| line == "attach b"));
+}
+
+#[test]
+fn two_adoptions_bind_the_session_once() {
+    let engine = snapshot_of(vec![described(
+        "t_live",
+        ipc::SessionLife::Running,
+        ipc::InventoryResume::Unset,
+    )]);
+    let hub = TerminalHub::new(Some(engine.clone()), Arc::new(Fixed));
+    let left = Arc::clone(&hub);
+    let right = Arc::clone(&hub);
+    let first = std::thread::spawn(move || left.restore());
+    let second = std::thread::spawn(move || right.restore());
+    assert!(first.join().unwrap());
+    assert!(second.join().unwrap());
+    assert_eq!(engine.bound.lock().unwrap().len(), 1);
+    assert_eq!(hub.list(&owner("ana")).len(), 1);
 }

@@ -75,6 +75,48 @@ impl SavedRecord {
     }
 }
 
+/// Why a kept record changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ResumeCause {
+    Person,
+    Reconnect,
+    Helper,
+}
+
+/// Which kept fact a commit changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ResumeFact {
+    Settings,
+    Retention,
+    Title,
+    Forget,
+    Saved,
+}
+
+/// Evidence of one committed change. Written in the same commit as the
+/// files it describes. A commit that cannot write this does not keep the files.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResumeAudit {
+    pub at_ms: u64,
+    pub fact: ResumeFact,
+    pub target: String,
+    pub before: String,
+    pub after: String,
+    pub cause: ResumeCause,
+    pub initiator: String,
+}
+
+/// Files and the audit row that land together, or not at all.
+pub struct ResumeWrite {
+    pub settings: Option<ResumeSettings>,
+    pub save: Vec<SavedTerminal>,
+    pub remove: Vec<String>,
+    pub audit: ResumeAudit,
+}
+
 /// What keeps settings and records.
 pub trait ResumeStore: Send + Sync {
     /// The kept settings; off when none were kept or they cannot be read.
@@ -85,6 +127,9 @@ pub trait ResumeStore: Send + Sync {
     fn save(&self, terminal: &SavedTerminal) -> Result<(), String>;
     /// Forget `id`'s record; forgetting one not kept is not an error.
     fn remove(&self, id: &str) -> Result<(), String>;
+    /// Write `write`'s files and its audit row as one commit.
+    /// A failed audit restores the files this commit replaced.
+    fn commit(&self, write: &ResumeWrite) -> Result<(), String>;
 }
 
 /// Settings and records in `dir`.
@@ -120,6 +165,10 @@ impl FileResumeStore {
             .writing
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.write_unlocked(path, bytes)
+    }
+
+    fn write_unlocked(&self, path: &Path, bytes: &[u8]) -> Result<(), String> {
         let parent = path.parent().ok_or("no folder")?;
         private_dir(&self.dir)?;
         private_dir(parent)?;
@@ -128,6 +177,17 @@ impl FileResumeStore {
         file.as_file().sync_all().map_err(|e| e.to_string())?;
         file.persist(path).map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    fn restore_file(path: &Path, previous: &Option<Vec<u8>>) {
+        match previous {
+            Some(bytes) => {
+                let _ = std::fs::write(path, bytes);
+            }
+            None => {
+                let _ = std::fs::remove_file(path);
+            }
+        }
     }
 }
 
@@ -183,6 +243,77 @@ impl ResumeStore for FileResumeStore {
             .writing
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        Self::remove_unlocked(&path)
+    }
+
+    fn commit(&self, write: &ResumeWrite) -> Result<(), String> {
+        let _held = self
+            .writing
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let settings_path = self.dir.join("settings.json");
+        let previous_settings = std::fs::read(&settings_path).ok();
+        let mut replaced = Vec::new();
+        for saved in &write.save {
+            let path = self.record(&saved.id).ok_or("invalid id")?;
+            replaced.push((path.clone(), std::fs::read(&path).ok()));
+        }
+        for id in &write.remove {
+            let path = self.record(id).ok_or("invalid id")?;
+            if !replaced.iter().any(|(held, _)| held == &path) {
+                replaced.push((path.clone(), std::fs::read(&path).ok()));
+            }
+        }
+        let rollback = |settings: &Option<Vec<u8>>, files: &[(PathBuf, Option<Vec<u8>>)]| {
+            Self::restore_file(&settings_path, settings);
+            for (path, previous) in files {
+                Self::restore_file(path, previous);
+            }
+        };
+        if let Some(settings) = &write.settings {
+            let bytes = serde_json::to_vec_pretty(settings).map_err(|e| e.to_string())?;
+            if let Err(error) = self.write_unlocked(&settings_path, &bytes) {
+                rollback(&previous_settings, &replaced);
+                return Err(error);
+            }
+        }
+        for saved in &write.save {
+            let path = self.record(&saved.id).ok_or("invalid id")?;
+            let bytes = serde_json::to_vec_pretty(saved).map_err(|e| e.to_string())?;
+            if let Err(error) = self.write_unlocked(&path, &bytes) {
+                rollback(&previous_settings, &replaced);
+                return Err(error);
+            }
+        }
+        for id in &write.remove {
+            let path = self.record(id).ok_or("invalid id")?;
+            if let Err(error) = Self::remove_unlocked(&path) {
+                rollback(&previous_settings, &replaced);
+                return Err(error);
+            }
+        }
+        let mut line = serde_json::to_vec(&write.audit).map_err(|e| e.to_string())?;
+        line.push(b'\n');
+        let audit_path = self.dir.join("audit.jsonl");
+        if let Err(error) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&audit_path)
+            .and_then(|mut file| {
+                use std::io::Write;
+                file.write_all(&line)?;
+                file.sync_all()
+            })
+        {
+            rollback(&previous_settings, &replaced);
+            return Err(error.to_string());
+        }
+        Ok(())
+    }
+}
+
+impl FileResumeStore {
+    fn remove_unlocked(path: &Path) -> Result<(), String> {
         match std::fs::remove_file(path) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -196,6 +327,9 @@ impl ResumeStore for FileResumeStore {
 pub struct MemoryResumeStore {
     settings: Mutex<ResumeSettings>,
     saved: Mutex<Vec<SavedTerminal>>,
+    audits: Mutex<Vec<ResumeAudit>>,
+    /// When set, `commit` restores the files and returns an error.
+    pub fail_audit: std::sync::atomic::AtomicBool,
 }
 
 impl ResumeStore for MemoryResumeStore {
@@ -225,6 +359,41 @@ impl ResumeStore for MemoryResumeStore {
             .map_err(|e| e.to_string())?
             .retain(|each| each.id != id);
         Ok(())
+    }
+
+    fn commit(&self, write: &ResumeWrite) -> Result<(), String> {
+        let previous_settings = self.settings();
+        let previous_saved = self.saved();
+        if let Some(settings) = &write.settings {
+            self.save_settings(settings)?;
+        }
+        for saved in &write.save {
+            self.save(saved)?;
+        }
+        for id in &write.remove {
+            self.remove(id)?;
+        }
+        if self.fail_audit.load(std::sync::atomic::Ordering::SeqCst) {
+            let _ = self.save_settings(&previous_settings);
+            if let Ok(mut saved) = self.saved.lock() {
+                *saved = previous_saved;
+            }
+            return Err("audit".into());
+        }
+        self.audits
+            .lock()
+            .map_err(|e| e.to_string())?
+            .push(write.audit.clone());
+        Ok(())
+    }
+}
+
+impl MemoryResumeStore {
+    pub fn audits(&self) -> Vec<ResumeAudit> {
+        self.audits
+            .lock()
+            .map(|audits| audits.clone())
+            .unwrap_or_default()
     }
 }
 
