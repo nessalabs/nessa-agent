@@ -6,7 +6,6 @@ const LOCAL_COOKIE_PREFIX: &str = "nessa-local-session-";
 const DESKTOP_SHELL: &str = "tauri://localhost";
 const HSTS: &str = "max-age=31536000";
 const WINDOW_QUERY: &str = "/?gateway";
-const BEARER_ROUTES: [&str; 3] = ["/session", "/v1/sandbox-runner", "/health"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PublicOrigin {
@@ -48,8 +47,7 @@ impl PublicOrigin {
             return Err(PublicOriginError::HasUserinfo);
         }
         match url.host() {
-            Some(url::Host::Domain(name))
-                if name != "localhost" && !name.ends_with(".localhost") => {}
+            Some(url::Host::Domain(name)) if !names_localhost(name) => {}
             Some(_) => return Err(PublicOriginError::AddressHost),
             None => return Err(PublicOriginError::Unparseable),
         }
@@ -209,10 +207,6 @@ impl ServedOrigin {
         }
     }
 
-    pub fn is_bearer_route(path: &str) -> bool {
-        BEARER_ROUTES.contains(&path)
-    }
-
     pub fn admits_session_origin(&self, origin: &BrowserSessionOrigin) -> bool {
         match self {
             Self::Loopback => is_local_origin(origin.as_str()),
@@ -243,6 +237,11 @@ impl ServedOrigin {
         host.starts_with("localhost")
             .then(|| port.map(|port| format!(":{port}")).unwrap_or_default())
     }
+}
+
+fn names_localhost(name: &str) -> bool {
+    let name = name.trim_end_matches('.');
+    name == "localhost" || name.ends_with(".localhost")
 }
 
 fn host(headers: &HeaderMap) -> Option<&str> {

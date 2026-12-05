@@ -159,6 +159,9 @@ export async function startPublicOrigin() {
           }),
         )
       })
+      asked.setTimeout(15_000, () =>
+        asked.destroy(new Error(`no answer to ${path} in 15 s`)),
+      )
       asked.on("error", reject)
       asked.end(body)
     })

@@ -9,7 +9,8 @@ use tower::ServiceExt;
 const PUBLIC: &str = "https://team.test";
 const PUBLIC_PORT: &str = "https://team.test:8443";
 
-const HOSTS: [Option<&str>; 12] = [
+const HOSTS: [Option<&str>; 13] = [
+    Some("team.test."),
     None,
     Some("127.0.0.1"),
     Some("127.0.0.1:7420"),
@@ -24,7 +25,8 @@ const HOSTS: [Option<&str>; 12] = [
     Some("team.test:443"),
 ];
 
-const ORIGINS: [Option<&str>; 15] = [
+const ORIGINS: [Option<&str>; 16] = [
+    Some("https://team.test."),
     None,
     Some("null"),
     Some(PUBLIC),
@@ -454,6 +456,8 @@ fn p9_parse_accepts_exactly_canonical_https_origins() {
         ("https://[::1]", PublicOriginError::AddressHost),
         ("https://localhost", PublicOriginError::AddressHost),
         ("https://app.localhost", PublicOriginError::AddressHost),
+        ("https://localhost.", PublicOriginError::AddressHost),
+        ("https://app.localhost.", PublicOriginError::AddressHost),
         ("http://team.example.com", PublicOriginError::NotHttps),
         ("wss://team.example.com", PublicOriginError::NotHttps),
         ("https://team.example.com/app", PublicOriginError::HasPath),
@@ -553,13 +557,6 @@ async fn p11_the_window_answers_the_sign_in_return_on_the_public_origin() {
         answer("/?gateway", "localhost:7420").await.status(),
         StatusCode::FORBIDDEN
     );
-}
-
-#[test]
-fn bearer_routes_are_named_once() {
-    assert!(ServedOrigin::is_bearer_route("/session"));
-    assert!(ServedOrigin::is_bearer_route("/v1/sandbox-runner"));
-    assert!(!ServedOrigin::is_bearer_route("/browser/session"));
 }
 
 #[test]

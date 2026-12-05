@@ -341,7 +341,6 @@ impl ServedOrigin {
     pub fn page_host<'h>(&self, headers: &'h HeaderMap) -> Option<&'h str>;
     pub fn page_origin(&self, headers: &HeaderMap) -> Option<PageOrigin>;
     pub fn bearer(&self, headers: &HeaderMap) -> BearerOrigin;
-    pub fn is_bearer_route(path: &str) -> bool;            // "/session", "/v1/sandbox-runner", "/health"
     pub fn admits_session_origin(&self, origin: &BrowserSessionOrigin) -> bool;
     pub fn socket_source(&self, page_host: &str) -> String;
     pub fn hsts(&self) -> Option<HeaderValue>;

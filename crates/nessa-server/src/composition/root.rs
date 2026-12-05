@@ -472,6 +472,7 @@ impl CompositionRoot {
                     .and_then(|issues| issues.linked().cloned());
                 super::github_relay::start(&config, live, sources, linked)
             });
+        let served = product.browser.served.clone();
         let shutdown_product = product.clone();
         let mut router = http::router(product);
         let mut serves_window = false;
@@ -489,7 +490,7 @@ impl CompositionRoot {
                     {
                         app = app.with_identity_provider(origin);
                     }
-                    app = app.with_served(config.served_origin());
+                    app = app.with_served(served.clone());
                     tracing::info!(bundle = %web.display(), "serving the desktop window to browsers");
                     router =
                         router.merge(crate::web_app::entrypoint::router(std::sync::Arc::new(app)));
@@ -502,7 +503,7 @@ impl CompositionRoot {
         }
         let mut router = router
             .layer(axum::middleware::from_fn_with_state(
-                config.served_origin(),
+                served,
                 crate::server::entrypoint::origin::pin_host,
             ))
             .layer(Extension(endpoint_identity));

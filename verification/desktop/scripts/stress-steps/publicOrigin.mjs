@@ -165,7 +165,7 @@ export default async function publicOriginStep(run, step, failures) {
     })
     if (elsewhere.status !== 421)
       failures.push(
-        `a public session was answered ${elsewhere.status} on a loopback address`,
+        `the public gateway answered a session cookie on its loopback address with ${elsewhere.status}, not 421`,
       )
 
     if (run.stack.webDirectory && run.page) await webSignIn(run, hosted, front, failures)
