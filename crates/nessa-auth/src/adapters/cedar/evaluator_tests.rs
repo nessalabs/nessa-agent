@@ -565,10 +565,16 @@ fn session_entry_uses_original_issuance_and_current_identity() {
 }
 
 #[test]
-fn only_an_active_admin_who_manages_credentials_manages_groups() {
+fn only_an_active_admin_who_manages_credentials_manages_groups_usage_and_limits() {
+    for action in ["group.manage", "usage.read", "budget.manage"] {
+        only_an_active_admin_who_manages_credentials(action);
+    }
+}
+
+fn only_an_active_admin_who_manages_credentials(action: &str) {
     let (context, _, resource, mut snapshot) = request_values();
     let evaluator = CedarPolicyEvaluator::new().unwrap();
-    let groups = Action::new("group.manage").unwrap();
+    let groups = Action::new(action).unwrap();
     let holding = |grants: Vec<Grant>| {
         Credential::new(
             context.credential_id().clone(),
@@ -595,7 +601,7 @@ fn only_an_active_admin_who_manages_credentials_manages_groups() {
     assert_eq!(
         evaluator.evaluate(&context, &groups, &resource, &snapshot),
         Ok(Decision::Deny),
-        "a member holding credential.manage"
+        "{action}: a member holding credential.manage"
     );
     snapshot.membership = membership(MembershipRole::Admin, MembershipStatus::Active);
     assert_eq!(
@@ -606,7 +612,7 @@ fn only_an_active_admin_who_manages_credentials_manages_groups() {
     assert_eq!(
         evaluator.evaluate(&context, &groups, &resource, &snapshot),
         Ok(Decision::Deny),
-        "a disabled admin"
+        "{action}: a disabled admin"
     );
     snapshot.membership = membership(MembershipRole::Admin, MembershipStatus::Active);
     snapshot.credential = holding(vec![Grant::new(
@@ -616,7 +622,7 @@ fn only_an_active_admin_who_manages_credentials_manages_groups() {
     assert_eq!(
         evaluator.evaluate(&context, &groups, &resource, &snapshot),
         Ok(Decision::Deny),
-        "an admin whose credential does not manage the gateway"
+        "{action}: an admin whose credential does not manage the gateway"
     );
     let elsewhere = Resource::new(
         OrganizationId::new("organization-2").unwrap(),
@@ -626,6 +632,6 @@ fn only_an_active_admin_who_manages_credentials_manages_groups() {
     assert_eq!(
         evaluator.evaluate(&context, &groups, &elsewhere, &snapshot),
         Ok(Decision::Deny),
-        "another organization's gateway"
+        "{action}: another organization's gateway"
     );
 }

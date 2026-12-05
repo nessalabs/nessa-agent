@@ -42,4 +42,7 @@ pub use backend::UptimeBackend;
 mod paths;
 pub use paths::{gateway_lock, gateway_socket, host_data_root, host_install_root, listen_record};
 mod namespace_lock;
-pub use namespace_lock::{LocalLease, MissingNamespace, NamespaceLock, NamespaceLockError};
+pub use namespace_lock::{
+    epoch_file, incarnation_file, read_local_term, write_fresh_incarnation, LocalLease,
+    MissingNamespace, NamespaceLock, NamespaceLockError,
+};

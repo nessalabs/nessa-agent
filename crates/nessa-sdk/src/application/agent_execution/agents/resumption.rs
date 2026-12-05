@@ -744,10 +744,10 @@ impl Agent {
         let Some(admission) = self
             .accept_work(
                 request,
-                submitter_mode(Submitter::new(
-                    record.actor.clone(),
-                    record.initiation.clone(),
-                )),
+                submitter_mode(
+                    Submitter::new(record.actor.clone(), record.initiation.clone())
+                        .with_host_facts(record.host_facts.clone()),
+                ),
                 InvocationKind::Queued,
                 NoteCandidates::default(),
                 Some(turn.execution_id.clone()),

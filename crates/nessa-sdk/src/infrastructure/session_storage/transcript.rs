@@ -1372,6 +1372,7 @@ mod tests {
             target_event_offset: None,
             actor: ActionContext::new("user", "surface", "request").unwrap(),
             initiation: Initiation::owner(),
+            host_facts: None,
             notes: Vec::new(),
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Pending,
@@ -1804,6 +1805,7 @@ mod tests {
             },
             actor: ActionContext::new("user", "surface", "request").unwrap(),
             initiation: Initiation::owner(),
+            host_facts: None,
             notes: Vec::new(),
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Pending,
@@ -2104,6 +2106,30 @@ mod tests {
                 initiation
             );
         }
+    }
+
+    #[test]
+    fn host_turn_facts_survive_a_checkpoint_and_its_restore() {
+        use crate::domain::agent_execution::executions::HostTurnFacts;
+        let facts = HostTurnFacts::new(br#"{"payer":"team"}"#.to_vec()).unwrap();
+        let scope = scope();
+        let mut fold = TranscriptFold::new(scope.clone()).unwrap();
+        fold.apply(&records(&scope, 1, &save_frames(opened(), 0, 0)))
+            .unwrap();
+        let mut input = accepted_input("driven");
+        let SessionChange::InputAccepted(record) = &mut input else {
+            panic!("an accepted input")
+        };
+        record.host_facts = Some(facts.clone());
+        fold.apply(&records(&scope, 3, &save_frames(input, 2, 1)))
+            .unwrap();
+        let checkpoint = fold.checkpoint().unwrap();
+        let restored = TranscriptFold::restore(scope, fold.applied(), &checkpoint).unwrap();
+        assert_eq!(restored.snapshot(), fold.snapshot());
+        assert_eq!(
+            restored.snapshot().unwrap().invocations[0].host_facts,
+            Some(facts)
+        );
     }
 
     /// Row J16: a note left through a grant survives a checkpoint and its

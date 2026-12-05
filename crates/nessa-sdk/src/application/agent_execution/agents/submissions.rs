@@ -116,6 +116,7 @@ pub(super) async fn recover(
     if record.request != *input
         || record.actor != submitter.context
         || record.initiation != submitter.initiation
+        || record.host_facts != submitter.host_facts
         || record.submission != mode
     {
         return Some(Err(AgentError::SubmissionConflict));

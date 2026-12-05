@@ -34,6 +34,17 @@ export const STORE_OWNERS = [
     owners: ["crates/nessa-server/src/composition/leader.rs"],
   },
   {
+    fact: "a new store incarnation",
+    pattern: /\b(?:write_)?fresh_incarnation\(|\badopt_restore\(|\bstore_incarnation\s*=|\bstore_incarnation\s+uuid\b/,
+    owners: [
+      "crates/nessa-deployment/src/infrastructure/incarnation.rs",
+      "crates/nessa-deployment/src/infrastructure/memory_lease.rs",
+      "crates/nessa-postgres/src/lease.rs",
+      "crates/nessa-gateway/src/env/namespace_lock.rs",
+      "crates/nessa-server/src/composition/restore_command.rs",
+    ],
+  },
+  {
     fact: "a blocking Postgres database",
     pattern: /\bBlockingDatabase::open\b/,
     owners: ["crates/nessa-server/src/composition/leader.rs"],

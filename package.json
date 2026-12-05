@@ -14,6 +14,7 @@
     "typecheck": "pnpm ui:check && tsc --noEmit",
     "test": "pnpm ui:check && vitest run --config vitest.config.ts && pnpm --dir packages/github-webhooks test",
     "test:github-webhooks": "pnpm --dir packages/github-webhooks test",
+    "test:agent-launch": "node --test --test-concurrency=1 scripts/agent-launch/pinned-agents.test.mjs",
     "format": "prettier --write src scripts packages eslint.config.js prettier.config.js",
     "format:check": "prettier --check src scripts packages verification eslint.config.js prettier.config.js",
     "lint": "eslint src packages verification && node scripts/source-comments.mjs check",

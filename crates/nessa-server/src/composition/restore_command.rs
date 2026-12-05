@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
+use nessa_gateway::env::{MissingNamespace, NamespaceLock, NamespaceLockError};
 use nessa_local_storage::create_directory;
 
 use super::backup_output::print;
@@ -372,8 +373,20 @@ fn accept(
             Ok(text) => text,
             Err(error) => return refused(output, error),
         };
-        if create_directory(&namespace.join("backup")).is_err()
-            || fs::write(namespace.join("backup").join("accepted-restore.txt"), text).is_err()
+        let pointer = namespace.join("backup").join("accepted-restore.txt");
+        if fs::read_to_string(&pointer).is_ok_and(|kept| kept == text) {
+            return print(output, &RestoreOutput::Accepted, 0);
+        }
+        let _held = match NamespaceLock::acquire(namespace, MissingNamespace::Create) {
+            Ok(held) => held,
+            Err(NamespaceLockError::InUse(_)) => {
+                return refused(output, RestoreFault::NamespaceOccupied)
+            }
+            Err(_) => return refused(output, RestoreFault::Unreadable),
+        };
+        if nessa_gateway::env::write_fresh_incarnation(namespace).is_err()
+            || create_directory(&namespace.join("backup")).is_err()
+            || fs::write(&pointer, text).is_err()
         {
             return refused(output, RestoreFault::Unreadable);
         }

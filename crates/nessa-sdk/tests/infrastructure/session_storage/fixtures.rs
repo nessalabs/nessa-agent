@@ -40,6 +40,7 @@ pub(super) fn input_record(name: &str, bytes: usize) -> InvocationRecord {
         },
         actor: ActionContext::new("user", "phone", "send").unwrap(),
         initiation: Initiation::owner(),
+        host_facts: None,
         notes: Vec::new(),
         handoff: None,
         acknowledgement: SubmissionAcknowledgement::Pending,

@@ -440,6 +440,12 @@ pub(super) fn invocation(record: &InvocationRecord) -> usize {
         .saturating_add(initiation(&record.initiation))
         .saturating_add(
             record
+                .host_facts
+                .as_ref()
+                .map_or(0, |facts| facts.as_bytes().len()),
+        )
+        .saturating_add(
+            record
                 .notes
                 .capacity()
                 .saturating_mul(size_of::<NoteId>())

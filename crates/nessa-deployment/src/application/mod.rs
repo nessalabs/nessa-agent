@@ -10,7 +10,7 @@ pub mod contract_tests;
 
 pub use identity::{IdentityUnavailable, WorkloadCredentials, WorkloadIdentity};
 pub use leadership::{Leadership, LeadershipEnd, Standing, Term};
-pub use lease::{DeploymentLease, Held, LeaseError, LeaseGrant};
+pub use lease::{DeploymentLease, Held, LeaseError, LeaseGrant, DEFAULT_LEASE_TTL};
 pub use registry::{
     Applied, ChangeNotify, RegistryError, RegistryScope, RegistryStore, Revision, StoredDocument,
 };

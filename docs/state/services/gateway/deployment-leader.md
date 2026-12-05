@@ -358,6 +358,9 @@ second replica can show:
   the counter durably above a store's existing fence before any grant is
   made. `RecordStorage::stored_fence` reads that fence without raising it or
   creating anything, and a missing store counts as fence 0.
+  Beside it, `deployment.incarnation` holds the store incarnation of the
+  local term: written once when absent and again only by an accepted
+  restore, so a restart keeps it and raises the epoch.
 - **Secrets in the configuration.** The shared deployment's URL can carry a
   password, so it is never printed.
 

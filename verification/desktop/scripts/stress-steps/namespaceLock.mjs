@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { request } from "node:http"
 import { join } from "node:path"
 import { exited } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
+import { namespaceRoot } from "../../../../scripts/dev-agent-config.mjs"
 import { freePort } from "../lib/server.mjs"
 import replyStep from "./reply.mjs"
 
@@ -14,17 +15,9 @@ export const plan = {
   after: 310,
 }
 
-function namespaceOf(environment) {
-  const root = environment.NESSA_DATA_DIR
-  const stage = environment.NESSA_STAGE
-  const parts = stage === "prod" ? [root] : [root, stage]
-  if (environment.NESSA_INSTANCE) parts.push("instances", environment.NESSA_INSTANCE)
-  return join(...parts)
-}
-
 function listenRecord(environment) {
   return JSON.parse(
-    readFileSync(join(namespaceOf(environment), "run", "listen.json"), "utf8"),
+    readFileSync(join(namespaceRoot(environment), "run", "listen.json"), "utf8"),
   )
 }
 

@@ -337,6 +337,7 @@ async fn finalized_provider_and_local_recipes_survive_storage_reload_exactly() {
                 },
                 actor: actor.clone(),
                 initiation: Initiation::owner(),
+                host_facts: None,
                 notes: Vec::new(),
                 handoff: None,
                 acknowledgement: SubmissionAcknowledgement::Acknowledged,

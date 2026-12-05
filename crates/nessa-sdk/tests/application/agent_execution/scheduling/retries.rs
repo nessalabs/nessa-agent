@@ -70,6 +70,34 @@ async fn scheduling_cancelled_admission_wait_is_supervised_and_retry_joins_it() 
 }
 
 #[tokio::test]
+async fn a_retry_carries_the_host_facts_it_was_admitted_with() {
+    use nessa_sdk::domain::agent_execution::executions::HostTurnFacts;
+    let (agent, storage, _, mut calls) = fixture(Ok(SteeringOutcome::Injected)).await;
+    let facts = |text: &str| HostTurnFacts::new(text.as_bytes().to_vec());
+    let submitter = |text: &str| Submitter::owner(actor()).with_host_facts(facts(text));
+    let first = agent
+        .enqueue(request("same"), submitter("payer red"))
+        .await
+        .unwrap();
+    let running = started(&mut calls, "same").await;
+    for other in [Submitter::owner(actor()), submitter("payer org")] {
+        assert!(matches!(
+            agent.enqueue(request("same"), other).await,
+            Err(AgentError::SubmissionConflict)
+        ));
+    }
+    let retry = agent
+        .enqueue(request("same"), submitter("payer red"))
+        .await
+        .unwrap();
+    assert_eq!(record(&storage, "same").host_facts, facts("payer red"));
+    complete(running);
+    assert_eq!(within(first.wait()).await, Ok(ExecutionOutcome::Completed));
+    assert_eq!(within(retry.wait()).await, Ok(ExecutionOutcome::Completed));
+    agent.close(close_action()).await.unwrap();
+}
+
+#[tokio::test]
 async fn scheduling_retry_rejects_changed_content_attribution_or_delivery_mode() {
     let (agent, storage, _, mut calls) = fixture(Ok(SteeringOutcome::Injected)).await;
     let first = agent

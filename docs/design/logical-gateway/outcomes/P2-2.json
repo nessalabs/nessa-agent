@@ -929,7 +929,7 @@
   },
   {
     "id": "S20",
-    "item": "`deployment.epoch` beside `gateway.lock`",
+    "item": "`deployment.epoch` and `deployment.incarnation` beside `gateway.lock`",
     "sites": ["crates/nessa-gateway/src/env/namespace_lock.rs"],
     "parts": [
       {
@@ -937,7 +937,7 @@
       }
     ],
     "text": "Per replica",
-    "note": "The local lease's epoch counter: on one machine the namespace lock is the deployment lease, and each start writes the next epoch here before using it. A shared deployment keeps its epoch in the Postgres lease row instead."
+    "note": "The local lease's epoch counter: on one machine the namespace lock is the deployment lease, and each start writes the next epoch here before using it, and the store incarnation beside it changes only on an accepted restore. A shared deployment keeps both in the Postgres lease row instead."
   },
   {
     "id": "N13",
