@@ -131,18 +131,20 @@ pub struct InstanceNonce(pub [u8; 16]);
 
 impl InstanceNonce {
     pub fn parse(text: &str) -> Result<Self, SandboxIdError> {
-        let digits = text.as_bytes();
-        if digits.len() != 32 {
-            return Err(SandboxIdError::NotANonce);
-        }
-        let mut bytes = [0u8; 16];
-        for (index, pair) in digits.chunks(2).enumerate() {
-            let high = hex_value(pair[0]).ok_or(SandboxIdError::NotANonce)?;
-            let low = hex_value(pair[1]).ok_or(SandboxIdError::NotANonce)?;
-            bytes[index] = high << 4 | low;
-        }
-        Ok(Self(bytes))
+        parse_hex(text).map(Self).ok_or(SandboxIdError::NotANonce)
     }
+}
+
+pub fn parse_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
+    let digits = text.as_bytes();
+    if digits.len() != N * 2 {
+        return None;
+    }
+    let mut bytes = [0u8; N];
+    for (slot, pair) in bytes.iter_mut().zip(digits.chunks_exact(2)) {
+        *slot = hex_value(pair[0])? << 4 | hex_value(pair[1])?;
+    }
+    Some(bytes)
 }
 
 fn hex_value(digit: u8) -> Option<u8> {

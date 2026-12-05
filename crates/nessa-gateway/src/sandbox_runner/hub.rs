@@ -691,17 +691,6 @@ async fn refuse(socket: &mut WebSocket, reason: RefusedReason, limit: Duration) 
     }
 }
 
-fn hex(bytes: &str) -> Option<[u8; 32]> {
-    if bytes.len() != 64 {
-        return None;
-    }
-    let mut out = [0u8; 32];
-    for (index, slot) in out.iter_mut().enumerate() {
-        *slot = u8::from_str_radix(bytes.get(index * 2..index * 2 + 2)?, 16).ok()?;
-    }
-    Some(out)
-}
-
 #[async_trait]
 impl RunnerLink for RunnerHub {
     fn presence(&self, key: &InstanceKey) -> Presence {
@@ -809,7 +798,7 @@ impl RunnerLink for RunnerHub {
         match answered {
             Ok(snapshotted) if snapshotted.cmd_epoch == epoch => Ok(RunnerSnapshot {
                 bytes: snapshotted.bytes,
-                sha256: hex(&snapshotted.sha256).ok_or_else(|| {
+                sha256: nessa_sandbox::domain::parse_hex(&snapshotted.sha256).ok_or_else(|| {
                     ControllerError::Runner("a snapshot digest is not sha256 hex".to_owned())
                 })?,
             }),

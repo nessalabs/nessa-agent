@@ -240,15 +240,8 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn unhex32(text: &str) -> Result<[u8; 32], SandboxStoreError> {
-    let corrupt = || SandboxStoreError::Corrupt(format!("not a sha256: {text}"));
-    if text.len() != 64 {
-        return Err(corrupt());
-    }
-    let mut bytes = [0u8; 32];
-    for (index, slot) in bytes.iter_mut().enumerate() {
-        *slot = u8::from_str_radix(&text[index * 2..index * 2 + 2], 16).map_err(|_| corrupt())?;
-    }
-    Ok(bytes)
+    crate::domain::parse_hex(text)
+        .ok_or_else(|| SandboxStoreError::Corrupt(format!("not a sha256: {text}")))
 }
 
 fn encode(record: &SandboxRecord) -> Result<Vec<u8>, SandboxStoreError> {
