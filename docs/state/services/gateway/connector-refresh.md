@@ -3,7 +3,7 @@ id: gateway-connector-refresh
 title: "Refresh a team connector's token once, and bind consent to its attempt"
 kind: statechart
 status: proposed
-sourceRevision: "9a625be874082e1643b1bf974abd57730f08a1dc"
+sourceRevision: "1c72a0afe6e0f797d189053b42c5fcf0eae292ad"
 parent: gateway
 summary: "A team- or org-owned connector's token lives in one SecretStore row. A
   refresh persists a claim before it sends the refresh token, so no refresh
