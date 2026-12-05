@@ -1,5 +1,5 @@
 use super::{failed, stored_time, time, unreadable, LocalConversationStore};
-use crate::application::{ConversationError, ConversationFuture, OrgLinkStore};
+use crate::application::{ConversationError, ConversationFuture, HeldOrgLink, OrgLinkStore};
 use nessa_auth::application::{
     org_link::{OrgLink, OrgLinkParts, OrgLinks},
     ports::{AccessError, PortFuture},
@@ -10,10 +10,14 @@ use nessa_auth::domain::{
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
 pub(super) fn linked_org(connection: &Connection) -> Result<Option<OrgLink>, ConversationError> {
+    Ok(held_org_link(connection)?.map(|held| held.link))
+}
+
+fn held_org_link(connection: &Connection) -> Result<Option<HeldOrgLink>, ConversationError> {
     let row = connection
         .query_row(
             "SELECT organization_id, organization_name, keys, registration, \
-               registration_issued_at_ms, registered_until_ms, relay \
+               registration_issued_at_ms, registered_until_ms, relay, linked_by \
              FROM grants.org_links WHERE slot = 1",
             [],
             |row| {
@@ -25,16 +29,18 @@ pub(super) fn linked_org(connection: &Connection) -> Result<Option<OrgLink>, Con
                     row.get::<_, i64>(4)?,
                     row.get::<_, i64>(5)?,
                     row.get::<_, Option<String>>(6)?,
+                    row.get::<_, String>(7)?,
                 ))
             },
         )
         .optional()
         .map_err(failed)?;
-    let Some((organization, name, keys, registration, issued, until, relay)) = row else {
+    let Some((organization, name, keys, registration, issued, until, relay, linked_by)) = row
+    else {
         return Ok(None);
     };
     (|| {
-        OrgLink::restore(OrgLinkParts {
+        let link = OrgLink::restore(OrgLinkParts {
             organization: OrganizationId::new(organization).ok()?,
             organization_name: name,
             keys: keys
@@ -45,6 +51,10 @@ pub(super) fn linked_org(connection: &Connection) -> Result<Option<OrgLink>, Con
             registration_issued_at_ms: time(issued)?,
             registered_until_ms: time(until)?,
             relay,
+        })?;
+        Some(HeldOrgLink {
+            link,
+            linked_by: PrincipalId::new(linked_by).ok()?,
         })
     })()
     .map(Some)
@@ -105,8 +115,8 @@ fn record(connection: &Connection, change: &Change<'_>) -> Result<(), Conversati
 }
 
 impl OrgLinkStore for LocalConversationStore {
-    fn org_link(&self) -> ConversationFuture<'_, Option<OrgLink>> {
-        self.run(|connection| linked_org(connection))
+    fn held_org_link(&self) -> ConversationFuture<'_, Option<HeldOrgLink>> {
+        self.run(|connection| held_org_link(connection))
     }
 
     fn link_org<'a>(

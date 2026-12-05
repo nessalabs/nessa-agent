@@ -1,4 +1,5 @@
 use super::*;
+use nessa_protocol::relay::{read_frame, RelayFrame, RelayRefusal};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};

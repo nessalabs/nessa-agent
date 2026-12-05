@@ -307,9 +307,20 @@ pub struct AccountRoutes {
     pub vault_lease: Option<nessa_vault::application::Lease>,
     pub org: Option<Arc<crate::org_attest::application::OrgAttest>>,
     pub guests: Option<Arc<GuestRoutes>>,
+    pub bridges: Option<Arc<crate::guest_bridge::application::GuestBridges>>,
+}
+
+pub trait GatewayProver: Send + Sync {
+    fn prove(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        person: &nessa_auth::domain::PrincipalId,
+        proved_at_ms: u64,
+    ) -> Option<[u8; 64]>;
 }
 
 pub struct GuestRoutes {
+    pub prover: Arc<dyn GatewayProver>,
     pub roster: Arc<nessa_auth::adapters::guest_roster::GuestRoster>,
     pub this_gateway: nessa_auth::domain::pairing::DeviceKey,
     pub organization: nessa_auth::domain::OrganizationId,
@@ -695,6 +706,14 @@ impl ProductRouteState {
 
     pub fn with_guests(mut self, guests: Arc<GuestRoutes>) -> Self {
         self.accounts.guests = Some(guests);
+        self
+    }
+
+    pub fn with_guest_bridges(
+        mut self,
+        bridges: Arc<crate::guest_bridge::application::GuestBridges>,
+    ) -> Self {
+        self.accounts.bridges = Some(bridges);
         self
     }
 

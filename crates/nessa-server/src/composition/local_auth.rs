@@ -454,6 +454,10 @@ pub(super) async fn product_state(
         nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new()
             .map_err(|_| RunError::Agent("the guest call policy did not load".into()))?,
     );
+    let link_uses: Arc<dyn nessa_auth::application::org_link::LinkUsePolicy> = Arc::new(
+        nessa_auth::adapters::cedar::guest_bridge::CedarLinkUsePolicy::new()
+            .map_err(|_| RunError::Agent("the link use policy did not load".into()))?,
+    );
     let session_journal: Arc<dyn nessa_auth::application::session::SessionJournal> = Arc::new(
         crate::conversation::infrastructure::DurableSessionJournal::new(
             conversation_root(namespace).join("audit").join("sessions"),
@@ -463,11 +467,24 @@ pub(super) async fn product_state(
     );
     let guest_routes = native.as_ref().map(|(prepared, _, _)| {
         Arc::new(nessa_gateway::product::GuestRoutes {
+            prover: prepared.gateway_prover(),
             roster: guest_roster.clone(),
             this_gateway: prepared.gateway_key(),
             organization: organization.clone(),
             calls: guest_calls.clone(),
         })
+    });
+    let guest_bridges = native.as_ref().map(|(prepared, _, _)| {
+        Arc::new(crate::guest_bridge::application::GuestBridges::new(
+            prepared.guest_key().device_key(),
+            nessa_auth::adapters::org_statement::open,
+            Arc::new(SystemClock),
+            Arc::new(crate::guest_bridge::infrastructure::RelayGuestDialer::new(
+                prepared.guest_key(),
+                uptime.clone(),
+            )),
+            link_uses.clone(),
+        ))
     });
     // The web tunnel rides the native listener. With none to run, a
     // provider program an earlier run left running is ended.
@@ -803,6 +820,9 @@ pub(super) async fn product_state(
     product = product.with_session_journal(session_journal);
     if let Some(guests) = guest_routes {
         product = product.with_guests(guests);
+    }
+    if let Some(bridges) = guest_bridges {
+        product = product.with_guest_bridges(bridges);
     }
     if let Some(runtime) = &webhooks {
         product = product.with_webhooks(runtime.clone());

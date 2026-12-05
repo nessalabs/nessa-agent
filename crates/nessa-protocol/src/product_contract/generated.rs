@@ -24,6 +24,12 @@ pub enum SessionCloseReason {
     ServerShutdown,
     #[serde(rename = "transport_interrupted")]
     TransportInterrupted,
+    #[serde(rename = "guest_away")]
+    GuestAway,
+    #[serde(rename = "guest_retry")]
+    GuestRetry,
+    #[serde(rename = "guest_ended")]
+    GuestEnded,
 }
 impl SessionCloseReason {
     pub fn as_str(self) -> &'static str {
@@ -39,6 +45,9 @@ impl SessionCloseReason {
             Self::GatewayOverloaded => "gateway_overloaded",
             Self::ServerShutdown => "server_shutdown",
             Self::TransportInterrupted => "transport_interrupted",
+            Self::GuestAway => "guest_away",
+            Self::GuestRetry => "guest_retry",
+            Self::GuestEnded => "guest_ended",
         }
     }
 }
@@ -56,6 +65,9 @@ impl SessionCloseReason {
             Self::GatewayOverloaded => 1013,
             Self::ServerShutdown => 1000,
             Self::TransportInterrupted => 1006,
+            Self::GuestAway => 4011,
+            Self::GuestRetry => 4012,
+            Self::GuestEnded => 4013,
         }
     }
     pub fn retryable(self) -> bool {
@@ -71,6 +83,9 @@ impl SessionCloseReason {
             Self::GatewayOverloaded => true,
             Self::ServerShutdown => false,
             Self::TransportInterrupted => true,
+            Self::GuestAway => true,
+            Self::GuestRetry => true,
+            Self::GuestEnded => false,
         }
     }
 }

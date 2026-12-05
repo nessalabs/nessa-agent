@@ -4,7 +4,7 @@ use crate::domain::{
         accept_registration, OrgTrust, StatementRefusal, VerifiedStatement, MAX_ORG_KEYS,
     },
     pairing::DeviceKey,
-    OrganizationId,
+    OrganizationId, PrincipalId,
 };
 
 pub const MAX_ORG_NAME_CHARS: usize = 120;
@@ -119,7 +119,29 @@ impl OrgLink {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkRefusal {
     Malformed,
+    OtherOrganization,
+    OtherPerson,
     Statement(StatementRefusal),
+}
+
+#[derive(Clone, Copy)]
+pub struct HeldLink<'a> {
+    pub link: &'a OrgLink,
+    pub owner: &'a PrincipalId,
+}
+
+pub fn may_hold(
+    held: Option<HeldLink<'_>>,
+    organization: &OrganizationId,
+    person: &PrincipalId,
+) -> Result<(), LinkRefusal> {
+    match held {
+        Some(held) if held.link.organization() != organization => {
+            Err(LinkRefusal::OtherOrganization)
+        }
+        Some(held) if held.owner != person => Err(LinkRefusal::OtherPerson),
+        _ => Ok(()),
+    }
 }
 
 pub struct LinkOrg<'a> {
@@ -135,9 +157,12 @@ impl LinkOrg<'_> {
         keys: Vec<DeviceKey>,
         registration: &VerifiedStatement,
         relay: Option<String>,
-        held: Option<&OrgLink>,
+        held: Option<HeldLink<'_>>,
     ) -> Result<OrgLink, LinkRefusal> {
         let statement = registration.statement();
+        let owner = registration
+            .registered_owner()
+            .ok_or(LinkRefusal::Statement(StatementRefusal::WrongKind))?;
         let link = OrgLink::restore(OrgLinkParts {
             organization,
             organization_name,
@@ -148,9 +173,8 @@ impl LinkOrg<'_> {
             relay,
         })
         .ok_or(LinkRefusal::Malformed)?;
-        let held_issued_at_ms = held
-            .filter(|held| held.organization == link.organization)
-            .map(OrgLink::registration_issued_at_ms);
+        may_hold(held, &link.organization, owner)?;
+        let held_issued_at_ms = held.map(|held| held.link.registration_issued_at_ms());
         accept_registration(
             registration,
             &link.trust(),
@@ -161,6 +185,15 @@ impl LinkOrg<'_> {
         .map_err(LinkRefusal::Statement)?;
         Ok(link)
     }
+}
+
+pub struct LinkUseFacts<'a> {
+    pub caller: &'a PrincipalId,
+    pub linked_by: &'a PrincipalId,
+}
+
+pub trait LinkUsePolicy: Send + Sync {
+    fn admits(&self, facts: &LinkUseFacts<'_>) -> Result<bool, AccessError>;
 }
 
 pub trait OrgLinks: Send + Sync {

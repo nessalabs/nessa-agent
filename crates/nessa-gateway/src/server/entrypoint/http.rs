@@ -25,6 +25,7 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
         )
         .route("/preview/{channel}", get(crate::product::preview::upgrade))
         .route("/session", get(product_upgrade))
+        .route("/guest/{key}/session", get(guest_upgrade))
         .route("/.well-known/nessa-identity", get(identity_discovery))
         .route("/browser/login", post(browser::login))
         .route("/browser/claim", post(browser::claim))
@@ -100,6 +101,27 @@ async fn product_upgrade(
     ws.max_message_size(MAX_PAYLOAD_BYTES as usize)
         .max_frame_size(MAX_PAYLOAD_BYTES as usize)
         .on_upgrade(move |socket| crate::product::handle_socket(socket, state))
+        .into_response()
+}
+
+async fn guest_upgrade(
+    ws: WebSocketUpgrade,
+    headers: HeaderMap,
+    axum::extract::Path(key): axum::extract::Path<String>,
+    State(state): State<crate::product::ProductRouteState>,
+) -> Response {
+    if headers
+        .get(header::ORIGIN)
+        .is_some_and(|value| !origin::is_trusted_ws_origin(value))
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(gateway) = nessa_auth::domain::pairing::DeviceKey::from_hex(&key) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    ws.max_message_size(MAX_PAYLOAD_BYTES as usize)
+        .max_frame_size(MAX_PAYLOAD_BYTES as usize)
+        .on_upgrade(move |socket| crate::product::serve_bridge(socket, state, gateway))
         .into_response()
 }
 
