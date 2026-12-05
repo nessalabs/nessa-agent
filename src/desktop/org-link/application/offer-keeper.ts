@@ -10,7 +10,7 @@
  * renewed in the same run.
  */
 import { NessaRpcError, OrgErrorCode, type OrgApi } from "@nessa/client"
-import { linkMac, type OrgLinkPorts } from "../adapters/org-link-gateway"
+import { linkMac, type OrgLinkPorts } from "./link-mac"
 import { nothingToDo, offerPlan, type OfferSubject } from "../model/offer-plan"
 
 /** How long the organization registers a gateway for. */

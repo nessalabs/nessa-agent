@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { NessaRpcError, type OrgApi, type ShareApi } from "@nessa/client"
-import type { OrgLinkPorts } from "../adapters/org-link-gateway"
+import type { OrgLinkPorts } from "./link-mac"
 import { offerKeeper, offerTitle, REGISTRATION_LIFE_MS } from "./offer-keeper"
 
 type OrgLinkStatusResult = Awaited<ReturnType<OrgApi["linkStatus"]>>

@@ -15,7 +15,7 @@ sources:
   - src/desktop/org-link/model/offer-plan.ts
   - src/desktop/org-link/model/mac-link.ts
   - src/desktop/org-link/application/offer-keeper.ts
-  - src/desktop/org-link/adapters/org-link-gateway.ts
+  - src/desktop/org-link/application/link-mac.ts
   - src/desktop/org-link/ui/mac-organization.tsx
   - src/desktop/org-link/ui/org-link-context.tsx
   - src/desktop/shares/adapters/shares-gateway.ts

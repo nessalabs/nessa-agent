@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, type ReactNode } from "react"
 import { useFeature } from "../../app-mode"
-import type { OrgLinkPorts } from "../adapters/org-link-gateway"
+import type { OrgLinkPorts } from "../application/link-mac"
 import type { OfferKeeper } from "../application/offer-keeper"
 
 export interface OrgLink {
