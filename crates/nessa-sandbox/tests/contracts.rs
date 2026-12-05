@@ -5,7 +5,9 @@ use nessa_sandbox::{
     application::contract_tests::{
         provider_contract, sandbox_store_contract, workload_contract, EgressReport, ProviderHarness,
     },
-    infrastructure::{MemoryProvider, MemorySandboxStore, MemoryWorkloadIssuer},
+    infrastructure::{
+        MemoryProvider, MemorySandboxStore, MemoryWorkloadIssuer, SqlSandboxStore, SQL_SCHEMA,
+    },
     ImageRef, InstanceKey, SecretRef,
 };
 
@@ -84,4 +86,39 @@ fn the_memory_store_keeps_the_store_contract() {
 async fn the_memory_issuer_keeps_the_workload_contract() {
     let issuer = MemoryWorkloadIssuer::generate().unwrap();
     workload_contract(&issuer, issuer.root_pem()).await;
+}
+
+fn first_epoch() -> nessa_sql::Epoch {
+    nessa_sql::Epoch::new(1).unwrap()
+}
+
+#[test]
+fn the_sqlite_store_keeps_the_store_contract() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("sandboxes.sqlite3");
+    let open = || {
+        SqlSandboxStore::new(nessa_sql::SqlStore::sqlite(&path, SQL_SCHEMA, first_epoch()).unwrap())
+    };
+    sandbox_store_contract(&open(), &open());
+}
+
+#[test]
+fn the_postgres_store_keeps_the_store_contract() {
+    let Ok(url) = std::env::var("NESSA_POSTGRES_URL") else {
+        eprintln!("NESSA_POSTGRES_URL is not set; the Postgres sandbox store contract did not run");
+        return;
+    };
+    let target = nessa_sql::PostgresTarget {
+        database: nessa_sql::BlockingDatabase::open(&url, nessa_sql::PoolOptions::default())
+            .unwrap(),
+        schema: format!("sandboxes_{}", std::process::id()),
+    };
+    let open = || {
+        SqlSandboxStore::new(
+            nessa_sql::SqlStore::postgres(&target, SQL_SCHEMA, first_epoch()).unwrap(),
+        )
+    };
+    sandbox_store_contract(&open(), &open());
 }
