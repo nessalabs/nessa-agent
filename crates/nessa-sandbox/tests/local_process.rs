@@ -379,6 +379,54 @@ async fn a_relative_root_puts_the_runner_where_the_provider_reads() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_snapshot_into_a_supplied_upload_is_named_by_that_upload() {
+    use nessa_sandbox::application::{SandboxProvider, SnapshotBlobs, SnapshotRequest};
+
+    let root = tempfile::tempdir().unwrap();
+    let provider = local(&root);
+    let blobs = FileSnapshotBlobs::new(root.path().join("snapshots")).unwrap();
+    let harness = Harness {
+        provider: provider.clone(),
+    };
+    let fixture = nessa_sandbox::application::contract_tests::Fixture::new();
+    let image = ImageRef {
+        repository: "ghcr.io/nessalabs/sandbox".to_owned(),
+        digest: [0xab; 32],
+    };
+    let key = placeholder();
+    let spec = |key: &InstanceKey| fixture.spec(key, &fixture.deployment, &image, &secret().0);
+    provider.create(&key, &spec(&key)).await.unwrap();
+    harness.runner_root(&key).await;
+    harness.write_workspace(&key, "work.txt", b"kept").await;
+    let upload = blobs.upload("chosen", MAX_SNAPSHOT_BYTES).await.unwrap();
+    let snapshot = provider
+        .snapshot(
+            &key,
+            SnapshotRequest {
+                upload: Some(upload),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(snapshot.id, "chosen");
+    let next = key.next_generation().unwrap();
+    provider
+        .restore(&next, &spec(&next), &snapshot)
+        .await
+        .unwrap();
+    harness.runner_root(&next).await;
+    assert_eq!(
+        harness.workspace_digest(&next).await,
+        harness.workspace_digest(&key).await
+    );
+    provider.delete_snapshot(&snapshot).await.unwrap();
+    assert!(!blobs.path("chosen").unwrap().exists());
+    for key in [key, next] {
+        provider.destroy(&key).await.unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_local_process_provider_keeps_the_provider_contract() {
     let root = tempfile::tempdir().unwrap();
     let provider = Arc::new(

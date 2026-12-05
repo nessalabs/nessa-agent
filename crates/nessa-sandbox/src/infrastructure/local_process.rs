@@ -372,11 +372,15 @@ impl SandboxProvider for LocalProcessProvider {
         if self.read_instance(&folder).await?.is_none() {
             return Err(SandboxError::NotFound);
         }
-        let id = snapshot_id(key)?;
         let upload = match request.upload {
             Some(upload) => upload,
-            None => self.blobs.upload(&id, self.snapshot_max_bytes).await?,
+            None => {
+                self.blobs
+                    .upload(&snapshot_id(key)?, self.snapshot_max_bytes)
+                    .await?
+            }
         };
+        let id = upload.id.clone();
         let limit = upload.max_bytes.min(self.snapshot_max_bytes);
         let target = match url_path(&upload.url) {
             Some(path) => ArchiveTarget::Out(path.to_str().ok_or_else(|| {

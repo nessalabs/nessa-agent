@@ -48,6 +48,7 @@ impl SnapshotBlobs for FileSnapshotBlobs {
             .await
             .map_err(|error| SandboxError::Unavailable(format!("snapshot folder: {error}")))?;
         Ok(PresignedUpload {
+            id: id.to_owned(),
             url: file_url(&self.path(id)?),
             expires_at_ms: u64::MAX,
             max_bytes,

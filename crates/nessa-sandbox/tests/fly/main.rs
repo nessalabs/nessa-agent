@@ -564,3 +564,33 @@ async fn a_snapshot_may_take_longer_than_one_call() {
         "an archive within its own budget outlives the call timeout, not {snapshot:?}"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_snapshot_into_a_supplied_upload_is_named_by_that_upload() {
+    use nessa_sandbox::application::{SnapshotBlobs, SnapshotRequest};
+
+    let setup = setup(0).await;
+    let blobs = FileSnapshotBlobs::new(setup._snapshots.path()).unwrap();
+    let key = Fixture::new().key(A, 1);
+    setup.provider.create(&key, &spec_for(&key)).await.unwrap();
+    let upload = blobs.upload("chosen", MAX_SNAPSHOT_BYTES).await.unwrap();
+    let snapshot = setup
+        .provider
+        .snapshot(
+            &key,
+            SnapshotRequest {
+                upload: Some(upload),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(snapshot.id, "chosen");
+    let next = key.next_generation().unwrap();
+    setup
+        .provider
+        .restore(&next, &spec_for(&next), &snapshot)
+        .await
+        .unwrap();
+    setup.provider.delete_snapshot(&snapshot).await.unwrap();
+    assert!(!blobs.path("chosen").unwrap().exists());
+}

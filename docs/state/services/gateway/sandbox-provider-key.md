@@ -99,7 +99,10 @@ stateDiagram-v2
   `SnapshotBlobs` address, and a restore boots the runner with
   `NESSA_RESTORE_URL` and `NESSA_RESTORE_SHA256`. `runner_cli.rs` is the one
   owner of the command line's words, answers and exit codes; the runner prints
-  through it. `SnapshotBlobs` and `SecretSource` stand in for P2-3's
+  through it. A snapshot is named by the upload it was written to:
+  `PresignedUpload.id` is the blob's id, and the returned `SnapshotRef.id` is
+  that id, whether the leader supplied the upload or the provider asked
+  `SnapshotBlobs` for one. `SnapshotBlobs` and `SecretSource` stand in for P2-3's
   `BlobStore` and read-only `SecretStore` handle until those land.
 - **Every spec field reaches the instance, or the create is refused.** An
   adapter never accepts a field it cannot carry out. Fly sizes the root disk

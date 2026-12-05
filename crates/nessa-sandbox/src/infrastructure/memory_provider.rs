@@ -258,7 +258,7 @@ impl SandboxProvider for MemoryProvider {
     async fn snapshot(
         &self,
         key: &InstanceKey,
-        _request: SnapshotRequest,
+        request: SnapshotRequest,
     ) -> Result<SnapshotRef, SandboxError> {
         let mut state = self.state();
         let instance = state.instances.get(key).ok_or(SandboxError::NotFound)?;
@@ -275,7 +275,10 @@ impl SandboxProvider for MemoryProvider {
         let tree = instance.workspace.clone();
         state.snapshots_taken += 1;
         let snapshot = SnapshotRef {
-            id: format!("{}-snapshot-{}", key.name(), state.snapshots_taken),
+            id: request.upload.map_or_else(
+                || format!("{}-snapshot-{}", key.name(), state.snapshots_taken),
+                |upload| upload.id,
+            ),
             generation: key.generation,
             bytes,
             sha256: tree_digest(&tree),
