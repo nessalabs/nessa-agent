@@ -35,7 +35,8 @@ export const STORE_OWNERS = [
   },
   {
     fact: "a new store incarnation",
-    pattern: /\b(?:write_)?fresh_incarnation\(|\badopt_restore\(|\bstore_incarnation\s*=|\bstore_incarnation\s+uuid\b/,
+    pattern:
+      /\b(?:write_)?fresh_incarnation\(|\badopt_restore\(|\bstore_incarnation\s*=|\bstore_incarnation\s+uuid\b/,
     owners: [
       "crates/nessa-deployment/src/infrastructure/incarnation.rs",
       "crates/nessa-deployment/src/infrastructure/memory_lease.rs",

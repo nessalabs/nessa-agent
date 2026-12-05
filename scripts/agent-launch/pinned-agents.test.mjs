@@ -1,6 +1,14 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawn } from "node:child_process"
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { after, test } from "node:test"
@@ -22,7 +30,10 @@ const LEAKED = {
   CODEX_API_KEY: "leaked-codex",
 }
 const AGENTS = {
-  claude: { bin: "claude-acp/node_modules/.bin/claude-agent-acp", model: FAKE_MODELS.anthropic },
+  claude: {
+    bin: "claude-acp/node_modules/.bin/claude-agent-acp",
+    model: FAKE_MODELS.anthropic,
+  },
   codex: { bin: "codex-acp/node_modules/.bin/codex-acp", model: FAKE_MODELS.responses },
 }
 
@@ -34,11 +45,15 @@ function launch(agent, placeholders, nativeHome, inherited) {
   const [command, args] = built
     ? [built, []]
     : ["cargo", ["run", "-q", "-p", "nessa-agent-launch", "--example", "launch", "--"]]
-  const text = execFileSync(command, [...args, agent, JSON.stringify(placeholders), nativeHome], {
-    cwd: root,
-    encoding: "utf8",
-    env: built ? inherited : { ...process.env, ...inherited },
-  })
+  const text = execFileSync(
+    command,
+    [...args, agent, JSON.stringify(placeholders), nativeHome],
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: built ? inherited : { ...process.env, ...inherited },
+    },
+  )
   return JSON.parse(text)
 }
 
@@ -78,12 +93,20 @@ function acp(child) {
       buffer = buffer.slice(at + 1)
       if (!line.trim()) continue
       const message = JSON.parse(line)
-      if (message.id !== undefined && message.method === undefined && pending.has(message.id)) {
+      if (
+        message.id !== undefined &&
+        message.method === undefined &&
+        pending.has(message.id)
+      ) {
         pending.get(message.id)(message)
         pending.delete(message.id)
       } else if (message.id !== undefined && message.method !== undefined) {
         child.stdin.write(
-          JSON.stringify({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "not offered" } }) + "\n",
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: message.id,
+            error: { code: -32601, message: "not offered" },
+          }) + "\n",
         )
       }
     }
@@ -91,7 +114,10 @@ function acp(child) {
   return (method, params) =>
     new Promise((resolve, reject) => {
       const id = ++next
-      const timer = setTimeout(() => reject(new Error(`${method} took over ${TURN_MS} ms`)), TURN_MS)
+      const timer = setTimeout(
+        () => reject(new Error(`${method} took over ${TURN_MS} ms`)),
+        TURN_MS,
+      )
       pending.set(id, (message) => {
         clearTimeout(timer)
         resolve(message)
@@ -122,7 +148,8 @@ async function turn(agent, { failWith, configFile = true } = {}) {
   )
   const env = { ...launched.environment }
   if (agent === "codex") {
-    if (configFile) writeFileSync(join(home, launched.configFile.name), launched.configFile.text)
+    if (configFile)
+      writeFileSync(join(home, launched.configFile.name), launched.configFile.text)
     env.CODEX_CONFIG = JSON.stringify({ model: AGENTS.codex.model })
   }
   if (failWith) provider.fail("", { status: failWith, times: 1 })
@@ -148,7 +175,8 @@ async function turn(agent, { failWith, configFile = true } = {}) {
           }
         : {}
     const opened = await call("session/new", { cwd: dir, mcpServers: [], _meta: meta })
-    if (opened.error) return { opened, launched, seen: provider.seen(), helper: helperRuns(dir) }
+    if (opened.error)
+      return { opened, launched, seen: provider.seen(), helper: helperRuns(dir) }
     const prompted = await call("session/prompt", {
       sessionId: opened.result.sessionId,
       prompt: [{ type: "text", text: "say hi" }],
@@ -157,7 +185,9 @@ async function turn(agent, { failWith, configFile = true } = {}) {
       opened,
       prompted,
       launched,
-      seen: provider.seen().filter((request) => /\/(messages|responses)$/.test(request.path)),
+      seen: provider
+        .seen()
+        .filter((request) => /\/(messages|responses)$/.test(request.path)),
       helper: helperRuns(dir),
     }
   } finally {
@@ -169,7 +199,8 @@ async function turn(agent, { failWith, configFile = true } = {}) {
 function assertNoLeak(result) {
   const removed = new Set(result.launched.spec.removedCredentials)
   assert.ok(removed.size > 0)
-  for (const name of removed) assert.equal(result.launched.environment[name], undefined, name)
+  for (const name of removed)
+    assert.equal(result.launched.environment[name], undefined, name)
   for (const run of result.helper) {
     assert.deepEqual(
       run.leaked.filter((name) => removed.has(name)),
@@ -182,7 +213,11 @@ function assertNoLeak(result) {
 for (const agent of Object.keys(AGENTS)) {
   test(`${agent}: the helper's token reaches the model past a dead proxy`, async () => {
     const result = await turn(agent)
-    assert.equal(result.prompted.result?.stopReason, "end_turn", JSON.stringify(result.prompted))
+    assert.equal(
+      result.prompted.result?.stopReason,
+      "end_turn",
+      JSON.stringify(result.prompted),
+    )
     assert.equal(result.seen.length, 1)
     assert.equal(result.seen[0].status, 200)
     assert.equal(result.seen[0].account, "red")
@@ -197,19 +232,31 @@ for (const agent of Object.keys(AGENTS)) {
 
   test(`${agent}: a 401 runs the helper again and retries once`, async () => {
     const result = await turn(agent, { failWith: 401 })
-    assert.equal(result.prompted.result?.stopReason, "end_turn", JSON.stringify(result.prompted))
+    assert.equal(
+      result.prompted.result?.stopReason,
+      "end_turn",
+      JSON.stringify(result.prompted),
+    )
     assert.deepEqual(
       result.seen.map((request) => request.status),
       [401, 200],
     )
     const before = (await turn(agent)).helper.length
-    assert.equal(result.helper.length, before + 1, "one more helper run than a clean turn")
+    assert.equal(
+      result.helper.length,
+      before + 1,
+      "one more helper run than a clean turn",
+    )
     assertNoLeak(result)
   })
 
   test(`${agent}: a 403 is retried, ${agent === "claude" ? "with" : "without"} a new helper run`, async () => {
     const result = await turn(agent, { failWith: 403 })
-    assert.equal(result.prompted.result?.stopReason, "end_turn", JSON.stringify(result.prompted))
+    assert.equal(
+      result.prompted.result?.stopReason,
+      "end_turn",
+      JSON.stringify(result.prompted),
+    )
     assert.deepEqual(
       result.seen.map((request) => request.status),
       [403, 200],

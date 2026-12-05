@@ -61,7 +61,9 @@ export default async function restartStep(run, step, failures) {
           `a ${step.signal} restart changed the store incarnation ${term.store} -> ${next.store}`,
         )
       if (!(next.epoch > term.epoch))
-        failures.push(`a ${step.signal} restart kept epoch ${term.epoch} (now ${next.epoch})`)
+        failures.push(
+          `a ${step.signal} restart kept epoch ${term.epoch} (now ${next.epoch})`,
+        )
       old.close()
       run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
       // The cut-off turn is carried on by a successor: a notice, then the same text.
