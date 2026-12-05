@@ -14,6 +14,7 @@ export function IssuePage({
   crumb,
   backLabel,
   number,
+  mark,
   onBack,
   steps,
   notice,
@@ -24,6 +25,7 @@ export function IssuePage({
   crumb: string
   backLabel: string
   number: number | undefined
+  mark?: ReactNode
   onBack: () => void
   steps?: IssuePageSteps
   notice?: ReactNode
@@ -56,6 +58,7 @@ export function IssuePage({
           <span aria-hidden="true">/</span>
           <span className="issues-crumb-current">#{number ?? ""}</span>
         </nav>
+        {mark}
         <span className="issues-spacer" />
         {steps ? (
           <>

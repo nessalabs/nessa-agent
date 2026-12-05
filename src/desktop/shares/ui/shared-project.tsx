@@ -152,6 +152,7 @@ function SharedProjectPage({
             </span>
             <span className="shared-project-title">{name}</span>
             <span className="shared-project-access">{accessLabels[viewer]}</span>
+            {place.away ? <SharedAway name={place.title} what="project" /> : null}
           </div>
         }
         after={<span className="project-tabs-space" data-tauri-drag-region />}
@@ -171,7 +172,6 @@ function SharedProjectPage({
           )
         })}
       </ProjectTabList>
-      {place.away ? <SharedAway name={place.title} what="project" /> : null}
       <div
         className="project-tab-body nessa-inset-panel"
         role="tabpanel"
