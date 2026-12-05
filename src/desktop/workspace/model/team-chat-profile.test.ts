@@ -1,0 +1,186 @@
+import { describe, expect, it } from "vitest"
+import {
+  isProfileRefusal,
+  pickAfterRead,
+  pickOf,
+  shownProfile,
+  type ChatProfile,
+  type ChatProfiles,
+} from "./team-chat-profile"
+
+const profile = (id: string): ChatProfile => ({
+  id,
+  name: id,
+  agent: "claude",
+  model: "claude-model",
+})
+
+function mulberry32(seed: number) {
+  let a = seed
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+type Phase = "idle" | "picking" | "binding" | "submitting"
+
+interface World {
+  usable: Set<string>
+  bound: string | undefined
+  read: ChatProfiles | undefined
+  picked: string | undefined
+  phase: Phase
+  draft: boolean
+  refusedOpen: boolean
+  others: boolean
+  sentWith: string | undefined
+  mismatch: boolean
+}
+
+const all = ["p1", "p2"]
+
+function step(world: World, next: () => number): void {
+  const choice = Math.floor(next() * 9)
+  const any = all[Math.floor(next() * all.length)]
+  const shown = () => shownProfile(world.read, world.picked)?.id
+  const refused = () => {
+    world.phase = "picking"
+    world.refusedOpen = true
+    world.read = { profiles: [...world.usable].map(profile), bound: world.bound }
+    world.picked = pickAfterRead(undefined, world.read)
+  }
+  switch (choice) {
+    case 0:
+      if (world.phase === "idle") world.draft = true
+      return
+    case 1: {
+      world.read = {
+        profiles: [...world.usable].map(profile),
+        ...(world.bound ? { bound: world.bound } : {}),
+      }
+      world.picked = pickAfterRead(world.picked, world.read)
+      return
+    }
+    case 2:
+      if (world.usable.has(any)) {
+        world.bound = any
+        world.others = true
+      }
+      return
+    case 3:
+      if (world.usable.delete("p2")) world.others = true
+      return
+    case 4:
+      if (world.phase !== "idle" || !world.draft) return
+      if (shown() === undefined) world.phase = "picking"
+      else {
+        world.sentWith = shown()
+        world.phase = "binding"
+      }
+      return
+    case 5: {
+      if (world.phase !== "idle" && world.phase !== "picking") return
+      if (!world.read?.profiles.some((each) => each.id === any)) return
+      world.picked = pickOf(world.read, any)
+      world.refusedOpen = false
+      if (world.phase === "picking") {
+        world.sentWith = any
+        world.phase = "binding"
+      }
+      return
+    }
+    case 6:
+      if (world.phase === "picking") {
+        world.phase = "idle"
+        world.refusedOpen = false
+      }
+      return
+    case 7:
+      if (world.phase !== "binding") return
+      if (world.sentWith !== undefined && world.usable.has(world.sentWith)) {
+        world.bound = world.sentWith
+        world.phase = "submitting"
+      } else refused()
+      return
+    case 8:
+      if (world.phase !== "submitting") return
+      if (world.bound !== undefined && world.usable.has(world.bound)) {
+        world.draft = false
+        world.phase = "idle"
+        world.mismatch ||= world.bound !== world.sentWith
+      } else refused()
+      return
+  }
+}
+
+function check(world: World): void {
+  if (world.phase === "binding" || world.phase === "submitting")
+    expect(world.sentWith).toBeDefined()
+  if (world.phase !== "idle") expect(world.draft).toBe(true)
+  if (world.refusedOpen) expect(world.phase).toBe("picking")
+  if (!world.others) expect(world.refusedOpen).toBe(false)
+  if (!world.others) expect(world.mismatch).toBe(false)
+  if (world.picked !== undefined) expect(world.read?.bound).not.toBe(world.picked)
+  if (
+    world.picked === undefined &&
+    world.read?.bound === undefined &&
+    shownProfile(world.read, world.picked) !== undefined
+  )
+    expect(world.read?.profiles).toHaveLength(1)
+}
+
+describe("team chat profile (TeamChatProfile.tla)", () => {
+  it("holds the model's rules over random runs", () => {
+    for (let seed = 1; seed <= 400; seed++) {
+      const next = mulberry32(seed)
+      const world: World = {
+        usable: new Set(all),
+        bound: undefined,
+        read: undefined,
+        picked: undefined,
+        phase: "idle",
+        draft: false,
+        refusedOpen: false,
+        others: false,
+        sentWith: undefined,
+        mismatch: false,
+      }
+      for (let move = 0; move < 60; move++) {
+        step(world, next)
+        check(world)
+      }
+    }
+  })
+
+  it("shows the pick, else the bound profile, else the only usable one", () => {
+    const read = { profiles: [profile("p1"), profile("p2")], bound: "p2" }
+    expect(shownProfile(read, "p1")?.id).toBe("p1")
+    expect(shownProfile(read, undefined)?.id).toBe("p2")
+    expect(shownProfile({ profiles: [profile("p1"), profile("p2")] }, undefined)).toBe(
+      undefined,
+    )
+    expect(shownProfile({ profiles: [profile("p1")] }, undefined)?.id).toBe("p1")
+    expect(shownProfile({ profiles: [profile("p1")], bound: "gone" }, undefined)?.id).toBe(
+      "p1",
+    )
+  })
+
+  it("drops a pick once a read shows it bound, or no longer usable", () => {
+    expect(pickAfterRead("p1", { profiles: [profile("p1")], bound: "p1" })).toBe(
+      undefined,
+    )
+    expect(pickAfterRead("p1", { profiles: [profile("p2")] })).toBe(undefined)
+    expect(pickAfterRead("p1", { profiles: [profile("p1")], bound: "p2" })).toBe("p1")
+    expect(pickOf({ profiles: [profile("p1")], bound: "p1" }, "p1")).toBe(undefined)
+  })
+
+  it("names the refusals that ask for a profile", () => {
+    expect(isProfileRefusal("profile_required")).toBe(true)
+    expect(isProfileRefusal("profile_not_usable")).toBe(true)
+    expect(isProfileRefusal("owner_required")).toBe(false)
+    expect(isProfileRefusal(undefined)).toBe(false)
+  })
+})

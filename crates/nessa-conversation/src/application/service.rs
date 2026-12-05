@@ -40,7 +40,7 @@ mod team_profiles;
 mod team_registry;
 pub use team_profiles::TurnProfile;
 pub use team_registry::{
-    ListedConnector, ListedProfile, RegistryApplied, RegistryCaller, TeamRegistryError,
+    ConversationProfiles, ListedConnector, ProfileTarget, ListedProfile, RegistryApplied, RegistryCaller, TeamRegistryError,
 };
 mod terminals;
 mod thread_report_admission;

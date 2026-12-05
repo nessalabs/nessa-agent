@@ -36,6 +36,19 @@ describe("team profiles and connectors", () => {
     ])
   })
 
+  it("lists the profiles one chat, or a new chat in one channel, may run on", async () => {
+    const list = { revision: 1, profiles: [], conversationProfileId: "pf_aaaaaaaaaa" }
+    const { api, asked } = recording(list)
+    expect(
+      await api.profilesFor({ conversationId: "00000000-0000-4000-8000-000000000001" }),
+    ).toEqual(list)
+    await api.profilesFor({ channelId: "ch_aaaaaaaaaa" })
+    expect(asked).toEqual([
+      ["profile.list", { conversationId: "00000000-0000-4000-8000-000000000001" }],
+      ["profile.list", { channelId: "ch_aaaaaaaaaa" }],
+    ])
+  })
+
   it("sends each profile change with a fresh request id and the revision read", async () => {
     const { api, asked } = recording(profileChange)
     await api.saveProfile(1, {

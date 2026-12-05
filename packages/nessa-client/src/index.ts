@@ -610,6 +610,7 @@ export { type GroupApi, groupRefusal } from "./presentation/group-api.js"
 export {
   type ConnectorDraft,
   type ProfileDraft,
+  type ProfileTarget,
   type TeamApi,
   teamRefusal,
 } from "./presentation/team-api.js"

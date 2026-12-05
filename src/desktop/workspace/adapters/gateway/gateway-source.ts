@@ -136,8 +136,10 @@ import {
   type SubscriptionApi,
   type StopThreadResult,
   type SubscriptionEnd,
+  type TeamApi,
   type ViewFrame,
 } from "@nessa/client"
+import type { ChatProfiles } from "../../model/team-chat-profile"
 import { HostRefusalError } from "../../../../host/startup-refusals"
 import { isSignedOut } from "../../../../session"
 import { agentForProvider } from "../../../model/composer-options"
@@ -210,6 +212,7 @@ export interface GatewayClient {
     Partial<Pick<ConversationApi, "message">>
   /** Where a message's images are put before it names them. */
   readonly attachments: Pick<AttachmentApi, "begin" | "upload">
+  readonly team?: Pick<TeamApi, "profilesFor" | "setProfile">
   readonly subscriptions: Pick<SubscriptionApi, "view" | "list">
   /** The person's channels, which the index lists and a new session names. */
   readonly channels: Pick<ChannelApi, "list" | "create">
@@ -1904,8 +1907,17 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       } catch (error) {
         return Promise.reject(error)
       }
-      // Only a first message opens its conversation, on the model chosen for it.
+      const profileId = message.profileId
       const open = async (live: () => boolean) => {
+        await create(live)
+        if (profileId)
+          await dispatch(live, (connected) => {
+            if (!connected.team) throw new WorkspaceSourceError("not-supported")
+            return connected.team.setProfile(sessionId, profileId)
+          })
+      }
+      // Only a first message opens its conversation, on the model chosen for it.
+      const create = async (live: () => boolean) => {
         if (!start) return
         const agent = agentForProvider(model.provider)
         // A chat on a cloud machine answers its creation only once the
@@ -2017,6 +2029,17 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         await within((live) => submit(live, submitted), undefined, budgetMs)
       })()
     },
+    profiles: (sessionId, channelId) =>
+      within(async (live) => {
+        const channel = channelId === undefined ? undefined : gatewayChannelId(channelId)
+        const listed = await dispatch(live, (connected) => {
+          if (!connected.team) throw new WorkspaceSourceError("not-supported")
+          return connected.team.profilesFor(
+            channel ? { channelId: channel } : { conversationId: sessionId },
+          )
+        })
+        return chatProfiles(listed)
+      }),
     approve: (sessionId, approvalId, scope, _initiator, optionId) =>
       scope === "always" && optionId !== REMEMBER_ALLOW_OPTION
         ? // Any other always is refused before a read. The projection offers
@@ -2503,6 +2526,18 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
 }
 
 function noop() {}
+
+function chatProfiles(listed: Awaited<ReturnType<TeamApi["profilesFor"]>>): ChatProfiles {
+  return {
+    profiles: listed.profiles.map(({ profileId, name, agent, model }) => ({
+      id: profileId,
+      name,
+      agent,
+      model,
+    })),
+    ...(listed.conversationProfileId ? { bound: listed.conversationProfileId } : {}),
+  }
+}
 
 /** Whether `cursor` is behind `applied` in the same stored history (D8). Another history replaces. */
 function behind(

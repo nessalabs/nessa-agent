@@ -1,4 +1,6 @@
-use super::{ChannelError, ConversationCaller, ConversationError, ConversationService};
+use super::{
+    ChannelError, ConversationCaller, ConversationError, ConversationService, TeamRegistryError,
+};
 use crate::application::agent_profiles::{
     profile_for_turn, AgentProfile, BindingApplied, TeamProfiles, TurnProfileRefusal,
 };
@@ -68,6 +70,27 @@ impl ConversationService {
             },
             target: None,
         })
+    }
+
+    pub(super) fn may_bind(
+        &self,
+        caller: &ConversationCaller,
+        owner: &Owner,
+        deleted: bool,
+        profile: &AgentProfile,
+        root: &GroupId,
+    ) -> Result<bool, TeamRegistryError> {
+        let profile_owner = OwnerRef::Group(profile.owner.clone());
+        let fact = ProfileFact {
+            owner: &profile_owner,
+            owner_is_root: &profile.owner == root,
+            connectors: &[],
+        };
+        match self.profile_ask(caller, owner, deleted, fact) {
+            AccessDecision::Allow { .. } => Ok(true),
+            AccessDecision::Deny(AccessDenial::Unavailable) => Err(TeamRegistryError::Unavailable),
+            AccessDecision::Deny(_) => Ok(false),
+        }
     }
 
     pub async fn set_profile(

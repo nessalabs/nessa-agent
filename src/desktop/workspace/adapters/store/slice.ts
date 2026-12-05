@@ -2,6 +2,11 @@ import type { PlaceSwitch } from "../../model/project-place"
 import type { TerminalEntry } from "../../model/terminal"
 import type { ModelChoice } from "../../model/model-choice"
 import type { FailureDiagnostic } from "../../model/failure"
+import {
+  pickAfterRead,
+  pickOf,
+  type ChatProfilesRead,
+} from "../../model/team-chat-profile"
 /**
  * The workspace in the desktop store. Each case applies one use case from
  * `application/usecases/`, so the rules live there and this file only names
@@ -390,6 +395,37 @@ const workspaceSlice = createSlice({
         state.modelChoices[payload.sessionId].requestId === payload.requestId
       )
         delete state.modelChoices[payload.sessionId]
+    },
+    chatProfilesAsked: (
+      state,
+      { payload }: PayloadAction<{ sessionId: string; token: string }>,
+    ) => {
+      state.chatProfileReads[payload.sessionId] = payload.token
+    },
+    chatProfilesAnswered: (
+      state,
+      {
+        payload,
+      }: PayloadAction<{ sessionId: string; token: string; read: ChatProfilesRead }>,
+    ) => {
+      const { sessionId, token, read } = payload
+      if (state.chatProfileReads[sessionId] !== token) return
+      delete state.chatProfileReads[sessionId]
+      state.chatProfiles[sessionId] = read
+      if (read.kind !== "read") return
+      const kept = pickAfterRead(state.profilePicks[sessionId], read.value)
+      if (kept === undefined) delete state.profilePicks[sessionId]
+      else state.profilePicks[sessionId] = kept
+    },
+    profilePicked: (
+      state,
+      { payload }: PayloadAction<{ sessionId: string; profileId: string }>,
+    ) => {
+      const { sessionId, profileId } = payload
+      const read = state.chatProfiles[sessionId]
+      const kept = pickOf(read?.kind === "read" ? read.value : undefined, profileId)
+      if (kept === undefined) delete state.profilePicks[sessionId]
+      else state.profilePicks[sessionId] = kept
     },
     chooseModel: (state, { payload }: Payload<{ sessionId: string; model: ModelRef }>) =>
       sessions.chooseModel(state, payload),

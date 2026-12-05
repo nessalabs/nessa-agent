@@ -1,0 +1,52 @@
+export type ProfileAgent = "claude" | "codex"
+
+export interface ChatProfile {
+  readonly id: string
+  readonly name: string
+  readonly agent: ProfileAgent
+  readonly model: string
+}
+
+export interface ChatProfiles {
+  readonly profiles: ChatProfile[]
+  readonly bound?: string
+}
+
+export type ChatProfilesRead =
+  | { readonly kind: "read"; readonly value: ChatProfiles }
+  | { readonly kind: "failed" }
+
+const refusals: ReadonlySet<string> = new Set(["profile_required", "profile_not_usable"])
+
+export function isProfileRefusal(code: string | undefined): boolean {
+  return code !== undefined && refusals.has(code)
+}
+
+export function shownProfile(
+  read: ChatProfiles | undefined,
+  picked: string | undefined,
+): ChatProfile | undefined {
+  if (!read) return undefined
+  const find = (id: string | undefined) =>
+    id === undefined ? undefined : read.profiles.find((profile) => profile.id === id)
+  return (
+    find(picked) ??
+    find(read.bound) ??
+    (read.profiles.length === 1 ? read.profiles[0] : undefined)
+  )
+}
+
+export function pickAfterRead(
+  picked: string | undefined,
+  read: ChatProfiles,
+): string | undefined {
+  if (picked === undefined || picked === read.bound) return undefined
+  return read.profiles.some((profile) => profile.id === picked) ? picked : undefined
+}
+
+export function pickOf(
+  read: ChatProfiles | undefined,
+  id: string,
+): string | undefined {
+  return read?.bound === id ? undefined : id
+}

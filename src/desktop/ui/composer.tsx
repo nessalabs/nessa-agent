@@ -19,6 +19,7 @@ import {
   ModelMark,
 } from "./catalogue-model-picker"
 import { ComposerSpoken } from "./composer-spoken"
+import { ComposerProfilePicker, type ComposerProfile } from "./composer-profile-picker"
 import { DesktopIcon } from "./icons"
 import { IconButton } from "./icon-button"
 import { tooltip } from "./tooltip"
@@ -123,6 +124,7 @@ export function Composer({
   onTextChange,
   placeholder = "What would you like to work on?",
   settings = true,
+  profile,
 }: {
   /** Whether the composer shows as a full writing page rather than a card. */
   page: boolean
@@ -177,6 +179,7 @@ export function Composer({
    * them, only the draft and Send.
    */
   settings?: boolean
+  profile?: ComposerProfile
 }) {
   const draft = text
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -198,6 +201,10 @@ export function Composer({
   const empty = draft.trim() === "" && images.length === 0
   const send = () => {
     if (!onSend || empty) return
+    if (profile && !profile.shown) {
+      profile.onAsk()
+      return
+    }
     onSend(draft.trim())
   }
   const model = shown && findComposerModel(shown.provider, shown.modelId)
@@ -318,34 +325,40 @@ export function Composer({
                 {attached ? (
                   <AttachButton onFiles={attached.onPaste} note={attached.note} />
                 ) : null}
-                <span
-                  className="desktop-tip-anchor"
-                  {...said(modelNote)}
-                  {...tooltip(
-                    modelNote?.text ??
-                      (onModelChange
-                        ? "Model and thinking"
-                        : "Thinking. Start a new conversation to choose another model"),
-                    { side: "above" },
-                  )}
-                >
-                  {picker}
-                </span>
-                <span
-                  className="desktop-tip-anchor"
-                  {...tooltip(
-                    model?.fastMode ? "Fast mode" : "This model has no Fast mode",
-                    { side: "above" },
-                  )}
-                >
-                  {/* Fast is remembered while switching models, but only on for one that has it. */}
-                  <ModelFastMode
-                    pressed={fast && model?.fastMode === true}
-                    onPressedChange={setFast}
-                    disabled={!model?.fastMode}
-                    className="desktop-chip desktop-composer-fast"
-                  />
-                </span>
+                {profile ? (
+                  <ComposerProfilePicker profile={profile} />
+                ) : (
+                  <>
+                    <span
+                      className="desktop-tip-anchor"
+                      {...said(modelNote)}
+                      {...tooltip(
+                        modelNote?.text ??
+                          (onModelChange
+                            ? "Model and thinking"
+                            : "Thinking. Start a new conversation to choose another model"),
+                        { side: "above" },
+                      )}
+                    >
+                      {picker}
+                    </span>
+                    <span
+                      className="desktop-tip-anchor"
+                      {...tooltip(
+                        model?.fastMode ? "Fast mode" : "This model has no Fast mode",
+                        { side: "above" },
+                      )}
+                    >
+                      {/* Fast is remembered while switching models, but only on for one that has it. */}
+                      <ModelFastMode
+                        pressed={fast && model?.fastMode === true}
+                        onPressedChange={setFast}
+                        disabled={!model?.fastMode}
+                        className="desktop-chip desktop-composer-fast"
+                      />
+                    </span>
+                  </>
+                )}
               </>
             ) : (
               <>
@@ -367,6 +380,7 @@ export function Composer({
                 />
                 {/* Opened from +; its chip is not shown, and focus goes back to +. */}
                 <span hidden>{picker}</span>
+                {profile ? <ComposerProfilePicker profile={profile} /> : null}
               </>
             )}
           </div>

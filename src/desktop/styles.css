@@ -1571,6 +1571,14 @@ html:not(.dark) [data-surface] {
   height: 11px;
 }
 
+.desktop-chip-profile[data-unchosen] {
+  color: color-mix(in oklab, var(--desktop-light-edge), var(--foreground) 35%);
+}
+
+.desktop-profile-menu .desktop-provider-mark {
+  margin-right: 2px;
+}
+
 /* Fast beside the model: an icon-only chip, as square as the chip is tall. */
 .desktop-composer .desktop-composer-fast {
   width: 30px;

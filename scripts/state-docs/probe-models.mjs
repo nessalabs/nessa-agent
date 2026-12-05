@@ -52,6 +52,7 @@ import { probes as shareDialog } from "./probes/share-dialog.mjs"
 import { probes as sharedWithYou } from "./probes/shared-with-you.mjs"
 import { probes as sharedProject } from "./probes/shared-project.mjs"
 import { probes as teamMembers } from "./probes/team-members.mjs"
+import { probes as teamChatProfile } from "./probes/team-chat-profile.mjs"
 import { probes as deploymentLeader } from "./probes/deployment-leader.mjs"
 import { probes as hostedSignIn } from "./probes/hosted-sign-in.mjs"
 import { probes as hostedTokenHolder } from "./probes/hosted-token-holder.mjs"
@@ -120,6 +121,7 @@ const probes = [
   ...sharedWithYou,
   ...sharedProject,
   ...teamMembers,
+  ...teamChatProfile,
   ...deploymentLeader,
   ...hostedSignIn,
   ...hostedTokenHolder,

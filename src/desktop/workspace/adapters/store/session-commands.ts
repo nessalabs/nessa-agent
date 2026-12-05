@@ -4,8 +4,6 @@ import type { SignInAgent } from "../../../../provider-authentication/model/reco
  * answer, stop, pin, archive, rename, delete — and whether this host can
  * open a provider's login. Re-exported by `commands.ts`, the one list.
  */
-import { parseQualifiedId } from "../../model/gateway-id"
-import { channelOnGateway } from "../../model/project-join"
 import { applyStagedModel, modelChanging } from "./model-commands"
 import {
   atWork,
@@ -59,6 +57,7 @@ import {
 import { accessToStart } from "../../application/usecases/access"
 import type { AccessMode } from "../../model/access"
 import type { WorkspaceCommand } from "./commands"
+import { profileForNextTurn, startsIn, teamChat } from "./profile-commands"
 import { workspaceActions } from "./slice"
 
 const {
@@ -78,17 +77,6 @@ function hasCurrentHome(state: WorkspaceState, sessionId: string): boolean {
   const session = sessionOf(state, sessionId)
   const local = draft ?? (session && !knownToSource(session) ? session : undefined)
   return !local || Boolean(channelOf(state, local.channelId))
-}
-
-/**
- * The channel a session of `project` starts in: the project's own channel on
- * the gateway the session was minted on, which is its root or a twin on a box
- * (project-join.ts). A project the index has no places for starts in itself.
- */
-function startsIn(state: WorkspaceState, project: string, sessionId: string): string {
-  const channel = channelOf(state, project)
-  if (!channel) return project
-  return channelOnGateway(channel, parseQualifiedId(sessionId).gatewayId) ?? project
 }
 
 /**
@@ -122,6 +110,9 @@ function deliver(
       )
       return "not-asked"
     }
+    const profileId = teamChat(state, sessionId)
+      ? profileForNextTurn(state, sessionId)?.id
+      : undefined
     const starting = knownToSource(session) ? undefined : accessToStart(state, sessionId)
     // Captured by this message: a pick after it is the newer word, not this one.
     if (starting?.by === "person")
@@ -136,6 +127,7 @@ function deliver(
         ...(message.localImages?.length ? { images: message.localImages } : {}),
         ...(message.spoken ? { spoken: true as const } : {}),
         model,
+        ...(profileId ? { profileId } : {}),
         start: knownToSource(session)
           ? undefined
           : {
