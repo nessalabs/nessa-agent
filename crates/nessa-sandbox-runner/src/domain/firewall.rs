@@ -1,25 +1,9 @@
 use std::net::{IpAddr, SocketAddr};
 
-use serde::Deserialize;
-
 pub const TABLE: &str = "nessa_runner";
 pub const DECIDED_MARK: u32 = 0x7481;
 pub const MODEL_PORT: u16 = 7480;
 pub const PROXY_PORT: u16 = 7481;
-
-#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
-#[serde(deny_unknown_fields)]
-pub struct EgressRule {
-    pub host: String,
-    pub port: u16,
-}
-
-pub fn egress_rules(value: &str) -> Result<Vec<EgressRule>, serde_json::Error> {
-    let mut rules: Vec<EgressRule> = serde_json::from_str(value)?;
-    rules.sort();
-    rules.dedup();
-    Ok(rules)
-}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Ruleset {
@@ -118,21 +102,5 @@ mod tests {
         assert!(text
             .trim_end()
             .ends_with("meta skuid 0 meta l4proto tcp reject with tcp reset\n  }\n}"));
-    }
-
-    #[test]
-    fn egress_rules_parse_sorted() {
-        let rules = egress_rules(
-            r#"[{"host":"b","port":443},{"host":"a","port":443},{"host":"a","port":443}]"#,
-        )
-        .unwrap();
-        assert_eq!(
-            rules
-                .iter()
-                .map(|rule| rule.host.as_str())
-                .collect::<Vec<_>>(),
-            ["a", "b"]
-        );
-        assert!(egress_rules(r#"[{"host":"a","port":443,"x":1}]"#).is_err());
     }
 }

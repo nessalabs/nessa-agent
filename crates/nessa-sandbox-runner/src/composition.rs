@@ -19,14 +19,14 @@ use crate::{
     cli::{ArchiveTarget, EXIT_BUSY, EXIT_RESTORE_FAILED, EXIT_TOO_LARGE},
     domain::{
         environment::Places,
-        firewall::{egress_rules, EgressRule, Ruleset, MODEL_PORT, PROXY_PORT},
+        firewall::{Ruleset, MODEL_PORT, PROXY_PORT},
         paths::{RunnerPaths, GIT_CREDENTIAL_HELPER, TOKEN_HELPER},
         runner::{Adoption, BootFacts, Event, Runner, UidPool},
     },
     infrastructure::{
         archive::{live_tree_digest, unpack_archive, write_archive, ArchiveError, ArchiveFile},
         egress_proxy::{self, Attribution, ProxySetup},
-        firewall,
+        firewall::{self, egress_rules, EgressRule},
         leader_socket::WebSocketLeader,
         marked::Dialer,
         model_forwarder::{self, public_roots, ModelForwarder},
