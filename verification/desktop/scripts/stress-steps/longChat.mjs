@@ -302,9 +302,7 @@ export default async function longChatStep(run, step, failures) {
     )
   const earlyTop = page.locator(".workspace-to-top").first()
   if ((await earlyTop.getAttribute("aria-hidden")) === "true")
-    failures.push(
-      "Jump to Top was not offered several screens up a chat not read yet",
-    )
+    failures.push("Jump to Top was not offered several screens up a chat not read yet")
   else {
     await earlyTop.evaluate((button) => button.click())
     const reachedFirst = await waitFor(
