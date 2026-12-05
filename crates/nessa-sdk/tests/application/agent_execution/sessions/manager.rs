@@ -799,6 +799,7 @@ fn invocation(id: &str, complete: bool) -> InvocationRecord {
         },
         actor: ActionContext::new("user", "test", "invoke").unwrap(),
         initiation: Initiation::owner(),
+        host_facts: None,
         notes: Vec::new(),
         handoff: None,
         acknowledgement: SubmissionAcknowledgement::Pending,

@@ -20,7 +20,7 @@ use crate::application::agent_execution::{
 };
 use crate::domain::{
     agent_execution::{
-        executions::{ExecutionId, Initiator, MessageChunk, MessageId, MessageKind},
+        executions::{ExecutionId, HostTurnFacts, Initiator, MessageChunk, MessageId, MessageKind},
         permissions::{
             PermissionEffect, PermissionId, PermissionReviewDeadline, PermissionToolClass,
             RefusalOutcome, ReviewDecline, ReviewDeclineId, ReviewDeclineReason,
@@ -36,6 +36,7 @@ use crate::domain::{
     },
     common::value_objects::{ImageMediaType, MediaType, Sha256Digest},
 };
+use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
@@ -233,6 +234,9 @@ pub(super) struct Metadata {
     pub(super) actor: Actor,
     /// Who started the turn and whether its tools were checked.
     pub(super) initiation: Initiation,
+    /// The host's facts about the turn, base64; absent when it gave none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) host_facts: Option<String>,
     /// The notes the turn took, in the order it took them; absent when none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) notes: Vec<String>,
@@ -544,6 +548,10 @@ impl From<&InvocationRecord> for Metadata {
             reserved_output_tokens: value.request.reserved_output_tokens,
             actor: (&value.actor).into(),
             initiation: (&value.initiation).into(),
+            host_facts: value
+                .host_facts
+                .as_ref()
+                .map(|facts| STANDARD.encode(facts.as_bytes())),
             notes: value.notes.iter().map(|id| id.as_str().into()).collect(),
             handoff: value.handoff.as_ref().map(|id| id.as_str().into()),
             acknowledgement: (&value.acknowledgement).into(),
@@ -778,6 +786,16 @@ impl Metadata {
             },
             actor: self.actor.decode()?,
             initiation,
+            host_facts: self
+                .host_facts
+                .map(|text| {
+                    STANDARD
+                        .decode(text)
+                        .ok()
+                        .and_then(HostTurnFacts::new)
+                        .ok_or_else(|| corrupt("host turn facts"))
+                })
+                .transpose()?,
             notes: self
                 .notes
                 .into_iter()

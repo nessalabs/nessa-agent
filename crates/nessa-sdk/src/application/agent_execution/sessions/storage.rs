@@ -17,9 +17,9 @@ use crate::application::agent_execution::providers::{
 pub use crate::domain::agent_execution::sessions::ProviderContext;
 use crate::domain::agent_execution::{
     executions::{
-        ExecutionId, ExecutionOutcome, Initiation, InvocationCancellation, InvocationKind,
-        InvocationStage, QueueMutation, SchedulingCause, SchedulingInitiator, SchedulingTransition,
-        SchedulingTransitionError,
+        ExecutionId, ExecutionOutcome, HostTurnFacts, Initiation, InvocationCancellation,
+        InvocationKind, InvocationStage, QueueMutation, SchedulingCause, SchedulingInitiator,
+        SchedulingTransition, SchedulingTransitionError,
     },
     sessions::SessionId,
 };
@@ -766,6 +766,10 @@ pub struct InvocationRecord {
     /// Whether the conversation's owner or a share grant started this turn, and
     /// whether its tools were checked. Retries must preserve it.
     pub initiation: Initiation,
+    /// What the host fixed about this turn at admission, opaque to the SDK.
+    /// A retry must carry the same facts; a successor turn carries its
+    /// predecessor's unchanged. `None` for a turn the host attached none to.
+    pub host_facts: Option<HostTurnFacts>,
     /// The `next_turn` notes this turn took, in saved order, assigned by
     /// saving this record. The conversation chooses them at admission; a
     /// retry finds them here and chooses nothing again.
@@ -1382,6 +1386,7 @@ mod committed_tests {
                 target_event_offset: None,
                 actor: ActionContext::new("user", "surface", "request").unwrap(),
                 initiation: Initiation::owner(),
+                host_facts: None,
                 notes: Vec::new(),
                 handoff: None,
                 acknowledgement: SubmissionAcknowledgement::Pending,

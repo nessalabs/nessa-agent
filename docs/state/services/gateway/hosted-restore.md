@@ -102,7 +102,7 @@ derived from its predecessor) are issued again.
 | Fact | Owner | Others |
 |---|---|---|
 | The term a leader holds: (store incarnation, epoch) | the lease row in `d_<D>` | runners, the egress proxy, every fence |
-| The store incarnation | the lease row. Three writers: schema creation (the first incarnation), `nessa deployment recreate`, and `adopt_restore` (every restore, a local `BackupRestore` included) | tokens, sandboxes and `u_<D>` keys carry it, never choose it |
+| The store incarnation | the lease row (locally the file `deployment.incarnation`). Three writers: schema creation (the first incarnation; locally `LocalLease` when the file is absent), `nessa deployment recreate` with it, and a restore: `adopt_restore` for a hosted one, the accept step of a local `BackupRestore` | tokens, sandboxes and `u_<D>` keys carry it, never choose it |
 | The restored epoch | `adopt_restore`: the epoch of the grant it took on the live lease row | every copied fence is raised to it in the copy transaction |
 | Which sandboxes exist | the `SandboxProvider`, listed by the deployment label | the leader's sandbox records |
 | Model usage, revocations, refusals | `u_<D>`, never copied by a restore; revocation and refusal keys carry the store incarnation | budgets, admin views, the leader's admission read |

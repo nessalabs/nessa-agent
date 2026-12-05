@@ -1,6 +1,8 @@
-use crate::{Epoch, ReplicaId, SlotId};
+use crate::{Epoch, LeaseTerm, ReplicaId, SlotId, StoreIncarnation};
 use async_trait::async_trait;
 use std::{fmt, time::Duration};
+
+pub const DEFAULT_LEASE_TTL: Duration = Duration::from_secs(10);
 
 #[async_trait]
 pub trait DeploymentLease: Send + Sync + 'static {
@@ -18,6 +20,16 @@ pub struct LeaseGrant {
     pub replica: ReplicaId,
     pub epoch: Epoch,
     pub ttl: Duration,
+    pub store: StoreIncarnation,
+}
+
+impl LeaseGrant {
+    pub fn term(&self) -> LeaseTerm {
+        LeaseTerm {
+            store: self.store,
+            epoch: self.epoch,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

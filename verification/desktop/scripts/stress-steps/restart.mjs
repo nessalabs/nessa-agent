@@ -1,5 +1,6 @@
 import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { connectClient, waitFor } from "../lib/gateway-stack.mjs"
+import { leaseTerm } from "../lib/gateway-namespace.mjs"
 import {
   INSTANCE,
   expectShown,
@@ -14,7 +15,7 @@ import {
 export const plan = {
   knob: "restarts",
   default: 1,
-  what: "gateway restarts during a running turn (crash or shutdown)",
+  what: "gateway restarts during a running turn (crash or shutdown); each keeps the store incarnation and takes a higher epoch",
   shuffled: 70,
 }
 
@@ -52,7 +53,17 @@ export default async function restartStep(run, step, failures) {
       const before = failures.length
       const old = run.client
       run.restarts += 1
+      const term = leaseTerm(run.stack.gateway.environment)
       await run.stack.gateway.restart(step.signal)
+      const next = leaseTerm(run.stack.gateway.environment)
+      if (next.store !== term.store)
+        failures.push(
+          `a ${step.signal} restart changed the store incarnation ${term.store} -> ${next.store}`,
+        )
+      if (!(next.epoch > term.epoch))
+        failures.push(
+          `a ${step.signal} restart kept epoch ${term.epoch} (now ${next.epoch})`,
+        )
       old.close()
       run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
       // The cut-off turn is carried on by a successor: a notice, then the same text.

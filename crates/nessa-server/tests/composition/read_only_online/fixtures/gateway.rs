@@ -1054,6 +1054,7 @@ fn stored_phone_file(owner: &str) -> SessionChange {
         },
         actor: ActionContext::new(owner, "native-fixture", "phone-file").unwrap(),
         initiation: Initiation::owner(),
+        host_facts: None,
         notes: vec![],
         handoff: None,
         acknowledgement: SubmissionAcknowledgement::Pending,

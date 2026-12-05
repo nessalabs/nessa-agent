@@ -1906,6 +1906,7 @@ async fn write_deferred_turn(storage: &RecordStorage, id: &str) -> Result<(), St
         actor: ActionContext::new("person", "panel", "deferred-turn")
             .map_err(|error| error.to_string())?,
         initiation: Initiation::owner(),
+        host_facts: None,
         notes: Vec::new(),
         handoff: None,
         acknowledgement: SubmissionAcknowledgement::Acknowledged,

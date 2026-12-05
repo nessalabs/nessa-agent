@@ -667,6 +667,7 @@ async fn restored_scheduling_from_a_custom_store_is_validated_before_provider_op
             request: request("corrupt"),
             actor: actor(),
             initiation: Initiation::owner(),
+            host_facts: None,
             notes: Vec::new(),
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Pending,

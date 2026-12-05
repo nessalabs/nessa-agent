@@ -309,6 +309,7 @@ async fn save_loaded(storage: &RecordStorage, id: &str) -> Result<(), String> {
         actor: ActionContext::new("person", "panel", "restored-turn")
             .map_err(|error| error.to_string())?,
         initiation: Initiation::owner(),
+        host_facts: None,
         notes: Vec::new(),
         handoff: None,
         acknowledgement: SubmissionAcknowledgement::Acknowledged,

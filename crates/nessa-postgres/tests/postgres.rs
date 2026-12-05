@@ -1,4 +1,4 @@
-use nessa_deployment::application::contract_tests::lease_contract;
+use nessa_deployment::application::contract_tests::{lease_contract, RestoreWriter};
 use nessa_deployment::DeploymentId;
 use nessa_postgres::{
     ensure_schema, DeploymentSchemas, LeaseConnections, Pool, PoolOptions, PostgresError,
@@ -132,7 +132,60 @@ async fn the_postgres_lease_keeps_the_contract() {
     )
     .await
     .unwrap();
-    lease_contract(&lease, ttl).await;
+    lease_contract(
+        &lease,
+        ttl,
+        &RestoreDouble {
+            pool: pool().unwrap(),
+            schema: schemas.deployment,
+        },
+    )
+    .await;
+}
+
+struct RestoreDouble {
+    pool: Pool,
+    schema: String,
+}
+
+#[async_trait::async_trait]
+impl RestoreWriter for RestoreDouble {
+    async fn write_fresh_store(&self) {
+        self.pool
+            .get()
+            .await
+            .unwrap()
+            .batch_execute(&format!(
+                "UPDATE \"{}\".deployment_lease SET store_incarnation=gen_random_uuid()",
+                self.schema
+            ))
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn the_term_reads_the_row_without_holding_the_lease() {
+    use nessa_deployment::application::DeploymentLease;
+    let Some(url) = url() else { return };
+    let ttl = Duration::from_secs(5);
+    let schemas = fresh("term");
+    let lease = PostgresLease::open(
+        LeaseConnections::open(&url).unwrap(),
+        &schemas.deployment,
+        ttl,
+    )
+    .await
+    .unwrap();
+    assert_eq!(lease.read_term().await.unwrap(), None);
+    let replica = lease
+        .join(&nessa_deployment::SlotId::new("a").unwrap())
+        .await
+        .unwrap();
+    let grant = lease.acquire(&replica).await.unwrap().unwrap();
+    assert_eq!(lease.read_term().await.unwrap(), Some(grant.term()));
+    lease.release(&grant).await.unwrap();
+    assert_eq!(lease.read_term().await.unwrap(), Some(grant.term()));
 }
 
 #[tokio::test]
