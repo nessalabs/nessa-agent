@@ -139,12 +139,21 @@ const DROPPED_HEADERS: [&str; 14] = [
     "proxy-connection",
 ];
 
+const FORWARDED_HEADERS: [&str; 6] = [
+    "content-type",
+    "accept",
+    "user-agent",
+    "anthropic-version",
+    "anthropic-beta",
+    "openai-beta",
+];
+
 fn forwarded(headers: &[(String, String)]) -> Vec<(String, String)> {
     headers
         .iter()
         .filter(|(name, _)| {
             let name = name.to_ascii_lowercase();
-            !DROPPED_HEADERS.contains(&name.as_str()) && !name.starts_with("x-forwarded-")
+            FORWARDED_HEADERS.contains(&name.as_str()) || name.starts_with("x-stainless-")
         })
         .cloned()
         .collect()

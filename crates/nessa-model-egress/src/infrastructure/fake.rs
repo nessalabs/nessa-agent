@@ -30,6 +30,7 @@ pub struct FakeSeen {
     pub path: String,
     pub model: String,
     pub provider_request_id: String,
+    pub headers: Vec<(String, String)>,
 }
 
 pub struct FakeGateway {
@@ -109,6 +110,7 @@ impl ModelGateway for FakeGateway {
                     path: request.path.clone(),
                     model: request.model.clone(),
                     provider_request_id: id.clone(),
+                    headers: request.headers.clone(),
                 });
             }
             id

@@ -114,6 +114,9 @@ fn messages(token: &str, model: &str) -> Incoming {
             ("x-api-key".into(), token.to_owned()),
             ("content-type".into(), "application/json".into()),
             ("idempotency-key".into(), "from-the-agent".into()),
+            ("accept-encoding".into(), "gzip, br".into()),
+            ("openai-organization".into(), "org-elsewhere".into()),
+            ("anthropic-version".into(), "2023-06-01".into()),
         ],
         body: Bytes::from(format!(
             r#"{{"model":"{model}","max_tokens":100,"messages":[]}}"#
@@ -173,6 +176,12 @@ async fn a_reported_answer_settles_one_row_per_provider_request() {
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].key, "sk-team");
     assert_eq!(seen[0].path, "/v1/messages");
+    let names: Vec<_> = seen[0]
+        .headers
+        .iter()
+        .map(|(name, _)| name.to_ascii_lowercase())
+        .collect();
+    assert_eq!(names, vec!["content-type", "anthropic-version"]);
     assert_eq!(seen[0].idempotency, rows[0].request_id);
     assert_eq!(
         rows[0].provider_request_id.as_deref(),
