@@ -76,6 +76,11 @@ impl TerminalHub {
             cols: live.size.cols,
             rows: live.size.rows,
             record,
+            generation: self
+                .resume
+                .as_ref()
+                .map(|resume| resume.generation_of(&live.entry.id))
+                .unwrap_or(0),
         })
     }
 
@@ -133,29 +138,31 @@ impl TerminalHub {
         match command {
             Some(_) => {
                 if let Some(saved) = self.saved_terminal(terminal) {
-                    match resume.store.commit(&ResumeWrite {
-                        settings: None,
-                        save: vec![saved.clone()],
-                        remove: Vec::new(),
-                        audit: evidence(
-                            now,
-                            ResumeFact::Saved,
-                            terminal,
-                            "absent",
-                            "saved",
-                            ResumeCause::Helper,
-                            "program",
+                    let generation = saved.generation;
+                    match resume.commit_or_gap(
+                        terminal,
+                        ResumeWrite {
+                            settings: None,
+                            save: vec![saved.clone()],
+                            remove: Vec::new(),
+                            audit: evidence(
+                                now,
+                                ResumeFact::Saved,
+                                terminal,
+                                "absent",
+                                "saved",
+                                ResumeCause::Helper,
+                                "program",
+                            ),
+                        },
+                        RecordGap::Save { generation },
+                    ) {
+                        Ok(()) => tracing::info!(
+                            target: "nessa::terminal",
+                            terminal = %terminal,
+                            program = %saved.record.argv.first().map(String::as_str).unwrap_or(""),
+                            "terminal program will be kept across restarts"
                         ),
-                    }) {
-                        Ok(()) => {
-                            resume.keep(terminal);
-                            tracing::info!(
-                                target: "nessa::terminal",
-                                terminal = %terminal,
-                                program = %saved.record.argv.first().map(String::as_str).unwrap_or(""),
-                                "terminal program will be kept across restarts"
-                            );
-                        }
                         Err(error) => tracing::warn!(
                             target: "nessa::terminal",
                             terminal = %terminal,
@@ -166,21 +173,27 @@ impl TerminalHub {
                 }
             }
             None => {
-                let owned = resume
-                    .pending_forget
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .contains_key(terminal);
+                let generation = resume.generation_of(terminal);
+                if resume.gap_open(terminal, |gap| matches!(gap, RecordGap::Forget { .. })) {
+                    return;
+                }
                 let still_saved = resume
                     .store
                     .saved()
                     .iter()
                     .any(|saved| saved.id == terminal);
-                if owned || !still_saved {
+                if !still_saved {
                     return;
                 }
-                let _ = resume.forget(
+                if resume
+                    .stored_generation(terminal)
+                    .is_some_and(|file| !forget_still_applies(file, generation))
+                {
+                    return;
+                }
+                let _ = resume.forget_generation(
                     terminal,
+                    generation,
                     evidence(
                         now,
                         ResumeFact::Forget,
@@ -396,25 +409,14 @@ impl TerminalHub {
         };
         for id in ids {
             if engine.forget_resume(id, None).is_err() {
-                let revision = resume
-                    .revisions
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .get(id)
-                    .copied()
-                    .unwrap_or(0);
-                resume
-                    .pending_forget
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .insert(
-                        id.clone(),
-                        PendingForget {
-                            cause,
-                            initiator: initiator.to_owned(),
-                            revision,
-                        },
-                    );
+                resume.note_gap(
+                    id,
+                    RecordGap::Forget {
+                        generation: resume.generation_of(id),
+                        cause,
+                        initiator: initiator.to_owned(),
+                    },
+                );
             }
         }
     }
@@ -508,128 +510,166 @@ impl TerminalHub {
 
     fn reconcile_after_inventory(&self) {
         self.reconcile_retention();
-        self.retry_pending_forgets();
-        self.reconcile_titles();
+        self.reconcile_records();
     }
 
-    fn retry_pending_forgets(&self) {
+    fn reconcile_records(&self) {
         let Some(resume) = &self.resume else {
             return;
         };
-        let pending: Vec<(String, PendingForget)> = resume
-            .pending_forget
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .iter()
-            .map(|(id, pending)| (id.clone(), pending.clone()))
-            .collect();
-        for (id, pending) in pending {
-            {
-                let _writing = resume.writing();
-                if !resume
-                    .pending_forget
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .contains_key(&id)
-                {
-                    continue;
-                }
+        for (id, gap) in resume.gaps_snapshot() {
+            match gap {
+                RecordGap::Forget {
+                    generation,
+                    cause,
+                    initiator,
+                } => self.reconcile_forget(&id, generation, cause, &initiator),
+                RecordGap::Title { generation } => self.reconcile_title(&id, generation),
+                RecordGap::Save { generation } => self.reconcile_save(&id, generation),
             }
-            if let Some(engine) = &self.engine {
-                if engine.forget_resume(&id, Some(pending.revision)).is_err() {
-                    continue;
-                }
-            }
-            let _writing = resume.writing();
-            if !resume
-                .pending_forget
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .contains_key(&id)
-            {
-                continue;
-            }
-            let _ = resume.forget(
-                &id,
-                evidence(
-                    self.clock.now_ms(),
-                    ResumeFact::Forget,
-                    &id,
-                    "saved",
-                    "gone",
-                    pending.cause,
-                    &pending.initiator,
-                ),
-            );
         }
     }
 
-    /// The saved file is the last title that committed. Ask the helper for it
-    /// again when a commit had to be undone and the undo did not land.
-    fn reconcile_titles(&self) {
+    fn reconcile_forget(&self, id: &str, generation: u64, cause: ResumeCause, initiator: &str) {
         let Some(resume) = &self.resume else {
             return;
         };
-        let dirty: Vec<String> = resume
-            .title_dirty
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .iter()
-            .cloned()
-            .collect();
+        {
+            let _writing = resume.writing();
+            if !resume.gap_open(id, |gap| {
+                matches!(gap, RecordGap::Forget { generation: owed, .. } if *owed == generation)
+            }) {
+                return;
+            }
+        }
+        if let Some(engine) = &self.engine {
+            if engine.forget_resume(id, Some(generation)).is_err() {
+                return;
+            }
+        }
+        let _writing = resume.writing();
+        if !resume.gap_open(
+            id,
+            |gap| matches!(gap, RecordGap::Forget { generation: owed, .. } if *owed == generation),
+        ) {
+            return;
+        }
+        let _ = resume.forget_generation(
+            id,
+            generation,
+            evidence(
+                self.clock.now_ms(),
+                ResumeFact::Forget,
+                id,
+                "saved",
+                "gone",
+                cause,
+                initiator,
+            ),
+        );
+    }
+
+    fn reconcile_save(&self, id: &str, generation: u64) {
+        let Some(resume) = &self.resume else {
+            return;
+        };
+        if resume
+            .stored_generation(id)
+            .is_some_and(|file| !save_still_applies(file, generation))
+        {
+            resume.clear_gaps(
+                id,
+                |gap| matches!(gap, RecordGap::Save { generation: owed } if *owed == generation),
+            );
+            return;
+        }
+        let Some(mut saved) = self.saved_terminal(id) else {
+            return;
+        };
+        saved.generation = generation;
+        let _writing = resume.writing();
+        if !resume.gap_open(
+            id,
+            |gap| matches!(gap, RecordGap::Save { generation: owed } if *owed == generation),
+        ) {
+            return;
+        }
+        let _ = resume.commit_or_gap(
+            id,
+            ResumeWrite {
+                settings: None,
+                save: vec![saved],
+                remove: Vec::new(),
+                audit: evidence(
+                    self.clock.now_ms(),
+                    ResumeFact::Saved,
+                    id,
+                    "absent",
+                    "saved",
+                    ResumeCause::Helper,
+                    "program",
+                ),
+            },
+            RecordGap::Save { generation },
+        );
+    }
+
+    fn reconcile_title(&self, id: &str, generation: u64) {
+        let Some(resume) = &self.resume else {
+            return;
+        };
         let Some(engine) = &self.engine else {
             return;
         };
-        for id in dirty {
-            #[cfg(test)]
-            if let Some(hook) = self
-                .before_title_reconcile
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .take()
-            {
-                hook();
-            }
-            self.with_terminal_tx(&id, || {
-                if !resume
-                    .title_dirty
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .contains(&id)
-                {
-                    return;
-                }
-                let Some(saved) = resume
-                    .store
-                    .saved()
-                    .into_iter()
-                    .find(|saved| saved.id == id)
-                else {
-                    resume
-                        .title_dirty
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner())
-                        .remove(&id);
-                    return;
-                };
-                if engine.rename_session(&id, &saved.title).is_err() {
-                    return;
-                }
-                let unchanged = resume
-                    .store
-                    .saved()
-                    .into_iter()
-                    .find(|held| held.id == id)
-                    .is_some_and(|held| held.title == saved.title);
-                if unchanged {
-                    resume
-                        .title_dirty
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner())
-                        .remove(&id);
-                }
-            });
+        #[cfg(test)]
+        if let Some(hook) = self
+            .before_title_reconcile
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
+        {
+            hook();
         }
+        let id = id.to_owned();
+        self.with_terminal_tx(&id, || {
+            if !resume.gap_open(
+                &id,
+                |gap| matches!(gap, RecordGap::Title { generation: owed } if *owed == generation),
+            ) {
+                return;
+            }
+            let Some(saved) = resume
+                .store
+                .saved()
+                .into_iter()
+                .find(|saved| saved.id == id)
+            else {
+                resume.clear_gaps(&id, |gap| {
+                    matches!(gap, RecordGap::Title { generation: owed } if *owed == generation)
+                });
+                return;
+            };
+            if saved.generation != generation {
+                resume.clear_gaps(&id, |gap| {
+                    matches!(gap, RecordGap::Title { generation: owed } if *owed == generation)
+                });
+                return;
+            }
+            if engine.rename_session(&id, &saved.title).is_err() {
+                return;
+            }
+            let unchanged = resume
+                .store
+                .saved()
+                .into_iter()
+                .find(|held| held.id == id)
+                .is_some_and(|held| held.title == saved.title && held.generation == generation);
+            if unchanged {
+                resume.clear_gaps(&id, |gap| {
+                    matches!(gap, RecordGap::Title { generation: owed } if *owed == generation)
+                });
+            }
+        });
     }
 
     /// Tell the helper the stored retention, on or off, and forget files only

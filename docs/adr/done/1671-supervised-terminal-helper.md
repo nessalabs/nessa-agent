@@ -227,7 +227,56 @@ this one commits or rolls back.
 | Size, attach, detach | Terminal | The view and the cached size change only after the frame is queued. A refused enqueue leaves them. |
 | Close, forget | Terminal | The row drops only after the helper drops the session. A pump end during that close drops the row and leaves the file to the person's commit. The file is removed only after the helper records `Forgotten`, and that acknowledgement is the person's transaction: it is not a program report. The file and its audit commit there. A commit that fails leaves the file and writes no audit. A retry names the helper revision of the save it is removing, so a newer save stays even when the signed time matches. A forget acknowledgement that arrives after its caller stopped waiting is not a program report. Refusal, timeout, and an unknown outcome leave both. The next inventory is the reconcile. |
 
-On every completed inventory, a reconcile transaction sends `Retain` with the stored enabled bit, including when that bit is on. It forgets save files only after the helper accepts off.
+On every completed inventory, reconcile runs from one list of gaps. It sends `Retain` with the stored enabled bit, including when that bit is on, and forgets save files only after the helper accepts off. A gap is the only record that a copy moved and another did not.
+
+### Resume record copies
+
+One terminal's resume record has three copies. The helper holds the revision (`resume_revision`), which advances when it accepts a save. The file holds that same number as `generation`; a file from before generations reads as `0`. The gateway mirror holds the row, the settings, and the gap list. A transaction is one function per operation. It asks the helper, then commits the file and the audit together. A failed commit leaves the copies at the pre-transaction state, or records one gap for that generation. Reconcile applies a gap only while the generation still wins: a forget applies when `file.generation <= gap`, and a save retry applies when `file.generation < gap`. A newer save clears an older forget gap. A person action that writes an audit keeps that person's initiator.
+
+| Operation | Fault | Helper | File | Mirror | Audit |
+| --- | --- | --- | --- | --- | --- |
+| Save | Commits | Revision N | Generation N, the new record | Row shows the command | `Saved`, Helper, `program` |
+| Save | Retention is off, so the helper does not keep it | Unset | Unchanged | Unchanged | None |
+| Save | The report never arrives | Unchanged | Unchanged | Unchanged | None |
+| Save | Store commit fails | Revision N | Previous generation | Row shows N, Save gap at N | None until reconcile writes `Saved`, Helper, `program` |
+| Save | Socket drops before the report | Unchanged. A frame from the old socket epoch is ignored | Unchanged | Unchanged | None |
+| Forget, person | Commits | `Forgotten` for the current revision when the session is live | Gone | Saved command cleared | `Forget`, Person, `org:principal` |
+| Forget, person | Helper refuses | Unchanged | Unchanged | Unchanged | None. The call fails |
+| Forget, person | Helper times out or the outcome is unknown | Unchanged. The call fails and records no gap, because the helper may still hold the save | Unchanged | Unchanged | None |
+| Forget, person | Store commit fails after the helper accepted | `Forgotten` for that revision | Stays. Forget gap at that generation, cause Person, that initiator | Saved command stays until the file commit | None until reconcile. Reconcile deletes the file with that same audit when the generation still applies |
+| Forget, person | Socket drops before the acknowledgement | Same as unknown | Unchanged | Unchanged | None |
+| Forget, program report | Commits | `Forgotten` | Gone, when the file generation is that revision or older | Saved command cleared | `Forget`, Helper, `program` |
+| Forget, program report | The report is a late acknowledgement of a forget the caller already stopped waiting for | Unchanged by that frame | Unchanged by that frame | The waiter is already gone | None. It is not a program report |
+| Forget, program report | Store commit fails | `Forgotten` | Stays. Forget gap at the noted revision, cause Helper, `program` | Saved command cleared in the row | None until reconcile |
+| Forget, program report | The file generation is newer than the gap | The helper keeps the newer save when the forget names the old revision | Stays | Stays | None. The old gap is dropped |
+| Forget, program report | Socket drops before the report | Unchanged | Unchanged | Unchanged | None |
+| Close, person | Commits | Session gone | Gone | Row gone | `Forget`, Person, `org:principal`. One audit |
+| Close, person | The pump ends the row while the close is in progress | Session gone | The person's commit removes it | Row already gone. The pump does not write a second forget | `Forget`, Person, `org:principal` |
+| Close, person | Helper refuses | Session stays | Stays | Row stays | None |
+| Close, person | Helper times out or the outcome is unknown | Unknown | Stays | Row stays | None |
+| Close, person | Store commit fails | Session already gone | Stays. Forget gap, cause Person, that initiator | Row already gone | None until reconcile writes the person's audit |
+| Close, person | Socket drops before the acknowledgement | Same as unknown | Stays | Row stays | None |
+| Retention off | Commits | Retention off, then each save `Forgotten` | Settings off, save files gone | Settings off | `Settings`, Person, the initiator. File deletes use that same person when they are part of this turn |
+| Retention off | Helper refuses | Retention unchanged | Settings and files unchanged | Settings unchanged | None |
+| Retention off | Helper times out | Retention may be unknown. Retention is marked dirty | Settings and files unchanged | Settings unchanged | None |
+| Retention off | Store commit fails | Told the new bit. The previous bit is sent back; if that fails, retention stays dirty | Settings and files unchanged | Settings unchanged | None |
+| Retention off | Socket drops | The tell is unknown. Retention stays dirty when the outcome is unknown | Unchanged | Unchanged | None |
+| Retention on | Commits | Retention on | Settings on. Files stay | Settings on | `Settings`, Person, the initiator |
+| Retention on | Helper refuses | Unchanged | Unchanged | Unchanged | None |
+| Retention on | Helper times out | Dirty when the outcome is unknown | Unchanged | Unchanged | None |
+| Retention on | Store commit fails | Previous bit restored, or retention dirty | Unchanged | Unchanged | None |
+| Retention on | Socket drops | Unknown. Dirty when the outcome is unknown | Unchanged | Unchanged | None |
+| Title | Commits | The acknowledged title | That title, same generation | Row title | `Title`, Person, `org:principal` |
+| Title | Helper refuses | Previous title | Previous title | Previous title | None |
+| Title | Helper times out | Unknown | Previous title | Previous title | None |
+| Title | Store commit fails and the helper takes the previous title back | Previous title | Previous title | Previous title | None |
+| Title | Store commit fails and the undo also fails | The new title | Previous title and its generation. Title gap at that generation | Previous title | None until reconcile. Reconcile reads the file inside the terminal transaction and writes that title only while the generation is still the one that failed |
+| Title | Socket drops before `Renamed` | Unknown | Previous title | Previous title | None |
+| Attach | Any of these faults | Resume copies unchanged | Unchanged | The view is registered only after the frame is queued | None for the resume record |
+| Detach | Any of these faults | Resume copies unchanged | Unchanged | The view is removed only after the frame is queued | None for the resume record |
+| Reconnect inventory | The snapshot commits | The helper's revision is noted | A save in the snapshot is written at that generation. A forget in the snapshot removes the file only when the generation still applies | Rows follow the snapshot. Gaps retry from the one list | The audit of the gap that lands, with the cause and initiator stored on that gap |
+| Reconnect inventory | Store commit of a retried gap fails | Unchanged by the retry | The gap stays | The gap stays | None |
+| Reconnect inventory | The previous socket's reader or writer reports failure after the new socket is up | The new socket stays up. The old epoch cannot mark it dead or deliver a frame | Unchanged by the old epoch | Unchanged by the old epoch | None from the old epoch |
 
 The record is a session the pump can still serve. When the pump thread
 leaves `drive`, the record is removed before `ThreadEnded` is sent, and
@@ -442,7 +491,8 @@ A control request is queued, acknowledged, failed, or timed out.
 | A data-queue frame the caller treats as done is queued, or the call fails. | Attach, detach, resize, history, and input wait for a slot on the data queue, bounded by the open wait, off a multi-thread worker. A current-thread worker rejects instead of waiting. The output destination is registered before `Attach` can be taken by the writer, and removed if the frame is not queued. The hub's view and the cached size change only after the call succeeds. A rejected resize leaves the cached size, so the same fit is sent again. Those frames stay behind input already queued. The supervisor lock is not held while waiting for room. |
 | A redraw request is kept until the helper can receive it. | When a view cannot take a frame, `Saturated` is sent on the control queue. A full data queue does not drop it. If the writer is gone, the request stays on the session until a writer can take it. |
 | The snapshot's size and title are the ones the helper last recorded. | `Resize` writes `spec.size` when the pump takes it. `Rename` writes `identity.title` before `Renamed`. Inventory copies `spec`. A new row and a row reconciled from the snapshot take that size and that title. |
-| One transaction per fact, and the helper sees the commit order. | Gateway transactions cover settings, retention, and adoption. Terminal transactions cover open, title, size, attach, close, and forget. The helper is asked before the transaction commits, and the next transaction on that scope waits. The mirror and the saved files change only on accept, together with the audit row. Refusal, timeout, and a failed audit roll back. A close is not success while the saved file remains. The helper going away leaves the mirror and marks retention dirty. A title the file did not keep is written back on the next inventory, inside the terminal transaction, and only when that saved title is still the one to restore. |
+| One transaction per fact, and the helper sees the commit order. | Gateway transactions cover settings, retention, and adoption. Terminal transactions cover open, title, size, attach, close, and forget. The helper is asked before the transaction commits, and the next transaction on that scope waits. The mirror and the saved files change only on accept, together with the audit row. Refusal, timeout, and a failed audit roll back or leave one gap. A close is not success while the saved file remains. The helper going away leaves the mirror and marks retention dirty. A title the file did not keep is written back on the next inventory, inside the terminal transaction, and only when that saved generation is still the one to restore. |
+| A newer save is not removed by an older forget, and a failed commit does not leave the copies diverged without a gap. | The file stores the helper revision it was written for. A forget applies only when the file generation is that revision or older. A save whose commit fails records a Save gap and reconcile writes it while the file is still behind. Forget, title, and save gaps are one list. The audit of a person's close or forget names that person. |
 | A rename the helper record did not take is not success. | The terminal transaction changes the row and the saved file only after `Renamed`, and only to the title that acknowledgement carries. A second rename does not enter the helper until the first commits. A close and a forget are the same scope. A request that times out leaves the mirror. An engine with no helper record reports success, as a close with no record does. |
 | A terminals build installs the helper beside `nessa`. | The headless image copies both into `/usr/local/bin`. The desktop and host assembler copies the helper when it builds with terminals. The staged executable list is what signing and validation use, and the helper is on that list only when it was copied. The helper is not signed with Node's JIT entitlements. The server resolves the sibling of its own executable unless `NESSA_TERMINAL_HELPER` names the program. |
 | A session whose pump can no longer serve it is not in the inventory. | The pump thread removes the record when it leaves `drive`, including when `ThreadEnded` has no reader. A program exit that leaves the pump running stays, and the next inventory describes it. |

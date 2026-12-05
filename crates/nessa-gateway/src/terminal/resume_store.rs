@@ -30,6 +30,11 @@ pub struct SavedTerminal {
     pub cols: u16,
     pub rows: u16,
     pub record: SavedRecord,
+    /// Helper revision this file was written for. A forget names the revision
+    /// it is removing; a newer revision stays. A file written before revisions
+    /// reads as `0`.
+    #[serde(default)]
+    pub generation: u64,
 }
 
 /// A kept terminal's kind, as written to its file. Always written, never
@@ -426,6 +431,7 @@ mod tests {
                 saved_at_ms: 1,
                 resumed: false,
             },
+            generation: 0,
         }
     }
 

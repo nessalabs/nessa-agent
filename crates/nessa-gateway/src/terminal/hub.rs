@@ -63,11 +63,26 @@ pub struct ResumeParts {
 }
 
 #[derive(Clone)]
-struct PendingForget {
-    cause: ResumeCause,
-    initiator: String,
-    /// The helper revision this retry is removing.
-    revision: u64,
+enum RecordGap {
+    Forget {
+        generation: u64,
+        cause: ResumeCause,
+        initiator: String,
+    },
+    Title {
+        generation: u64,
+    },
+    Save {
+        generation: u64,
+    },
+}
+
+pub(crate) fn forget_still_applies(file: u64, gap: u64) -> bool {
+    file <= gap
+}
+
+pub(crate) fn save_still_applies(file: u64, gap: u64) -> bool {
+    file < gap
 }
 
 struct Resume {
@@ -82,16 +97,9 @@ struct Resume {
     syncing: Mutex<()>,
     /// Set when a retention tell was sent and the helper then went away.
     retention_dirty: AtomicBool,
-    /// Titles the helper accepted and the file commit did not. Reconcile
-    /// writes the saved title back.
-    title_dirty: Mutex<HashSet<String>>,
-    /// File deletes that failed after the helper had already accepted.
-    /// Reconcile retries them, with the cause and initiator of the delete
-    /// that failed, and the helper revision of the save that delete was
-    /// removing. A later save of the same terminal removes its id, so the
-    /// retry does not delete that newer record. The helper forget names
-    /// that revision, so a later save stays even when its signed time matches.
-    pending_forget: Mutex<HashMap<String, PendingForget>>,
+    /// Per terminal: the helper, the file, or the mirror moved and another
+    /// copy did not. One list, so reconcile has one place to catch up.
+    gaps: Mutex<HashMap<String, Vec<RecordGap>>>,
     /// The newest helper revision reported for each terminal.
     revisions: Mutex<HashMap<String, u64>>,
     /// Held across "is it still open" and the write that follows, so a
@@ -183,41 +191,142 @@ impl Resume {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn forget(&self, id: &str, audit: ResumeAudit) -> Result<(), String> {
-        let pending = PendingForget {
-            cause: audit.cause,
-            initiator: audit.initiator.clone(),
-            revision: self
-                .revisions
+    fn generation_of(&self, id: &str) -> u64 {
+        self.revisions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(id)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    fn stored_generation(&self, id: &str) -> Option<u64> {
+        self.store
+            .saved()
+            .into_iter()
+            .find(|saved| saved.id == id)
+            .map(|saved| saved.generation)
+    }
+
+    fn note_gap(&self, id: &str, gap: RecordGap) {
+        let mut gaps = self
+            .gaps
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let list = gaps.entry(id.to_owned()).or_default();
+        let kind = std::mem::discriminant(&gap);
+        list.retain(|held| std::mem::discriminant(held) != kind);
+        list.push(gap);
+    }
+
+    fn clear_gaps<F>(&self, id: &str, mut remove: F)
+    where
+        F: FnMut(&RecordGap) -> bool,
+    {
+        let mut gaps = self
+            .gaps
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let Some(list) = gaps.get_mut(id) else {
+            return;
+        };
+        list.retain(|gap| !remove(gap));
+        if list.is_empty() {
+            gaps.remove(id);
+        }
+    }
+
+    fn gap_open(&self, id: &str, kind: impl Fn(&RecordGap) -> bool) -> bool {
+        self.gaps
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(id)
+            .is_some_and(|list| list.iter().any(kind))
+    }
+
+    fn gaps_snapshot(&self) -> Vec<(String, RecordGap)> {
+        self.gaps
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .iter()
+            .flat_map(|(id, list)| list.iter().map(|gap| (id.clone(), gap.clone())))
+            .collect()
+    }
+
+    fn settled(&self, id: &str, write: &ResumeWrite) {
+        if write.remove.iter().any(|removed| removed == id) {
+            self.gaps
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .get(id)
-                .copied()
-                .unwrap_or(0),
+                .remove(id);
+            return;
+        }
+        let Some(generation) = write
+            .save
+            .iter()
+            .find(|saved| saved.id == id)
+            .map(|saved| saved.generation)
+        else {
+            return;
         };
-        let result = self.store.commit(&ResumeWrite {
-            settings: None,
-            save: Vec::new(),
-            remove: vec![id.to_owned()],
-            audit,
+        self.clear_gaps(id, |gap| match gap {
+            RecordGap::Forget { .. } | RecordGap::Title { .. } => true,
+            RecordGap::Save { generation: owed } => *owed <= generation,
         });
+    }
+
+    fn commit_or_gap(&self, id: &str, write: ResumeWrite, gap: RecordGap) -> Result<(), String> {
+        let result = self.store.commit(&write);
+        if result.is_ok() {
+            self.settled(id, &write);
+        } else {
+            self.note_gap(id, gap);
+        }
+        result
+    }
+
+    fn forget(&self, id: &str, audit: ResumeAudit) -> Result<(), String> {
+        self.forget_generation(id, self.generation_of(id), audit)
+    }
+
+    fn forget_generation(
+        &self,
+        id: &str,
+        generation: u64,
+        audit: ResumeAudit,
+    ) -> Result<(), String> {
+        if let Some(file) = self.stored_generation(id) {
+            if !forget_still_applies(file, generation) {
+                self.clear_gaps(id, |gap| {
+                    matches!(gap, RecordGap::Forget { generation: owed, .. } if *owed == generation)
+                });
+                return Ok(());
+            }
+        }
+        let cause = audit.cause;
+        let initiator = audit.initiator.clone();
+        let result = self.commit_or_gap(
+            id,
+            ResumeWrite {
+                settings: None,
+                save: Vec::new(),
+                remove: vec![id.to_owned()],
+                audit,
+            },
+            RecordGap::Forget {
+                generation,
+                cause,
+                initiator,
+            },
+        );
         if let Err(error) = &result {
             tracing::warn!(target: "nessa::terminal", terminal = %id, %error, "resume record not forgotten");
-            self.pending_forget
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .insert(id.to_owned(), pending);
-        } else {
-            self.keep(id);
         }
         result
     }
 
     fn keep(&self, id: &str) {
-        self.pending_forget
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(id);
+        self.clear_gaps(id, |gap| matches!(gap, RecordGap::Forget { .. }));
     }
 
     fn note_revision(&self, id: &str, revision: u64) {
@@ -490,8 +599,7 @@ impl TerminalHub {
                 suppress: AtomicBool::new(suppress),
                 syncing: Mutex::new(()),
                 retention_dirty: AtomicBool::new(false),
-                title_dirty: Mutex::new(HashSet::new()),
-                pending_forget: Mutex::new(HashMap::new()),
+                gaps: Mutex::new(HashMap::new()),
                 revisions: Mutex::new(HashMap::new()),
                 writing: Mutex::new(()),
                 #[cfg(test)]
@@ -1007,11 +1115,7 @@ impl TerminalHub {
             return;
         };
         let dirty = self.resume.as_ref().is_some_and(|resume| {
-            resume
-                .title_dirty
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .contains(&session.id)
+            resume.gap_open(&session.id, |gap| matches!(gap, RecordGap::Title { .. }))
         });
         if dirty || live.entry.title == identity.title {
             return;
@@ -1516,30 +1620,29 @@ impl TerminalHub {
                 let before = saved.title.clone();
                 if before != title {
                     saved.title = title.clone();
-                    if let Err(error) = resume.store.commit(&ResumeWrite {
-                        settings: None,
-                        save: vec![saved],
-                        remove: Vec::new(),
-                        audit: ResumeAudit {
-                            at_ms: self.clock.now_ms(),
-                            fact: ResumeFact::Title,
-                            target: id.to_owned(),
-                            before: before.clone(),
-                            after: title.clone(),
-                            cause: ResumeCause::Person,
-                            initiator: resume::actor(owner),
+                    let generation = saved.generation;
+                    if let Err(error) = resume.commit_or_gap(
+                        id,
+                        ResumeWrite {
+                            settings: None,
+                            save: vec![saved],
+                            remove: Vec::new(),
+                            audit: ResumeAudit {
+                                at_ms: self.clock.now_ms(),
+                                fact: ResumeFact::Title,
+                                target: id.to_owned(),
+                                before: before.clone(),
+                                after: title.clone(),
+                                cause: ResumeCause::Person,
+                                initiator: resume::actor(owner),
+                            },
                         },
-                    }) {
+                        RecordGap::Title { generation },
+                    ) {
                         drop(_writing);
-                        self.restore_title(id, &before);
+                        self.restore_title(id, &before, generation);
                         return Err(TerminalError::Storage(error));
                     }
-                    resume.keep(id);
-                    resume
-                        .title_dirty
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner())
-                        .remove(id);
                 }
             }
             let mut hub = self.lock();
@@ -1568,8 +1671,7 @@ impl TerminalHub {
         Ok(())
     }
 
-    /// The file kept the previous title. Ask the helper to take it back.
-    fn restore_title(&self, id: &str, title: &str) {
+    fn restore_title(&self, id: &str, title: &str, generation: u64) {
         let Some(resume) = &self.resume else {
             return;
         };
@@ -1578,14 +1680,13 @@ impl TerminalHub {
             .as_ref()
             .and_then(|engine| engine.rename_session(id, title).ok())
             .is_some();
-        let mut dirty = resume
-            .title_dirty
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if restored {
-            dirty.remove(id);
+            resume.clear_gaps(
+                id,
+                |gap| matches!(gap, RecordGap::Title { generation: owed } if *owed == generation),
+            );
         } else {
-            dirty.insert(id.to_owned());
+            resume.note_gap(id, RecordGap::Title { generation });
         }
     }
 

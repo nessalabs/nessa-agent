@@ -859,6 +859,7 @@ fn kept_nvim() -> SavedTerminal {
             saved_at_ms: 1,
             resumed: false,
         },
+        generation: 0,
     }
 }
 
@@ -2582,6 +2583,134 @@ fn a_title_reconcile_does_not_overwrite_a_rename_that_committed() {
         .all(|title| title == "build"));
     assert_eq!(store.saved()[0].title, "build");
     assert_eq!(hub.list(&owner("ana"))[0].title, "build");
+}
+
+#[test]
+fn record_copies_follow_one_generation() {
+    let forget_rules = [(0, 0, true), (4, 1, false), (1, 4, true), (4, 4, true)];
+    for (file, gap, applies) in forget_rules {
+        assert_eq!(
+            forget_still_applies(file, gap),
+            applies,
+            "forget file {file} gap {gap}"
+        );
+    }
+    let save_rules = [(0, 1, true), (1, 1, false), (2, 1, false)];
+    for (file, gap, applies) in save_rules {
+        assert_eq!(
+            save_still_applies(file, gap),
+            applies,
+            "save file {file} gap {gap}"
+        );
+    }
+
+    let saved = |store: &MemoryResumeStore| store.saved();
+    let saved_audit = |store: &MemoryResumeStore, fact: ResumeFact| {
+        store
+            .audits()
+            .into_iter()
+            .filter(|audit| audit.fact == fact)
+            .collect::<Vec<_>>()
+    };
+
+    // Save whose file commit fails stays dirty, then reconcile writes that generation.
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    events.resume_revision("t_kept", 2);
+    store
+        .fail_audit
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    events.resume(
+        "t_kept",
+        ResumeChange::Saved(AcceptedRecord {
+            pid: 30,
+            started: None,
+            uid: 501,
+            argv: vec!["vim".into()],
+            cwd: None,
+            owner_cwd: None,
+            time: 9,
+        }),
+    );
+    assert_eq!(saved(&store)[0].record.argv, vec!["nvim".to_owned()]);
+    assert!(saved_audit(&store, ResumeFact::Saved)
+        .iter()
+        .all(|audit| audit.after != "saved" || audit.initiator != "program"));
+    store
+        .fail_audit
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(
+        vec![described(
+            "t_kept",
+            ipc::SessionLife::Running,
+            ipc::InventoryResume::Unset,
+        )],
+        Vec::new(),
+    );
+    assert_eq!(saved(&store)[0].record.argv, vec!["vim".to_owned()]);
+    assert_eq!(saved(&store)[0].generation, 2);
+    let program = saved_audit(&store, ResumeFact::Saved)
+        .into_iter()
+        .filter(|audit| audit.initiator == "program")
+        .collect::<Vec<_>>();
+    assert_eq!(program.len(), 1);
+    assert_eq!(program[0].cause, ResumeCause::Helper);
+
+    // An older forget does not remove a newer file, and writes no audit.
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let mut newer = saved(&store).remove(0);
+    newer.generation = 4;
+    newer.record.argv = vec!["vim".into()];
+    store.save(&newer).unwrap();
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    events.resume_revision("t_kept", 1);
+    events.resume("t_kept", ResumeChange::Forget);
+    assert_eq!(saved(&store)[0].generation, 4);
+    assert!(saved_audit(&store, ResumeFact::Forget).is_empty());
+
+    // A forget the helper refuses leaves the file and writes no audit.
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    engine
+        .refuse_forget
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        hub.forget_saved(&owner("ana"), "t_kept"),
+        Err(TerminalError::Unavailable)
+    ));
+    assert_eq!(saved(&store).len(), 1);
+    assert!(saved_audit(&store, ResumeFact::Forget).is_empty());
+
+    // A close the helper does not answer leaves the row. The file stays.
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    engine
+        .unknown_close
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        hub.close(&owner("ana"), "t_kept"),
+        Err(TerminalError::Unknown)
+    );
+    assert_eq!(hub.list(&owner("ana"))[0].id, "t_kept");
+    assert_eq!(saved(&store).len(), 1);
+    assert!(saved_audit(&store, ResumeFact::Forget).is_empty());
+
+    // Attach and detach do not change the saved record.
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, _engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let before = saved(&store);
+    let (link, _out) = hub.connect(owner("ana"));
+    link.attach("t_kept", "pane", size(80, 24)).unwrap();
+    link.detach("t_kept", "pane").unwrap();
+    assert_eq!(saved(&store), before);
 }
 
 #[test]
