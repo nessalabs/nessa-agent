@@ -20,7 +20,7 @@ const SHARES = "src/desktop/shares/"
 
 const sharedProjectSources = [
   "shares-preview.html",
-  `${SHARES}preview.tsx`,
+  `${SHARES}fixture/preview.tsx`,
   `${SHARES}ui/shared-project.tsx`,
   `${SHARES}ui/shares-context.tsx`,
   `${SHARES}ui/shares.css`,
@@ -88,7 +88,7 @@ export const screens = [
     size: { width: 1200, height: 800 },
     sources: [
       "shares-preview.html",
-      `${SHARES}preview.tsx`,
+      `${SHARES}fixture/preview.tsx`,
       `${SHARES}ui/shared-with-you.tsx`,
       `${SHARES}ui/shared-with-you-row.tsx`,
       `${SHARES}ui/shares.css`,
