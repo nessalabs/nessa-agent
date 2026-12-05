@@ -55,9 +55,10 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
     let place = Place::of(&config)?;
     let ledger = place.ledger().await?;
     let store: Arc<dyn EgressStore> = Arc::new(ledger);
+    let check = signer_check(place.signer_directory()).await?;
     take_hold(store.as_ref()).await?;
     let renewing = tokio::spawn(keep_hold(Arc::clone(&store)));
-    serve_holding(&place, &listen, prices, store, renewing).await
+    serve_holding(&place, &listen, prices, store, check, renewing).await
 }
 
 async fn serve_holding(
@@ -65,6 +66,7 @@ async fn serve_holding(
     listen: &str,
     prices: Arc<PriceTable>,
     store: Arc<dyn EgressStore>,
+    check: Ed25519Check,
     mut renewing: tokio::task::JoinHandle<RunError>,
 ) -> Result<(), RunError> {
     let forfeited = store
@@ -78,7 +80,6 @@ async fn serve_holding(
         );
     }
     let term = place.term();
-    let check = signer_check(place.signer_directory()).await?;
     let keys =
         variable("NESSA_EGRESS_MODEL_KEYS").map_or_else(|| place.model_keys(), PathBuf::from);
     let gateways: Vec<Arc<dyn ModelGateway>> = vec![
@@ -148,24 +149,18 @@ async fn serve_holding(
 }
 
 async fn signer_check(directory: PathBuf) -> Result<Ed25519Check, RunError> {
-    let mut waited = false;
-    loop {
-        let read = directory.clone();
-        let found = tokio::task::spawn_blocking(move || SignerFiles::in_directory(&read).check())
-            .await
-            .map_err(|error| failed("turn signer")(&error))?;
-        match found {
-            Ok(check) => return Ok(check),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                if !waited {
-                    tracing::warn!(directory = %directory.display(), "waiting for the gateway to create the turn signer");
-                    waited = true;
-                }
-                nessa_timer::clock::sleep(BUSY_RETRY).await;
-            }
-            Err(error) => return Err(failed("turn signer")(&error)),
+    tokio::task::spawn_blocking(move || {
+        let files = SignerFiles::in_directory(&directory);
+        match files.check() {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => files
+                .signer()
+                .map(|signer| Ed25519Check::new(signer.public_key())),
+            found => found,
         }
-    }
+    })
+    .await
+    .map_err(|error| failed("turn signer")(&error))?
+    .map_err(|error| failed("turn signer")(&error))
 }
 
 async fn take_hold(store: &dyn EgressStore) -> Result<(), RunError> {

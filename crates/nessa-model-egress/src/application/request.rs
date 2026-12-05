@@ -787,11 +787,8 @@ mod tests {
             body(EgressProvider::Anthropic, model),
             Err(ShapeError::NotJson)
         );
-        assert!(body(
-            EgressProvider::Anthropic,
-            r#"{"model":"m","a":[{"b":1},{"b":2}]}"#
-        )
-        .is_err());
+        let siblings = r#"{"model":"m","messages":[{"role":"user","content":"a"},{"role":"assistant","content":"b"}]}"#;
+        assert!(body(EgressProvider::Anthropic, siblings).is_ok());
         assert!(single_keyed(
             br#"{"model":"m","a":[{"b":1},{"b":2.5,"c":null,"d":true}]}"#
         ));

@@ -570,7 +570,7 @@ impl Settle {
             match self.store.settle(&row).await {
                 Ok(()) => return true,
                 Err(EgressStoreError::NotHolder) => {
-                    tracing::error!(request = %self.request_id, outcome = ?row.outcome, "this process no longer holds the ledger; the next holder forfeits the permit");
+                    tracing::error!(request = %self.request_id, outcome = ?row.outcome, "this process no longer holds the ledger; the row is dropped, and the next holder forfeits its permit if it had one");
                     return true;
                 }
                 Err(EgressStoreError::Unavailable(error)) => {
@@ -596,7 +596,7 @@ struct Permit {
 impl Drop for Permit {
     fn drop(&mut self) {
         if let Some(settle) = self.settle.take() {
-            tracing::error!(request = %settle.request_id, "a permit's work ended without a row; it is forfeit");
+            tracing::error!(request = %settle.request_id, "a permit has no stored row (its work ended, or the store refused the row); writing a forfeit");
             settle.later(LedgerOutcome::Forfeit, self.reserve, self.reserve);
         }
     }
@@ -682,10 +682,10 @@ impl Permit {
                         () = nessa_timer::clock::sleep(CLIENT_STALL) => false,
                     };
                     if !sent {
-                        client = None;
                         if let Some(cut) = cut.take() {
                             let _ = cut.send(());
                         }
+                        client = None;
                     }
                 }
             }
