@@ -170,6 +170,7 @@ fn namespace_with_registry() -> (tempfile::TempDir, std::path::PathBuf, LocalCre
             principal: PrincipalInputDto {
                 id: "owner".into(),
                 kind: PrincipalKindDto::Human,
+                display_name: Some("Ada".to_owned()),
             },
             membership: MembershipInputDto {
                 id: "member".into(),

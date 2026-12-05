@@ -565,13 +565,23 @@ fn session_entry_uses_original_issuance_and_current_identity() {
 }
 
 #[test]
-fn only_an_active_admin_who_manages_credentials_manages_groups_usage_and_limits() {
-    for action in ["group.manage", "usage.read", "budget.manage"] {
-        only_an_active_admin_who_manages_credentials(action);
+fn only_an_active_admin_who_manages_credentials_manages_groups() {
+    only_an_active_credential_admin("group.manage");
+}
+
+#[test]
+fn only_an_active_admin_who_manages_credentials_names_people() {
+    only_an_active_credential_admin("person.manage");
+}
+
+#[test]
+fn only_an_active_admin_who_manages_credentials_reads_usage_and_sets_limits() {
+    for action in ["usage.read", "budget.manage"] {
+        only_an_active_credential_admin(action);
     }
 }
 
-fn only_an_active_admin_who_manages_credentials(action: &str) {
+fn only_an_active_credential_admin(action: &str) {
     let (context, _, resource, mut snapshot) = request_values();
     let evaluator = CedarPolicyEvaluator::new().unwrap();
     let groups = Action::new(action).unwrap();

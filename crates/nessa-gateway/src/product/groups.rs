@@ -191,6 +191,7 @@ fn members(view: GroupsView, group: GroupId) -> Option<GroupMembersResult> {
             .map(|member| GroupMemberView {
                 membership_id: member.membership.as_str().to_owned(),
                 principal_id: member.principal.as_str().to_owned(),
+                display_name: member.name.map(|name| name.as_str().to_owned()),
             })
             .collect(),
         group_id: group.as_str().to_owned(),

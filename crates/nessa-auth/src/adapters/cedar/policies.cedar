@@ -45,6 +45,18 @@ when {
     principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
 };
 
+@id("person.manage")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"person.manage",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.role == "admin" &&
+    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
+};
+
 // An organization's usage and cost limits belong to its admins: an active
 // admin who manages this gateway's credentials. Room in a limit is decided in
 // Rust (ADR 803); Cedar decides only who may read and set limits.

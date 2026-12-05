@@ -338,6 +338,7 @@ async fn owner_route_refuses_a_member_before_disclosure() {
             principal: PrincipalInputDto {
                 id: "member-principal".into(),
                 kind: PrincipalKindDto::Human,
+                display_name: Some("Ada".to_owned()),
             },
             membership: MembershipInputDto {
                 id: "member-membership".into(),
