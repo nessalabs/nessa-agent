@@ -1391,13 +1391,14 @@ pub(super) async fn read_view(
         // renders; this gateway is not going to run that agent. A replica
         // with no selection is not given a passive view: there is no saved
         // agent to keep.
-        let view = match wire_view(state, opened.view.clone()).await {
+        let mut view = match wire_view(state, opened.view.clone()).await {
             Ok(view) => view,
             Err(
                 ConversationError::ModelUnavailable | ConversationError::ApprovalModeUnavailable,
             ) => passive_shared_view(state, opened.view).await?,
             Err(error) => return Err(error),
         };
+        name_note_authors(state, session, &mut view).await;
         return Ok((view, Some(opened.cursor)));
     }
     let read = service
@@ -1411,7 +1412,61 @@ pub(super) async fn read_view(
     state
         .local_timings
         .observe(&view, state.clock.unix_milliseconds());
-    Ok((wire_view(state, view).await?, cursor))
+    let mut view = wire_view(state, view).await?;
+    name_note_authors(state, session, &mut view).await;
+    Ok((view, cursor))
+}
+
+/// Each comment's author named from the reader's own organization registry,
+/// as it holds them now. The registry is the one owner of a name; a person
+/// it does not hold, or a registry that cannot be read, leaves the name off
+/// and the window shows its fallback.
+async fn name_note_authors(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    view: &mut WireConversationView,
+) {
+    let people: Vec<PrincipalId> = view
+        .notes
+        .iter()
+        .filter_map(|note| note.author.person.as_deref())
+        .filter_map(|person| PrincipalId::new(person).ok())
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let names = match (people.is_empty(), state.accounts.people.as_ref()) {
+        (false, Some(registry)) => registry
+            .names(session.context().organization_id(), &people)
+            .await
+            .unwrap_or_default(),
+        _ => std::collections::BTreeMap::new(),
+    };
+    name_notes(&mut view.notes, &names, session.context().principal_id());
+}
+
+/// Each note's `personName` from `names`, by its author's principal, and
+/// `you` on the notes `reader` left; a note whose author `names` does not
+/// hold carries no name.
+fn name_notes(
+    notes: &mut [nessa_protocol::product::generated::ConversationNote],
+    names: &std::collections::BTreeMap<PrincipalId, nessa_auth::domain::PersonName>,
+    reader: &PrincipalId,
+) {
+    for note in notes {
+        let person = note
+            .author
+            .person
+            .as_deref()
+            .and_then(|person| PrincipalId::new(person).ok());
+        note.author.person_name = person
+            .as_ref()
+            .and_then(|person| names.get(person))
+            .map(|name| name.as_str().to_owned());
+        note.author.you = person
+            .as_ref()
+            .is_some_and(|person| person == reader)
+            .then_some(true);
+    }
 }
 
 /// The list `conversation.list` answers; a list subscription's frame is this
@@ -2533,5 +2588,59 @@ mod sent_from {
         assert!(submitted_message(&params(Some(true)), None)
             .sent_from
             .is_none());
+    }
+}
+
+#[cfg(test)]
+mod note_names {
+    use super::name_notes;
+    use nessa_auth::domain::{PersonName, PrincipalId};
+    use nessa_protocol::product::generated::{
+        ConversationMessageDelivery, ConversationMessageState, ConversationNote,
+        ConversationNoteAuthor, ConversationNoteAuthorKind,
+    };
+    use std::collections::BTreeMap;
+
+    fn note(person: Option<&str>, stale: Option<&str>) -> ConversationNote {
+        ConversationNote {
+            message_id: "n".into(),
+            text: "t".into(),
+            accepted_at_ms: 1,
+            delivery: ConversationMessageDelivery::RecordOnly,
+            delivery_state: ConversationMessageState::Recorded,
+            execution_id: None,
+            retired_reason: None,
+            after_execution_id: None,
+            author: ConversationNoteAuthor {
+                kind: ConversationNoteAuthorKind::Grant,
+                surface: "desktop".into(),
+                person: person.map(Into::into),
+                person_name: stale.map(Into::into),
+                you: stale.map(|_| true),
+                agent: None,
+            },
+        }
+    }
+
+    #[test]
+    fn each_comment_carries_the_name_the_registry_holds_and_no_other() {
+        let names = BTreeMap::from([(
+            PrincipalId::new("kai").unwrap(),
+            PersonName::new("Kai Moreno").unwrap(),
+        )]);
+        let mut notes = vec![
+            note(Some("kai"), None),
+            note(Some("gone"), Some("an old name")),
+            note(None, Some("not a person")),
+        ];
+        name_notes(&mut notes, &names, &PrincipalId::new("gone").unwrap());
+        let shown: Vec<_> = notes
+            .iter()
+            .map(|note| (note.author.person_name.as_deref(), note.author.you))
+            .collect();
+        assert_eq!(
+            shown,
+            vec![(Some("Kai Moreno"), None), (None, Some(true)), (None, None)]
+        );
     }
 }

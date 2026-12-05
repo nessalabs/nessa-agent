@@ -2643,7 +2643,8 @@ async fn dispatch_authorized(
         | ProductMethod::ShareRevoke
         | ProductMethod::ShareList
         | ProductMethod::ShareReceived
-        | ProductMethod::ShareCandidates => super::shares::dispatch(state, session, frame).await,
+        | ProductMethod::ShareCandidates
+        | ProductMethod::ShareChats => super::shares::dispatch(state, session, frame).await,
         ProductMethod::OrgKeys
         | ProductMethod::OrgAttestGateway
         | ProductMethod::OrgAttestSession => {
