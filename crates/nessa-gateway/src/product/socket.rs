@@ -428,6 +428,7 @@ where
         let verifier = BrowserSessionVerifier {
             store: store.as_ref(),
             expected_origin,
+            served: &state.browser.served,
             now: state.clock.unix_seconds(),
         };
         let identity = (ResumeSession {
@@ -3193,6 +3194,7 @@ async fn current_identity_inner(
         let verifier = BrowserSessionVerifier {
             store: store.as_ref(),
             expected_origin,
+            served: &state.browser.served,
             now: state.clock.unix_seconds(),
         };
         match (ResumeSession {

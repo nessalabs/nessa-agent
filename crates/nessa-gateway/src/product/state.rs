@@ -138,6 +138,7 @@ pub struct BrowserRoutes {
     /// On a hosted organization gateway, which identity provider signs
     /// people in, as `GET /.well-known/nessa-identity` publishes it.
     pub hosted_sign_in: Option<Arc<nessa_auth::application::identity_verifier::SignInDescriptor>>,
+    pub served: crate::core::served_origin::ServedOrigin,
 }
 
 /// How the owner's own phone is told apart and what it may reach.
@@ -345,6 +346,12 @@ impl FromRef<ProductRouteState> for ResourceRoute {
     }
 }
 
+impl FromRef<ProductRouteState> for crate::core::served_origin::ServedOrigin {
+    fn from_ref(state: &ProductRouteState) -> Self {
+        state.browser.served.clone()
+    }
+}
+
 /// Typed dependencies selected once by the server composition root.
 pub struct ProductDependencies {
     /// Verifies opaque proof and resolves a Nessa credential binding.
@@ -483,6 +490,11 @@ impl ProductRouteState {
         descriptor: nessa_auth::application::identity_verifier::SignInDescriptor,
     ) -> Self {
         self.browser.hosted_sign_in = Some(Arc::new(descriptor));
+        self
+    }
+
+    pub fn with_served_origin(mut self, served: crate::core::served_origin::ServedOrigin) -> Self {
+        self.browser.served = served;
         self
     }
 

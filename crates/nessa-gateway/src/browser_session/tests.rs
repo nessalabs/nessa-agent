@@ -15,6 +15,7 @@ use axum::{
     http::{header, HeaderMap, StatusCode},
     Json,
 };
+use crate::core::served_origin::{PublicOrigin, ServedOrigin};
 use nessa_auth::application::ports::{SessionEvidence, SessionVerifier};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{Notify, Semaphore};
@@ -39,7 +40,8 @@ fn with_cookie(value: &str) -> HeaderMap {
 }
 
 fn session_cookie(headers: &HeaderMap) -> Option<String> {
-    entrypoint::PageOrigin::of(headers)?
+    ServedOrigin::Loopback
+        .page_origin(headers)?
         .cookie(headers)
         .map(str::to_owned)
 }
@@ -77,6 +79,7 @@ async fn browser_session_verifier_rejects_forged_missing_foreign_and_expired_pro
     let verifier = BrowserSessionVerifier {
         store: &store,
         expected_origin: "https://127.0.0.1:1443",
+        served: &ServedOrigin::Loopback,
         now: 100,
     };
     assert_eq!(
@@ -151,6 +154,54 @@ async fn a_sweep_journals_a_hosted_session_past_its_token_end_as_credential_expi
 }
 
 #[tokio::test]
+async fn public_verifier_admits_only_sessions_bound_to_the_public_origin() {
+    let credential_id = CredentialId::new("credential").unwrap();
+    let store = MemorySessions::default();
+    let served = ServedOrigin::Public(PublicOrigin::parse("https://team.test").unwrap());
+    for (id, origin) in [
+        ("a".repeat(64), "https://team.test"),
+        ("b".repeat(64), "https://127.0.0.1:1443"),
+    ] {
+        store
+            .insert(
+                id,
+                BrowserSessionState::new(credential_id.clone(), session_origin(origin), 100)
+                    .unwrap(),
+                None,
+                100,
+            )
+            .await
+            .unwrap();
+    }
+    let audience = AudienceId::new("gateway").unwrap();
+    let public = BrowserSessionVerifier {
+        store: &store,
+        expected_origin: "https://team.test",
+        served: &served,
+        now: 100,
+    };
+    let own = SessionEvidence::new("a".repeat(64).into_bytes()).unwrap();
+    assert!(public.verify_session(&own, &audience).await.is_ok());
+    let loopback = BrowserSessionVerifier {
+        expected_origin: "https://127.0.0.1:1443",
+        ..public
+    };
+    let local = SessionEvidence::new("b".repeat(64).into_bytes()).unwrap();
+    assert!(matches!(
+        loopback.verify_session(&local, &audience).await,
+        Err(AccessError::InvalidCredential)
+    ));
+    let loopback_gateway = BrowserSessionVerifier {
+        served: &ServedOrigin::Loopback,
+        ..public
+    };
+    assert!(matches!(
+        loopback_gateway.verify_session(&own, &audience).await,
+        Err(AccessError::InvalidCredential)
+    ));
+}
+
+#[tokio::test]
 async fn current_verifier_cannot_reauthorize_replayed_untrusted_origin() {
     let directory = private_directory();
     let path = directory.path().join("historical-origin.jsonl");
@@ -177,6 +228,7 @@ async fn current_verifier_cannot_reauthorize_replayed_untrusted_origin() {
     let verifier = BrowserSessionVerifier {
         store: &store,
         expected_origin: "https://historical.example",
+        served: &ServedOrigin::Loopback,
         now: 100,
     };
 
@@ -375,6 +427,7 @@ async fn minimal_session_survives_restart_and_rejects_malformed_credential_ids()
     let verifier = BrowserSessionVerifier {
         store: &store,
         expected_origin: restored.origin(),
+        served: &ServedOrigin::Loopback,
         now: 100,
     };
     assert!((ResumeSession {

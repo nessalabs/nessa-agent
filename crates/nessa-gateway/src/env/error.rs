@@ -46,6 +46,10 @@ pub enum EnvironmentError {
         bind_host: String,
         stage: Stage,
     },
+    InvalidPublicOrigin {
+        value: String,
+        reason: crate::core::served_origin::PublicOriginError,
+    },
 }
 
 impl fmt::Display for EnvironmentError {
@@ -63,9 +67,12 @@ impl fmt::Display for EnvironmentError {
             }
             Self::InsecureBind { bind_host, stage } => write!(
                 f,
-                "binding to {bind_host:?} is not allowed in the {} stage until secure transport (wss/TLS) is configured; use loopback",
+                "binding to {bind_host:?} is not allowed in the {} stage without NESSA_PUBLIC_ORIGIN behind a TLS front; use loopback",
                 stage.as_str()
             ),
+            Self::InvalidPublicOrigin { value, reason } => {
+                write!(f, "NESSA_PUBLIC_ORIGIN {value:?} is refused: {reason}")
+            }
         }
     }
 }

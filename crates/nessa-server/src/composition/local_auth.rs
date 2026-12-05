@@ -795,6 +795,7 @@ pub(super) async fn product_state(
     if let Some(owner) = catalogue_owner {
         product = product.with_catalogue_owner(owner);
     }
+    product = product.with_served_origin(config.served_origin());
     if let Some(hosted) = &hosted {
         product = product.with_hosted_sign_in(hosted.descriptor.clone());
         hosted.follow(leader.scheduler().as_ref(), Arc::new(SystemClock));
