@@ -128,3 +128,21 @@ test("changed UI files pick the screens that show them and name the rest", () =>
   )
   assert.deepEqual(found.unshown, ["src/desktop/issues/ui/board.css"])
 })
+
+test("a view a screen never opens is unshown, not covered by its folder", async () => {
+  const { screens } = await import("./coherence-screens.mjs")
+  const found = screensFor(
+    [
+      "src/desktop/workspace/ui/channel-settings/channel-settings.tsx",
+      "src/desktop/workspace/ui/session-list/session-list.tsx",
+    ],
+    screens,
+  )
+  assert.deepEqual(
+    found.screens.map((screen) => screen.name),
+    ["workspace"],
+  )
+  assert.deepEqual(found.unshown, [
+    "src/desktop/workspace/ui/channel-settings/channel-settings.tsx",
+  ])
+})

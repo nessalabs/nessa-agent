@@ -282,8 +282,10 @@ section, but not your view of how it looks.
    with a row hovered, and measures their rows. Each finding it prints is a
    blocker: near-miss edges (text or icons of rows in one column that start
    1-6 px apart), an icon off the first line of a two-line row, and a row
-   showing more than one action. A changed file no screen shows is not run:
-   add the screen to `lib/coherence-screens.mjs` in the same change.
+   showing more than one action. A screen owns only the files whose view it
+   actually opens (its `open` step clicks through to a sheet or dialog), never
+   a whole folder. A changed file no screen shows is not run: add the screen to
+   `lib/coherence-screens.mjs` in the same change.
 2. **Shoot what it should look like.** For each changed screen, the nearest
    screens the app already has with the same parts (a list of rows, a page
    header, a picker, a dialog), and the mock's shots when there is a mock.
@@ -1308,7 +1310,10 @@ paid on every push, and on three runners if it lands in the matrix.
   again — runner, checkout, toolchain, a cold dependency graph — to do work that
   is often seconds long. `gateway-contract` is where a Linux-only or
   platform-independent check belongs; the `local-auth` matrix is for checks whose
-  answer genuinely differs by platform.
+  answer genuinely differs by platform. A check that reads the pull request's
+  title or description is the exception: it must run again when that text is
+  edited, which `local-auth.yml` does not do, so it is a small workflow of its
+  own on `edited` (`phase-lane.yml`, `visual-review.yml`).
 - Do not run the same check in more than one place; this is [gate 13](#gates) for
   CI. `cargo fmt --all` in `gateway-contract` covers every crate on every
   platform, because rustfmt does not read the platform. Before adding a per-crate
