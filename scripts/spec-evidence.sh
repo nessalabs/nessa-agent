@@ -50,4 +50,4 @@ tree="$scratch/tree"
 git worktree add --detach --quiet "$tree" "$REVISION"
 trap 'git -C "$root" worktree remove --force "$tree"' EXIT
 cd "$tree"
-spec-test verify --require-features "${evidence[@]}"
+spec-test verify --require-features --evidence-revision "$REVISION" "${evidence[@]}"
