@@ -1,12 +1,3 @@
-//! `nessa egress serve`: the model egress (P2-5a, `docs/design/logical-gateway/enterprise-contracts.md` §8).
-//!
-//! ```text
-//! env ──▶ price book, provider adapters, ledger (SQLite <namespace>/egress/ledger.sqlite or Postgres u_<D>),
-//!         lease term (local epoch files or the deployment lease), turn-token check, model keys
-//!   ──▶ Egress ──▶ HTTP on NESSA_EGRESS_LISTEN until SIGINT or SIGTERM
-//! ```
-//!
-//! This is the only module that opens the egress ledger.
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
