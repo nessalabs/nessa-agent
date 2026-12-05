@@ -1233,6 +1233,7 @@ export const teamsPreview = {
   find: 'input[aria-label="Find a team"]',
   actions: 'button[aria-label="Team actions"]',
   rename: 'input[aria-label="Team name"]',
+  personName: 'input[aria-label="Person\'s name"]',
   title: ".teams-title",
   dialog: "[role=dialog]",
   radio: "[role=radio]",
