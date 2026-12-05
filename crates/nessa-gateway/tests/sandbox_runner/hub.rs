@@ -199,7 +199,10 @@ impl World {
         ));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        let routes = router(hub.clone());
+        let routes = router(
+            hub.clone(),
+            crate::core::served_origin::ServedOrigin::Loopback,
+        );
         tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
         Self {
             store,

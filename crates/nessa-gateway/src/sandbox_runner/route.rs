@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use axum::{
     extract::{ws::WebSocketUpgrade, State},
-    http::{header, HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::get,
     Router,
@@ -10,25 +10,28 @@ use axum::{
 use nessa_protocol::sandbox_runner::MAX_FRAME_BYTES;
 
 use super::RunnerHub;
-use crate::server::entrypoint::origin::is_trusted_ws_origin;
+use crate::core::served_origin::{BearerOrigin, ServedOrigin};
 
 pub const SANDBOX_RUNNER_PATH: &str = "/v1/sandbox-runner";
 
-pub fn router(hub: Arc<RunnerHub>) -> Router {
+#[derive(Clone)]
+struct Routes {
+    hub: Arc<RunnerHub>,
+    served: ServedOrigin,
+}
+
+pub fn router(hub: Arc<RunnerHub>, served: ServedOrigin) -> Router {
     Router::new()
         .route(SANDBOX_RUNNER_PATH, get(upgrade))
-        .with_state(hub)
+        .with_state(Routes { hub, served })
 }
 
 async fn upgrade(
     ws: WebSocketUpgrade,
     headers: HeaderMap,
-    State(hub): State<Arc<RunnerHub>>,
+    State(Routes { hub, served }): State<Routes>,
 ) -> Response {
-    if headers
-        .get(header::ORIGIN)
-        .is_some_and(|value| !is_trusted_ws_origin(value))
-    {
+    if served.bearer(&headers) == BearerOrigin::Refused {
         return StatusCode::FORBIDDEN.into_response();
     }
     ws.max_message_size(MAX_FRAME_BYTES)
