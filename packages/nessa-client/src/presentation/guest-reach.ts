@@ -15,8 +15,6 @@ export type GuestReachOptions = {
   /** How the window connects to its own gateway: the bridged sessions open there with the same credential. */
   connect: ProductConnectOptions & { url: string }
   changed(gatewayKey: string, view: GuestReachView<NessaClient> | undefined): void
-  /** The wall clock, in Unix milliseconds: a statement's `untilMs` is read against it. */
-  now(): number
 }
 
 /** Reach every personal gateway an offers read names, through the window's own gateway (`read` after each `share.offers`). */
@@ -53,7 +51,6 @@ export function guestReachPorts(
         session.onClose(resolve)
       }),
     close: (session) => session.close(),
-    now: () => options.now(),
     wait: (ms, signal) =>
       new Promise<void>((resolve, reject) => {
         if (signal.aborted) {

@@ -30,14 +30,18 @@ export type GuestReachPorts<S> = {
   closed(session: S): Promise<unknown>
   close(session: S): void
   wait(ms: number, signal: AbortSignal): Promise<void>
-  now(): number
 }
 
-export type GuestStatement = { statement: string; untilMs: number }
+export type GuestStatement = { statement: string; untilMs: number; serverNowMs: number }
 
-/** Sign again halfway through what is left of the statement. */
-export function guestRefreshDelay(untilMs: number, nowMs: number): number {
-  return Math.max(GUEST_REFRESH_MIN_MS, Math.floor((untilMs - nowMs) / 2))
+/** Sign again halfway through what is left of the statement, by the organization gateway's clock. */
+export function guestRefreshDelay(
+  statement: Pick<GuestStatement, "untilMs" | "serverNowMs">,
+): number {
+  return Math.max(
+    GUEST_REFRESH_MIN_MS,
+    Math.floor((statement.untilMs - statement.serverNowMs) / 2),
+  )
 }
 
 const endedDial = new Set<string>([
@@ -157,7 +161,7 @@ class GuestReach<S> {
       let outcome: GuestReachOutcome
       try {
         guestKey ??= await this.ports.guestKey()
-        const { path, untilMs } = await this.sign(guestKey, signal)
+        const { path, refreshMs } = await this.sign(guestKey, signal)
         signedAgain = false
         const session = await this.ports.open(path, signal)
         if (signal.aborted) {
@@ -166,7 +170,7 @@ class GuestReach<S> {
         }
         failures = 0
         this.show({ shown: "live", session }, signal)
-        outcome = await this.live(session, guestKey, untilMs, signal)
+        outcome = await this.live(session, guestKey, refreshMs, signal)
       } catch (error) {
         outcome = guestReachOutcome(error)
       }
@@ -199,34 +203,32 @@ class GuestReach<S> {
   private async sign(
     guestKey: string,
     signal: AbortSignal,
-  ): Promise<{ path: string; untilMs: number }> {
-    const { statement, untilMs } = await this.ports.attest(this.gatewayKey, guestKey)
+  ): Promise<{ path: string; refreshMs: number }> {
+    const signed = await this.ports.attest(this.gatewayKey, guestKey)
     signal.throwIfAborted()
-    const path = await this.ports.dial(this.gatewayKey, statement)
+    const path = await this.ports.dial(this.gatewayKey, signed.statement)
     signal.throwIfAborted()
-    return { path, untilMs }
+    return { path, refreshMs: guestRefreshDelay(signed) }
   }
 
   private async live(
     session: S,
     guestKey: string,
-    signedUntilMs: number,
+    firstRefreshMs: number,
     signal: AbortSignal,
   ): Promise<GuestReachOutcome> {
-    let untilMs = signedUntilMs
+    let refreshMs = firstRefreshMs
     const ticks = new AbortController()
     const stop = () => ticks.abort()
     signal.addEventListener("abort", stop, { once: true })
     const closed = this.ports.closed(session).then(guestReachOutcome, guestReachOutcome)
     try {
       for (;;) {
-        const tick = this.ports
-          .wait(guestRefreshDelay(untilMs, this.ports.now()), ticks.signal)
-          .then(() => "tick" as const)
+        const tick = this.ports.wait(refreshMs, ticks.signal).then(() => "tick" as const)
         const next = await Promise.race([closed, tick])
         if (next !== "tick") return next
         try {
-          untilMs = (await this.sign(guestKey, signal)).untilMs
+          refreshMs = (await this.sign(guestKey, signal)).refreshMs
         } catch (error) {
           if (signal.aborted) throw error
           if (guestReachOutcome(error) === "ended") {

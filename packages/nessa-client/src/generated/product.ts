@@ -6335,6 +6335,8 @@ export interface OrgStatementResult {
   statement: string
   /** When the statement lapses, in Unix milliseconds. */
   untilMs: number
+  /** The organization gateway's clock when it answered: untilMs minus this is how long the statement holds, whatever the caller's clock says. */
+  serverNowMs: number
 }
 /** Vouch for the caller on one gateway: a guest-session statement naming the caller, their teams and the guest key their own gateway holds. */
 export interface OrgAttestSessionParams {
@@ -6457,10 +6459,11 @@ export interface OrgGatewayProofResult {
   /** When the gateway signed it, in Unix milliseconds. */
   provedAtMs: number
 }
-/** Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one). */
+/** Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. person_mismatch: this gateway is linked for another person of the organization; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one). */
 export const OrgLinkErrorCode = {
   InvalidRequest: "invalid_request",
   OrgMismatch: "org_mismatch",
+  PersonMismatch: "person_mismatch",
   OrgLinkUnavailable: "org_link_unavailable",
   StatementMalformed: "statement_malformed",
   StatementBadSignature: "statement_bad_signature",

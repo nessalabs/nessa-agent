@@ -9,7 +9,6 @@ use crate::guest_bridge::application::{BridgeEnd, DialFailure, GuestBridges, Gue
 use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
-use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_protocol::product::generated::{
     product_event, GuestRefreshParams, SessionAuthenticateParams, PRODUCT_HANDSHAKE_METHOD,
@@ -66,8 +65,12 @@ where
         handshake,
         ..
     } = *signed;
-    if bridge_admits(state, &session).await.is_err() {
-        return Some(SessionCloseReason::GuestRetry);
+    match bridge_admits(state, &session).await {
+        Ok(()) => {}
+        Err(SessionCloseReason::TemporaryUnavailable) => {
+            return Some(SessionCloseReason::GuestRetry)
+        }
+        Err(_) => return Some(SessionCloseReason::GuestEnded),
     }
     let (Some(bridges), Some(service)) = (
         state.accounts.bridges.clone(),
@@ -197,17 +200,13 @@ where
                 return Some(SessionCloseReason::CredentialExpired);
             },
             _ = recheck.tick() => {
-                let current = match current_identity(state, &session).await {
-                    Ok((current, _)) => current,
-                    Err(AccessError::Unavailable | AccessError::StaleRevision) => continue,
-                    Err(error) => {
-                        let _ = link.close().await;
-                        return Some(close_reason(error));
-                    }
+                let checked = match current_identity(state, &session).await {
+                    Ok((current, _)) => bridge_admits(state, &current).await,
+                    Err(error) => Err(close_reason(error)),
                 };
-                if bridge_admits(state, &current).await == Err("forbidden") {
+                if let Err(reason) = checked {
                     let _ = link.close().await;
-                    return Some(SessionCloseReason::AuthorizationLost);
+                    return Some(reason);
                 }
             },
         }

@@ -2,7 +2,9 @@ use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::ConversationError;
 use nessa_auth::adapters::org_statement::open;
-use nessa_auth::application::org_link::{LinkOrg, LinkRefusal, OrgLink, OrgLinks};
+use nessa_auth::application::org_link::{
+    may_hold, HeldLink, LinkOrg, LinkRefusal, OrgLink, OrgLinks,
+};
 use nessa_auth::application::ports::{AccessError, PortFuture};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{
@@ -71,23 +73,13 @@ async fn gateway_proof(state: &ProductRouteState, frame: &RequestFrame) -> Answe
         .service
         .as_ref()
         .ok_or(OrgLinkErrorCode::OrgLinkUnavailable)?;
-    if let Some(held) = service.org_link().await.map_err(unavailable)? {
-        if held.organization() != &organization {
-            return Err(OrgLinkErrorCode::OrgMismatch);
-        }
-        let registered = open(held.registration())
-            .ok()
-            .and_then(|registration| match registration.statement().body() {
-                nessa_auth::domain::org_statement::StatementBody::GatewayRegistration {
-                    owner,
-                    ..
-                } => Some(owner.clone()),
-                _ => None,
-            });
-        if registered.as_ref() != Some(&person) {
-            return Err(OrgLinkErrorCode::InvalidRequest);
-        }
-    }
+    let held = held_link(service).await?;
+    may_hold(
+        held.as_ref().map(|(link, owner)| HeldLink { link, owner }),
+        &organization,
+        &person,
+    )
+    .map_err(link_refusal)?;
     let proved_at_ms = state.clock.unix_milliseconds();
     let proof = guests
         .prover
@@ -133,6 +125,28 @@ fn statement_code(refusal: StatementRefusal) -> OrgLinkErrorCode {
     }
 }
 
+fn link_refusal(refusal: LinkRefusal) -> OrgLinkErrorCode {
+    match refusal {
+        LinkRefusal::Malformed => OrgLinkErrorCode::InvalidRequest,
+        LinkRefusal::OtherOrganization => OrgLinkErrorCode::OrgMismatch,
+        LinkRefusal::OtherPerson => OrgLinkErrorCode::PersonMismatch,
+        LinkRefusal::Statement(refusal) => statement_code(refusal),
+    }
+}
+
+async fn held_link(
+    service: &crate::conversation::application::ConversationService,
+) -> Result<Option<(OrgLink, PrincipalId)>, OrgLinkErrorCode> {
+    let Some(link) = service.org_link().await.map_err(unavailable)? else {
+        return Ok(None);
+    };
+    let owner = open(link.registration())
+        .ok()
+        .and_then(|registration| registration.registered_owner().cloned())
+        .ok_or(OrgLinkErrorCode::OrgLinkUnavailable)?;
+    Ok(Some((link, owner)))
+}
+
 async fn link(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -159,13 +173,7 @@ async fn link(
         .collect::<Option<Vec<_>>>()
         .ok_or(OrgLinkErrorCode::InvalidRequest)?;
     let registration = open(&params.registration).map_err(statement_code)?;
-    let held = service.org_link().await.map_err(unavailable)?;
-    if held
-        .as_ref()
-        .is_some_and(|held| held.organization() != &organization)
-    {
-        return Err(OrgLinkErrorCode::OrgMismatch);
-    }
+    let held = held_link(service).await?;
     let now = state.clock.unix_milliseconds();
     let link = LinkOrg {
         this_gateway: &guests.this_gateway,
@@ -177,12 +185,9 @@ async fn link(
         keys,
         &registration,
         params.relay,
-        held.as_ref(),
+        held.as_ref().map(|(link, owner)| HeldLink { link, owner }),
     )
-    .map_err(|refusal| match refusal {
-        LinkRefusal::Malformed => OrgLinkErrorCode::InvalidRequest,
-        LinkRefusal::Statement(refusal) => statement_code(refusal),
-    })?;
+    .map_err(link_refusal)?;
     service
         .link_org(link.clone(), session.context().principal_id(), now)
         .await

@@ -6961,6 +6961,7 @@ pub struct OrgAttestGatewayParams {
 pub struct OrgStatementResult {
     pub statement: String,
     pub until_ms: u64,
+    pub server_now_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -7099,6 +7100,8 @@ pub enum OrgLinkErrorCode {
     InvalidRequest,
     #[serde(rename = "org_mismatch")]
     OrgMismatch,
+    #[serde(rename = "person_mismatch")]
+    PersonMismatch,
     #[serde(rename = "org_link_unavailable")]
     OrgLinkUnavailable,
     #[serde(rename = "statement_malformed")]
@@ -7129,6 +7132,7 @@ impl OrgLinkErrorCode {
         match self {
             Self::InvalidRequest => "invalid_request",
             Self::OrgMismatch => "org_mismatch",
+            Self::PersonMismatch => "person_mismatch",
             Self::OrgLinkUnavailable => "org_link_unavailable",
             Self::StatementMalformed => "statement_malformed",
             Self::StatementBadSignature => "statement_bad_signature",

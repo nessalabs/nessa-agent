@@ -8,6 +8,7 @@ use nessa_protocol::product::generated::{
     EmptyResult, GuestDialErrorCode, GuestDialParams, GuestDialResult, GuestHangUpParams,
     GuestKeyResult, ProductMethod,
 };
+use nessa_protocol::product_contract::generated::SessionCloseReason;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 pub fn bridge_path(gateway: &DeviceKey) -> String {
@@ -17,15 +18,23 @@ pub fn bridge_path(gateway: &DeviceKey) -> String {
 pub(super) async fn bridge_admits(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-) -> Result<(), &'static str> {
+) -> Result<(), SessionCloseReason> {
+    let refused = |code: &str| {
+        if code == "temporarily_unavailable" {
+            SessionCloseReason::TemporaryUnavailable
+        } else {
+            SessionCloseReason::AuthorizationLost
+        }
+    };
     match super::read_access::paired_binding(state, session).await {
         Ok(None) => {}
-        Ok(Some(_)) => return Err("forbidden"),
-        Err(code) => return Err(code),
+        Ok(Some(_)) => return Err(SessionCloseReason::AuthorizationLost),
+        Err(code) => return Err(refused(code)),
     }
     super::socket::admit_now(state, session, ProductMethod::GuestDial.as_str())
         .await
         .map(|_| ())
+        .map_err(refused)
 }
 
 pub(super) async fn dispatch(

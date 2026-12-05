@@ -15,6 +15,42 @@ test("a relay Connect written outside the shared join is refused", () => {
   )
 })
 
+test("a reader frame built anywhere or imported by name is refused", () => {
+  for (const source of [
+    "fn leg() { let frame = RelayFrame::Connect { key }; send(&frame); }",
+    "fn leg() { frames.push(RelayFrame::Connect { key }) }",
+    "use nessa_protocol::relay::RelayFrame::Connect;",
+  ])
+    assert.equal(
+      relayLegViolations("crates/nessa-gateway/src/x.rs", source).length,
+      1,
+      source,
+    )
+})
+
+test("measuring a Connect frame's size is no leg", () => {
+  assert.deepEqual(
+    relayLegViolations(
+      "crates/nessa-client-core/src/x.rs",
+      "const N: usize = RelayFrame::Connect { key: [0; 32] }.encode().len();",
+    ),
+    [],
+  )
+})
+
+test("reading a reader frame in a pattern is allowed", () => {
+  for (const source of [
+    "fn f(x: RelayFrame) { if let RelayFrame::Connect { key } = x { use_it(key) } }",
+    "fn f(x: RelayFrame) { let RelayFrame::Connect { key } = x else { return }; }",
+    "fn f(x: RelayFrame) { match x { RelayFrame::Connect { .. } | RelayFrame::Joined => {} _ => {} } }",
+  ])
+    assert.deepEqual(
+      relayLegViolations("crates/nessa-gateway/src/x.rs", source),
+      [],
+      source,
+    )
+})
+
 test("the shared join and test code may write it", () => {
   assert.deepEqual(
     relayLegViolations("crates/nessa-protocol/src/relay/wire.rs", writes),

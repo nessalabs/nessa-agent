@@ -85,7 +85,7 @@ stateDiagram-v2
 
 ## L: the guest key, dials and the bridge
 
-L must be linked to the organization (`org.link`, as P is). Every guest method refuses `org_not_linked` otherwise. Linking takes the gateway's possession proof: `org.gatewayProof {organizationId, person}` on the gateway (owner only) signs, at its own clock's now, that this person of the organization may register it (once linked, only for the same organization and the person its registration names), and answers `{gatewayKey, proof, provedAtMs}` for `org.attestGateway` at O, whose registration `org.link` then holds.
+L must be linked to the organization (`org.link`, as P is). Every guest method refuses `org_not_linked` otherwise. Linking takes the gateway's possession proof: `org.gatewayProof {organizationId, person}` on the gateway (owner only) signs, at its own clock's now, that this person of the organization may register it (once linked, only for the same organization, `org_mismatch`, and the person its registration names, `person_mismatch`; `org.link` refuses a registration for another person the same way), and answers `{gatewayKey, proof, provedAtMs}` for `org.attestGateway` at O, whose registration `org.link` then holds.
 
 - `guest.key {}` answers `{guestKey}`. The key is made once, when native pairing starts, and kept in its own private directory beside native pairing's. L never presents its native key as a guest.
 - The guest methods need `credential.manage`, as `org.link` does: L's owner, whose org person L's link registration names. That person is the only one L's guest key stands for, and every window of theirs shares one dial per gateway.
@@ -122,7 +122,7 @@ L rewrites every close P sends into one of these, so a P code never reads as L's
 | `guest_away` | opening | away; sign again after a pause |
 | `guest_retry` or a retryable close | opening, live | sign again at once, then with bounded backoff |
 | `guest_ended` | any | ended for this generation: a later offers read that still reaches K does not restart it, so two windows do not take turns |
-| refresh tick, halfway from now to the statement's `untilMs` (at least 1 s) | live | sign, `guest.dial` (L refreshes P) |
+| refresh tick, half of `untilMs - serverNowMs` from O's answer (O's own clock; at least 1 s) | live | sign, `guest.dial` (L refreshes P) |
 
 One window per person is the case this serves. A second window of the same person takes the bridge and the first ends; a hang-up from either ends the person's dial, and the other's reach signs again.
 

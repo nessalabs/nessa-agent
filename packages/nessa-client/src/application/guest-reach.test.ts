@@ -28,7 +28,7 @@ function deferred<T>() {
 }
 
 const UNTIL_MS = 300_000
-const REFRESH_MS = guestRefreshDelay(UNTIL_MS, 0)
+const REFRESH_MS = guestRefreshDelay({ untilMs: UNTIL_MS, serverNowMs: 0 })
 const offers = (...keys: string[]) => ({
   offers: keys.map((gatewayKey, index) => ({
     offerId: `o${index}`,
@@ -56,10 +56,11 @@ class Fake implements GuestReachPorts<Session> {
     this.calls.push(`attest ${gatewayKey}`)
     const next = deferred<string>()
     this.attests.push(next)
-    return next.promise.then((statement) => ({ statement, untilMs: UNTIL_MS }))
-  }
-  now() {
-    return 0
+    return next.promise.then((statement) => ({
+      statement,
+      untilMs: UNTIL_MS,
+      serverNowMs: 0,
+    }))
   }
   dial(gatewayKey: string, statement: string) {
     this.calls.push(`dial ${gatewayKey} ${statement}`)
@@ -300,8 +301,11 @@ describe("guest reach", () => {
     expect(guestReachOutcome(new Error("bug"))).toBe("ended")
   })
 
-  it("signs again halfway through what is left of the statement, never sooner than a second", () => {
+  it("signs again halfway through what is left of the statement by the organization's clock, never sooner than a second", () => {
     expect(REFRESH_MS).toBe(150_000)
-    expect(guestRefreshDelay(1_500, 1_000)).toBe(1_000)
+    expect(
+      guestRefreshDelay({ untilMs: 9_000_300_000, serverNowMs: 9_000_000_000 }),
+    ).toBe(150_000)
+    expect(guestRefreshDelay({ untilMs: 1_500, serverNowMs: 1_000 })).toBe(1_000)
   })
 })

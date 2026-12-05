@@ -16124,9 +16124,15 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "When the statement lapses, in Unix milliseconds."
+        },
+        "serverNowMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The organization gateway's clock when it answered: untilMs minus this is how long the statement holds, whatever the caller's clock says."
         }
       },
-      "required": ["statement", "untilMs"]
+      "required": ["statement", "untilMs", "serverNowMs"]
     },
     "OrgAttestSessionParams": {
       "type": "object",
@@ -16498,6 +16504,7 @@
       "enum": [
         "invalid_request",
         "org_mismatch",
+        "person_mismatch",
         "org_link_unavailable",
         "statement_malformed",
         "statement_bad_signature",
@@ -16511,7 +16518,7 @@
         "statement_too_long",
         "statement_older"
       ],
-      "description": "Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one)."
+      "description": "Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. person_mismatch: this gateway is linked for another person of the organization; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one)."
     },
     "GuestRefreshParams": {
       "type": "object",

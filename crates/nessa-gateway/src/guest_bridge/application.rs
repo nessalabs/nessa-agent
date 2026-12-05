@@ -2,7 +2,7 @@ use futures_util::{future::BoxFuture, Sink, Stream};
 use nessa_auth::application::org_link::{OrgLink, OrgLinks};
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::org_statement::{
-    accept_guest_dial, GuestSessionFacts, StatementBody, StatementRefusal, VerifiedStatement,
+    accept_guest_dial, GuestSessionFacts, StatementRefusal, VerifiedStatement,
 };
 use nessa_auth::domain::{pairing::DeviceKey, PrincipalId};
 use std::collections::HashMap;
@@ -126,11 +126,10 @@ impl GuestBridges {
             .ok_or(DialRefusal::NotLinked)?;
         let relay = link.relay().ok_or(DialRefusal::NotLinked)?.to_owned();
         let registration = (self.open)(link.registration()).map_err(|_| DialRefusal::NotLinked)?;
-        let StatementBody::GatewayRegistration { owner, .. } = registration.statement().body()
-        else {
-            return Err(DialRefusal::NotLinked);
-        };
-        let person = owner.clone();
+        let person = registration
+            .registered_owner()
+            .ok_or(DialRefusal::NotLinked)?
+            .clone();
         Ok(Linked {
             link,
             relay,

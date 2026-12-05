@@ -245,6 +245,13 @@ impl VerifiedStatement {
     pub fn sealed(&self) -> &str {
         &self.sealed
     }
+
+    pub const fn registered_owner(&self) -> Option<&PrincipalId> {
+        match self.statement.body() {
+            StatementBody::GatewayRegistration { owner, .. } => Some(owner),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

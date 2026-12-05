@@ -89,7 +89,6 @@ async function guestShare(run, step, failures) {
       laptop: laptop.client,
       connect: laptop.connect,
       changed: (key, view) => views.set(key, view),
-      now: () => Date.now(),
     })
     const readOffers = async () => reaches.read(await teammate.client.shares.offers())
     await readOffers()

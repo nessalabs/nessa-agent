@@ -4,7 +4,7 @@ use nessa_auth::adapters::pairing::NativeIdentity;
 use nessa_auth::application::org_link::OrgLinkParts;
 use nessa_auth::application::pairing::PrivateKeyMaterial;
 use nessa_auth::application::ports::{AccessError, PortFuture};
-use nessa_auth::domain::org_statement::OrgStatement;
+use nessa_auth::domain::org_statement::{OrgStatement, StatementBody};
 use nessa_auth::domain::{GroupId, OrganizationId};
 use std::sync::atomic::{AtomicU64, Ordering};
 use zeroize::Zeroizing;
