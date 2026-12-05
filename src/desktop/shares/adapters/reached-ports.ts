@@ -47,6 +47,23 @@ function clientId(client: object): number {
   return id
 }
 
+const lent = new WeakMap<NessaClient, NessaClient>()
+/** A handle on a reach's session whose `close` leaves the session open: the reach alone ends it. */
+function lend(session: NessaClient): NessaClient {
+  let handle = lent.get(session)
+  if (handle === undefined) {
+    handle = new Proxy(session, {
+      get(target, property) {
+        if (property === "close") return () => {}
+        const value: unknown = Reflect.get(target, property, target)
+        return typeof value === "function" ? value.bind(target) : value
+      },
+    })
+    lent.set(session, handle)
+  }
+  return handle
+}
+
 export function reachedPorts<W extends GuestSource>(
   clients: ReachedClients<W>,
 ): ReachedPorts<NessaClient, W> {
@@ -79,5 +96,6 @@ export function reachedPorts<W extends GuestSource>(
     },
     received: (session, pages) => readReceived(session.shares, pages),
     source: (gatewayKey, connect) => clients.source(gatewayKey, connect),
+    lend,
   }
 }

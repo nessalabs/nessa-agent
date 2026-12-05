@@ -25,12 +25,15 @@ export interface OfferedGateway {
   readonly gatewayKey: string
   /** What its owner calls it: the offer's title. */
   readonly title: string
+  /** Who offered it: the organization's principal id of its owner. */
+  readonly from?: string
 }
 
 /** One reached gateway, as the window holds it. */
 export interface ReachedGateway {
   readonly gatewayKey: string
   readonly title: string
+  readonly from?: string
   /** Which reach of this gateway this is, counted by the window: a later one is newer. */
   readonly generation: number
   readonly shown: ReachShown
@@ -46,17 +49,25 @@ export const UNTITLED_GATEWAY = "A teammate’s gateway"
 
 /** The gateways an offers read names, each once, under the first title any of its offers gives. */
 export function offeredGateways(
-  offers: readonly { readonly gatewayKey: string; readonly title?: string }[],
+  offers: readonly {
+    readonly gatewayKey: string
+    readonly title?: string
+    readonly from?: string
+  }[],
 ): readonly OfferedGateway[] {
-  const titles = new Map<string, string | undefined>()
+  const named = new Map<string, { title?: string; from?: string }>()
   for (const offer of offers) {
     const title = offer.title?.trim() || undefined
-    if (!titles.has(offer.gatewayKey) || titles.get(offer.gatewayKey) === undefined)
-      titles.set(offer.gatewayKey, title)
+    const was = named.get(offer.gatewayKey)
+    named.set(offer.gatewayKey, {
+      title: was?.title ?? title,
+      from: was?.from ?? offer.from,
+    })
   }
-  return [...titles].map(([gatewayKey, title]) => ({
+  return [...named].map(([gatewayKey, { title, from }]) => ({
     gatewayKey,
     title: title ?? UNTITLED_GATEWAY,
+    ...(from === undefined ? {} : { from }),
   }))
 }
 
@@ -72,21 +83,33 @@ export function reachedOffers(
   generation: () => number,
 ): Reached {
   const next = new Map<string, ReachedGateway>()
-  for (const { gatewayKey, title } of offered) {
+  for (const { gatewayKey, title, from } of offered) {
     const was = held.get(gatewayKey)
+    const names = { title, ...(from === undefined ? {} : { from }) }
     next.set(
       gatewayKey,
       was
-        ? was.title === title
+        ? was.title === title && was.from === from
           ? was
-          : { ...was, title }
-        : { gatewayKey, title, generation: generation(), shown: "opening", chats: [] },
+          : { ...withoutFrom(was), ...names }
+        : {
+            gatewayKey,
+            ...names,
+            generation: generation(),
+            shown: "opening",
+            chats: [],
+          },
     )
   }
   return next.size === held.size &&
     [...next].every(([key, each]) => held.get(key) === each)
     ? held
     : next
+}
+
+function withoutFrom(gateway: ReachedGateway): ReachedGateway {
+  const { from: _from, ...rest } = gateway
+  return rest
 }
 
 /** A gateway's reach shows `shown`: one that ended holds nothing more. */
@@ -99,7 +122,14 @@ export function reachedShown(
   if (!was || was.shown === shown) return held
   const next: ReachedGateway =
     shown === "ended"
-      ? { gatewayKey, title: was.title, generation: was.generation, shown, chats: [] }
+      ? {
+          gatewayKey,
+          title: was.title,
+          ...(was.from === undefined ? {} : { from: was.from }),
+          generation: was.generation,
+          shown,
+          chats: [],
+        }
       : { ...was, shown }
   return new Map(held).set(gatewayKey, next)
 }
@@ -139,8 +169,12 @@ export function reachedAway(gateway: ReachedGateway): boolean {
 /** A chat shared with the person from a gateway the window reaches, as Shared with you lists it. */
 export interface ReachedWork {
   readonly gatewayKey: string
+  /** The reach it was read in. */
+  readonly generation: number
   /** The gateway's name, as its offer gives it. */
   readonly title: string
+  /** Who offered the gateway. */
+  readonly from?: string
   readonly away: boolean
   readonly share: Share
 }
@@ -157,11 +191,20 @@ export function reachedWork(reached: Reached): readonly ReachedWork[] {
           .filter((share) => share.work.kind === "conversation")
           .map((share) => ({
             gatewayKey: gateway.gatewayKey,
+            generation: gateway.generation,
             title: gateway.title,
+            ...(gateway.from === undefined ? {} : { from: gateway.from }),
             away: reachedAway(gateway),
             share,
           }))
       : [],
+  )
+}
+
+/** Whether some reached gateway has not answered yet in its reach, and has not ended: its shares are still to come. */
+export function reachedReading(reached: Reached): boolean {
+  return [...reached.values()].some(
+    (gateway) => gateway.shown !== "ended" && gateway.read === undefined,
   )
 }
 

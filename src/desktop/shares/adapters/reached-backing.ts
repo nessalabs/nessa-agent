@@ -35,12 +35,11 @@ export function withReachedGateways(
       return found && guestEntry(found)
     },
     onTopologyChange(listener) {
-      const sources = () => reached.entries().map((entry) => entry.source)
-      let held = sources()
+      let held = reached.entries()
       const offRegistry = backing.onTopologyChange(listener)
       const offReached = reached.subscribe(() => {
-        const now = sources()
-        if (now.length === held.length && now.every((source, at) => source === held[at]))
+        const now = reached.entries()
+        if (now.length === held.length && now.every((entry, at) => entry === held[at]))
           return
         held = now
         listener()

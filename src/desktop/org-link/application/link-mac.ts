@@ -26,8 +26,10 @@ export interface SignedInOrganization {
 
 export interface OrgLinkPorts {
   readonly mac: () => Promise<MacClient>
-  /** The organizations the window is signed in to now. */
+  /** The organizations the window is signed in to and connected to now. */
   readonly organizations: () => readonly SignedInOrganization[]
+  /** Whether the window is signed in to an organization it is not connected to now, and may be again. */
+  readonly organizationsWaiting: () => boolean
   readonly organization: (gatewayId: string) => Promise<OrganizationClient>
   /** Hears each change of which organizations the window is signed in to. */
   readonly onOrganizations: (listener: () => void) => () => void
@@ -84,7 +86,10 @@ export async function linkMac(
 
 /**
  * The organization the Mac is linked to, when the window is signed in to it:
- * the registry's entry for it, and the window's client there.
+ * the registry's entry for it, and the window's client there. `unlinked`
+ * when the Mac is linked to none, or the window is signed in to none it is
+ * linked to; `unreachable` when the one it is linked to may be among those
+ * the window can't reach now.
  */
 export async function linkedGateway(ports: OrgLinkPorts): Promise<
   | {
@@ -98,6 +103,7 @@ export async function linkedGateway(ports: OrgLinkPorts): Promise<
 > {
   const { link } = await (await ports.mac()).org.linkStatus()
   if (!link) return "unlinked"
+  let unanswered = ports.organizationsWaiting()
   for (const { gatewayId } of ports.organizations()) {
     try {
       const organization = await ports.organization(gatewayId)
@@ -110,10 +116,10 @@ export async function linkedGateway(ports: OrgLinkPorts): Promise<
         name: link.organizationName,
       }
     } catch {
-      continue
+      unanswered = true
     }
   }
-  return "unreachable"
+  return unanswered ? "unreachable" : "unlinked"
 }
 
 /**

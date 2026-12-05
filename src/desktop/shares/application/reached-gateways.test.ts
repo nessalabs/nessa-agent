@@ -21,6 +21,7 @@ const chat: Share = {
 
 interface Session {
   readonly id: string
+  readonly lent?: true
 }
 
 class FakeSource implements GuestSource {
@@ -52,7 +53,13 @@ function setup() {
   let organizationId = "org"
   let link: "linked" | "unlinked" | "unreachable" = "linked"
   const sources: FakeSource[] = []
-  const stop = vi.fn(async () => {})
+  const log: string[] = []
+  let ending: Promise<void> = Promise.resolve()
+  const stop = vi.fn(async () => {
+    log.push("stop")
+    await ending
+    log.push("stopped")
+  })
   const ports: ReachedPorts<Session, FakeSource> = {
     organization: async () =>
       link !== "linked"
@@ -69,6 +76,7 @@ function setup() {
               })),
             }),
             reaches: (told) => {
+              log.push("start")
               changed = told
               return {
                 read: (offers) =>
@@ -77,6 +85,7 @@ function setup() {
               }
             },
           },
+    lend: (session) => ({ ...session, lent: true }),
     received: (session, pages) =>
       new Promise((resolve) => answers.push({ session, pages, resolve })),
     source: (_key, connect) => {
@@ -98,6 +107,14 @@ function setup() {
       offered = keys.map((gatewayKey) => ({ gatewayKey, title: `${gatewayKey}'s Mac` }))
     },
     show: (key: string, view: ReachView<Session> | undefined) => changed?.(key, view),
+    log,
+    holdEnding: () => {
+      let release = () => {}
+      ending = new Promise((resolve) => {
+        release = resolve
+      })
+      return release
+    },
     replaceClients: (id: string) => {
       organizationId = id
     },
@@ -117,7 +134,7 @@ describe("the window's reaches", () => {
     expect(run.reached.entries()).toMatchObject([
       {
         gatewayKey: "k",
-        gatewayId: reachedGatewayId("k"),
+        gatewayId: reachedGatewayId("k", 1),
         title: "k's Mac",
         live: false,
       },
@@ -139,7 +156,7 @@ describe("the window's reaches", () => {
     const source = run.sources[0]
     const waiting = source?.connect()
     run.show("k", { shown: "live", session: { id: "s1" } })
-    await expect(waiting).resolves.toEqual({ id: "s1" })
+    await expect(waiting).resolves.toEqual({ id: "s1", lent: true })
     run.answers[0]?.resolve({ shares: [chat], nowMs: 1 })
     await run.settle()
     run.show("k", { shown: "away" })
@@ -154,7 +171,7 @@ describe("the window's reaches", () => {
     await expect(source?.connect()).rejects.toThrow("away")
     run.show("k", { shown: "live", session: { id: "s2" } })
     expect(source?.told.at(-1)?.[0]?.away).toBeUndefined()
-    await expect(source?.connect()).resolves.toEqual({ id: "s2" })
+    await expect(source?.connect()).resolves.toEqual({ id: "s2", lent: true })
   })
 
   it("drops a gateway's chats and source when its reach ends or its offer goes", async () => {
@@ -255,7 +272,7 @@ describe("the window's reaches", () => {
     expect(run.answers.map((answer) => answer.pages)).toEqual([8, 16])
   })
 
-  it("stops its reaches and holds nothing once stopped", async () => {
+  it("stops its reaches and holds nothing once stopped, and starts again on the next read", async () => {
     const run = setup()
     run.offer("k")
     run.reached.read()
@@ -263,6 +280,38 @@ describe("the window's reaches", () => {
     await run.reached.stop()
     expect(run.stop).toHaveBeenCalled()
     expect(run.sources[0]?.disposed).toBe(true)
+    expect(run.reached.reached().size).toBe(0)
+    run.reached.read()
+    await run.settle()
+    expect(run.log).toEqual(["start", "stop", "stopped", "start"])
+    expect(run.reached.entries()).toMatchObject([{ gatewayId: reachedGatewayId("k", 2) }])
+  })
+
+  it("starts new reaches only once the ones before have hung up", async () => {
+    const run = setup()
+    run.offer("k")
+    run.reached.read()
+    await run.settle()
+    const release = run.holdEnding()
+    run.replaceClients("org#2")
+    run.reached.read()
+    await run.settle()
+    run.reached.read()
+    await run.settle()
+    expect(run.log).toEqual(["start", "stop"])
+    release()
+    await run.settle()
+    await run.settle()
+    expect(run.log).toEqual(["start", "stop", "stopped", "start"])
+  })
+
+  it("starts nothing for a read already under way when stopped", async () => {
+    const run = setup()
+    run.offer("k")
+    run.reached.read()
+    await run.reached.stop()
+    await run.settle()
+    expect(run.log).toEqual([])
     expect(run.reached.reached().size).toBe(0)
   })
 })

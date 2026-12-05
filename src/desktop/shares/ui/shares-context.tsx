@@ -168,6 +168,10 @@ export function SharesProvider({
   }, [gateway, reread, rereadCandidates])
   useEffect(() => {
     if (!reached) return
+    return () => void reached.stop()
+  }, [reached])
+  useEffect(() => {
+    if (!reached) return
     const read = () => reached.read(pages)
     read()
     const timer = window.setInterval(read, RECEIVED_EVERY_MS)

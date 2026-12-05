@@ -449,6 +449,19 @@ export function createDesktopDependencies(
           newId,
         })
       : undefined
+  /** A reached gateway's client, by the id the window's chats route to it under. */
+  const reachedClient = (gatewayId: string) =>
+    reached
+      ?.entries()
+      .find((entry) => entry.gatewayId === gatewayId)
+      ?.source.connected()
+  /** The client of a gateway other than the window's own: a reached one, else the registry's. */
+  const remoteClient = gatewayRegistry
+    ? async (gatewayId: string) =>
+        ((await reachedClient(gatewayId)) as
+          Awaited<ReturnType<DesktopGatewayRegistry["remoteClient"]>> | undefined) ??
+        gatewayRegistry.remoteClient(gatewayId)
+    : undefined
   const workspace =
     options.workspace ??
     (gatewayRegistry
@@ -593,10 +606,9 @@ export function createDesktopDependencies(
                     gatewayId,
                     owner,
                   )
-                : gatewayRegistry
+                : remoteClient
                   ? issueGateway(
-                      async () =>
-                        asIssueClient(await gatewayRegistry.remoteClient(gatewayId)),
+                      async () => asIssueClient(await remoteClient(gatewayId)),
                       gatewayId,
                       owner,
                     )
@@ -611,17 +623,15 @@ export function createDesktopDependencies(
       (source
         ? outputsGateway({
             local: () => source.connected(),
-            remote: gatewayRegistry
-              ? (gatewayId) => gatewayRegistry.remoteClient(gatewayId)
-              : undefined,
+            remote: remoteClient,
           })
         : undefined),
     changes: source
       ? changesGateway(async (gatewayId) => {
           if (gatewayId === LOCAL_GATEWAY_ID)
             return asChangesClient(await source.connected())
-          if (!gatewayRegistry) throw new Error("This chat's gateway is not connected.")
-          return asChangesClient(await gatewayRegistry.remoteClient(gatewayId))
+          if (!remoteClient) throw new Error("This chat's gateway is not connected.")
+          return asChangesClient(await remoteClient(gatewayId))
         })
       : samples?.changes,
     heldFiles: source
@@ -630,10 +640,8 @@ export function createDesktopDependencies(
           const read = heldFileReader(async () => {
             if (gatewayId === LOCAL_GATEWAY_ID)
               return (await source.connected()).attachments
-            const guest = reached
-              ?.entries()
-              .find((entry) => entry.gatewayId === gatewayId)
-            if (guest) return (await guest.source.connected()).attachments
+            const guest = reachedClient(gatewayId)
+            if (guest) return (await guest).attachments
             if (!gatewayRegistry) throw new HeldFileReadError("unavailable")
             return gatewayRegistry.remoteAttachmentApi(gatewayId)
           })
@@ -663,6 +671,10 @@ function windowOrgLink(
         .organizations()
         .filter((each) => each.status === "connected")
         .map(({ gatewayId, label }) => ({ gatewayId, label })),
+    organizationsWaiting: () =>
+      registry
+        .organizations()
+        .some((each) => !["connected", "auth-refused", "refused"].includes(each.status)),
     organization: async (gatewayId) =>
       (await registry.remoteClient(gatewayId)) as OrganizationClient,
     onOrganizations: (listener) => registry.subscribe(() => listener()),

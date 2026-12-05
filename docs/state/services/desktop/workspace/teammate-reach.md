@@ -32,11 +32,11 @@ model:
   spec: tla/services/desktop/workspace/TeammateReach.tla
   config: tla/services/desktop/workspace/TeammateReach.cfg
 modelCheck:
-  sourceRevision: "8bb46d17270c77b5fa36ce17ab78f794d2fc56c3"
+  sourceRevision: "0a751c786693513689e2be88ba5ed2ad4d898cec"
   checker: tlc-1.7.4
-  date: 2026-12-05T08:02:16.532Z
+  date: 2026-12-05T08:32:14.270Z
   config: tla/services/desktop/workspace/TeammateReach.cfg
-  modelDigest: 6ba45d40d2156baaa92f17516443f83def46fdcbde22dd9a9e71c7e59098dfc6
+  modelDigest: b4fe96f65189773630998016498f8cf2602aaff5976321b93d24b18f445f9667
   states: 640
   held:
     - TypeOK
@@ -76,8 +76,15 @@ connection gave up and a new one was made), every reach is let go and started
 again over the new clients, as a new generation. While the Mac says it is
 linked but the window can't reach that organization (signed in, but its
 connection is down), the window keeps every reach and everything it holds,
-and reads the offers again once it can; only the Mac saying it is linked no
-more lets every reach go. The bridged sessions connect with the window's own
+and reads the offers again once it can. The Mac saying it is linked no more,
+or the window no longer signed in to the organization it is linked to (signed
+out, or its sign-in refused), lets every reach go.
+
+Reads of the offers, and the ending of every reach, run one at a time: new
+reaches start only once the ones before have hung up, so an old reach's
+hang-up never cuts a new bridge to the same gateway. Stopping (Shared with
+you's provider going away) ends every reach and holds nothing; the next read
+starts again. The bridged sessions connect with the window's own
 credential, so only the app's window reaches; a browser's cookie session has
 no guest route and lists only what the Mac itself shares.
 
@@ -114,25 +121,32 @@ stateDiagram-v2
 
 ## Guest-only gateways
 
-Each held gateway has a conversation source of its own
+Each reach of a held gateway has a conversation source of its own
 (`gatewaySource` over a connect that answers the reach's live session, waits
-while it opens, and refuses while it is away). The window's conversations
-route to it under `guest:<gatewayKey>` like any remote gateway, but the index
+while it opens, and refuses while it is away). The reach alone owns that
+session: the source is lent a handle whose `close` leaves it open, so a
+connect the source gave up on, or the source's own disposal, never ends the
+reach. The window's conversations route to it under
+`guest:<gatewayKey>.<generation>` like any remote gateway, so a new reach's
+chats never meet revisions the window kept of an earlier one, but the index
 never lists it (`listed: false`): the source holds only the guest chats the
 window tells it, which open in the window's one chat view with the access the
 share gives. Reads, comments and sends go over the bridge; a refusal reads the
-gateway's shares again. Pictures in those chats are read back over the same
-bridge: a held file's gateway is looked up among the reached gateways before
-the registry, and the guest methods allow `artifact.read`, which the
-colleague's gateway then decides by the share like any shared read.
+gateway's shares again. Everything else a chat asks of its gateway (held
+files, outputs, changes, issues) finds the gateway's client through one
+lookup: a reached gateway first, then the registry. Pictures are read back
+over the bridge this way; the guest methods allow `artifact.read`, which the
+colleague's gateway decides by the share like any shared read, and refuses
+for a chat not shared.
 
 Each gateway's shares are read as far as Shared with you has asked (eight
 pages of 32 at first; Show more reads eight more, from every gateway). A read
 cut short keeps the chats it left out, as the window's own does.
 
 Shared with you lists the window's own shares, then each reached gateway's
-chats, named by the gateway's offer title with the access and, while away,
-"Away". An offer without a title names its gateway "A teammate’s
+chats, marked by who offered the gateway and named by the gateway's offer
+title with the access and, while away, "Away". While a gateway held has not
+answered yet, the page does not say nothing is shared. An offer without a title names its gateway "A teammate’s
 gateway". A reached gateway's projects and issues are not listed: a guest
 session reads chats only.
 
@@ -140,7 +154,8 @@ session reads chats only.
 
 `TeammateReach.tla` has one gateway, two generations and two reads. The
 organization's offer comes and goes, the organization goes out of reach and
-comes back, the Mac's link ends, the reach moves as the library moves it, and
+comes back, the Mac's link ends (or the window signs out of its
+organization), the reach moves as the library moves it, and
 reads are asked and answered in any order. Its invariants:
 
 - **WithdrawnHoldsNothing**: a gateway the window no longer holds has no chats.

@@ -12,7 +12,7 @@ export function SharedWithYouRow() {
   const { read } = useReceivedShares()
   const reachedNow = useReachedShares()
   const reached = reachedWork(reachedNow).length
-  if (!sidebar || (read.kind !== "read" && reached === 0)) return null
+  if (!sidebar) return null
   const own = read.kind === "read" ? receivedWork(read.value) : []
   const count = own.length + reached
   if (

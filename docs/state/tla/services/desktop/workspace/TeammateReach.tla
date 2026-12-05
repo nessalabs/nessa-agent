@@ -59,7 +59,8 @@ Offer == /\ offered' = ~offered /\ UNCHANGED <<reach, gen, seq, inflight, held, 
 OrgDown == /\ orgUp /\ orgUp' = FALSE /\ UNCHANGED <<offered, reach, gen, seq, inflight, held, newest, linked, told>>
 OrgBack == /\ ~orgUp /\ orgUp' = TRUE /\ UNCHANGED <<offered, reach, gen, seq, inflight, held, newest, linked, told>>
 
-\* The Mac says it is linked no more: the window lets go of every reached
+\* The Mac says it is linked no more, or the window is no longer signed in to
+\* the organization it is linked to: the window lets go of every reached
 \* gateway.
 Unlink ==
   /\ linked /\ linked' = FALSE

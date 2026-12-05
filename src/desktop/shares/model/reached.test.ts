@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   UNTITLED_GATEWAY,
+  reachedReading,
   offeredGateways,
   reachedAnswered,
   reachedAway,
@@ -82,8 +83,23 @@ describe("the gateways the window reaches", () => {
       { conversationId: "c1", access: "comment", title: "Spacing tokens" },
     ])
     expect(reachedWork(held)).toEqual([
-      { gatewayKey: "k", title: "Saurav's Mac", away: false, share: chat },
+      { gatewayKey: "k", generation: 1, title: "Saurav's Mac", away: false, share: chat },
     ])
+  })
+
+  it("is still reading while a gateway held and not ended has not answered", () => {
+    const offered = reachedOffers(
+      new Map(),
+      offeredGateways([{ gatewayKey: "k", title: "Saurav's Mac", from: "saurav" }]),
+      () => 1,
+    )
+    expect(offered.get("k")?.from).toBe("saurav")
+    expect(reachedReading(offered)).toBe(true)
+    const live = reachedShown(offered, "k", "live")
+    const read = reachedAnswered(live, "k", 1, 1, { shares: [chat], nowMs: 1 })
+    expect(reachedReading(read)).toBe(false)
+    expect(reachedReading(reachedShown(offered, "k", "ended"))).toBe(false)
+    expect(reachedWork(read)[0]?.from).toBe("saurav")
   })
 
   it("drops an older read, one of another generation, and one taken while not live", () => {
