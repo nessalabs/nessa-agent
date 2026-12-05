@@ -11,6 +11,7 @@ import type {
   SessionSummary,
 } from "../../model/workspace-index"
 import type { Activity, Message, Transcript } from "../../model/transcript"
+import type { ChatProfile } from "../../model/team-chat-profile"
 import { labsSamples } from "./sample-labs"
 import { starredSamples } from "./sample-starred"
 import { sampleAsks, sampleQuestions } from "./sample-asks"
@@ -38,10 +39,31 @@ const channels: Channel[] = [
   channel("sdk", "labs", "nessa-sdk: models, lifecycle, public API"),
   channel("design-system", "labs", "nessa_ui components and tokens"),
   channel("onboarding", "labs", "First run and agent detection"),
+  {
+    ...channel("brand-site", "labs", "The team's marketing site"),
+    owner: { kind: "group", id: "design" },
+  },
   channel("reading-list", "personal", "Papers and posts worth the time"),
   channel("home-lab", "personal", "The NAS, the Pi, and backups"),
   channel("writing", "personal", "Drafts and notes"),
   channel("dotfiles", "personal", "Shell, editor and machine setup"),
+]
+
+export const sampleProfiles: ChatProfile[] = [
+  {
+    id: "pf_reviewer",
+    name: "Reviewer",
+    agent: "claude",
+    model: "claude-opus-5",
+    access: "ask",
+  },
+  {
+    id: "pf_builder",
+    name: "Builder",
+    agent: "codex",
+    model: "gpt-5.6-terra",
+    access: "auto",
+  },
 ]
 
 /** The sample workspace as it stands at `now`: its index, and every conversation. */

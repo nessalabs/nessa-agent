@@ -1571,6 +1571,43 @@ html:not(.dark) [data-surface] {
   height: 11px;
 }
 
+.desktop-chip-profile .desktop-provider-mark,
+.desktop-profile-menu .desktop-provider-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.desktop-chip-profile .desktop-provider-mark svg,
+.desktop-profile-menu .desktop-provider-mark svg {
+  width: 75%;
+  height: 75%;
+}
+
+.desktop-catalogue-model {
+  height: 30px;
+  padding: 0 12px;
+  background: color-mix(
+    in oklab,
+    var(--foreground) var(--nessa-state-hover-strong),
+    transparent
+  );
+}
+
+.desktop-chip-profile .desktop-provider-mark {
+  background: none;
+  box-shadow: none;
+}
+
+.desktop-chip-profile .desktop-provider-mark svg {
+  width: 100%;
+  height: 100%;
+}
+
+.desktop-chip-profile > span:not(.desktop-provider-mark) {
+  max-width: 180px;
+}
+
 /* Fast beside the model: an icon-only chip, as square as the chip is tall. */
 .desktop-composer .desktop-composer-fast {
   width: 30px;

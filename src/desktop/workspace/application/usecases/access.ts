@@ -163,6 +163,14 @@ export function accessCaptured(
   return withChoice(state, sessionId, { mode, state: "chosen", captured: true })
 }
 
+export function accessChoiceDropped(
+  state: WorkspaceState,
+  { sessionId }: { readonly sessionId: string },
+): WorkspaceState {
+  if (entry(state.accessChoices, sessionId) === undefined) return state
+  return { ...state, accessChoices: without(state.accessChoices, sessionId) }
+}
+
 /** Asked of the source; shown as chosen while it is on its way. */
 export function accessChanging(
   state: WorkspaceState,

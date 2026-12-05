@@ -4,14 +4,16 @@ use crate::application::agent_profiles::{
 };
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    ConnectorFact, RequestShape,
+    ConnectorFact, ConversationError, RequestShape,
 };
+use crate::domain::ChannelId;
 use crate::domain::ProfileId;
 use nessa_auth::domain::{AppNamespace, GroupId, MembershipRole, OwnerRef};
 use nessa_deployment::application::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorApplied, ConnectorChange, ConnectorId, ConnectorSet, TeamConnector, TeamStoreError,
 };
+use nessa_protocol::conversation::domain::ConversationId;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -35,6 +37,19 @@ pub struct RegistryApplied {
 pub struct ListedProfile {
     pub profile: AgentProfile,
     pub bound: u64,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum ProfileTarget<'a> {
+    Conversation(&'a ConversationId),
+    Channel(&'a ChannelId),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ConversationProfiles {
+    pub revision: Revision,
+    pub profiles: Vec<ListedProfile>,
+    pub bound: Option<ProfileId>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -179,6 +194,75 @@ impl ConversationService {
             listed.push(ListedProfile { profile, bound });
         }
         Ok((set.revision, listed))
+    }
+
+    pub async fn profiles_for(
+        &self,
+        who: RegistryCaller<'_>,
+        target: ProfileTarget<'_>,
+    ) -> Result<ConversationProfiles, TeamRegistryError> {
+        let team = self.team()?;
+        let caller = who.caller;
+        let organization = &caller.organization_id;
+        let (owner, deleted, conversation) = match target {
+            ProfileTarget::Conversation(id) => {
+                let record =
+                    crate::application::load_conversation(self.inner.metadata.as_ref(), id)
+                        .await
+                        .map_err(|_| TeamRegistryError::Unavailable)?
+                        .filter(|record| record.organization() == organization)
+                        .ok_or(TeamRegistryError::Refused("invalid_request"))?;
+                self.access()
+                    .admit(&record, caller)
+                    .map_err(|refusal| listing_refusal(ConversationError::from(refusal)))?;
+                (
+                    record.owner().clone(),
+                    record.deletion().is_some(),
+                    Some(id),
+                )
+            }
+            ProfileTarget::Channel(id) => match self
+                .channel_use_owner(caller, id)
+                .await
+                .map_err(listing_refusal)?
+            {
+                Some(owner) => (owner, false, None),
+                None => {
+                    let set = team.profiles.read(organization).await.map_err(store)?;
+                    return Ok(ConversationProfiles {
+                        revision: set.revision,
+                        profiles: Vec::new(),
+                        bound: None,
+                    });
+                }
+            },
+        };
+        let set = team.profiles.read(organization).await.map_err(store)?;
+        let counts = team
+            .profiles
+            .bound_counts(organization)
+            .await
+            .map_err(store)?;
+        let root = self.organization_groups(caller).await?.root;
+        let mut listed = Vec::new();
+        for profile in set.profiles.into_values() {
+            if self
+                .may_bind(caller, &owner, deleted, &profile, &root)
+                .ok_or(TeamRegistryError::Unavailable)?
+            {
+                let bound = counts.get(&profile.id).copied().unwrap_or(0);
+                listed.push(ListedProfile { profile, bound });
+            }
+        }
+        let bound = match conversation {
+            Some(id) => team.bindings.bound(id).await.map_err(store)?,
+            None => None,
+        };
+        Ok(ConversationProfiles {
+            revision: set.revision,
+            profiles: listed,
+            bound,
+        })
     }
 
     pub async fn change_profile(
@@ -421,6 +505,15 @@ impl ConversationService {
             ConnectorApplied::Reused => Err(TeamRegistryError::Reused),
             ConnectorApplied::Refused(refusal) => Err(TeamRegistryError::Refused(refusal.code())),
         }
+    }
+}
+
+fn listing_refusal(error: ConversationError) -> TeamRegistryError {
+    match error {
+        ConversationError::Unavailable
+        | ConversationError::Metadata
+        | ConversationError::Storage(_) => TeamRegistryError::Unavailable,
+        _ => TeamRegistryError::Refused("invalid_request"),
     }
 }
 

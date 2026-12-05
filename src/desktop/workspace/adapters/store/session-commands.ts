@@ -4,8 +4,6 @@ import type { SignInAgent } from "../../../../provider-authentication/model/reco
  * answer, stop, pin, archive, rename, delete — and whether this host can
  * open a provider's login. Re-exported by `commands.ts`, the one list.
  */
-import { parseQualifiedId } from "../../model/gateway-id"
-import { channelOnGateway } from "../../model/project-join"
 import { applyStagedModel, modelChanging } from "./model-commands"
 import {
   atWork,
@@ -59,10 +57,19 @@ import {
 import { accessToStart } from "../../application/usecases/access"
 import type { AccessMode } from "../../model/access"
 import type { WorkspaceCommand } from "./commands"
+import {
+  profileBound,
+  profileToBindNow,
+  profileStartNow,
+  chatProfilesSettled,
+  teamChat,
+  startsIn,
+} from "./profile-commands"
 import { workspaceActions } from "./slice"
 
 const {
   accessCaptured,
+  accessChoiceDropped,
   approvalAnswering,
   approvalFailed,
   composerImagesAdded,
@@ -81,17 +88,6 @@ function hasCurrentHome(state: WorkspaceState, sessionId: string): boolean {
 }
 
 /**
- * The channel a session of `project` starts in: the project's own channel on
- * the gateway the session was minted on, which is its root or a twin on a box
- * (project-join.ts). A project the index has no places for starts in itself.
- */
-function startsIn(state: WorkspaceState, project: string, sessionId: string): string {
-  const channel = channelOf(state, project)
-  if (!channel) return project
-  return channelOnGateway(channel, parseQualifiedId(sessionId).gatewayId) ?? project
-}
-
-/**
  * Asks the source to take a message already in the outbox. While the source
  * has not spoken of the session — it began here, at revision 0 — the message
  * carries what the session starts with, which the source takes once however
@@ -104,10 +100,28 @@ function deliver(
   initiator: Initiator,
 ): WorkspaceCommand<Promise<SendOutcome>> {
   return async (dispatch, getState, { workspace }) => {
+    const asked = sessionOf(getState().workspace, sessionId)
+    if (asked && !knownToSource(asked)) await dispatch(chatProfilesSettled(sessionId))
     const state = getState().workspace
     const session = sessionOf(state, sessionId)
     const stillHeld = () => holdsOutboxEntry(getState().workspace, sessionId, message)
     if (!session || !holdsOutboxEntry(state, sessionId, message)) return "not-asked"
+    const profileStart = knownToSource(session)
+      ? undefined
+      : profileStartNow(state, sessionId)
+    const runsOn = profileStart?.model ?? model
+    if (!knownToSource(session) && teamChat(state, sessionId) && !profileStart) {
+      dispatch(
+        sendFailed({
+          sessionId,
+          messageId: message.id,
+          reason: "not-supported",
+          model,
+          diagnostic: { code: "profile_required", message: "Choose a profile." },
+        }),
+      )
+      return "not-asked"
+    }
     // The index may have removed a local session's channel while the model
     // step yielded. Check at the effect boundary, not only at command entry.
     if (!hasCurrentHome(state, sessionId)) {
@@ -116,16 +130,22 @@ function deliver(
           sessionId,
           messageId: message.id,
           reason: "unavailable",
-          model,
+          model: runsOn,
           diagnostic: { message: "This channel is no longer available." },
         }),
       )
       return "not-asked"
     }
-    const starting = knownToSource(session) ? undefined : accessToStart(state, sessionId)
+    const profileId = profileToBindNow(state, sessionId)
+    const starting = knownToSource(session)
+      ? undefined
+      : profileStart
+        ? { mode: profileStart.access, by: "profile" as const }
+        : accessToStart(state, sessionId)
     // Captured by this message: a pick after it is the newer word, not this one.
     if (starting?.by === "person")
       dispatch(accessCaptured({ sessionId, mode: starting.mode }))
+    if (starting?.by === "profile") dispatch(accessChoiceDropped({ sessionId }))
     if (!stillHeld()) return "not-asked"
     const ask = (access: AccessMode | undefined) =>
       workspace.send({
@@ -135,7 +155,13 @@ function deliver(
         text: messageText(message),
         ...(message.localImages?.length ? { images: message.localImages } : {}),
         ...(message.spoken ? { spoken: true as const } : {}),
-        model,
+        model: runsOn,
+        ...(profileId
+          ? {
+              profileId,
+              onProfileBound: () => dispatch(profileBound({ sessionId, profileId })),
+            }
+          : {}),
         start: knownToSource(session)
           ? undefined
           : {
@@ -169,7 +195,7 @@ function deliver(
             sessionId,
             messageId: message.id,
             reason,
-            model,
+            model: runsOn,
             diagnostic:
               error instanceof WorkspaceSourceError
                 ? error.diagnostic

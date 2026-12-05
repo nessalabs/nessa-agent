@@ -7920,12 +7920,18 @@ impl ProfileErrorCode {
 pub struct ProfileListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProfileListResult {
     pub revision: u64,
     pub profiles: Vec<AgentProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_profile_id: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

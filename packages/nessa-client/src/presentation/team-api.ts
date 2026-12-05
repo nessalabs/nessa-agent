@@ -28,8 +28,12 @@ export type ProfileDraft =
 
 export type ConnectorDraft = Omit<ConnectorCreateParams, "requestId" | "revision">
 
+export type ProfileTarget =
+  { readonly conversationId: string } | { readonly channelId: string }
+
 export type TeamApi = {
   profiles(ownerId?: string): Promise<ProfileListResult>
+  profilesFor(target: ProfileTarget): Promise<ProfileListResult>
   saveProfile(revision: number, draft: ProfileDraft): Promise<ProfileChangeResult>
   removeProfile(revision: number, profileId: string): Promise<ProfileChangeResult>
   attachConnector(
@@ -70,6 +74,13 @@ export function createTeamApi(port: RpcRequester, newRequestId: () => string): T
     })
   return {
     profiles: (ownerId) => ask(ProductMethod.ProfileList, owned(ownerId)),
+    profilesFor: (target) =>
+      ask(
+        ProductMethod.ProfileList,
+        "conversationId" in target
+          ? { conversationId: target.conversationId }
+          : { channelId: target.channelId },
+      ),
     saveProfile: (revision, draft) =>
       ask(ProductMethod.ProfileSave, { requestId: newRequestId(), revision, ...draft }),
     removeProfile: (revision, profileId) =>

@@ -139,6 +139,8 @@ type Method =
   | "setDecisionSettings"
   | "listChannels"
   | "createChannel"
+  | "profilesFor"
+  | "setProfile"
 
 /**
  * The product method each recorded call stands for, held to the manifest's
@@ -180,6 +182,8 @@ export const fakeCallMethods = {
   setDecisionSettings: "conversation.setDecisionSettings",
   listChannels: "channel.list",
   createChannel: "channel.create",
+  profilesFor: "profile.list",
+  setProfile: "conversation.setProfile",
 } as const satisfies Record<
   Method,
   (typeof ProductMethod)[keyof typeof ProductMethod] | null
@@ -509,9 +513,15 @@ export interface FakeGateway {
   setState(state: ConnectionState): void
   /** Delivers a server push to the handlers registered on the client. A push with no handler is dropped. */
   publishEvent(event: string, payload: unknown): void
+  readonly profiles: TeamProfile[]
+  readonly profileBindings: Map<string, string>
   readonly closed: () => boolean
   readonly count: (method: Method) => number
 }
+
+type TeamProfile = Awaited<
+  ReturnType<NonNullable<GatewayClient["team"]>["profilesFor"]>
+>["profiles"][number]
 
 /** One live subscription: its target, and how its frames and end are told. */
 type Live =
@@ -545,6 +555,8 @@ export function fakeGateway(
   const active = new Map<string, string>()
   const reviews = new Map<string, ConversationPermission>()
   const channels: FakeGateway["channels"] = []
+  const profiles: TeamProfile[] = []
+  const profileBindings = new Map<string, string>()
   const overrides = new Map<Exclude<Method, "answer">, Behaviour[]>()
   const answerOverrides: AnswerBehaviour[] = []
   const observers = new Set<(state: ConnectionState) => void>()
@@ -589,6 +601,8 @@ export function fakeGateway(
     const behaviour = overrides.get(method)?.shift()
     return behaviour ? behaviour(normal) : Promise.resolve().then(normal)
   }
+  const noProfiles = () =>
+    Promise.reject(new Error("Team profiles are not managed in this fixture"))
   const notFound = () => {
     throw new NessaRpcError("conversation_not_found", "No such conversation")
   }
@@ -1046,6 +1060,30 @@ export function fakeGateway(
           return channel
         }) as never,
     },
+    team: {
+      profiles: noProfiles,
+      saveProfile: noProfiles,
+      removeProfile: noProfiles,
+      attachConnector: noProfiles,
+      detachConnector: noProfiles,
+      connectors: noProfiles,
+      createConnector: noProfiles,
+      removeConnector: noProfiles,
+      profilesFor: (target) =>
+        answer("profilesFor", [target], () => ({
+          revision: 1,
+          profiles: [...profiles],
+          ...("conversationId" in target && profileBindings.has(target.conversationId)
+            ? { conversationProfileId: profileBindings.get(target.conversationId) }
+            : {}),
+        })) as never,
+      setProfile: (conversationId, profileId) =>
+        answer("setProfile", [conversationId, profileId], () => {
+          const applied = profileBindings.get(conversationId) !== profileId
+          profileBindings.set(conversationId, profileId)
+          return { applied }
+        }) as never,
+    },
     terminals: fakeTerminals((event, payload) => publish(event, payload)),
     workspace: {
       publish: (_windowId, revision, window) => {
@@ -1172,6 +1210,8 @@ export function fakeGateway(
   return Object.assign(fake, {
     client,
     calls,
+    profiles,
+    profileBindings,
     windows,
     windowAnswers,
     rows,
