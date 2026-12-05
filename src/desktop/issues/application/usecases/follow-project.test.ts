@@ -714,6 +714,9 @@ describe("another owner's project board, shared with the person", () => {
     gateway.revoke(project)
     await settle()
     expect(copy().phase).toBe("ended")
+    expect(store.getState().issues.copies.notices[project]?.code).toBe(
+      "issue_not_permitted",
+    )
     const endedFeed = copy().feed
     first.stop()
     const still = start(true)
@@ -729,6 +732,7 @@ describe("another owner's project board, shared with the person", () => {
     start(true)
     await settle()
     expect(copy().phase).toBe("live")
+    expect(store.getState().issues.copies.notices[project]).toBeUndefined()
     expect(copy().feed).toBeGreaterThan(endedFeed)
     expect(Object.keys(copy().held)).toHaveLength(2)
   })

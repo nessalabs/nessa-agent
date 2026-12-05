@@ -239,7 +239,11 @@ export default async function projectShareStep(run, step, failures) {
       await shot(run, other.page, "archived")
     }
 
-    if (shown) await shown.locator('[data-tab="tasks"]').click()
+    let tabWidth = 0
+    if (shown) {
+      await shown.locator('[data-tab="tasks"]').click()
+      tabWidth = (await shown.locator('[data-tab="tasks"]').boundingBox())?.width ?? 0
+    }
     await owner.client.shares.revoke({
       requestId: `${tag}-stop-channel`,
       resource: projectShare,
@@ -287,7 +291,18 @@ export default async function projectShareStep(run, step, failures) {
           "the shared project's Tasks tab does not list its task again once the project is shared again",
         )
         await shot(run, other.page, "not-back")
-      } else await shot(run, other.page, "back")
+      } else {
+        if (await back.locator(".issues-notice").count())
+          failures.push(
+            `the shared project's Tasks tab still says ${JSON.stringify(await back.locator(".issues-notice").first().textContent())} once the project is shared again`,
+          )
+        const width = (await back.locator('[data-tab="tasks"]').boundingBox())?.width ?? 0
+        if (Math.abs(width - tabWidth) > 1)
+          failures.push(
+            `the shared project's tabs come back ${Math.round(width)} px wide once the project is shared again, not ${Math.round(tabWidth)} px as before`,
+          )
+        await shot(run, other.page, "back")
+      }
     }
 
     const nowhere = await reader.client.shares.chats("ch_aaaaaaaaaa")

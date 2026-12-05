@@ -153,8 +153,15 @@ const copiesSlice = createSlice({
       if (before.phase === "ended") return next
       return withNotice(next, { project: payload.project, code: payload.code })
     },
-    feedReopened: (state, { payload }: At<object>) =>
-      update(state, payload.project, reopened(copyOf(state, payload.project))),
+    feedReopened: (state, { payload }: At<object>) => {
+      const before = copyOf(state, payload.project)
+      const after = reopened(before)
+      if (after === before) return state
+      const next = update(state, payload.project, after)
+      if (!Object.hasOwn(next.notices, payload.project)) return next
+      const { [payload.project]: _ended, ...notices } = next.notices
+      return { ...next, notices }
+    },
     feedReleased: (state, { payload }: At<{ feed: number }>) =>
       update(
         state,

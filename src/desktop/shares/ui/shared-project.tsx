@@ -14,7 +14,14 @@ import { useWorkspaceSelector } from "../../workspace"
 import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import { lostAccess } from "../adapters/shares-gateway"
 import { OwnerMark } from "../../teams"
-import { accessLabels, subjectName, listedChats, type Share } from "../model/shares"
+import {
+  accessLabels,
+  listedChats,
+  subjectName,
+  type Share,
+  type ShareAccess,
+  type ShareSubject,
+} from "../model/shares"
 import { AccessEnded, useSharedViewer } from "./shared-access"
 import { useSharedProjectChats, useShareCandidates } from "./shares-context"
 
@@ -43,11 +50,44 @@ export function SharedProject({
 }) {
   const work = { kind: "channel", id: channelId } as const
   const { share, viewer, ended, refuse } = useSharedViewer(work, opened)
+  if (ended)
+    return (
+      <AccessEnded title={share?.title} endsAtMs={share?.endsAtMs} onClose={onClose} />
+    )
+  if (!share?.owner || !viewer) return null
+  return (
+    <SharedProjectPage
+      channelId={channelId}
+      share={share}
+      owner={share.owner}
+      viewer={viewer}
+      onRefused={refuse}
+      onOpenChat={onOpenChat}
+    />
+  )
+}
+
+/** The page while a share reaches the project: it mounts and unmounts with its tab strip. */
+function SharedProjectPage({
+  channelId,
+  share,
+  owner,
+  viewer,
+  onRefused,
+  onOpenChat,
+}: {
+  channelId: string
+  share: Share
+  owner: ShareSubject
+  viewer: ShareAccess
+  onRefused: () => void
+  onOpenChat: (conversationId: string) => void
+}) {
   const listed = useSharedProjectChats(channelId)
   const guests = useWorkspaceSelector((root) => root.workspace.guests)
   const sessions = useMemo(
-    () => listedChats(guests, listed, share?.lead),
-    [guests, listed, share?.lead],
+    () => listedChats(guests, listed, share.lead),
+    [guests, listed, share.lead],
   )
   const candidates = useShareCandidates()
   const known = candidates.kind === "read" ? candidates.value : undefined
@@ -56,9 +96,9 @@ export function SharedProject({
   const [sort, setSort] = useState<ChatsSort>("activity")
   const refused = useCallback(
     (_issueId: string, error: unknown) => {
-      if (lostAccess(error)) refuse()
+      if (lostAccess(error)) onRefused()
     },
-    [refuse],
+    [onRefused],
   )
   const strip = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -67,12 +107,6 @@ export function SharedProject({
     if (tab === "tasks" && front === "tasks") setPage(null)
     setFront(tab)
   }
-  const owner = share?.owner
-  if (ended)
-    return (
-      <AccessEnded title={share?.title} endsAtMs={share?.endsAtMs} onClose={onClose} />
-    )
-  if (!share || !owner || !viewer) return null
   const board = sharedBoard(owner, LOCAL_GATEWAY_ID, channelId)
   const name = share.title ?? "Untitled project"
   const ownerName = subjectName(owner, known)
