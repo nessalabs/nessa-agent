@@ -51,7 +51,7 @@ in use" from one store and write to another, so a bind landing between the
 two leaves a chat bound to a profile that is gone. One store holds all three,
 and each apply reads what it checks in the transaction that writes.
 
-A new id is minted from the organization and the request id, so a retry of a
+A new id is minted from the organization, the caller and the request id, so a retry of a
 create after a lost answer finds its own row and is answered as a repeat,
 not refused as a different change under the same request.
 
@@ -88,11 +88,20 @@ same owner lock, when Cedar lets the new owner use it; a failure fails the
 creation, and its retry binds again. An edit names its approval mode, so a
 rename never resets it.
 
+The third round found the same rule missing in one more place: a retried
+send was refused by the turn-start profile check before its kept submission
+was looked up. A refused check now asks whether the conversation already
+holds that submission, and lets a known one through to its replay. An
+agent-made thread inherits inside the creation task, after it is counted,
+so a dropped caller cannot skip either. An attach names a connector the
+caller cannot read as not found, and a channel transfer asks about the
+target owner before it plans any profile move.
+
 ## Verification
 
 - `spec_tprof_002_turn_profile`, `spec_tprof_003_bind_usable`, `spec_tprof_004_registry_access`, `spec_tprof_006_conversation_create` in `crates/nessa-conversation/tests/conversation/team_profiles.rs`.
 - `spec_tprof_003_bind_policy`, `spec_tprof_004_read_policy`, `spec_tprof_004_manage_policy`, `spec_tprof_006_every_creation_path`, `spec_tprof_007_attach_policy`, `spec_tprof_007_use_policy` in `crates/nessa-conversation/tests/conversation/profiles_policy.rs`.
 - `spec_tprof_005_revision_fence` in `crates/nessa-conversation/tests/conversation/team_profiles.rs`; `spec_tprof_005_store_rules`, `spec_tprof_005_profile_set_rules` in `crates/nessa-conversation/tests/conversation/agent_profiles_store.rs` (the Postgres run of the same suite is `the_team_profile_store_holds_its_rules_on_postgres`).
-- `spec_tprof_005_replay_at_a_refreshed_revision`, `spec_tprof_003_inherit_profile`, `spec_tprof_005_replay_before_current_checks` in `crates/nessa-conversation/tests/conversation/team_profiles.rs`; `spec_tprof_005_concurrent_saves_sqlite` and `spec_tprof_005_concurrent_saves_postgres` in `crates/nessa-conversation/tests/conversation/agent_profiles_store.rs`.
+- `spec_tprof_003_transfer_moves_then_binds`, `spec_tprof_005_replay_at_a_refreshed_revision`, `spec_tprof_003_inherit_profile`, `spec_tprof_005_replay_before_current_checks` in `crates/nessa-conversation/tests/conversation/team_profiles.rs`; `spec_tprof_005_concurrent_saves_sqlite` and `spec_tprof_005_concurrent_saves_postgres` in `crates/nessa-conversation/tests/conversation/agent_profiles_store.rs`.
 - Stress step `teamProfile`.
 - Model rules checked by the state-models job's negative controls in `scripts/state-docs/probes/team-profile.mjs`.

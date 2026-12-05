@@ -202,8 +202,20 @@ export default async function teamProfileStep(run, step, failures) {
     expect(
       failures,
       await refusal(attach(foreignConnector)),
+      "connector_not_found",
+      "attaching a connector of a team the member is not in",
+    )
+    expect(
+      failures,
+      await refusal(
+        admin.team
+          .profiles()
+          .then(({ revision }) =>
+            admin.team.attachConnector(revision, ours.profileId, foreignConnector),
+          ),
+      ),
       "connector_not_attachable",
-      "attaching another team's connector",
+      "an admin attaching another team's connector",
     )
     expect(
       failures,

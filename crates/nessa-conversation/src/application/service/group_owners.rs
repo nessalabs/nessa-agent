@@ -240,6 +240,16 @@ impl ConversationService {
                         owner: &from,
                     },
                 )?;
+                if from != to {
+                    self.admit_channel(
+                        caller,
+                        AccessAction::OwnerTransfer,
+                        AccessResource::Catalogue {
+                            owner: &to,
+                            app_namespace: &AppNamespace::DEFAULT,
+                        },
+                    )?;
+                }
                 let mut inside = Vec::new();
                 for conversation in store.conversations_in(id).await? {
                     if let Some(record) = self.inner.metadata.load(&conversation).await? {
@@ -252,14 +262,6 @@ impl ConversationService {
                     .plan_profile_moves(caller, &inside, &to, profile)
                     .await?;
                 if from != to {
-                    self.admit_channel(
-                        caller,
-                        AccessAction::OwnerTransfer,
-                        AccessResource::Catalogue {
-                            owner: &to,
-                            app_namespace: &AppNamespace::DEFAULT,
-                        },
-                    )?;
                     let work = self
                         .inner
                         .channel_work

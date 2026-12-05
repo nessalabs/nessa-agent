@@ -240,6 +240,9 @@ impl ConversationService {
                 let Some(attached) = connectors.connectors.get(connector) else {
                     return Err(TeamRegistryError::Refused("connector_not_found"));
                 };
+                if !self.connector_allowed(who, AccessAction::ConnectorRead, attached, &groups)? {
+                    return Err(TeamRegistryError::Refused("connector_not_found"));
+                }
                 let connector_owner = OwnerRef::Group(attached.owner.clone());
                 let fact = ConnectorFact {
                     id: attached.id.as_str(),

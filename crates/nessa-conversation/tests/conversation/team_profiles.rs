@@ -453,3 +453,84 @@ async fn spec_tprof_003_inherit_profile() {
     );
     team.stored.service.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn spec_tprof_003_transfer_moves_then_binds() {
+    use nessa_auth::domain::{Owner, OwnerRef};
+    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
+    let ours = profile(1, "team");
+    let org = profile(2, "root");
+    for each in [&ours, &org] {
+        save(&team, MembershipRole::Admin, each).await.unwrap();
+    }
+    let chat = stored_owned(&team.stored, "org", ("group", "team"), 1, false, |n| n + 1)
+        .pop()
+        .unwrap();
+    let service = &team.stored.service;
+    service
+        .set_profile(chat.clone(), owner(), ours.id.clone())
+        .await
+        .unwrap();
+    let organization = OrganizationId::new("org").unwrap();
+    let to_root = Owner::new(
+        organization.clone(),
+        OwnerRef::Group(GroupId::new("root").unwrap()),
+    );
+    let work = crate::application::TransferredWork::Conversation(chat.clone());
+    let refused = service
+        .transfer_owner(&owner(), &work, to_root.clone(), None)
+        .await;
+    assert!(
+        matches!(
+            refused,
+            Err(crate::application::ChannelError::ProfileNotUsable)
+        ),
+        "{refused:?}"
+    );
+    let bound = |id: &ProfileId| {
+        let id = id.clone();
+        async move {
+            let caller = owner();
+            service
+                .list_profiles(
+                    RegistryCaller {
+                        caller: &caller,
+                        role: MembershipRole::Admin,
+                    },
+                    None,
+                )
+                .await
+                .unwrap()
+                .1
+                .into_iter()
+                .find(|each| each.profile.id == id)
+                .map(|each| each.bound)
+        }
+    };
+    assert_eq!(bound(&ours.id).await, Some(1));
+    service
+        .transfer_owner(&owner(), &work, to_root.clone(), Some(&org.id))
+        .await
+        .unwrap();
+    assert_eq!(bound(&ours.id).await, Some(0));
+    assert_eq!(bound(&org.id).await, Some(1));
+    service
+        .transfer_owner(&owner(), &work, to_root, Some(&org.id))
+        .await
+        .unwrap();
+    assert_eq!(bound(&org.id).await, Some(1));
+    service
+        .transfer_owner(
+            &owner(),
+            &work,
+            Owner::person(
+                organization,
+                nessa_auth::domain::PrincipalId::new("person").unwrap(),
+            ),
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(bound(&org.id).await, Some(0));
+    team.stored.service.shutdown().await.unwrap();
+}
