@@ -30,6 +30,7 @@ fn blank(text: &str) -> ConversationView {
         conversation_id: "conversation".into(),
         revision: "rev".into(),
         server_now_ms: 1,
+        sandbox: None,
         messages: vec![ConversationMessage {
             uploads: None,
             execution_id: "exec".into(),
