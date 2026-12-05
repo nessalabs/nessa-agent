@@ -176,7 +176,6 @@ pub(super) struct LocalProduct {
     /// not match: the root stops this run and starts the gateway again.
     #[cfg(unix)]
     pub(super) restart: Arc<crate::core::self_restart::SelfRestart>,
-    /// Org sandboxes: their runner route and leader tasks, started by the root.
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
 }
 
@@ -1181,7 +1180,6 @@ struct ConversationSettings {
     telemetry: nessa_telemetry::Telemetry,
     /// The issues a thread works, when their store opened.
     issues: Option<super::issues::ComposedIssues>,
-    /// Where team chats' turns run, when a sandbox provider is configured.
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     /// The origin this gateway's records carry when another reads them.
     record_origin: RecordId,
