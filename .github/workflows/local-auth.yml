@@ -381,6 +381,8 @@ jobs:
         run: |
           eval "$(scripts/terminal/ghostty.sh)"
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
+          # The local sandbox host and runner (stress step sandboxLifecycle).
+          cargo build -p nessa-sandbox --features contract-tests --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # nessa service against this gateway in a temp HOME with a fake
@@ -495,6 +497,8 @@ jobs:
         run: |
           eval "$(scripts/terminal/ghostty.sh)"
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
+          # The local sandbox host and runner (stress step sandboxLifecycle).
+          cargo build -p nessa-sandbox --features contract-tests --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # The peer step enrolls through this example. It is not the gateway

@@ -3,7 +3,7 @@ id: gateway-sandbox-provider-key
 title: "One instance key at a hosted sandbox provider: one machine, one answer,
   retired for ever"
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: "The Fly Machines adapter is idempotent by instance key: it names the
   machine key.name() and finds the key's machines by their metadata, deleted
