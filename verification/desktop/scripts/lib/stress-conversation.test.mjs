@@ -25,6 +25,7 @@ function windowWith(
     composerWidth = 200,
     composerHeight = 40,
     tree = false,
+    places = false,
   } = {},
 ) {
   const rows = ids.map((id) => ({ id, title }))
@@ -35,8 +36,33 @@ function windowWith(
   const navigation = []
   let folded = tree
   let hidden = tree
+  let view = places ? "places" : "tasks"
   const page = {
     locator(selector, options) {
+      if (selector === css.sidebarViewToggle)
+        return {
+          first() {
+            return {
+              async count() {
+                return 1
+              },
+              async getAttribute() {
+                return view
+              },
+              async click() {
+                view = view === "places" ? "tasks" : "places"
+                navigation.push(view)
+              },
+            }
+          },
+        }
+      if (selector === css.placeView)
+        return {
+          async waitFor(options) {
+            assert.equal(options.state, "detached")
+            assert.equal(view, "tasks")
+          },
+        }
       if (selector === css.sessionList)
         return {
           async count() {
@@ -442,4 +468,14 @@ test("a message longer than a listed title still finds its row", async () => {
 
 test("a conversation opened without its title finds its row by id alone", () => {
   assert.equal(listedTitle(undefined), undefined)
+})
+
+test("a chat is opened from Tasks when a step left the sidebar on a place", async () => {
+  const window = windowWith([intended], { places: true })
+  await openStressConversation(window.page, intended, title)
+  assert.deepEqual(window.navigation, ["tasks"])
+  assert.deepEqual(
+    window.clicks.map((click) => click.id),
+    [intended],
+  )
 })

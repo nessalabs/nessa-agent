@@ -175,6 +175,42 @@ test("a cut stream is reported cut", async (t) => {
     stream: true,
   })
   assert.equal(result.cut, true)
+  assert.equal(result.complete, false)
+})
+
+test("a model step whose answer was cut off fails the turn unless it keeps errors", async () => {
+  const { runSteps } = await import("./scripted-scenario.mjs")
+  const step = (keepErrors) => ({
+    do: "model",
+    calls: 1,
+    retries: 0,
+    tools: [],
+    parallel: false,
+    stream: true,
+    say: false,
+    keepErrors,
+    text: "x",
+    ...(keepErrors ? { save: "r" } : {}),
+  })
+  const ctx = () => ({
+    agent: "claude",
+    cancelled: () => false,
+    update: () => {},
+    messageId: () => "m",
+    saved: new Map(),
+    model: async () => ({
+      status: 200,
+      usage: null,
+      text: "par",
+      cut: true,
+      complete: false,
+    }),
+  })
+  assert.deepEqual(await runSteps([step(false), { do: "end" }], ctx()), {
+    fail: "the model's 200 answer was cut off",
+  })
+  const kept = await runSteps([step(true), { do: "end" }], ctx())
+  assert.equal(kept.stopReason, "end_turn")
 })
 
 test("codex reads the provider from $CODEX_HOME/config.toml, with its auth command; a 403 is retried five times without the helper", async (t) => {
@@ -523,7 +559,13 @@ test("a model step's usage reaches the prompt result through a plain end step", 
     update: () => {},
     messageId: () => "m",
     saved: new Map([["prompt", { text: "x" }]]),
-    model: async () => ({ status: 200, usage, text: "", credential: "none" }),
+    model: async () => ({
+      status: 200,
+      usage,
+      text: "",
+      credential: "none",
+      complete: true,
+    }),
   }
   const outcome = await runSteps(
     [

@@ -308,6 +308,11 @@ export function gatewayHost({
       }
       if (command === "preview_pane" && typeof window.__fakeBrowser === "function")
         return window.__fakeBrowser(args.key, args.action)
+      if (
+        command.startsWith("hosted_sign_in_") &&
+        typeof window.__fakeHostedSignIn === "function"
+      )
+        return window.__fakeHostedSignIn(command, args ?? {})
       if (command === "call_pill_set") {
         pillArgs(command, args, ["call", "chatShown"])
         if (typeof args.chatShown !== "boolean")

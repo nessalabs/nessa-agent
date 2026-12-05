@@ -50,6 +50,8 @@ import { probes as shareDialog } from "./probes/share-dialog.mjs"
 import { probes as sharedWithYou } from "./probes/shared-with-you.mjs"
 import { probes as teamMembers } from "./probes/team-members.mjs"
 import { probes as deploymentLeader } from "./probes/deployment-leader.mjs"
+import { probes as hostedSignIn } from "./probes/hosted-sign-in.mjs"
+import { probes as hostedTokenHolder } from "./probes/hosted-token-holder.mjs"
 import { probes as leaderRelay } from "./probes/leader-relay.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
@@ -62,6 +64,7 @@ import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as cellRouting } from "./probes/cell-routing.mjs"
 import { probes as listFeed } from "./probes/list-feed.mjs"
 import { probes as listFirstRows } from "./probes/list-first-rows.mjs"
+import { probes as saveTakeover } from "./probes/save-takeover.mjs"
 
 const probes = [
   ...desktop,
@@ -110,6 +113,8 @@ const probes = [
   ...sharedWithYou,
   ...teamMembers,
   ...deploymentLeader,
+  ...hostedSignIn,
+  ...hostedTokenHolder,
   ...leaderRelay,
   ...sandboxTurn,
   ...modelEgress,
@@ -122,6 +127,7 @@ const probes = [
   ...cellRouting,
   ...listFeed,
   ...listFirstRows,
+  ...saveTakeover,
   ...personNames,
 ]
 async function main() {

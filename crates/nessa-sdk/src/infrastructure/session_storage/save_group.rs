@@ -236,6 +236,17 @@ impl GroupProgress {
         }
         Ok(progress)
     }
+    pub(super) fn open_completion(&self) -> Option<(u64, Vec<u8>)> {
+        let extent = self.extent.as_ref().filter(|extent| !extent.complete)?;
+        let count = extent.group.count;
+        let header = Header::unit(
+            extent.group.identity.clone(),
+            count,
+            extent.group.chain,
+            &[],
+        );
+        Some((count, header.encode(&[])))
+    }
     pub(super) fn is_unfinished(&self) -> bool {
         self.extent.as_ref().is_some_and(|extent| !extent.complete)
     }

@@ -27,7 +27,7 @@
  * | waiting | an answer that is not a selection or a cancellation | the turn fails |
  * | running | question | ACP's form elicitation is sent, one field per thing asked, waiting |
  * | waiting, question | accepted, declined or cancelled | the result is kept under `save` when given, then the steps after |
- * | running | model | `calls` upstream requests through the launch's provider endpoint (at once when `parallel`); with `say` each answer's text is a message chunk; with `save` the results are kept; a request still not 2xx after its retries fails the turn unless `keepErrors` |
+ * | running | model | `calls` upstream requests through the launch's provider endpoint (at once when `parallel`); with `say` each answer's text is a message chunk; with `save` the results are kept; a request still not 2xx after its retries, or one whose answer was cut off, fails the turn unless `keepErrors` |
  * | running | fail | the turn fails; chunks and calls already sent stay sent |
  * | running | usage-limit | the selected harness's terminal usage-limit RPC error; no successful completion |
  * | running | auth-required | ACP's `-32000` Authentication required, as a signed-out harness answers; no successful completion |
@@ -517,8 +517,13 @@ async function modelCalls(step, ctx) {
   ctx.modelResults ??= []
   ctx.modelResults.push(...results)
   if (step.save) ctx.saved.set(step.save, step.calls === 1 ? results[0] : results)
-  const refused = results.find((result) => result.status < 200 || result.status > 299)
-  if (refused && !step.keepErrors) return { fail: `the model answered ${refused.status}` }
+  const refused = results.find((result) => !result.complete)
+  if (refused && !step.keepErrors)
+    return {
+      fail: refused.cut
+        ? `the model's ${refused.status} answer was cut off`
+        : `the model answered ${refused.status}`,
+    }
   if (step.say) {
     const messageId = ctx.messageId()
     ctx.lastMessageId = messageId

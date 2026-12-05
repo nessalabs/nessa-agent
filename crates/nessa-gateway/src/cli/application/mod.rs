@@ -9,6 +9,7 @@
 //! gateway, and Cedar there is the only authorization.
 mod call;
 mod commands;
+pub mod hosted;
 mod skills;
 mod surface;
 mod web_link;

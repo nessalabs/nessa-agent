@@ -349,6 +349,7 @@ export async function callModel(endpoint, request, { signal } = {}) {
       usage: answer.status === 200 ? normalizedUsage(endpoint.api, answer.events) : null,
       text: textOf(endpoint.api, answer.events),
       cut: answer.cut,
+      complete: answer.status >= 200 && answer.status <= 299 && !answer.cut,
       attempts,
       credential: print(credential),
     }

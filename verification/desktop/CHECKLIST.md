@@ -2983,9 +2983,22 @@ Contract: [Teams in the desktop window](../../docs/design/teams-desktop.md).
 - [ ] **A tree row's hover covers the whole row.** The hovered row spans the
   card edge to edge and draws the window's hover. _Check:_ `teams.mjs`
   (`row-hover`).
+- [ ] **Team rows and the team head are one line each.** Every team and
+  person row keeps its name on one line, its mark and its right-hand counts or
+  ⋯ centred with the name, and the counts inside the row clear of the name.
+  The head's `Teams › … › Team` crumb is the title: one line, each crumb part
+  centred with the title and the ⋯ button, and a long team name truncates
+  before the ⋯. _Check:_ `teams.mjs` (`layout`).
 - [ ] **Rename takes focus as the menu closes.** Text typed right after
   picking Rename lands in the field; after the rename ends, focus is on the ⋯
   button. _Check:_ `teams.mjs` (`rename-focus`).
+- [ ] **A person's ⋯ shows only while their row is hovered or focused.** At
+  rest it is invisible; pointing at the row or reaching ⋯ with the keyboard
+  shows it. _Check:_ `teams.mjs` (`person-actions-on-hover`).
+- [ ] **A person's Rename takes focus as their ⋯ menu closes.** Nothing else
+  focuses the field: it has focus before any key is pressed, text typed
+  through the keyboard lands in it, and after the rename ends focus is back on
+  that person's ⋯ button. _Check:_ `teams.mjs` (`person-rename-focus`).
 - [ ] **A picker is one tab stop and moves with the arrow keys.** The focused
   choice is the checked one; closing the dialog returns focus to ⋯.
   _Check:_ `teams.mjs` (`move-keys`).

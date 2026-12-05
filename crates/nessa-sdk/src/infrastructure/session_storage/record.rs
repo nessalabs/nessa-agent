@@ -267,9 +267,7 @@ impl RecordStorage {
         #[cfg(test)]
         let lose_reset_reply = self.lose_reset_reply.clone();
         tokio::spawn(async move {
-            let writer = RecordWriter::replay(&runtime, id, stream)
-                .await?
-                .with_changes(changes.clone());
+            let writer = RecordWriter::replay(&runtime, id, stream, Some(changes.clone())).await?;
             Ok(Some(Box::new(RecordLease {
                 inner: Arc::new(LeaseInner {
                     _reservation: reservation,
@@ -646,9 +644,13 @@ impl LeaseState {
         let replacement = receipt
             .replacement
             .ok_or_else(|| StorageError::Corrupt("reset returned no replacement stream".into()))?;
-        self.writer = RecordWriter::replay(&inner.runtime, self.writer.id().clone(), replacement)
-            .await?
-            .with_changes(inner.changes.clone());
+        self.writer = RecordWriter::replay(
+            &inner.runtime,
+            self.writer.id().clone(),
+            replacement,
+            Some(inner.changes.clone()),
+        )
+        .await?;
         self.reset_pending = None;
         Ok(())
     }
@@ -1407,6 +1409,97 @@ mod tests {
             lease.save_changes(original, vec![a, b]).await,
             Err(StorageError::Corrupt(_))
         ));
+        drop(lease);
+        storage.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_next_writer_completes_the_sealed_units_of_a_save_left_open() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().join("sessions");
+        let storage = RecordStorage::new(&root).unwrap();
+        let id = SessionId::new("taken-over").unwrap();
+        let lease = storage.open(id.clone()).await.unwrap();
+        let (opened, prior) = opening(&id);
+        let original = lease
+            .save_changes(
+                lease.load().await.unwrap().binding().clone(),
+                vec![SessionSaveUnit::new(vec![opened]).unwrap()],
+            )
+            .await
+            .unwrap()
+            .next()
+            .clone();
+        let a_context =
+            ProviderContext::recorded_after(ExecutionSessionId::new("ctx-A").unwrap(), 0);
+        let b_context =
+            ProviderContext::recorded_after(ExecutionSessionId::new("ctx-B").unwrap(), 0);
+        let a = SessionChange::ProviderContext {
+            before: prior.provider_context.clone(),
+            after: a_context.clone(),
+        };
+        let b = SessionChange::ProviderContext {
+            before: a_context,
+            after: b_context,
+        };
+        let sealed = records::fold_changes(Some(&prior), std::slice::from_ref(&a)).unwrap();
+        let both = records::fold_changes(Some(&sealed), std::slice::from_ref(&b)).unwrap();
+        let a = SessionSaveUnit::new(vec![a]).unwrap();
+        let b = SessionSaveUnit::new(vec![b]).unwrap();
+        sql(
+            &root,
+            "CREATE TRIGGER reject_test BEFORE INSERT ON event_records WHEN instr(NEW.payload, CAST('ctx-B' AS BLOB)) > 0 BEGIN SELECT RAISE(ABORT, 'injected failure B'); END",
+        );
+        assert!(matches!(
+            lease
+                .save_changes(original.clone(), vec![a.clone(), b.clone()])
+                .await,
+            Err(StorageError::Io(_))
+        ));
+        assert_eq!(
+            lease.load().await.unwrap().state(),
+            SessionLoadState::Unfinished
+        );
+        assert_eq!(rows(&root), 3);
+        sql(&root, "DROP TRIGGER reject_test");
+        drop(lease);
+
+        let lease = storage.open_existing(id.clone()).await.unwrap().unwrap();
+        let loaded = lease.load().await.unwrap();
+        assert_eq!(loaded.state(), SessionLoadState::Published);
+        assert_eq!(loaded.snapshot(), Some(&sealed));
+        assert_eq!(loaded.binding().base(), 4);
+        assert_eq!(loaded.binding().generation(), original.generation() + 1);
+        assert_eq!(rows(&root), 4, "the sealed unit and its new completion");
+        drop(lease);
+        let lease = storage.open_existing(id.clone()).await.unwrap().unwrap();
+        assert_eq!(lease.load().await.unwrap().snapshot(), Some(&sealed));
+        assert_eq!(rows(&root), 4, "a second opening finds nothing open");
+        lease.save_changes(original, vec![a, b]).await.unwrap();
+        assert_eq!(lease.load().await.unwrap().snapshot(), Some(&both));
+        assert_eq!(
+            rows(&root),
+            6,
+            "the exact retry extends the completed prefix"
+        );
+        drop(lease);
+
+        let mut watch = storage.watch_committed(&id).unwrap();
+        let lease = storage.open_existing(id).await.unwrap().unwrap();
+        let mut wait = Box::pin(watch.changed());
+        assert!(
+            matches!(
+                wait.as_mut()
+                    .poll(&mut std::task::Context::from_waker(std::task::Waker::noop())),
+                std::task::Poll::Pending
+            ),
+            "replaying published saves tells no watcher"
+        );
+        drop(wait);
+        let reopened = lease.load().await.unwrap();
+        assert_eq!(reopened.state(), SessionLoadState::Published);
+        assert_eq!(reopened.snapshot(), Some(&both));
+        assert_eq!(rows(&root), 6);
         drop(lease);
         storage.shutdown().await.unwrap();
     }
@@ -3145,7 +3238,7 @@ mod tests {
         .unwrap();
         let loaded = lease.load().await.unwrap();
         assert_eq!(loaded.snapshot(), Some(&snapshot));
-        assert_eq!(loaded.state(), SessionLoadState::Unfinished);
+        assert_eq!(loaded.state(), SessionLoadState::Published);
         assert_eq!(loaded.binding(), &original);
         drop(lease);
         recovered.shutdown().await.unwrap();
@@ -3186,7 +3279,7 @@ mod tests {
         if let Ok(Some(lease)) = first {
             let loaded = lease.load().await.unwrap();
             assert_eq!(loaded.snapshot(), Some(&snapshot));
-            assert_eq!(loaded.state(), SessionLoadState::Unfinished);
+            assert_eq!(loaded.state(), SessionLoadState::Published);
             assert_eq!(loaded.binding(), &original);
             drop(lease);
         }
@@ -3197,7 +3290,7 @@ mod tests {
         let lease = reopened.open_existing(id.clone()).await.unwrap().unwrap();
         let loaded = lease.load().await.unwrap();
         assert_eq!(loaded.snapshot(), Some(&snapshot));
-        assert_eq!(loaded.state(), SessionLoadState::Unfinished);
+        assert_eq!(loaded.state(), SessionLoadState::Published);
         assert_eq!(loaded.binding(), &original);
         drop(lease);
         let stream = reopened
@@ -3323,7 +3416,7 @@ mod tests {
         let id = SessionId::new("aborted-output").unwrap();
         let lease = storage.open_existing(id).await.unwrap().unwrap();
         let loaded = lease.load().await.unwrap();
-        assert_eq!(loaded.state(), SessionLoadState::Unfinished);
+        assert_eq!(loaded.state(), SessionLoadState::Published);
         let snapshot = loaded.snapshot().unwrap();
         assert_eq!(snapshot.invocations.len(), 1);
         assert_eq!(
@@ -3347,7 +3440,7 @@ mod tests {
             let (_, expected) = opening(&id);
             assert_eq!(lease.load().await.unwrap().snapshot(), Some(&expected));
             let loaded = lease.load().await.unwrap();
-            assert_eq!(loaded.state(), SessionLoadState::Unfinished);
+            assert_eq!(loaded.state(), SessionLoadState::Published);
             let change = partial_input(4 * 1024 * 1024);
             let published =
                 records::fold_changes(Some(&expected), std::slice::from_ref(&change)).unwrap();

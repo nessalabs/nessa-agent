@@ -52,7 +52,7 @@ if (!values.postgres) {
         directory,
         postgres: values.postgres,
         harness: "pair",
-        knobs: {},
+        knobs: { oidcTtl: 30 },
         agent: values.agent,
       },
     )
