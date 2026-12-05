@@ -160,3 +160,8 @@ export function reachedWork(reached: Reached): readonly ReachedWork[] {
       : [],
   )
 }
+
+/** Whether a reached gateway's newest read left shares out: Show more reads further. */
+export function reachedMore(reached: Reached): boolean {
+  return [...reached.values()].some((gateway) => gateway.read?.value.more === true)
+}

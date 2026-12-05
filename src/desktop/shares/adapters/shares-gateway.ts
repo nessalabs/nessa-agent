@@ -12,6 +12,7 @@ import { NessaRpcError } from "@nessa/client"
 import type { GuestChat } from "../../workspace"
 import { personName } from "../../../conversation"
 import {
+  RECEIVED_PAGES,
   hasEnded,
   type CandidateOrganization,
   type Candidates,
@@ -53,8 +54,7 @@ export interface GuestChats {
   onGuestRefused(listener: (conversationId: string, refusal: unknown) => void): () => void
 }
 
-/** The most pages of `share.received` one read walks (32 shares each). */
-export const RECEIVED_PAGES = 8
+export { RECEIVED_PAGES }
 
 export interface ShareChange {
   readonly work: SharedWork

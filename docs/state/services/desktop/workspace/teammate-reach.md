@@ -64,7 +64,10 @@ through the teammate's own Mac, and opens the chat
 
 The organization the window reaches through is the one the teammate's Mac is
 linked to, and only while the window is signed in to it: the bridge runs from
-the Mac's link. The bridged sessions connect with the window's own
+the Mac's link. The reaches are started over the window's client of that
+organization and its client of the Mac; when either client is replaced (its
+connection gave up and a new one was made), every reach is let go and started
+again over the new clients, as a new generation. The bridged sessions connect with the window's own
 credential, so only the app's window reaches; a browser's cookie session has
 no guest route and lists only what the Mac itself shares.
 
@@ -109,6 +112,10 @@ never lists it (`listed: false`): the source holds only the guest chats the
 window tells it, which open in the window's one chat view with the access the
 share gives. Reads, comments and sends go over the bridge; a refusal reads the
 gateway's shares again.
+
+Each gateway's shares are read as far as Shared with you has asked (eight
+pages of 32 at first; Show more reads eight more, from every gateway). A read
+cut short keeps the chats it left out, as the window's own does.
 
 Shared with you lists the window's own shares, then each reached gateway's
 chats, named by the gateway's offer title with the access and, while away,

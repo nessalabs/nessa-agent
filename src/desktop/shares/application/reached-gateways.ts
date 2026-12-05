@@ -18,7 +18,7 @@ import {
   type ReachedGateway,
   type ReachShown,
 } from "../model/reached"
-import type { SharesRead } from "../model/shares"
+import { RECEIVED_PAGES, type SharesRead } from "../model/shares"
 
 type ShareOffersResult = Awaited<ReturnType<ShareApi["offers"]>>
 
@@ -36,7 +36,10 @@ export interface Reaches {
 
 /** The organization the window reaches gateways through, as the person there. */
 export interface ReachOrganization<S> {
-  /** Which organization: reaches over another one are not this one's. */
+  /**
+   * Which organization, over which clients: reaches over another one, or
+   * over a client since replaced, are not this one's.
+   */
   readonly id: string
   offers(): Promise<ShareOffersResult>
   /** Starts the reaches, each told as it changes. */
@@ -53,8 +56,8 @@ export interface GuestSource {
 export interface ReachedPorts<S, W extends GuestSource> {
   /** The organization the window reaches through now, if any. */
   organization(): Promise<ReachOrganization<S> | undefined>
-  /** What a gateway shares with the person, read over its live session. */
-  received(session: S): Promise<SharesRead>
+  /** What a gateway shares with the person, read over its live session, at most `pages` pages. */
+  received(session: S, pages: number): Promise<SharesRead>
   /** A guest-only source for one gateway, connecting to its live session. */
   source(gatewayKey: string, connect: () => Promise<S>): W
 }
@@ -69,8 +72,8 @@ export interface ReachedEntry<W> {
 }
 
 export interface ReachedGateways<W> {
-  /** Reads the offers again, and what each live gateway shares. */
-  read(): void
+  /** Reads the offers again, and what each live gateway shares, at most `pages` pages each from now on. */
+  read(pages?: number): void
   /** What the window holds of each reached gateway. */
   reached(): Reached
   entries(): readonly ReachedEntry<W>[]
@@ -110,6 +113,7 @@ export function reachedGateways<S, W extends GuestSource>(
   let asked = 0
   let offersAsked = 0
   let stopped = false
+  let pages = RECEIVED_PAGES
   let running: { id: string; reaches: Reaches } | undefined
   const sessions = new Map<string, S>()
   const sources = new Map<
@@ -209,7 +213,7 @@ export function reachedGateways<S, W extends GuestSource>(
     asked += 1
     const seq = asked
     const { generation } = gateway
-    ports.received(session).then(
+    ports.received(session, pages).then(
       (value) => set(reachedAnswered(held, gatewayKey, generation, seq, value)),
       (error: unknown) =>
         console.warn("A personal gateway's shares were not read", gatewayKey, error),
@@ -255,8 +259,9 @@ export function reachedGateways<S, W extends GuestSource>(
   }
 
   return {
-    read() {
+    read(more) {
       if (stopped) return
+      if (more !== undefined) pages = more
       read().catch((error: unknown) =>
         console.warn("The organization's offers were not read", error),
       )

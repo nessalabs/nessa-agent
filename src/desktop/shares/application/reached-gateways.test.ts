@@ -44,12 +44,17 @@ function setup() {
   let offered: { gatewayKey: string; title?: string }[] = []
   let changed: ((key: string, view: ReachView<Session> | undefined) => void) | undefined
   const read: string[] = []
-  const answers: { session: Session; resolve: (value: SharesRead) => void }[] = []
+  const answers: {
+    session: Session
+    pages: number
+    resolve: (value: SharesRead) => void
+  }[] = []
+  let organizationId = "org"
   const sources: FakeSource[] = []
   const stop = vi.fn(async () => {})
   const ports: ReachedPorts<Session, FakeSource> = {
     organization: async () => ({
-      id: "org",
+      id: organizationId,
       offers: async () => ({
         offers: offered.map((offer, at) => ({
           offerId: `o${at}`,
@@ -68,7 +73,8 @@ function setup() {
         }
       },
     }),
-    received: (session) => new Promise((resolve) => answers.push({ session, resolve })),
+    received: (session, pages) =>
+      new Promise((resolve) => answers.push({ session, pages, resolve })),
     source: (_key, connect) => {
       const source = new FakeSource(connect)
       sources.push(source)
@@ -88,6 +94,9 @@ function setup() {
       offered = keys.map((gatewayKey) => ({ gatewayKey, title: `${gatewayKey}'s Mac` }))
     },
     show: (key: string, view: ReachView<Session> | undefined) => changed?.(key, view),
+    replaceClients: (id: string) => {
+      organizationId = id
+    },
   }
 }
 
@@ -187,6 +196,34 @@ describe("the window's reaches", () => {
     expect(run.answers).toHaveLength(1)
     for (const listener of run.sources[0]?.refused ?? []) listener("c1", new Error("no"))
     expect(run.answers).toHaveLength(2)
+  })
+
+  it("starts the reaches again over clients that replaced the ones they were started on", async () => {
+    const run = setup()
+    run.offer("k")
+    run.reached.read()
+    await run.settle()
+    run.show("k", { shown: "live", session: { id: "s1" } })
+    run.replaceClients("org#2")
+    run.reached.read()
+    await run.settle()
+    expect(run.stop).toHaveBeenCalledTimes(1)
+    expect(run.sources[0]?.disposed).toBe(true)
+    expect(run.reached.reached().get("k")).toMatchObject({
+      shown: "opening",
+      generation: 2,
+    })
+  })
+
+  it("reads each live gateway as far as the person asked", async () => {
+    const run = setup()
+    run.offer("k")
+    run.reached.read()
+    await run.settle()
+    run.show("k", { shown: "live", session: { id: "s1" } })
+    run.reached.read(16)
+    await run.settle()
+    expect(run.answers.map((answer) => answer.pages)).toEqual([8, 16])
   })
 
   it("stops its reaches and holds nothing once stopped", async () => {

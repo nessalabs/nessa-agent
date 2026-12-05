@@ -32,6 +32,19 @@ export interface ReachedClients<W extends GuestSource> {
   readonly newId: () => string
 }
 
+const clientIds = new WeakMap<object, number>()
+let clientCount = 0
+/** Which client this is: a client replaced after its connection gave up is another one. */
+function clientId(client: object): number {
+  let id = clientIds.get(client)
+  if (id === undefined) {
+    clientCount += 1
+    id = clientCount
+    clientIds.set(client, id)
+  }
+  return id
+}
+
 export function reachedPorts<W extends GuestSource>(
   clients: ReachedClients<W>,
 ): ReachedPorts<NessaClient, W> {
@@ -43,7 +56,7 @@ export function reachedPorts<W extends GuestSource>(
       const url = laptop.sessionUrl
       if (url === undefined) return undefined
       return {
-        id: found.gatewayId,
+        id: `${found.gatewayId}#${clientId(found.client)}#${clientId(laptop)}`,
         offers: () => found.client.shares.offers(),
         reaches: (changed) =>
           guestReaches({
@@ -62,7 +75,7 @@ export function reachedPorts<W extends GuestSource>(
           }),
       }
     },
-    received: (session) => readReceived(session.shares),
+    received: (session, pages) => readReceived(session.shares, pages),
     source: (gatewayKey, connect) => clients.source(gatewayKey, connect),
   }
 }

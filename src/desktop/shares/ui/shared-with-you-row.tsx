@@ -1,5 +1,5 @@
 import { SidebarRow, useSidebarView } from "../../workspace"
-import { reachedWork } from "../model/reached"
+import { reachedMore, reachedWork } from "../model/reached"
 import { receivedWork } from "../model/shares"
 import { useReachedShares, useReceivedShares } from "./shares-context"
 
@@ -10,11 +10,17 @@ import { useReachedShares, useReceivedShares } from "./shares-context"
 export function SharedWithYouRow() {
   const sidebar = useSidebarView()
   const { read } = useReceivedShares()
-  const reached = reachedWork(useReachedShares()).length
+  const reachedNow = useReachedShares()
+  const reached = reachedWork(reachedNow).length
   if (!sidebar || (read.kind !== "read" && reached === 0)) return null
   const own = read.kind === "read" ? receivedWork(read.value) : []
   const count = own.length + reached
-  if (count === 0 && !(read.kind === "read" && read.value.more)) return null
+  if (
+    count === 0 &&
+    !(read.kind === "read" && read.value.more) &&
+    !reachedMore(reachedNow)
+  )
+    return null
   const open = sidebar.state.view === "shared"
   return (
     <SidebarRow

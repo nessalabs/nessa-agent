@@ -4,7 +4,7 @@ import { hereId, useSidebarView, useWorkspaceDispatch } from "../../workspace"
 import { openSession } from "../../workspace/adapters/store/commands"
 import { qualifyEntityId } from "../../workspace/model/gateway-id"
 import { reachedGatewayId } from "../application/reached-gateways"
-import { reachedWork, type ReachedWork } from "../model/reached"
+import { reachedMore, reachedWork, type ReachedWork } from "../model/reached"
 import { accessLabels, receivedWork, subjectName, type Share } from "../model/shares"
 import { SharedIssue } from "./shared-issue"
 import { SharedProject } from "./shared-project"
@@ -75,8 +75,10 @@ function SharedList({ onOpen }: { onOpen: (target: OpenTarget) => void }) {
   const candidates = useShareCandidates()
   const known = candidates.kind === "read" ? candidates.value : undefined
   const rows = read.kind === "read" ? receivedWork(read.value) : []
-  const reached = reachedWork(useReachedShares())
-  const more = read.kind === "read" && read.value.more === true
+  const reachedNow = useReachedShares()
+  const reached = reachedWork(reachedNow)
+  const more =
+    (read.kind === "read" && read.value.more === true) || reachedMore(reachedNow)
   return (
     <div className="shared-page" data-shared-with-you>
       <h1 className="shared-title">Shared with you</h1>

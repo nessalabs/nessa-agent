@@ -168,7 +168,7 @@ export function SharesProvider({
   }, [gateway, reread, rereadCandidates])
   useEffect(() => {
     if (!reached) return
-    const read = () => reached.read()
+    const read = () => reached.read(pages)
     read()
     const timer = window.setInterval(read, RECEIVED_EVERY_MS)
     window.addEventListener("focus", read)
@@ -176,7 +176,7 @@ export function SharesProvider({
       window.clearInterval(timer)
       window.removeEventListener("focus", read)
     }
-  }, [reached])
+  }, [reached, pages])
   return (
     <SharesContext.Provider value={gateway}>
       <ReceivedContext.Provider

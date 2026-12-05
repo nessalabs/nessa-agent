@@ -3,6 +3,7 @@ import {
   offeredGateways,
   reachedAnswered,
   reachedAway,
+  reachedMore,
   reachedOffers,
   reachedShown,
   reachedWork,
@@ -98,6 +99,11 @@ describe("the gateways the window reaches", () => {
     expect(ended.get("k")?.chats).toEqual([])
     expect(ended.get("k")?.read).toBeUndefined()
     expect(reachedWork(ended)).toEqual([])
+  })
+
+  it("says more is left while a gateway's newest read was cut short", () => {
+    expect(reachedMore(liveWith(read(chat)))).toBe(false)
+    expect(reachedMore(liveWith({ ...read(chat), more: true }))).toBe(true)
   })
 
   it("lists only chats from a reached gateway", () => {
