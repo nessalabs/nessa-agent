@@ -277,8 +277,6 @@ pub async fn execute_biometric(
                 .map_err(|_| BiometricRefusal::Vault(Failure::VaultUnavailable))
         }
         BiometricOperation::Forget => {
-            // The person waits until the copy is gone, so a quit right
-            // after "off" cannot leave one behind.
             let pending = store.clone();
             tokio::task::spawn_blocking(move || {
                 pending.forget_and_wait();
