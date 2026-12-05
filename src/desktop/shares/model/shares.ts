@@ -327,8 +327,13 @@ export function guestChats(
   }
   for (const share of sharedProjects(read)) {
     const lead = share.lead === undefined ? undefined : next.get(share.lead)
-    if (lead !== undefined && lead.row === undefined)
-      next.set(lead.conversationId, { ...lead, channelId: share.work.id })
+    if (lead === undefined || lead.row !== undefined) continue
+    const named = lead.title !== undefined && lead.title !== share.title
+    next.set(lead.conversationId, {
+      ...lead,
+      channelId: share.work.id,
+      title: named ? lead.title : `${share.title ?? "Untitled project"} lead`,
+    })
   }
   for (const chat of held)
     if (!next.has(chat.conversationId))

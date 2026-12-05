@@ -143,7 +143,7 @@ describe("shares as the window reads them", () => {
     expect(first).toEqual([
       { conversationId: "c1", access: "comment", title: "c1" },
       { conversationId: "c2", access: "use", title: "c2" },
-      { conversationId: "c3", access: "use", title: "Project", channelId: "p" },
+      { conversationId: "c3", access: "use", title: "Project lead", channelId: "p" },
     ])
     const cut = guestChats(first, { shares: [chat("c1", "read")], nowMs: 2, more: true })
     expect(cut.find((each) => each.conversationId === "c2")?.access).toBe("use")
@@ -240,7 +240,11 @@ describe("shares as the window reads them", () => {
     }
     for (const shares of [read(project), read(project, direct), read(direct, project)]) {
       const [lead] = guestChats([], shares, new Map())
-      expect(lead).toMatchObject({ conversationId: "a", channelId: "p" })
+      expect(lead).toMatchObject({
+        conversationId: "a",
+        channelId: "p",
+        title: "Reconnect after sleep lead",
+      })
     }
     const listed = new Map([["p", { seq: 1, rows: [row("a")], complete: true }]])
     expect(guestChats([], read(project), listed)[0]?.row?.channelId).toBe("p")

@@ -71,7 +71,7 @@ const chat = (
 const unlistedLead = new URLSearchParams(location.search).get("lead") === "unlisted"
 
 const lead: SessionSummary = unlistedLead
-  ? { ...chat("chat-lead", "Atlas site", "", 0), startedAt: 0, updatedAt: 0 }
+  ? { ...chat("chat-lead", "Atlas site lead", "", 0), startedAt: 0, updatedAt: 0 }
   : chat("chat-lead", "Atlas lead", "Planned the launch checklist.", 120_000)
 
 const guests = [
