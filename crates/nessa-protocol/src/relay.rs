@@ -667,6 +667,22 @@ pub fn write_frame(stream: &mut impl Write, frame: &RelayFrame) -> io::Result<()
     stream.flush()
 }
 
+/// A reader's side of a relay on a blocking stream: ask for `key` until
+/// `Joined`, which leaves the gateway's own bytes next on the stream.
+///
+/// # Errors
+/// The stream failed, or the relay answered `Offline` or `NoAnswer`
+/// (`ConnectionRefused` carrying the [`RelayRefusal`]) or anything else
+/// (`InvalidData`).
+pub fn join_blocking(stream: &mut (impl Read + Write), key: GatewayKey) -> io::Result<()> {
+    write_frame(stream, &RelayFrame::Connect { key })?;
+    match read_frame(stream)? {
+        RelayFrame::Joined => Ok(()),
+        other => Err(RelayRefusal::of(other)
+            .map_or_else(|| io::ErrorKind::InvalidData.into(), io::Error::from)),
+    }
+}
+
 fn invalid(error: RelayFrameError) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error)
 }

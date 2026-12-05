@@ -381,6 +381,8 @@ jobs:
         run: |
           eval "$(scripts/terminal/ghostty.sh)"
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
+          # The local sandbox host and runner (stress step sandboxLifecycle).
+          cargo build -p nessa-sandbox --features contract-tests --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # nessa service against this gateway in a temp HOME with a fake
@@ -495,6 +497,8 @@ jobs:
         run: |
           eval "$(scripts/terminal/ghostty.sh)"
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
+          # The local sandbox host and runner (stress step sandboxLifecycle).
+          cargo build -p nessa-sandbox --features contract-tests --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # The peer step enrolls through this example. It is not the gateway
@@ -708,7 +712,7 @@ jobs:
         # minutes on this runner. Run 41947356093 was still inside
         # server-other's 2349 tests when a 70-minute deadline fired, with
         # 2283 passed. 90 covers that cold path. A warm run ends in under 35.
-        run: node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward
+        run: node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -p nessa-host-core
         timeout-minutes: 90
 
   # The Linux desktop host, on a runner of its own: its build packages, its
@@ -933,7 +937,7 @@ jobs:
       # CI does too. Dropping it saved 28 seconds on Windows and cost that
       # guarantee, which is not a trade worth making. `database:check`'s fmt is
       # the exception: `cargo fmt --all` in `gateway-contract` covers it.
-      - run: cargo fmt -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -- --check
+      - run: cargo fmt -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -p nessa-host-core -- --check
       - run: node --test scripts/architecture/*.test.mjs
       - run: node --test scripts/agents/*.test.mjs
       - run: node scripts/check-architecture.mjs
@@ -967,7 +971,7 @@ jobs:
       # so features unify as they do on `main`; crates the change cannot reach
       # come from the cache.
       - if: needs.changes.outputs.rust != 'false'
-        run: cargo clippy -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward --all-targets -- -D warnings
+        run: cargo clippy -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -p nessa-host-core --all-targets -- -D warnings
       # A test that deadlocks here held this job for six hours, until GitHub's
       # job limit cancelled it (#366). Over 53 green runs this step took at most
       # 7 minutes on Linux, 11 on macOS and 19 on Windows, compile included, so
@@ -1018,7 +1022,7 @@ jobs:
       # then all of them, which Windows' `remaining` partition needs whole.
       - shell: bash
         if: needs.changes.outputs.rust != 'false' && (runner.os == 'Linux' || needs.changes.outputs.platform_tests != 'false')
-        run: node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} --run-packages "${{ runner.os == 'Linux' && needs.changes.outputs.rust_packages || '' }}" -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward
+        run: node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} --run-packages "${{ runner.os == 'Linux' && needs.changes.outputs.rust_packages || '' }}" -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -p nessa-host-core
         # macOS ran this in 41.6 minutes on main (run 41708958692, 2026-11-03)
         # and hit 45 twice on one PR the same night; 60 still ends a deadlock
         # long before the job does (#366).
@@ -1184,23 +1188,27 @@ jobs:
   state-models:
     name: State models and negative controls
     runs-on: ubuntu-latest
-    # On 2026-11-30 the models took 2 minutes and the controls 10. Forty
-    # minutes bounds a cold checker download.
-    timeout-minutes: 40
+    # On 2026-11-30 the models took 2 minutes and the controls 10. Fifty
+    # minutes bounds a cold checker download and the rule evidence build.
+    timeout-minutes: 50
     permissions:
       contents: read
       pull-requests: read
     steps:
+      - uses: actions/checkout@v4
       - id: scope
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           NUMBER: ${{ github.event.pull_request.number }}
           BEFORE: ${{ github.event.before }}
-        # A push to main runs these on the pull request's rule: only when the
-        # commits it pushed touch a state page or the model scripts. Each push
-        # decides for its own commits, so a newer push never covers for an
-        # older one. Each run holds a runner 25 to 35 minutes.
+        # A push to main runs these on the pull request's rule: every model
+        # only when the commits it pushed touch a state page or the model
+        # scripts, and rule evidence (with the controls of the bound models)
+        # when they touch a rule, a crate with rule checks or the evidence
+        # tooling (scripts/spec-scope.mjs). Each push decides for its own
+        # commits, so a newer push never covers for an older one. A full run
+        # holds a runner 25 to 35 minutes.
         run: |
           set -euo pipefail
           case "$EVENT" in
@@ -1210,7 +1218,7 @@ jobs:
               ;;
             push)
               if [ -z "${BEFORE//0/}" ]; then
-                echo "run=true" >> "$GITHUB_OUTPUT"
+                node scripts/spec-scope.mjs --all >> "$GITHUB_OUTPUT"
                 exit 0
               fi
               # The compare endpoint lists at most 300 files, so a list that
@@ -1218,51 +1226,62 @@ jobs:
               if ! gh api "repos/${GITHUB_REPOSITORY}/compare/${BEFORE}...${GITHUB_SHA}" > compare.json ||
                 [ "$(jq '.files | length' compare.json)" -ge 300 ]; then
                 echo "Could not list every pushed file; checking every model."
-                echo "run=true" >> "$GITHUB_OUTPUT"
+                node scripts/spec-scope.mjs --all >> "$GITHUB_OUTPUT"
                 exit 0
               fi
               jq -r '.files[] | .filename, (.previous_filename // empty)' compare.json > changed.txt
               ;;
             *)
-              echo "run=true" >> "$GITHUB_OUTPUT"
+              node scripts/spec-scope.mjs --all >> "$GITHUB_OUTPUT"
               exit 0
               ;;
           esac
-          if grep -qE '^(docs/state/|scripts/state-docs/)' changed.txt; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "No state page or model changed."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
+          node scripts/spec-scope.mjs changed.txt | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
-        if: ${{ steps.scope.outputs.run != 'false' }}
-      - uses: actions/checkout@v4
-        if: ${{ steps.scope.outputs.run != 'false' }}
+        if: ${{ steps.scope.outputs.evidence == 'true' }}
         with:
           repository: nessalabs/nessa-docs
           ref: 4046ef45c8e363303e497e73cbd8003f849b74fa
           path: .nessa-docs
       - uses: actions/setup-node@v4
-        if: ${{ steps.scope.outputs.run != 'false' }}
+        if: ${{ steps.scope.outputs.evidence == 'true' }}
         with:
           node-version: 24
       - name: Build the checker
-        if: ${{ steps.scope.outputs.run != 'false' }}
+        if: ${{ steps.scope.outputs.evidence == 'true' }}
         working-directory: .nessa-docs
         run: npm ci && npm run build:server
       - name: Test the state-docs scripts and model copies
-        if: ${{ steps.scope.outputs.run != 'false' }}
+        if: ${{ steps.scope.outputs.models == 'true' }}
         run: node --test scripts/state-docs/*.test.mjs
       - name: Check every model
-        if: ${{ steps.scope.outputs.run != 'false' }}
+        if: ${{ steps.scope.outputs.models == 'true' }}
         env:
           NESSA_DOCS_ROOT: ${{ github.workspace }}/.nessa-docs
         run: node scripts/state-docs/check.mjs --models --install > models.json || { cat models.json; exit 1; }
-      - name: Run every registered negative control
-        if: ${{ steps.scope.outputs.run != 'false' }}
+      - name: Run the negative controls
+        if: ${{ steps.scope.outputs.evidence == 'true' }}
         env:
           NESSA_DOCS_ROOT: ${{ github.workspace }}/.nessa-docs
-        run: node scripts/state-docs/probe-models.mjs --registered > probes.json || { cat probes.json; exit 1; }
+          PROBE_ARGS: ${{ steps.scope.outputs.probes }}
+        run: |
+          read -ra probe_args <<< "$PROBE_ARGS"
+          node scripts/state-docs/probe-models.mjs "${probe_args[@]}" > probes.json || { cat probes.json; exit 1; }
+      - uses: taiki-e/install-action@v2
+        if: ${{ steps.scope.outputs.evidence == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        with:
+          tool: cargo-nextest
+      - name: Rule evidence (advisory)
+        if: ${{ steps.scope.outputs.evidence == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          SPEC_TEST_REF: 83f742e073ab89790447842e18c6a984d7097c0d
+          REVISION: ${{ github.sha }}
+          PROBES: probes.json
+        run: scripts/spec-evidence.sh
 
   # A skipped required check counts as a pass. scripts/ci-result.mjs is what
   # refuses that: every job above has to have run and passed, except that a

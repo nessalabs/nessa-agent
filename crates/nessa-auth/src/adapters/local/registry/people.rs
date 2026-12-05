@@ -6,9 +6,10 @@ use crate::{
         people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest},
         ports::PortFuture,
     },
-    domain::PersonName,
+    domain::{OrganizationId, PersonName, PrincipalId},
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 pub const KEPT_PERSON_RENAMES: usize = 512;
 
@@ -187,6 +188,30 @@ impl PersonAdmin for LocalCredentialStore {
                 .await
                 .map_err(|_| PersonAdminError::Unavailable)?;
             self.rename_in_slot(request, &mut slot)
+        })
+    }
+
+    fn names<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        people: &'a [PrincipalId],
+    ) -> PortFuture<'a, BTreeMap<PrincipalId, PersonName>, PersonAdminError> {
+        Box::pin(async move {
+            self.with_published_registry(|registry| {
+                Ok(people
+                    .iter()
+                    .filter(|person| {
+                        registry.memberships.iter().any(|membership| {
+                            membership.organization_id == organization.as_str()
+                                && membership.principal_id == person.as_str()
+                        })
+                    })
+                    .filter_map(|person| {
+                        name_of(registry, person.as_str()).map(|name| (person.clone(), name))
+                    })
+                    .collect())
+            })
+            .map_err(|_| PersonAdminError::Unavailable)
         })
     }
 }

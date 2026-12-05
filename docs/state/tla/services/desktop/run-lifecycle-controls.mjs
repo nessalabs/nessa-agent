@@ -8,7 +8,11 @@ const traceStates = (report) =>
     match[1].replace(/\s+/g, " ").trim(),
   )
 
-export async function verifyControls(model, controls, describeState = (state) => state) {
+export async function verifyControls(
+  model,
+  controls,
+  { describeState = (state) => state, witnesses = [] } = {},
+) {
   const [renderer, java, jar] = process.argv.slice(2)
   assert(renderer && java && jar, "Supply RENDERER JAVA TLC_JAR")
   const { checkSpec, nodeCommandRunner } = await import(
@@ -18,17 +22,11 @@ export async function verifyControls(model, controls, describeState = (state) =>
     ["tla", "cfg"].map((ext) => readFile(new URL(model.href + "." + ext), "utf8")),
   )
 
-  for (const [name, claim, from, to, required, extraInvariant] of controls) {
-    const expected = Array.isArray(claim) ? claim : [claim]
-    assert.equal(
-      spec.split(from).length,
-      2,
-      "Expected exactly one mutation site for " + name,
-    )
+  const verify = async (name, expected, spec, config, required) => {
     const runs = []
     const result = await checkSpec({
-      spec: spec.replace(from, to),
-      config: extraInvariant ? config + "\nINVARIANT " + extraInvariant + "\n" : config,
+      spec,
+      config,
       java: resolve(java),
       jar: resolve(jar),
       steps: {},
@@ -59,5 +57,23 @@ export async function verifyControls(model, controls, describeState = (state) =>
     for (const state of states) if (required[cursor]?.test(describeState(state))) cursor++
     assert.equal(cursor, required.length, JSON.stringify({ name, states }))
     console.log(JSON.stringify({ name, expected, states }))
+  }
+  for (const [name, claim, from, to, required, extraInvariant] of controls) {
+    const expected = Array.isArray(claim) ? claim : [claim]
+    assert.equal(
+      spec.split(from).length,
+      2,
+      "Expected exactly one mutation site for " + name,
+    )
+    await verify(
+      name,
+      expected,
+      spec.replace(from, to),
+      extraInvariant ? config + "\nINVARIANT " + extraInvariant + "\n" : config,
+      required,
+    )
+  }
+  for (const [name, rule, required] of witnesses) {
+    await verify(name, [rule], spec, config + "\nINVARIANT " + rule + "\n", required)
   }
 }

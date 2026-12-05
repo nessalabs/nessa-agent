@@ -126,7 +126,13 @@ sequenceDiagram
    on every page and frame. When the person loses access to the project, or
    the project is deleted, the feed ends `refused` with the code. The slice
    drops that project's copy, says why once, and does not open the feed
-   again by itself. A page answer still on its way is dropped.
+   again by itself. A page answer still on its way is dropped. A board shared
+   with the person is the one exception: when a page that shows it starts a
+   new follower (after the share is given back, or the person opens Tasks
+   again), that follower's first open makes the ended copy empty again and
+   subscribes once more. The feed number moves on, so nothing from the
+   refused feed is applied. A follower never reopens a second time, and the
+   owner's own boards never reopen.
 7. **The source is the feed's too.** Where the project's issues come from
    (Nessa, or a GitHub repository and how its syncs stand) is held in the
    copy, stamped with the feed it was learnt on
@@ -163,21 +169,26 @@ stateDiagram-v2
     Replacing --> Live: new copy complete / swap
     Loading --> Ended: refused
     Live --> Ended: refused
+    Ended --> Idle: a shared board's new follower opens it again
     Ended --> [*]
 ```
 
 ## Bounded rule model
 
 The model follows two issues of one project, up to two more changes counted
-on the owner's counter, one of which may belong to another project, one
-dropped connection and an access end. A page is read, and its answer
+on the owner's counter, one of which may belong to another project, and
+one outage: a dropped connection, or an access end followed by the shared
+board opening again with a page answer from the refused feed still on its
+way. A page is read, and its answer
 applied in a later step, so frames and changes can come in between. A frame
 carries the project's issue with the lowest change number past the cursor,
 as it stands. It checks four rules: the copy never goes back
 (`NeverBackwards`), never holds a change the store does not have
 (`HeldIsReal`), holds every issue at its latest change whenever it says Live
 and that change is at or below the cursor (`LiveIsComplete`), and holds
-nothing once the feed was refused (`EndedHoldsNothing`).
+nothing once the feed was refused (`EndedHoldsNothing`). The negative
+control that reopens without moving the feed number on lets the refused
+feed's page land on the new copy, and breaks `LiveIsComplete`.
 
 It leaves out the incarnation and the reload (in the
 [store history](issues-store-history.md) model), moves and the peek (in the

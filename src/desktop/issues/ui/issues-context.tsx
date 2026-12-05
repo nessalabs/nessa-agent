@@ -105,6 +105,7 @@ export function createIssuesController(
       } else {
         const projectGateway = gateway(project)
         if (!projectGateway) return () => undefined
+        const shared = sharedBoardOf(project)
         followers.set(project, {
           holders: 1,
           follower: followProject({
@@ -113,7 +114,9 @@ export function createIssuesController(
             timers,
             copy: copy(project),
             events,
-            feed: sharedBoardOf(project) === undefined,
+            feed: shared === undefined || shared.project !== undefined,
+            readsSource: shared === undefined,
+            reopensEnded: shared !== undefined,
             ...(refused ? { refused } : {}),
           }),
         })

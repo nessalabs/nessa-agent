@@ -1,5 +1,5 @@
 use crate::host_client::application::SshHosts;
-use crate::host_client::domain::{config_hosts, ConfigLine};
+use nessa_host_core::client::{config_hosts, ConfigLine};
 use nessa_ssh_forward::domain::SshAlias;
 use nessa_ssh_forward::infrastructure::{resolve, SshProgram};
 use std::path::{Path, PathBuf};

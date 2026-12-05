@@ -154,6 +154,7 @@ export interface IssuesEvents {
     code?: string
   }): void
   feedRefused(at: { project: string; feed: number; code: string }): void
+  feedReopened(at: { project: string }): void
   feedReleased(at: { project: string; feed: number }): void
   sourceAsked(at: { project: string; feed: number }): void
   sourceAnswered(at: { project: string; feed: number; source: SourceSeen }): void

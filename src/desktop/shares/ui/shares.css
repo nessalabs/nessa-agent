@@ -140,6 +140,7 @@
   --teams-line: color-mix(in oklab, var(--foreground) 9%, transparent);
   --teams-surface: color-mix(in oklab, var(--foreground) 3%, transparent);
   --teams-mark-fill: color-mix(in oklab, var(--foreground) 8%, transparent);
+  --teams-name-line: 20px;
   color: var(--foreground);
   font-size: var(--desktop-text-body);
 }
@@ -173,7 +174,7 @@
 
 .shared-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   width: 100%;
   padding: 8px 10px;
@@ -201,16 +202,18 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  --teams-lead-size: 22px;
+  width: var(--teams-lead-size);
+  height: var(--teams-lead-size);
+  margin-block-start: calc((var(--teams-name-line) - var(--teams-lead-size)) / 2);
   border-radius: var(--desktop-radius-sm);
   background: var(--teams-surface);
   color: var(--desktop-muted);
 }
 
 .shared-row-icon svg {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
 }
 
 .shared-chat-scroll {
@@ -235,4 +238,41 @@
 
 .shared-ended p {
   margin: 0;
+}
+
+.place-view[data-place="shared"]:has(> .project-page) {
+  margin: 0;
+  border-radius: 0;
+}
+
+.shared-project-name {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 280px;
+  height: 30px;
+  padding: 0 10px;
+  color: var(--foreground);
+  font-size: var(--desktop-text-body);
+}
+
+.shared-project-name .teams-person,
+.shared-project-name .teams-team {
+  width: 18px;
+  height: 18px;
+}
+
+.shared-project-title {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-project-access {
+  flex: none;
+  color: var(--desktop-muted);
 }

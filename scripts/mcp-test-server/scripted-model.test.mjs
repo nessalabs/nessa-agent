@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
+import { createServer } from "node:http"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
@@ -241,8 +242,10 @@ test("codex reads the provider from $CODEX_HOME/config.toml, with its auth comma
 
 test("parseToml reads the launcher's config.toml shapes", () => {
   assert.deepEqual(
-    parseToml(
-      '# c\nmodel_provider = "nessa"\n[model_providers.nessa]\nbase_url = "http://x"\nn = 5\nok = false\n[model_providers.nessa.auth]\nargs = ["openai"]\n',
+    plain(
+      parseToml(
+        '# c\nmodel_provider = "nessa"\n[model_providers.nessa]\nbase_url = "http://x"\nn = 5\nok = false\n[model_providers.nessa.auth]\nargs = ["openai"]\n',
+      ),
     ),
     {
       model_provider: "nessa",
@@ -251,9 +254,51 @@ test("parseToml reads the launcher's config.toml shapes", () => {
       },
     },
   )
-  assert.throws(() => parseToml("nonsense"), /key = value/)
+  assert.deepEqual(
+    plain(
+      parseToml(
+        'base_url = "http://127.0.0.1:9/v1" # local egress\nname = \'a # b\' # c\nenv = { "K" = "v#1", n = 2 } # t\n[t] # h\nx = [1, "y"] # z\n',
+      ),
+    ),
+    {
+      base_url: "http://127.0.0.1:9/v1",
+      name: "a # b",
+      env: { K: "v#1", n: 2 },
+      t: { x: [1, "y"] },
+    },
+  )
+  assert.deepEqual(plain(parseToml('a = "x" # c\r\n\r\n[t]\r\nb = 1\r\n')), {
+    a: "x",
+    t: { b: 1 },
+  })
+  for (const bad of ["nonsense", 'a = "open', "a = 1 2", "a = what", "[t"])
+    assert.throws(() => parseToml(bad), /config\.toml/)
   assert.deepEqual(codexConfigFile({}), {})
 })
+
+test("parseToml reads a whole config.toml as tomllib does: multi-line arrays and strings, escapes, arrays of tables", () => {
+  const read = (name) => readFileSync(join(here, "fixtures", name), "utf8")
+  assert.deepEqual(
+    plain(parseToml(read("codex-config.toml"))),
+    JSON.parse(read("codex-config.expected.json")),
+  )
+  assert.equal(parseToml('a = "\\x41\\e"\n').a, "A\x1b")
+  for (const bad of ["a = 1\na = 2\n", 'a = "x\ny"\n', "a = [1,\n", 'a = "\\q"\n'])
+    assert.throws(() => parseToml(bad), /config\.toml/)
+})
+
+test("parseToml makes only own, prototype-free tables", () => {
+  const config = parseToml(
+    '[model_providers.__proto__]\nbase_url = "http://localhost:1"\n[t]\na.__proto__.b = 1\n',
+  )
+  assert.equal({}.base_url, undefined)
+  assert.equal({}.b, undefined)
+  assert.equal(Object.getPrototypeOf(config), null)
+  assert.equal(config.model_providers.__proto__.base_url, "http://localhost:1")
+  assert.throws(() => parseToml("a = 1\n[a]\n"), /config\.toml: a is not a table/)
+})
+
+const plain = (value) => JSON.parse(JSON.stringify(value))
 
 test("parallel calls share one helper run", async (t) => {
   const fake = await provider(t)
@@ -462,6 +507,27 @@ test("a scripted codex turn reads $CODEX_HOME/config.toml, and a refused call fa
   agent.child.kill()
 })
 
+test("codex reads config.toml only when a model step runs: a file it cannot read fails that step, not the agent", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "scripted-model-bad-home-"))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  writeFileSync(join(home, "config.toml"), "this is not toml\n")
+  const { root, path } = scenarioFile(t, [{ do: "model" }])
+  const agent = startAgent("codex", path, {
+    CODEX_CONFIG: JSON.stringify({ model: FAKE_MODELS.responses }),
+    CODEX_HOME: home,
+  })
+  await agent.request("initialize", { protocolVersion: 1, clientCapabilities: {} })
+  const { sessionId } = (
+    await agent.request("session/new", { cwd: root, mcpServers: [] })
+  ).result
+  const answer = await agent.request("session/prompt", {
+    sessionId,
+    prompt: [{ type: "text", text: "x" }],
+  })
+  assert.match(answer.error.message, /config\.toml/)
+  agent.child.kill()
+})
+
 test("a model step with no endpoint in the launch fails the turn", async (t) => {
   const { root, path } = scenarioFile(t, [{ do: "model" }])
   const agent = startAgent("claude", path, {
@@ -611,4 +677,33 @@ test("a model step's usage reaches the prompt result through a plain end step", 
     thoughtTokens: 0,
     cachedReadTokens: 0,
   })
+})
+
+test("a stream framed with CRLF or CR, with multi-line data and comments, is read whole", async (t) => {
+  const frames = [
+    'event: message_start\r\ndata: {"type":"message_start","message":{"id":"m1","usage":{"input_tokens":3}}}\r\n\r\n',
+    ": keep-alive\r\r",
+    'data: {"type":"content_block_delta",\ndata: "delta":{"type":"text_delta","text":"hi"}}\n\n',
+    'data: {"type":"message_stop"}\r\n\r\n',
+  ]
+  const server = createServer((req, res) => {
+    req.resume()
+    req.on("end", () => {
+      res.writeHead(200, { "content-type": "text/event-stream", "request-id": "r1" })
+      res.end(frames.join(""))
+    })
+  })
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+  t.after(() => server.close())
+  const helper = helperScript(t, "k")
+  const endpoint = modelEndpoint(
+    "claude",
+    { ANTHROPIC_BASE_URL: `http://127.0.0.1:${server.address().port}` },
+    { settings: { apiKeyHelper: helper.script } },
+  )
+  const result = await callModel(endpoint, { model: "m", text: "x", stream: true })
+  assert.equal(result.cut, false)
+  assert.equal(result.complete, true)
+  assert.equal(result.text, "hi")
+  assert.equal(result.responseId, "m1")
 })

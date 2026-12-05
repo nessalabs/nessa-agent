@@ -310,9 +310,9 @@ pub use record_read::{
     RecordReadValue,
 };
 pub use resource_shares::{
-    AgentBilling, AgentBillings, IssueShareAdmission, OrgLinkStore, ReceivedCursor, ResourceShare,
-    ResourceShareChange, ResourceShareReceipt, ResourceShareTransition, ResourceShares,
-    ShareAnswer, ShareAsk, SharedTarget, MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
+    AgentBilling, AgentBillings, HeldOrgLink, IssueShareAdmission, OrgLinkStore, ReceivedCursor,
+    ResourceShare, ResourceShareChange, ResourceShareReceipt, ResourceShareTransition,
+    ResourceShares, ShareAnswer, ShareAsk, SharedTarget, MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
 };
 pub use service::ObservationPage;
 pub use service::{
@@ -343,7 +343,7 @@ pub use service::{
 };
 pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
 pub use service::{ChangesFailure, ConversationChanges};
-pub use service::{CommandStanding, SharedRefusal, SharedUse, SharedWork};
+pub use service::{CommandStanding, LinkOrgError, SharedRefusal, SharedUse, SharedWork};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use service::{
     DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
@@ -356,6 +356,7 @@ pub use service::{
 };
 pub use service::{PlanWriteError, PublishFileError, PublishedFileAnswer};
 pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
+pub use service::{SharedChats, MAX_SHARED_CHATS};
 pub use session_key::conversation_session;
 pub use share_grants::{
     binding_of, note_candidates, paired_facts, GrantLogEntry, GrantSnapshotEntry, GrantStream,

@@ -10,13 +10,13 @@ mod compose {
     use crate::host_client::application::{
         host_status, install, list_hosts, open_host, remove_host, Bundles, Kind, Registry,
     };
-    use crate::host_client::domain::Cause;
     use crate::host_client::entrypoint::arguments::{BundleSource, HostAction};
     use crate::host_client::infrastructure::{
         ClockWaits, ConfigSshHosts, FileBundle, GatewayClaims, HostRunLock, LaptopRegistry,
         ProductReady, ReleaseBundle, SshHostLink, SystemBrowser, UnreachableRegistry,
     };
     use nessa_client_core::local_product::ProductCaller;
+    use nessa_host_core::client::Cause;
     use nessa_ssh_forward::domain::SshAlias;
     use nessa_ssh_forward::infrastructure::SshProgram;
     use std::cell::Cell;
@@ -267,7 +267,7 @@ mod compose {
 #[cfg(not(unix))]
 mod compose {
     use super::*;
-    use crate::host_client::domain::Cause;
+    use nessa_host_core::client::Cause;
 
     pub(super) fn receipt(invocation: &HostInvocation, _: &dyn Fn(&str)) -> Receipt {
         let _ = &invocation.action;
