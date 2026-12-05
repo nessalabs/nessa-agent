@@ -38,7 +38,7 @@ const paragraph = (n) =>
 
 const fence = (lang, body) => `\`\`\`${lang}\n${body}\n\`\`\``
 
-const BEFORE = Array.from(
+export const BEFORE = Array.from(
   { length: 80 },
   (_, n) => `const value${n} = compute(${n})`,
 ).join("\n")
@@ -128,6 +128,141 @@ export function demoTurns() {
   }))
 }
 
+export const TOUR = {
+  changes: "Tour: change two files on this branch",
+  plan: "Tour: keep a plan while you work",
+  question: "Tour: ask me before you publish",
+  permission: "Tour: ask before reading the rows",
+  publish: "Tour: publish the weekly report",
+  retry: "Tour: recover from an overloaded model",
+  fail: "Tour: a turn that fails",
+  limit: "Tour: run into the usage limit",
+  table: "Tour: a table and a command to run",
+}
+
+export const TOUR_REPORT = "reports/weekly.md"
+
+const TOUR_QUESTION = {
+  message: "Two things before I publish the notes",
+  fields: [
+    {
+      key: "where",
+      prompt: "Where should the notes go?",
+      options: [
+        { value: "staging", label: "Staging" },
+        { value: "production", label: "Production" },
+      ],
+    },
+    {
+      key: "when",
+      prompt: "When should they go out?",
+      options: [
+        { value: "today", label: "Today" },
+        { value: "tomorrow", label: "Tomorrow" },
+      ],
+    },
+  ],
+}
+
+const TOUR_TABLE = [
+  "| Service | Requests | p95 (ms) | Errors |",
+  "| --- | ---: | ---: | ---: |",
+  "| gateway | 48,210 | 41 | 3 |",
+  "| conversations | 31,877 | 66 | 0 |",
+  "| issues | 9,402 | 58 | 1 |",
+  "| outputs | 2,115 | 112 | 0 |",
+].join("\n")
+
+const TOUR_TURNS = {
+  changes: TURNS.diff,
+  plan: [
+    {
+      do: "tool",
+      server: "nessa-agents",
+      tool: "update_plan",
+      arguments: {
+        steps: [
+          { text: "Read the failing test", status: "done" },
+          { text: "Find where the row is built", status: "done" },
+          { text: "Write the fix", status: "in_progress" },
+          { text: "Run the suite", status: "pending" },
+        ],
+      },
+    },
+    { do: "text", chunks: [opening, "The plan is in the tray above the composer."] },
+  ],
+  question: [
+    { do: "text", chunks: [opening, "I need two answers first."] },
+    { do: "question", ...TOUR_QUESTION, save: "asked" },
+    { do: "text", chunks: ["\n\nGoing with ${asked}."] },
+  ],
+  permission: [
+    { do: "text", chunks: [opening, "I need to read the rows."] },
+    {
+      do: "permission",
+      tool: "report_rows",
+      arguments: {},
+      title: "Read the report rows",
+      on: {
+        "allow-once": [
+          { do: "tool", tool: "report_rows", arguments: {} },
+          { do: "text", chunks: ["\n\nRead them."] },
+        ],
+        "deny-once": [{ do: "text", chunks: ["\n\nLeft them alone."] }],
+      },
+    },
+  ],
+  publish: [
+    {
+      do: "write",
+      path: TOUR_REPORT,
+      text: `# Weekly report\n\n${TOUR_TABLE}\n\n${paragraph(9)}\n`,
+    },
+    {
+      do: "tool",
+      server: "nessa-agents",
+      tool: "publish_file",
+      arguments: { path: TOUR_REPORT },
+    },
+    { do: "text", chunks: [opening, `Published \`${TOUR_REPORT}\` to Outputs.`] },
+  ],
+  fail: [
+    { do: "fail", message: "The agent's connection closed before the turn finished." },
+  ],
+  table: [
+    {
+      do: "text",
+      chunks: [
+        opening,
+        "Here are this week's numbers:\n\n",
+        TOUR_TABLE,
+        "\n\nRun this to check them yourself:\n\n",
+        fence("sh", "nessa stats --week --service gateway"),
+      ],
+    },
+  ],
+}
+
+export function tourTurns() {
+  return [
+    {
+      when: "The request was:\n\n" + TOUR.retry,
+      steps: [{ do: "text", chunks: ["Recovered on the second try."] }, { do: "end" }],
+    },
+    {
+      when: TOUR.retry,
+      steps: [{ do: "fail", message: "Provider overloaded (529). Try again shortly." }],
+    },
+    { when: TOUR.limit, steps: [{ do: "usage-limit" }] },
+    ...Object.entries(TOUR_TURNS).map(([kind, steps]) => ({
+      when: TOUR[kind],
+      steps: kind === "fail" ? steps : [...steps, { do: "end" }],
+    })),
+  ]
+}
+
 export function demoScenario() {
-  return { turns: [...demoTurns(), { steps: [...TURNS.mixed, { do: "end" }] }] }
+  return {
+    turns: [...tourTurns(), ...demoTurns(), { steps: [...TURNS.mixed, { do: "end" }] }],
+  }
 }
