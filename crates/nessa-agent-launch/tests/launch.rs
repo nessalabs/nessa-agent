@@ -155,7 +155,11 @@ fn the_turn_token_frames_match_their_schema() {
     };
     let cases: [(&str, Value); 6] = [
         ("TurnTokenClaims", serde_json::to_value(&claims).unwrap()),
-        ("MintRequest", serde_json::to_value(&mint).unwrap()),
+        ("MintRequest", {
+            let mut framed = serde_json::to_value(&mint).unwrap();
+            framed["type"] = json!("turnToken.mint");
+            framed
+        }),
         (
             "MintAnswer",
             serde_json::to_value(MintAnswer::Issued {

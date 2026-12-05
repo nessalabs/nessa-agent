@@ -96,7 +96,7 @@ fn codex_launch() -> AgentLaunchSpec {
         )]),
         removed_credentials: vec!["OPENAI_API_KEY".to_owned(), "CODEX_API_KEY".to_owned()],
         session: SessionSettings::Codex {
-            codex_delivery: CodexDelivery::Environment,
+            codex_delivery: CodexDelivery::ConfigFile,
             base_url: value(&[
                 LaunchPart::Placeholder(Placeholder::ModelBaseUrl),
                 LaunchPart::Literal("/openai/v1".to_owned()),
