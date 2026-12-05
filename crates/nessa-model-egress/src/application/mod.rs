@@ -21,6 +21,7 @@ pub use request::{read_request, RequestShape, ShapeError};
 pub use store::{
     AccountSpend, AccountsAt, AdmitRequest, Attribution, BudgetRefusal, EgressStore,
     EgressStoreError, Held, RowEnd, RowPage, RowQuery, TurnRevocations, UsageRead,
+    MAX_PROVIDER_REQUEST_ID_BYTES,
 };
 pub use term::{EpochError, EpochView};
 pub use token::{

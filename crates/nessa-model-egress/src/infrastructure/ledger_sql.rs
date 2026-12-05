@@ -303,10 +303,10 @@ impl SqlLedger {
     fn insert_row(
         tx: &mut dyn Tx,
         row: &LedgerRow,
+        seq: i64,
         admitted_at: u64,
         settled_at: u64,
     ) -> Result<(), EgressStoreError> {
-        let seq = Self::next_seq(tx)?;
         let usage = row.usage;
         let count = |pick: fn(&TokenUsage) -> u64| optional(usage.as_ref().map(pick));
         tx.execute(
@@ -540,7 +540,8 @@ impl SqlLedger {
                     .query_opt("SELECT 1 FROM model_usage WHERE request_id = ?1", params![request.request.to_string()])?
                     .is_none()
                 {
-                    Self::insert_row(tx, &row, now, now)?;
+                    let seq = Self::next_seq(tx)?;
+                    Self::insert_row(tx, &row, seq, now, now)?;
                 }
                 return Ok(Admission::Refused {
                     scope: scope.clone(),
@@ -557,9 +558,16 @@ impl SqlLedger {
                     start: key.start_ms,
                 })
                 .collect();
-            let inserted = tx.execute(
-                "INSERT INTO budget_permits(request_id, accounts, reserved_micros, admitted_at_ms, holder, claim)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT DO NOTHING",
+            let open = tx
+                .query_opt("SELECT 1 FROM budget_permits WHERE request_id = ?1", params![request.request.to_string()])?
+                .is_some();
+            let inserted = if open {
+                0
+            } else {
+                let seq = Self::next_seq(tx)?;
+                tx.execute(
+                "INSERT INTO budget_permits(request_id, seq, accounts, reserved_micros, admitted_at_ms, holder, claim)
+                 VALUES (?1, ?7, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     request.request.to_string(),
                     serde_json::to_string(&accounts).map_err(|_| corrupt("a permit"))?,
@@ -567,8 +575,10 @@ impl SqlLedger {
                     as_i64(now)?,
                     self.holder.clone(),
                     serde_json::to_string(&PermitClaim::of(request)).map_err(|_| corrupt("a permit"))?,
+                    seq,
                 ],
-            )?;
+            )?
+            };
             if inserted == 1 {
                 for (scope, id, key, _, _) in &held {
                     tx.execute(
@@ -599,14 +609,14 @@ impl SqlLedger {
                 return Ok(());
             }
             let permit = tx.query_opt(
-                "SELECT accounts, reserved_micros, admitted_at_ms FROM budget_permits WHERE request_id = ?1",
+                "SELECT accounts, reserved_micros, admitted_at_ms, seq FROM budget_permits WHERE request_id = ?1",
                 params![request],
             )?;
-            let admitted_at = match permit {
+            let (seq, admitted_at) = match permit {
                 None if row.cost != CostMicros::ZERO => {
                     return Err(corrupt("a ledger row with a cost and no permit"));
                 }
-                None => now,
+                None => (Self::next_seq(tx)?, now),
                 Some(permit) => {
                     let accounts: Vec<PermitAccount> =
                         serde_json::from_str(&permit.get::<String>(0)?).map_err(|_| corrupt("a permit"))?;
@@ -619,10 +629,13 @@ impl SqlLedger {
                         )?;
                     }
                     tx.execute("DELETE FROM budget_permits WHERE request_id = ?1", params![request])?;
-                    u64::try_from(permit.get::<i64>(2)?).map_err(|_| corrupt("a time"))?
+                    (
+                        permit.get::<i64>(3)?,
+                        u64::try_from(permit.get::<i64>(2)?).map_err(|_| corrupt("a time"))?,
+                    )
                 }
             };
-            Self::insert_row(tx, row, admitted_at, now)
+            Self::insert_row(tx, row, seq, admitted_at, now)
         })
     }
 
@@ -665,7 +678,9 @@ impl SqlLedger {
                     "SELECT {COLUMNS} FROM model_usage WHERE seq > ?1 AND admitted_at_ms >= ?2 AND admitted_at_ms < ?3
                        AND (CAST(?4 AS TEXT) IS NULL OR conversation_id = CAST(?4 AS TEXT))
                        AND (CAST(?6 AS TEXT) IS NULL OR owning_group_id = CAST(?6 AS TEXT))
-                       AND (CAST(?7 AS TEXT) IS NULL OR organization_id = CAST(?7 AS TEXT)) ORDER BY seq LIMIT ?5"
+                       AND (CAST(?7 AS TEXT) IS NULL OR organization_id = CAST(?7 AS TEXT))
+                       AND NOT EXISTS (SELECT 1 FROM budget_permits WHERE budget_permits.seq < model_usage.seq)
+                       ORDER BY seq LIMIT ?5"
                 ),
                 params![
                     after,

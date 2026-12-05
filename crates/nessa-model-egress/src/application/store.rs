@@ -27,6 +27,8 @@ pub enum Held {
     Lapsed,
 }
 
+pub const MAX_PROVIDER_REQUEST_ID_BYTES: usize = 256;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RowEnd {
     pub outcome: LedgerOutcome,
@@ -48,7 +50,8 @@ impl Attribution {
         LedgerRow {
             request_id,
             run: run.clone(),
-            provider_request_id,
+            provider_request_id: provider_request_id
+                .filter(|id| (1..=MAX_PROVIDER_REQUEST_ID_BYTES).contains(&id.len())),
             organization: self.organization.clone(),
             owning_group: self.owning_group.clone(),
             initiator: self.initiator.clone(),

@@ -134,7 +134,11 @@ async fn spend_with(
             usage: Some(usage),
             cost: CostMicros::new(cost).unwrap(),
             reserved: CostMicros::new(cost * 2).unwrap(),
-            provider_request_id: Some(format!("req_{n}")),
+            provider_request_id: Some(match n {
+                2 => String::new(),
+                3 => "r".repeat(257),
+                _ => format!("req_{n}"),
+            }),
         },
     );
     ledger.settle(&row).await.unwrap();
@@ -167,6 +171,19 @@ async fn spec_budget_001_set_list_remove_at_the_revision_read() {
             .await
             .unwrap(),
         json!({"revision": 0, "limits": []})
+    );
+    assert_eq!(
+        code(
+            call(
+                &state,
+                &session,
+                "budget.list",
+                json!({"scope": {"kind": "person", "id": "alice"}})
+            )
+            .await
+        ),
+        "invalid_request",
+        "budget.list takes no filter"
     );
     let org = json!({
         "requestId": "set-org", "revision": 0,
@@ -337,6 +354,11 @@ async fn spec_budget_003_usage_rows_on_the_wire() {
     assert_eq!(rows[0]["usage"]["uncachedInput"], 10);
     assert_eq!(rows[0]["costMicros"], 10);
     assert_eq!(rows[0]["reservedMicros"], 20);
+    assert_eq!(rows[0]["providerRequestId"], "req_1");
+    assert!(
+        rows[1].get("providerRequestId").is_none(),
+        "an empty provider request id"
+    );
     let next = call(
         &state,
         &session,
@@ -346,6 +368,10 @@ async fn spec_budget_003_usage_rows_on_the_wire() {
     .await
     .unwrap();
     assert_eq!(next["rows"].as_array().unwrap().len(), 2);
+    assert!(
+        next["rows"][0].get("providerRequestId").is_none(),
+        "a provider request id over 256 bytes"
+    );
     assert_eq!(next["rows"][1]["usage"]["unsplitInput"], 40);
     assert_eq!(next["rows"][1]["usage"]["unsplitCeiling"], "cacheWrite1h");
     assert!(
