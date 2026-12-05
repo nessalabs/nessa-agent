@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest"
+import {
+  initialProfiles,
+  modelsFor,
+  newDraft,
+  profilesReducer,
+  withAgent,
+  type ProfilesEvent,
+  type ProfilesState,
+  type TeamProfile,
+} from "./team-profiles"
+
+const kept: TeamProfile = {
+  id: "pf_one",
+  name: "Reviewer",
+  agent: "claude",
+  model: "claude-opus-5",
+  access: "auto",
+  bound: 2,
+}
+
+const run = (...events: ProfilesEvent[]): ProfilesState =>
+  events.reduce(profilesReducer, initialProfiles)
+
+describe("team profiles section", () => {
+  it("starts a new profile on Claude with one of its models", () => {
+    const draft = newDraft()
+    expect(draft.agent).toBe("claude")
+    expect(modelsFor("claude").map((model) => model.modelId)).toContain(draft.model)
+  })
+
+  it("picks one of the new agent's models when the agent changes", () => {
+    const draft = withAgent(newDraft(), "codex")
+    expect(modelsFor("codex").map((model) => model.modelId)).toContain(draft.model)
+    expect(withAgent(draft, "codex")).toBe(draft)
+  })
+
+  it("does not save a draft with no name", () => {
+    expect(run({ type: "add" }, { type: "save" }).kind).toBe("editing")
+  })
+
+  it("sends the trimmed draft once and settles only for its own send", () => {
+    const editing = run({ type: "add" })
+    if (editing.kind !== "editing") throw new Error("not editing")
+    const sending = run(
+      { type: "add" },
+      { type: "draft", draft: { ...editing.draft, name: "  Reviewer " } },
+      { type: "save" },
+    )
+    expect(sending).toMatchObject({
+      kind: "sending",
+      change: { kind: "save", draft: { name: "Reviewer" } },
+    })
+    expect(profilesReducer(sending, { type: "settled", seq: sending.seq - 1 })).toBe(
+      sending,
+    )
+    expect(profilesReducer(sending, { type: "settled", seq: sending.seq }).kind).toBe(
+      "idle",
+    )
+  })
+
+  it("keeps the sheet open with the draft when a save is refused", () => {
+    const sending = run({ type: "edit", profile: kept }, { type: "save" })
+    const refused = profilesReducer(sending, {
+      type: "refused",
+      seq: sending.seq,
+      code: "profile_model_unknown",
+    })
+    expect(refused).toMatchObject({
+      kind: "editing",
+      draft: { id: "pf_one", name: "Reviewer", access: "auto" },
+      refusal: { code: "profile_model_unknown", change: "save" },
+    })
+  })
+
+  it("says why a remove was refused and takes no second change while one is on its way", () => {
+    const sending = run({ type: "remove", id: "pf_one" })
+    expect(profilesReducer(sending, { type: "add" })).toBe(sending)
+    expect(profilesReducer(sending, { type: "remove", id: "pf_two" })).toBe(sending)
+    expect(
+      profilesReducer(sending, {
+        type: "refused",
+        seq: sending.seq,
+        code: "profile_in_use",
+      }),
+    ).toMatchObject({
+      kind: "idle",
+      refusal: { code: "profile_in_use", change: "remove" },
+    })
+  })
+})

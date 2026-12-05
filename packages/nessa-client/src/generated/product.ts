@@ -7073,16 +7073,22 @@ export const ProfileErrorCode = {
   ProfileForbidden: "profile_forbidden",
 } as const
 export type ProfileErrorCode = (typeof ProfileErrorCode)[keyof typeof ProfileErrorCode]
-/** List the profiles the caller may see: those of the groups they are in and the organization's, at one revision. */
+/** List the profiles the caller may see: those of the groups they are in and the organization's, at one revision. With conversationId, only the profiles that conversation may be bound to, as conversation.setProfile decides, and the one it is bound to now; with channelId, the profiles a new conversation there may be bound to. Neither with ownerId. */
 export interface ProfileListParams {
   /** A live group of the caller's organization; the root group is the organization itself. */
   ownerId?: string
+  /** A conversation the caller may use. One owned by a person may be bound to no profile, so none is listed. */
+  conversationId?: string
+  /** A channel the caller may use: only the profiles a new conversation in it may be bound to. Not with ownerId or conversationId. */
+  channelId?: string
 }
 /** Result of profile.list. */
 export interface ProfileListResult {
   /** The organization's profiles revision this list was read at. The next change names it. */
   revision: number
   profiles: AgentProfile[]
+  /** With conversationId: the profile the conversation is bound to now, which its next turn runs on. Absent when it is bound to none. */
+  conversationProfileId?: string
 }
 /** Remove a profile no conversation is bound to. */
 export interface ProfileRemoveParams {

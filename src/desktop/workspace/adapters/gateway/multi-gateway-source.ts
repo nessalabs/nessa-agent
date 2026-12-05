@@ -357,6 +357,19 @@ export function multiGatewaySource(
       await gateway.workspace.send(rawMessage)
     },
 
+    async profiles(sessionId: string, channelId?: string) {
+      const { gateway } = await reachable(channelId ?? sessionId)
+      const raw = (id: string) => {
+        const parsed = parseQualifiedId(id)
+        return parsed.gatewayId === gateway.gatewayId ? parsed.rawId : id
+      }
+      if (!gateway.workspace.profiles) throw new WorkspaceSourceError("not-supported")
+      return gateway.workspace.profiles(
+        raw(sessionId),
+        channelId && parseQualifiedId(channelId).rawId,
+      )
+    },
+
     async approve(
       sessionId: string,
       approvalId: string,

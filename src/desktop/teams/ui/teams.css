@@ -505,3 +505,33 @@ button.teams-item,
     opacity: 1;
   }
 }
+
+.teams-profile-mark {
+  --teams-lead-size: 20px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--teams-lead-size);
+  height: var(--teams-lead-size);
+  margin-inline-end: calc(var(--teams-lead) - var(--teams-lead-size));
+}
+
+.teams-profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.teams-profile-name {
+  block-size: 32px;
+}
+
+.teams-profile-choice,
+.teams-profile-model {
+  align-self: flex-start;
+}
+
+.teams-profile-model {
+  border-radius: var(--radius-md);
+}

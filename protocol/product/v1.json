@@ -18050,7 +18050,7 @@
     "ProfileListParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "List the profiles the caller may see: those of the groups they are in and the organization's, at one revision.",
+      "description": "List the profiles the caller may see: those of the groups they are in and the organization's, at one revision. With conversationId, only the profiles that conversation may be bound to, as conversation.setProfile decides, and the one it is bound to now; with channelId, the profiles a new conversation there may be bound to. Neither with ownerId.",
       "properties": {
         "ownerId": {
           "type": "string",
@@ -18058,6 +18058,20 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "A live group of the caller's organization; the root group is the organization itself."
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "A conversation the caller may use. One owned by a person may be bound to no profile, so none is listed."
+        },
+        "channelId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "A channel the caller may use: only the profiles a new conversation in it may be bound to. Not with ownerId or conversationId."
         }
       },
       "required": []
@@ -18078,6 +18092,13 @@
           "type": "array",
           "maxItems": 256,
           "items": { "$ref": "#/$defs/AgentProfile" }
+        },
+        "conversationProfileId": {
+          "type": "string",
+          "pattern": "^pf_[a-z2-7]{10}$",
+          "minLength": 13,
+          "maxLength": 13,
+          "description": "With conversationId: the profile the conversation is bound to now, which its next turn runs on. Absent when it is bound to none."
         }
       },
       "required": ["revision", "profiles"]
