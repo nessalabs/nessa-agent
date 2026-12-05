@@ -5,15 +5,25 @@ export interface BoardOwner {
 
 const prefix = "shared:"
 
-export function sharedBoard(owner: BoardOwner, gatewayId: string): string {
-  return `${prefix}${owner.kind}:${encodeURIComponent(owner.id)}@${gatewayId}`
+export function sharedBoard(
+  owner: BoardOwner,
+  gatewayId: string,
+  project?: string,
+): string {
+  const key = `${prefix}${owner.kind}:${encodeURIComponent(owner.id)}@${encodeURIComponent(gatewayId)}`
+  return project === undefined ? key : `${key}#${encodeURIComponent(project)}`
 }
 
-export function sharedBoardOf(
-  board: string,
-): { readonly owner: BoardOwner; readonly gatewayId: string } | undefined {
+export function sharedBoardOf(board: string):
+  | {
+      readonly owner: BoardOwner
+      readonly gatewayId: string
+      readonly project?: string
+    }
+  | undefined {
   if (!board.startsWith(prefix)) return undefined
-  const rest = board.slice(prefix.length)
+  const hash = board.indexOf("#")
+  const rest = board.slice(prefix.length, hash < 0 ? undefined : hash)
   const at = rest.indexOf("@")
   const colon = rest.indexOf(":")
   if (at < 0 || colon < 0 || colon > at) return undefined
@@ -21,6 +31,7 @@ export function sharedBoardOf(
   if (kind !== "person" && kind !== "group") return undefined
   return {
     owner: { kind, id: decodeURIComponent(rest.slice(colon + 1, at)) },
-    gatewayId: rest.slice(at + 1),
+    gatewayId: decodeURIComponent(rest.slice(at + 1)),
+    ...(hash < 0 ? {} : { project: decodeURIComponent(board.slice(hash + 1)) }),
   }
 }

@@ -1336,6 +1336,18 @@ describe("conversations", () => {
         }),
       }),
     )
+    source.guests([
+      {
+        conversationId: "shared",
+        title: "Theirs",
+        access: "comment",
+        channelId: "ch_led",
+      },
+    ])
+    expect(updates.at(-1)).toMatchObject({
+      kind: "session",
+      session: { id: "shared", channelId: expect.stringContaining("ch_led") },
+    })
     const transcript = await source.transcript("shared")
     expect(transcript.sessionId).toBe("shared")
     gateway.end("shared", { reason: "refused", code: "forbidden" })

@@ -293,16 +293,10 @@ function TabStrip({
   )
   const choose = (tab: string) => dispatch(selectTab(project, tab))
   const list = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    list.current
-      ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" })
-  }, [front, tabs.length])
   const strip = useRef<HTMLDivElement>(null)
-  const room = useRoom(strip)
   const [held, setHeld] = useState<number | null>(null)
   if (tabs.length <= 1 && held !== null) setHeld(null)
-  const width = shownWidth(fitWidth(room, tabs.length + 1), held)
+  const width = useTabWidth(strip, tabs.length + 1, held)
   const [mounted] = useState(() => new Set(tabs.map((tab) => tab.id)))
   const [card, step] = useReducer(stepCard, noCard)
   useEffect(() => step({ kind: "select" }), [front])
@@ -349,8 +343,113 @@ function TabStrip({
           ?.focus(),
       )
   }
+  return (
+    <ProjectTabList
+      strip={strip}
+      list={list}
+      name={name}
+      ids={[leadTab, ...tabs.map((tab) => tab.id)]}
+      front={front}
+      width={width}
+      onChoose={choose}
+      after={
+        <>
+          <button
+            type="button"
+            className="project-tabs-add"
+            aria-label="New tab"
+            aria-keyshortcuts={shortcutOf(pageKeys, "newTab")}
+            title={`New tab ${chordLabel(pageKeys[0].chord, isMac)}`}
+            onClick={() => dispatch(issuesActions.newTabAdded({ project }))}
+          >
+            <DesktopIcon name="add" />
+          </button>
+          <span className="project-tabs-space" data-tauri-drag-region />
+          {carded ? (
+            <BrowserTabCard
+              project={project}
+              tab={tabs.find((tab) => tab.id === carded)}
+              favicon={favicons.get(carded)}
+              page={pages.get(carded)}
+              strip={strip}
+              instant={instant}
+            />
+          ) : null}
+        </>
+      }
+    >
+      <TabButton
+        project={project}
+        id={leadTab}
+        selected={front === leadTab}
+        label={`${name} lead`}
+        icon={
+          <ThreadAvatar
+            className="project-tab-avatar"
+            sessionId={lead ?? project}
+            name={`${name} lead`}
+            working={leadWorking}
+          />
+        }
+        onSelect={choose}
+      />
+      {tabs.map((tab) => (
+        <ProjectTabButton
+          key={tab.id}
+          project={project}
+          tab={tab}
+          favicon={favicons.get(tab.id)}
+          fresh={tab.kind === "new" && !mounted.has(tab.id)}
+          selected={tab.id === front}
+          audible={pages.get(tab.id)?.audible === true}
+          described={carded === tab.id}
+          onSelect={choose}
+          onClose={shut}
+          onHover={tab.kind === "browser" ? hover : undefined}
+          onUnhover={tab.kind === "browser" ? () => step({ kind: "leave" }) : undefined}
+        />
+      ))}
+    </ProjectTabList>
+  )
+}
+
+export function useTabWidth(
+  strip: RefObject<HTMLDivElement | null>,
+  count: number,
+  held: number | null = null,
+): number {
+  return shownWidth(fitWidth(useRoom(strip), count), held)
+}
+
+export function ProjectTabList({
+  strip,
+  list,
+  name,
+  ids,
+  front,
+  width,
+  onChoose,
+  before,
+  after,
+  children,
+}: {
+  strip: RefObject<HTMLDivElement | null>
+  list: RefObject<HTMLDivElement | null>
+  name: string
+  ids: readonly string[]
+  front: string
+  width: number
+  onChoose: (tab: string) => void
+  before?: ReactNode
+  after?: ReactNode
+  children: ReactNode
+}) {
+  useLayoutEffect(() => {
+    list.current
+      ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }, [list, front, ids.length])
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const ids = [leadTab, ...tabs.map((tab) => tab.id)]
     const at = ids.indexOf(front)
     const next =
       event.key === "ArrowRight"
@@ -364,14 +463,15 @@ function TabStrip({
               : undefined
     if (next === undefined) return
     event.preventDefault()
-    const list = event.currentTarget
-    choose(next)
+    const tabs = event.currentTarget
+    onChoose(next)
     requestAnimationFrame(() =>
-      list.querySelector<HTMLElement>(`[data-tab="${CSS.escape(next)}"]`)?.focus(),
+      tabs.querySelector<HTMLElement>(`[data-tab="${CSS.escape(next)}"]`)?.focus(),
     )
   }
   return (
     <div ref={strip} className="project-tabs">
+      {before}
       <div
         ref={list}
         className="project-tabs-list"
@@ -380,59 +480,9 @@ function TabStrip({
         aria-label={name}
         onKeyDown={onKeyDown}
       >
-        <TabButton
-          project={project}
-          id={leadTab}
-          selected={front === leadTab}
-          label={`${name} lead`}
-          icon={
-            <ThreadAvatar
-              className="project-tab-avatar"
-              sessionId={lead ?? project}
-              name={`${name} lead`}
-              working={leadWorking}
-            />
-          }
-          onSelect={choose}
-        />
-        {tabs.map((tab) => (
-          <ProjectTabButton
-            key={tab.id}
-            project={project}
-            tab={tab}
-            favicon={favicons.get(tab.id)}
-            fresh={tab.kind === "new" && !mounted.has(tab.id)}
-            selected={tab.id === front}
-            audible={pages.get(tab.id)?.audible === true}
-            described={carded === tab.id}
-            onSelect={choose}
-            onClose={shut}
-            onHover={tab.kind === "browser" ? hover : undefined}
-            onUnhover={tab.kind === "browser" ? () => step({ kind: "leave" }) : undefined}
-          />
-        ))}
+        {children}
       </div>
-      <button
-        type="button"
-        className="project-tabs-add"
-        aria-label="New tab"
-        aria-keyshortcuts={shortcutOf(pageKeys, "newTab")}
-        title={`New tab ${chordLabel(pageKeys[0].chord, isMac)}`}
-        onClick={() => dispatch(issuesActions.newTabAdded({ project }))}
-      >
-        <DesktopIcon name="add" />
-      </button>
-      <span className="project-tabs-space" data-tauri-drag-region />
-      {carded ? (
-        <BrowserTabCard
-          project={project}
-          tab={tabs.find((tab) => tab.id === carded)}
-          favicon={favicons.get(carded)}
-          page={pages.get(carded)}
-          strip={strip}
-          instant={instant}
-        />
-      ) : null}
+      {after}
     </div>
   )
 }
@@ -602,6 +652,15 @@ function BrowserTabCard({
   )
 }
 
+export function placeTabLabel(kind: "tasks" | "chats"): {
+  text: string
+  icon: ReactNode
+} {
+  return kind === "tasks"
+    ? { text: "Tasks", icon: <PlaceGlyph name="issues" /> }
+    : { text: "Chats", icon: <DesktopIcon name="search" /> }
+}
+
 function useTabLabel(
   project: string,
   tab: ProjectTab,
@@ -613,8 +672,7 @@ function useTabLabel(
       ? root.workspace.sessions[tab.sessionId]
       : undefined,
   )
-  if (tab.kind === "tasks") return { text: "Tasks", icon: <PlaceGlyph name="issues" /> }
-  if (tab.kind === "chats") return { text: "Chats", icon: <DesktopIcon name="search" /> }
+  if (tab.kind === "tasks" || tab.kind === "chats") return placeTabLabel(tab.kind)
   if (tab.kind === "new") return { text: "New tab", icon: <DesktopIcon name="newTab" /> }
   if (tab.kind === "task") {
     const card: IssueCard | undefined = Object.hasOwn(copy.held, tab.issueId)
@@ -652,7 +710,7 @@ function useTabLabel(
   }
 }
 
-function TabButton({
+export function TabButton({
   project,
   id,
   selected,

@@ -22,7 +22,7 @@ export function SharedWithYouRow() {
       current={open}
       badge={rows.length}
       badgeLabel={`${rows.length} shared with you`}
-      onClick={() => sidebar.dispatch({ type: "showShared", issue: null })}
+      onClick={() => sidebar.dispatch({ type: "showShared", open: null })}
     />
   )
 }

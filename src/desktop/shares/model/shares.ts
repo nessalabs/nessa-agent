@@ -1,3 +1,6 @@
+import type { ConversationSummary } from "@nessa/client"
+import type { SessionSummary } from "../../workspace/model/workspace-index"
+
 /**
  * Sharing a project, a chat or an issue with a person or a team, as the
  * window holds it: what the gateway last answered (`share.list`,
@@ -237,6 +240,104 @@ export interface GuestChatEntry {
   readonly conversationId: string
   readonly title?: string
   readonly access: ShareAccess | "ended"
+  /** The project it leads, when a project's share names it as the lead. */
+  readonly channelId?: string
+  /** The chat's summary, when a shared project's `share.chats` listed it. */
+  readonly row?: SharedChatRow
+}
+
+/** One chat of a shared project, as `share.chats` answered it. */
+export type SharedChatRow = ConversationSummary
+
+/** One shared project's chats, as the newest `share.chats` answer the window took. */
+export interface ProjectChatsRead {
+  /** Which read this is, counted by the window: a later one is newer. */
+  readonly seq: number
+  readonly rows: readonly SharedChatRow[]
+  /** Whether the answer left no chat out. */
+  readonly complete: boolean
+}
+
+/**
+ * A project's chats after an answer arrives, in any order. Only an answer
+ * newer than the one held moves them: a complete one is the whole list, one
+ * cut short adds to what was held and takes nothing away
+ * (`SharedProject.tla`: `ListedIsNewest`, `ListedWasAnswered`).
+ */
+export function projectChatsAnswered(
+  held: ProjectChatsRead | undefined,
+  answer: ProjectChatsRead,
+): ProjectChatsRead {
+  if (held !== undefined && answer.seq <= held.seq) return held
+  if (answer.complete || held === undefined) return answer
+  const rows = new Map(held.rows.map((row) => [row.conversationId, row]))
+  for (const row of answer.rows) rows.set(row.conversationId, row)
+  return { seq: answer.seq, rows: [...rows.values()], complete: false }
+}
+
+/**
+ * What the window holds of one shared project's chats: the newest list it
+ * took, and whether the newest `share.chats` read that settled failed.
+ */
+export interface ProjectChatsEntry {
+  readonly read?: ProjectChatsRead
+  /** The number of the newest read, when it failed after the list held. */
+  readonly failedSeq?: number
+}
+
+/** Every shared project's chats, by project. */
+export type ProjectChats = ReadonlyMap<string, ProjectChatsEntry>
+
+/**
+ * The projects' chats after a `share.received` read. Only a whole read says
+ * a project is no longer shared, so only a whole read lets go of its chats;
+ * one cut short keeps every project it left out.
+ */
+export function projectChatsKept(held: ProjectChats, received: SharesRead): ProjectChats {
+  if (received.more) return held
+  const shared = new Set(sharedProjects(received).map((share) => share.work.id))
+  return [...held.keys()].every((id) => shared.has(id))
+    ? held
+    : new Map([...held].filter(([id]) => shared.has(id)))
+}
+
+/**
+ * One project's chats after a numbered `share.chats` read settles, answered
+ * or failed, in any order, while the newest `share.received` read does not
+ * say the project stopped being shared. The list moves as `projectChatsAnswered` says;
+ * the project says it failed exactly while the newest read that settled
+ * failed, and the list it held stays.
+ */
+export function projectChatsSettled(
+  held: ProjectChats,
+  received: SharesRead,
+  channelId: string,
+  settled: { readonly seq: number; readonly answer?: Omit<ProjectChatsRead, "seq"> },
+): ProjectChats {
+  if (
+    !received.more &&
+    !sharedProjects(received).some((share) => share.work.id === channelId)
+  )
+    return held
+  const was = held.get(channelId) ?? {}
+  const read = settled.answer
+    ? projectChatsAnswered(was.read, { seq: settled.seq, ...settled.answer })
+    : was.read
+  const failed = settled.answer
+    ? was.failedSeq
+    : Math.max(settled.seq, was.failedSeq ?? 0)
+  const answeredSince = Math.max(read?.seq ?? 0, settled.answer ? settled.seq : 0)
+  const failedSeq = failed !== undefined && failed > answeredSince ? failed : undefined
+  if (read === was.read && failedSeq === was.failedSeq && held.has(channelId)) return held
+  return new Map(held).set(channelId, {
+    ...(read ? { read } : {}),
+    ...(failedSeq === undefined ? {} : { failedSeq }),
+  })
+}
+
+/** The projects shared with the person now, by the newest `share.received` read. */
+export function sharedProjects(read: SharesRead): readonly Share[] {
+  return receivedWork(read).filter((share) => share.work.kind === "channel")
 }
 
 /**
@@ -250,8 +351,22 @@ export interface GuestChatEntry {
 export function guestChats(
   held: readonly GuestChatEntry[],
   read: SharesRead,
+  projects: ProjectChats = new Map(),
 ): readonly GuestChatEntry[] {
   const next = new Map<string, GuestChatEntry>()
+  for (const share of sharedProjects(read)) {
+    for (const row of projects.get(share.work.id)?.read?.rows ?? []) {
+      const work: SharedWork = { kind: "conversation", id: row.conversationId }
+      const access = offeredAccess(read, work, share.work.id)
+      if (access === undefined) continue
+      next.set(row.conversationId, {
+        conversationId: row.conversationId,
+        access,
+        row,
+        ...(row.title ? { title: row.title } : {}),
+      })
+    }
+  }
   for (const share of read.shares) {
     if (!inForce(share)) continue
     const conversationId =
@@ -262,6 +377,7 @@ export function guestChats(
           : undefined
     if (conversationId === undefined) continue
     const was = next.get(conversationId)
+    if (was?.row !== undefined) continue
     if (was && was.access !== "ended" && rank(was.access) >= rank(share.access)) continue
     next.set(conversationId, {
       conversationId,
@@ -269,8 +385,37 @@ export function guestChats(
       ...(share.title === undefined ? {} : { title: share.title }),
     })
   }
+  for (const share of sharedProjects(read)) {
+    const lead = share.lead === undefined ? undefined : next.get(share.lead)
+    if (lead === undefined || lead.row !== undefined) continue
+    const named = lead.title !== undefined && lead.title !== share.title
+    next.set(lead.conversationId, {
+      ...lead,
+      channelId: share.work.id,
+      title: named ? lead.title : `${share.title ?? "Untitled project"} lead`,
+    })
+  }
   for (const chat of held)
     if (!next.has(chat.conversationId))
       next.set(chat.conversationId, read.more ? chat : { ...chat, access: "ended" })
   return [...next.values()]
+}
+
+/**
+ * The project's chats as its newest `share.chats` answer lists them, plus its
+ * lead: the answer decides which chats belong, the window's guest chats only
+ * describe them. A chat the owner archived or moved stays held as an ended
+ * guest chat but leaves the list.
+ */
+export function listedChats(
+  guests: Readonly<Record<string, SessionSummary>>,
+  listed: ProjectChatsRead | undefined,
+  lead: string | undefined,
+): readonly SessionSummary[] {
+  const ids = new Set(listed?.rows.map((row) => row.conversationId) ?? [])
+  if (lead !== undefined) ids.add(lead)
+  return [...ids].flatMap((id) => {
+    const guest = Object.hasOwn(guests, id) ? guests[id] : undefined
+    return guest ? [guest] : []
+  })
 }
