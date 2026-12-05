@@ -253,12 +253,16 @@ impl Resume {
             .collect()
     }
 
+    fn record_gone(&self, id: &str) {
+        self.gaps
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(id);
+    }
+
     fn settled(&self, id: &str, write: &ResumeWrite) {
         if write.remove.iter().any(|removed| removed == id) {
-            self.gaps
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .remove(id);
+            self.record_gone(id);
             return;
         }
         let Some(generation) = write
@@ -269,10 +273,15 @@ impl Resume {
         else {
             return;
         };
+        let title_commit = write.audit.fact == ResumeFact::Title && write.audit.target == id;
         self.clear_gaps(id, |gap| match gap {
-            RecordGap::Forget { .. } | RecordGap::Title { .. } => true,
+            RecordGap::Forget { .. } => true,
+            RecordGap::Title { .. } => title_commit,
             RecordGap::Save { generation: owed } => *owed <= generation,
         });
+        if !title_commit && self.gap_open(id, |gap| matches!(gap, RecordGap::Title { .. })) {
+            self.note_gap(id, RecordGap::Title { generation });
+        }
     }
 
     fn commit_or_gap(&self, id: &str, write: ResumeWrite, gap: RecordGap) -> Result<(), String> {

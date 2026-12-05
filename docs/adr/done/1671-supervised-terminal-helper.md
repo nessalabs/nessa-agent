@@ -231,11 +231,11 @@ On every completed inventory, reconcile runs from one list of gaps. It sends `Re
 
 ### Resume record copies
 
-One terminal's resume record has three copies. The helper holds the revision (`resume_revision`), which advances when it accepts a save. The file holds that same number as `generation`; a file from before generations reads as `0`. The gateway mirror holds the row, the settings, and the gap list. A transaction is one function per operation. It asks the helper, then commits the file and the audit together. A failed commit leaves the copies at the pre-transaction state, or records one gap for that generation. Reconcile applies a gap only while the generation still wins: a forget applies when `file.generation <= gap`, and a save retry applies when `file.generation < gap`. A newer save clears an older forget gap. A person action that writes an audit keeps that person's initiator.
+One terminal's resume record has three copies. The helper holds the revision (`resume_revision`), which advances when it accepts a save. The file holds that same number as `generation`; a file from before generations reads as `0`. The gateway mirror holds the row, the settings, and the gap list. A transaction is one function per operation. It asks the helper, then commits the file and the audit together. A failed commit leaves the copies at the pre-transaction state, or records one gap for that generation. Reconcile applies a gap only while the generation still wins: a forget applies when `file.generation <= gap`, and a save retry applies when `file.generation < gap`. A newer save clears an older forget gap. It does not clear a title the helper has not taken back: that gap moves to the generation the save wrote, and reconcile still writes the file title to the helper. Turning retention off forgets a live save and a save gap that never reached a file, including a terminal the cached inventory does not list, and clears those gaps. A person action that writes an audit keeps that person's initiator.
 
 | Operation | Fault | Helper | File | Mirror | Audit |
 | --- | --- | --- | --- | --- | --- |
-| Save | Commits | Revision N | Generation N, the new record | Row shows the command | `Saved`, Helper, `program` |
+| Save | Commits | Revision N. A title the helper has not taken back stays on the helper until reconcile writes the file title | Generation N, the new record, at the file's title | Row shows the command. A Title gap moves to N instead of clearing | `Saved`, Helper, `program` |
 | Save | Retention is off, so the helper does not keep it | Unset | Unchanged | Unchanged | None |
 | Save | The report never arrives | Unchanged | Unchanged | Unchanged | None |
 | Save | Store commit fails | Revision N | Previous generation | Row shows N, Save gap at N | None until reconcile writes `Saved`, Helper, `program` |
@@ -256,7 +256,7 @@ One terminal's resume record has three copies. The helper holds the revision (`r
 | Close, person | Helper times out or the outcome is unknown | Unknown | Stays | Row stays | None |
 | Close, person | Store commit fails | Session already gone | Stays. Forget gap, cause Person, that initiator | Row already gone | None until reconcile writes the person's audit |
 | Close, person | Socket drops before the acknowledgement | Same as unknown | Stays | Row stays | None |
-| Retention off | Commits | Retention off, then each save `Forgotten` | Settings off, save files gone | Settings off | `Settings`, Person, the initiator. File deletes use that same person when they are part of this turn |
+| Retention off | Commits | Retention off, then each save `Forgotten`, including a live save and a Save gap the cached inventory does not list | Settings off, save files gone | Settings off. Those rows lose their saved command, and their gaps are cleared | `Settings`, Person, the initiator. File deletes use that same person when they are part of this turn |
 | Retention off | Helper refuses | Retention unchanged | Settings and files unchanged | Settings unchanged | None |
 | Retention off | Helper times out | Retention may be unknown. Retention is marked dirty | Settings and files unchanged | Settings unchanged | None |
 | Retention off | Store commit fails | Told the new bit. The previous bit is sent back; if that fails, retention stays dirty | Settings and files unchanged | Settings unchanged | None |
@@ -270,7 +270,7 @@ One terminal's resume record has three copies. The helper holds the revision (`r
 | Title | Helper refuses | Previous title | Previous title | Previous title | None |
 | Title | Helper times out | Unknown | Previous title | Previous title | None |
 | Title | Store commit fails and the helper takes the previous title back | Previous title | Previous title | Previous title | None |
-| Title | Store commit fails and the undo also fails | The new title | Previous title and its generation. Title gap at that generation | Previous title | None until reconcile. Reconcile reads the file inside the terminal transaction and writes that title only while the generation is still the one that failed |
+| Title | Store commit fails and the undo also fails | The new title until reconcile writes the file title. A later save does not drop this | Previous title. A later save moves the Title gap to the generation it wrote | Previous title | None until reconcile. Reconcile reads the file inside the terminal transaction and writes that title while the file generation is still the gap's generation |
 | Title | Socket drops before `Renamed` | Unknown | Previous title | Previous title | None |
 | Attach | Any of these faults | Resume copies unchanged | Unchanged | The view is registered only after the frame is queued | None for the resume record |
 | Detach | Any of these faults | Resume copies unchanged | Unchanged | The view is removed only after the frame is queued | None for the resume record |

@@ -321,7 +321,7 @@ impl TerminalHub {
         }
         let outcome = {
             let _writing = resume.writing();
-            let remove: Vec<String> = if was.enabled && !settings.enabled {
+            let files: Vec<String> = if was.enabled && !settings.enabled {
                 resume
                     .store
                     .saved()
@@ -331,10 +331,30 @@ impl TerminalHub {
             } else {
                 Vec::new()
             };
+            let mut remove = files.clone();
+            if was.enabled && !settings.enabled {
+                for id in self
+                    .lock()
+                    .terminals
+                    .iter()
+                    .filter_map(|live| live.saved.as_ref().map(|_| live.entry.id.clone()))
+                {
+                    if !remove.iter().any(|held| held == &id) {
+                        remove.push(id);
+                    }
+                }
+                for (id, gap) in resume.gaps_snapshot() {
+                    if matches!(gap, RecordGap::Save { .. })
+                        && !remove.iter().any(|held| held == &id)
+                    {
+                        remove.push(id);
+                    }
+                }
+            }
             match resume.store.commit(&ResumeWrite {
                 settings: Some(settings.clone()),
                 save: Vec::new(),
-                remove: remove.clone(),
+                remove: files,
                 audit: evidence(
                     self.clock.now_ms(),
                     ResumeFact::Settings,
@@ -350,6 +370,9 @@ impl TerminalHub {
                         *held = settings.clone();
                     }
                     self.clear_saved_rows(&remove);
+                    for id in &remove {
+                        resume.record_gone(id);
+                    }
                     Ok(remove)
                 }
                 Err(error) => Err(error),

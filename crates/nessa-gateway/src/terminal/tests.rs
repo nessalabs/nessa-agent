@@ -60,6 +60,7 @@ struct FakeEngine {
     during_close: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     confirm_close: std::sync::atomic::AtomicBool,
     forget_times: Mutex<Vec<Option<u64>>>,
+    forgotten: Mutex<Vec<String>>,
     rename_calls: std::sync::atomic::AtomicUsize,
     fail_rename_call: Mutex<Option<usize>>,
     rename_pause: Mutex<Option<Arc<RenamePause>>>,
@@ -107,11 +108,12 @@ impl TerminalEngine for FakeEngine {
         Ok(SessionClose::Local)
     }
 
-    fn forget_resume(&self, _id: &str, revision: Option<u64>) -> Result<(), TerminalError> {
+    fn forget_resume(&self, id: &str, revision: Option<u64>) -> Result<(), TerminalError> {
         if self.refuse_forget.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(TerminalError::Unavailable);
         }
         self.forget_times.lock().unwrap().push(revision);
+        self.forgotten.lock().unwrap().push(id.to_owned());
         if let Some(during) = self.during_forget.lock().unwrap().take() {
             during();
         }
@@ -2706,6 +2708,127 @@ fn record_copies_follow_one_generation() {
     link.attach("t_kept", "pane", size(80, 24)).unwrap();
     link.detach("t_kept", "pane").unwrap();
     assert_eq!(saved(&store), before);
+}
+
+#[test]
+fn a_save_keeps_a_title_the_helper_has_not_taken_back() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    *engine.fail_rename_call.lock().unwrap() = Some(1);
+    store
+        .fail_audit
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        hub.rename(&owner("ana"), "t_kept", "logs".into()),
+        Err(TerminalError::Storage(_))
+    ));
+    store
+        .fail_audit
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    *engine.fail_rename_call.lock().unwrap() = None;
+    assert_eq!(hub.list(&owner("ana"))[0].title, "edit");
+    assert_eq!(store.saved()[0].title, "edit");
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    events.resume_revision("t_kept", 3);
+    events.resume(
+        "t_kept",
+        ResumeChange::Saved(AcceptedRecord {
+            pid: 30,
+            started: None,
+            uid: 501,
+            argv: vec!["nvim".into()],
+            cwd: None,
+            owner_cwd: None,
+            time: 9,
+        }),
+    );
+    assert_eq!(store.saved()[0].generation, 3);
+    assert_eq!(store.saved()[0].title, "edit");
+    let mut session = described(
+        "t_kept",
+        ipc::SessionLife::Running,
+        ipc::InventoryResume::Unset,
+    );
+    session.spec.identity.as_mut().expect("identity").title = "logs".into();
+    session.resume_revision = 3;
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(vec![session], Vec::new());
+    assert_eq!(hub.list(&owner("ana"))[0].title, "edit");
+    assert_eq!(store.saved()[0].title, "edit");
+    assert_eq!(
+        engine.renames.lock().unwrap().last().map(String::as_str),
+        Some("edit")
+    );
+}
+
+#[test]
+fn a_disable_forgets_a_save_the_file_never_kept() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let (link, _out) = hub.connect(owner("ana"));
+    let id = link
+        .open(request(&owner("ana"), "r_new"), "/bin/sh".into())
+        .unwrap()
+        .id;
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    store
+        .fail_audit
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    events.resume_revision(&id, 1);
+    events.resume(
+        &id,
+        ResumeChange::Saved(AcceptedRecord {
+            pid: 31,
+            started: None,
+            uid: 501,
+            argv: vec!["nvim".into()],
+            cwd: None,
+            owner_cwd: None,
+            time: 10,
+        }),
+    );
+    assert!(store.saved().iter().all(|saved| saved.id != id));
+    assert!(hub
+        .list(&owner("ana"))
+        .iter()
+        .any(|entry| entry.id == id && entry.resume_command.is_some()));
+    store
+        .fail_audit
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    hub.set_resume_settings(
+        &owner("ana"),
+        ResumeSettings {
+            enabled: false,
+            rules: Vec::new(),
+        },
+    )
+    .unwrap();
+    assert!(store.saved().is_empty());
+    assert!(engine
+        .forgotten
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|forgotten| forgotten == &id));
+    assert!(hub
+        .list(&owner("ana"))
+        .iter()
+        .any(|entry| entry.id == id && entry.resume_command.is_none()));
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(Vec::new(), Vec::new());
+    assert!(store.saved().is_empty());
+    hub.set_resume_settings(
+        &owner("ana"),
+        ResumeSettings {
+            enabled: true,
+            rules: Vec::new(),
+        },
+    )
+    .unwrap();
+    hook(Vec::new(), Vec::new());
+    assert!(store.saved().is_empty());
 }
 
 #[test]
