@@ -1189,16 +1189,20 @@ jobs:
       contents: read
       pull-requests: read
     steps:
+      - uses: actions/checkout@v4
       - id: scope
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           NUMBER: ${{ github.event.pull_request.number }}
           BEFORE: ${{ github.event.before }}
-        # A push to main runs these on the pull request's rule: only when the
-        # commits it pushed touch a state page or the model scripts. Each push
-        # decides for its own commits, so a newer push never covers for an
-        # older one. Each run holds a runner 25 to 35 minutes.
+        # A push to main runs these on the pull request's rule: every model
+        # only when the commits it pushed touch a state page or the model
+        # scripts, and rule evidence (with the controls of the bound models)
+        # when they touch a rule, a crate with rule checks or the evidence
+        # tooling (scripts/spec-scope.mjs). Each push decides for its own
+        # commits, so a newer push never covers for an older one. A full run
+        # holds a runner 25 to 35 minutes.
         run: |
           set -euo pipefail
           case "$EVENT" in
@@ -1208,7 +1212,7 @@ jobs:
               ;;
             push)
               if [ -z "${BEFORE//0/}" ]; then
-                echo "run=true" >> "$GITHUB_OUTPUT"
+                node scripts/spec-scope.mjs --all >> "$GITHUB_OUTPUT"
                 exit 0
               fi
               # The compare endpoint lists at most 300 files, so a list that
@@ -1216,59 +1220,53 @@ jobs:
               if ! gh api "repos/${GITHUB_REPOSITORY}/compare/${BEFORE}...${GITHUB_SHA}" > compare.json ||
                 [ "$(jq '.files | length' compare.json)" -ge 300 ]; then
                 echo "Could not list every pushed file; checking every model."
-                echo "run=true" >> "$GITHUB_OUTPUT"
+                node scripts/spec-scope.mjs --all >> "$GITHUB_OUTPUT"
                 exit 0
               fi
               jq -r '.files[] | .filename, (.previous_filename // empty)' compare.json > changed.txt
               ;;
             *)
-              echo "run=true" >> "$GITHUB_OUTPUT"
+              node scripts/spec-scope.mjs --all >> "$GITHUB_OUTPUT"
               exit 0
               ;;
           esac
-          if grep -qE '^(docs/state/|scripts/state-docs/|design/features/|scripts/spec-evidence\.sh$)|_proofs\.rs$' changed.txt; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "No state page or model changed."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
+          node scripts/spec-scope.mjs changed.txt | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
-        if: ${{ steps.scope.outputs.run != 'false' }}
-      - uses: actions/checkout@v4
-        if: ${{ steps.scope.outputs.run != 'false' }}
+        if: ${{ steps.scope.outputs.evidence == 'true' }}
         with:
           repository: nessalabs/nessa-docs
           ref: 4046ef45c8e363303e497e73cbd8003f849b74fa
           path: .nessa-docs
       - uses: actions/setup-node@v4
-        if: ${{ steps.scope.outputs.run != 'false' }}
+        if: ${{ steps.scope.outputs.evidence == 'true' }}
         with:
           node-version: 24
       - name: Build the checker
-        if: ${{ steps.scope.outputs.run != 'false' }}
+        if: ${{ steps.scope.outputs.evidence == 'true' }}
         working-directory: .nessa-docs
         run: npm ci && npm run build:server
       - name: Test the state-docs scripts and model copies
-        if: ${{ steps.scope.outputs.run != 'false' }}
+        if: ${{ steps.scope.outputs.models == 'true' }}
         run: node --test scripts/state-docs/*.test.mjs
       - name: Check every model
-        if: ${{ steps.scope.outputs.run != 'false' }}
+        if: ${{ steps.scope.outputs.models == 'true' }}
         env:
           NESSA_DOCS_ROOT: ${{ github.workspace }}/.nessa-docs
         run: node scripts/state-docs/check.mjs --models --install > models.json || { cat models.json; exit 1; }
-      - name: Run every registered negative control
-        if: ${{ steps.scope.outputs.run != 'false' }}
+      - name: Run the negative controls
+        if: ${{ steps.scope.outputs.evidence == 'true' }}
         env:
           NESSA_DOCS_ROOT: ${{ github.workspace }}/.nessa-docs
-        run: node scripts/state-docs/probe-models.mjs --registered > probes.json || { cat probes.json; exit 1; }
+          PROBE_ARGS: ${{ steps.scope.outputs.probes }}
+        run: node scripts/state-docs/probe-models.mjs $PROBE_ARGS > probes.json || { cat probes.json; exit 1; }
       - uses: taiki-e/install-action@v2
-        if: ${{ steps.scope.outputs.run != 'false' }}
+        if: ${{ steps.scope.outputs.evidence == 'true' }}
         continue-on-error: true
         timeout-minutes: 3
         with:
           tool: cargo-nextest
       - name: Rule evidence (advisory)
-        if: ${{ steps.scope.outputs.run != 'false' }}
+        if: ${{ steps.scope.outputs.evidence == 'true' }}
         continue-on-error: true
         timeout-minutes: 12
         env:
