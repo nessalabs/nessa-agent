@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { ChatProfiles } from "../../model/team-chat-profile"
 import { fakeSource, ready, settle, summary, testIndex } from "../../testing"
 import {
+  chooseAccess,
   newSession,
   openSession,
   pickProfile,
@@ -222,6 +223,35 @@ describe("team chat profiles in the store", () => {
       profileId: "pf_two",
       model: { provider: "openai", modelId: "gpt-5" },
     })
+  })
+
+  it("never starts a new team chat without a profile to start on", async () => {
+    const source = teamSource([async () => ({ profiles: [reviewer, builder] })])
+    const { store } = await ready(source)
+    const draftId = store.dispatch(newSession({ channelId: "team" }))
+    if (!draftId) throw new Error("no draft")
+    await store.dispatch(
+      sendMessage({ initiator: "person", sessionId: draftId, text: "Go" }),
+    )
+    await settle()
+    expect(source.calls.some((call) => call[0] === "send")).toBe(false)
+  })
+
+  it("starts a new team chat at its profile's access over a held choice", async () => {
+    const source = teamSource([async () => ({ profiles: [builder] })])
+    const { store } = await ready(source)
+    const draftId = store.dispatch(newSession({ channelId: "team" }))
+    if (!draftId) throw new Error("no draft")
+    await store.dispatch(
+      chooseAccess({ sessionId: draftId, mode: "full", initiator: "person" }),
+    )
+    await store.dispatch(
+      sendMessage({ initiator: "person", sessionId: draftId, text: "Go" }),
+    )
+    await settle()
+    const sent = source.calls.find((call) => call[0] === "send")?.[1]
+    expect(sent).toMatchObject({ start: { access: "auto" } })
+    expect(store.getState().workspace.accessChoices[draftId]).toBeUndefined()
   })
 
   it("keeps a binding the window made when a later read goes by channel", async () => {

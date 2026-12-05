@@ -476,9 +476,8 @@ const workspaceSlice = createSlice({
     ) => access.accessChosen(state, payload),
     startingAccessSet: (state, { payload }: Payload<{ mode: AccessMode }>) =>
       access.startingAccessSet(state, payload),
-    accessChoiceDropped: (state, { payload }: Payload<{ sessionId: string }>) => {
-      delete state.accessChoices[payload.sessionId]
-    },
+    accessChoiceDropped: (state, { payload }: Payload<{ sessionId: string }>) =>
+      access.accessChoiceDropped(state, payload),
     accessCaptured: (
       state,
       { payload }: Payload<{ sessionId: string; mode: AccessMode }>,

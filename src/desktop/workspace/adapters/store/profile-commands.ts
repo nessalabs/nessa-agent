@@ -99,7 +99,7 @@ function inFlight(workspace: object): Map<string, Promise<void>> {
 
 export function chatProfilesSettled(sessionId: string): WorkspaceCommand<Promise<void>> {
   return async (dispatch, getState, { workspace }) => {
-    for (let wait = 0; wait < 4; wait++) {
+    for (let wait = 0; wait < 8; wait++) {
       const state = getState().workspace
       if (!teamChat(state, sessionId)) return
       const token = entry(state.chatProfileReads, sessionId)

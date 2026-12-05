@@ -11,9 +11,9 @@ summary: A team chat runs only on a profile its team may use. The composer shows
   person picked it or the chat is bound to none, so a send never silently puts
   back a profile a teammate chose. A bind the gateway took is the chat's binding
   from then on. With profiles read and nothing to show, Send opens the profile
-  picker and keeps the draft; a pick finishes the send. With no profiles to read
-  (the read failed, or a started chat's read has not answered) Send goes as it
-  is and the gateway decides. A refused bind or turn reopens the picker with the
+  picker and keeps the draft; a pick finishes the send. A started chat whose
+  read failed or has not answered sends as it is and the gateway decides; a new
+  chat never starts without a profile to start on. A refused bind or turn reopens the picker with the
   draft kept. The profile owns a new team chat's agent, model and access.
 sources:
   - docs/state/tla/services/desktop/workspace/TeamChatProfile.tla
@@ -106,14 +106,17 @@ channel and names no binding, so it keeps the binding the window holds.
 
 The profile, not the composer, owns a team chat's agent, model and access. A
 new team chat starts on the agent, model and access of the profile it shows,
-whichever way it is sent (a send from outside the composer reads the profiles
-first), and the composer of a team chat offers no model or access of its own. A
-chat whose read failed, or a started chat whose read has not answered, sends as
-it is and lets the gateway's refusal open the picker: a gateway without profiles
-takes the turn, and one with them holds the binding. Running every turn on the
-bound profile's agent and model is the gateway's (enterprise-contracts §2.3, m7;
-P2-5a), so a chat whose profile changes after it started follows once that
-lands. (Found by the final reviews.)
+whichever way it is sent: a send waits for the newest profile read (one read
+per chat is in flight at a time, and a send shares it), and a new chat with no
+profile to start on is not sent but refused here as `profile_required`, which
+opens the picker. A person's access choice held for the chat gives way to the
+profile's once the start is taken, and a profile access the model does not offer
+fails the send rather than starting lower. The composer of a team chat offers
+no model or access of its own. A started chat whose read failed or has not
+answered sends as it is: the gateway holds its binding, and its refusal opens
+the picker. Running every turn on the bound profile's agent and model is the
+gateway's (enterprise-contracts §2.3, m7; P2-5a), so a chat whose profile
+changes after it started follows once that lands. (Found by the final reviews.)
 
 The team's only profile is preselected only for a chat bound to none. A chat
 bound to a profile that has stopped being usable shows none and asks, as the

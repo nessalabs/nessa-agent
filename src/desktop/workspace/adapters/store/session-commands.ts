@@ -62,6 +62,7 @@ import {
   profileToBindNow,
   profileStartNow,
   chatProfilesSettled,
+  teamChat,
   startsIn,
 } from "./profile-commands"
 import { workspaceActions } from "./slice"
@@ -109,6 +110,18 @@ function deliver(
       ? undefined
       : profileStartNow(state, sessionId)
     const runsOn = profileStart?.model ?? model
+    if (!knownToSource(session) && teamChat(state, sessionId) && !profileStart) {
+      dispatch(
+        sendFailed({
+          sessionId,
+          messageId: message.id,
+          reason: "not-supported",
+          model,
+          diagnostic: { code: "profile_required", message: "Choose a profile." },
+        }),
+      )
+      return "not-asked"
+    }
     // The index may have removed a local session's channel while the model
     // step yielded. Check at the effect boundary, not only at command entry.
     if (!hasCurrentHome(state, sessionId)) {
@@ -132,7 +145,6 @@ function deliver(
     // Captured by this message: a pick after it is the newer word, not this one.
     if (starting?.by === "person")
       dispatch(accessCaptured({ sessionId, mode: starting.mode }))
-    if (starting?.by === "profile") dispatch(accessChoiceDropped({ sessionId }))
     if (!stillHeld()) return "not-asked"
     const ask = (access: AccessMode | undefined) =>
       workspace.send({
@@ -164,8 +176,7 @@ function deliver(
         // The window's starting access is a floor nobody picked: a model that
         // does not offer it starts at the source's own default instead.
         if (
-          starting === undefined ||
-          starting.by === "person" ||
+          starting?.by !== "window" ||
           !(error instanceof WorkspaceSourceError) ||
           error.diagnostic?.code !== "approval_mode_unavailable"
         )
@@ -173,6 +184,7 @@ function deliver(
         if (!stillHeld()) return "not-asked"
         await ask(undefined)
       }
+      if (starting?.by === "profile") dispatch(accessChoiceDropped({ sessionId }))
       if (stillHeld()) dispatch(messageDelivered({ sessionId, messageId: message.id }))
       return "sent"
     } catch (error) {

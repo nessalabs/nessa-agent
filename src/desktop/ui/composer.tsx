@@ -220,7 +220,9 @@ export function Composer({
   // holds only + and what sends: the model and access are under + (`app-mode`).
   const simplified = useFeature("simplified-composer")
   const [pickerOpen, setPickerOpen] = useState(false)
-  const notes = profile ? [attached?.note] : [modelNote, access?.note, attached?.note]
+  const notes = profile
+    ? [modelNote, attached?.note]
+    : [modelNote, access?.note, attached?.note]
   const warning = notes.find((note) => note?.tone === "warning")
 
   const picker = (
@@ -595,7 +597,7 @@ function MoreMenu({
 }) {
   const files = useFilePicker(attach?.onPaste)
   const notes = (
-    profiled ? [attach?.note] : [attach?.note, modelNote, access?.note]
+    profiled ? [attach?.note, modelNote] : [attach?.note, modelNote, access?.note]
   ).filter((each) => each !== undefined)
   const note: ComposerNote | undefined = notes.length
     ? {
