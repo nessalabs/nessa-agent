@@ -260,7 +260,7 @@ async function guestShare(run, step, failures) {
   }
 }
 
-async function linkTo(gateway, person, keys, relay) {
+export async function linkTo(gateway, person, keys, relay) {
   const { gatewayKey, proof, provedAtMs } = await gateway.client.org.gatewayProof({
     organizationId: keys.organizationId,
     person: person.principalId,
@@ -279,7 +279,7 @@ async function linkTo(gateway, person, keys, relay) {
   })
 }
 
-async function startGateway(run, instance) {
+export async function startGateway(run, instance) {
   const port = await freePort()
   const listen = await freePort()
   const launch = scriptedLaunch(run.stack.agent, { scenario: run.stack.scenario })
@@ -322,8 +322,8 @@ async function startGateway(run, instance) {
   }
 }
 
-async function startRelay(run, keys) {
-  const address = `127.0.0.1:${await freePort()}`
+export async function startRelay(run, keys, address = undefined) {
+  address ??= `127.0.0.1:${await freePort()}`
   const relay = spawn(
     run.stack.gateway.executable,
     [

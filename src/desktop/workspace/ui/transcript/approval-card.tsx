@@ -9,6 +9,7 @@ import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store
 import { useRememberedValue } from "../../adapters/store/remembered-session"
 import { selectAnswer } from "../../adapters/store/selectors"
 import { answering } from "../../application/workspace-state"
+import { left as timeLeft } from "../../model/decisions"
 import { agentName, agentOf, type ModelRef } from "../../model/workspace-index"
 import { shownWhole, type Approval, type ApprovalDeadline } from "../../model/transcript"
 import { useClipboardWrite } from "../../../../conversation"
@@ -174,8 +175,8 @@ function repeatsCommand(approval: Approval, gist: CommandGist | undefined): bool
 }
 
 /**
- * The deadline, quietly: the time left (seconds, or minutes:seconds past a
- * minute) beside a ring that empties as it runs out. In the last ten seconds it says what will happen ("Denies in
+ * The deadline, quietly: the time left (seconds, minutes:seconds past a
+ * minute, hours and minutes past an hour) beside a ring that empties as it runs out. In the last ten seconds it says what will happen ("Denies in
  * 6s"). The whole sentence (`deadlinePendingLine`) is its accessible name
  * and its tooltip.
  */
@@ -187,7 +188,7 @@ function DeadlineRing({ deadline }: { deadline: ApprovalDeadline }) {
   const verb = deadline.effect === "allow" ? "Allows" : "Denies"
   const words = !ending
     ? left > 60
-      ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
+      ? timeLeft(deadline.dueAtMs, now)
       : `${left}s`
     : left > 0
       ? `${verb} in ${left}s`

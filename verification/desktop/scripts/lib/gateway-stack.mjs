@@ -106,7 +106,15 @@ const keyed = ["opencode", "kiro"]
 
 export function scriptedLaunch(
   agent,
-  { tool, scenario, evidence, nativeContext, refusals, model = MODELS[agent] } = {},
+  {
+    tool,
+    scenario,
+    evidence,
+    nativeContext,
+    refusals,
+    holdsAsks,
+    model = MODELS[agent],
+  } = {},
 ) {
   if (!scenario && !tool) throw new Error("a scripted launch names a tool or a scenario")
   const script = join(repoRoot, "scripts/mcp-test-server/scripted-agent.mjs")
@@ -129,6 +137,7 @@ export function scriptedLaunch(
   // What the check asks the agent to refuse while the run goes on
   // (`scripted-agent.mjs` `--refusals`).
   if (refusals) semanticArgs.push("--refusals", refusals)
+  if (holdsAsks) semanticArgs.push("--holds-asks")
   let stagedRuntime = [script]
   let mcp = { command: process.execPath, args: [serverScript] }
   if (evidence) {
@@ -164,7 +173,7 @@ export function scriptedLaunch(
  * `scenario`, it runs that file. With `evidence`, the run's logs are written
  * there. With `others`, agents besides `options.agent`, each is configured
  * as the scripted agent too, speaking its own profile, so a conversation can
- * be switched to it. `executable` selects an explicit test-only gateway wrapper. `web` builds the desktop window first, at the prod stage the packaged runtime ships, and has the gateway serve it at its own address (`nessa server --web`), its assets precompressed as a runtime's are; a directory path serves that already built window instead. `limits`, `native` and `webhooks` are the gateway config's sections (`startLocalGateway`); `environment` is more of the gateway's environment, and `servers` more stored MCP servers beside `mcptest`. `options.mode` `prod` previews a production build; the default is a
+ * be switched to it. `executable` selects an explicit test-only gateway wrapper. `web` builds the desktop window first, at the prod stage the packaged runtime ships, and has the gateway serve it at its own address (`nessa server --web`), its assets precompressed as a runtime's are; a directory path serves that already built window instead. `limits`, `native` and `webhooks` are the gateway config's sections (`startLocalGateway`); `environment` is more of the gateway's environment, `holdsAsks` has the scripted agents wait for a permission or question answer with no deadline, `reviewWaitSeconds` is how long the gateway holds a permission request open, and `servers` more stored MCP servers beside `mcptest`. `options.mode` `prod` previews a production build; the default is a
  * dev server. Resolves with `{ url, mode, close, client, gateway, timings,
  * token }`: `url` the desktop page, `token()` the owner token, `close()`
  * stops all three. A gateway that does not start is "could not run", with
@@ -190,6 +199,8 @@ export async function startGatewayStack(
     evidence,
     nativeContext,
     refusals,
+    holdsAsks = false,
+    reviewWaitSeconds,
     limits,
     native,
     webhooks,
@@ -217,6 +228,7 @@ export async function startGatewayStack(
           evidence,
           nativeContext,
           refusals,
+          holdsAsks,
           model,
         })
       : null
@@ -230,6 +242,7 @@ export async function startGatewayStack(
         scenario,
         nativeContext,
         refusals,
+        holdsAsks,
       })
       return [
         other,
@@ -277,6 +290,7 @@ export async function startGatewayStack(
     ],
     signedOut: launch?.signedOut ?? false,
     stopChildrenOnParentStop,
+    reviewWaitSeconds,
     limits,
     native,
     webhooks,

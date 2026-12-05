@@ -21,6 +21,8 @@
   --nessa-search-padding-y: 12px;
   --nessa-search-font-size: 15px;
   --nessa-search-rest-fill: var(--desktop-hover-strong);
+  --nessa-search-hover-fill: var(--desktop-press);
+  --nessa-search-focus-outline-width: 0;
 }
 
 .project-new-tab-open {

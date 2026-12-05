@@ -343,6 +343,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         guestShares: "0",
         publicOrigins: "0",
         orgLinks: "0",
+        teammateReaches: "0",
       },
       {},
     ),

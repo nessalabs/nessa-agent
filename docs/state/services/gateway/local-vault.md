@@ -3,7 +3,7 @@ id: local-vault
 title: Local vault
 kind: statechart
 status: implemented
-sourceRevision: "5f45a5e66d10046fd15eae95f6ebc8f4fd87dd56"
+sourceRevision: "44d403ef25f5d8450727e6734f031547d90a1e0a"
 summary: A passphrase unlocks encrypted local credentials for one native app session.
 parent: gateway
 sources:
@@ -20,6 +20,7 @@ sources:
   - src-tauri/src/vault/infrastructure/process.rs
   - src-tauri/src/vault/application/biometrics.rs
   - src-tauri/src/vault/infrastructure/keychain.rs
+  - src-tauri/src/vault/infrastructure/command.rs
   - src/vault/ui/provider.tsx
   - src/vault/ui/change-control.tsx
   - src/vault/ui/change-dialog.tsx
@@ -30,9 +31,9 @@ model:
   spec: tla/services/gateway/VaultOpening.tla
   config: tla/services/gateway/VaultOpening.cfg
 modelCheck:
-  sourceRevision: "5f45a5e66d10046fd15eae95f6ebc8f4fd87dd56"
+  sourceRevision: "44d403ef25f5d8450727e6734f031547d90a1e0a"
   checker: tlc-1.7.4
-  date: 2026-11-03T03:28:20.561Z
+  date: 2026-12-05T10:29:07.103Z
   config: tla/services/gateway/VaultOpening.cfg
   modelDigest: 6c12a5711659d2c0d1b85e7984cb8e9699e6a9c601361219161797177b5a435f
   states: 28
@@ -150,6 +151,34 @@ stateDiagram-v2
     Kept --> NotKept: gateway refuses the copy as a wrong passphrase
     Kept --> NotKept: turned off in Settings
 ```
+
+`KeptPassphrase` is the one owner of whether a copy is kept and of every
+write to the keychain item. The window hears the gateway's answer before the
+save. Saves, replacements and turn-offs run one at a time on one writer, in
+the order they were asked, so a turn-off is never undone by a save asked
+before it and never undoes one asked after it. Asking for a write updates
+what is kept at once (a save: kept; a turn-off: not; a replacement: as it
+was), and once the last write asked has run, the writer sets it from the
+item itself, so a save that failed reads as not kept. While writes are
+queued, a status read answers from that (not kept, if it was never learned)
+and never touches the item; with
+none queued it reads the item, so a copy removed outside the app reads as
+gone.
+
+The login keychain can stop on a dialog of its own (it is locked, an item
+another build of the app saved asks for access, or no keychain can be found)
+for as long as the person leaves it, and that dialog holds any write to the
+item. So only a person turning Touch ID off waits for the writer: Settings
+answers once the copy is gone, so a quit right after cannot leave one. An
+unlock never sits on "Unlocking…" behind it.
+
+A fingerprint unlock reads the item outside the writer's order. When the copy
+it read no longer matches the fingerprints, or the gateway refuses it, it is
+dropped, but only if no write was waiting when it read and none was asked
+since: a save asked since replaces that copy anyway. A save still queued when
+the app quits is lost, and the next read of the item says so. If the writer
+cannot start, the app tries to drop any copy and offers no Touch ID at all. An app at the `ci` stage (automation, the demo's window under a home of
+its own) never offers Touch ID and never reads or writes the keychain.
 
 A dismissed prompt leaves the passphrase form and a Use Touch ID button; it is
 not shown as a failure and is not asked again on its own for that request. The
