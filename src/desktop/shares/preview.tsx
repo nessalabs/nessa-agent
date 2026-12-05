@@ -88,7 +88,19 @@ const gateway: SharesGateway = {
     complete: true,
   }),
   change: async () => undefined,
-  chats: async () => ({ rows: [], complete: true }),
+  chats: async () => ({
+    rows: guests.map((each) => ({
+      conversationId: each.id,
+      channelId: project,
+      title: each.title,
+      preview: each.preview ?? null,
+      createdAtMs: each.startedAt,
+      updatedAtMs: each.updatedAt,
+      running: false,
+      archived: false,
+    })),
+    complete: true,
+  }),
   guests: () => undefined,
   onGuestRefused: () => () => undefined,
 }
