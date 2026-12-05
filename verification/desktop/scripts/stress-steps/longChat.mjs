@@ -14,7 +14,7 @@ export const DRAWN_MESSAGES = LONG_CHAT_TURNS
 export const plan = {
   knob: "longChats",
   default: 1,
-  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the whole chat is laid out from the start with a stand-in for each turn not read yet, wheeling up ends on the first turn with the heading shown once, the page draws only the turns near the screen, every turn shows once and in order on the way down, the reader's place holds as turns are read around it, a diff opens to its changes and takes its colours and is still open after scrolling away and back, Back to the Top lands on the first turn, and Jump to Latest lands on the newest turn and holds there against a trackpad's momentum still running when it was pressed`,
+  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the whole chat is laid out from the start with a stand-in for each turn not read yet, wheeling up ends on the first turn with the heading shown once, the page draws only the turns near the screen, every turn shows once and in order on the way down, the reader's place holds as turns are read around it, a diff opens to its changes and takes its colours and is still open after scrolling away and back, Jump to Top lands on the first turn, and Jump to Latest lands on the newest turn and holds there against a trackpad's momentum still running when it was pressed`,
   after: 320,
 }
 
@@ -303,7 +303,7 @@ export default async function longChatStep(run, step, failures) {
   const earlyTop = page.locator(".workspace-to-top").first()
   if ((await earlyTop.getAttribute("aria-hidden")) === "true")
     failures.push(
-      "Back to the Top was not offered several screens up a chat not read yet",
+      "Jump to Top was not offered several screens up a chat not read yet",
     )
   else {
     await earlyTop.evaluate((button) => button.click())
@@ -315,7 +315,7 @@ export default async function longChatStep(run, step, failures) {
     )
     if (!reachedFirst)
       failures.push(
-        "Back to the Top, pressed before the chat was read, did not land on its first turn",
+        "Jump to Top, pressed before the chat was read, did not land on its first turn",
       )
   }
   await toLatest("before wheeling up")
@@ -466,7 +466,7 @@ export default async function longChatStep(run, step, failures) {
     5_000,
   )
   if (!offered)
-    failures.push("Back to the Top was not offered after wheeling up several screens")
+    failures.push("Jump to Top was not offered after wheeling up several screens")
   else {
     await toTop.click()
     const top = await waitFor(
@@ -475,7 +475,7 @@ export default async function longChatStep(run, step, failures) {
         (await firstUserLine(transcript)) === sent[0],
       15_000,
     )
-    if (!top) failures.push("Back to the Top did not land on the long chat's first turn")
+    if (!top) failures.push("Jump to Top did not land on the long chat's first turn")
   }
   await toLatest("at the close")
   await backToMain(run)
