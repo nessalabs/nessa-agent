@@ -823,3 +823,134 @@ async fn concurrent_links_each_decide_against_the_link_the_other_wrote() {
         issued + 2
     );
 }
+
+#[tokio::test]
+async fn a_guest_reaches_a_shared_issue_only_through_its_share_and_owns_no_board() {
+    use nessa_auth::application::owner_moves::OwnerMoves;
+    use nessa_auth::domain::Owner;
+    use nessa_issues::application::{CreateIssue, IssuesService};
+    use nessa_issues::domain::{Actor, Description, Labels, Priority, ProjectId, Title};
+    use nessa_issues::infrastructure::{
+        cedar::CedarIssuePolicyEvaluator, LocalIssueStore, SystemWallClock,
+    };
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal: _journal,
+    } = linked().await;
+    let private = fixture._directory.path().join("conversations");
+    let roster = state.accounts.guests.as_ref().unwrap().roster.clone();
+    let issues = Arc::new(IssuesService::new(
+        Arc::new(LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap()),
+        Arc::new(
+            CedarIssuePolicyEvaluator::new()
+                .unwrap()
+                .with_groups(roster)
+                .with_shares(Arc::new(LocalShareRows::new(
+                    &private.join("metadata.grants.sqlite3"),
+                    &private.join("channels.sqlite3"),
+                ))),
+        ),
+        Arc::new(SystemWallClock),
+    ));
+    let state = state.with_issues(issues.clone());
+    let organization = OrganizationId::new("organization").unwrap();
+    let owner = Owner::person(organization.clone(), PrincipalId::new("principal").unwrap());
+    let open = |title: &'static str| {
+        let issues = issues.clone();
+        let owner = owner.clone();
+        async move {
+            issues
+                .create(
+                    owner,
+                    Actor::Person(PrincipalId::new("principal").unwrap()),
+                    CreateIssue {
+                        project: ProjectId::new("default").unwrap(),
+                        title: Title::new(title).unwrap(),
+                        description: Description::default(),
+                        priority: Priority::None,
+                        labels: Labels::default(),
+                        parent: None,
+                        external: Vec::new(),
+                        lead: None,
+                    },
+                    &OwnerMoves::default().steady().await,
+                )
+                .await
+                .unwrap()
+        }
+    };
+    let shared = open("Shared with Kai").await;
+    let unshared = open("Kept").await;
+    let now = state.clock.unix_milliseconds();
+    let receipt = fixture
+        .metadata
+        .change_share(ResourceShareChange {
+            target: SharedTarget {
+                organization,
+                kind: SharedKind::Issue,
+                id: shared.id.to_string(),
+            },
+            subject: OwnerRef::Person(PrincipalId::new("org:acme/kai").unwrap()),
+            transition: ResourceShareTransition::Grant {
+                role: ShareRole::Comment,
+                ends_at_ms: None,
+            },
+            expected_revision: None,
+            initiator: PrincipalId::new("principal").unwrap(),
+            request: Uuid::new_v4().to_string(),
+            at_ms: now,
+        })
+        .await
+        .unwrap();
+    assert!(receipt.applied);
+    let key = identity(43).device_key();
+    let mut guest = Guest::open(state.clone(), key);
+    let ready = guest.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(ready["ok"], true, "{ready}");
+    let board = json!({"kind": "person", "id": "principal"});
+    let read = guest
+        .call("issue.read", json!({"owner": board, "issue": shared.id.to_string()}))
+        .await
+        .unwrap();
+    assert_eq!(read["ok"], true, "{read}");
+    let comment = guest
+        .call(
+            "issue.comment",
+            json!({"owner": board, "issue": shared.id.to_string(), "body": "Looks right"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(comment["ok"], true, "{comment}");
+    let other = guest
+        .call("issue.read", json!({"owner": board, "issue": unshared.id.to_string()}))
+        .await
+        .unwrap();
+    assert_eq!(other["error"]["code"], "issue_not_permitted", "{other}");
+    let own = guest
+        .call("issue.list", json!({"projectId": "default"}))
+        .await
+        .unwrap();
+    assert_eq!(own["error"]["code"], "invalid_request", "{own}");
+    for owner in [
+        json!({"kind": "person", "id": "org:acme/kai"}),
+        json!({"kind": "group", "id": "platform"}),
+    ] {
+        let named = guest
+            .call("issue.list", json!({"owner": owner, "projectId": "default"}))
+            .await
+            .unwrap();
+        assert_eq!(named["error"]["code"], "issue_not_permitted", "{named}");
+    }
+    let create = guest
+        .call(
+            "issue.create",
+            json!({"owner": board, "projectId": "default", "title": "From a guest"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(create["error"]["code"], "forbidden", "{create}");
+    drop(guest.input);
+    timeout(EXPECTED, guest.socket).await.unwrap().unwrap();
+}

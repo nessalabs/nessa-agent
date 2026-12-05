@@ -64,12 +64,15 @@ pub(super) async fn dispatch(
         frame.method.as_str(),
         "issue.list" | "issue.read" | "issue.readText" | "issue.readGithub"
     );
-    let held = if reads {
+    let held: Result<Option<Box<dyn Send>>, _> = if reads {
         Ok(None)
     } else if shared_action(frame.method.as_str()).is_some() {
-        state.admission_hold(context.credential_id()).await
+        state.shared_hold(session).await.map(Some)
     } else {
-        state.group_hold(context.credential_id(), &owner).await
+        state
+            .group_hold(context.credential_id(), &owner)
+            .await
+            .map(|hold| hold.map(|hold| Box::new(hold) as Box<dyn Send>))
     };
     let Ok(_held) = held else {
         return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
@@ -968,6 +971,7 @@ pub(super) fn requested_owner(
 ) -> Option<Owner> {
     let context = session.context();
     let subject = match named {
+        None if super::socket::is_guest(session) => return None,
         None => OwnerRef::Person(context.principal_id().clone()),
         Some((kind, id)) => match kind.as_str() {
             "person" => OwnerRef::Person(PrincipalId::new(id.clone()).ok()?),
@@ -985,7 +989,9 @@ pub(super) fn board_access(
     method: &str,
 ) -> Result<Option<BoardAccess>, nessa_issues::application::PolicyUnavailable> {
     let context = session.context();
-    if service.admits_board(context.organization_id(), context.principal_id(), owner)? {
+    if !super::socket::is_guest(session)
+        && service.admits_board(context.organization_id(), context.principal_id(), owner)?
+    {
         return Ok(Some(BoardAccess::Owner));
     }
     Ok(shared_action(method).map(BoardAccess::Shared))

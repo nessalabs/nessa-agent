@@ -1,42 +1,27 @@
 use super::*;
 
-fn admits(method: &str, active: bool) -> bool {
+fn admits(method: &str, guest_method: bool, active: bool) -> bool {
     CedarGuestCallPolicy::new()
         .unwrap()
         .admits(&GuestCallFacts {
             guest: "org:acme/kai",
             method,
+            guest_method,
             active,
         })
         .unwrap()
 }
 
 #[test]
-fn a_current_guest_calls_only_the_guest_methods() {
-    for method in [
-        "conversation.read",
-        "conversation.send",
-        "conversation.permissionReview",
-        "conversation.questionReview",
-        "guest.refresh",
-        "share.received",
-    ] {
-        assert!(admits(method, true), "{method}");
-    }
-    for method in [
-        "conversation.create",
-        "conversation.delete",
-        "share.grant",
-        "org.unlink",
-        "credential.issue",
-        "server.health",
-    ] {
-        assert!(!admits(method, true), "{method}");
-    }
+fn a_current_guest_calls_only_methods_marked_for_guests() {
+    assert!(admits("conversation.read", true, true));
+    assert!(admits("issue.comment", true, true));
+    assert!(!admits("conversation.create", false, true));
+    assert!(!admits("share.grant", false, true));
 }
 
 #[test]
 fn an_ended_guest_calls_nothing() {
-    assert!(!admits("conversation.read", false));
-    assert!(!admits("guest.refresh", false));
+    assert!(!admits("conversation.read", true, false));
+    assert!(!admits("guest.refresh", true, false));
 }

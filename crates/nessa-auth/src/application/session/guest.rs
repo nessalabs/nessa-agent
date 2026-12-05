@@ -222,6 +222,7 @@ mod tests;
 pub struct GuestCallFacts<'a> {
     pub guest: &'a str,
     pub method: &'a str,
+    pub guest_method: bool,
     pub active: bool,
 }
 
