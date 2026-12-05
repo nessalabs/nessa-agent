@@ -75,7 +75,8 @@ async function seedTaskOnce(client, projectId, task, parent) {
       version: issue.version,
       action,
     })
-  for (const sub of task.subs ?? []) await seedTask(client, projectId, sub, issue.issueId)
+  for (const sub of task.subs ?? [])
+    await seedTaskOnce(client, projectId, sub, issue.issueId)
   return 1 + (task.subs?.length ?? 0)
 }
 

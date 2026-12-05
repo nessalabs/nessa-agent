@@ -174,8 +174,9 @@ that is no longer in front.
 | Command-W (app window) | the window's: close the pane | close the tab | close the tab | close the tab |
 | Option-Command-W, Shift-Command-W (browser) | nothing | close the tab | close the tab | close the tab |
 
-Closing with a key is closing the tab in front, exactly as its × does, so
-its neighbour comes forward (`CloseToNeighbour`). The tab in front is read
+Closing with a key closes the tab in front, as its × does, so its neighbour
+comes forward (`CloseToNeighbour`). Focus that was inside the closed tab
+moves to the tab that came forward. The tab in front is read
 from the store as the key arrives, never from the last render. The lead has
 no close, so a fresh Command-W on it goes on to the window's own (close the
 focused pane). A held key's repeats close nothing: holding Command-W closes

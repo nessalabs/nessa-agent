@@ -1,7 +1,11 @@
 use super::*;
 use crate::vault::application::{Command, Failure, Operation, VaultConnection};
 use serde_json::json;
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    mpsc::{sync_channel, Receiver, SyncSender},
+    Arc, Mutex,
+};
 
 /// A vault child that accepts one passphrase and records what it was sent.
 struct Vault {
@@ -311,32 +315,28 @@ fn remember_is_accepted_on_the_wire_and_defaults_off() {
 struct Held {
     inner: Arc<Store>,
     hold_check: bool,
-    stopped: std::sync::mpsc::SyncSender<()>,
-    go: Mutex<std::sync::mpsc::Receiver<()>>,
-    held: std::sync::atomic::AtomicBool,
+    stopped: SyncSender<()>,
+    go: Mutex<Receiver<()>>,
+    held: AtomicBool,
 }
 impl Held {
-    fn new(
+    fn kept(
         inner: &Arc<Store>,
         hold_check: bool,
-    ) -> (
-        Arc<KeptPassphrase>,
-        std::sync::mpsc::Receiver<()>,
-        std::sync::mpsc::SyncSender<()>,
-    ) {
-        let (stopped, at) = std::sync::mpsc::sync_channel(1);
-        let (go, held) = std::sync::mpsc::sync_channel(1);
+    ) -> (Arc<KeptPassphrase>, Receiver<()>, SyncSender<()>) {
+        let (stopped, at) = sync_channel(1);
+        let (go, held) = sync_channel(1);
         let store = Arc::new(Self {
             inner: inner.clone(),
             hold_check,
             stopped,
             go: Mutex::new(held),
-            held: std::sync::atomic::AtomicBool::new(false),
+            held: AtomicBool::new(false),
         });
         (Arc::new(KeptPassphrase::new(store)), at, go)
     }
     fn hold_once(&self) {
-        if !self.held.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        if !self.held.swap(true, Ordering::SeqCst) {
             let _ = self.stopped.send(());
             let _ = self.go.lock().unwrap().recv();
         }
@@ -370,7 +370,7 @@ impl BiometricStore for Held {
 #[test]
 fn turning_off_during_a_change_is_never_undone_by_its_replacement() {
     let inner = Store::new(true, Ok(()), Some(WORDS));
-    let (kept, checking, go) = Held::new(&inner, true);
+    let (kept, checking, go) = Held::kept(&inner, true);
     settle_biometric(
         &kept,
         &Operation::ChangePassphrase,
@@ -387,6 +387,11 @@ fn turning_off_during_a_change_is_never_undone_by_its_replacement() {
     ))
     .unwrap();
     assert_eq!(turned_off, json!({"available": true, "saved": false}));
+    assert_eq!(
+        inner.saved_copy(),
+        None,
+        "turned off only once the copy is gone, even with a save stuck"
+    );
     go.send(()).unwrap();
     kept.flush();
     assert_eq!(inner.saved_copy(), None, "the person's turn-off was undone");
@@ -395,7 +400,7 @@ fn turning_off_during_a_change_is_never_undone_by_its_replacement() {
 #[test]
 fn nothing_waits_for_a_stuck_keychain_and_status_reads_what_it_will_leave() {
     let inner = Store::new(true, Ok(()), None);
-    let (kept, saving, go) = Held::new(&inner, false);
+    let (kept, saving, go) = Held::kept(&inner, false);
     let unlocked = json!({"ok": true, "status": {"state": "unlocked"}});
     let words = || Some(Zeroizing::new(WORDS.to_string()));
     settle_biometric(&kept, &Operation::Setup, true, words(), &unlocked);
@@ -471,4 +476,64 @@ fn only_a_ci_app_never_keeps_the_passphrase() {
     for stage in ["prod", "dev", "staging", "beta"] {
         assert!(stage_keeps_passphrases(stage), "{stage}");
     }
+}
+
+#[test]
+fn a_copy_saved_under_other_fingerprints_is_dropped() {
+    let store = Store::new(true, Err(BiometricFailure::Changed), Some(WORDS));
+    let writer = kept(&store);
+    let reply = run(execute_biometric(
+        Vault::new(WORDS),
+        writer.clone(),
+        command("unlock"),
+        DEADLINE,
+    ));
+    assert_eq!(
+        reply.unwrap_err(),
+        BiometricRefusal::Biometric(BiometricFailure::Changed)
+    );
+    writer.flush();
+    assert_eq!(store.saved_copy(), None);
+}
+
+#[test]
+fn a_save_that_panics_leaves_status_reading_the_store() {
+    struct Panicking;
+    impl BiometricStore for Panicking {
+        fn available(&self) -> bool {
+            true
+        }
+        fn saved(&self) -> bool {
+            false
+        }
+        fn save(&self, _: &str) -> Result<(), BiometricFailure> {
+            panic!("the store failed")
+        }
+        fn release(&self) -> Result<Zeroizing<String>, BiometricFailure> {
+            Err(BiometricFailure::Missing)
+        }
+        fn forget(&self) {}
+    }
+    let kept = Arc::new(KeptPassphrase::new(Arc::new(Panicking)));
+    let unlocked = json!({"ok": true, "status": {"state": "unlocked"}});
+    let words = || Some(Zeroizing::new(WORDS.to_string()));
+    settle_biometric(&kept, &Operation::Setup, true, words(), &unlocked);
+    kept.flush();
+    let status = || {
+        run(execute_biometric(
+            Vault::new(WORDS),
+            kept.clone(),
+            command("status"),
+            DEADLINE,
+        ))
+        .unwrap()
+    };
+    assert_eq!(status(), json!({"available": true, "saved": false}));
+    settle_biometric(&kept, &Operation::Setup, true, words(), &unlocked);
+    kept.flush();
+    assert_eq!(
+        status(),
+        json!({"available": true, "saved": false}),
+        "the writer still runs"
+    );
 }

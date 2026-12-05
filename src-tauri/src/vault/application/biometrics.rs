@@ -13,7 +13,11 @@
 //! so a stale copy costs at most one refused attempt.
 use super::{execute, Command, Failure, Operation, VaultConnection};
 use serde::{Deserialize, Serialize};
-use std::{sync::Arc, time::Duration};
+use std::{
+    panic::AssertUnwindSafe,
+    sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
+};
 use zeroize::Zeroizing;
 
 /// Why the fingerprint path did not produce a passphrase. Every one of them
@@ -84,46 +88,85 @@ pub fn stage_keeps_passphrases(stage: &str) -> bool {
     stage != "ci"
 }
 
-/// One write to the kept copy, run by the writer in the order it was asked.
+/// One write the writer runs in the order it was asked.
 enum Write {
-    /// `only_if_kept` replaces a copy and never creates one.
+    /// `only_if_kept` replaces a copy and never creates one. `turn` is the
+    /// turn-off count when it was asked: a turn-off since then makes it stale.
     Save {
         passphrase: Zeroizing<String>,
         only_if_kept: bool,
+        turn: u64,
     },
-    Forget,
     #[cfg(test)]
-    Flush(std::sync::mpsc::SyncSender<()>),
+    Flush(mpsc::SyncSender<()>),
 }
 
-/// What the queued writes will leave, while any is queued or running.
+/// What the writes still running will leave, and how many turn-offs there
+/// have been.
 #[derive(Default)]
 struct Queued {
     count: usize,
     /// Kept or not once they all run; `None` when they leave it as it is.
     kept: Option<bool>,
+    turn_offs: u64,
 }
 
-/// The kept copy. One writer thread owns every write to the OS store and
-/// runs them in the order they were asked, so a Settings "turn off" asked
-/// after a change cannot be undone by that change's save, and the "is one
-/// kept?" check of a replacement runs in that order too. The OS store can stop
-/// on a dialog of its own (a locked login keychain, an item another build of
-/// the app saved, no keychain at all) for as long as the person leaves it, so
-/// nothing waits for the writer: asking for a write returns at once, and a
-/// status read answers from what the queued writes will leave. A save that
-/// then fails reads as not kept once the writer is done.
+/// The kept copy. The OS store can stop on a dialog of its own (a locked
+/// login keychain, an item another build of the app saved, no keychain at
+/// all) for as long as the person leaves it, so nothing a window waits on
+/// sits behind another write: saves go to one writer thread, in the order
+/// they were asked, and a status read answers from what the running writes
+/// will leave. A turn-off is never queued: it drops the copy at once, and
+/// every save asked before it is stale. The writer skips a stale save, and
+/// drops the copy again when a turn-off came while a save was running, so a
+/// turn-off always wins. A save that fails reads as not kept once the writer
+/// is done.
 pub struct KeptPassphrase {
     store: Arc<dyn BiometricStore>,
-    writes: std::sync::mpsc::Sender<Write>,
-    queued: Arc<std::sync::Mutex<Queued>>,
+    writes: mpsc::Sender<Write>,
+    queued: Arc<Mutex<Queued>>,
 }
+
+fn lock(queued: &Mutex<Queued>) -> MutexGuard<'_, Queued> {
+    queued.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Counts one write as done when dropped, so a write that panics, or one
+/// dropped before it ran, is done too.
+struct Done(Arc<Mutex<Queued>>);
+impl Drop for Done {
+    fn drop(&mut self) {
+        let mut now = lock(&self.0);
+        now.count = now.count.saturating_sub(1);
+        if now.count == 0 {
+            now.kept = None;
+        }
+    }
+}
+
+fn run_save(
+    store: &dyn BiometricStore,
+    queued: &Mutex<Queued>,
+    passphrase: &str,
+    only_if_kept: bool,
+    turn: u64,
+) {
+    let stale = || lock(queued).turn_offs != turn;
+    if stale() || !store.available() || (only_if_kept && !store.saved()) || stale() {
+        return;
+    }
+    let _ = store.save(passphrase);
+    if stale() {
+        store.forget();
+    }
+}
+
 impl KeptPassphrase {
     pub fn new(store: Arc<dyn BiometricStore>) -> Self {
-        let (writes, asked) = std::sync::mpsc::channel::<Write>();
-        let queued = Arc::new(std::sync::Mutex::new(Queued::default()));
+        let (writes, asked) = mpsc::channel::<Write>();
+        let queued = Arc::new(Mutex::new(Queued::default()));
         let writer = (store.clone(), queued.clone());
-        let _ = std::thread::Builder::new()
+        let spawned = std::thread::Builder::new()
             .name("kept-passphrase".into())
             .spawn(move || {
                 let (store, queued) = writer;
@@ -132,27 +175,23 @@ impl KeptPassphrase {
                         Write::Save {
                             passphrase,
                             only_if_kept,
+                            turn,
                         } => {
-                            if store.available() && (!only_if_kept || store.saved()) {
-                                let _ = store.save(&passphrase);
-                            }
+                            let _done = Done(queued.clone());
+                            let _ = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                                run_save(&*store, &queued, &passphrase, only_if_kept, turn)
+                            }));
                         }
-                        Write::Forget => store.forget(),
                         #[cfg(test)]
                         Write::Flush(done) => {
                             let _ = done.send(());
-                            continue;
                         }
-                    }
-                    let mut now = queued
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner());
-                    now.count = now.count.saturating_sub(1);
-                    if now.count == 0 {
-                        now.kept = None;
                     }
                 }
             });
+        if let Err(error) = spawned {
+            tracing::warn!(%error, "the kept passphrase writer did not start; nothing is saved");
+        }
         Self {
             store,
             writes,
@@ -165,52 +204,65 @@ impl KeptPassphrase {
     fn release(&self) -> Result<Zeroizing<String>, BiometricFailure> {
         self.store.release()
     }
-    fn ask(&self, write: Write, leaves: Option<bool>) {
-        let mut now = self
-            .queued
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if self.writes.send(write).is_ok() {
+    /// Makes every save asked so far stale and reads as not kept at once.
+    /// Returns the drop itself, which can block on the OS store: run it off
+    /// the async workers.
+    fn turn_off(&self) -> impl FnOnce() + Send + 'static {
+        {
+            let mut now = lock(&self.queued);
+            now.turn_offs += 1;
             now.count += 1;
-            if leaves.is_some() {
-                now.kept = leaves;
-            }
+            now.kept = Some(false);
+        }
+        let done = Done(self.queued.clone());
+        let store = self.store.clone();
+        move || {
+            let _done = done;
+            let _ = std::panic::catch_unwind(AssertUnwindSafe(|| store.forget()));
         }
     }
-    /// Returns at once; the writer drops the copy in its turn.
-    fn forget(&self) {
-        self.ask(Write::Forget, Some(false));
+    /// Turns off without waiting: the copy is dropped on a thread of its own,
+    /// which, unlike the async runtime's pool, a runtime shutdown never drops.
+    fn turn_off_soon(&self) {
+        let drop_copy = self.turn_off();
+        let _ = std::thread::Builder::new()
+            .name("kept-passphrase-off".into())
+            .spawn(drop_copy);
     }
     /// Returns at once; the writer saves in its turn, where a reader can
     /// guard it. A replacement leaves "kept" as the writes before it leave it.
     fn save(&self, passphrase: Zeroizing<String>, only_if_kept: bool) {
-        let leaves = (!only_if_kept && self.store.available()).then_some(true);
-        self.ask(
-            Write::Save {
-                passphrase,
-                only_if_kept,
-            },
-            leaves,
-        );
+        let mut now = lock(&self.queued);
+        let turn = now.turn_offs;
+        let write = Write::Save {
+            passphrase,
+            only_if_kept,
+            turn,
+        };
+        if self.writes.send(write).is_ok() {
+            now.count += 1;
+            if !only_if_kept {
+                now.kept = Some(true);
+            }
+        }
     }
-    /// Never waits for the writer: while writes are queued it answers what
+    /// Never waits for the writer: while writes are running it answers what
     /// they will leave, else what the store holds.
     fn status(&self) -> serde_json::Value {
         let available = self.store.available();
-        let queued = self
-            .queued
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .kept;
+        let queued = lock(&self.queued).kept;
         let saved = available && queued.unwrap_or_else(|| self.store.saved());
         serde_json::json!({ "available": available, "saved": saved })
     }
-    /// Waits until every write asked so far has run.
+    /// Waits until every write asked so far has run, turn-offs included.
     #[cfg(test)]
     pub fn flush(&self) {
-        let (done, flushed) = std::sync::mpsc::sync_channel(1);
+        let (done, flushed) = mpsc::sync_channel(1);
         if self.writes.send(Write::Flush(done)).is_ok() {
             let _ = flushed.recv();
+        }
+        while lock(&self.queued).count > 0 {
+            std::thread::sleep(Duration::from_millis(1));
         }
     }
 }
@@ -252,11 +304,16 @@ pub async fn execute_biometric(
                 .map_err(|_| BiometricRefusal::Vault(Failure::VaultUnavailable))
         }
         BiometricOperation::Forget => {
-            store.forget();
+            // The person waits until the copy is gone, so a quit right
+            // after "off" cannot leave one behind.
+            let drop_copy = store.turn_off();
             let pending = store.clone();
-            tokio::task::spawn_blocking(move || pending.status())
-                .await
-                .map_err(|_| BiometricRefusal::Vault(Failure::VaultUnavailable))
+            tokio::task::spawn_blocking(move || {
+                drop_copy();
+                pending.status()
+            })
+            .await
+            .map_err(|_| BiometricRefusal::Vault(Failure::VaultUnavailable))
         }
         BiometricOperation::Unlock => {
             if !store.available() {
@@ -265,10 +322,21 @@ pub async fn execute_biometric(
             // The prompt waits on the person, so it is outside the vault
             // deadline, which ends the child connection when it expires.
             let pending = store.clone();
-            let passphrase = tokio::task::spawn_blocking(move || pending.release())
+            let released = tokio::task::spawn_blocking(move || pending.release())
                 .await
-                .map_err(|_| BiometricRefusal::Biometric(BiometricFailure::Unavailable))?
-                .map_err(BiometricRefusal::Biometric)?;
+                .map_err(|_| BiometricRefusal::Biometric(BiometricFailure::Unavailable))?;
+            let passphrase = match released {
+                Ok(passphrase) => passphrase,
+                Err(failure) => {
+                    if matches!(
+                        failure,
+                        BiometricFailure::Changed | BiometricFailure::Missing
+                    ) {
+                        store.turn_off_soon();
+                    }
+                    return Err(BiometricRefusal::Biometric(failure));
+                }
+            };
             let reply = execute(
                 vault,
                 Command {
@@ -283,7 +351,7 @@ pub async fn execute_biometric(
             if refusal_code(&reply) == Some("vault_wrong_passphrase") {
                 // Changed elsewhere (another app session, a lost change
                 // reply): the copy can never unlock again.
-                store.forget();
+                store.turn_off_soon();
             }
             Ok(reply)
         }

@@ -14,7 +14,7 @@ import {
 export const plan = {
   knob: "projectTabs",
   default: 1,
-  what: "times a project's page is walked in the Issues layout: a click opens its lead tab, a New tab's Tasks tile opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief; ⌘L selects a browser's address, ⌘T opens a New tab with the caret in its field and no focus ring, ⌥⌘W and ⌘⇧W close the tab in front (never the lead, never a pane under it), an address typed there turns it into a browser tab in place, tabs share one width and closing one never widens the rest; a browser tab reads as its page's title, resting on a tab behind the front one opens its card after a delay with the title, host and a picture of that page, the front tab opens none, the page under the card shows its own recent picture, a page playing sound puts a speaker on its tab, a page that moves while hidden drops its old picture, and closing the tab takes its card away",
+  what: "times a project's page is walked in the Issues layout: a click opens its lead tab, a New tab's Tasks tile opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief; ⌘L selects a browser's address, ⌘T opens a New tab with the caret in its field and no focus ring, ⌘W in the app window, ⌥⌘W and ⌘⇧W in a browser, close the tab in front and leave focus on a tab (never the lead, never a pane under it, never on a held repeat), an address typed there turns it into a browser tab in place, tabs share one width and closing one never widens the rest; a browser tab reads as its page's title, resting on a tab behind the front one opens its card after a delay with the title, host and a picture of that page, the front tab opens none, the page under the card shows its own recent picture, a page playing sound puts a speaker on its tab, a page that moves while hidden drops its old picture, and closing the tab takes its card away",
   shuffled: 410,
 }
 
@@ -487,6 +487,22 @@ async function closeTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
         ]
       : [[keys.closeTab, "⌘W"]]
   const [closeChord, closeName] = chords[0]
+  const repeatClose = () =>
+    page.evaluate(
+      ({ alt }) =>
+        (document.activeElement ?? document.body).dispatchEvent(
+          new KeyboardEvent("keydown", {
+            code: "KeyW",
+            key: "w",
+            metaKey: true,
+            altKey: alt,
+            repeat: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        ),
+      { alt: surface === "browser" },
+    )
   for (const [chord, name] of chords) {
     const [shut] = await fresh()
     if (!shut) {
@@ -508,6 +524,11 @@ async function closeTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
       )
     else if ((await front()) !== neighbour)
       failures.push(`${name} fronted ${await front()}, not its neighbour ${neighbour}`)
+    const focused = await waitFor(
+      () => page.evaluate(() => document.activeElement !== document.body),
+      2_000,
+    )
+    if (!focused) failures.push(`${name} left focus on the page body`)
     if ((await panes()) !== paneCount)
       failures.push(`${name} on a project tab closed a pane under the page as well`)
   }
@@ -516,26 +537,7 @@ async function closeTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
     await tab(held).click()
     await frontIs(held)
     const before = await tabIds()
-    await page.evaluate(
-      ({ code, alt, shift }) =>
-        document.activeElement?.dispatchEvent(
-          new KeyboardEvent("keydown", {
-            code,
-            key: "w",
-            metaKey: true,
-            altKey: alt,
-            shiftKey: shift,
-            repeat: true,
-            bubbles: true,
-            cancelable: true,
-          }),
-        ),
-      {
-        code: "KeyW",
-        alt: surface === "browser",
-        shift: false,
-      },
-    )
+    await repeatClose()
     await page.waitForTimeout(200)
     if (JSON.stringify(await tabIds()) !== JSON.stringify(before))
       failures.push(
@@ -545,13 +547,17 @@ async function closeTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
   await tab("lead").click()
   await frontIs("lead")
   const kept = await tabIds()
-  await page.keyboard.press(keys.closeTabBrowser)
+  if (surface === "browser") await page.keyboard.press(closeChord)
+  else await repeatClose()
   await page.waitForTimeout(200)
   if (
     JSON.stringify(await tabIds()) !== JSON.stringify(kept) ||
-    (await front()) !== "lead"
+    (await front()) !== "lead" ||
+    (await panes()) !== paneCount
   )
-    failures.push(`⌥⌘W on the lead changed the tabs to ${JSON.stringify(await tabIds())}`)
+    failures.push(
+      `${surface === "browser" ? closeName : `a repeat of ${closeName}`} on the lead changed the tabs to ${JSON.stringify(await tabIds())} or closed a pane`,
+    )
   for (const id of await fresh()) {
     await tab(id).click()
     await frontIs(id)
