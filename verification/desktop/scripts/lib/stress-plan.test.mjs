@@ -339,6 +339,8 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         wideIndexes: "0",
         orgOffers: "0",
         projectShares: "0",
+        guestShares: "0",
+        publicOrigins: "0",
       },
       {},
     ),
