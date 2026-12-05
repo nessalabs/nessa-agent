@@ -107,7 +107,11 @@ for (const rustRoot of workspaceRustSourceRoots(root, metadata)) {
     for (const violation of overlayPlacementViolations(rel(file), text)) {
       fail(file, violation)
     }
-    for (const violation of relayLegViolations(rel(file), text, rustTests.has(rel(file)))) {
+    for (const violation of relayLegViolations(
+      rel(file),
+      text,
+      rustTests.has(rel(file)),
+    )) {
       fail(file, violation)
     }
     for (const violation of policyEngineViolations(
