@@ -1019,6 +1019,30 @@ fn a_thread_ending_forgets_a_kept_program_and_drops_the_row() {
 }
 
 #[test]
+fn a_missing_terminal_does_not_keep_a_transaction_gate() {
+    let (hub, _engine) = setup();
+    for index in 0..32 {
+        let id = format!("missing-{index}");
+        let _ = hub.close(&owner("ana"), &id);
+        let _ = hub.rename(&owner("ana"), &id, "logs".into());
+    }
+    assert_eq!(hub.gate_count(), 0);
+}
+
+#[test]
+fn a_closed_terminal_does_not_keep_a_transaction_gate() {
+    let (hub, _engine) = setup();
+    let (link, _out) = hub.connect(owner("p"));
+    let id = link
+        .open(request(&owner("p"), "r1"), "/bin/sh".into())
+        .unwrap()
+        .id;
+    assert_eq!(hub.gate_count(), 0);
+    link.close(&id).unwrap();
+    assert_eq!(hub.gate_count(), 0);
+}
+
+#[test]
 fn a_forget_whose_commit_fails_leaves_the_file_without_an_audit() {
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, engine) = resuming(store.clone());

@@ -203,6 +203,8 @@ server changes the row, and the saved resume file, only after that report.
 A rename the record did not take leaves both. A close, a forget, and
 a rename of one terminal run one after another. The helper is asked
 inside that transaction, so the order it sees is the commit order.
+The gate for that terminal stays only while a transaction or a waiter
+holds it.
 The acknowledgement still carries the token taken as the message is
 queued, which names that waiter and no other. The row's title changes
 to the title that acknowledgement carries, and the saved file changes

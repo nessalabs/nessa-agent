@@ -218,6 +218,10 @@ struct TerminalGate {
 struct GateState {
     owner: Option<std::thread::ThreadId>,
     depth: u32,
+    /// Lookups that have not released the gate. A waiter counts from the
+    /// moment it finds the gate, so a finished transaction cannot remove it
+    /// out from under someone about to enter.
+    users: u32,
 }
 
 struct GateGuard<'a> {
@@ -230,6 +234,7 @@ impl TerminalGate {
             state: Mutex::new(GateState {
                 owner: None,
                 depth: 0,
+                users: 0,
             }),
             wake: Condvar::new(),
         }
@@ -270,6 +275,20 @@ impl TerminalGate {
                 .wake
                 .wait(state)
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+    }
+}
+
+struct GateLease {
+    id: String,
+    gate: Arc<TerminalGate>,
+    hub: std::sync::Weak<TerminalHub>,
+}
+
+impl Drop for GateLease {
+    fn drop(&mut self) {
+        if let Some(hub) = self.hub.upgrade() {
+            hub.release_terminal_gate(&self.id, &self.gate);
         }
     }
 }
@@ -488,23 +507,62 @@ impl TerminalHub {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn terminal_gate(&self, id: &str) -> Arc<TerminalGate> {
+    fn terminal_gate(&self, id: &str) -> GateLease {
         let mut gates = self
             .terminal_gates
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        gates
+        let gate = gates
             .entry(id.to_owned())
             .or_insert_with(|| Arc::new(TerminalGate::new()))
-            .clone()
+            .clone();
+        {
+            let mut state = gate
+                .state
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            state.users = state.users.saturating_add(1);
+        }
+        GateLease {
+            id: id.to_owned(),
+            gate,
+            hub: self.me.clone(),
+        }
+    }
+
+    fn release_terminal_gate(&self, id: &str, gate: &Arc<TerminalGate>) {
+        let mut gates = self
+            .terminal_gates
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = gate
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        state.users = state.users.saturating_sub(1);
+        if state.users == 0
+            && state.owner.is_none()
+            && gates.get(id).is_some_and(|held| Arc::ptr_eq(held, gate))
+        {
+            gates.remove(id);
+        }
     }
 
     /// Runs `body` only after every other transaction on `id` has committed.
-    /// The thread that holds it may enter again.
+    /// The thread that holds it may enter again. The gate goes away once
+    /// nobody is using it.
     fn with_terminal_tx<T>(&self, id: &str, body: impl FnOnce() -> T) -> T {
-        let gate = self.terminal_gate(id);
-        let _held = gate.lock();
+        let lease = self.terminal_gate(id);
+        let _held = lease.gate.lock();
         body()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn gate_count(&self) -> usize {
+        self.terminal_gates
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .len()
     }
 
     /// The owner's terminals, oldest first; one still starting is not one
@@ -867,8 +925,8 @@ impl TerminalHub {
     }
 
     fn apply_recorded_fit(&self, session: &ipc::InventorySession) {
-        let gate = self.terminal_gate(&session.id);
-        let Ok(_held) = gate.try_lock() else {
+        let lease = self.terminal_gate(&session.id);
+        let Ok(_held) = lease.gate.try_lock() else {
             return;
         };
         let mut hub = self.lock();
