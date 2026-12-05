@@ -307,6 +307,7 @@ fn build_command_spec(spec: &StartSpec) -> Result<CommandSpec, TerminalError> {
         arguments.extend(["-i".into(), "-c".into(), run_script(&spec.shell).into()]);
         environment.push(("NESSA_RUN_COMMAND".into(), command.into()));
     }
+    environment.extend(super::system_host::account_environment());
     CommandSpec::new(spec.shell.clone(), folder, arguments)
         .and_then(|command| {
             command.with_environment(EnvironmentPolicy::Inherit, removed, environment)
