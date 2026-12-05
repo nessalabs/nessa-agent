@@ -2613,7 +2613,6 @@ fn record_copies_follow_one_generation() {
             .collect::<Vec<_>>()
     };
 
-    // Save whose file commit fails stays dirty, then reconcile writes that generation.
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, engine) = resuming(store.clone());
     assert_eq!(hub.resume_saved(&Here), 1);
@@ -2659,7 +2658,6 @@ fn record_copies_follow_one_generation() {
     assert_eq!(program.len(), 1);
     assert_eq!(program[0].cause, ResumeCause::Helper);
 
-    // An older forget does not remove a newer file, and writes no audit.
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, engine) = resuming(store.clone());
     assert_eq!(hub.resume_saved(&Here), 1);
@@ -2673,7 +2671,6 @@ fn record_copies_follow_one_generation() {
     assert_eq!(saved(&store)[0].generation, 4);
     assert!(saved_audit(&store, ResumeFact::Forget).is_empty());
 
-    // A forget the helper refuses leaves the file and writes no audit.
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, engine) = resuming(store.clone());
     assert_eq!(hub.resume_saved(&Here), 1);
@@ -2687,7 +2684,6 @@ fn record_copies_follow_one_generation() {
     assert_eq!(saved(&store).len(), 1);
     assert!(saved_audit(&store, ResumeFact::Forget).is_empty());
 
-    // A close the helper does not answer leaves the row. The file stays.
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, engine) = resuming(store.clone());
     assert_eq!(hub.resume_saved(&Here), 1);
@@ -2702,7 +2698,6 @@ fn record_copies_follow_one_generation() {
     assert_eq!(saved(&store).len(), 1);
     assert!(saved_audit(&store, ResumeFact::Forget).is_empty());
 
-    // Attach and detach do not change the saved record.
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, _engine) = resuming(store.clone());
     assert_eq!(hub.resume_saved(&Here), 1);
