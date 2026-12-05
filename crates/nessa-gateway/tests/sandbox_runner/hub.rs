@@ -1,0 +1,538 @@
+use std::{
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
+
+use async_trait::async_trait;
+use futures_util::{SinkExt, StreamExt};
+use nessa_agent_launch::{
+    protocol::{MintAnswer, MintRefusal, MintRequest},
+    spec::EgressProvider,
+};
+use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_conversation::infrastructure::CedarConversationAccessPolicy;
+use nessa_deployment::{CellId, DeploymentId, Epoch, StoreIncarnation};
+use nessa_protocol::sandbox_runner::{
+    self, GitCredentialAnswer, GitCredentialMint, GitCredentialRefusal, Hello, LeaderFrame,
+    RefusedReason, RunnerFrame, Secret, Snapshotted,
+};
+use nessa_sandbox::{
+    application::{
+        AdoptionConfig, Budgets, ControllerParts, ControllerTerm, EgressAllowSet, EgressCandidate,
+        EgressError, EgressHostPolicy, EgressOrigin, InstanceState, NativeSnapshots, Presence,
+        ProfileGitHosts, RunnerAdmission, RunnerLink, RunnerTokens, SandboxController,
+        SandboxProvider, SandboxState, SandboxStore, SpecTemplate, Woken, BOOTSTRAP_TOKEN,
+    },
+    infrastructure::{
+        write_test_root, MemoryProvider, MemoryRunnerTokenSigner, MemorySandboxSecrets,
+        MemorySandboxStore, SecretWorkloadIssuer,
+    },
+    EgressRule, HostName, ImageRef, InstanceKey, InstanceNonce, SandboxSize,
+};
+use tokio::net::TcpListener;
+use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
+
+use super::*;
+
+const CHAT: &str = "0b7c2f4e-1a2b-4c3d-8e9f-a0b1c2d3e4f5";
+
+type Client =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+struct OpenPolicy;
+
+impl EgressHostPolicy for OpenPolicy {
+    fn admits(
+        &self,
+        _conversation: &str,
+        _candidate: &EgressCandidate,
+    ) -> Result<bool, EgressError> {
+        Ok(true)
+    }
+}
+
+struct GitHub;
+
+#[async_trait]
+impl ProfileGitHosts for GitHub {
+    async fn github_hosts(&self, _conversation: &str) -> Result<Vec<HostName>, EgressError> {
+        Ok(vec![HostName::new("github.com").unwrap()])
+    }
+}
+
+struct World {
+    store: MemorySandboxStore,
+    provider: Arc<MemoryProvider>,
+    controller: Arc<SandboxController>,
+    hub: Arc<RunnerHub>,
+    address: std::net::SocketAddr,
+}
+
+impl World {
+    async fn new(timing: HubTiming) -> Self {
+        let secrets = Arc::new(MemorySandboxSecrets::new());
+        write_test_root(secrets.as_ref()).unwrap();
+        let store = MemorySandboxStore::new();
+        let provider = Arc::new(MemoryProvider::with_secrets(1 << 20, secrets.clone()));
+        let deployment = DeploymentId::new("acme").unwrap();
+        let cell = CellId::new("cell-1").unwrap();
+        let clock = Arc::new(AtomicU64::new(1_000_000));
+        let controller = SandboxController::new(ControllerParts {
+            term: ControllerTerm {
+                epoch: Epoch::new(3).unwrap(),
+                store: StoreIncarnation::from_bytes([1; 16]),
+                deployment: deployment.clone(),
+                cell: cell.clone(),
+            },
+            store: Arc::new(store.same_database()),
+            provider: provider.clone(),
+            secrets: secrets.clone(),
+            tokens: RunnerTokens::new(
+                Arc::new(MemoryRunnerTokenSigner::generate().unwrap()),
+                deployment,
+                cell,
+            ),
+            egress: EgressAllowSet::new(Arc::new(GitHub), Arc::new(OpenPolicy)),
+            uploads: Arc::new(NativeSnapshots),
+            template: SpecTemplate {
+                image: ImageRef {
+                    repository: "ghcr.io/nessalabs/sandbox".to_owned(),
+                    digest: [0xab; 32],
+                },
+                size: SandboxSize {
+                    vcpu_milli: 2000,
+                    memory_mib: 4096,
+                    disk_gib: 20,
+                },
+                runner_url: "wss://acme.example/v1/sandbox-runner".to_owned(),
+                outside: vec![EgressRule::Allow {
+                    host: HostName::new("egress.acme.example").unwrap(),
+                    port: 443,
+                }],
+            },
+            budgets: Budgets::default(),
+            clock: Arc::new(move || clock.load(Ordering::SeqCst)),
+        });
+        controller.acquire().unwrap();
+        let controller = Arc::new(controller);
+        let admission = Arc::new(RunnerAdmission::new(
+            controller.clone(),
+            Arc::new(SecretWorkloadIssuer::new(secrets.clone())),
+            AdoptionConfig {
+                proxy: "https://egress.acme.example".to_owned(),
+                idle_report_ms: 30_000,
+            },
+        ));
+        let hub = Arc::new(RunnerHub::new(
+            admission,
+            Arc::new(NoModelAccounts),
+            Arc::new(NoGithubInstallations),
+            Arc::new(DropRunFrames),
+            timing,
+        ));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let routes = router(hub.clone());
+        tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
+        Self {
+            store,
+            provider,
+            controller,
+            hub,
+            address,
+        }
+    }
+
+    async fn woken(&self) -> InstanceKey {
+        let key = match self.controller.wake(CHAT).await.unwrap() {
+            Woken::Asked(key) => key,
+            other => panic!("expected a new generation, got {other:?}"),
+        };
+        for _ in 0..4 {
+            if self.provider.state(&key).await.unwrap() == InstanceState::Running {
+                return key;
+            }
+        }
+        panic!("{key} never came up");
+    }
+
+    fn hello(&self, key: &InstanceKey) -> Hello {
+        let environment = self.provider.runner_environment(key).unwrap();
+        Hello {
+            protocol: sandbox_runner::fingerprint(),
+            build: "test".to_owned(),
+            sandbox: key.sandbox.as_str().to_owned(),
+            store_incarnation: key.store.to_string(),
+            generation: key.generation.get(),
+            instance: InstanceNonce([7; 16]).to_string(),
+            credential: Secret(environment[BOOTSTRAP_TOKEN].clone()),
+            adopted: None,
+            runs: Vec::new(),
+        }
+    }
+
+    async fn dial(&self, origin: Option<&str>) -> Result<Client, u16> {
+        let mut request = format!("ws://{}{}", self.address, SANDBOX_RUNNER_PATH)
+            .into_client_request()
+            .unwrap();
+        if let Some(origin) = origin {
+            request
+                .headers_mut()
+                .insert("origin", origin.parse().unwrap());
+        }
+        match tokio_tungstenite::connect_async(request).await {
+            Ok((client, _)) => Ok(client),
+            Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {
+                Err(response.status().as_u16())
+            }
+            Err(error) => panic!("dial failed: {error}"),
+        }
+    }
+
+    async fn adopted(&self, key: &InstanceKey) -> Client {
+        let mut client = self.dial(None).await.unwrap();
+        send(&mut client, RunnerFrame::Hello(self.hello(key))).await;
+        match next(&mut client).await {
+            Some(LeaderFrame::Adopt(_)) => client,
+            other => panic!("expected adopt, got {other:?}"),
+        }
+    }
+}
+
+async fn send(client: &mut Client, frame: RunnerFrame) {
+    let text = String::from_utf8(frame.encode().unwrap()).unwrap();
+    client.send(Message::Text(text.into())).await.unwrap();
+}
+
+async fn next(client: &mut Client) -> Option<LeaderFrame> {
+    loop {
+        let message = tokio::time::timeout(Duration::from_secs(10), client.next())
+            .await
+            .expect("the hub answered in time")?
+            .ok()?;
+        match message {
+            Message::Text(text) => {
+                let frame = LeaderFrame::decode(text.as_bytes()).unwrap();
+                if matches!(frame, LeaderFrame::Keepalive(_)) {
+                    continue;
+                }
+                return Some(frame);
+            }
+            Message::Close(_) => return None,
+            _ => continue,
+        }
+    }
+}
+
+fn mint(epoch: u64, incarnation: String, conversation: &str) -> RunnerFrame {
+    RunnerFrame::TurnTokenMint(MintRequest {
+        request: "mint-1".to_owned(),
+        conversation_id: conversation.to_owned(),
+        execution_id: "execution-1".to_owned(),
+        run_epoch: 1,
+        epoch,
+        store_incarnation: incarnation,
+        provider: EgressProvider::Anthropic,
+    })
+}
+
+fn git(epoch: u64, conversation: &str, host: &str) -> RunnerFrame {
+    RunnerFrame::GitCredentialMint(GitCredentialMint {
+        request: "git-1".to_owned(),
+        run: None,
+        cmd_epoch: epoch,
+        conversation: conversation.to_owned(),
+        host: host.to_owned(),
+    })
+}
+
+#[tokio::test]
+async fn a_runner_is_adopted_with_its_certificate_and_allow_set_and_is_present() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut client = world.dial(None).await.unwrap();
+    send(&mut client, RunnerFrame::Hello(world.hello(&key))).await;
+    let Some(LeaderFrame::Adopt(adopt)) = next(&mut client).await else {
+        panic!("expected adopt");
+    };
+    assert_eq!(adopt.epoch, 3);
+    assert_eq!(adopt.store_incarnation, key.store.to_string());
+    assert!(adopt.session.0.starts_with("nss1."));
+    assert_eq!(adopt.egress_policy.git_hosts, vec!["github.com"]);
+    assert_eq!(world.hub.presence(&key), Presence::Connected);
+    assert!(matches!(
+        world
+            .store
+            .load(&key.sandbox)
+            .unwrap()
+            .unwrap()
+            .record
+            .state,
+        SandboxState::Awake { .. }
+    ));
+}
+
+#[tokio::test]
+async fn a_page_origin_is_refused_before_the_upgrade() {
+    let world = World::new(HubTiming::default()).await;
+    assert_eq!(
+        world.dial(Some("https://evil.example")).await.err(),
+        Some(403)
+    );
+}
+
+#[tokio::test]
+async fn a_bad_credential_or_a_first_frame_other_than_hello_is_refused() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut client = world.dial(None).await.unwrap();
+    let mut hello = world.hello(&key);
+    hello.credential = Secret("nsb1.AAAA.AAAA".to_owned());
+    send(&mut client, RunnerFrame::Hello(hello)).await;
+    assert!(matches!(
+        next(&mut client).await,
+        Some(LeaderFrame::Refused(refused)) if refused.reason == RefusedReason::BadCredential
+    ));
+    assert_eq!(next(&mut client).await, None);
+
+    let mut client = world.dial(None).await.unwrap();
+    send(&mut client, git(3, CHAT, "github.com")).await;
+    assert_eq!(next(&mut client).await, None);
+    assert!(matches!(world.hub.presence(&key), Presence::AbsentFor(_)));
+}
+
+#[tokio::test]
+async fn mints_are_checked_against_the_term_and_conversation_then_stubbed() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    let incarnation = key.store.to_string();
+    let cases = [
+        (
+            mint(3, StoreIncarnation::from_bytes([2; 16]).to_string(), CHAT),
+            MintRefusal::IncarnationMismatch,
+        ),
+        (
+            mint(2, incarnation.clone(), CHAT),
+            MintRefusal::EpochMismatch,
+        ),
+        (
+            mint(3, incarnation.clone(), "another"),
+            MintRefusal::RunNotLive,
+        ),
+        (mint(3, incarnation, CHAT), MintRefusal::ModelAccountMissing),
+    ];
+    for (frame, expected) in cases {
+        send(&mut client, frame).await;
+        match next(&mut client).await {
+            Some(LeaderFrame::TurnToken(MintAnswer::Refused { reason, .. })) => {
+                assert_eq!(reason, expected);
+            }
+            other => panic!("expected a refused mint, got {other:?}"),
+        }
+    }
+    let cases = [
+        (
+            git(2, CHAT, "github.com"),
+            GitCredentialRefusal::EpochMismatch,
+        ),
+        (
+            git(3, "another", "github.com"),
+            GitCredentialRefusal::RunNotLive,
+        ),
+        (
+            git(3, CHAT, "gitlab.com"),
+            GitCredentialRefusal::HostNotConnected,
+        ),
+        (
+            git(3, CHAT, "github.com"),
+            GitCredentialRefusal::GithubUnavailable,
+        ),
+    ];
+    for (frame, expected) in cases {
+        send(&mut client, frame).await;
+        match next(&mut client).await {
+            Some(LeaderFrame::GitCredential(GitCredentialAnswer::Refused { reason, .. })) => {
+                assert_eq!(reason, expected);
+            }
+            other => panic!("expected a refused git credential, got {other:?}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn sleep_snapshots_through_the_runner_and_closes_it() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    let controller = world.controller.clone();
+    let hub = world.hub.clone();
+    let sleeping = tokio::spawn(async move { controller.sleep(CHAT, hub.as_ref()).await });
+    let Some(LeaderFrame::Snapshot(asked)) = next(&mut client).await else {
+        panic!("expected a snapshot request");
+    };
+    assert_eq!(asked.cmd_epoch, 3);
+    send(
+        &mut client,
+        RunnerFrame::Snapshotted(Snapshotted {
+            request: asked.request,
+            cmd_epoch: 3,
+            bytes: 12,
+            sha256: "ab".repeat(32),
+            head: None,
+        }),
+    )
+    .await;
+    assert_eq!(next(&mut client).await, None, "a sleeping runner is closed");
+    sleeping.await.unwrap().unwrap();
+    assert!(matches!(
+        world
+            .store
+            .load(&key.sandbox)
+            .unwrap()
+            .unwrap()
+            .record
+            .state,
+        SandboxState::Stopping { .. }
+    ));
+    assert!(matches!(world.hub.presence(&key), Presence::AbsentFor(_)));
+}
+
+#[tokio::test]
+async fn a_snapshot_answered_for_another_epoch_fails_the_sleep() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    let controller = world.controller.clone();
+    let hub = world.hub.clone();
+    let sleeping = tokio::spawn(async move { controller.sleep(CHAT, hub.as_ref()).await });
+    let Some(LeaderFrame::Snapshot(asked)) = next(&mut client).await else {
+        panic!("expected a snapshot request");
+    };
+    send(
+        &mut client,
+        RunnerFrame::Snapshotted(Snapshotted {
+            request: asked.request,
+            cmd_epoch: 2,
+            bytes: 12,
+            sha256: "ab".repeat(32),
+            head: None,
+        }),
+    )
+    .await;
+    assert!(sleeping.await.unwrap().is_err());
+    assert!(matches!(
+        world
+            .store
+            .load(&key.sandbox)
+            .unwrap()
+            .unwrap()
+            .record
+            .state,
+        SandboxState::Awake { .. }
+    ));
+}
+
+#[tokio::test]
+async fn reset_and_destroy_close_the_runner_with_their_reason() {
+    for (destroy, reason) in [
+        (false, RefusedReason::Superseded),
+        (true, RefusedReason::Destroyed),
+    ] {
+        let world = World::new(HubTiming::default()).await;
+        let key = world.woken().await;
+        let mut client = world.adopted(&key).await;
+        if destroy {
+            world
+                .controller
+                .destroy(CHAT, world.hub.as_ref())
+                .await
+                .unwrap();
+        } else {
+            world
+                .controller
+                .reset(CHAT, world.hub.as_ref())
+                .await
+                .unwrap();
+        }
+        assert!(matches!(
+            next(&mut client).await,
+            Some(LeaderFrame::Refused(refused)) if refused.reason == reason
+        ));
+        assert_eq!(next(&mut client).await, None);
+    }
+}
+
+#[tokio::test]
+async fn a_second_connection_of_the_same_instance_replaces_the_first() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut first = world.adopted(&key).await;
+    let _second = world.adopted(&key).await;
+    assert_eq!(next(&mut first).await, None);
+    assert_eq!(world.hub.presence(&key), Presence::Connected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_silent_runner_is_closed() {
+    let world = World::new(HubTiming {
+        silence: Duration::from_secs(5),
+        keepalive: Duration::from_secs(60),
+        ..HubTiming::default()
+    })
+    .await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    tokio::time::advance(Duration::from_secs(6)).await;
+    assert_eq!(next(&mut client).await, None);
+}
+
+struct Chats(Vec<(&'static str, Owner, bool)>);
+
+impl SandboxConversations for Chats {
+    fn conversation(&self, conversation: &str) -> Result<Option<SandboxConversation>, EgressError> {
+        Ok(self
+            .0
+            .iter()
+            .find(|(id, _, _)| *id == conversation)
+            .map(|(_, owner, deleted)| SandboxConversation {
+                owner: owner.clone(),
+                app_namespace: AppNamespace::DEFAULT,
+                deleted: *deleted,
+            }))
+    }
+}
+
+#[test]
+fn cedar_egress_admits_hosts_of_the_leaders_organization_only() {
+    let organization = OrganizationId::new("acme").unwrap();
+    let team = Owner::new(
+        organization.clone(),
+        OwnerRef::Group(GroupId::new("team").unwrap()),
+    );
+    let foreign = Owner::person(
+        OrganizationId::new("elsewhere").unwrap(),
+        PrincipalId::new("someone").unwrap(),
+    );
+    let hosts = CedarEgressHosts::new(
+        organization,
+        Arc::new(Chats(vec![
+            ("team-chat", team, false),
+            ("foreign-chat", foreign, false),
+        ])),
+        Arc::new(CedarConversationAccessPolicy::new().unwrap()),
+    );
+    for origin in [EgressOrigin::Default, EgressOrigin::Connector] {
+        let candidate = EgressCandidate {
+            host: HostName::new("github.com").unwrap(),
+            port: 443,
+            origin,
+        };
+        assert!(hosts.admits("team-chat", &candidate).unwrap());
+        assert!(!hosts.admits("foreign-chat", &candidate).unwrap());
+        assert!(!hosts.admits("unknown-chat", &candidate).unwrap());
+    }
+}

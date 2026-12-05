@@ -507,7 +507,6 @@
         "crates/nessa-sandbox/",
         "crates/nessa-sandbox-runner/",
         "crates/nessa-protocol/src/sandbox_runner.rs",
-        "crates/nessa-postgres/src/sandboxes.rs",
         "crates/nessa-conversation/src/infrastructure/sandbox_environment.rs",
         "crates/nessa-conversation/src/infrastructure/background_tasks/sandbox.rs",
         "crates/nessa-conversation/src/infrastructure/access_policy/cedar/sandboxes.cedar",

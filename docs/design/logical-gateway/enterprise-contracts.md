@@ -38,7 +38,7 @@ Each fact has one writer. Everything else reads it and keeps no copy of its own.
 | Runner's adopted term; its live runs | runner | runner memory | leader, via `adopted`/`started`/`exited` |
 | Sandbox egress allow set | leader, derived per conversation: `nessa_sandbox::egress::DEFAULT_HOSTS` plus the host of each GitHub App connector attached to the bound profile, each candidate passing Cedar `sandbox.egress` (§14). No one edits it (recorded decision 15) | derived, not stored | runner CONNECT proxy (receives `egressPolicy`) |
 | Sandbox root CA key | `nessa deployment import-sandbox-ca` (P2-H thread H-B) is the only writer | `SecretStore` cell scope, subject `sandbox-root-ca`, sealed with the cell KMS key that the cell manifest names (`[kms] cell_key_id`), through the cell-scope `KeyWrap` that P2-3 is asked for (§18) | `WorkloadIssuer` (signs); egress trust store (public certificate only) |
-| Sandbox workload certificate | `WorkloadIssuer` (P2-6) | issued per `InstanceKey`, delivered at create and on adopt | egress mTLS check |
+| Sandbox workload certificate | `WorkloadIssuer` (P2-6) | issued per `InstanceKey`, delivered only in `adopt` | egress mTLS check |
 | The origin this deployment answers to | `ServedOrigin`, from `NESSA_PUBLIC_ORIGIN` | env, rendered from the cell manifest | every route, CSP, cookies, bearer rule, `deployment check` |
 | Which deployments a cell serves | `TenancyStore::put` (P3-1) | `c_<cell>.org_tenancy` | `DeploymentHost` |
 | Which cell serves a deployment | `PlacementStore` (P3-2) | control plane `cp.*` | router (cache through `PlacementFeed`), cell (421) |
@@ -732,8 +732,23 @@ The contract suite is `sandbox_store_contract(first: &dyn SandboxStore, second: 
 
 Adapters:
 - memory: `nessa-sandbox/src/infrastructure/memory_store.rs`;
-- SQLite: `nessa-sandbox/src/infrastructure/sqlite_store.rs`;
-- Postgres: `crates/nessa-postgres/src/sandboxes.rs`, with tables `sandbox_fence(singleton, epoch)` and `sandbox_records(sandbox text pk, revision bigint, body bytea)`, schema component `sandboxes` v1.
+- SQLite and Postgres: one adapter, `SqlSandboxStore` in `nessa-sandbox/src/infrastructure/sql_store.rs`, over the fenced `nessa_sql::SqlStore` (P2-3). Its schema `nessa_sandbox::infrastructure::SQL_SCHEMA` (store name `sandboxes`, v1) has tables `sandbox_revision(singleton, last)` and `sandbox_records(sandbox pk, revision, body)`; the body is the record as JSON. The fence is the SQL store's own. The leader opens it with its other SQL stores while it acquires (`SANDBOXES` in `composition/leader.rs` `SQL_STORES`), so the fence is raised before any read. There is no `nessa-postgres/src/sandboxes.rs`.
+
+#### 2.6.1 Controller, admission and runner hub (P2-6c, as built)
+
+The lifecycle is modelled in `docs/state/tla/services/gateway/SandboxController.tla` (pages `gateway-sandbox-controller` and `gateway-sandbox-controller-restore`, probes in `scripts/state-docs/probes/sandbox-controller.mjs`). The pure decisions are `nessa_sandbox::application::lifecycle`; `SandboxController` only reads, decides, writes and then calls the provider.
+- **Wake** writes `Waking` at the next generation, then the bootstrap secret, then asks `create` (or `restore` from the record's snapshot). The runner's environment is only `NESSA_RUNNER_URL` (literal) and `NESSA_BOOTSTRAP_TOKEN` (`EnvValue::Secret`, subject `sandbox-bootstrap:<instance name>`). Nothing else is delivered at create.
+- **Admit** verifies the `nsb1`/`nss1` credential, accepts a `hello` only for the record's own key (`ForeignIncarnation`, `ForeignGeneration`, `Superseded`, `Destroyed` otherwise), writes `Awake`, deletes the bootstrap secret, and answers `adopt` with a session token, the workload certificate and `egressPolicy`.
+- **Sleep** asks the runner to snapshot, asks the provider, and commits `Stopping` with the snapshot only at the revision it read (`SnapshotAtRevision`): an answer that arrives after a reset or any other write is dropped and its snapshot deleted.
+- **Reset** writes `Asleep` with no snapshot at a new generation; **destroy** keeps a `Destroying` tombstone so no key of that sandbox is ever asked again (`TombstoneOnDestroy`). A record of another store incarnation is rolled forward to `Asleep` under the leader's incarnation before any decision (`RollForwardStore`).
+- **Sweep** settles `Stopping`, times out a lost wake, puts to sleep an `Awake` record whose runner has been absent past the budget, and destroys provider instances no record serves.
+
+Ports that stand in until their owners land:
+- `SandboxSecrets` (read, write, delete by scope and subject) stands in for P2-3's `SecretStore`; the root CA is cell scope `sandbox-root-ca`, stored as JSON `{certPem, keyPem}`. `MemorySandboxSecrets` and `write_test_root` serve tests until the cell-scope `KeyWrap` lands.
+- `RunnerTokenSigner` (Ed25519 sign and verify) stands in for the deployment signer; `MemoryRunnerTokenSigner` until then.
+- `TurnTokenMinter` (`NoModelAccounts`, refuses `model_account_missing`) until 5a; `GitCredentialSource` (`NoGithubInstallations`, refuses `github_unavailable`) until 5b. The hub checks incarnation, epoch, conversation and (for git) the allow set's git hosts before either is asked.
+
+`RunnerHub` (`nessa-gateway::sandbox_runner`) serves `GET /v1/sandbox-runner` (`router(hub)`): an `Origin` other than a trusted one is refused 403 before the upgrade, frames are capped at `MAX_FRAME_BYTES`, the first frame must be `hello` within the handshake time, one connection per sandbox (a newer one replaces the older), keepalives both ways, silence past `SILENCE_LIMIT` closes, and the session is renewed with a fresh `adopt` every `SESSION_RENEWAL`. It is the controller's `RunnerLink`. `egressPolicy.revision` counts per connection from the `adopt` that opened it. Composition mounts the route on the leader's router when a provider is configured (6d).
 
 ### 2.7 `WorkloadIssuer` (P2-6; `nessa-sandbox::application::workload`)
 
@@ -745,7 +760,7 @@ pub trait WorkloadIssuer: Send + Sync + 'static {
 }
 ```
 
-It signs with the sandbox root CA key (§11), read through `SecretStore` cell scope `sandbox-root-ca`. The certificate is delivered as `EnvValue::Secret` at create, with a 24 h TTL, and re-issued in every `adopt`.
+It signs with the sandbox root CA key (§11), read through `SecretStore` cell scope `sandbox-root-ca` (the `SandboxSecrets` port until P2-3's lands, §2.6.1). The certificate is delivered only in `adopt`, with a 24 h TTL, and re-issued in every `adopt`; the runner has none before it is admitted.
 
 The contract suite is `workload_contract(issuer: &dyn WorkloadIssuer, root_pem: &str)`; the memory adapter (`MemoryWorkloadIssuer`, its own in-memory root) runs it in P2-6.0, and 6c's `SecretStore`-backed issuer runs it too. A TTL above 24 h is `IssueError::TtlTooLong`. The relay and egress cases need the relay and the egress, so they run in 6c (and 5a for the egress).
 

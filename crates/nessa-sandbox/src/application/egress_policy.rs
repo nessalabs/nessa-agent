@@ -108,17 +108,17 @@ impl EgressAllowSet {
             if !self.policy.admits(conversation, &candidate)? {
                 continue;
             }
+            if candidate.origin == EgressOrigin::Connector
+                && !allowed.git_hosts.contains(&candidate.host)
+            {
+                allowed.git_hosts.push(candidate.host.clone());
+            }
             if allowed
                 .hosts
                 .iter()
                 .any(|kept| kept.host == candidate.host && kept.port == candidate.port)
             {
                 continue;
-            }
-            if candidate.origin == EgressOrigin::Connector
-                && !allowed.git_hosts.contains(&candidate.host)
-            {
-                allowed.git_hosts.push(candidate.host.clone());
             }
             allowed.hosts.push(candidate);
         }
