@@ -44,35 +44,57 @@ export type HostedTokens = {
 export interface HostedTokenStore {
   load(key: string): Promise<HostedTokens | undefined>
   save(key: string, tokens: HostedTokens | undefined): Promise<void>
+  /**
+   * Where the tokens are kept. Stores that name the same place read and
+   * write the same tokens, so they share each gateway's turn and
+   * generation. A store that names none keeps them in the realm's one
+   * place: every such store in this window is the same tokens (a desktop
+   * reconnect makes a new store over the same gateway entry).
+   */
+  readonly place?: object
 }
 
-const holders = new Map<string, Promise<unknown>>()
+/** One gateway's tokens in one place: whose turn it is, and their generation. */
+interface Slot {
+  holder: Promise<unknown> | undefined
+  generation: number
+}
+
+const REALM = {}
+const places = new WeakMap<object, Map<string, Slot>>()
+
+/** The one slot for gateway `key` in the place `store` keeps its tokens. */
+function slotOf(store: HostedTokenStore, key: string): Slot {
+  const place = store.place ?? REALM
+  let slots = places.get(place)
+  if (!slots) places.set(place, (slots = new Map()))
+  let slot = slots.get(key)
+  if (!slot) slots.set(key, (slot = { holder: undefined, generation: 0 }))
+  return slot
+}
 
 /**
- * Run `work` once every earlier holder of gateway `key` in this realm has
- * finished, whichever `HostedSignIn` and store it came through: a reconnect
- * makes a new one, and it must still wait for a refresh the last one has out.
+ * Run `work` once every earlier holder of `slot` has finished, whichever
+ * `HostedSignIn` it came through: a reconnect makes a new one, and it must
+ * still wait for a refresh the last one has out.
  */
-function holding<T>(key: string, work: () => Promise<T>): Promise<T> {
-  const before = holders.get(key) ?? Promise.resolve()
+function holding<T>(slot: Slot, work: () => Promise<T>): Promise<T> {
+  const before = slot.holder ?? Promise.resolve()
   const turn = before.then(work, work)
   const settled = turn.then(
     () => {},
     () => {},
   )
-  holders.set(key, settled)
+  slot.holder = settled
   void settled.then(() => {
-    if (holders.get(key) === settled) holders.delete(key)
+    if (slot.holder === settled) slot.holder = undefined
   })
   return turn
 }
 
-const generations = new Map<string, number>()
-const generationOf = (key: string) => generations.get(key) ?? 0
-const replaced = (key: string) => generations.set(key, generationOf(key) + 1)
-
-/** Keeps tokens for this process only. */
+/** Keeps tokens for this process only, in a place of its own. */
 export class MemoryHostedTokenStore implements HostedTokenStore {
+  readonly place = this
   private readonly held = new Map<string, HostedTokens>()
   async load(key: string) {
     return this.held.get(key)
@@ -244,6 +266,7 @@ export class HostedSignIn {
   private metadata: ProviderMetadata | undefined
   private refreshing: Promise<HostedTokens> | undefined
   readonly key: string
+  private readonly slot: Slot
 
   private constructor(
     readonly origin: string,
@@ -253,6 +276,7 @@ export class HostedSignIn {
     private readonly now: () => number,
   ) {
     this.key = `${origin}#${descriptor.audience}`
+    this.slot = slotOf(store, this.key)
   }
 
   /** Sign-in for the gateway at `gatewayUrl`, or `undefined` when it is not hosted. */
@@ -367,20 +391,20 @@ export class HostedSignIn {
           back.searchParams.get("error") ??
           "the provider did not sign you in",
       )
-    const began = generationOf(this.key)
+    const began = this.slot.generation
     const tokens = await this.exchange({
       grant_type: "authorization_code",
       code,
       redirect_uri: request.redirectUri,
       code_verifier: request.verifier,
     })
-    await holding(this.key, async () => {
-      if (generationOf(this.key) !== began)
+    await holding(this.slot, async () => {
+      if (this.slot.generation !== began)
         throw new HostedSignInError(
           "superseded",
           "a sign-out or a newer sign-in replaced this sign-in",
         )
-      replaced(this.key)
+      this.slot.generation += 1
       await this.store.save(this.key, tokens)
     })
     return tokens
@@ -441,21 +465,21 @@ export class HostedSignIn {
 
   /** The tokens held now, if any. */
   async tokens(): Promise<HostedTokens | undefined> {
-    return holding(this.key, () => this.store.load(this.key))
+    return holding(this.slot, () => this.store.load(this.key))
   }
 
   /** Hold `tokens` for this gateway (a host that ran the code exchange itself). */
   async hold(tokens: HostedTokens): Promise<void> {
-    await holding(this.key, () => {
-      replaced(this.key)
+    await holding(this.slot, () => {
+      this.slot.generation += 1
       return this.store.save(this.key, tokens)
     })
   }
 
   /** Forget this gateway's tokens, once any refresh that is out has finished. */
   async signOut(): Promise<void> {
-    await holding(this.key, () => {
-      replaced(this.key)
+    await holding(this.slot, () => {
+      this.slot.generation += 1
       return this.store.save(this.key, undefined)
     })
   }
@@ -477,7 +501,7 @@ export class HostedSignIn {
    */
   private current(force: boolean): Promise<HostedTokens> {
     const run = () =>
-      holding(this.key, async () => {
+      holding(this.slot, async () => {
         const held = await this.store.load(this.key)
         if (!held)
           throw new HostedSignInError("signed_out", "sign in to this organization first")
