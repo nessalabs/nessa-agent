@@ -7000,8 +7000,8 @@ export interface ModelUsageRow {
   /** True when the owning team had no key for this provider and the organization paid. */
   payerFallback: boolean
   provider: ModelProviderName
-  /** The model the request named. */
-  model: string
+  /** The model the request named, cut to 256 bytes. Absent when the request named none (a body the egress could not read, refused before forwarding). */
+  model?: string
   /** Absent unless outcome is settled. */
   usage?: ModelUsageTokens
   /** Cost in millionths of a US dollar from the price table named by priceVersion. */
@@ -7258,7 +7258,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 245,
+  maxReadyMethods: 249,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7719,6 +7719,10 @@ export const ProductMethod = {
   GuestKey: "guest.key",
   GuestDial: "guest.dial",
   GuestHangUp: "guest.hangUp",
+  BudgetList: "budget.list",
+  BudgetSet: "budget.set",
+  BudgetRemove: "budget.remove",
+  ModelUsageList: "modelUsage.list",
   ProfileList: "profile.list",
   ProfileSave: "profile.save",
   ProfileRemove: "profile.remove",
@@ -7987,6 +7991,10 @@ export const productReadyMethods = [
   "guest.key",
   "guest.dial",
   "guest.hangUp",
+  "budget.list",
+  "budget.set",
+  "budget.remove",
+  "modelUsage.list",
   "profile.list",
   "profile.save",
   "profile.remove",
@@ -8236,6 +8244,10 @@ export const productMethodGrants = {
   "guest.key": "credential.manage",
   "guest.dial": "credential.manage",
   "guest.hangUp": "credential.manage",
+  "budget.list": "budget.manage",
+  "budget.set": "budget.manage",
+  "budget.remove": "budget.manage",
+  "modelUsage.list": "usage.read",
   "profile.list": "conversation.write",
   "profile.save": "conversation.write",
   "profile.remove": "conversation.write",

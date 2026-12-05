@@ -3,13 +3,17 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use nessa_deployment::{DeploymentId, Epoch};
+use nessa_deployment::Epoch;
 use nessa_gateway::cli::entrypoint::EGRESS_HELP;
 use nessa_gateway::env::{self as gateway_env, Environment};
+use nessa_gateway::product::BudgetRoutes;
+use nessa_model_egress::application::{
+    AccountsAt, CostLimitStore, EgressStoreError, LimitApplied, RowPage, RowQuery, UsageRead,
+};
 use nessa_model_egress::application::{
     Egress, EgressParts, EgressStore, EpochView, Held, ModelGateway, TokenVerifier,
 };
-use nessa_model_egress::domain::PriceTable;
+use nessa_model_egress::domain::{BudgetScope, CostLimit, LimitPeriod, LimitsAt, PriceTable};
 use nessa_model_egress::infrastructure::anthropic::{self, AnthropicGateway};
 use nessa_model_egress::infrastructure::keys_file::FileModelKeys;
 use nessa_model_egress::infrastructure::openai::{self, OpenaiGateway};
@@ -18,8 +22,7 @@ use nessa_model_egress::infrastructure::route_term::CachedTerm;
 use nessa_model_egress::infrastructure::signer::{Ed25519Check, SignerFiles};
 use nessa_model_egress::infrastructure::{http, Ledger, SCHEMA};
 use nessa_model_egress::LOCAL_DEPLOYMENT;
-use nessa_postgres::{BlockingDatabase, DeploymentSchemas, PoolOptions};
-use nessa_sql::{PostgresTarget, SqlStore};
+use nessa_sql::SqlStore;
 use tokio::net::TcpListener;
 
 use crate::core::RunError;
@@ -226,6 +229,12 @@ impl Place {
                     .into(),
             ));
         }
+        if variable("NESSA_LEDGER_DATABASE_URL").is_some() {
+            return Err(RunError::Agent(
+                "NESSA_LEDGER_DATABASE_URL names a shared deployment's ledger; a local egress keeps its ledger in the namespace"
+                    .into(),
+            ));
+        }
         let namespace = config.namespace().ok_or_else(|| {
             RunError::Agent("nessa egress serve: no local namespace is configured".into())
         })?;
@@ -252,28 +261,12 @@ impl Place {
     }
 
     async fn ledger(&self) -> Result<Ledger, RunError> {
-        let url = variable("NESSA_LEDGER_DATABASE_URL");
-        let deployment = local_deployment()?;
         let path = gateway_env::egress_ledger(&self.namespace);
         tokio::task::spawn_blocking(move || -> Result<Ledger, RunError> {
-            let store = match url {
-                Some(url) => {
-                    let database = BlockingDatabase::open(&url, PoolOptions::default())
-                        .map_err(|error| failed("ledger")(&error))?;
-                    let target = PostgresTarget {
-                        database,
-                        schema: DeploymentSchemas::usage(&deployment),
-                    };
-                    SqlStore::postgres(&target, SCHEMA, Epoch::FIRST)
-                }
-                None => {
-                    let directory = path.parent().unwrap_or_else(|| Path::new("."));
-                    nessa_local_storage::create_directory(directory)
-                        .map_err(|error| failed("ledger")(&error))?;
-                    SqlStore::sqlite(&path, SCHEMA, Epoch::FIRST)
-                }
-            };
-            store
+            let directory = path.parent().unwrap_or_else(|| Path::new("."));
+            nessa_local_storage::create_directory(directory)
+                .map_err(|error| failed("ledger")(&error))?;
+            SqlStore::sqlite(&path, SCHEMA, Epoch::FIRST)
                 .map(Ledger::over)
                 .map_err(|error| failed("ledger")(&error))
         })
@@ -289,8 +282,100 @@ impl Place {
     }
 }
 
-fn local_deployment() -> Result<DeploymentId, RunError> {
-    DeploymentId::new(LOCAL_DEPLOYMENT).map_err(|error| failed("local deployment")(&error))
+pub(super) fn budget_routes(config: &Environment) -> Option<Arc<BudgetRoutes>> {
+    if config.shared_deployment().is_some() {
+        return None;
+    }
+    let place = match Place::of(config) {
+        Ok(place) => place,
+        Err(error) => {
+            tracing::warn!(%error, "no local namespace for the egress ledger; budget and usage methods answer budget_store_unavailable");
+            return None;
+        }
+    };
+    let ledger = Arc::new(LedgerOnUse {
+        place,
+        opened: tokio::sync::Mutex::new(None),
+    });
+    Some(Arc::new(BudgetRoutes {
+        limits: ledger.clone(),
+        usage: ledger,
+    }))
+}
+
+struct LedgerOnUse {
+    place: Place,
+    opened: tokio::sync::Mutex<Option<Arc<Ledger>>>,
+}
+
+impl LedgerOnUse {
+    async fn ledger(&self) -> Result<Arc<Ledger>, EgressStoreError> {
+        let mut opened = self.opened.lock().await;
+        if let Some(ledger) = opened.as_ref() {
+            return Ok(Arc::clone(ledger));
+        }
+        let ledger = Arc::new(
+            self.place
+                .ledger()
+                .await
+                .map_err(|error| EgressStoreError::Unavailable(error.to_string()))?,
+        );
+        *opened = Some(Arc::clone(&ledger));
+        Ok(ledger)
+    }
+}
+
+#[async_trait::async_trait]
+impl CostLimitStore for LedgerOnUse {
+    async fn list(&self) -> Result<LimitsAt, EgressStoreError> {
+        self.ledger().await?.list().await
+    }
+
+    async fn put(
+        &self,
+        request: &str,
+        expected: u64,
+        limit: &CostLimit,
+    ) -> Result<LimitApplied, EgressStoreError> {
+        self.ledger().await?.put(request, expected, limit).await
+    }
+
+    async fn remove(
+        &self,
+        request: &str,
+        expected: u64,
+        scope: &BudgetScope,
+        period: LimitPeriod,
+        by: &str,
+    ) -> Result<LimitApplied, EgressStoreError> {
+        self.ledger()
+            .await?
+            .remove(request, expected, scope, period, by)
+            .await
+    }
+
+    async fn replayed(
+        &self,
+        request: &str,
+        fingerprint: &str,
+    ) -> Result<Option<LimitApplied>, EgressStoreError> {
+        self.ledger().await?.replayed(request, fingerprint).await
+    }
+}
+
+#[async_trait::async_trait]
+impl UsageRead for LedgerOnUse {
+    async fn rows(&self, query: &RowQuery) -> Result<RowPage, EgressStoreError> {
+        self.ledger().await?.rows(query).await
+    }
+
+    async fn accounts(&self) -> Result<AccountsAt, EgressStoreError> {
+        self.ledger().await?.accounts().await
+    }
+
+    async fn spend(&self) -> Result<AccountsAt, EgressStoreError> {
+        self.ledger().await?.spend().await
+    }
 }
 
 async fn stopped() {
