@@ -172,8 +172,9 @@
 }
 
 .shared-row {
+  --teams-name-line: 20px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   width: 100%;
   padding: 8px 10px;
@@ -201,16 +202,17 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 22px;
+  height: 22px;
+  margin-block-start: calc((var(--teams-name-line) - 22px) / 2);
   border-radius: var(--desktop-radius-sm);
   background: var(--teams-surface);
   color: var(--desktop-muted);
 }
 
 .shared-row-icon svg {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
 }
 
 .shared-chat-scroll {

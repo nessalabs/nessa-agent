@@ -123,11 +123,20 @@
   align-self: start;
 }
 
+.project-chats-row .desktop-list-row-title {
+  line-height: 20px;
+}
+
+.project-chats-row .desktop-list-row-leading {
+  align-self: start;
+}
+
 .project-chats-time {
   min-width: 52px;
   color: var(--desktop-faint);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  line-height: 20px;
   text-align: right;
 }
 

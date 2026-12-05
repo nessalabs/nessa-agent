@@ -360,7 +360,7 @@ const ChatRow = memo(function ChatRow({
         className="project-chats-row"
         data-chat={sessionId}
         data-status={session.status}
-        leading={<AgentTile model={session.model} size={36} />}
+        leading={<AgentTile model={session.model} size={20} />}
         title={title}
         description={session.preview || undefined}
         trailing={
