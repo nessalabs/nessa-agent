@@ -118,6 +118,7 @@ const outcomes: Readonly<Record<ConversationErrorCode, Outcome>> = {
   // An installed app over what it may keep or run, refused before anything
   // was written: not this lane's room, so not "busy".
   [ConversationErrorCode.AppLimitReached]: "failed",
+  [ConversationErrorCode.SandboxResetDenied]: "failed",
   [ConversationErrorCode.ConversationConfigurationChanged]: "failed",
   [ConversationErrorCode.ConversationStateUnreadable]: "failed",
   [ConversationErrorCode.DeferredSourceUnavailable]: "failed",

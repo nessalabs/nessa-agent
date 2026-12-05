@@ -190,6 +190,8 @@ export function rejectedBeforeDispatch(code: ConversationErrorCode): boolean {
     // agent.
     case ConversationErrorCode.AppLimitReached:
       return true
+    case ConversationErrorCode.SandboxResetDenied:
+      return true
     // `temporarily_unavailable` is the one worth naming: a supervising task
     // also reports it when work it had already admitted was lost, so it is not
     // a refusal at all. The rest are either certainly after dispatch, or not

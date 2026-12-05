@@ -2858,6 +2858,7 @@ function reasonFor(
     case ConversationErrorCode.IdempotencyConflict:
     case ConversationErrorCode.DrivePolicyUnenforceable:
     case ConversationErrorCode.Revoked:
+    case ConversationErrorCode.SandboxResetDenied:
       return uncertain ? "unavailable" : "not-supported"
     case ConversationErrorCode.DeferredSourceUnavailable:
       return "source-gone"
