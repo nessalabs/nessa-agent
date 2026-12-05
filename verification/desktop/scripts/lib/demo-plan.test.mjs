@@ -43,6 +43,23 @@ test("every size, seed and agent set gives one plan, the same each time, inside 
         project.chats.length >= spec.chats[0] && project.chats.length <= spec.chats[1],
       )
       assert.ok(spec.agents.includes(project.agent))
+      assert.ok(
+        project.tasks.length >= spec.tasks[0] && project.tasks.length <= spec.tasks[1],
+      )
+      const named = project.tasks.flatMap((task) => [
+        task.title,
+        ...task.subs.map((sub) => sub.title),
+      ])
+      assert.equal(new Set(named).size, named.length, "task titles are distinct")
+      for (const task of project.tasks) {
+        assert.ok(["todo", "backlog", "done", "canceled"].includes(task.state))
+        assert.ok(task.subs.length <= 3)
+        if (task.state === "done" || task.state === "canceled")
+          assert.ok(
+            task.subs.every((sub) => sub.state === "done"),
+            "a closed task has no open steps",
+          )
+      }
     }
     assert.equal(plan.loose.length, spec.loose)
     const titles = chats.map((chat) => chat.title)
@@ -88,6 +105,14 @@ test("every size, seed and agent set gives one plan, the same each time, inside 
     }
     const counts = demoCounts(plan)
     assert.equal(counts.projects, spec.projects)
+    assert.equal(
+      counts.tasks,
+      plan.projects.reduce(
+        (sum, project) =>
+          sum + project.tasks.reduce((all, task) => all + 1 + task.subs.length, 0),
+        0,
+      ),
+    )
     assert.equal(counts.chats, chats.length + (plan.long ? 1 : 0))
     assert.equal(
       counts.turns,
