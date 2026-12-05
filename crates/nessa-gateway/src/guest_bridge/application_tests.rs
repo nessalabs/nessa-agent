@@ -152,7 +152,13 @@ impl GuestDialer for NoDial {
 fn bridges() -> (GuestBridges, Arc<Wall>) {
     let wall = Arc::new(Wall(AtomicU64::new(NOW)));
     (
-        GuestBridges::new(guest().device_key(), open, wall.clone(), Arc::new(NoDial)),
+        GuestBridges::new(
+            guest().device_key(),
+            open,
+            wall.clone(),
+            Arc::new(NoDial),
+            Arc::new(nessa_auth::adapters::cedar::guest_bridge::CedarLinkUsePolicy::new().unwrap()),
+        ),
         wall,
     )
 }

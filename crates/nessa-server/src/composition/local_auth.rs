@@ -454,6 +454,10 @@ pub(super) async fn product_state(
         nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new()
             .map_err(|_| RunError::Agent("the guest call policy did not load".into()))?,
     );
+    let link_uses: Arc<dyn nessa_auth::application::org_link::LinkUsePolicy> = Arc::new(
+        nessa_auth::adapters::cedar::guest_bridge::CedarLinkUsePolicy::new()
+            .map_err(|_| RunError::Agent("the link use policy did not load".into()))?,
+    );
     let session_journal: Arc<dyn nessa_auth::application::session::SessionJournal> = Arc::new(
         crate::conversation::infrastructure::DurableSessionJournal::new(
             conversation_root(namespace).join("audit").join("sessions"),
@@ -479,6 +483,7 @@ pub(super) async fn product_state(
                 prepared.guest_key(),
                 uptime.clone(),
             )),
+            link_uses.clone(),
         ))
     });
     // The web tunnel rides the native listener. With none to run, a

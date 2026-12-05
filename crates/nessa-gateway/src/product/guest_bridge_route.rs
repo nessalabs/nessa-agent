@@ -97,6 +97,7 @@ where
         }
         Err(_) => return Some(SessionCloseReason::GuestRetry),
     };
+    let lease_id = lease.id;
     let _open = OpenBridge {
         bridges: bridges.clone(),
         gateway,
@@ -181,6 +182,7 @@ where
                             }
                         }
                         Passage::Kept => {}
+                        Passage::RefreshRefused => bridges.refresh_refused(&gateway, lease_id),
                         Passage::Close(reason) => return Some(reason),
                     }
                 }
@@ -270,8 +272,10 @@ async fn authenticate_on(
             }
             continue;
         }
-        if let Passage::Close(reason) = from_personal_gateway(&answer) {
-            return Err(reason);
+        match from_personal_gateway(&answer) {
+            Passage::Close(reason) => return Err(reason),
+            Passage::RefreshRefused => return Err(SessionCloseReason::GuestRetry),
+            Passage::Forward | Passage::Kept => {}
         }
     }
 }
@@ -349,6 +353,7 @@ fn from_window(text: &str) -> Result<(), String> {
 enum Passage {
     Forward,
     Kept,
+    RefreshRefused,
     Close(SessionCloseReason),
 }
 
@@ -367,7 +372,7 @@ fn from_personal_gateway(text: &str) -> Passage {
         return if frame["ok"] == true {
             Passage::Kept
         } else {
-            Passage::Close(SessionCloseReason::GuestRetry)
+            Passage::RefreshRefused
         };
     }
     if frame["type"] == "event" && frame["event"] == product_event::SESSION_TERMINATED {

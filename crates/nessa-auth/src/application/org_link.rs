@@ -187,6 +187,15 @@ impl LinkOrg<'_> {
     }
 }
 
+pub struct LinkUseFacts<'a> {
+    pub caller: &'a PrincipalId,
+    pub linked_by: &'a PrincipalId,
+}
+
+pub trait LinkUsePolicy: Send + Sync {
+    fn admits(&self, facts: &LinkUseFacts<'_>) -> Result<bool, AccessError>;
+}
+
 pub trait OrgLinks: Send + Sync {
     fn current(&self) -> PortFuture<'_, Option<OrgLink>, AccessError>;
 }

@@ -22,7 +22,7 @@ fn the_window_cannot_send_session_or_guest_methods_or_the_bridge_ids() {
 }
 
 #[test]
-fn the_bridge_keeps_its_own_answers_and_turns_a_refused_refresh_into_retry() {
+fn the_bridge_keeps_its_own_answers_and_tells_a_refused_refresh_apart() {
     let kept =
         text(json!({"type": "res", "id": "nessa-l:3", "ok": true, "payload": {"untilMs": 1}}));
     assert!(matches!(from_personal_gateway(&kept), Passage::Kept));
@@ -32,7 +32,7 @@ fn the_bridge_keeps_its_own_answers_and_turns_a_refused_refresh_into_retry() {
     }));
     assert!(matches!(
         from_personal_gateway(&refused),
-        Passage::Close(SessionCloseReason::GuestRetry)
+        Passage::RefreshRefused
     ));
     let window =
         text(json!({"type": "res", "id": "w1", "ok": true, "payload": {"note": "nessa-l:"}}));

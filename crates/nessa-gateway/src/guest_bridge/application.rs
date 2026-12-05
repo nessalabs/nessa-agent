@@ -1,5 +1,5 @@
 use futures_util::{future::BoxFuture, Sink, Stream};
-use nessa_auth::application::org_link::OrgLink;
+use nessa_auth::application::org_link::{LinkUseFacts, LinkUsePolicy, OrgLink};
 use nessa_auth::application::ports::{AccessError, Clock, PortFuture};
 use nessa_auth::domain::org_statement::{
     accept_guest_dial, GuestSessionFacts, StatementRefusal, VerifiedStatement,
@@ -95,6 +95,7 @@ pub struct GuestBridges {
     open: StatementOpener,
     clock: Arc<dyn Clock>,
     dialer: Arc<dyn GuestDialer>,
+    uses: Arc<dyn LinkUsePolicy>,
     dials: Mutex<Dials>,
 }
 
@@ -139,12 +140,14 @@ impl GuestBridges {
         open: StatementOpener,
         clock: Arc<dyn Clock>,
         dialer: Arc<dyn GuestDialer>,
+        uses: Arc<dyn LinkUsePolicy>,
     ) -> Self {
         Self {
             guest_key,
             open,
             clock,
             dialer,
+            uses,
             dials: Mutex::new(Dials::default()),
         }
     }
@@ -183,10 +186,15 @@ impl GuestBridges {
         caller: &PrincipalId,
     ) -> Result<Linked, DialRefusal> {
         let linked = self.linked(links).await?;
-        if &linked.linked_by != caller {
-            return Err(DialRefusal::NotTheLinker);
+        let facts = LinkUseFacts {
+            caller,
+            linked_by: &linked.linked_by,
+        };
+        match self.uses.admits(&facts) {
+            Ok(true) => Ok(linked),
+            Ok(false) => Err(DialRefusal::NotTheLinker),
+            Err(_) => Err(DialRefusal::Unavailable),
         }
-        Ok(linked)
     }
 
     async fn read_link(&self, links: &dyn HeldLinks) -> Result<Linked, DialRefusal> {
