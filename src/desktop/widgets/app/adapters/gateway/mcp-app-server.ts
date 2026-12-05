@@ -114,6 +114,9 @@ const outcomes: Readonly<Record<ConversationErrorCode, Outcome>> = {
   [ConversationErrorCode.Revoked]: "failed",
   [ConversationErrorCode.RevokedAfterSave]: "failed",
   [ConversationErrorCode.UnavailableAfterSave]: "failed",
+  [ConversationErrorCode.ProfileRequired]: "failed",
+  [ConversationErrorCode.ProfileNotUsable]: "failed",
+  [ConversationErrorCode.OwnerRequired]: "failed",
   [ConversationErrorCode.ConversationCapacity]: "failed",
   // An installed app over what it may keep or run, refused before anything
   // was written: not this lane's room, so not "busy".

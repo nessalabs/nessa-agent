@@ -27,7 +27,7 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::{
     Channel, ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelPath, ChannelPlace,
-    ChannelRequest, ChannelResources, ChannelTwin, PlaceBox, TwinOf,
+    ChannelRequest, ChannelResources, ChannelTwin, PlaceBox, ProfileId, TwinOf,
 };
 use base64::Engine as _;
 use nessa_auth::application::ports::AccessHold;
@@ -135,11 +135,19 @@ pub(super) async fn dispatch(
             let Some(to) = requested_owner(&caller, Some(&params.to)) else {
                 return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
             };
+            let profile = match params.profile_id.as_deref().map(ProfileId::new) {
+                None => None,
+                Some(Some(profile)) => Some(profile),
+                Some(None) => return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str()),
+            };
             let _held = match give_hold(state, session, &to).await {
                 Ok(held) => held,
                 Err(error) => return refused(&frame.id, error),
             };
-            match service.transfer_owner(&caller, &work, to).await {
+            match service
+                .transfer_owner(&caller, &work, to, profile.as_ref())
+                .await
+            {
                 Ok(moved) => success(
                     &frame.id,
                     &OwnerTransferResult {
@@ -604,6 +612,8 @@ fn refused(request_id: &str, error: ChannelError) -> OutgoingMessage {
         ChannelError::PlaceChanged => ChannelErrorCode::PlaceChanged,
         ChannelError::BoxNotFound => ChannelErrorCode::BoxNotFound,
         ChannelError::HoldsIssues => ChannelErrorCode::ChannelHoldsIssues,
+        ChannelError::OwnerRequired => ChannelErrorCode::OwnerRequired,
+        ChannelError::ProfileNotUsable => ChannelErrorCode::ProfileNotUsable,
         ChannelError::Copy(CopyRefusal::TooLarge) => ChannelErrorCode::ChannelFolderTooLarge,
         ChannelError::Copy(CopyRefusal::Gone) => ChannelErrorCode::ChannelCopyGone,
         ChannelError::Copy(CopyRefusal::Mismatch) => ChannelErrorCode::ChannelCopyMismatch,

@@ -2,7 +2,7 @@
 id: gateway-team-profile
 title: "Edit a team's agent profile while its chats run"
 kind: statechart
-status: proposed
+status: mixed
 parent: gateway
 summary: "A team chat's turn fixes its owning team, model and payer at turn
   start; a connector call is decided against the profile's attachments at the
@@ -13,6 +13,15 @@ sources:
   - docs/state/tla/services/gateway/TeamProfile.tla
   - docs/adr/todo/1705-logical-gateway-per-organization.md
   - crates/nessa-server/src/composition/mcp_servers.rs
+  - design/features/gateway/team-profiles.md
+  - crates/nessa-conversation/src/application/agent_profiles.rs
+  - crates/nessa-conversation/src/application/service/team_profiles.rs
+  - crates/nessa-conversation/src/application/service/team_registry.rs
+  - crates/nessa-conversation/src/infrastructure/agent_profiles/mod.rs
+  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/profiles.cedar
+  - crates/nessa-mcp-authorization/src/application/team_connectors.rs
+  - crates/nessa-gateway/src/product/team_profiles.rs
+  - crates/nessa-server/src/composition/profiles.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/TeamProfile.tla
@@ -88,6 +97,33 @@ stateDiagram-v2
   the authority and the transfer check for a clear error.
 - **The model comes from the turn record** (`ModelFixedPerTurn`), as the
   payer does in ModelEgress.
+
+## What is built
+
+`mixed`: the registry, the binding and both profile checks are built; the
+call-time connector check is not yet.
+
+- `Attach` is Cedar `connector.attach` with `profile.no_person_connector`
+  (`AttachTeamOrOrgOnly`), asked by `ConversationService::change_profile`.
+- `Transfer` re-checks the profile in `plan_profile_moves`
+  (`TransferChecksProfile`): a move to a team needs a profile that team may
+  use, and a move to a person unbinds. The binding and the owner are two
+  stores: a transfer checks before it writes, moves first and binds after,
+  and a repeat of a cut-short transfer finishes it. It plans only over the
+  chats it moves. A fork or an agent-made thread takes its source's profile
+  under the owner lock when Cedar lets its owner use it.
+- `StartTurn` reads the binding and the profile set in `turn_profile` before
+  any agent opens (`StartChecksProfile`), refusing `profile_required` or
+  `profile_not_usable`. It returns `(profile, revision)`; P2-5a's turn record
+  takes them, and until it does a turn runs on the chat's own agent and model.
+- `Call` (`ResolveAtCall`, Cedar `connector.use` at each relay call) and the
+  turn record's model (`ModelFixedAtStart`) land with relay admission and
+  P2-5a's turn facts.
+
+Profiles, connectors and bindings are one fenced store (`team_profiles`), so
+a removal's in-use check and an attach's connector check are read in the
+transaction that writes. Every write holds one lock per organization (a
+Postgres advisory lock; SQLite write transactions are already serial).
 
 ## Bounded rule model
 

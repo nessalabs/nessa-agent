@@ -161,6 +161,7 @@ impl ConversationService {
         caller: &ConversationCaller,
         work: &TransferredWork,
         to: Owner,
+        profile: Option<&crate::domain::ProfileId>,
     ) -> Result<OwnerTransferred, ChannelError> {
         let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
         let moving = self.inner.owner_moves.moving().await;
@@ -206,10 +207,14 @@ impl ConversationService {
                     },
                 )?;
                 let from = record.owner().clone();
+                let profiles = self
+                    .plan_profile_moves(caller, std::slice::from_ref(id), &to, profile)
+                    .await?;
                 let moved = usize::from(
                     self.move_conversation(caller, &record, &to, &moving)
                         .await?,
                 );
+                self.apply_profile_moves(caller, profiles.as_ref()).await?;
                 Ok(OwnerTransferred {
                     from,
                     to,
@@ -244,6 +249,19 @@ impl ConversationService {
                             app_namespace: &AppNamespace::DEFAULT,
                         },
                     )?;
+                }
+                let mut inside = Vec::new();
+                for conversation in store.conversations_in(id).await? {
+                    if let Some(record) = self.inner.metadata.load(&conversation).await? {
+                        if record.deletion().is_none() {
+                            inside.push(conversation);
+                        }
+                    }
+                }
+                let profiles = self
+                    .plan_profile_moves(caller, &inside, &to, profile)
+                    .await?;
+                if from != to {
                     let work = self
                         .inner
                         .channel_work
@@ -282,6 +300,7 @@ impl ConversationService {
                         moved += 1;
                     }
                 }
+                self.apply_profile_moves(caller, profiles.as_ref()).await?;
                 Ok(OwnerTransferred {
                     from,
                     to,

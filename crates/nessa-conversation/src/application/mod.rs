@@ -144,6 +144,7 @@
 //!
 //! No surface, product method or view names the port; only composition picks
 //! the adapter.
+pub mod agent_profiles;
 mod app_reviews;
 mod team_turn;
 pub use team_turn::{FactsError, TeamTurnFacts};
@@ -224,9 +225,9 @@ mod workspace_windows;
 pub use crate::domain::ReceiverBinding;
 pub use access_policy::{
     setting_change, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
-    AccessSubject, AskedOf, ConversationAccessPolicyEvaluator, EgressAsk, OwnerAccess,
-    PairedAccess, PairedParty, PairedRefusal, RequestShape, SandboxEgressPolicyEvaluator,
-    ShareTarget,
+    AccessSubject, AskedOf, ConnectorFact, ConversationAccessPolicyEvaluator, EgressAsk,
+    OwnerAccess, PairedAccess, PairedParty, PairedRefusal, ProfileFact, RequestShape,
+    SandboxEgressPolicyEvaluator, ShareTarget,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
@@ -352,6 +353,9 @@ pub use service::{
     MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
 };
 pub use service::{ExportAdmission, ExportHoldFailure, OpenPreparation, FENCE_LEASE_MS};
+pub use service::{
+    ListedConnector, ListedProfile, RegistryApplied, RegistryCaller, TeamRegistryError, TurnProfile,
+};
 pub use service::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
     WINDOW_ANSWER_TIMEOUT,

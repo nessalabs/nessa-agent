@@ -27,35 +27,11 @@
           "lane": "requests",
           "result": "ConnectorAuthorizeResult"
         },
-        "connector.create": {
-          "params": "ConnectorCreateParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ConnectorChangeResult"
-        },
-        "connector.list": {
-          "params": "ConnectorListParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ConnectorListResult"
-        },
-        "connector.remove": {
-          "params": "ConnectorRefParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ConnectorChangeResult"
-        },
         "connector.revoke": {
           "params": "ConnectorRefParams",
           "grant": "conversation.write",
           "lane": "requests",
           "result": "ConnectorChangeResult"
-        },
-        "conversation.setProfile": {
-          "params": "ConversationSetProfileParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ConversationMutationResult"
         },
         "modelAccount.clearKey": {
           "params": "ModelAccountClearKeyParams",
@@ -80,36 +56,6 @@
           "grant": "usage.read",
           "lane": "requests",
           "result": "ModelUsageListResult"
-        },
-        "profile.attachConnector": {
-          "params": "ProfileConnectorParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ProfileChangeResult"
-        },
-        "profile.detachConnector": {
-          "params": "ProfileConnectorParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ProfileChangeResult"
-        },
-        "profile.list": {
-          "params": "ProfileListParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ProfileListResult"
-        },
-        "profile.remove": {
-          "params": "ProfileRemoveParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ProfileChangeResult"
-        },
-        "profile.save": {
-          "params": "ProfileSaveParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ProfileChangeResult"
         }
       },
       "surfaceHints": {
@@ -129,25 +75,9 @@
           "readOnly": false,
           "destructive": false
         },
-        "connector.create": {
-          "readOnly": false,
-          "destructive": false
-        },
-        "connector.list": {
-          "readOnly": true,
-          "destructive": false
-        },
-        "connector.remove": {
-          "readOnly": false,
-          "destructive": true
-        },
         "connector.revoke": {
           "readOnly": false,
           "destructive": true
-        },
-        "conversation.setProfile": {
-          "readOnly": false,
-          "destructive": false
         },
         "modelAccount.clearKey": {
           "readOnly": false,
@@ -163,26 +93,6 @@
         },
         "modelUsage.list": {
           "readOnly": true,
-          "destructive": false
-        },
-        "profile.attachConnector": {
-          "readOnly": false,
-          "destructive": false
-        },
-        "profile.detachConnector": {
-          "readOnly": false,
-          "destructive": false
-        },
-        "profile.list": {
-          "readOnly": true,
-          "destructive": false
-        },
-        "profile.remove": {
-          "readOnly": false,
-          "destructive": true
-        },
-        "profile.save": {
-          "readOnly": false,
           "destructive": false
         }
       },
@@ -206,45 +116,16 @@
           }
         },
         {
-          "def": "OwnerTransferParams",
-          "op": "addProperty",
-          "name": "profileId",
-          "schema": {
-            "type": "string",
-            "pattern": "^pf_[a-z2-7]{10}$",
-            "minLength": 13,
-            "maxLength": 13,
-            "description": "For work moving to a group: the profile its conversations run on there (owned by that group or by the organization). Required when a moving conversation is bound to a profile the new owner may not use; refused profile_not_usable otherwise."
-          }
-        },
-        {
           "def": "BudgetListResult",
           "op": "setListWhole",
           "list": "limits",
           "whole": "crates/nessa-model-egress/src/domain/budget.rs#MAX_COST_LIMITS"
         },
         {
-          "def": "ProfileListResult",
-          "op": "setListWhole",
-          "list": "profiles",
-          "whole": "crates/nessa-conversation/src/application/agent_profiles.rs#MAX_PROFILES"
-        },
-        {
-          "def": "ConnectorListResult",
-          "op": "setListWhole",
-          "list": "connectors",
-          "whole": "crates/nessa-mcp-authorization/src/application/team_connectors.rs#MAX_TEAM_CONNECTORS"
-        },
-        {
           "def": "ConversationErrorCode",
           "op": "appendEnum",
-          "values": [
-            "profile_required",
-            "profile_not_usable",
-            "model_account_missing",
-            "owner_required"
-          ],
-          "descriptionAppend": "profile_required: a team-owned conversation has no profile; bind one with conversation.setProfile. profile_not_usable: the profile is owned by a group other than the conversation's owner, and not by the organization. model_account_missing: neither the owning group nor the organization has a key for the profile's provider. owner_required: on a hosted organization gateway a conversation cannot be owned by a person; conversation.create or owner.transfer must name a team or the organization."
+          "values": ["model_account_missing"],
+          "descriptionAppend": "model_account_missing: neither the owning group nor the organization has a key for the profile's provider."
         }
       ]
     },

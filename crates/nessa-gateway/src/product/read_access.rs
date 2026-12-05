@@ -746,7 +746,7 @@ fn request_shape(frame: &RequestFrame) -> RequestShape<'_> {
                     .and_then(serde_json::Value::as_str)
             })
             .flatten(),
-        grantee: None,
+        ..RequestShape::default()
     }
 }
 
