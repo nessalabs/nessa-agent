@@ -13,19 +13,23 @@ use nessa_protocol::sandbox_runner::{self, Hello, RefusedReason, Secret};
 use nessa_sandbox::{
     application::{
         AdoptionConfig, Budgets, Closing, ControllerError, ControllerParts, ControllerTerm,
-        EgressAllowSet, EgressCandidate, EgressError, EgressHostPolicy, InstanceState,
+        EgressAllowSet, EgressCandidate, EgressError, EgressHostPolicy, Initiator, InstanceState,
         NativeSnapshots, Presence, ProfileGitHosts, Refusal, RunnerAdmission, RunnerLink,
-        RunnerSnapshot, RunnerTokens, SandboxController, SandboxProvider, SandboxSecrets,
-        SandboxState, SandboxStore, SpecTemplate, Woken, BOOTSTRAP_TOKEN,
+        RunnerSnapshot, RunnerTokens, SandboxAction, SandboxController, SandboxProvider,
+        SandboxSecrets, SandboxState, SandboxStore, SpecTemplate, Woken, BOOTSTRAP_TOKEN,
     },
     infrastructure::{
-        write_test_root, MemoryProvider, MemoryRunnerTokenSigner, MemorySandboxSecrets,
-        MemorySandboxStore, SecretWorkloadIssuer,
+        write_test_root, MemoryProvider, MemoryRunnerTokenSigner, MemorySandboxAudit,
+        MemorySandboxSecrets, MemorySandboxStore, SecretWorkloadIssuer,
     },
     EgressRule, HostName, ImageRef, InstanceKey, InstanceNonce, SandboxId, SandboxSize,
 };
 
 const CHAT: &str = "0b7c2f4e-1a2b-4c3d-8e9f-a0b1c2d3e4f5";
+
+fn person() -> Initiator {
+    Initiator::Person("user:ana".to_owned())
+}
 
 struct OpenPolicy;
 
@@ -107,6 +111,7 @@ struct World {
     signer: Arc<MemoryRunnerTokenSigner>,
     clock: Arc<AtomicU64>,
     root: String,
+    audit: MemorySandboxAudit,
 }
 
 fn incarnation(byte: u8) -> StoreIncarnation {
@@ -124,6 +129,7 @@ impl World {
             signer: Arc::new(MemoryRunnerTokenSigner::generate().unwrap()),
             clock: Arc::new(AtomicU64::new(1_000_000)),
             root,
+            audit: MemorySandboxAudit::new(),
         }
     }
 
@@ -162,6 +168,7 @@ impl World {
             },
             budgets: Budgets::default(),
             clock: Arc::new(move || clock.load(Ordering::SeqCst)),
+            audit: Arc::new(self.audit.clone()),
         });
         controller.acquire().unwrap();
         Arc::new(controller)
@@ -228,10 +235,10 @@ async fn a_wake_is_admitted_once_and_adopts_with_a_certificate_and_the_allow_set
     let world = World::new();
     let controller = world.controller(1, incarnation(1));
     let admission = world.admission(&controller);
-    let key = asked(controller.wake(CHAT).await.unwrap());
+    let key = asked(controller.wake(CHAT, person()).await.unwrap());
     assert_eq!(key.generation.get(), 1);
     assert!(matches!(
-        controller.wake(CHAT).await.unwrap(),
+        controller.wake(CHAT, person()).await.unwrap(),
         Woken::AlreadyLive(_)
     ));
     world.boot(&key).await;
@@ -290,7 +297,7 @@ async fn a_forged_or_expired_credential_is_refused() {
     let world = World::new();
     let controller = world.controller(1, incarnation(1));
     let admission = world.admission(&controller);
-    let key = asked(controller.wake(CHAT).await.unwrap());
+    let key = asked(controller.wake(CHAT, person()).await.unwrap());
     world.boot(&key).await;
     let hello = world.hello(&key, 1);
 
@@ -331,7 +338,7 @@ async fn sleep_commits_the_snapshot_and_the_next_wake_restores_it() {
     let controller = world.controller(1, incarnation(1));
     let admission = world.admission(&controller);
     let link = Link::default();
-    let first = asked(controller.wake(CHAT).await.unwrap());
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
     world.boot(&first).await;
     admission.admit(&world.hello(&first, 1)).await.unwrap();
     link.connect(&first);
@@ -341,7 +348,7 @@ async fn sleep_commits_the_snapshot_and_the_next_wake_restores_it() {
         .unwrap();
     let digest = world.provider.workspace_digest(&first).unwrap();
 
-    let snapshot = controller.sleep(CHAT, &link).await.unwrap();
+    let snapshot = controller.sleep(CHAT, person(), &link).await.unwrap();
     assert!(matches!(
         world.record().state,
         SandboxState::Stopping { .. }
@@ -352,7 +359,7 @@ async fn sleep_commits_the_snapshot_and_the_next_wake_restores_it() {
         Some(Closing::Sleeping)
     );
     assert!(matches!(
-        controller.wake(CHAT).await,
+        controller.wake(CHAT, person()).await,
         Err(ControllerError::Refused(Refusal::Wake(_)))
     ));
 
@@ -361,7 +368,7 @@ async fn sleep_commits_the_snapshot_and_the_next_wake_restores_it() {
     }
     assert_eq!(world.record().state, SandboxState::Asleep);
 
-    let second = asked(controller.wake(CHAT).await.unwrap());
+    let second = asked(controller.wake(CHAT, person()).await.unwrap());
     assert_eq!(second.generation.get(), 2);
     world.boot(&second).await;
     assert_eq!(world.provider.workspace_digest(&second).unwrap(), digest);
@@ -372,7 +379,7 @@ async fn a_snapshot_answer_after_a_reset_is_dropped() {
     let world = World::new();
     let controller = world.controller(1, incarnation(1));
     let admission = world.admission(&controller);
-    let first = asked(controller.wake(CHAT).await.unwrap());
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
     world.boot(&first).await;
     admission.admit(&world.hello(&first, 1)).await.unwrap();
     world
@@ -403,7 +410,10 @@ async fn a_snapshot_answer_after_a_reset_is_dropped() {
             key: &InstanceKey,
             upload: Option<nessa_sandbox::application::PresignedUpload>,
         ) -> Result<RunnerSnapshot, ControllerError> {
-            self.controller.reset(CHAT, &Link::default()).await.unwrap();
+            self.controller
+                .reset(CHAT, person(), &Link::default())
+                .await
+                .unwrap();
             self.inner.snapshot(key, upload).await
         }
     }
@@ -413,21 +423,21 @@ async fn a_snapshot_answer_after_a_reset_is_dropped() {
     };
     link.inner.connect(&first);
     assert!(matches!(
-        controller.sleep(CHAT, &link).await.unwrap_err(),
+        controller.sleep(CHAT, person(), &link).await.unwrap_err(),
         ControllerError::Raced | ControllerError::Provider(_)
     ));
     let record = world.record();
     assert_eq!(record.state, SandboxState::Asleep);
     assert_eq!(record.snapshot, None, "the reset's empty disk stands");
 
-    let second = asked(controller.wake(CHAT).await.unwrap());
+    let second = asked(controller.wake(CHAT, person()).await.unwrap());
     world.boot(&second).await;
     assert_eq!(
         world.provider.workspace_digest(&second).unwrap(),
         {
             let empty = World::new();
             let fresh = empty.controller(1, incarnation(1));
-            let key = asked(fresh.wake(CHAT).await.unwrap());
+            let key = asked(fresh.wake(CHAT, person()).await.unwrap());
             empty.provider.workspace_digest(&key).unwrap()
         },
         "the next generation starts on an empty disk"
@@ -440,13 +450,13 @@ async fn a_reset_closes_the_runner_and_refuses_its_late_hello() {
     let controller = world.controller(1, incarnation(1));
     let admission = world.admission(&controller);
     let link = Link::default();
-    let first = asked(controller.wake(CHAT).await.unwrap());
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
     world.boot(&first).await;
     let hello = world.hello(&first, 1);
     admission.admit(&hello).await.unwrap();
     link.connect(&first);
 
-    controller.reset(CHAT, &link).await.unwrap();
+    controller.reset(CHAT, person(), &link).await.unwrap();
     assert!(!link.connected(&first));
     assert_eq!(
         world.provider.state(&first).await.unwrap(),
@@ -456,7 +466,7 @@ async fn a_reset_closes_the_runner_and_refuses_its_late_hello() {
         admission.admit(&hello).await.unwrap_err().0,
         RefusedReason::Superseded
     );
-    let second = asked(controller.wake(CHAT).await.unwrap());
+    let second = asked(controller.wake(CHAT, person()).await.unwrap());
     assert_eq!(second.generation.get(), 2);
 }
 
@@ -466,14 +476,14 @@ async fn a_destroyed_sandbox_keeps_its_record_and_never_wakes() {
     let controller = world.controller(1, incarnation(1));
     let admission = world.admission(&controller);
     let link = Link::default();
-    let first = asked(controller.wake(CHAT).await.unwrap());
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
     world.boot(&first).await;
     let hello = world.hello(&first, 1);
 
-    controller.destroy(CHAT, &link).await.unwrap();
+    controller.destroy(CHAT, person(), &link).await.unwrap();
     assert_eq!(world.record().state, SandboxState::Destroying);
     assert!(matches!(
-        controller.wake(CHAT).await,
+        controller.wake(CHAT, person()).await,
         Err(ControllerError::Refused(Refusal::Wake(
             nessa_sandbox::application::lifecycle::WakeRefusal::Destroyed
         )))
@@ -486,7 +496,7 @@ async fn a_destroyed_sandbox_keeps_its_record_and_never_wakes() {
         world.provider.state(&first).await.unwrap(),
         InstanceState::Gone
     );
-    controller.destroy(CHAT, &link).await.unwrap();
+    controller.destroy(CHAT, person(), &link).await.unwrap();
 }
 
 #[tokio::test]
@@ -495,14 +505,14 @@ async fn a_lost_wake_times_out_and_its_late_instance_is_swept() {
     let controller = world.controller(1, incarnation(1));
     let admission = world.admission(&controller);
     let link = Link::default();
-    let first = asked(controller.wake(CHAT).await.unwrap());
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
     world.advance(Duration::from_secs(200));
     let swept = controller.sweep(&link).await.unwrap();
     assert_eq!(swept.timed_out.len(), 1);
     assert_eq!(world.record().state, SandboxState::Asleep);
     assert!(swept.destroyed.contains(&first), "the orphan is collected");
 
-    let second = asked(controller.wake(CHAT).await.unwrap());
+    let second = asked(controller.wake(CHAT, person()).await.unwrap());
     world.boot(&second).await;
     assert_eq!(second.generation.get(), 2);
     assert!(admission.admit(&world.hello(&second, 2)).await.is_ok());
@@ -514,7 +524,7 @@ async fn a_runner_gone_past_the_budget_puts_the_sandbox_to_sleep() {
     let controller = world.controller(1, incarnation(1));
     let admission = world.admission(&controller);
     let link = Link::default();
-    let first = asked(controller.wake(CHAT).await.unwrap());
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
     world.boot(&first).await;
     admission.admit(&world.hello(&first, 1)).await.unwrap();
 
@@ -537,7 +547,7 @@ async fn a_runner_lost_on_a_running_instance_sleeps_with_its_disk() {
     let controller = world.controller(1, incarnation(1));
     let admission = world.admission(&controller);
     let link = Link::default();
-    let first = asked(controller.wake(CHAT).await.unwrap());
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
     world.boot(&first).await;
     admission.admit(&world.hello(&first, 1)).await.unwrap();
     world
@@ -562,7 +572,7 @@ async fn a_runner_lost_on_a_running_instance_sleeps_with_its_disk() {
         controller.sweep(&link).await.unwrap();
     }
     assert_eq!(world.record().state, SandboxState::Asleep);
-    let second = asked(controller.wake(CHAT).await.unwrap());
+    let second = asked(controller.wake(CHAT, person()).await.unwrap());
     world.boot(&second).await;
     assert_eq!(world.provider.workspace_digest(&second).unwrap(), digest);
 }
@@ -573,7 +583,7 @@ async fn a_runner_that_dials_again_keeps_its_sandbox_awake() {
     let controller = world.controller(1, incarnation(1));
     let admission = world.admission(&controller);
     let link = Link::default();
-    let first = asked(controller.wake(CHAT).await.unwrap());
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
     world.boot(&first).await;
     admission.admit(&world.hello(&first, 1)).await.unwrap();
     let before = world.store.load(&first.sandbox).unwrap().unwrap().revision;
@@ -601,10 +611,10 @@ async fn destroying_a_chat_with_no_sandbox_yet_leaves_a_tombstone() {
     let world = World::new();
     let controller = world.controller(1, incarnation(1));
     let link = Link::default();
-    controller.destroy(CHAT, &link).await.unwrap();
+    controller.destroy(CHAT, person(), &link).await.unwrap();
     assert_eq!(world.record().state, SandboxState::Destroying);
     assert!(matches!(
-        controller.wake(CHAT).await,
+        controller.wake(CHAT, person()).await,
         Err(ControllerError::Refused(Refusal::Wake(
             nessa_sandbox::application::lifecycle::WakeRefusal::Destroyed
         )))
@@ -615,7 +625,7 @@ async fn destroying_a_chat_with_no_sandbox_yet_leaves_a_tombstone() {
 async fn a_restored_record_wakes_under_the_new_incarnation() {
     let world = World::new();
     let old = world.controller(1, incarnation(1));
-    let first = asked(old.wake(CHAT).await.unwrap());
+    let first = asked(old.wake(CHAT, person()).await.unwrap());
     world.boot(&first).await;
     let stale = world.hello(&first, 1);
     world.provider.destroy(&first).await.unwrap();
@@ -624,7 +634,7 @@ async fn a_restored_record_wakes_under_the_new_incarnation() {
     let record = world.record();
     assert_eq!(record.store, incarnation(2), "acquire rolled it forward");
     assert_eq!(record.state, SandboxState::Asleep);
-    let second = asked(restored.wake(CHAT).await.unwrap());
+    let second = asked(restored.wake(CHAT, person()).await.unwrap());
     assert_eq!(second.store, incarnation(2));
     assert_eq!(second.generation.get(), 2);
     assert_eq!(
@@ -646,12 +656,12 @@ async fn a_deposed_controller_cannot_write() {
     let _new = world.controller(2, incarnation(1));
     assert_eq!(old.acquire().unwrap_err(), ControllerError::NotLeading);
     assert_eq!(
-        old.wake(CHAT).await.unwrap_err(),
+        old.wake(CHAT, person()).await.unwrap_err(),
         ControllerError::NotLeading
     );
     let link = Link::default();
     assert!(matches!(
-        old.reset(CHAT, &link).await,
+        old.reset(CHAT, person(), &link).await,
         Ok(()) | Err(ControllerError::NotLeading)
     ));
 }
@@ -662,11 +672,11 @@ async fn a_new_leader_finishes_a_recorded_stop() {
     let old = world.controller(1, incarnation(1));
     let admission = world.admission(&old);
     let link = Link::default();
-    let first = asked(old.wake(CHAT).await.unwrap());
+    let first = asked(old.wake(CHAT, person()).await.unwrap());
     world.boot(&first).await;
     admission.admit(&world.hello(&first, 1)).await.unwrap();
     link.connect(&first);
-    old.sleep(CHAT, &link).await.unwrap();
+    old.sleep(CHAT, person(), &link).await.unwrap();
     world.provider.start(&first).await.unwrap();
 
     let new = world.controller(2, incarnation(1));
@@ -682,7 +692,7 @@ async fn a_snapshot_asked_at_an_older_revision_is_dropped_and_deleted() {
     let world = World::new();
     let controller = world.controller(1, incarnation(1));
     let admission = world.admission(&controller);
-    let first = asked(controller.wake(CHAT).await.unwrap());
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
     world.boot(&first).await;
     admission.admit(&world.hello(&first, 1)).await.unwrap();
 
@@ -727,7 +737,7 @@ async fn a_snapshot_asked_at_an_older_revision_is_dropped_and_deleted() {
     };
     link.inner.connect(&first);
     assert_eq!(
-        controller.sleep(CHAT, &link).await.unwrap_err(),
+        controller.sleep(CHAT, person(), &link).await.unwrap_err(),
         ControllerError::Raced
     );
     assert!(matches!(world.record().state, SandboxState::Awake { .. }));
@@ -740,7 +750,7 @@ async fn a_credential_differing_from_the_hello_in_any_claim_is_refused() {
     let world = World::new();
     let controller = world.controller(1, incarnation(1));
     let admission = world.admission(&controller);
-    let key = asked(controller.wake(CHAT).await.unwrap());
+    let key = asked(controller.wake(CHAT, person()).await.unwrap());
     world.boot(&key).await;
     let hello = world.hello(&key, 1);
     let nonce = InstanceNonce([1; 16]);
@@ -834,7 +844,7 @@ async fn a_lost_runner_whose_instance_was_stopped_still_sleeps_with_its_disk() {
     let controller = world.controller(1, incarnation(1));
     let admission = world.admission(&controller);
     let link = Link::default();
-    let first = asked(controller.wake(CHAT).await.unwrap());
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
     world.boot(&first).await;
     admission.admit(&world.hello(&first, 1)).await.unwrap();
     world
@@ -862,7 +872,105 @@ async fn a_lost_runner_whose_instance_was_stopped_still_sleeps_with_its_disk() {
         controller.sweep(&link).await.unwrap();
     }
     assert_eq!(world.record().state, SandboxState::Asleep);
-    let second = asked(controller.wake(CHAT).await.unwrap());
+    let second = asked(controller.wake(CHAT, person()).await.unwrap());
     world.boot(&second).await;
     assert_eq!(world.provider.workspace_digest(&second).unwrap(), digest);
+}
+
+fn actions(world: &World) -> Vec<(SandboxAction, Initiator)> {
+    world
+        .audit
+        .events()
+        .into_iter()
+        .map(|event| (event.action, event.initiator))
+        .collect()
+}
+
+#[tokio::test]
+async fn every_transition_is_audited_with_its_initiator_and_what_it_replaced() {
+    let world = World::new();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&first).await;
+    admission.admit(&world.hello(&first, 1)).await.unwrap();
+    link.connect(&first);
+    controller.reset(CHAT, person(), &link).await.unwrap();
+    controller.destroy(CHAT, person(), &link).await.unwrap();
+    assert_eq!(
+        actions(&world),
+        vec![
+            (SandboxAction::Wake, person()),
+            (SandboxAction::Admit, Initiator::Runner(first.clone())),
+            (SandboxAction::Reset, person()),
+            (SandboxAction::Destroy, person()),
+        ]
+    );
+    let events = world.audit.events();
+    let reset = &events[2];
+    assert_eq!(reset.sandbox, first.sandbox);
+    assert_eq!(
+        reset.before.as_ref().map(|record| record.instance_key()),
+        Some(first.clone()),
+        "the reset keeps the generation it retired"
+    );
+    assert!(matches!(
+        reset.before.as_ref().map(|record| &record.state),
+        Some(SandboxState::Awake { .. })
+    ));
+    assert_eq!(
+        reset.after.as_ref().map(|record| &record.state),
+        Some(&SandboxState::Asleep)
+    );
+    assert!(reset.revision.is_some());
+    assert_eq!(
+        events[3].after.as_ref().map(|record| &record.state),
+        Some(&SandboxState::Destroying)
+    );
+}
+
+#[tokio::test]
+async fn a_lost_wake_and_its_orphan_are_audited_as_the_leaders() {
+    let world = World::new();
+    let controller = world.controller(1, incarnation(1));
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.advance(Duration::from_secs(200));
+    controller.sweep(&link).await.unwrap();
+    let events = world.audit.events();
+    assert_eq!(
+        actions(&world)[1..],
+        [
+            (SandboxAction::WakeTimedOut, Initiator::Leader),
+            (SandboxAction::OrphanDestroyed, Initiator::Leader),
+        ]
+    );
+    assert_eq!(events[2].instance, first);
+    assert_eq!(events[2].after, None);
+}
+
+#[tokio::test]
+async fn a_failing_audit_fails_the_reset_but_the_cleanup_still_runs() {
+    let world = World::new();
+    let controller = world.controller(1, incarnation(1));
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&first).await;
+    world.audit.fail(true);
+    assert!(matches!(
+        controller.reset(CHAT, person(), &link).await,
+        Err(ControllerError::Audit { also: None, .. })
+    ));
+    assert_eq!(world.record().state, SandboxState::Asleep);
+    assert_eq!(
+        world.provider.state(&first).await.unwrap(),
+        InstanceState::Gone,
+        "the retired instance is destroyed although its audit failed"
+    );
+    assert!(matches!(
+        controller.destroy(CHAT, person(), &link).await,
+        Err(ControllerError::Audit { also: None, .. })
+    ));
+    assert_eq!(world.record().state, SandboxState::Destroying);
 }

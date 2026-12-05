@@ -22,14 +22,14 @@ use nessa_protocol::sandbox_runner::{
 use nessa_sandbox::{
     application::{
         AdoptionConfig, Budgets, ControllerParts, ControllerTerm, EgressAllowSet, EgressCandidate,
-        EgressError, EgressHostPolicy, EgressOrigin, InstanceState, IssueError, NativeSnapshots,
-        Presence, ProfileGitHosts, RunnerAdmission, RunnerLink, RunnerTokens, SandboxController,
-        SandboxProvider, SandboxState, SandboxStore, SpecTemplate, Woken, WorkloadCertificate,
-        WorkloadIssuer, BOOTSTRAP_TOKEN,
+        EgressError, EgressHostPolicy, EgressOrigin, Initiator, InstanceState, IssueError,
+        NativeSnapshots, Presence, ProfileGitHosts, RunnerAdmission, RunnerLink, RunnerTokens,
+        SandboxController, SandboxProvider, SandboxState, SandboxStore, SpecTemplate, Woken,
+        WorkloadCertificate, WorkloadIssuer, BOOTSTRAP_TOKEN,
     },
     infrastructure::{
-        write_test_root, MemoryProvider, MemoryRunnerTokenSigner, MemorySandboxSecrets,
-        MemorySandboxStore, SecretWorkloadIssuer,
+        write_test_root, MemoryProvider, MemoryRunnerTokenSigner, MemorySandboxAudit,
+        MemorySandboxSecrets, MemorySandboxStore, SecretWorkloadIssuer,
     },
     EgressRule, HostName, ImageRef, InstanceKey, InstanceNonce, SandboxSize,
 };
@@ -39,6 +39,10 @@ use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
 use super::*;
 
 const CHAT: &str = "0b7c2f4e-1a2b-4c3d-8e9f-a0b1c2d3e4f5";
+
+fn person() -> Initiator {
+    Initiator::Person("user:ana".to_owned())
+}
 
 type Client =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
@@ -55,20 +59,26 @@ impl EgressHostPolicy for OpenPolicy {
     }
 }
 
-struct GitHub;
-
-#[async_trait]
-impl ProfileGitHosts for GitHub {
-    async fn github_hosts(&self, _conversation: &str) -> Result<Vec<HostName>, EgressError> {
-        Ok(vec![HostName::new("github.com").unwrap()])
-    }
-}
-
 #[derive(Default)]
 struct Gate {
     closed: std::sync::atomic::AtomicBool,
     entered: tokio::sync::Notify,
     open: tokio::sync::Notify,
+}
+
+struct GitHub {
+    gate: Arc<Gate>,
+}
+
+#[async_trait]
+impl ProfileGitHosts for GitHub {
+    async fn github_hosts(&self, _conversation: &str) -> Result<Vec<HostName>, EgressError> {
+        if self.gate.closed.swap(false, Ordering::SeqCst) {
+            self.gate.entered.notify_one();
+            self.gate.open.notified().await;
+        }
+        Ok(vec![HostName::new("github.com").unwrap()])
+    }
 }
 
 struct GatedIssuer {
@@ -98,6 +108,7 @@ struct World {
     controller: Arc<SandboxController>,
     hub: Arc<RunnerHub>,
     gate: Arc<Gate>,
+    hosts: Arc<Gate>,
     address: std::net::SocketAddr,
 }
 
@@ -110,6 +121,7 @@ impl World {
         let deployment = DeploymentId::new("acme").unwrap();
         let cell = CellId::new("cell-1").unwrap();
         let clock = Arc::new(AtomicU64::new(1_000_000));
+        let hosts = Arc::new(Gate::default());
         let controller = SandboxController::new(ControllerParts {
             term: ControllerTerm {
                 epoch: Epoch::new(3).unwrap(),
@@ -125,7 +137,12 @@ impl World {
                 deployment,
                 cell,
             ),
-            egress: EgressAllowSet::new(Arc::new(GitHub), Arc::new(OpenPolicy)),
+            egress: EgressAllowSet::new(
+                Arc::new(GitHub {
+                    gate: hosts.clone(),
+                }),
+                Arc::new(OpenPolicy),
+            ),
             uploads: Arc::new(NativeSnapshots),
             template: SpecTemplate {
                 image: ImageRef {
@@ -145,6 +162,7 @@ impl World {
             },
             budgets: Budgets::default(),
             clock: Arc::new(move || clock.load(Ordering::SeqCst)),
+            audit: Arc::new(MemorySandboxAudit::new()),
         });
         controller.acquire().unwrap();
         let controller = Arc::new(controller);
@@ -177,12 +195,13 @@ impl World {
             controller,
             hub,
             gate,
+            hosts,
             address,
         }
     }
 
     async fn woken(&self) -> InstanceKey {
-        let key = match self.controller.wake(CHAT).await.unwrap() {
+        let key = match self.controller.wake(CHAT, person()).await.unwrap() {
             Woken::Asked(key) => key,
             other => panic!("expected a new generation, got {other:?}"),
         };
@@ -405,7 +424,8 @@ async fn sleep_snapshots_through_the_runner_and_closes_it() {
     let mut client = world.adopted(&key).await;
     let controller = world.controller.clone();
     let hub = world.hub.clone();
-    let sleeping = tokio::spawn(async move { controller.sleep(CHAT, hub.as_ref()).await });
+    let sleeping =
+        tokio::spawn(async move { controller.sleep(CHAT, person(), hub.as_ref()).await });
     let Some(LeaderFrame::Snapshot(asked)) = next(&mut client).await else {
         panic!("expected a snapshot request");
     };
@@ -443,7 +463,8 @@ async fn a_snapshot_answered_for_another_epoch_fails_the_sleep() {
     let mut client = world.adopted(&key).await;
     let controller = world.controller.clone();
     let hub = world.hub.clone();
-    let sleeping = tokio::spawn(async move { controller.sleep(CHAT, hub.as_ref()).await });
+    let sleeping =
+        tokio::spawn(async move { controller.sleep(CHAT, person(), hub.as_ref()).await });
     let Some(LeaderFrame::Snapshot(asked)) = next(&mut client).await else {
         panic!("expected a snapshot request");
     };
@@ -495,13 +516,13 @@ async fn reset_and_destroy_close_the_runner_with_their_reason() {
         if destroy {
             world
                 .controller
-                .destroy(CHAT, world.hub.as_ref())
+                .destroy(CHAT, person(), world.hub.as_ref())
                 .await
                 .unwrap();
         } else {
             world
                 .controller
-                .reset(CHAT, world.hub.as_ref())
+                .reset(CHAT, person(), world.hub.as_ref())
                 .await
                 .unwrap();
         }
@@ -594,7 +615,7 @@ async fn a_reset_while_the_certificate_is_issued_refuses_the_runner() {
     world.gate.entered.notified().await;
     world
         .controller
-        .reset(CHAT, world.hub.as_ref())
+        .reset(CHAT, person(), world.hub.as_ref())
         .await
         .unwrap();
     world.gate.open.notify_one();
@@ -625,7 +646,8 @@ async fn no_run_is_sent_while_the_leader_awaits_the_runners_snapshot() {
     ));
     let controller = world.controller.clone();
     let hub = world.hub.clone();
-    let sleeping = tokio::spawn(async move { controller.sleep(CHAT, hub.as_ref()).await });
+    let sleeping =
+        tokio::spawn(async move { controller.sleep(CHAT, person(), hub.as_ref()).await });
     let Some(LeaderFrame::Snapshot(asked)) = next(&mut client).await else {
         panic!("expected a snapshot request");
     };
@@ -677,7 +699,11 @@ async fn a_connection_its_record_no_longer_names_gets_no_credential() {
     let world = World::new(HubTiming::default()).await;
     let key = world.woken().await;
     let mut client = world.adopted(&key).await;
-    world.controller.reset(CHAT, &Unheard).await.unwrap();
+    world
+        .controller
+        .reset(CHAT, person(), &Unheard)
+        .await
+        .unwrap();
     send(&mut client, mint(3, key.store.to_string(), CHAT)).await;
     assert!(matches!(
         next(&mut client).await,
@@ -733,4 +759,48 @@ async fn one_sleep_at_a_time_holds_a_connections_runs() {
         next(&mut client).await,
         Some(LeaderFrame::RunBound(_))
     ));
+}
+
+#[tokio::test]
+async fn a_refresh_started_on_a_replaced_connection_is_not_sent_to_its_successor() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let _first = world.adopted(&key).await;
+    world.hosts.closed.store(true, Ordering::SeqCst);
+    let hub = world.hub.clone();
+    let refreshing = {
+        let key = key.clone();
+        tokio::spawn(async move { hub.refresh_egress(&key).await })
+    };
+    world.hosts.entered.notified().await;
+    let mut second = world.adopted(&key).await;
+    world.hosts.open.notify_one();
+    assert_eq!(refreshing.await.unwrap(), Err(NotSent::NotConnected));
+    world.hub.refresh_egress(&key).await.unwrap();
+    let Some(LeaderFrame::EgressPolicy(policy)) = next(&mut second).await else {
+        panic!("expected the successor's own egress policy");
+    };
+    assert_eq!(policy.revision, 1);
+}
+
+#[tokio::test]
+async fn a_cancelled_sleep_leaves_the_connections_runs_admitted() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    let controller = world.controller.clone();
+    let hub = world.hub.clone();
+    let sleeping =
+        tokio::spawn(async move { controller.sleep(CHAT, person(), hub.as_ref()).await });
+    let Some(LeaderFrame::Snapshot(_)) = next(&mut client).await else {
+        panic!("expected a snapshot request");
+    };
+    sleeping.abort();
+    assert!(sleeping.await.unwrap_err().is_cancelled());
+    let bound = LeaderFrame::RunBound(sandbox_runner::RunBound {
+        run: "run-1".to_owned(),
+        cmd_epoch: 3,
+        execution_id: "execution-1".to_owned(),
+    });
+    assert_eq!(world.hub.send(&key, bound), Ok(()));
 }

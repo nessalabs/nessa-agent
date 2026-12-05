@@ -150,45 +150,47 @@ impl RunnerHub {
     }
 
     pub async fn refresh_egress(&self, key: &InstanceKey) -> Result<(), NotSent> {
-        let admitted = {
-            let links = self.links();
-            links
+        let (admitted, connection, revision) = {
+            let mut links = self.links();
+            let live = links
                 .live
-                .get(&key.sandbox)
+                .get_mut(&key.sandbox)
                 .filter(|live| &live.key == key)
-                .map(|live| live.admitted.clone())
-                .ok_or(NotSent::NotConnected)?
+                .ok_or(NotSent::NotConnected)?;
+            live.egress_revision += 1;
+            (live.admitted.clone(), live.connection, live.egress_revision)
         };
-        let revision = self.next_egress_revision(key);
         let allow = self
             .admission
             .allow_set(&admitted)
             .await
             .map_err(|_| NotSent::NotConnected)?;
-        if self.adopt_allow(key, revision, &allow) {
-            self.send(
-                key,
-                LeaderFrame::EgressPolicy(egress_policy(&allow, revision)),
-            )?;
-        }
-        Ok(())
+        self.publish_allow(key, connection, revision, &allow)
     }
 
-    fn adopt_allow(&self, key: &InstanceKey, revision: u64, allow: &AllowSet) -> bool {
+    fn publish_allow(
+        &self,
+        key: &InstanceKey,
+        connection: u64,
+        revision: u64,
+        allow: &AllowSet,
+    ) -> Result<(), NotSent> {
         let mut links = self.links();
-        let Some(live) = links
+        let live = links
             .live
             .get_mut(&key.sandbox)
-            .filter(|live| &live.key == key)
-        else {
-            return false;
-        };
+            .filter(|live| &live.key == key && live.connection == connection)
+            .ok_or(NotSent::NotConnected)?;
         if revision <= live.allow_revision {
-            return false;
+            return Ok(());
         }
         live.allow_revision = revision;
         live.allow = allow.clone();
-        true
+        live.outbox
+            .send(Outgoing::Frame(Box::new(LeaderFrame::EgressPolicy(
+                egress_policy(allow, revision),
+            ))))
+            .map_err(|_| NotSent::NotConnected)
     }
 
     pub async fn serve(self: Arc<Self>, mut socket: WebSocket) {
@@ -226,7 +228,7 @@ impl RunnerHub {
             return;
         }
         self.frames.frame(&admitted.key, RunnerFrame::Hello(hello));
-        self.run(socket, admitted.clone(), inbox).await;
+        self.run(socket, admitted.clone(), connection, inbox).await;
         self.unregister(&admitted.key, connection);
     }
 
@@ -308,6 +310,7 @@ impl RunnerHub {
         &self,
         mut socket: WebSocket,
         mut admitted: Admitted,
+        connection: u64,
         mut inbox: mpsc::UnboundedReceiver<Outgoing>,
     ) {
         let mut keepalive = tokio::time::interval(self.timing.keepalive);
@@ -337,7 +340,7 @@ impl RunnerHub {
                 incoming = next_frame(&mut socket) => {
                     let Some(frame) = incoming else { return };
                     heard = nessa_timer::clock::now();
-                    if let Some(answer) = self.answer(&admitted, frame).await {
+                    if let Some(answer) = self.answer(&admitted, connection, frame).await {
                         if send(&mut socket, &answer).await.is_err() {
                             return;
                         }
@@ -349,12 +352,20 @@ impl RunnerHub {
                     }
                 }
                 _ = renewal.tick() => {
-                    let revision = self.next_egress_revision(&admitted.key);
+                    let Some(revision) = self.next_egress_revision(&admitted.key, connection) else {
+                        refuse(&mut socket, RefusedReason::Superseded).await;
+                        return;
+                    };
                     match self.admission.renew(&admitted, revision).await {
                         Ok(mut adoption) if self.still_serving(&adoption.admitted) => {
                             admitted = adoption.admitted;
-                            adoption.adopt.egress_policy =
-                                self.renewed(&admitted, revision, &adoption.allow);
+                            let Some(policy) =
+                                self.renewed(&admitted, connection, revision, &adoption.allow)
+                            else {
+                                refuse(&mut socket, RefusedReason::Superseded).await;
+                                return;
+                            };
+                            adoption.adopt.egress_policy = policy;
                             if send(&mut socket, &LeaderFrame::Adopt(adoption.adopt)).await.is_err() {
                                 return;
                             }
@@ -378,45 +389,53 @@ impl RunnerHub {
         }
     }
 
-    fn renewed(&self, admitted: &Admitted, revision: u64, allow: &AllowSet) -> EgressPolicy {
-        self.adopt_allow(&admitted.key, revision, allow);
+    fn renewed(
+        &self,
+        admitted: &Admitted,
+        connection: u64,
+        revision: u64,
+        allow: &AllowSet,
+    ) -> Option<EgressPolicy> {
         let mut links = self.links();
-        match links
+        let live = links
             .live
             .get_mut(&admitted.key.sandbox)
-            .filter(|live| live.key == admitted.key)
-        {
-            Some(live) => {
-                live.admitted = admitted.clone();
-                egress_policy(&live.allow, live.allow_revision)
-            }
-            None => egress_policy(allow, revision),
+            .filter(|live| live.key == admitted.key && live.connection == connection)?;
+        if revision > live.allow_revision {
+            live.allow_revision = revision;
+            live.allow = allow.clone();
         }
+        live.admitted = admitted.clone();
+        Some(egress_policy(&live.allow, live.allow_revision))
     }
 
-    fn next_egress_revision(&self, key: &InstanceKey) -> u64 {
+    fn next_egress_revision(&self, key: &InstanceKey, connection: u64) -> Option<u64> {
         let mut links = self.links();
         links
             .live
             .get_mut(&key.sandbox)
-            .filter(|live| &live.key == key)
+            .filter(|live| &live.key == key && live.connection == connection)
             .map(|live| {
                 live.egress_revision += 1;
                 live.egress_revision
             })
-            .unwrap_or(0)
     }
 
-    fn allow(&self, key: &InstanceKey) -> AllowSet {
+    fn allow(&self, key: &InstanceKey, connection: u64) -> AllowSet {
         self.links()
             .live
             .get(&key.sandbox)
-            .filter(|live| &live.key == key)
+            .filter(|live| &live.key == key && live.connection == connection)
             .map(|live| live.allow.clone())
             .unwrap_or_default()
     }
 
-    async fn answer(&self, admitted: &Admitted, frame: RunnerFrame) -> Option<LeaderFrame> {
+    async fn answer(
+        &self,
+        admitted: &Admitted,
+        connection: u64,
+        frame: RunnerFrame,
+    ) -> Option<LeaderFrame> {
         let term = self.admission.controller().term();
         match frame {
             RunnerFrame::Keepalive(_) => None,
@@ -431,7 +450,7 @@ impl RunnerHub {
                 }))
             }
             RunnerFrame::GitCredentialMint(request) => {
-                let allow = self.allow(&admitted.key);
+                let allow = self.allow(&admitted.key, connection);
                 let answer = if request.cmd_epoch != term.epoch.get() {
                     refused_git(&request, GitCredentialRefusal::EpochMismatch)
                 } else if request.conversation != admitted.conversation
@@ -497,6 +516,26 @@ impl RunnerHub {
                 let _ = waiter.send(answer);
             }
             None => tracing::info!(sandbox = %key, %request, "a snapshot answer nobody waits for"),
+        }
+    }
+}
+
+struct PendingSnapshot<'a> {
+    hub: &'a RunnerHub,
+    key: &'a InstanceKey,
+    request: String,
+}
+
+impl Drop for PendingSnapshot<'_> {
+    fn drop(&mut self) {
+        if let Some(live) = self
+            .hub
+            .links()
+            .live
+            .get_mut(&self.key.sandbox)
+            .filter(|live| &live.key == self.key)
+        {
+            live.snapshots.remove(&self.request);
         }
     }
 }
@@ -646,12 +685,17 @@ impl RunnerLink for RunnerHub {
                 .map_err(|_| ControllerError::NotServing)?;
             request
         };
+        let pending = PendingSnapshot {
+            hub: self,
+            key,
+            request,
+        };
         let answered = tokio::time::timeout(self.timing.snapshot, answer).await;
+        drop(pending);
         let answered = match answered {
             Ok(Ok(answered)) => answered,
             Ok(Err(_)) => return Err(ControllerError::NotServing),
             Err(_) => {
-                self.settle_snapshot(key, request, Err(SnapshotFailure::Busy));
                 return Err(ControllerError::Runner(
                     "the snapshot took too long".to_owned(),
                 ));

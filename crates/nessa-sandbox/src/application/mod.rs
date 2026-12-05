@@ -1,4 +1,5 @@
 mod admission;
+mod audit;
 mod controller;
 mod egress_policy;
 pub mod lifecycle;
@@ -14,6 +15,7 @@ pub mod contract_tests;
 pub use admission::{
     egress_policy, Adoption, AdoptionConfig, Refused as AdmissionRefused, RunnerAdmission,
 };
+pub use audit::{Initiator, SandboxAction, SandboxAudit, SandboxAuditError, SandboxAuditEvent};
 pub use controller::{
     wall_clock, Admitted, Budgets, Clock, Closing, ControllerError, ControllerParts,
     ControllerTerm, NativeSnapshots, Presence, Refusal, RunnerLink, RunnerSnapshot,

@@ -1,3 +1,4 @@
+mod memory_audit;
 mod memory_provider;
 mod memory_secrets;
 mod memory_signer;
@@ -7,6 +8,7 @@ mod secret_workload;
 mod sql_store;
 mod workload_signing;
 
+pub use memory_audit::MemorySandboxAudit;
 pub use memory_provider::MemoryProvider;
 pub use memory_secrets::MemorySandboxSecrets;
 pub use memory_signer::MemoryRunnerTokenSigner;

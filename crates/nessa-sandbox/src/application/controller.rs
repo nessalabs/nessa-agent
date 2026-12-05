@@ -7,6 +7,7 @@ use nessa_deployment::{
 };
 
 use super::{
+    audit::{Initiator, SandboxAction, SandboxAudit, SandboxAuditError, SandboxAuditEvent},
     bootstrap_token,
     lifecycle::{self, Decide, Hello, HelloRefusal, ResetRefusal, Wake, WakeRefusal},
     AllowSet, EgressAllowSet, EgressError, InstanceState, Listed, PresignedUpload, RunnerTokens,
@@ -131,6 +132,10 @@ pub enum ControllerError {
     Egress(EgressError),
     Runner(String),
     Invalid(String),
+    Audit {
+        failure: SandboxAuditError,
+        also: Option<Box<ControllerError>>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -153,6 +158,14 @@ impl fmt::Display for ControllerError {
             Self::Egress(error) => error.fmt(formatter),
             Self::Runner(detail) => write!(formatter, "runner: {detail}"),
             Self::Invalid(detail) => write!(formatter, "invalid sandbox request: {detail}"),
+            Self::Audit {
+                failure,
+                also: None,
+            } => failure.fmt(formatter),
+            Self::Audit {
+                failure,
+                also: Some(also),
+            } => write!(formatter, "{failure}; and {also}"),
         }
     }
 }
@@ -210,6 +223,7 @@ pub struct ControllerParts {
     pub template: SpecTemplate,
     pub budgets: Budgets,
     pub clock: Clock,
+    pub audit: Arc<dyn SandboxAudit>,
 }
 
 pub struct SandboxController {
@@ -219,6 +233,34 @@ pub struct SandboxController {
 enum Write {
     Committed(Revision),
     Raced,
+}
+
+struct Trail {
+    initiator: Initiator,
+    failed: Option<SandboxAuditError>,
+}
+
+impl Trail {
+    fn new(initiator: Initiator) -> Self {
+        Self {
+            initiator,
+            failed: None,
+        }
+    }
+
+    fn finish<T>(self, result: Result<T, ControllerError>) -> Result<T, ControllerError> {
+        match (self.failed, result) {
+            (None, result) => result,
+            (Some(failure), Ok(_)) => Err(ControllerError::Audit {
+                failure,
+                also: None,
+            }),
+            (Some(failure), Err(also)) => Err(ControllerError::Audit {
+                failure,
+                also: Some(Box::new(also)),
+            }),
+        }
+    }
 }
 
 impl SandboxController {
@@ -251,34 +293,65 @@ impl SandboxController {
 
     fn write(
         &self,
-        sandbox: &SandboxId,
-        expected: Option<Revision>,
+        trail: &mut Trail,
+        action: SandboxAction,
+        current: Option<&Stored>,
         record: &SandboxRecord,
     ) -> Result<Write, ControllerError> {
+        let expected = current.map(|stored| stored.revision);
         match self
             .parts
             .store
-            .apply(self.parts.term.epoch, sandbox, expected, record)?
+            .apply(self.parts.term.epoch, &record.sandbox, expected, record)?
         {
-            Applied::Committed(revision) => Ok(Write::Committed(revision)),
+            Applied::Committed(revision) => {
+                self.audit(
+                    trail,
+                    SandboxAuditEvent {
+                        sandbox: record.sandbox.clone(),
+                        action,
+                        initiator: trail.initiator.clone(),
+                        epoch: self.parts.term.epoch,
+                        before: current.map(|stored| stored.record.clone()),
+                        after: Some(record.clone()),
+                        revision: Some(revision),
+                        instance: record.instance_key(),
+                    },
+                );
+                Ok(Write::Committed(revision))
+            }
             Applied::Conflict => Ok(Write::Raced),
             Applied::Deposed => Err(ControllerError::NotLeading),
         }
     }
 
+    fn audit(&self, trail: &mut Trail, event: SandboxAuditEvent) {
+        if let Err(failure) = self.parts.audit.record(event) {
+            tracing::warn!(%failure, "a sandbox transition was not audited");
+            trail.failed.get_or_insert(failure);
+        }
+    }
+
     fn committed(
         &self,
-        sandbox: &SandboxId,
-        expected: Option<Revision>,
+        trail: &mut Trail,
+        action: SandboxAction,
+        current: Option<&Stored>,
         record: &SandboxRecord,
     ) -> Result<Revision, ControllerError> {
-        match self.write(sandbox, expected, record)? {
+        match self.write(trail, action, current, record)? {
             Write::Committed(revision) => Ok(revision),
             Write::Raced => Err(ControllerError::Raced),
         }
     }
 
     pub fn acquire(&self) -> Result<Vec<SandboxId>, ControllerError> {
+        let mut trail = Trail::new(Initiator::Leader);
+        let acquired = self.acquire_in(&mut trail);
+        trail.finish(acquired)
+    }
+
+    fn acquire_in(&self, trail: &mut Trail) -> Result<Vec<SandboxId>, ControllerError> {
         if self.parts.store.raise(self.parts.term.epoch)? == Fenced::Deposed {
             return Err(ControllerError::NotLeading);
         }
@@ -286,7 +359,7 @@ impl SandboxController {
         for stored in self.parts.store.list()? {
             if let Some(next) = lifecycle::roll_forward(&stored.record, self.decide()) {
                 if let Write::Committed(_) =
-                    self.write(&stored.record.sandbox, Some(stored.revision), &next)?
+                    self.write(trail, SandboxAction::RollForward, Some(&stored), &next)?
                 {
                     rolled.push(next.sandbox);
                 }
@@ -328,7 +401,21 @@ impl SandboxController {
         })
     }
 
-    pub async fn wake(&self, conversation: &str) -> Result<Woken, ControllerError> {
+    pub async fn wake(
+        &self,
+        conversation: &str,
+        initiator: Initiator,
+    ) -> Result<Woken, ControllerError> {
+        let mut trail = Trail::new(initiator);
+        let woken = self.wake_in(&mut trail, conversation).await;
+        trail.finish(woken)
+    }
+
+    async fn wake_in(
+        &self,
+        trail: &mut Trail,
+        conversation: &str,
+    ) -> Result<Woken, ControllerError> {
         let sandbox = SandboxId::for_conversation(conversation)?;
         let allow = self
             .parts
@@ -374,8 +461,7 @@ impl SandboxController {
             .secrets
             .write(&bootstrap_token(&key.name()), token.as_bytes())
             .map_err(ControllerError::Secret)?;
-        let expected = current.as_ref().map(|stored| stored.revision);
-        let revision = match self.write(&sandbox, expected, &next) {
+        let revision = match self.write(trail, SandboxAction::Wake, current.as_ref(), &next) {
             Ok(Write::Committed(revision)) => revision,
             Ok(Write::Raced) => {
                 self.forget_unless_named(&key);
@@ -397,9 +483,18 @@ impl SandboxController {
             Err(refused) => {
                 let abandoned = SandboxRecord {
                     state: SandboxState::Asleep,
-                    ..next
+                    ..next.clone()
                 };
-                let _ = self.write(&sandbox, Some(revision), &abandoned)?;
+                let asked = Stored {
+                    revision,
+                    record: next,
+                };
+                let _ = self.write(
+                    trail,
+                    SandboxAction::WakeRefusedByProvider,
+                    Some(&asked),
+                    &abandoned,
+                )?;
                 self.forget_bootstrap(&key);
                 Err(ControllerError::Provider(refused))
             }
@@ -432,14 +527,18 @@ impl SandboxController {
         match lifecycle::hello(current, key, instance, self.decide()) {
             Hello::Refuse(refusal) => Ok(Err(refusal)),
             Hello::Accept { next } => {
-                let expected = stored.as_ref().map(|stored| stored.revision);
-                self.committed(&key.sandbox, expected, &next)?;
-                self.forget_bootstrap(key);
-                Ok(Ok(Admitted {
-                    key: key.clone(),
-                    instance,
-                    conversation: key.sandbox.conversation().to_owned(),
-                }))
+                let mut trail = Trail::new(Initiator::Runner(key.clone()));
+                let admitted = self
+                    .committed(&mut trail, SandboxAction::Admit, stored.as_ref(), &next)
+                    .map(|_| {
+                        self.forget_bootstrap(key);
+                        Ok(Admitted {
+                            key: key.clone(),
+                            instance,
+                            conversation: key.sandbox.conversation().to_owned(),
+                        })
+                    });
+                trail.finish(admitted)
             }
         }
     }
@@ -462,6 +561,18 @@ impl SandboxController {
 
     pub async fn sleep(
         &self,
+        conversation: &str,
+        initiator: Initiator,
+        link: &dyn RunnerLink,
+    ) -> Result<SnapshotRef, ControllerError> {
+        let mut trail = Trail::new(initiator);
+        let slept = self.sleep_in(&mut trail, conversation, link).await;
+        trail.finish(slept)
+    }
+
+    async fn sleep_in(
+        &self,
+        trail: &mut Trail,
         conversation: &str,
         link: &dyn RunnerLink,
     ) -> Result<SnapshotRef, ControllerError> {
@@ -497,13 +608,17 @@ impl SandboxController {
                 "the runner and the provider describe the snapshot differently; the provider's is kept"
             );
         }
-        let stopped = self.stop_with(&asked, snapshot, link).await;
+        let stopped = self
+            .stop_with(trail, SandboxAction::Sleep, &asked, snapshot, link)
+            .await;
         drop(held);
         stopped
     }
 
     async fn stop_with(
         &self,
+        trail: &mut Trail,
+        action: SandboxAction,
         asked: &Stored,
         snapshot: SnapshotRef,
         link: &dyn RunnerLink,
@@ -516,7 +631,7 @@ impl SandboxController {
             self.drop_snapshot(&snapshot).await;
             return Err(ControllerError::Raced);
         };
-        match self.write(&sandbox, Some(asked.revision), &stopping.next) {
+        match self.write(trail, action, Some(asked), &stopping.next) {
             Ok(Write::Committed(_)) => {}
             Ok(Write::Raced) => {
                 self.drop_snapshot(&snapshot).await;
@@ -562,6 +677,18 @@ impl SandboxController {
     pub async fn reset(
         &self,
         conversation: &str,
+        initiator: Initiator,
+        link: &dyn RunnerLink,
+    ) -> Result<(), ControllerError> {
+        let mut trail = Trail::new(initiator);
+        let reset = self.reset_in(&mut trail, conversation, link).await;
+        trail.finish(reset)
+    }
+
+    async fn reset_in(
+        &self,
+        trail: &mut Trail,
+        conversation: &str,
         link: &dyn RunnerLink,
     ) -> Result<(), ControllerError> {
         let sandbox = SandboxId::for_conversation(conversation)?;
@@ -570,7 +697,7 @@ impl SandboxController {
         };
         let reset = lifecycle::reset(&stored.record, self.decide())
             .map_err(|refusal| ControllerError::Refused(Refusal::Reset(refusal)))?;
-        self.committed(&sandbox, Some(stored.revision), &reset.next)?;
+        self.committed(trail, SandboxAction::Reset, Some(&stored), &reset.next)?;
         link.close(&reset.retire, Closing::Reset);
         self.destroy_instance(&reset.retire, link).await;
         if let Some(discarded) = reset.discarded {
@@ -581,6 +708,18 @@ impl SandboxController {
 
     pub async fn destroy(
         &self,
+        conversation: &str,
+        initiator: Initiator,
+        link: &dyn RunnerLink,
+    ) -> Result<(), ControllerError> {
+        let mut trail = Trail::new(initiator);
+        let destroyed = self.destroy_in(&mut trail, conversation, link).await;
+        trail.finish(destroyed)
+    }
+
+    async fn destroy_in(
+        &self,
+        trail: &mut Trail,
         conversation: &str,
         link: &dyn RunnerLink,
     ) -> Result<(), ControllerError> {
@@ -593,11 +732,7 @@ impl SandboxController {
             self.decide(),
         );
         if let Some(next) = &destroy.next {
-            self.committed(
-                &sandbox,
-                stored.as_ref().map(|stored| stored.revision),
-                next,
-            )?;
+            self.committed(trail, SandboxAction::Destroy, stored.as_ref(), next)?;
         }
         if let Some(stored) = &stored {
             let key = stored.record.instance_key();
@@ -623,9 +758,19 @@ impl SandboxController {
     }
 
     pub async fn sweep(&self, link: &dyn RunnerLink) -> Result<Swept, ControllerError> {
+        let mut trail = Trail::new(Initiator::Leader);
+        let swept = self.sweep_in(&mut trail, link).await;
+        trail.finish(swept)
+    }
+
+    async fn sweep_in(
+        &self,
+        trail: &mut Trail,
+        link: &dyn RunnerLink,
+    ) -> Result<Swept, ControllerError> {
         let mut swept = Swept::default();
         for stored in self.parts.store.list()? {
-            self.sweep_record(stored, link, &mut swept).await?;
+            self.sweep_record(trail, stored, link, &mut swept).await?;
         }
         let listed = self
             .parts
@@ -643,6 +788,19 @@ impl SandboxController {
             let record = self.parts.store.load(&sandbox)?.map(|stored| stored.record);
             for orphan in lifecycle::orphans(record.as_ref(), &instances) {
                 self.destroy_instance(&orphan.key, link).await;
+                self.audit(
+                    trail,
+                    SandboxAuditEvent {
+                        sandbox: sandbox.clone(),
+                        action: SandboxAction::OrphanDestroyed,
+                        initiator: trail.initiator.clone(),
+                        epoch: self.parts.term.epoch,
+                        before: record.clone(),
+                        after: None,
+                        revision: None,
+                        instance: orphan.key.clone(),
+                    },
+                );
                 swept.destroyed.push(orphan.key.clone());
             }
         }
@@ -651,26 +809,23 @@ impl SandboxController {
 
     async fn sweep_record(
         &self,
+        trail: &mut Trail,
         stored: Stored,
         link: &dyn RunnerLink,
         swept: &mut Swept,
     ) -> Result<(), ControllerError> {
         let sandbox = stored.record.sandbox.clone();
         let decide = self.decide();
-        let rewrite = |next: SandboxRecord| -> Result<bool, ControllerError> {
-            Ok(matches!(
-                self.write(&sandbox, Some(stored.revision), &next)?,
-                Write::Committed(_)
-            ))
-        };
         if let Some(next) = lifecycle::roll_forward(&stored.record, decide) {
             swept.rolled_forward.push(sandbox.clone());
-            rewrite(next)?;
+            self.write(trail, SandboxAction::RollForward, Some(&stored), &next)?;
             return Ok(());
         }
         if let Some(next) = lifecycle::wake_timeout(&stored.record, self.parts.budgets.wake, decide)
         {
-            if rewrite(next)? {
+            if let Write::Committed(_) =
+                self.write(trail, SandboxAction::WakeTimedOut, Some(&stored), &next)?
+            {
                 swept.timed_out.push(sandbox.clone());
                 self.forget_bootstrap(&stored.record.instance_key());
             }
@@ -682,7 +837,7 @@ impl SandboxController {
                 let state = self.parts.provider.state(&key).await?;
                 if let Some(next) = lifecycle::settle(&stored.record, state) {
                     swept.settled.push(sandbox.clone());
-                    rewrite(next)?;
+                    self.write(trail, SandboxAction::Settled, Some(&stored), &next)?;
                     return Ok(());
                 }
                 if state != InstanceState::Stopping {
@@ -705,7 +860,7 @@ impl SandboxController {
                 let state = self.parts.provider.state(&key).await?;
                 if let Some(next) = lifecycle::settle(&stored.record, state) {
                     swept.settled.push(sandbox.clone());
-                    rewrite(next)?;
+                    self.write(trail, SandboxAction::Settled, Some(&stored), &next)?;
                     return Ok(());
                 }
                 let upload = self.parts.uploads.presign(&key).await?;
@@ -714,7 +869,10 @@ impl SandboxController {
                     .provider
                     .snapshot(&key, SnapshotRequest { upload })
                     .await?;
-                match self.stop_with(&stored, snapshot, link).await {
+                match self
+                    .stop_with(trail, SandboxAction::RunnerLost, &stored, snapshot, link)
+                    .await
+                {
                     Ok(_) => swept.abandoned.push(sandbox.clone()),
                     Err(ControllerError::Raced) => {}
                     Err(error) => return Err(error),
