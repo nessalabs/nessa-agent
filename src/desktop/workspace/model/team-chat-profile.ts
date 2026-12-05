@@ -41,12 +41,8 @@ export function pickAfterRead(
   picked: string | undefined,
   read: ChatProfiles,
 ): string | undefined {
-  if (picked === undefined || picked === read.bound) return undefined
+  if (picked === undefined) return undefined
   return read.profiles.some((profile) => profile.id === picked) ? picked : undefined
-}
-
-export function pickOf(read: ChatProfiles | undefined, id: string): string | undefined {
-  return read?.bound === id ? undefined : id
 }
 
 export function profileToBind(
@@ -54,7 +50,8 @@ export function profileToBind(
   picked: string | undefined,
 ): string | undefined {
   const shown = shownProfile(read, picked)
-  return shown && shown.id !== read?.bound ? shown.id : undefined
+  if (!shown) return undefined
+  return picked === shown.id || shown.id !== read?.bound ? shown.id : undefined
 }
 
 export function readByChannel(

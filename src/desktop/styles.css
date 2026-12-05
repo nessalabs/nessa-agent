@@ -1592,6 +1592,16 @@ html:not(.dark) .desktop-chip-profile[data-unchosen] {
   height: 75%;
 }
 
+.desktop-catalogue-model {
+  height: 30px;
+  padding: 0 12px;
+  background: color-mix(
+    in oklab,
+    var(--foreground) var(--nessa-state-hover-strong),
+    transparent
+  );
+}
+
 .desktop-chip-profile .desktop-provider-mark {
   background: none;
   box-shadow: none;

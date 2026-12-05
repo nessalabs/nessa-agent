@@ -3,7 +3,6 @@ import {
   boundBySend,
   isProfileRefusal,
   pickAfterRead,
-  pickOf,
   profileToBind,
   readByChannel,
   shownProfile,
@@ -34,6 +33,7 @@ interface World {
   usable: Set<string>
   bound: string | undefined
   read: ChatProfiles | undefined
+  asked: { bound: string | undefined } | undefined
   picked: string | undefined
   phase: Phase
   draft: boolean
@@ -48,50 +48,63 @@ interface World {
 const all = ["p1", "p2"]
 
 function step(world: World, next: () => number): void {
-  const choice = Math.floor(next() * 9)
+  const choice = Math.floor(next() * 11)
   const any = all[Math.floor(next() * all.length)]
   const shown = () => shownProfile(world.read, world.picked)?.id
+  const listed = () => [...world.usable].map(profile)
+  const settle = () => {
+    world.sentWith = undefined
+    world.chose = false
+  }
+  const revert = () =>
+    !world.chose && world.bound !== undefined && world.bound !== world.sentWith
   const refused = () => {
     world.phase = "picking"
     world.refusedOpen = true
-    world.read = { profiles: [...world.usable].map(profile), bound: world.bound }
-    world.picked = pickAfterRead(undefined, world.read)
+    world.read = { profiles: listed(), ...(world.bound ? { bound: world.bound } : {}) }
+    world.picked = undefined
   }
   switch (choice) {
     case 0:
       if (world.phase === "idle") world.draft = true
       return
-    case 1: {
+    case 1:
+      if (world.asked || world.phase !== "idle") return
+      world.asked = { bound: world.bound }
+      return
+    case 2: {
+      if (!world.asked) return
       world.read = {
-        profiles: [...world.usable].map(profile),
-        ...(world.bound ? { bound: world.bound } : {}),
+        profiles: listed(),
+        ...(world.asked.bound ? { bound: world.asked.bound } : {}),
       }
+      world.asked = undefined
       world.picked = pickAfterRead(world.picked, world.read)
       return
     }
-    case 2:
-      if (world.usable.has(any)) {
+    case 3:
+      if (!world.others && world.usable.has(any) && any !== world.bound) {
         world.bound = any
         world.others = true
       }
       return
-    case 3:
+    case 4:
       if (world.usable.delete("p2")) world.others = true
       return
-    case 4:
+    case 5:
       if (world.phase !== "idle" || !world.draft) return
       if (shown() === undefined) world.phase = "picking"
       else {
         world.sentWith = shown()
-        const binds = profileToBind(world.read, world.picked)
         world.chose = world.picked !== undefined || world.read?.bound === undefined
-        world.phase = binds === undefined ? "submitting" : "binding"
+        world.phase =
+          profileToBind(world.read, world.picked) === undefined ? "submitting" : "binding"
       }
       return
-    case 5: {
+    case 6: {
       if (world.phase !== "idle" && world.phase !== "picking") return
       if (!world.read?.profiles.some((each) => each.id === any)) return
-      world.picked = pickOf(world.read, any)
+      world.picked = any
       world.refusedOpen = false
       if (world.phase === "picking") {
         world.sentWith = any
@@ -100,29 +113,39 @@ function step(world: World, next: () => number): void {
       }
       return
     }
-    case 6:
+    case 7:
       if (world.phase === "picking") {
         world.phase = "idle"
         world.refusedOpen = false
+        settle()
       }
       return
-    case 7:
+    case 8:
       if (world.phase !== "binding") return
       if (world.sentWith !== undefined && world.usable.has(world.sentWith)) {
-        world.reverted ||=
-          !world.chose && world.bound !== undefined && world.bound !== world.sentWith
+        world.reverted ||= revert()
         world.bound = world.sentWith
         if (world.read) world.read = boundBySend(world.read, world.sentWith)
+        world.asked = undefined
         if (world.picked === world.sentWith) world.picked = undefined
         world.phase = "submitting"
       } else refused()
       return
-    case 8:
+    case 9:
+      if (world.phase !== "binding") return
+      if (world.sentWith === undefined || !world.usable.has(world.sentWith)) return
+      world.reverted ||= revert()
+      world.bound = world.sentWith
+      world.phase = "idle"
+      settle()
+      return
+    case 10:
       if (world.phase !== "submitting") return
       if (world.bound !== undefined && world.usable.has(world.bound)) {
         world.draft = false
         world.phase = "idle"
         world.mismatch ||= world.bound !== world.sentWith
+        settle()
       } else refused()
       return
   }
@@ -136,7 +159,7 @@ function check(world: World): void {
   if (!world.others) expect(world.refusedOpen).toBe(false)
   if (!world.others) expect(world.mismatch).toBe(false)
   expect(world.reverted).toBe(false)
-  if (world.picked !== undefined) expect(world.read?.bound).not.toBe(world.picked)
+  if (world.phase === "submitting") expect(world.picked).toBeUndefined()
   if (
     world.picked === undefined &&
     world.read?.bound === undefined &&
@@ -153,6 +176,7 @@ describe("team chat profile (TeamChatProfile.tla)", () => {
         usable: new Set(all),
         bound: undefined,
         read: undefined,
+        asked: undefined,
         picked: undefined,
         phase: "idle",
         draft: false,
@@ -183,19 +207,17 @@ describe("team chat profile (TeamChatProfile.tla)", () => {
     )
   })
 
-  it("drops a pick once a read shows it bound, or no longer usable", () => {
-    expect(pickAfterRead("p1", { profiles: [profile("p1")], bound: "p1" })).toBe(
-      undefined,
-    )
+  it("holds a pick until a read no longer lists it", () => {
+    expect(pickAfterRead("p1", { profiles: [profile("p1")], bound: "p1" })).toBe("p1")
     expect(pickAfterRead("p1", { profiles: [profile("p2")] })).toBe(undefined)
     expect(pickAfterRead("p1", { profiles: [profile("p1")], bound: "p2" })).toBe("p1")
-    expect(pickOf({ profiles: [profile("p1")], bound: "p1" }, "p1")).toBe(undefined)
   })
 
-  it("binds only a profile the chat is not bound to by the last read", () => {
+  it("binds every pick, and otherwise only a profile the last read shows unbound", () => {
     const read = { profiles: [profile("p1"), profile("p2")], bound: "p1" }
     expect(profileToBind(read, undefined)).toBe(undefined)
     expect(profileToBind(read, "p2")).toBe("p2")
+    expect(profileToBind(read, "p1")).toBe("p1")
     expect(profileToBind({ profiles: [profile("p1")] }, undefined)).toBe("p1")
     expect(profileToBind({ profiles: [profile("p1")], bound: "gone" }, undefined)).toBe(
       undefined,

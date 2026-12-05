@@ -6,7 +6,6 @@ import {
   boundBySend,
   readByChannel,
   pickAfterRead,
-  pickOf,
   type ChatProfilesRead,
 } from "../../model/team-chat-profile"
 /**
@@ -454,11 +453,7 @@ const workspaceSlice = createSlice({
       state,
       { payload }: PayloadAction<{ sessionId: string; profileId: string }>,
     ) => {
-      const { sessionId, profileId } = payload
-      const read = state.chatProfiles[sessionId]
-      const kept = pickOf(read?.kind === "read" ? read.value : undefined, profileId)
-      if (kept === undefined) delete state.profilePicks[sessionId]
-      else state.profilePicks[sessionId] = kept
+      state.profilePicks[payload.sessionId] = payload.profileId
     },
     chooseModel: (state, { payload }: Payload<{ sessionId: string; model: ModelRef }>) =>
       sessions.chooseModel(state, payload),

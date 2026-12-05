@@ -251,7 +251,7 @@ export function CatalogueModelPicker({
         )
       }
       placeholder="Choose model"
-      className={className}
+      className={`desktop-catalogue-model ${className}`}
     />
   )
 }

@@ -7,12 +7,12 @@ parent: desktop-workspace
 summary: A team chat runs only on a profile its team may use. The composer shows
   the profile the next message goes with (the person's pick, else the one the
   chat is bound to, else the team's only usable profile when the chat is bound
-  to none). Send binds it with
-  conversation.setProfile first only when the person picked it or the chat is
-  bound to none, so a send never silently puts back a profile a teammate chose.
-  A bind the gateway took is the chat's binding from then on. With nothing to
-  show, Send opens the profile picker and keeps the draft; a pick finishes the
-  send. A refused bind or turn reopens the picker with the draft kept.
+  to none). Send binds it with conversation.setProfile first only when the
+  person picked it or the chat is bound to none, so a send never silently puts
+  back a profile a teammate chose. A bind the gateway took is the chat's binding
+  from then on. With nothing to show, Send opens the profile picker and keeps
+  the draft; a pick finishes the send. A refused bind or turn reopens the picker
+  with the draft kept.
 sources:
   - docs/state/tla/services/desktop/workspace/TeamChatProfile.tla
   - crates/nessa-conversation/src/application/service/team_registry.rs
@@ -29,10 +29,10 @@ model:
   config: tla/services/desktop/workspace/TeamChatProfile.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T09:26:35.395Z
+  date: 2026-12-05T10:15:53.060Z
   config: tla/services/desktop/workspace/TeamChatProfile.cfg
-  modelDigest: 37bfbb3923b557dfa20a52303c61c339639f96134d4fd7b3d0bcc7363038da11
-  states: 782
+  modelDigest: 59e16d54508b11d715f8f425e9e11ef9b8de04e3d7c6ce2f7164619b518e6034
+  states: 993
   held:
     - TypeOK
     - SendsWithProfile
@@ -41,7 +41,7 @@ modelCheck:
     - DefaultOnlyWhenOne
     - QuietSendLands
     - RunsOnShown
-    - PickClears
+    - PickBinds
     - NoSilentRevert
   broke: []
   unchecked: []
@@ -61,7 +61,7 @@ team chat shows a profile in the place of the model.
 | --- | --- | --- |
 | Which profiles the chat may be bound to, and which it is bound to | the gateway: `profile.list` with `conversationId` answers both from one read, by the rule `conversation.setProfile` applies | reads it when the chat is shown and after every refusal |
 | Whether a turn may start | the gateway, at turn start | shows the refusal by opening the picker |
-| The profile the next message goes with | the person's pick, held in the window until a read, or a bind the gateway took, shows the chat bound to it | shows it |
+| The profile the next message goes with | the person's pick, held in the window until a bind of it is taken or a read no longer lists it; Send always binds it | shows it |
 | The team's default | none is stored: the only usable profile, when there is exactly one | preselects it |
 | A team's profiles themselves | the gateway's profile registry, changed at the revision Settings › Teams last read (`profile.save`, `profile.remove`) | Settings › Teams lists the team's own on its page; a refused change keeps the sheet open with the gateway's reason and reads again |
 
@@ -73,7 +73,8 @@ stateDiagram-v2
     Idle --> Idle: pick a profile
     Idle --> Picking: Send, no profile to show
     Idle --> Binding: Send, a pick or no binding / setProfile(shown)
-    Idle --> Submitting: Send, bound as shown
+    Idle --> Submitting: Send, no pick, bound as the last read shows
+    Binding --> Idle: answer lost / pick kept, draft kept
     Picking --> Binding: pick / setProfile(picked)
     Picking --> Idle: dismiss, draft kept
     Binding --> Submitting: bound / the chat's binding is now this one
@@ -83,7 +84,12 @@ stateDiagram-v2
 ```
 
 Send binds only when the person picked a profile or the last read shows the
-chat bound to none. A chat the read shows bound is sent as it is: binding it
+chat bound to none. A pick is always bound, even one the last read shows the
+chat bound to: that read may be stale, and a bind whose answer was lost may
+have changed the binding without the window learning it. The pick, not a
+read, says what the turn runs on (found in review round 3; the model now
+delivers reads late and loses bind answers, and the controls below break
+`RunsOnShown` when a pick is let go early). A chat the read shows bound is sent as it is: binding it
 again on every send would silently put back the read's profile over one a
 teammate chose since (found in review; the model now checks it as
 `NoSilentRevert`). A bind the gateway took becomes the chat's binding in the
@@ -101,8 +107,10 @@ test now draws `chose` as the model does and fails against that version).
 
 ## Model
 
-`TeamChatProfile.tla` lets another team member bind the chat at any time, lets
-a profile stop being usable, and delivers reads late:
+`TeamChatProfile.tla` lets another team member bind the chat (once a run, to
+stay inside the checker's 2000-state bound), lets a profile stop being usable,
+answers a read with the binding at the moment it was asked, and can take a bind
+while losing its answer:
 
 - `SendsWithProfile`: nothing is bound or sent without a profile chosen.
 - `DraftKept`: the draft stays until a turn is taken.
@@ -112,7 +120,7 @@ a profile stop being usable, and delivers reads late:
 - `QuietSendLands`: with nobody else changing anything, no send is refused.
 - `RunsOnShown`: with nobody else binding, a turn runs on the profile the
   composer showed.
-- `PickClears`: a pick is dropped once a read shows the chat bound to it.
+- `PickBinds`: no turn is sent while a pick is held; the pick is bound first.
 - `NoSilentRevert`: a send without a pick never rebinds a chat the last read
   showed bound.
 
@@ -129,3 +137,6 @@ a profile stop being usable, and delivers reads late:
 | A bind the gateway took leaves the shown binding as the old read said | `RunsOnShown` |
 | Send submits without binding | `QuietSendLands` |
 | Send with no profile to show submits anyway | `SendsWithProfile`, `QuietSendLands` |
+| A pick of the profile the last read shows bound is let go | `RunsOnShown` |
+| A bind the gateway took keeps a read asked before it | `RunsOnShown` |
+| A bind whose answer was lost lets the pick go | `RunsOnShown` |

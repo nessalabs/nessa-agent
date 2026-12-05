@@ -122,6 +122,30 @@ describe("team chat profiles in the store", () => {
     expect(workspace.chatProfiles.t).toMatchObject({ value: { bound: "pf_two" } })
   })
 
+  it("binds a pick again when the bind's answer was lost, and a pick of the bound profile", async () => {
+    const source = teamSource([
+      async () => ({ profiles: [reviewer, builder], bound: "pf_one" }),
+    ])
+    const send = source.send
+    source.send = () => Promise.reject(new Error("lost"))
+    const { store } = await ready(source)
+    store.dispatch(openSession({ sessionId: "t" }))
+    await store.dispatch(readChatProfiles("t"))
+    store.dispatch(pickProfile({ sessionId: "t", profileId: "pf_two" }))
+    await store.dispatch(
+      sendMessage({ initiator: "person", sessionId: "t", text: "One" }),
+    )
+    await settle()
+    source.send = send
+    expect(store.getState().workspace.profilePicks.t).toBe("pf_two")
+    store.dispatch(pickProfile({ sessionId: "t", profileId: "pf_one" }))
+    await store.dispatch(
+      sendMessage({ initiator: "person", sessionId: "t", text: "Two" }),
+    )
+    await settle()
+    expect(sentWith(source).at(-1)).toBe("pf_one")
+  })
+
   it("keeps a binding the window made when a later read goes by channel", async () => {
     const source = teamSource([
       async () => ({ profiles: [reviewer, builder] }),

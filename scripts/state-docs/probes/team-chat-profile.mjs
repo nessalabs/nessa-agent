@@ -26,8 +26,8 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        "ELSE Refused /\\ UNCHANGED <<draft, mismatch>>)",
-        "ELSE Refused /\\ draft' = FALSE /\\ UNCHANGED mismatch)",
+        "ELSE Refused /\\ UNCHANGED <<draft, mismatch, sentWith, chose>>)",
+        "ELSE Refused /\\ draft' = FALSE /\\ UNCHANGED <<mismatch, sentWith, chose>>)",
       ),
   },
   {
@@ -79,6 +79,39 @@ export const probes = [
         spec,
         'THEN phase\' = "picking" /\\ UNCHANGED sentWith',
         'THEN phase\' = "submitting" /\\ UNCHANGED sentWith',
+      ),
+  },
+  {
+    document,
+    name: "A pick of the profile the last read shows bound is let go",
+    expectedRules: ["RunsOnShown"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "/\\ picked' = p\n",
+        "/\\ picked' = (IF p = feed THEN None ELSE p)\n",
+      ),
+  },
+  {
+    document,
+    name: "A bind the gateway took keeps a read asked before it",
+    expectedRules: ["RunsOnShown"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "/\\ asked' = FALSE /\\ askedBound' = None\n            /\\ UNCHANGED <<refusedOpen, list>>",
+        "/\\ UNCHANGED reads\n            /\\ UNCHANGED <<refusedOpen, list>>",
+      ),
+  },
+  {
+    document,
+    name: "A bind whose answer was lost lets the pick go",
+    expectedRules: ["RunsOnShown"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "UNCHANGED <<usable, feed, list, picked, draft, refusedOpen, others, mismatch>>",
+        "picked' = None /\\ UNCHANGED <<usable, feed, list, draft, refusedOpen, others, mismatch>>",
       ),
   },
 ]
