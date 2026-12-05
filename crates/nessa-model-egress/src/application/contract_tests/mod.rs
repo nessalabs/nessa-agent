@@ -21,6 +21,7 @@ pub struct LedgerUnderTest {
     pub revocations: Arc<dyn TurnRevocations>,
     pub limits: Arc<dyn CostLimitStore>,
     pub set_clock: Arc<dyn Fn(Option<u64>) + Send + Sync>,
+    pub restarted: Arc<dyn Fn() -> Arc<dyn EgressStore> + Send + Sync>,
 }
 
 const ORG: &str = "org_acme";
@@ -174,6 +175,58 @@ pub async fn ledger_suite(fresh: impl Fn() -> LedgerUnderTest) {
     refusal_writes_a_zero_cost_row_and_a_refusal(fresh()).await;
     limit_writes_are_compare_and_set_and_idempotent(fresh()).await;
     the_limit_after_the_last_is_full(fresh()).await;
+    a_restart_forfeits_the_permits_it_did_not_admit(fresh()).await;
+}
+
+async fn a_restart_forfeits_the_permits_it_did_not_admit(ledger: LedgerUnderTest) {
+    (ledger.set_clock)(Some(NOW));
+    let run = run(1, "turn_1", 1);
+    for n in 1..=3 {
+        assert!(matches!(
+            ledger
+                .store
+                .admit(&admit_request(n, &run, 100))
+                .await
+                .unwrap(),
+            Admission::Admitted { .. }
+        ));
+    }
+    ledger
+        .store
+        .settle(&settled_row(1, &run, 40, 100))
+        .await
+        .unwrap();
+    assert_eq!(ledger.store.reconcile().await.unwrap(), 0);
+    let restarted = (ledger.restarted)();
+    assert!(matches!(
+        restarted.admit(&admit_request(4, &run, 100)).await.unwrap(),
+        Admission::Admitted { .. }
+    ));
+    assert_eq!(restarted.reconcile().await.unwrap(), 2);
+    assert_eq!(restarted.reconcile().await.unwrap(), 0);
+    let rows = all_rows(&*restarted).await;
+    let forfeits: Vec<_> = rows
+        .iter()
+        .filter(|row| row.outcome == LedgerOutcome::Forfeit)
+        .collect();
+    assert_eq!(forfeits.len(), 2);
+    assert!(forfeits
+        .iter()
+        .all(|row| row.cost.get() == 100 && row.run == run && row.payer == attribution().payer));
+    let late = settled_row(2, &run, 10, 100);
+    ledger.store.settle(&late).await.unwrap();
+    assert_eq!(all_rows(&*restarted).await.len(), 3);
+    let reserved: i64 = restarted
+        .accounts()
+        .await
+        .unwrap()
+        .accounts
+        .iter()
+        .map(|account| account.reserved.get())
+        .max()
+        .unwrap();
+    assert_eq!(reserved, 100);
+    counters_match_ledger(&*restarted).await;
 }
 
 async fn settling_twice_writes_one_row(ledger: LedgerUnderTest) {

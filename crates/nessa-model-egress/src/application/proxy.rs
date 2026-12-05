@@ -13,7 +13,7 @@ use super::gateway::{
 };
 use super::keys::ModelKeys;
 use super::request::{read_request, RequestShape, ShapeError};
-use super::store::{AdmitRequest, Attribution, EgressStore, RowEnd};
+use super::store::{AdmitRequest, Attribution, EgressStore, EgressStoreError, RowEnd};
 use super::term::EpochView;
 use super::token::{claims_term, TurnTokenVerifier};
 use crate::domain::{
@@ -532,17 +532,22 @@ impl Settle {
                 provider_request_id,
             },
         );
-        for attempt in 0..5u32 {
+        let mut attempt = 0u32;
+        loop {
             match self.store.settle(&row).await {
                 Ok(()) => return,
+                Err(EgressStoreError::Unavailable(error)) => {
+                    tracing::warn!(%error, attempt, request = %self.request_id, "the egress could not settle a ledger row yet");
+                    let wait = std::time::Duration::from_millis(200u64 << attempt.min(7));
+                    nessa_timer::clock::sleep(wait).await;
+                    attempt = attempt.saturating_add(1);
+                }
                 Err(error) => {
-                    tracing::warn!(%error, attempt, request = %self.request_id, "the egress could not settle a ledger row");
-                    nessa_timer::clock::sleep(std::time::Duration::from_millis(200 << attempt))
-                        .await;
+                    tracing::error!(%error, request = %self.request_id, "the ledger refused a row; the next start forfeits its permit");
+                    return;
                 }
             }
         }
-        tracing::error!(request = %self.request_id, "the egress gave up settling a ledger row; its permit stays reserved");
     }
 
     fn stream(

@@ -46,6 +46,16 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
     let place = Place::of(&config)?;
     let ledger = place.ledger().await?;
     let store: Arc<dyn EgressStore> = Arc::new(ledger);
+    let forfeited = store
+        .reconcile()
+        .await
+        .map_err(|error| failed("ledger")(&error))?;
+    if forfeited > 0 {
+        tracing::warn!(
+            forfeited,
+            "the egress forfeited permits an earlier run left open"
+        );
+    }
     let term = place.term().await?;
     let signer = place.signer_directory();
     let check = tokio::task::spawn_blocking(move || {

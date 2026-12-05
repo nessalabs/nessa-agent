@@ -86,6 +86,7 @@ pub trait EgressStore: Send + Sync + 'static {
     async fn settle(&self, row: &LedgerRow) -> Result<(), EgressStoreError>;
     async fn rows(&self, query: &RowQuery) -> Result<RowPage, EgressStoreError>;
     async fn accounts(&self) -> Result<AccountsAt, EgressStoreError>;
+    async fn reconcile(&self) -> Result<u64, EgressStoreError>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

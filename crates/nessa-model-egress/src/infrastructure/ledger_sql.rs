@@ -7,8 +7,8 @@ use nessa_deployment::{Epoch, StoreIncarnation};
 use nessa_sql::{params, Dialect, Row, SqlError, SqlSchema, SqlStore, Tx};
 
 use crate::application::{
-    AccountSpend, AccountsAt, AdmitRequest, BudgetRefusal, CostLimitStore, EgressStore,
-    EgressStoreError, LimitApplied, RowEnd, RowPage, RowQuery, TurnRevocations,
+    AccountSpend, AccountsAt, AdmitRequest, Attribution, BudgetRefusal, CostLimitStore,
+    EgressStore, EgressStoreError, LimitApplied, RowEnd, RowPage, RowQuery, TurnRevocations,
 };
 use crate::domain::{
     Admission, BudgetScope, CacheTtl, CostLimit, CostMicros, InputBucket, LedgerOutcome, LedgerRow,
@@ -29,14 +29,18 @@ const COLUMNS: &str = "request_id, seq, store_incarnation, conversation_id, turn
 
 pub struct SqlLedger {
     store: SqlStore,
+    holder: String,
     #[cfg(feature = "contract-tests")]
     clock: std::sync::Mutex<Option<u64>>,
 }
 
 impl SqlLedger {
     pub(crate) fn new(store: SqlStore) -> Self {
+        let mut random = [0u8; 16];
+        getrandom::fill(&mut random).expect("the operating system gives random bytes");
         Self {
             store,
+            holder: random.iter().map(|byte| format!("{byte:02x}")).collect(),
             #[cfg(feature = "contract-tests")]
             clock: std::sync::Mutex::new(None),
         }
@@ -174,6 +178,76 @@ fn as_i64(value: u64) -> Result<i64, EgressStoreError> {
 
 fn optional(value: Option<u64>) -> Result<Option<i64>, EgressStoreError> {
     value.map(as_i64).transpose()
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PermitClaim {
+    store: String,
+    conversation: String,
+    turn: String,
+    run_epoch: u64,
+    organization: String,
+    owning_group: String,
+    initiator: String,
+    origin_kind: OriginKind,
+    payer: Payer,
+    provider: EgressProvider,
+    model: String,
+    price_version: String,
+}
+
+impl PermitClaim {
+    fn of(request: &AdmitRequest) -> Self {
+        let attribution = &request.attribution;
+        Self {
+            store: request.run.store.to_string(),
+            conversation: request.run.conversation.clone(),
+            turn: request.run.turn.clone(),
+            run_epoch: request.run.run_epoch.get(),
+            organization: attribution.organization.clone(),
+            owning_group: attribution.owning_group.clone(),
+            initiator: attribution.initiator.clone(),
+            origin_kind: attribution.origin_kind,
+            payer: attribution.payer.clone(),
+            provider: attribution.provider,
+            model: attribution.model.clone(),
+            price_version: attribution.price_version.clone(),
+        }
+    }
+
+    fn forfeit(
+        self,
+        request: RequestId,
+        reserved: CostMicros,
+    ) -> Result<LedgerRow, EgressStoreError> {
+        let run = RunRef {
+            store: StoreIncarnation::parse(&self.store).map_err(|_| corrupt("a permit's store"))?,
+            conversation: self.conversation,
+            turn: self.turn,
+            run_epoch: Epoch::new(self.run_epoch).map_err(|_| corrupt("a permit's epoch"))?,
+        };
+        let attribution = Attribution {
+            organization: self.organization,
+            owning_group: self.owning_group,
+            initiator: self.initiator,
+            origin_kind: self.origin_kind,
+            payer: self.payer,
+            provider: self.provider,
+            model: self.model,
+            price_version: self.price_version,
+        };
+        Ok(attribution.row(
+            request,
+            &run,
+            RowEnd {
+                outcome: LedgerOutcome::Forfeit,
+                usage: None,
+                cost: reserved,
+                reserved,
+                provider_request_id: None,
+            },
+        ))
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -440,13 +514,15 @@ impl SqlLedger {
                 })
                 .collect();
             let inserted = tx.execute(
-                "INSERT INTO budget_permits(request_id, accounts, reserved_micros, admitted_at_ms)
-                 VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING",
+                "INSERT INTO budget_permits(request_id, accounts, reserved_micros, admitted_at_ms, holder, claim)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT DO NOTHING",
                 params![
                     request.request.to_string(),
                     serde_json::to_string(&accounts).map_err(|_| corrupt("a permit"))?,
                     request.reserve.get(),
                     as_i64(now)?,
+                    self.holder.clone(),
+                    serde_json::to_string(&PermitClaim::of(request)).map_err(|_| corrupt("a permit"))?,
                 ],
             )?;
             if inserted == 1 {
@@ -503,6 +579,29 @@ impl SqlLedger {
             };
             Self::insert_row(tx, row, admitted_at, now)
         })
+    }
+
+    fn reconcile_now(&self) -> Result<u64, EgressStoreError> {
+        let left = self.store.read(|tx| {
+            let mut left = Vec::new();
+            for found in tx.query(
+                "SELECT request_id, reserved_micros, claim FROM budget_permits WHERE holder <> ?1 ORDER BY request_id",
+                params![self.holder.clone()],
+            )? {
+                left.push((found.get::<String>(0)?, found.get::<i64>(1)?, found.get::<String>(2)?));
+            }
+            Ok::<_, EgressStoreError>(left)
+        })?;
+        let mut forfeited = 0;
+        for (request, reserved, claim) in left {
+            let request =
+                RequestId::parse(&request).ok_or_else(|| corrupt("a permit's request id"))?;
+            let claim: PermitClaim =
+                serde_json::from_str(&claim).map_err(|_| corrupt("a permit's claim"))?;
+            self.settle_now(&claim.forfeit(request, micros(reserved)?)?)?;
+            forfeited += 1;
+        }
+        Ok(forfeited)
     }
 
     fn rows_now(&self, query: &RowQuery) -> Result<RowPage, EgressStoreError> {
@@ -638,6 +737,10 @@ impl EgressStore for Ledger {
 
     async fn accounts(&self) -> Result<AccountsAt, EgressStoreError> {
         self.0.blocking(|ledger| ledger.accounts_now()).await
+    }
+
+    async fn reconcile(&self) -> Result<u64, EgressStoreError> {
+        self.0.blocking(|ledger| ledger.reconcile_now()).await
     }
 }
 

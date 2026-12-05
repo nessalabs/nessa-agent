@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use nessa_model_egress::application::contract_tests::{ledger_suite, LedgerUnderTest};
+use nessa_model_egress::application::EgressStore;
 use nessa_model_egress::infrastructure::{Ledger, SCHEMA};
 
 pub fn sqlite_ledger(path: &std::path::Path) -> Ledger {
@@ -8,7 +9,8 @@ pub fn sqlite_ledger(path: &std::path::Path) -> Ledger {
     Ledger::over(nessa_sql::SqlStore::sqlite(path, SCHEMA, nessa_deployment::Epoch::FIRST).unwrap())
 }
 
-fn under_test(ledger: Ledger) -> LedgerUnderTest {
+fn under_test(open: Arc<dyn Fn() -> Ledger + Send + Sync>) -> LedgerUnderTest {
+    let ledger = open();
     let clock = ledger.clone();
     let ledger = Arc::new(ledger);
     LedgerUnderTest {
@@ -16,21 +18,21 @@ fn under_test(ledger: Ledger) -> LedgerUnderTest {
         revocations: ledger.clone(),
         limits: ledger,
         set_clock: Arc::new(move |at| clock.set_store_clock(at)),
+        restarted: Arc::new(move || Arc::new(open()) as Arc<dyn EgressStore>),
     }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn sqlite_ledger_holds_the_contract() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = Arc::new(tempfile::tempdir().unwrap());
     let counter = std::sync::atomic::AtomicUsize::new(0);
     ledger_suite(|| {
         let n = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        under_test(sqlite_ledger(
-            &directory
-                .path()
-                .join("egress")
-                .join(format!("ledger-{n}.sqlite")),
-        ))
+        let path = directory
+            .path()
+            .join("egress")
+            .join(format!("ledger-{n}.sqlite"));
+        under_test(Arc::new(move || sqlite_ledger(&path)))
     })
     .await;
 }
@@ -48,17 +50,21 @@ async fn postgres_ledger_holds_the_contract() {
     let counter = std::sync::atomic::AtomicUsize::new(0);
     ledger_suite(|| {
         let n = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        under_test(Ledger::over(
-            nessa_sql::SqlStore::postgres(
-                &nessa_sql::PostgresTarget {
-                    database: database.clone(),
-                    schema: format!("{base}_{n}"),
-                },
-                SCHEMA,
-                nessa_deployment::Epoch::FIRST,
+        let database = database.clone();
+        let schema = format!("{base}_{n}");
+        under_test(Arc::new(move || {
+            Ledger::over(
+                nessa_sql::SqlStore::postgres(
+                    &nessa_sql::PostgresTarget {
+                        database: database.clone(),
+                        schema: schema.clone(),
+                    },
+                    SCHEMA,
+                    nessa_deployment::Epoch::FIRST,
+                )
+                .unwrap(),
             )
-            .unwrap(),
-        ))
+        }))
     })
     .await;
 }
