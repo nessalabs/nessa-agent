@@ -205,6 +205,9 @@ export default async function connectorRefreshStep(run, step, failures) {
     const revoked = await admin.team.revokeConnector(await revision(), connectorId)
     expect(failures, revoked.applied, true, "revoking the connector")
     expect(failures, await status(), "needs_consent:-", "after revoke")
+    const told = Date.now() + 10_000
+    while (!provider.revocations().length && Date.now() < told)
+      await new Promise((resolve) => setTimeout(resolve, 50))
     if (!provider.revocations().length) failures.push("revoke did not tell the provider")
     expect(
       failures,

@@ -46,6 +46,9 @@ pub(crate) fn compose(
         return Ok(product);
     };
     let Some(http) = HttpsOAuth::new() else {
+        tracing::warn!(
+            "the HTTPS client for connector sign-in could not be built; team connectors are off"
+        );
         return Ok(product);
     };
     let origin = match config.public_origin() {

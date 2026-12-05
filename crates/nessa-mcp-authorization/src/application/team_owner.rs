@@ -73,6 +73,9 @@ impl ConsentSite {
 #[derive(Clone, Eq, PartialEq)]
 pub enum TeamAuthorize {
     NotRequired,
+    Ready {
+        generation: u64,
+    },
     PendingConsent {
         attempt_id: String,
         start_url: String,
@@ -84,6 +87,10 @@ impl std::fmt::Debug for TeamAuthorize {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotRequired => formatter.write_str("NotRequired"),
+            Self::Ready { generation } => formatter
+                .debug_struct("Ready")
+                .field("generation", generation)
+                .finish(),
             Self::PendingConsent {
                 attempt_id,
                 deadline_ms,
@@ -391,9 +398,15 @@ impl OwnerCore {
         let challenge = match self.wire.http.get(&resource).await {
             Ok(response) if response.status == 401 => response.www_authenticate,
             Ok(response) if (200..300).contains(&response.status) || response.status == 405 => {
-                self.store_not_required(organization, &connector.id, ticket, initiator)
-                    .await?;
-                return Ok(TeamAuthorize::NotRequired);
+                return Ok(
+                    match self
+                        .store_not_required(organization, &connector.id, ticket, initiator)
+                        .await?
+                    {
+                        Some(generation) => TeamAuthorize::Ready { generation },
+                        None => TeamAuthorize::NotRequired,
+                    },
+                );
             }
             Ok(_) | Err(_) => return Err(TeamAuthorizeRefusal::DiscoveryFailed),
         };
@@ -517,6 +530,8 @@ impl OwnerCore {
             {
                 let tokens = Dropped {
                     key: key.clone(),
+                    started_by: SYSTEM.to_owned(),
+                    cause: "not_stored",
                     grant: grant.clone(),
                     access_token: access_token.clone(),
                     refresh_token: refresh_token.clone(),
@@ -592,6 +607,8 @@ impl OwnerCore {
         let initiator = confirmed.started_by.as_str();
         let ours = Dropped {
             key: key.clone(),
+            started_by: initiator.to_owned(),
+            cause: "not_stored",
             grant: confirmed.grant.clone(),
             access_token: confirmed.access_token.clone(),
             refresh_token: confirmed.refresh_token.clone(),
@@ -643,7 +660,13 @@ impl OwnerCore {
                     self.wire
                         .audit_outcome(key, initiator, "consent", 0, "expired")
                         .await;
-                    return (ConfirmAnswer::NoSuchAttempt, Some(ours));
+                    return (
+                        ConfirmAnswer::NoSuchAttempt,
+                        Some(Dropped {
+                            cause: "expired",
+                            ..ours
+                        }),
+                    );
                 }
                 Ok(SecretApplied::Deposed) => false,
                 Err(_) => {
@@ -772,7 +795,7 @@ impl OwnerCore {
         connector: &ConnectorId,
         ticket: RetireTicket,
         initiator: &str,
-    ) -> Result<(), TeamAuthorizeRefusal> {
+    ) -> Result<Option<u64>, TeamAuthorizeRefusal> {
         let key = key(organization, connector);
         let lock = self.flight(&key);
         let _held = lock.lock().await;
@@ -793,11 +816,12 @@ impl OwnerCore {
             else {
                 return Err(TeamAuthorizeRefusal::StoreUnavailable);
             };
-            if previous
+            if let Some(generation) = previous
                 .as_ref()
-                .is_some_and(|row| row.state == CredentialState::Ready && row.holds_material())
+                .filter(|row| row.state == CredentialState::Ready && row.holds_material())
+                .and_then(ConnectorRow::generation)
             {
-                return Ok(());
+                return Ok(Some(generation));
             }
             let row = ConnectorRow::not_required(previous.as_ref());
             let outbox = Outbox {
@@ -831,7 +855,7 @@ impl OwnerCore {
                 .audit_outcome(&key, initiator, "authorize", 0, "not_required")
                 .await;
             self.wire.kick();
-            return Ok(());
+            return Ok(None);
         }
         Err(TeamAuthorizeRefusal::StoreUnavailable)
     }
@@ -1061,6 +1085,8 @@ impl Wire {
                 ..
             } => Some(Dropped {
                 key: key.clone(),
+                started_by: SYSTEM.to_owned(),
+                cause: "not_stored",
                 grant: grant.clone(),
                 access_token: access_token.clone(),
                 refresh_token: refresh_token.clone(),
@@ -1070,31 +1096,11 @@ impl Wire {
         let Some(published) = claimed.publish(claim, outcome) else {
             return Err(AdmissionRefusal::Unauthorized);
         };
-        let replaced = match (&rotated, &row.material) {
-            (Some(_), Some(material)) => revocations(&Dropped {
-                key: key.clone(),
-                grant: grant.clone(),
-                access_token: material.access_token.clone(),
-                refresh_token: None,
-            }),
-            _ => Vec::new(),
-        };
         let mut stored = false;
         for _ in 0..CAS_ROUNDS {
-            let outbox = Outbox {
-                revoke: replaced.clone(),
-                release: Vec::new(),
-                now_ms: self.clock.now_ms(),
-            };
             match self
                 .credentials
-                .apply_with(
-                    organization,
-                    connector,
-                    claimed_at,
-                    Some(published.clone()),
-                    outbox,
-                )
+                .apply(organization, connector, claimed_at, Some(published.clone()))
                 .await
             {
                 Ok(SecretApplied::Applied(_)) => stored = true,
@@ -1124,9 +1130,6 @@ impl Wire {
                 self.drop_tokens(tokens).await;
             }
             return Err(AdmissionRefusal::Unauthorized);
-        }
-        if !replaced.is_empty() {
-            self.kick();
         }
         match (&published.state, &published.material) {
             (CredentialState::Ready, Some(material))
@@ -1245,8 +1248,28 @@ impl Wire {
     }
 
     async fn drop_tokens(&self, tokens: Dropped) {
+        self.audit_outcome(
+            &tokens.key,
+            &tokens.started_by,
+            "consent_ended",
+            0,
+            tokens.cause,
+        )
+        .await;
         if self.park(&tokens, self.clock.now_ms()).await {
             self.kick();
+            return;
+        }
+        let Some((organization, connector)) = ids(&tokens.key) else {
+            return;
+        };
+        let unheld = match self.credentials.load(&organization, &connector).await {
+            Ok((_, Some(row))) => !holds(&row, &tokens.access_token),
+            Ok((_, None)) => true,
+            Err(_) => false,
+        };
+        if !unheld {
+            tracing::warn!(issuer = %tokens.grant.issuer, "a dropped connector token could not be queued or checked; it is left to expire");
             return;
         }
         tracing::warn!(issuer = %tokens.grant.issuer, "a dropped connector token could not be queued; revoking it once");
@@ -1278,7 +1301,12 @@ impl Wire {
             let full = taken.len() == REVOKE_BATCH;
             for queued in taken {
                 let next = self.revoke_queued(&queued).await;
-                if self.credentials.settle(&queued.id, next).await.is_err() {
+                if self
+                    .credentials
+                    .settle(&queued.id, queued.version, next)
+                    .await
+                    .is_err()
+                {
                     return revoked;
                 }
                 revoked += usize::from(next.is_none());
@@ -1360,7 +1388,10 @@ impl Wire {
         let expires_at_ms = value
             .get("expires_in")
             .filter(|seconds| !seconds.is_null())
-            .map(|seconds| seconds_of(seconds).unwrap_or(UNREADABLE_EXPIRY_S))
+            .map(|seconds| match seconds.as_f64() {
+                Some(negative) if negative < 0.0 => 0,
+                _ => seconds_of(seconds).unwrap_or(UNREADABLE_EXPIRY_S),
+            })
             .map(|seconds| {
                 self.clock
                     .now_ms()
@@ -1560,6 +1591,8 @@ fn row_tokens(key: &AttemptKey, row: &ConnectorRow) -> Option<Dropped> {
     let (grant, material) = (row.grant.as_ref()?, row.material.as_ref()?);
     Some(Dropped {
         key: key.clone(),
+        started_by: SYSTEM.to_owned(),
+        cause: "replaced",
         grant: grant.clone(),
         access_token: material.access_token.clone(),
         refresh_token: material.refresh_token.clone(),

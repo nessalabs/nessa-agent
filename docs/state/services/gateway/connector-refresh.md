@@ -275,7 +275,10 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   The first callback ends the attempt for every later one (`OneDelivery`).
   The confirm page then shows, to the bound browser only, the issuer and the
   account the provider named (a verified email from the `id_token`, else its
-  subject); any other browser arriving there ends the attempt. On an https
+  subject); any other browser arriving there, before or after the page was
+  shown, ends the attempt. Every way an attempt ends with tokens in hand
+  (cancel, another browser, an unnamed account, expiry, supersession,
+  removal) is audited with the principal who started it and the cause. On an https
   origin the cookie is `__Host-` (Secure, `Path=/`), so a sibling host
   cannot plant one.
 - **Confirm.** Only a POST from the bound browser with the page's one-time
@@ -303,15 +306,18 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   core, and every step that holds a token or a claim runs as its own task,
   so a caller that goes away cannot drop it halfway.
 - **Nothing dropped is forgotten.** A token that leaves the row (revoke,
-  removal, a replacing consent, not-required, and the access token a
-  rotation replaces) is queued for revocation in the same transaction that
-  changes the row. The spent refresh token of a rotation is never queued:
-  revoking it would end the new family at providers that revoke families. Exchanged tokens are parked in
+  removal, a replacing consent, not-required) is queued for revocation in
+  the same transaction that changes the row. A rotation queues nothing: the
+  tokens it replaces belong to the grant the row still holds, and RFC 7009
+  lets a provider end the whole grant when any of its tokens is revoked. Exchanged tokens are parked in
   the queue, due at the attempt's deadline, before the confirm page shows
   them; confirm releases them in the write that stores them, and only while
   they are unclaimed and not yet due. The sweep claims what it takes in a
   write before it posts, so a confirm and the sweep never both win, whatever
-  each one's clock says. Before posting, the sweep reads the row and drops an
+  each one's clock says. Every entry carries a version that queueing it
+  again bumps (and unclaims), and the sweep settles only the version it
+  took, so a token queued again while the sweep held an older claim is
+  handled again rather than forgotten. Before posting, the sweep reads the row and drops an
   entry whose token the row holds (the model's `SweepChecksRow`, guarding
   `HeldIsLive`), so a write whose answer was lost and whose tokens were then
   queued cannot revoke what the row stores. Tokens
@@ -335,7 +341,10 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   row is the one written, it counts as stored. A confirm whose outcome stays
   unknown leaves its tokens parked: the write either released them or they
   come due at the deadline. A queue entry that cannot be opened is dropped
-  with an audit record.
+  with an audit record. When tokens cannot be queued at all, they are revoked
+  once only if the row can be read and does not hold them; otherwise they
+  are left to expire. Row writes are conditional on the revision in the
+  statement itself, not only on the read before it.
 - **The account must be named.** A provider that names no account (no
   verified email and no subject in an `id_token`) ends the attempt and its
   tokens are revoked: an admin cannot confirm an account they cannot see.
@@ -359,6 +368,9 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   which nothing saw, to the provider; the spent refresh token is queued when
   the row is retired or replaced, which revokes the family at providers
   that do so.
+- **Kept sign-in.** When the server answers an unauthenticated probe but the
+  row already holds a ready sign-in, `connector.authorize` answers `ready`
+  with that generation, not `not_required`.
 - **Store.** Until P2-3's `SecretStore` lands, the row lives in its own
   fenced SQL store, `connector_credentials`, sealed with a key file beside
   it. A deleted row keeps its revision. A shared (Postgres) deployment does

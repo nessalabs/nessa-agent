@@ -1114,7 +1114,7 @@ async fn spec_conn_001_probe_keeps_sign_in() {
                 "principal:admin"
             )
             .await,
-        Ok(TeamAuthorize::NotRequired)
+        Ok(TeamAuthorize::Ready { generation: 1 })
     );
     assert_eq!(
         owner.status(&organization(), &connector()).await,
@@ -2106,10 +2106,10 @@ async fn spec_conn_007_sqlite_queue() {
         store.take(4_999, 8, 1_000).await.unwrap().is_empty(),
         "a taken entry is claimed until its claim runs out"
     );
-    store.settle("rv_old", Some(9_000)).await.unwrap();
+    store.settle("rv_old", 0, Some(9_000)).await.unwrap();
     assert!(store.take(8_999, 8, 1_000).await.unwrap().is_empty());
     assert_eq!(store.take(9_000, 8, 1_000).await.unwrap()[0].tries, 1);
-    store.settle("rv_old", None).await.unwrap();
+    store.settle("rv_old", 0, None).await.unwrap();
     store
         .park(&org, &id, vec![token("rv_late", "late")], 20_000)
         .await
@@ -2142,7 +2142,21 @@ async fn spec_conn_007_sqlite_queue() {
             .all(|queued| queued.id != "rv_never"),
         "a refused release writes nothing"
     );
-    store.settle("rv_late", None).await.unwrap();
+    store
+        .park(&org, &id, vec![token("rv_late", "late")], 40_000)
+        .await
+        .unwrap();
+    store.settle("rv_late", 0, None).await.unwrap();
+    let again = store.take(40_000, 8, 1_000).await.unwrap();
+    assert_eq!(
+        again
+            .iter()
+            .map(|queued| (queued.id.as_str(), queued.version))
+            .collect::<Vec<_>>(),
+        vec![("rv_late", 1)],
+        "an entry queued again after it was taken outlives the settle of the old take"
+    );
+    store.settle("rv_late", 1, None).await.unwrap();
     assert_eq!(store.rows().await.unwrap(), vec![(org, id)]);
 }
 
@@ -2202,7 +2216,7 @@ async fn spec_conn_007_sweep_keeps_a_held_token() {
 }
 
 #[tokio::test]
-async fn spec_conn_007_rotation_queues_the_replaced_access_token() {
+async fn spec_conn_007_rotation_revokes_nothing_of_its_grant() {
     let memory = Arc::new(MemoryAuthorization::new());
     let credentials = MemoryConnectorCredentials::new();
     let owner = owner(&memory, &credentials);
@@ -2219,9 +2233,41 @@ async fn spec_conn_007_rotation_queues_the_replaced_access_token() {
     assert_eq!(admitted.access_token, "access-2");
     settle().await;
     let posts = memory.posts().await;
-    assert!(revoked(&posts, "access-1"));
     assert!(
-        !revoked(&posts, "refresh-1"),
-        "the spent refresh token is never revoked: that would end the new family"
+        !revoked(&posts, "access-1") && !revoked(&posts, "refresh-1"),
+        "revoking a replaced token can end the whole grant at some providers"
     );
+    assert!(credentials.queued().await.is_empty());
+}
+
+#[tokio::test]
+async fn spec_conn_002_foreign_browser_at_a_shown_page_ends_it() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let audit = MemoryTeamAudit::new();
+    let owner = audited_on(
+        Arc::new(credentials.clone()),
+        memory.clone(),
+        memory.clone(),
+        "dep-a",
+        1,
+        audit.clone(),
+    );
+    let (started, confirm) = shown(&owner, &memory).await;
+    let other = crate::domain::Secret32::new([9; 32]).text();
+    assert_eq!(owner.arrive(&started.nonce, Some(&other)), Arrival::Refused);
+    assert_eq!(
+        owner
+            .confirm(&started.nonce, &started.binder, &confirm)
+            .await,
+        ConfirmAnswer::NoSuchAttempt
+    );
+    settle().await;
+    assert!(revoked(&memory.posts().await, "refresh-1"));
+    assert!(audit
+        .records()
+        .iter()
+        .any(|record| record.action == "consent_ended"
+            && record.outcome == "other_browser"
+            && record.initiator == "principal:admin"));
 }

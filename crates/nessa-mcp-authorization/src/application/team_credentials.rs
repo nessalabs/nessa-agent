@@ -67,6 +67,7 @@ impl std::fmt::Debug for Revocation {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct QueuedRevocation {
     pub id: String,
+    pub version: u64,
     pub organization: String,
     pub connector: String,
     pub revocation: Option<Revocation>,
@@ -125,7 +126,12 @@ pub trait ConnectorCredentials: Send + Sync {
         claim_ms: u64,
     ) -> Result<Vec<QueuedRevocation>, RecordFailure>;
 
-    async fn settle(&self, id: &str, next_due_ms: Option<u64>) -> Result<(), RecordFailure>;
+    async fn settle(
+        &self,
+        id: &str,
+        version: u64,
+        next_due_ms: Option<u64>,
+    ) -> Result<(), RecordFailure>;
 
     async fn rows(&self) -> Result<Vec<(OrganizationId, ConnectorId)>, RecordFailure>;
 }

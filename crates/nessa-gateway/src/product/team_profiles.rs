@@ -570,6 +570,13 @@ async fn connector_credential(
         .await
         .map_err(|refusal| Refusal::Code(refusal.code()))?;
     Ok(Answer::Authorized(match answer {
+        TeamAuthorize::Ready { generation } => ConnectorAuthorizeResult {
+            status: "ready".to_owned(),
+            attempt_id: None,
+            consent_url: None,
+            deadline_ms: None,
+            generation: Some(generation),
+        },
         TeamAuthorize::NotRequired => ConnectorAuthorizeResult {
             status: "not_required".to_owned(),
             attempt_id: None,

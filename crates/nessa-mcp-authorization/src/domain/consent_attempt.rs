@@ -224,6 +224,8 @@ impl std::fmt::Debug for Confirmed {
 #[derive(Clone, Eq, PartialEq)]
 pub struct Dropped {
     pub key: AttemptKey,
+    pub started_by: String,
+    pub cause: &'static str,
     pub grant: ConnectorGrant,
     pub access_token: String,
     pub refresh_token: Option<String>,
@@ -234,6 +236,8 @@ impl std::fmt::Debug for Dropped {
         formatter
             .debug_struct("Dropped")
             .field("key", &self.key)
+            .field("started_by", &self.started_by)
+            .field("cause", &self.cause)
             .field("grant", &self.grant)
             .finish_non_exhaustive()
     }
@@ -301,7 +305,7 @@ impl ConsentAttempts {
         {
             return Err(StartRefused::Full);
         }
-        self.remove_where(|attempt| attempt.key == key);
+        self.remove_where("superseded", |attempt| attempt.key == key);
         let deadline_ms = now_ms.saturating_add(ATTEMPT_TTL_MS);
         self.attempts.insert(
             nonce,
@@ -379,7 +383,7 @@ impl ConsentAttempts {
                 *binder
             }
             Stage::Bound { .. } => {
-                self.discard(nonce);
+                self.discard(nonce, "other_browser");
                 return Err(CallbackRefusal::OtherBrowser);
             }
             Stage::Delivered { .. } | Stage::Shown { .. } => {
@@ -428,6 +432,8 @@ impl ConsentAttempts {
         {
             self.dropped.push(Dropped {
                 key,
+                started_by: "system".to_owned(),
+                cause: "ended",
                 grant,
                 access_token,
                 refresh_token,
@@ -449,6 +455,10 @@ impl ConsentAttempts {
         let resource = attempt.plan.grant.resource.clone();
         let issuer = attempt.plan.grant.issuer.clone();
         let same = |held: &Secret32| binder.is_some_and(|binder| held.matches(binder));
+        if matches!(&attempt.stage, Stage::Shown { binder: held, .. } if !same(held)) {
+            self.discard(nonce, "other_browser");
+            return Arrival::Refused;
+        }
         match &attempt.stage {
             Stage::Open { .. } | Stage::Bound { .. } => Arrival::NoSuchAttempt,
             Stage::Shown {
@@ -487,7 +497,7 @@ impl ConsentAttempts {
                             ..
                         } => account.clone(),
                         _ => {
-                            self.discard(nonce);
+                            self.discard(nonce, "unnamed");
                             return Arrival::Unnamed;
                         }
                     };
@@ -507,7 +517,7 @@ impl ConsentAttempts {
                 }
             },
             Stage::Delivered { .. } => {
-                self.discard(nonce);
+                self.discard(nonce, "other_browser");
                 Arrival::Refused
             }
         }
@@ -559,7 +569,7 @@ impl ConsentAttempts {
             Some(Stage::Shown { binder: held, .. }) if held.matches(binder)
         );
         if owned {
-            self.discard(nonce);
+            self.discard(nonce, "cancelled");
         }
         owned
     }
@@ -583,7 +593,7 @@ impl ConsentAttempts {
     }
 
     pub fn forget(&mut self, key: &AttemptKey, now_ms: u64, removed: bool) {
-        self.remove_where(|attempt| &attempt.key == key);
+        self.remove_where("retired", |attempt| &attempt.key == key);
         if !removed {
             return;
         }
@@ -605,7 +615,7 @@ impl ConsentAttempts {
             .deadline_ms
             <= now_ms;
         if expired {
-            self.discard(nonce);
+            self.discard(nonce, "expired");
             return Err(CallbackRefusal::Expired);
         }
         self.attempts
@@ -614,12 +624,12 @@ impl ConsentAttempts {
     }
 
     fn expire(&mut self, now_ms: u64) {
-        self.remove_where(|attempt| attempt.deadline_ms <= now_ms);
+        self.remove_where("expired", |attempt| attempt.deadline_ms <= now_ms);
         self.retirements
             .retain(|_, retirement| retirement.at_ms.saturating_add(ATTEMPT_TTL_MS) > now_ms);
     }
 
-    fn remove_where(&mut self, ended: impl Fn(&Attempt) -> bool) {
+    fn remove_where(&mut self, cause: &'static str, ended: impl Fn(&Attempt) -> bool) {
         let nonces: Vec<AttemptNonce> = self
             .attempts
             .iter()
@@ -627,11 +637,11 @@ impl ConsentAttempts {
             .map(|(nonce, _)| *nonce)
             .collect();
         for nonce in nonces {
-            self.discard(&nonce);
+            self.discard(&nonce, cause);
         }
     }
 
-    fn discard(&mut self, nonce: &AttemptNonce) {
+    fn discard(&mut self, nonce: &AttemptNonce, cause: &'static str) {
         let Some(attempt) = self.attempts.remove(nonce) else {
             return;
         };
@@ -651,6 +661,8 @@ impl ConsentAttempts {
         {
             self.dropped.push(Dropped {
                 key: attempt.key,
+                started_by: attempt.plan.started_by,
+                cause,
                 grant: attempt.plan.grant,
                 access_token,
                 refresh_token,

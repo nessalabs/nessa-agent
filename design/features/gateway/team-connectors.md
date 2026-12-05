@@ -29,7 +29,7 @@ the `ConnectorCredentials` store, the provider and the clock.
   Required scenarios: consent-prompt
 - **CONN-006**: A refresh writes its claim with a fenced compare-and-set before the POST and publishes only over its own claim; a claim no live flight of this process holds ends in consent, a refresh that was sent and did not rotate ends in consent (400/401 refused, any other answer lost), only a refresh that never left the machine clears its claim, concurrent callers share one refresh, a caller leaving does not abandon it (every step that holds a token or a claim runs as its own task), a rejected generation is never handed back, and generations only grow across revoke and re-consent.
   Required scenarios: leader-change, single-flight, lost-refresh, not-sent, rejected-generation, own-claim
-- **CONN-007**: The credential row is compared and fenced on every write and sealed at rest, a deleted row keeps its revision, revoke retires the row (keeping its highest generation) and removal deletes it. Every row write happens under the connector's lock and re-checks its own conditions there: a confirm or authorize that raced the connector's removal keeps nothing, and a probe that is not a clear answer never overwrites a sign-in. Every token that leaves the row or an attempt is queued for revocation in the same write, exchanged tokens are queued (not yet due) before they are shown and released only by the write that stores them, and the queue is retried until the provider answers or the tries run out, so a crash or a refusing provider loses no token that stays live. Removing a connector commits the registry change first; its row is then removed by the removal or by the sweep of rows whose connector is gone. A row that cannot be opened needs consent.
+- **CONN-007**: The credential row is compared and fenced on every write and sealed at rest, a deleted row keeps its revision, revoke retires the row (keeping its highest generation) and removal deletes it. Every row write happens under the connector's lock and re-checks its own conditions there: a confirm or authorize that raced the connector's removal keeps nothing, and a probe that is not a clear answer never overwrites a sign-in. Every token that leaves the row or an attempt is queued for revocation in the same write (a rotation queues nothing, since its replaced tokens share the grant the row still holds), exchanged tokens are queued (not yet due) before they are shown and released only by the write that stores them, and the queue is retried until the provider answers or the tries run out, so a crash or a refusing provider loses no token that stays live. Removing a connector commits the registry change first; its row is then removed by the removal or by the sweep of rows whose connector is gone. A row that cannot be opened needs consent.
   Required scenarios: sqlite-fence, revoke
 
 ## Plan
@@ -136,12 +136,26 @@ answers only for its own attempt, a full attempt table answers
 `connector_capacity`, request ids are scoped to the caller, and the sweep
 runs on the leader's term tasks.
 
+Review round 6 found nothing critical. Round 5 had added revoking the
+access token a rotation replaces; at providers that end a whole grant on any
+revocation (RFC 7009 allows it) that kills the new pair, so a rotation now
+queues nothing. The sweep's "the row still holds this token" check was not
+atomic with a token being queued again: queue entries now carry a version,
+and the sweep settles only the version it took. Fixed with them: a fallback
+revocation checks the row first, a foreign browser at an already shown
+confirm page ends the attempt, every attempt ending is audited, authorize
+answers `ready` for a kept sign-in, row writes carry their revision in the
+statement, and a negative `expires_in` means expired.
+
 Accepted, with reason: whoever can manage a connector can hand its start link
 to someone else, who then consents with their own account. The start and
 confirm pages say what the account will be used for and ask the reader to
 continue only if they started this from Nessa themselves; binding the
 Continue press to the starter's signed-in session needs a browser session the
-desktop app does not have.
+desktop app does not have. On a loopback (http) gateway the cookie cannot be
+`__Host-`, so a process on the same machine could plant one; such a process
+already has the person's local session. A provider with no verified email
+shows its bare subject, which the admin may not recognise.
 
 ## Verification
 
