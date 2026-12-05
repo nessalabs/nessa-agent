@@ -1,11 +1,13 @@
 use std::path::PathBuf;
 
+use nessa_protocol::sandbox_runner_cli as contract;
+
 use crate::domain::paths::RunnerPaths;
 
-pub const EXIT_TOO_LARGE: i32 = 3;
-pub const EXIT_BUSY: i32 = 4;
-pub const EXIT_RESTORE_FAILED: i32 = 5;
-pub const EXIT_USAGE: i32 = 2;
+pub const EXIT_TOO_LARGE: i32 = contract::EXIT_TOO_LARGE as i32;
+pub const EXIT_BUSY: i32 = contract::EXIT_BUSY as i32;
+pub const EXIT_RESTORE_FAILED: i32 = contract::EXIT_RESTORE_FAILED as i32;
+pub const EXIT_USAGE: i32 = contract::EXIT_USAGE as i32;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ArchiveTarget {
@@ -31,7 +33,7 @@ pub enum Command {
 pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Command, String> {
     let mut arguments = arguments.into_iter().peekable();
     let verb = match arguments.peek().map(String::as_str) {
-        Some("run") | Some("archive") | Some("digest") => arguments.next(),
+        Some(contract::RUN | contract::ARCHIVE | contract::DIGEST) => arguments.next(),
         _ => None,
     };
     let mut root = None;
@@ -45,23 +47,23 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Command, Str
                 .ok_or_else(|| format!("{flag} needs a value"))
         };
         match flag.as_str() {
-            "--root" => root = Some(PathBuf::from(value()?)),
-            "--max-bytes" => {
+            contract::ROOT_FLAG => root = Some(PathBuf::from(value()?)),
+            contract::MAX_BYTES_FLAG => {
                 max_bytes = Some(
                     value()?
                         .parse::<u64>()
                         .map_err(|_| "--max-bytes takes a whole number".to_owned())?,
                 )
             }
-            "--upload" => upload = Some(value()?),
-            "--out" => out = Some(PathBuf::from(value()?)),
+            contract::UPLOAD_FLAG => upload = Some(value()?),
+            contract::OUT_FLAG => out = Some(PathBuf::from(value()?)),
             other => return Err(format!("unknown argument {other}")),
         }
     }
     let paths = root.map_or_else(RunnerPaths::system, RunnerPaths::under);
     match verb.as_deref() {
-        None | Some("run") => Ok(Command::Run { paths }),
-        Some("digest") => Ok(Command::Digest { paths }),
+        None | Some(contract::RUN) => Ok(Command::Run { paths }),
+        Some(contract::DIGEST) => Ok(Command::Digest { paths }),
         Some(_) => {
             let max_bytes = max_bytes.ok_or("archive needs --max-bytes")?;
             let target = match (upload, out) {

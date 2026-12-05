@@ -8,7 +8,9 @@ use std::{
 use nessa_protocol::sandbox_runner::{
     fingerprint, read_bootstrap_claims_unverified, Secret, ROUTE,
 };
-use serde_json::json;
+use nessa_protocol::sandbox_runner_cli::{
+    digest_line, read_egress_value, unhex32, AllowLine, ArchiveLine, Archived,
+};
 use tokio::net::TcpListener;
 
 use crate::{
@@ -18,7 +20,7 @@ use crate::{
     },
     cli::{ArchiveTarget, EXIT_BUSY, EXIT_RESTORE_FAILED, EXIT_TOO_LARGE},
     domain::{
-        environment::Places,
+        environment::{Places, EMPTY_HOOKS},
         firewall::{Ruleset, MODEL_PORT, PROXY_PORT},
         paths::{RunnerPaths, GIT_CREDENTIAL_HELPER, TOKEN_HELPER},
         runner::{Adoption, BootFacts, Event, Runner, UidPool},
@@ -26,23 +28,20 @@ use crate::{
     infrastructure::{
         archive::{live_tree_digest, unpack_archive, write_archive, ArchiveError, ArchiveFile},
         egress_proxy::{self, Attribution, ProxySetup},
-        firewall::{self, egress_rules, EgressRule},
+        firewall,
         leader_socket::WebSocketLeader,
         marked::Dialer,
         model_forwarder::{self, public_roots, ModelForwarder},
-        processes::{Isolation, LocalProcesses},
+        processes::{Isolation, LocalProcesses, WORKSPACE_GROUP},
         snapshots::{LocalSnapshots, STAGING},
         sockets::{self, ask_control, ControlReply, Tickets},
         transfer,
     },
 };
 
-pub const RUNNER_URL: &str = "NESSA_RUNNER_URL";
-pub const BOOTSTRAP_TOKEN: &str = "NESSA_BOOTSTRAP_TOKEN";
-pub const RUNNER_EGRESS: &str = "NESSA_RUNNER_EGRESS";
-pub const RESTORE_URL: &str = "NESSA_RESTORE_URL";
-pub const RESTORE_SHA256: &str = "NESSA_RESTORE_SHA256";
-pub const RESTORED: &str = "/var/lib/nessa-runner/restored";
+pub use nessa_protocol::sandbox_runner_cli::{
+    BOOTSTRAP_TOKEN, EGRESS as RUNNER_EGRESS, RESTORED, RESTORE_SHA256, RESTORE_URL, RUNNER_URL,
+};
 pub const TURN_UIDS: (u32, u32) = (20000, 20999);
 pub const RESOLVE_AGAIN: Duration = Duration::from_secs(300);
 pub const DECIDED: Dialer = Dialer {
@@ -52,7 +51,7 @@ pub const DECIDED: Dialer = Dialer {
 pub fn digest(paths: &RunnerPaths) -> i32 {
     match live_tree_digest(paths) {
         Ok(tree) => {
-            println!("{}", json!({ "tree": hex::encode(tree) }));
+            println!("{}", digest_line(&tree));
             0
         }
         Err(error) => {
@@ -60,10 +59,6 @@ pub fn digest(paths: &RunnerPaths) -> i32 {
             1
         }
     }
-}
-
-fn archived_line(bytes: u64, sha256: &str, tree: &str) -> String {
-    json!({ "bytes": bytes, "sha256": sha256, "tree": tree }).to_string()
 }
 
 async fn deliver(file: &Path, target: &ArchiveTarget) -> Result<(), transfer::TransferError> {
@@ -90,13 +85,13 @@ fn archive_here(paths: &RunnerPaths, max_bytes: u64) -> Result<ArchiveFile, Arch
 }
 
 pub async fn archive(paths: &RunnerPaths, max_bytes: u64, target: &ArchiveTarget) -> i32 {
-    let (file, bytes, sha256, tree) = match ask_control(&paths.control_socket(), max_bytes).await {
+    let (file, archived) = match ask_control(&paths.control_socket(), max_bytes).await {
         Ok(ControlReply::Busy) => {
-            println!("{}", json!({ "busy": true }));
+            println!("{}", ArchiveLine::Busy.line());
             return EXIT_BUSY;
         }
         Ok(ControlReply::TooLarge { max_bytes }) => {
-            println!("{}", json!({ "tooLarge": true, "maxBytes": max_bytes }));
+            println!("{}", ArchiveLine::TooLarge { max_bytes }.line());
             return EXIT_TOO_LARGE;
         }
         Ok(ControlReply::Failed(message)) => {
@@ -108,7 +103,20 @@ pub async fn archive(paths: &RunnerPaths, max_bytes: u64, target: &ArchiveTarget
             bytes,
             sha256,
             tree,
-        }) => (path, bytes, sha256, tree),
+        }) => match (unhex32(&sha256), unhex32(&tree)) {
+            (Some(sha256), Some(tree)) => (
+                path,
+                Archived {
+                    bytes,
+                    sha256,
+                    tree,
+                },
+            ),
+            _ => {
+                eprintln!("nessa-sandbox-runner archive: the runner's answer is unreadable");
+                return 1;
+            }
+        },
         Err(error)
             if matches!(
                 error.kind(),
@@ -118,12 +126,14 @@ pub async fn archive(paths: &RunnerPaths, max_bytes: u64, target: &ArchiveTarget
             match archive_here(paths, max_bytes) {
                 Ok(file) => (
                     file.path,
-                    file.bytes,
-                    hex::encode(file.sha256),
-                    hex::encode(file.tree),
+                    Archived {
+                        bytes: file.bytes,
+                        sha256: file.sha256,
+                        tree: file.tree,
+                    },
                 ),
                 Err(ArchiveError::TooLarge { max_bytes }) => {
-                    println!("{}", json!({ "tooLarge": true, "maxBytes": max_bytes }));
+                    println!("{}", ArchiveLine::TooLarge { max_bytes }.line());
                     return EXIT_TOO_LARGE;
                 }
                 Err(error) => {
@@ -139,7 +149,7 @@ pub async fn archive(paths: &RunnerPaths, max_bytes: u64, target: &ArchiveTarget
     };
     match deliver(&file, target).await {
         Ok(()) => {
-            println!("{}", archived_line(bytes, &sha256, &tree));
+            println!("{}", ArchiveLine::Archived(archived).line());
             0
         }
         Err(error) => {
@@ -153,7 +163,7 @@ pub async fn archive(paths: &RunnerPaths, max_bytes: u64, target: &ArchiveTarget
 pub struct BootEnvironment {
     pub runner_url: String,
     pub bootstrap: Secret,
-    pub egress: Option<Vec<EgressRule>>,
+    pub egress: Option<Vec<AllowLine>>,
     pub restore: Option<(String, [u8; 32])>,
 }
 
@@ -170,7 +180,7 @@ pub fn read_boot_environment(
     };
     let bootstrap = Secret(read(BOOTSTRAP_TOKEN).ok_or(format!("{BOOTSTRAP_TOKEN} is not set"))?);
     let egress = read(RUNNER_EGRESS)
-        .map(|value| egress_rules(&value).map_err(|error| format!("{RUNNER_EGRESS}: {error}")))
+        .map(|value| read_egress_value(&value).map_err(|error| format!("{RUNNER_EGRESS}: {error}")))
         .transpose()?;
     let restore = match (read(RESTORE_URL), read(RESTORE_SHA256)) {
         (None, None) => None,
@@ -277,7 +287,7 @@ async fn listen(system: bool, port: u16) -> std::io::Result<(TcpListener, Socket
     Ok((listener, address))
 }
 
-async fn guard(ruleset_base: Ruleset, rules: Option<Vec<EgressRule>>) -> Result<(), String> {
+async fn guard(ruleset_base: Ruleset, rules: Option<Vec<AllowLine>>) -> Result<(), String> {
     let mut ruleset = ruleset_base;
     if let Some(rules) = &rules {
         ruleset.runner_targets = Some(firewall::resolve(rules).await);
@@ -299,6 +309,19 @@ async fn guard(ruleset_base: Ruleset, rules: Option<Vec<EgressRule>>) -> Result<
             }
         });
     }
+    Ok(())
+}
+
+fn prepare_system(paths: &RunnerPaths) -> std::io::Result<()> {
+    use std::os::unix::fs::{chown, PermissionsExt};
+    let workspace = paths.workspace();
+    chown(&workspace, Some(0), Some(WORKSPACE_GROUP))?;
+    std::fs::set_permissions(&workspace, std::fs::Permissions::from_mode(0o2775))?;
+    std::fs::set_permissions(
+        paths.at("/var/lib/nessa-runner"),
+        std::fs::Permissions::from_mode(0o700),
+    )?;
+    std::fs::create_dir_all(paths.at(EMPTY_HOOKS))?;
     Ok(())
 }
 
@@ -335,6 +358,9 @@ pub async fn serve(
             .map_err(|error| failed(format!("{}: {error}", directory.display())))?;
     }
     let system = matches!(isolation, Isolation::Users { .. });
+    if system {
+        prepare_system(&paths).map_err(|error| failed(format!("prepare: {error}")))?;
+    }
     let own_uid = unsafe { libc::geteuid() };
     let pool = if system {
         UidPool::Isolated {

@@ -2,8 +2,9 @@ use std::net::{IpAddr, SocketAddr};
 
 pub const TABLE: &str = "nessa_runner";
 pub const DECIDED_MARK: u32 = 0x7481;
-pub const MODEL_PORT: u16 = 7480;
-pub const PROXY_PORT: u16 = 7481;
+pub use nessa_agent_launch::protocol::{
+    RUNNER_MODEL_PORT as MODEL_PORT, RUNNER_PROXY_PORT as PROXY_PORT,
+};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Ruleset {

@@ -18,12 +18,12 @@ use nessa_protocol::{
 use crate::domain::egress::allows;
 
 pub const MAX_UNACKED_BYTES: u64 = 4 * 1024 * 1024;
-pub const KEEPALIVE_MS: u64 = 15_000;
-pub const SILENCE_MS: u64 = 45_000;
+pub const KEEPALIVE_MS: u64 = nessa_protocol::lease::KEEPALIVE_INTERVAL.as_millis() as u64;
+pub const SILENCE_MS: u64 = nessa_protocol::lease::SILENCE_LIMIT.as_millis() as u64;
 pub const GRACE_MS: u64 = 2 * SILENCE_MS;
 pub const ACP_CHANNEL: &str = "acp";
 pub const ROOT_UID: u32 = 0;
-pub const HELPER_V1: u8 = 1;
+pub const HELPER_V1: u8 = nessa_agent_launch::protocol::HELPER_VERSION;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BootFacts {

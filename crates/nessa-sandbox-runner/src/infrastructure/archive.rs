@@ -5,12 +5,10 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+use nessa_protocol::sandbox_runner_cli::{tree_digest, EntryKind, TreeEntry};
 use sha2::{Digest, Sha256};
 
-use crate::domain::{
-    digest::{tree_digest, EntryKind, TreeEntry},
-    paths::RunnerPaths,
-};
+use crate::domain::paths::RunnerPaths;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ArchiveFile {

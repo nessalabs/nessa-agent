@@ -1,27 +1,20 @@
 use std::{io, net::SocketAddr, process::Stdio};
 
-use serde::Deserialize;
+use nessa_protocol::sandbox_runner_cli::AllowLine;
 use tokio::{io::AsyncWriteExt, net::lookup_host};
 
 use crate::domain::firewall::Ruleset;
 
-#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
-#[serde(deny_unknown_fields)]
-pub struct EgressRule {
-    pub host: String,
-    pub port: u16,
-}
-
-pub fn egress_rules(value: &str) -> Result<Vec<EgressRule>, serde_json::Error> {
-    let mut rules: Vec<EgressRule> = serde_json::from_str(value)?;
-    rules.sort();
-    rules.dedup();
-    Ok(rules)
-}
-
-pub async fn resolve(rules: &[EgressRule]) -> Vec<SocketAddr> {
+pub async fn resolve(rules: &[AllowLine]) -> Vec<SocketAddr> {
     let mut targets = Vec::new();
     for rule in rules {
+        if rule.host.starts_with("*.") {
+            eprintln!(
+                "nessa-sandbox-runner: firewall: {} names no address",
+                rule.host
+            );
+            continue;
+        }
         if let Ok(found) = lookup_host((rule.host.as_str(), rule.port)).await {
             targets.extend(found);
         }
@@ -54,26 +47,5 @@ pub async fn apply(ruleset: &Ruleset, check_only: bool) -> io::Result<()> {
             "nft: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         )))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn egress_rules_parse_sorted() {
-        let rules = egress_rules(
-            r#"[{"host":"b","port":443},{"host":"a","port":443},{"host":"a","port":443}]"#,
-        )
-        .unwrap();
-        assert_eq!(
-            rules
-                .iter()
-                .map(|rule| rule.host.as_str())
-                .collect::<Vec<_>>(),
-            ["a", "b"]
-        );
-        assert!(egress_rules(r#"[{"host":"a","port":443,"x":1}]"#).is_err());
     }
 }
