@@ -40,20 +40,31 @@ const AGENTS = {
 const scratch = mkdtempSync(join(tmpdir(), "pinned-agents-"))
 after(() => rmSync(scratch, { recursive: true, force: true }))
 
-function launch(agent, placeholders, nativeHome, inherited) {
-  const built = process.env.NESSA_AGENT_LAUNCH_EXAMPLE
-  const [command, args] = built
-    ? [built, []]
-    : ["cargo", ["run", "-q", "-p", "nessa-agent-launch", "--example", "launch", "--"]]
-  const text = execFileSync(
-    command,
-    [...args, agent, JSON.stringify(placeholders), nativeHome],
+function launcher() {
+  if (process.env.NESSA_AGENT_LAUNCH_EXAMPLE)
+    return process.env.NESSA_AGENT_LAUNCH_EXAMPLE
+  execFileSync(
+    "cargo",
+    ["build", "-q", "-p", "nessa-agent-launch", "--example", "launch"],
     {
       cwd: root,
-      encoding: "utf8",
-      env: built ? inherited : { ...process.env, ...inherited },
+      stdio: "inherit",
     },
   )
+  return join(
+    process.env.CARGO_TARGET_DIR ?? join(root, "target"),
+    "debug/examples/launch",
+  )
+}
+
+const LAUNCHER = launcher()
+
+function launch(agent, placeholders, nativeHome, inherited) {
+  const text = execFileSync(LAUNCHER, [agent, JSON.stringify(placeholders), nativeHome], {
+    cwd: root,
+    encoding: "utf8",
+    env: inherited,
+  })
   return JSON.parse(text)
 }
 
