@@ -3,7 +3,7 @@ use std::fmt;
 use nessa_deployment::{application::Revision, Epoch};
 
 use super::SandboxRecord;
-use crate::domain::{InstanceKey, SandboxId};
+use crate::domain::{InstanceKey, SandboxId, SnapshotRef};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SandboxAction {
@@ -17,7 +17,27 @@ pub enum SandboxAction {
     WakeTimedOut,
     Settled,
     RunnerLost,
-    OrphanDestroyed,
+    SweepOrphan,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum EffectKind {
+    DestroyInstance,
+    DeleteSnapshot(SnapshotRef),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum EffectOutcome {
+    Asked,
+    Confirmed,
+    Uncertain,
+    Failed(String),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SandboxEffect {
+    pub kind: EffectKind,
+    pub outcome: EffectOutcome,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -37,6 +57,7 @@ pub struct SandboxAuditEvent {
     pub after: Option<SandboxRecord>,
     pub revision: Option<Revision>,
     pub instance: InstanceKey,
+    pub effect: Option<SandboxEffect>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

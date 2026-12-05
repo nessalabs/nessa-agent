@@ -15,7 +15,10 @@ pub mod contract_tests;
 pub use admission::{
     egress_policy, Adoption, AdoptionConfig, Refused as AdmissionRefused, RunnerAdmission,
 };
-pub use audit::{Initiator, SandboxAction, SandboxAudit, SandboxAuditError, SandboxAuditEvent};
+pub use audit::{
+    EffectKind, EffectOutcome, Initiator, SandboxAction, SandboxAudit, SandboxAuditError,
+    SandboxAuditEvent, SandboxEffect,
+};
 pub use controller::{
     wall_clock, Admitted, Budgets, Clock, Closing, ControllerError, ControllerParts,
     ControllerTerm, NativeSnapshots, Presence, Refusal, RunHold, RunnerLink, RunnerSnapshot,

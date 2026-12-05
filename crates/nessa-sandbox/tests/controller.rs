@@ -10,7 +10,7 @@ use std::{
 use async_trait::async_trait;
 use nessa_deployment::{CellId, DeploymentId, Epoch, StoreIncarnation};
 use nessa_protocol::sandbox_runner::{self, Hello, RefusedReason, Secret};
-use nessa_sandbox::application::RunHold;
+use nessa_sandbox::application::{EffectKind, EffectOutcome, RunHold, SandboxEffect};
 use nessa_sandbox::{
     application::{
         AdoptionConfig, Budgets, Closing, ControllerError, ControllerParts, ControllerTerm,
@@ -887,7 +887,17 @@ fn actions(world: &World) -> Vec<(SandboxAction, Initiator)> {
         .audit
         .events()
         .into_iter()
+        .filter(|event| event.effect.is_none())
         .map(|event| (event.action, event.initiator))
+        .collect()
+}
+
+fn effects(world: &World) -> Vec<(SandboxAction, InstanceKey, SandboxEffect)> {
+    world
+        .audit
+        .events()
+        .into_iter()
+        .filter_map(|event| Some((event.action, event.instance, event.effect?)))
         .collect()
 }
 
@@ -912,7 +922,12 @@ async fn every_transition_is_audited_with_its_initiator_and_what_it_replaced() {
             (SandboxAction::Destroy, person()),
         ]
     );
-    let events = world.audit.events();
+    let events: Vec<_> = world
+        .audit
+        .events()
+        .into_iter()
+        .filter(|event| event.effect.is_none())
+        .collect();
     let reset = &events[2];
     assert_eq!(reset.sandbox, first.sandbox);
     assert_eq!(
@@ -933,6 +948,14 @@ async fn every_transition_is_audited_with_its_initiator_and_what_it_replaced() {
         events[3].after.as_ref().map(|record| &record.state),
         Some(&SandboxState::Destroying)
     );
+    assert!(effects(&world).contains(&(
+        SandboxAction::Reset,
+        first.clone(),
+        SandboxEffect {
+            kind: EffectKind::DestroyInstance,
+            outcome: EffectOutcome::Confirmed,
+        }
+    )));
 }
 
 #[tokio::test]
@@ -943,16 +966,25 @@ async fn a_lost_wake_and_its_orphan_are_audited_as_the_leaders() {
     let first = asked(controller.wake(CHAT, person()).await.unwrap());
     world.advance(Duration::from_secs(200));
     controller.sweep(&link).await.unwrap();
-    let events = world.audit.events();
     assert_eq!(
         actions(&world)[1..],
-        [
-            (SandboxAction::WakeTimedOut, Initiator::Leader),
-            (SandboxAction::OrphanDestroyed, Initiator::Leader),
-        ]
+        [(SandboxAction::WakeTimedOut, Initiator::Leader)]
     );
-    assert_eq!(events[2].instance, first);
-    assert_eq!(events[2].after, None);
+    let orphan = world
+        .audit
+        .events()
+        .into_iter()
+        .find(|event| event.action == SandboxAction::SweepOrphan)
+        .unwrap();
+    assert_eq!(orphan.initiator, Initiator::Leader);
+    assert_eq!(orphan.instance, first);
+    assert_eq!(
+        orphan.effect,
+        Some(SandboxEffect {
+            kind: EffectKind::DestroyInstance,
+            outcome: EffectOutcome::Confirmed,
+        })
+    );
 }
 
 #[tokio::test]
@@ -978,4 +1010,29 @@ async fn a_failing_audit_fails_the_reset_but_the_cleanup_still_runs() {
         Err(ControllerError::Audit { also: None, .. })
     ));
     assert_eq!(world.record().state, SandboxState::Destroying);
+}
+
+#[tokio::test]
+async fn an_orphan_whose_destroy_is_unconfirmed_is_audited_as_such_and_not_counted() {
+    let world = World::new();
+    let controller = world.controller(1, incarnation(1));
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.advance(Duration::from_secs(200));
+    world.provider.lose_next_answer();
+    let swept = controller.sweep(&link).await.unwrap();
+    assert!(!swept.destroyed.contains(&first));
+    let orphan = world
+        .audit
+        .events()
+        .into_iter()
+        .find(|event| event.action == SandboxAction::SweepOrphan)
+        .unwrap();
+    assert!(matches!(
+        orphan.effect,
+        Some(SandboxEffect {
+            kind: EffectKind::DestroyInstance,
+            outcome: EffectOutcome::Failed(_),
+        })
+    ));
 }

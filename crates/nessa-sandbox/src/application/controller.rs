@@ -7,12 +7,15 @@ use nessa_deployment::{
 };
 
 use super::{
-    audit::{Initiator, SandboxAction, SandboxAudit, SandboxAuditError, SandboxAuditEvent},
+    audit::{
+        EffectKind, EffectOutcome, Initiator, SandboxAction, SandboxAudit, SandboxAuditError,
+        SandboxAuditEvent, SandboxEffect,
+    },
     bootstrap_token,
     lifecycle::{self, Decide, Hello, HelloRefusal, ResetRefusal, Wake, WakeRefusal},
-    AllowSet, EgressAllowSet, EgressError, InstanceState, Listed, PresignedUpload, RunnerTokens,
-    SandboxError, SandboxProvider, SandboxRecord, SandboxSecrets, SandboxState, SandboxStore,
-    SandboxStoreError, SecretError, SignError, SnapshotRequest, Stored,
+    AllowSet, Asked, Destroyed, EgressAllowSet, EgressError, InstanceState, Listed,
+    PresignedUpload, RunnerTokens, SandboxError, SandboxProvider, SandboxRecord, SandboxSecrets,
+    SandboxState, SandboxStore, SandboxStoreError, SecretError, SignError, SnapshotRequest, Stored,
 };
 use crate::domain::{
     EgressRule, EnvName, EnvValue, ImageRef, InstanceKey, InstanceNonce, SandboxId, SandboxIdError,
@@ -319,6 +322,7 @@ impl SandboxController {
                         after: Some(record.clone()),
                         revision: Some(revision),
                         instance: record.instance_key(),
+                        effect: None,
                     },
                 );
                 Ok(Write::Committed(revision))
@@ -630,22 +634,21 @@ impl SandboxController {
         snapshot: SnapshotRef,
         link: &dyn RunnerLink,
     ) -> Result<SnapshotRef, ControllerError> {
-        let sandbox = asked.record.sandbox.clone();
         let key = asked.record.instance_key();
         let Some(stopping) =
             lifecycle::commit_snapshot(&asked.record, snapshot.clone(), self.decide())
         else {
-            self.drop_snapshot(&snapshot).await;
+            self.drop_snapshot(trail, action, &key, &snapshot).await;
             return Err(ControllerError::Raced);
         };
         match self.write(trail, action, Some(asked), &stopping.next) {
             Ok(Write::Committed(_)) => {}
             Ok(Write::Raced) => {
-                self.drop_snapshot(&snapshot).await;
+                self.drop_snapshot(trail, action, &key, &snapshot).await;
                 return Err(ControllerError::Raced);
             }
             Err(error) => {
-                self.drop_unreferenced(&sandbox, &snapshot).await;
+                self.drop_unreferenced(trail, action, &key, &snapshot).await;
                 return Err(error);
             }
         }
@@ -654,19 +657,25 @@ impl SandboxController {
             tracing::info!(%error, sandbox = %key, "stop not asked; the sweep asks again");
         }
         if let Some(replaced) = stopping.replaced {
-            self.drop_snapshot(&replaced).await;
+            self.drop_snapshot(trail, action, &key, &replaced).await;
         }
         Ok(snapshot)
     }
 
-    async fn drop_unreferenced(&self, sandbox: &SandboxId, snapshot: &SnapshotRef) {
-        match self.parts.store.load(sandbox) {
+    async fn drop_unreferenced(
+        &self,
+        trail: &mut Trail,
+        action: SandboxAction,
+        key: &InstanceKey,
+        snapshot: &SnapshotRef,
+    ) {
+        match self.parts.store.load(&key.sandbox) {
             Ok(stored) => {
                 let kept = stored
                     .and_then(|stored| stored.record.snapshot)
                     .is_some_and(|kept| kept.id == snapshot.id);
                 if !kept {
-                    self.drop_snapshot(snapshot).await;
+                    self.drop_snapshot(trail, action, key, snapshot).await;
                 }
             }
             Err(error) => {
@@ -675,10 +684,51 @@ impl SandboxController {
         }
     }
 
-    async fn drop_snapshot(&self, snapshot: &SnapshotRef) {
-        if let Err(error) = self.parts.provider.delete_snapshot(snapshot).await {
-            tracing::warn!(%error, snapshot = %snapshot.id, "snapshot not deleted");
-        }
+    async fn drop_snapshot(
+        &self,
+        trail: &mut Trail,
+        action: SandboxAction,
+        key: &InstanceKey,
+        snapshot: &SnapshotRef,
+    ) {
+        let outcome = match self.parts.provider.delete_snapshot(snapshot).await {
+            Ok(Asked::Asked) => EffectOutcome::Asked,
+            Err(error) => {
+                tracing::warn!(%error, snapshot = %snapshot.id, "snapshot not deleted");
+                EffectOutcome::Failed(error.to_string())
+            }
+        };
+        self.effect(
+            trail,
+            action,
+            key,
+            EffectKind::DeleteSnapshot(snapshot.clone()),
+            outcome,
+        );
+    }
+
+    fn effect(
+        &self,
+        trail: &mut Trail,
+        action: SandboxAction,
+        key: &InstanceKey,
+        kind: EffectKind,
+        outcome: EffectOutcome,
+    ) {
+        self.audit(
+            trail,
+            SandboxAuditEvent {
+                sandbox: key.sandbox.clone(),
+                action,
+                initiator: trail.initiator.clone(),
+                epoch: self.parts.term.epoch,
+                before: None,
+                after: None,
+                revision: None,
+                instance: key.clone(),
+                effect: Some(SandboxEffect { kind, outcome }),
+            },
+        );
     }
 
     pub async fn reset(
@@ -706,9 +756,11 @@ impl SandboxController {
             .map_err(|refusal| ControllerError::Refused(Refusal::Reset(refusal)))?;
         self.committed(trail, SandboxAction::Reset, Some(&stored), &reset.next)?;
         link.close(&reset.retire, Closing::Reset);
-        self.destroy_instance(&reset.retire, link).await;
+        self.destroy_instance(trail, SandboxAction::Reset, &reset.retire, link)
+            .await;
         if let Some(discarded) = reset.discarded {
-            self.drop_snapshot(&discarded).await;
+            self.drop_snapshot(trail, SandboxAction::Reset, &reset.retire, &discarded)
+                .await;
         }
         Ok(())
     }
@@ -744,24 +796,46 @@ impl SandboxController {
         if let Some(stored) = &stored {
             let key = stored.record.instance_key();
             link.close(&key, Closing::Destroyed);
-            self.destroy_instance(&key, link).await;
+            self.destroy_instance(trail, SandboxAction::Destroy, &key, link)
+                .await;
+            if let Some(discarded) = &destroy.discarded {
+                self.drop_snapshot(trail, SandboxAction::Destroy, &key, discarded)
+                    .await;
+            }
         }
         for listed in self.parts.provider.list(&sandbox).await? {
             link.close(&listed.key, Closing::Destroyed);
-            self.destroy_instance(&listed.key, link).await;
-        }
-        if let Some(discarded) = destroy.discarded {
-            self.drop_snapshot(&discarded).await;
+            self.destroy_instance(trail, SandboxAction::Destroy, &listed.key, link)
+                .await;
         }
         Ok(())
     }
 
-    async fn destroy_instance(&self, key: &InstanceKey, link: &dyn RunnerLink) {
+    async fn destroy_instance(
+        &self,
+        trail: &mut Trail,
+        action: SandboxAction,
+        key: &InstanceKey,
+        link: &dyn RunnerLink,
+    ) -> EffectOutcome {
         link.close(key, Closing::Superseded);
         self.forget_bootstrap(key);
-        if let Err(error) = self.parts.provider.destroy(key).await {
-            tracing::info!(%error, sandbox = %key, "destroy not confirmed; the sweep asks again");
-        }
+        let outcome = match self.parts.provider.destroy(key).await {
+            Ok(Destroyed::Confirmed) => EffectOutcome::Confirmed,
+            Ok(Destroyed::Uncertain) => EffectOutcome::Uncertain,
+            Err(error) => {
+                tracing::info!(%error, sandbox = %key, "destroy not confirmed; the sweep asks again");
+                EffectOutcome::Failed(error.to_string())
+            }
+        };
+        self.effect(
+            trail,
+            action,
+            key,
+            EffectKind::DestroyInstance,
+            outcome.clone(),
+        );
+        outcome
     }
 
     pub async fn sweep(&self, link: &dyn RunnerLink) -> Result<Swept, ControllerError> {
@@ -794,21 +868,12 @@ impl SandboxController {
         for (sandbox, instances) in by_sandbox {
             let record = self.parts.store.load(&sandbox)?.map(|stored| stored.record);
             for orphan in lifecycle::orphans(record.as_ref(), &instances) {
-                self.destroy_instance(&orphan.key, link).await;
-                self.audit(
-                    trail,
-                    SandboxAuditEvent {
-                        sandbox: sandbox.clone(),
-                        action: SandboxAction::OrphanDestroyed,
-                        initiator: trail.initiator.clone(),
-                        epoch: self.parts.term.epoch,
-                        before: record.clone(),
-                        after: None,
-                        revision: None,
-                        instance: orphan.key.clone(),
-                    },
-                );
-                swept.destroyed.push(orphan.key.clone());
+                let outcome = self
+                    .destroy_instance(trail, SandboxAction::SweepOrphan, &orphan.key, link)
+                    .await;
+                if outcome == EffectOutcome::Confirmed {
+                    swept.destroyed.push(orphan.key.clone());
+                }
             }
         }
         Ok(swept)
