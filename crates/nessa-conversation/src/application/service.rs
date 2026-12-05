@@ -1378,12 +1378,11 @@ pub trait OpenPreparation: Send + Sync {
 pub struct ConversationService {
     inner: Arc<Inner>,
 }
-async fn supervised<T: Send + 'static>(
+fn supervised<T: Send + 'static>(
     operation: impl Future<Output = Result<T, ConversationError>> + Send + 'static,
-) -> Result<T, ConversationError> {
-    tokio::spawn(operation)
-        .await
-        .map_err(|_| ConversationError::Unavailable)?
+) -> impl Future<Output = Result<T, ConversationError>> + Send {
+    let task = tokio::spawn(operation);
+    async move { task.await.map_err(|_| ConversationError::Unavailable)? }
 }
 /// Terminal settlement contains both polling faults and external panic payloads.
 /// Destructors are external code too: retain the caught payload rather than
@@ -2642,7 +2641,7 @@ impl ConversationService {
                             let environment = service
                                 .inner
                                 .environment
-                                .for_lease(&id)
+                                .for_lease(&id, Some(actor.principal_id()))
                                 .await
                                 .map_err(|cause| OpeningFailure { cause, holds: false })?;
                             // Check the same lifetime before the lease is
@@ -2678,6 +2677,7 @@ impl ConversationService {
                             service.note_workplace(&id, &opening.terms.environment, workspace.as_ref());
                             let background_target = match &opening.terms.environment {
                                 EnvironmentRef::Here => workspace.clone().map(BackgroundTarget::Local),
+                                EnvironmentRef::OrgSandbox => Some(BackgroundTarget::Sandbox(id.to_string())),
                                 _ => None,
                             };
                             if let (Some(attachments), Some(_), Some(delivery)) = (&service.inner.attachments, &opening.hold, &service.inner.input_files) {
@@ -3677,6 +3677,10 @@ impl ConversationService {
         caller: ConversationCaller,
         opening: ReadOpening,
     ) -> Result<(ConversationView, Option<CommittedCursor>), ConversationError> {
+        let opening = match self.inner.environment.sandboxes() {
+            Some(_) => ReadOpening::LiveOnly,
+            None => opening,
+        };
         let setup = self.inner.setup.get().cloned();
         let read = self
             .read_at_without_setup(id.clone(), caller.clone(), opening)
@@ -3838,6 +3842,7 @@ impl ConversationService {
         let cursor = projection.committed_cursor();
         drop(projection);
         view.title = self.title(&id).await;
+        view.sandbox = self.sandbox_view(&id);
         // Every review waiting is listed from its live owner, never from
         // history: an answer by a person or a remembered choice leaves no
         // event there, so only the owner knows it is settled.
@@ -3938,7 +3943,7 @@ impl ConversationService {
     }
     /// A conversation nothing has open, as its committed records fold with
     /// no agent: read-only, lifecycle absent, nothing awaiting an answer.
-    async fn read_unopened(
+    pub(super) async fn read_unopened(
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,
@@ -4123,6 +4128,7 @@ impl ConversationService {
         view.permissions.clear();
         view.questions.clear();
         view.title = self.title(id).await;
+        view.sandbox = self.sandbox_view(id);
         self.check_view_access(id, caller).await?;
         let view = self.with_background_tasks(id, bound_view(view)).await?;
         self.check_view_access(id, caller).await?;
@@ -9111,6 +9117,7 @@ mod parking;
 mod raised_access;
 use parking::ParkWhen;
 mod resumption;
+mod sandboxes;
 mod unpublish;
 mod usage_ledger;
 pub use activity::{Drain, GatewayActivity};

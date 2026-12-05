@@ -39,15 +39,16 @@ use nessa_protocol::product::generated::{
     ConversationPlanProgress, ConversationQuestionReviewParams, ConversationQuestionReviewResult,
     ConversationReadEarlierParams, ConversationReadParams, ConversationReceiptParams,
     ConversationReceiptResult, ConversationRemoveParams, ConversationRenameParams,
-    ConversationReorderParams, ConversationRevokePermissionRuleParams,
-    ConversationRevokePermissionRuleResult, ConversationSendParams,
-    ConversationSetApprovalModeParams, ConversationSetApprovalModeResult,
-    ConversationSetModelParams, ConversationSetModelResult, ConversationSetProfileParams,
-    ConversationSetUsageLimitAutoContinueParams, ConversationSetUsageLimitAutoContinueResult,
-    ConversationStopParams, ConversationSummary, ConversationSwitchAgentParams,
-    ConversationView as WireConversationView, DecisionSettings, ModelChangeEffect, OwnerAsk,
-    OwnerAskAccess, OwnerAskChoice, OwnerDecision, OwnerDecisionOutcome, OwnerDecisionState,
-    PermissionRule, PermissionRuleEffect, MAX_REVIEW_RANGE_BYTES,
+    ConversationReorderParams, ConversationResetSandboxParams, ConversationResetSandboxResult,
+    ConversationRevokePermissionRuleParams, ConversationRevokePermissionRuleResult,
+    ConversationSandbox, ConversationSendParams, ConversationSetApprovalModeParams,
+    ConversationSetApprovalModeResult, ConversationSetModelParams, ConversationSetModelResult,
+    ConversationSetProfileParams, ConversationSetUsageLimitAutoContinueParams,
+    ConversationSetUsageLimitAutoContinueResult, ConversationStopParams, ConversationSummary,
+    ConversationSwitchAgentParams, ConversationView as WireConversationView, DecisionSettings,
+    ModelChangeEffect, OwnerAsk, OwnerAskAccess, OwnerAskChoice, OwnerDecision,
+    OwnerDecisionOutcome, OwnerDecisionState, PermissionRule, PermissionRuleEffect,
+    MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
     ArtifactUnpublishParams, ConversationMessageDelivery, ConversationMessageParams,
@@ -365,6 +366,26 @@ async fn answer(
                                 ModelChangeEffect::SubsequentResponses
                             }
                             ConversationModelChangeEffect::NextTurn => ModelChangeEffect::NextTurn,
+                        },
+                    },
+                ))
+            }
+            "conversation.resetSandbox" => {
+                let params = target_params!(ConversationResetSandboxParams);
+                let id = conversation_id(&params.conversation_id)?;
+                let sandbox = service
+                    .reset_sandbox(id, caller(params.request_id.clone()), params.expected_lease)
+                    .await?
+                    .ok_or(ConversationError::Unavailable)?;
+                Ok(success(
+                    &frame.id,
+                    &ConversationResetSandboxResult {
+                        request_id: params.request_id,
+                        sandbox: ConversationSandbox {
+                            state: sandbox.state.to_owned(),
+                            generation: sandbox.generation,
+                            since_ms: sandbox.since_ms,
+                            wake_budget_ms: sandbox.wake_budget_ms,
                         },
                     },
                 ))

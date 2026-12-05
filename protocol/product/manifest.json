@@ -1070,6 +1070,12 @@
       "lane": "requests",
       "result": "ConversationWebhookResetResult"
     },
+    "conversation.resetSandbox": {
+      "params": "ConversationResetSandboxParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ConversationResetSandboxResult"
+    },
     "voice.status": {
       "params": null,
       "grant": "credential.manage",

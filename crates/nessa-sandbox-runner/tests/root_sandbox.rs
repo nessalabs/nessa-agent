@@ -344,6 +344,10 @@ async fn case_8() {
 
 fn main() {
     if let Err(reason) = network_namespace() {
+        assert!(
+            std::env::var_os("NESSA_REQUIRE_ROOT_TESTS").is_none(),
+            "NESSA_REQUIRE_ROOT_TESTS is set, and the root sandbox tests cannot run: {reason}"
+        );
         println!("root sandbox tests skipped: {reason}");
         return;
     }

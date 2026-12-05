@@ -17,8 +17,8 @@ pub use admission::{
     egress_policy, Adoption, AdoptionConfig, Refused as AdmissionRefused, RunnerAdmission,
 };
 pub use audit::{
-    EffectKind, EffectOutcome, EgressDecisionEvent, Initiator, SandboxAction, SandboxAudit,
-    SandboxAuditError, SandboxAuditEvent, SandboxEffect,
+    EffectKind, EffectOutcome, EgressConnectionEvent, EgressDecisionEvent, Initiator,
+    SandboxAction, SandboxAudit, SandboxAuditError, SandboxAuditEvent, SandboxEffect,
 };
 pub use controller::{
     wall_clock, Admitted, Budgets, Clock, Closing, ControllerError, ControllerParts,

@@ -69,6 +69,8 @@ pub struct ConversationView {
     /// the same title `conversation.list` shows, from the same summary — or
     /// `None` before anything was said. Always on the wire, as `null` then.
     pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<ConversationSandboxView>,
     /// The conversation's latest lease: where its agent runs and under what
     /// limits, or why it could not. Absent before any lease was recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -105,6 +107,16 @@ pub struct ConversationView {
     /// More records could not be read than [`Self::unreadable`] lists. The
     /// transcript ends with one line for that. Always sent.
     pub unreadable_truncated: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationSandboxView {
+    pub state: &'static str,
+    pub generation: u64,
+    pub since_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wake_budget_ms: Option<u64>,
 }
 
 /// One saved record the fold could not read. `id` is its physical position.

@@ -31,14 +31,19 @@ use tokio::{
 use super::{GitCredentialSource, TurnTokenMinter};
 
 pub trait RunnerFrames: Send + Sync + 'static {
-    fn frame(&self, key: &InstanceKey, frame: RunnerFrame);
+    fn frame(&self, key: &InstanceKey, connection: u64, frame: RunnerFrame);
+    fn closed(&self, key: &InstanceKey, connection: u64);
 }
 
 pub struct DropRunFrames;
 
 impl RunnerFrames for DropRunFrames {
-    fn frame(&self, key: &InstanceKey, frame: RunnerFrame) {
-        tracing::debug!(sandbox = %key, ?frame, "no conversation reads this sandbox's frames yet");
+    fn frame(&self, key: &InstanceKey, connection: u64, frame: RunnerFrame) {
+        tracing::debug!(sandbox = %key, connection, ?frame, "no conversation reads this sandbox's frames");
+    }
+
+    fn closed(&self, key: &InstanceKey, connection: u64) {
+        tracing::debug!(sandbox = %key, connection, "a runner connection closed");
     }
 }
 
@@ -154,14 +159,38 @@ impl RunnerHub {
     }
 
     pub fn send(&self, key: &InstanceKey, frame: LeaderFrame) -> Result<(), NotSent> {
+        self.send_on(key, None, frame)
+    }
+
+    pub fn send_to(
+        &self,
+        key: &InstanceKey,
+        connection: u64,
+        frame: LeaderFrame,
+    ) -> Result<(), NotSent> {
+        self.send_on(key, Some(connection), frame)
+    }
+
+    fn send_on(
+        &self,
+        key: &InstanceKey,
+        connection: Option<u64>,
+        frame: LeaderFrame,
+    ) -> Result<(), NotSent> {
         let links = self.links();
         let live = links
             .live
             .get(&key.sandbox)
-            .filter(|live| &live.key == key && live.closing.get().is_none())
+            .filter(|live| {
+                &live.key == key
+                    && live.closing.get().is_none()
+                    && connection.is_none_or(|connection| live.connection == connection)
+            })
             .ok_or(NotSent::NotConnected)?;
-        if matches!(frame, LeaderFrame::Launch(_) | LeaderFrame::RunBound(_))
-            && (links.holds.contains_key(&key.sandbox) || !live.snapshots.is_empty())
+        if matches!(
+            frame,
+            LeaderFrame::Launch(_) | LeaderFrame::StartTask(_) | LeaderFrame::RunBound(_)
+        ) && (links.holds.contains_key(&key.sandbox) || !live.snapshots.is_empty())
         {
             return Err(NotSent::Snapshotting);
         }
@@ -270,7 +299,8 @@ impl RunnerHub {
             self.unregister(&admitted.key, connection);
             return;
         }
-        self.frames.frame(&admitted.key, RunnerFrame::Hello(hello));
+        self.frames
+            .frame(&admitted.key, connection, RunnerFrame::Hello(hello));
         if stale {
             let hub = Arc::clone(&self);
             let key = admitted.key.clone();
@@ -353,6 +383,11 @@ impl RunnerHub {
     }
 
     fn unregister(&self, key: &InstanceKey, connection: u64) {
+        self.forget(key, connection);
+        self.frames.closed(key, connection);
+    }
+
+    fn forget(&self, key: &InstanceKey, connection: u64) {
         let mut links = self.links();
         let retired = match links.live.get(&key.sandbox) {
             Some(live) if live.connection == connection => live.retired,
@@ -595,7 +630,7 @@ impl RunnerHub {
                 reason: RefusedReason::ProtocolMismatch,
             })),
             other => {
-                self.frames.frame(&admitted.key, other);
+                self.frames.frame(&admitted.key, connection, other);
                 None
             }
         }

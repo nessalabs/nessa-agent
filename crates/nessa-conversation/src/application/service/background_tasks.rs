@@ -276,6 +276,9 @@ impl ConversationService {
                 .ok_or(BackgroundTaskError::UnsupportedEnvironment)?;
             let workspace = match &target {
                 BackgroundTarget::Local(workspace) => workspace.clone(),
+                BackgroundTarget::Sandbox(_) => {
+                    nessa_protocol::sandbox_runner::WORKSPACE.to_owned()
+                }
             };
             let tool_call = service
                 .background_native_call(&source, &task, &command, &stop, &tasks)

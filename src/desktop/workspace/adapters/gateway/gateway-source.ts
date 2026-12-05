@@ -2908,6 +2908,7 @@ function reasonFor(
     case ConversationErrorCode.ProfileRequired:
     case ConversationErrorCode.ProfileNotUsable:
     case ConversationErrorCode.OwnerRequired:
+    case ConversationErrorCode.SandboxResetDenied:
       return uncertain ? "unavailable" : "not-supported"
     case ConversationErrorCode.DeferredSourceUnavailable:
       return "source-gone"
