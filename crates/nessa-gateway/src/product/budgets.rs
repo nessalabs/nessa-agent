@@ -376,7 +376,7 @@ fn usage_row(row: &LedgerRow) -> Option<ModelUsageRow> {
             serde_json::to_value(row.provider).ok()?,
         )
         .ok()?,
-        model: row.model.clone(),
+        model: (!row.model.is_empty()).then(|| row.model.clone()),
         usage,
         cost_micros: u64::try_from(row.cost.get()).ok()?,
         reserved_micros: u64::try_from(row.reserved.get()).ok()?,

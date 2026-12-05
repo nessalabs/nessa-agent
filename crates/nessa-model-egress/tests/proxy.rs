@@ -291,6 +291,22 @@ async fn refusals_answer_in_the_provider_shape_and_reach_no_provider() {
     assert_eq!(status, 401);
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refused_row_records_the_model_named_within_its_bound() {
+    let harness = harness(None);
+    let token = token(&harness, &live_claims());
+    let long = "é".repeat(200);
+    let (status, _) = drain(harness.egress.handle(messages(&token, &long)).await).await;
+    assert_eq!(status, 400);
+    let mut unreadable = messages(&token, "m");
+    unreadable.body = Bytes::from_static(b"not json");
+    let (status, _) = drain(harness.egress.handle(unreadable).await).await;
+    assert_eq!(status, 400);
+    let rows = rows(&harness.ledger, 2).await;
+    assert_eq!(rows[0].model, "é".repeat(128));
+    assert_eq!(rows[1].model, "");
+}
+
 fn token_for(harness: &Harness, provider: EgressProvider) -> String {
     token(
         harness,

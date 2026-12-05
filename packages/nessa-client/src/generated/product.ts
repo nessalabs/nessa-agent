@@ -6985,8 +6985,8 @@ export interface ModelUsageRow {
   /** True when the owning team had no key for this provider and the organization paid. */
   payerFallback: boolean
   provider: ModelProviderName
-  /** The model the request named. */
-  model: string
+  /** The model the request named, cut to 256 bytes. Absent when the request named none (a body the egress could not read, refused before forwarding). */
+  model?: string
   /** Absent unless outcome is settled. */
   usage?: ModelUsageTokens
   /** Cost in millionths of a US dollar from the price table named by priceVersion. */

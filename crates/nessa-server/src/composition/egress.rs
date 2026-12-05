@@ -8,9 +8,12 @@ use nessa_gateway::cli::entrypoint::EGRESS_HELP;
 use nessa_gateway::env::{self as gateway_env, Environment};
 use nessa_gateway::product::BudgetRoutes;
 use nessa_model_egress::application::{
+    AccountsAt, CostLimitStore, EgressStoreError, LimitApplied, RowPage, RowQuery, UsageRead,
+};
+use nessa_model_egress::application::{
     Egress, EgressParts, EgressStore, EpochView, Held, ModelGateway, TokenVerifier,
 };
-use nessa_model_egress::domain::PriceTable;
+use nessa_model_egress::domain::{BudgetScope, CostLimit, LimitPeriod, LimitsAt, PriceTable};
 use nessa_model_egress::infrastructure::anthropic::{self, AnthropicGateway};
 use nessa_model_egress::infrastructure::keys_file::FileModelKeys;
 use nessa_model_egress::infrastructure::openai::{self, OpenaiGateway};
@@ -279,7 +282,7 @@ impl Place {
     }
 }
 
-pub(super) async fn budget_routes(config: &Environment) -> Option<Arc<BudgetRoutes>> {
+pub(super) fn budget_routes(config: &Environment) -> Option<Arc<BudgetRoutes>> {
     if config.shared_deployment().is_some() {
         return None;
     }
@@ -290,18 +293,88 @@ pub(super) async fn budget_routes(config: &Environment) -> Option<Arc<BudgetRout
             return None;
         }
     };
-    match place.ledger().await {
-        Ok(ledger) => {
-            let ledger = Arc::new(ledger);
-            Some(Arc::new(BudgetRoutes {
-                limits: ledger.clone(),
-                usage: ledger,
-            }))
+    let ledger = Arc::new(LedgerOnUse {
+        place,
+        opened: tokio::sync::Mutex::new(None),
+    });
+    Some(Arc::new(BudgetRoutes {
+        limits: ledger.clone(),
+        usage: ledger,
+    }))
+}
+
+struct LedgerOnUse {
+    place: Place,
+    opened: tokio::sync::Mutex<Option<Arc<Ledger>>>,
+}
+
+impl LedgerOnUse {
+    async fn ledger(&self) -> Result<Arc<Ledger>, EgressStoreError> {
+        let mut opened = self.opened.lock().await;
+        if let Some(ledger) = opened.as_ref() {
+            return Ok(Arc::clone(ledger));
         }
-        Err(error) => {
-            tracing::warn!(%error, "the egress ledger did not open; budget and usage methods answer budget_store_unavailable");
-            None
-        }
+        let ledger = Arc::new(
+            self.place
+                .ledger()
+                .await
+                .map_err(|error| EgressStoreError::Unavailable(error.to_string()))?,
+        );
+        *opened = Some(Arc::clone(&ledger));
+        Ok(ledger)
+    }
+}
+
+#[async_trait::async_trait]
+impl CostLimitStore for LedgerOnUse {
+    async fn list(&self) -> Result<LimitsAt, EgressStoreError> {
+        self.ledger().await?.list().await
+    }
+
+    async fn put(
+        &self,
+        request: &str,
+        expected: u64,
+        limit: &CostLimit,
+    ) -> Result<LimitApplied, EgressStoreError> {
+        self.ledger().await?.put(request, expected, limit).await
+    }
+
+    async fn remove(
+        &self,
+        request: &str,
+        expected: u64,
+        scope: &BudgetScope,
+        period: LimitPeriod,
+        by: &str,
+    ) -> Result<LimitApplied, EgressStoreError> {
+        self.ledger()
+            .await?
+            .remove(request, expected, scope, period, by)
+            .await
+    }
+
+    async fn replayed(
+        &self,
+        request: &str,
+        fingerprint: &str,
+    ) -> Result<Option<LimitApplied>, EgressStoreError> {
+        self.ledger().await?.replayed(request, fingerprint).await
+    }
+}
+
+#[async_trait::async_trait]
+impl UsageRead for LedgerOnUse {
+    async fn rows(&self, query: &RowQuery) -> Result<RowPage, EgressStoreError> {
+        self.ledger().await?.rows(query).await
+    }
+
+    async fn accounts(&self) -> Result<AccountsAt, EgressStoreError> {
+        self.ledger().await?.accounts().await
+    }
+
+    async fn spend(&self) -> Result<AccountsAt, EgressStoreError> {
+        self.ledger().await?.spend().await
     }
 }
 

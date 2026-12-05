@@ -7810,7 +7810,8 @@ pub struct ModelUsageRow {
     pub payer_id: String,
     pub payer_fallback: bool,
     pub provider: ModelProviderName,
-    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<ModelUsageTokens>,
     pub cost_micros: u64,

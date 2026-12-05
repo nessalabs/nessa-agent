@@ -17802,7 +17802,7 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The model the request named."
+          "description": "The model the request named, cut to 256 bytes. Absent when the request named none (a body the egress could not read, refused before forwarding)."
         },
         "usage": {
           "$ref": "#/$defs/ModelUsageTokens",
@@ -17854,7 +17854,7 @@
         "payerId",
         "payerFallback",
         "provider",
-        "model",
+        
         "costMicros",
         "reservedMicros",
         "priceVersion",

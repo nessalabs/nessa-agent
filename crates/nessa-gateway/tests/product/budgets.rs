@@ -70,6 +70,7 @@ async fn spend(ledger: &Ledger, n: u8, owning_group: &str, person: &str, cost: i
         owning_group,
         person,
         cost,
+        "claude-fake",
         TokenUsage {
             uncached_input: 10,
             output: 5,
@@ -85,6 +86,7 @@ async fn spend_with(
     owning_group: &str,
     person: &str,
     cost: i64,
+    model: &str,
     usage: TokenUsage,
 ) {
     let run = RunRef {
@@ -104,7 +106,7 @@ async fn spend_with(
             fallback: true,
         },
         provider: EgressProvider::Anthropic,
-        model: "claude-fake".into(),
+        model: model.into(),
         price_version: "test-1".into(),
     };
     let mut random = [0u8; 10];
@@ -157,7 +159,7 @@ async fn admin(
 }
 
 #[tokio::test]
-async fn an_admin_sets_lists_and_removes_limits_at_the_revision_they_read() {
+async fn spec_budget_001_set_list_remove_at_the_revision_read() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session, ledger) = admin(&directory).await;
     assert_eq!(
@@ -244,7 +246,7 @@ async fn an_admin_sets_lists_and_removes_limits_at_the_revision_they_read() {
 }
 
 #[tokio::test]
-async fn a_limit_names_a_live_team_or_an_active_person() {
+async fn spec_budget_002_live_team_or_active_person() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session, _ledger) = admin(&directory).await;
     for (scope, refused) in [
@@ -295,7 +297,7 @@ async fn a_limit_names_a_live_team_or_an_active_person() {
 }
 
 #[tokio::test]
-async fn usage_pages_the_ledger_rows_and_filters_by_team() {
+async fn spec_budget_003_usage_rows_on_the_wire() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session, ledger) = admin(&directory).await;
     let listed = call(&state, &session, "group.list", json!({}))
@@ -311,6 +313,7 @@ async fn usage_pages_the_ledger_rows_and_filters_by_team() {
         "grp_other",
         "reader",
         10,
+        "",
         TokenUsage {
             unsplit_input: 40,
             unsplit_ceiling: Some(InputBucket::CacheWrite(CacheTtl::H1)),
@@ -345,6 +348,10 @@ async fn usage_pages_the_ledger_rows_and_filters_by_team() {
     assert_eq!(next["rows"].as_array().unwrap().len(), 2);
     assert_eq!(next["rows"][1]["usage"]["unsplitInput"], 40);
     assert_eq!(next["rows"][1]["usage"]["unsplitCeiling"], "cacheWrite1h");
+    assert!(
+        next["rows"][1].get("model").is_none(),
+        "a request that named no model"
+    );
     assert!(next.get("cursor").is_none());
     let from_start = call(&state, &session, "modelUsage.list", json!({"cursor": ""}))
         .await
@@ -387,7 +394,7 @@ async fn usage_pages_the_ledger_rows_and_filters_by_team() {
 }
 
 #[tokio::test]
-async fn a_member_reads_no_usage_and_sets_no_limit() {
+async fn spec_budget_004_member_refused() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session) = session(MembershipRole::Member, registry(&directory)).await;
     let shared = Arc::new(ledger(&directory));
@@ -425,7 +432,7 @@ async fn without_a_ledger_every_method_answers_unavailable() {
 }
 
 #[tokio::test]
-async fn each_command_is_checked_once_and_its_request_id_names_only_it() {
+async fn spec_budget_001_request_id_names_one_command() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session, _ledger) = admin(&directory).await;
     let org = |request: &str, limit: u64| {

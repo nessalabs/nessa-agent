@@ -818,7 +818,7 @@ pub(super) async fn product_state(
         hosted.follow(leader.scheduler().as_ref(), Arc::new(SystemClock));
     }
     product = product.with_session_journal(session_journal);
-    if let Some(budgets) = super::egress::budget_routes(config).await {
+    if let Some(budgets) = super::egress::budget_routes(config) {
         product = product.with_budgets(budgets);
     }
     if let Some(guests) = guest_routes {
