@@ -606,3 +606,61 @@ fn a_save_that_panics_leaves_status_reading_the_store() {
         "the writer still runs"
     );
 }
+
+#[test]
+fn an_unlock_never_drops_a_copy_saved_after_what_it_read() {
+    let unlock = |kept: &Arc<KeptPassphrase>, vault: &str| {
+        run(execute_biometric(
+            Vault::new(vault),
+            kept.clone(),
+            command("unlock"),
+            DEADLINE,
+        ))
+    };
+    let unlocked = json!({"ok": true, "status": {"state": "unlocked"}});
+
+    let empty = Store::new(true, Ok(()), None);
+    let (kept, saving, go) = Held::kept(&empty, false);
+    settle_biometric(
+        &kept,
+        &Operation::Setup,
+        true,
+        Some(Zeroizing::new(WORDS.to_string())),
+        &unlocked,
+    );
+    saving.recv().unwrap();
+    assert_eq!(
+        unlock(&kept, WORDS).unwrap_err(),
+        BiometricRefusal::Biometric(BiometricFailure::Missing)
+    );
+    go.send(()).unwrap();
+    kept.flush();
+    assert_eq!(
+        empty.saved_copy().as_deref(),
+        Some(WORDS),
+        "a save stuck on a dialog was dropped by an unlock that ran before it"
+    );
+
+    let next = "the next disposable passphrase";
+    let old = Store::new(true, Ok(()), Some(WORDS));
+    let (kept, checking, go) = Held::kept(&old, true);
+    settle_biometric(
+        &kept,
+        &Operation::ChangePassphrase,
+        false,
+        Some(Zeroizing::new(next.to_string())),
+        &json!({"ok": true, "status": {"state": "locked"}}),
+    );
+    checking.recv().unwrap();
+    assert_eq!(
+        unlock(&kept, next).unwrap(),
+        json!({"ok": false, "code": "vault_wrong_passphrase"})
+    );
+    go.send(()).unwrap();
+    kept.flush();
+    assert_eq!(
+        old.saved_copy().as_deref(),
+        Some(next),
+        "the refused old copy's drop took the replacement with it"
+    );
+}

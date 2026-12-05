@@ -34,7 +34,6 @@ export function shortcutOf<Command extends string>(
   return binding ? chordShortcut(binding.chord, isMac) : undefined
 }
 
-/** Key events a page's own keys took: the window's keys leave them alone. */
 const taken = new WeakSet<Event>()
 
 /**
@@ -43,13 +42,8 @@ const taken = new WeakSet<Event>()
  * A matched binding owns the key even when its action is unavailable
  * (`key-bindings.test.ts`); command availability does not release native defaults.
  *
- * `over` is for a page inside the window that answers some of the window's
- * own chords for itself (a project page's ⌘W closes its tab, where the
- * window's closes a pane). Its keys hear each event first, and when `run`
- * takes it (anything but `false`), the window's keys never see it; when `run`
- * answers `false` (the page is covered, say), the window's keys still get it.
- * Either way the matched key is owned, as above. Which chords a page may take over is the
- * page's own list to say.
+ * With `over`, these keys hear each event first and the window's keys skip
+ * any event `run` takes; `run` answering `false` passes it on.
  */
 export function useKeyBindings<Command extends string>(
   bindings: readonly Binding<Command>[],

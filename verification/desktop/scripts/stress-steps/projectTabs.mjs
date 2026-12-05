@@ -464,12 +464,6 @@ async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
   await frontIs(browser)
 }
 
-/**
- * The close keys (`tab-keys.ts` `closeKeys`): ⌘W in the app's window, ⌥⌘W
- * and ⌘⇧W in a browser, close the tab in front, its neighbour comes forward,
- * nothing opens in its place, and no pane under the page closes; on the
- * lead they close nothing. Every New tab left is closed this way.
- */
 async function closeTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
   const page = run.page
   const panes = () => page.locator(css.pane).count()
@@ -525,10 +519,19 @@ async function closeTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
     else if ((await front()) !== neighbour)
       failures.push(`${name} fronted ${await front()}, not its neighbour ${neighbour}`)
     const focused = await waitFor(
-      () => page.evaluate(() => document.activeElement !== document.body),
+      () =>
+        page.evaluate(
+          () =>
+            document.activeElement?.matches(
+              '[role="tab"][aria-selected="true"], .project-new-tab-field input',
+            ) ?? false,
+        ),
       2_000,
     )
-    if (!focused) failures.push(`${name} left focus on the page body`)
+    if (!focused)
+      failures.push(
+        `${name} left focus on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80))}, not the tab in front`,
+      )
     if ((await panes()) !== paneCount)
       failures.push(`${name} on a project tab closed a pane under the page as well`)
   }
@@ -543,6 +546,8 @@ async function closeTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
       failures.push(
         `a repeat of ${closeName} closed a tab: ${JSON.stringify(await tabIds())}`,
       )
+    if ((await panes()) !== paneCount)
+      failures.push(`a repeat of ${closeName} closed a pane under the page`)
   }
   await tab("lead").click()
   await frontIs("lead")

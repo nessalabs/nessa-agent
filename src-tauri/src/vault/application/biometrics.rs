@@ -95,8 +95,13 @@ enum Write {
         passphrase: Zeroizing<String>,
         only_if_kept: bool,
     },
-    /// Hears back once the copy is gone, when someone waits for it.
-    Forget(Option<mpsc::SyncSender<()>>),
+    /// `seen` is the save count of the copy a fingerprint unlock read: the
+    /// drop is for that copy only, so any save asked since skips it. `gone`
+    /// hears back once the drop has run.
+    Forget {
+        seen: Option<u64>,
+        gone: Option<mpsc::SyncSender<()>>,
+    },
     #[cfg(test)]
     Flush(mpsc::SyncSender<()>),
 }
@@ -107,18 +112,22 @@ struct Queued {
     count: usize,
     /// Kept or not once they all run; `None` when they leave it as it is.
     kept: Option<bool>,
+    saves: u64,
 }
 
 /// The kept copy. One writer thread owns every write to the OS store, saves
 /// and turn-offs alike, and runs them in the order they were asked, so a
 /// turn-off is never undone by a save asked before it and never undoes one
-/// asked after it. The OS store can stop on a dialog of its own (a locked
-/// login keychain, an item another build of the app saved, no keychain at
-/// all) for as long as the person leaves it, and that dialog holds any write
-/// to the item, so only the person turning Touch ID off waits for the writer:
-/// Settings answers once the copy is gone. Everything else asks and returns
-/// at once, and a status read answers from what the queued writes will
-/// leave. A save that fails reads as not kept once the writer is done.
+/// asked after it. A fingerprint unlock reads the store outside that order,
+/// so a drop it leads to names the copy it read, and the writer skips it once
+/// any save was asked since. The OS store can stop on a dialog of its own (a
+/// locked login keychain, an item another build of the app saved, no keychain
+/// at all) for as long as the person leaves it, and that dialog holds any
+/// write to the item, so only the person turning Touch ID off waits for the
+/// writer: Settings answers once the copy is gone. Everything else asks and
+/// returns at once, and a status read answers from what the queued writes
+/// will leave. A save that fails, or is still queued when the app quits,
+/// reads as not kept on the next read of the store.
 pub struct KeptPassphrase {
     store: Arc<dyn BiometricStore>,
     writes: mpsc::Sender<Write>,
@@ -129,7 +138,7 @@ fn lock(queued: &Mutex<Queued>) -> MutexGuard<'_, Queued> {
     queued.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn run(store: &dyn BiometricStore, write: Write) {
+fn run(store: &dyn BiometricStore, queued: &Mutex<Queued>, write: Write) {
     match write {
         Write::Save {
             passphrase,
@@ -139,16 +148,36 @@ fn run(store: &dyn BiometricStore, write: Write) {
                 let _ = store.save(&passphrase);
             }
         }
-        Write::Forget(gone) => {
-            store.forget();
-            if let Some(gone) = gone {
-                let _ = gone.send(());
+        Write::Forget { seen, .. } => {
+            if seen.is_none_or(|seen| lock(queued).saves == seen) {
+                store.forget();
             }
         }
         #[cfg(test)]
         Write::Flush(done) => {
             let _ = done.send(());
         }
+    }
+}
+
+/// Runs one write and counts it done, even when it panics. Its waiter hears
+/// back only once it is counted, and only when it ran to the end.
+fn run_counted(store: &dyn BiometricStore, queued: &Mutex<Queued>, mut write: Write) {
+    let counted = matches!(write, Write::Forget { .. } | Write::Save { .. });
+    let gone = match &mut write {
+        Write::Forget { gone, .. } => gone.take(),
+        _ => None,
+    };
+    let ran = std::panic::catch_unwind(AssertUnwindSafe(|| run(store, queued, write))).is_ok();
+    if counted {
+        let mut now = lock(queued);
+        now.count = now.count.saturating_sub(1);
+        if now.count == 0 {
+            now.kept = None;
+        }
+    }
+    if let (true, Some(gone)) = (ran, gone) {
+        let _ = gone.send(());
     }
 }
 
@@ -162,19 +191,11 @@ impl KeptPassphrase {
             .spawn(move || {
                 let (store, queued) = writer;
                 for write in asked {
-                    let counted = matches!(write, Write::Forget(_) | Write::Save { .. });
-                    let _ = std::panic::catch_unwind(AssertUnwindSafe(|| run(&*store, write)));
-                    if counted {
-                        let mut now = lock(&queued);
-                        now.count = now.count.saturating_sub(1);
-                        if now.count == 0 {
-                            now.kept = None;
-                        }
-                    }
+                    run_counted(&*store, &queued, write);
                 }
             });
         if let Err(error) = spawned {
-            tracing::warn!(%error, "the kept passphrase writer did not start; nothing is saved");
+            tracing::warn!(%error, "the kept passphrase writer did not start; writes run inline");
         }
         Self {
             store,
@@ -185,31 +206,60 @@ impl KeptPassphrase {
     fn available(&self) -> bool {
         self.store.available()
     }
-    fn release(&self) -> Result<Zeroizing<String>, BiometricFailure> {
-        self.store.release()
+    /// The fingerprint prompt and read, and the save count of the copy it
+    /// read: `None` while any write is queued, since the read may predate it.
+    fn release(&self) -> (Result<Zeroizing<String>, BiometricFailure>, Option<u64>) {
+        let seen = {
+            let now = lock(&self.queued);
+            (now.count == 0).then_some(now.saves)
+        };
+        let released = self.store.release();
+        let seen = seen.filter(|seen| {
+            let now = lock(&self.queued);
+            now.count == 0 && now.saves == *seen
+        });
+        (released, seen)
     }
-    fn ask(&self, write: Write, leaves: Option<bool>) -> bool {
+    /// Without a writer, runs the write here.
+    fn ask(&self, write: Write, leaves: Option<bool>) {
         let mut now = lock(&self.queued);
-        if self.writes.send(write).is_err() {
-            return false;
-        }
         now.count += 1;
         if leaves.is_some() {
             now.kept = leaves;
         }
-        true
+        if matches!(write, Write::Save { .. }) {
+            now.saves += 1;
+        }
+        if let Err(mpsc::SendError(write)) = self.writes.send(write) {
+            drop(now);
+            run_counted(&*self.store, &self.queued, write);
+        }
     }
-    /// Returns at once; the writer drops the copy in its turn.
-    fn forget(&self) {
-        self.ask(Write::Forget(None), Some(false));
+    /// Drops the copy a fingerprint unlock read, unless a save was asked
+    /// since. Returns at once.
+    fn forget_seen(&self, seen: Option<u64>) {
+        if let Some(seen) = seen {
+            self.ask(
+                Write::Forget {
+                    seen: Some(seen),
+                    gone: None,
+                },
+                None,
+            );
+        }
     }
     /// Blocks until the writer has dropped the copy: run it off the async
     /// workers.
     fn forget_and_wait(&self) {
         let (gone, dropped) = mpsc::sync_channel(1);
-        if self.ask(Write::Forget(Some(gone)), Some(false)) {
-            let _ = dropped.recv();
-        }
+        self.ask(
+            Write::Forget {
+                seen: None,
+                gone: Some(gone),
+            },
+            Some(false),
+        );
+        let _ = dropped.recv();
     }
     /// Returns at once; the writer saves in its turn, where a reader can
     /// guard it. A replacement leaves "kept" as the writes before it leave it.
@@ -292,7 +342,7 @@ pub async fn execute_biometric(
             // The prompt waits on the person, so it is outside the vault
             // deadline, which ends the child connection when it expires.
             let pending = store.clone();
-            let released = tokio::task::spawn_blocking(move || pending.release())
+            let (released, seen) = tokio::task::spawn_blocking(move || pending.release())
                 .await
                 .map_err(|_| BiometricRefusal::Biometric(BiometricFailure::Unavailable))?;
             let passphrase = match released {
@@ -302,7 +352,7 @@ pub async fn execute_biometric(
                         failure,
                         BiometricFailure::Changed | BiometricFailure::Missing
                     ) {
-                        store.forget();
+                        store.forget_seen(seen);
                     }
                     return Err(BiometricRefusal::Biometric(failure));
                 }
@@ -321,7 +371,7 @@ pub async fn execute_biometric(
             if refusal_code(&reply) == Some("vault_wrong_passphrase") {
                 // Changed elsewhere (another app session, a lost change
                 // reply): the copy can never unlock again.
-                store.forget();
+                store.forget_seen(seen);
             }
             Ok(reply)
         }

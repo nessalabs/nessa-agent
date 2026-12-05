@@ -49,13 +49,13 @@ export async function seedChat(
   return { conversationId, title: chat.title, turns: chat.prompts.length }
 }
 
-/** What `issue.setStatus` does to a new (todo) task to leave it in `state`. */
 const TASK_ACTIONS = { done: "close", canceled: "cancel", backlog: "park" }
 
 async function seedTask(client, projectId, task, parent) {
   try {
     return await seedTaskOnce(client, projectId, task, parent)
   } catch (error) {
+    if (error instanceof DemoSeedFailure) throw error
     throw new DemoSeedFailure(`task "${task.title}"`, 0, error.message, { cause: error })
   }
 }
@@ -75,12 +75,10 @@ async function seedTaskOnce(client, projectId, task, parent) {
       version: issue.version,
       action,
     })
-  for (const sub of task.subs ?? [])
-    await seedTaskOnce(client, projectId, sub, issue.issueId)
+  for (const sub of task.subs ?? []) await seedTask(client, projectId, sub, issue.issueId)
   return 1 + (task.subs?.length ?? 0)
 }
 
-/** Every project's tasks, one project at a time: a handful of calls each. */
 export async function seedTasks(client, channels) {
   let count = 0
   for (const channel of channels)

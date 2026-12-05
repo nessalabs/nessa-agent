@@ -100,7 +100,6 @@ const TASK_SUBJECTS = [
   "a shortcut sheet",
 ]
 
-/** How a seeded task stands, and how often: most are open, some done. */
 const TASK_STATES = [
   "todo",
   "todo",
@@ -242,10 +241,6 @@ function prompts(next, title, count, pastes) {
   return said
 }
 
-/**
- * A project's tasks, from a generator of their own so adding them left every
- * chat a seed already gave as it was. Some hold a few sub-tasks.
- */
 function tasksOf(next, count) {
   const seen = new Map()
   const named = () => {

@@ -163,8 +163,12 @@ item. So only a person turning Touch ID off waits for the writer (Settings
 answers once the copy is gone, so a quit right after cannot leave one); an
 unlock never sits on "Unlocking…" behind it, and a status read answers at
 once from what the queued writes will leave. A save that then fails reads as
-not kept once the writer is done. A copy the fingerprints no longer match, or
-the gateway refuses, is dropped through the same writer. An app at the `ci` stage (automation, the demo's window under a home of
+not kept once the writer is done. A copy the fingerprints no longer match, or the gateway refuses, is dropped
+through the same writer, and only that copy: a fingerprint unlock reads the
+item outside the writer's order, so its drop names the copy it read and is
+skipped once any save was asked since (or was still queued when it read). A
+save still queued when the app quits is lost, and the next read of the item
+says so. An app at the `ci` stage (automation, the demo's window under a home of
 its own) never offers Touch ID and never reads or writes the keychain.
 
 A dismissed prompt leaves the passphrase form and a Use Touch ID button; it is
