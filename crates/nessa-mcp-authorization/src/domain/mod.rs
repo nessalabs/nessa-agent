@@ -18,8 +18,8 @@ pub use connector_row::{
 };
 pub use consent_attempt::{
     Arrival, AttemptKey, AttemptNonce, AttemptPlan, CallbackRefusal, Confirmed, ConsentAttempts,
-    Delivery, Dropped, Exchanged, RetireTicket, Secret32, StartRefused, Starting, ATTEMPT_TTL_MS,
-    MAX_ATTEMPTS, MAX_ATTEMPTS_PER_ORGANIZATION,
+    Delivery, Dropped, ExchangePlan, Exchanged, RetireTicket, Secret32, StartRefused, Starting,
+    ATTEMPT_TTL_MS, MAX_ATTEMPTS, MAX_ATTEMPTS_PER_ORGANIZATION,
 };
 pub use machine::{
     AcceptedDiscovery, Admission, Attempt, Command, Decision, Deletion, Effect, Obligation, Phase,

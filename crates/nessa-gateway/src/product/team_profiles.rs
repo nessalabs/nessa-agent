@@ -34,6 +34,24 @@ use std::time::Duration;
 const REVOKE_ATTEMPTS: u32 = 4;
 const REVOKE_BACKOFF: Duration = Duration::from_millis(250);
 
+pub struct RegistryPresence(pub std::sync::Arc<Service>);
+
+#[async_trait::async_trait]
+impl nessa_mcp_authorization::application::team_credentials::ConnectorPresence
+    for RegistryPresence
+{
+    async fn present(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        connector: &ConnectorId,
+    ) -> Result<bool, nessa_mcp_authorization::application::RecordFailure> {
+        self.0
+            .connector_present(organization, connector)
+            .await
+            .map_err(|_| nessa_mcp_authorization::application::RecordFailure::Unavailable)
+    }
+}
+
 fn initiator(who: RegistryCaller<'_>) -> String {
     format!("principal:{}", who.caller.principal_id.as_str())
 }
@@ -481,20 +499,6 @@ async fn change_connector(
         ConnectorChange::Create(_) => None,
     };
     let team = state.mcp.team.as_ref();
-    if let (Some(id), Some(team)) = (removed.as_ref(), team) {
-        let manageable = service
-            .connector_to_manage(who, Revision::new(revision), id)
-            .await
-            .is_ok();
-        if manageable
-            && team
-                .revoke(&who.caller.organization_id, id, &initiator(who))
-                .await
-                .is_err()
-        {
-            return Err(Refusal::Code("connector_store_unavailable"));
-        }
-    }
     let applied = service
         .change_connector(who, Revision::new(revision), &request, change)
         .await?;
@@ -507,7 +511,10 @@ async fn change_connector(
         {
             attempts += 1;
             if attempts == REVOKE_ATTEMPTS {
-                tracing::warn!(?error, "a removed connector's credential was not deleted");
+                tracing::warn!(
+                    ?error,
+                    "a removed connector's credential is left to the sweep"
+                );
                 break;
             }
             crate::timer::clock::sleep(REVOKE_BACKOFF * attempts).await;

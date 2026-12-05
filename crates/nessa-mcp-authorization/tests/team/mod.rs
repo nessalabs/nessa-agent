@@ -11,10 +11,12 @@ use url::Url;
 use crate::application::team_connectors::{
     ConnectorId, ConnectorKind, ConnectorName, TeamConnector,
 };
-use crate::application::team_credentials::{ConnectorCredentials, SecretApplied, SecretRevision};
+use crate::application::team_credentials::{
+    ConnectorCredentials, ConnectorPresence, SecretApplied, SecretRevision,
+};
 use crate::application::team_owner::{
-    ConfirmAnswer, ConsentSite, StartFailure, TeamAuthorize, TeamAuthorizeRefusal,
-    TeamConnectorOwner, TeamConnectorStatus, TeamRevoke,
+    ConfirmAnswer, ConsentSite, StartFailure, Swept, TeamAuthorize, TeamAuthorizeRefusal,
+    TeamConnectorOwner, TeamConnectorStatus, TeamRevoke, MAX_REVOKE_TRIES,
 };
 use crate::application::{
     AdmissionRefusal, AuthClock, Entropy, OAuthCallFailure, OAuthHttp, OAuthResponse, TokenMaterial,
@@ -217,9 +219,15 @@ struct Started {
     binder: String,
 }
 
+static REQUESTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 async fn start(owner: &TeamConnectorOwner, memory: &MemoryAuthorization) -> Started {
     push_discovery(memory).await;
     let ticket = owner.ticket();
+    let request = format!(
+        "request-{}",
+        REQUESTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+    );
     let TeamAuthorize::PendingConsent {
         attempt_id,
         start_url,
@@ -228,7 +236,7 @@ async fn start(owner: &TeamConnectorOwner, memory: &MemoryAuthorization) -> Star
         .authorize(
             &organization(),
             &connector(),
-            "request-1",
+            &request,
             ticket,
             "principal:admin",
         )
@@ -1696,4 +1704,368 @@ async fn spec_conn_007_unreadable_row_needs_consent() {
         TeamConnectorStatus::NeedsConsent
     );
     ready_row_at(&owner, &memory, 2).await;
+}
+
+struct Presence(bool);
+
+#[async_trait]
+impl ConnectorPresence for Presence {
+    async fn present(
+        &self,
+        _organization: &OrganizationId,
+        _connector: &ConnectorId,
+    ) -> Result<bool, crate::application::RecordFailure> {
+        Ok(self.0)
+    }
+}
+
+async fn queued_tokens(credentials: &MemoryConnectorCredentials) -> Vec<(String, u64)> {
+    credentials
+        .queued()
+        .await
+        .into_iter()
+        .map(|(queued, due)| (queued.revocation.token, due))
+        .collect()
+}
+
+#[tokio::test]
+async fn spec_conn_007_revocation_retried_until_answered() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    ready_row(&owner, &memory).await;
+    memory
+        .push_route("https://as.example/revoke", answer(503, ""))
+        .await;
+    memory
+        .push_route("https://as.example/revoke", answer(503, ""))
+        .await;
+    assert_eq!(
+        owner
+            .revoke(&organization(), &connector().id, "principal:admin")
+            .await,
+        Ok(TeamRevoke::Removed)
+    );
+    settle().await;
+    let waiting = credentials.queued().await;
+    assert_eq!(waiting.len(), 2, "both tokens stay queued after a 503");
+    assert!(waiting
+        .iter()
+        .all(|(queued, due)| queued.tries == 1 && *due > 1_000));
+    memory.advance_to(1_000 + 3_600_000).await;
+    memory
+        .push_route("https://as.example/revoke", answer(200, ""))
+        .await;
+    memory
+        .push_route("https://as.example/revoke", answer(200, ""))
+        .await;
+    assert_eq!(
+        owner.sweep(Arc::new(Presence(true))).await,
+        Swept {
+            removed: 0,
+            revoked: 2
+        }
+    );
+    assert!(credentials.queued().await.is_empty());
+}
+
+#[tokio::test]
+async fn spec_conn_007_revocation_abandoned_after_its_tries() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let audit = MemoryTeamAudit::new();
+    let owner = audited_on(
+        Arc::new(credentials.clone()),
+        memory.clone(),
+        memory.clone(),
+        "dep-a",
+        1,
+        audit.clone(),
+    );
+    ready_row(&owner, &memory).await;
+    owner
+        .revoke(&organization(), &connector().id, "principal:admin")
+        .await
+        .unwrap();
+    let mut now = 1_000;
+    for _ in 0..MAX_REVOKE_TRIES + 1 {
+        now += 3_600_000;
+        memory.advance_to(now).await;
+        owner.sweep(Arc::new(Presence(true))).await;
+    }
+    assert!(credentials.queued().await.is_empty());
+    assert!(audit
+        .records()
+        .iter()
+        .any(|record| record.action == "provider_revoke" && record.outcome == "abandoned"));
+}
+
+#[tokio::test]
+async fn spec_conn_007_exchanged_tokens_parked_until_confirm() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    let (started, confirm) = shown(&owner, &memory).await;
+    let parked = queued_tokens(&credentials).await;
+    assert_eq!(
+        parked.len(),
+        2,
+        "the exchanged pair is parked before it is shown"
+    );
+    assert!(parked.iter().all(|(_, due)| *due == 1_000 + ATTEMPT_TTL_MS));
+    assert_eq!(
+        owner.sweep(Arc::new(Presence(true))).await,
+        Swept::default()
+    );
+    assert_eq!(
+        owner
+            .confirm(&started.nonce, &started.binder, &confirm)
+            .await,
+        ConfirmAnswer::Stored { generation: 1 }
+    );
+    assert!(
+        credentials.queued().await.is_empty(),
+        "confirm releases the parked pair in the same write"
+    );
+}
+
+#[tokio::test]
+async fn spec_conn_007_parked_tokens_survive_a_restart() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let first = owner(&memory, &credentials);
+    let _shown = shown(&first, &memory).await;
+    drop(first);
+    let restarted = owner(&memory, &credentials);
+    memory.advance_to(1_000 + ATTEMPT_TTL_MS).await;
+    memory
+        .push_route("https://as.example/revoke", answer(200, ""))
+        .await;
+    memory
+        .push_route("https://as.example/revoke", answer(200, ""))
+        .await;
+    assert_eq!(restarted.sweep(Arc::new(Presence(true))).await.revoked, 2);
+    let posts = memory.posts().await;
+    assert!(revoked(&posts, "refresh-1"));
+    assert!(revoked(&posts, "access-1"));
+}
+
+#[tokio::test]
+async fn spec_conn_007_confirm_after_parked_tokens_came_due() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    let (started, confirm) = shown(&owner, &memory).await;
+    let ids: Vec<String> = credentials
+        .queued()
+        .await
+        .into_iter()
+        .map(|(queued, _)| queued.revocation.id)
+        .collect();
+    credentials.hasten(ids, 1_000).await.unwrap();
+    assert_eq!(
+        owner
+            .confirm(&started.nonce, &started.binder, &confirm)
+            .await,
+        ConfirmAnswer::NoSuchAttempt
+    );
+    assert!(credentials
+        .load(&organization(), &connector().id)
+        .await
+        .unwrap()
+        .1
+        .is_none());
+}
+
+#[tokio::test]
+async fn spec_conn_007_sweep_removes_rows_of_removed_connectors() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    ready_row(&owner, &memory).await;
+    assert_eq!(owner.sweep(Arc::new(Presence(true))).await.removed, 0);
+    assert!(owner
+        .bearer(&organization(), &connector().id, None)
+        .await
+        .unwrap()
+        .is_some());
+    memory
+        .push_route("https://as.example/revoke", answer(200, ""))
+        .await;
+    memory
+        .push_route("https://as.example/revoke", answer(200, ""))
+        .await;
+    assert_eq!(
+        owner.sweep(Arc::new(Presence(false))).await,
+        Swept {
+            removed: 1,
+            revoked: 2
+        }
+    );
+    assert!(credentials
+        .load(&organization(), &connector().id)
+        .await
+        .unwrap()
+        .1
+        .is_none());
+    assert!(revoked(&memory.posts().await, "refresh-1"));
+}
+
+#[tokio::test]
+async fn spec_conn_004_retried_authorize_after_continue_keeps_attempt() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    push_discovery(&memory).await;
+    let (organization, connector) = (organization(), connector());
+    let ask = || {
+        owner.authorize(
+            &organization,
+            &connector,
+            "retried",
+            owner.ticket(),
+            "principal:admin",
+        )
+    };
+    let Ok(TeamAuthorize::PendingConsent {
+        attempt_id,
+        start_url,
+        ..
+    }) = ask().await
+    else {
+        panic!("expected consent");
+    };
+    let (nonce, _, _) = owner
+        .open_start(start_url.rsplit('/').next().unwrap())
+        .unwrap();
+    let Ok(TeamAuthorize::PendingConsent {
+        attempt_id: again, ..
+    }) = ask().await
+    else {
+        panic!("expected the same attempt");
+    };
+    assert_eq!(again, attempt_id);
+    memory
+        .push_route(TOKEN, tokens("access-1", "refresh-1", "admin@a"))
+        .await;
+    assert!(owner
+        .deliver(nonce, Some("code".into()), None)
+        .await
+        .is_ok());
+}
+
+#[tokio::test]
+async fn spec_conn_006_expiry_as_text() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    let started = start(&owner, &memory).await;
+    memory
+        .push_route(
+            TOKEN,
+            answer(
+                200,
+                &format!(
+                    r#"{{"access_token":"a","refresh_token":"r","expires_in":"60","id_token":"{}"}}"#,
+                    id_token("admin@a")
+                ),
+            ),
+        )
+        .await;
+    owner
+        .deliver(started.nonce, Some("code".into()), None)
+        .await
+        .unwrap();
+    let Arrival::Show { confirm, .. } = owner.arrive(&started.nonce, Some(&started.binder)) else {
+        panic!("expected the confirm page");
+    };
+    owner
+        .confirm(&started.nonce, &started.binder, &confirm.text())
+        .await;
+    let row = credentials
+        .load(&organization(), &connector().id)
+        .await
+        .unwrap()
+        .1
+        .unwrap();
+    assert_eq!(row.expires_at_ms, Some(1_000 + 60_000));
+}
+
+#[tokio::test]
+async fn spec_conn_007_sqlite_queue() {
+    use crate::application::team_credentials::{Outbox, Revocation, TokenHint};
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let store = sqlite_store(
+        &private.join("connector-credentials.sqlite3"),
+        1,
+        &private.join("connector-keys"),
+    );
+    let (org, id) = (organization(), connector().id);
+    let token = |id: &str, token: &str| Revocation {
+        id: id.into(),
+        endpoint: Some("https://as.example/revoke".into()),
+        client_id: "client".into(),
+        issuer: "https://as.example".into(),
+        token: token.into(),
+        hint: TokenHint::Refresh,
+    };
+    store
+        .park(&org, &id, vec![token("rv_parked", "parked")], 5_000)
+        .await
+        .unwrap();
+    assert!(store.due(4_999, 8).await.unwrap().is_empty());
+    let applied = store
+        .apply_with(
+            &org,
+            &id,
+            SecretRevision::ABSENT,
+            Some(ConnectorRow::not_required(None)),
+            Outbox {
+                revoke: vec![token("rv_old", "old")],
+                release: vec!["rv_parked".into()],
+                now_ms: 4_000,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(applied, SecretApplied::Applied(SecretRevision::new(1)));
+    let due = store.due(4_000, 8).await.unwrap();
+    assert_eq!(due.len(), 1);
+    assert_eq!(due[0].revocation, token("rv_old", "old"));
+    store.settle("rv_old", Some(9_000)).await.unwrap();
+    assert!(store.due(8_999, 8).await.unwrap().is_empty());
+    assert_eq!(store.due(9_000, 8).await.unwrap()[0].tries, 1);
+    store
+        .park(&org, &id, vec![token("rv_late", "late")], 5_000)
+        .await
+        .unwrap();
+    assert_eq!(
+        store
+            .apply_with(
+                &org,
+                &id,
+                SecretRevision::new(1),
+                None,
+                Outbox {
+                    revoke: Vec::new(),
+                    release: vec!["rv_late".into()],
+                    now_ms: 5_000,
+                },
+            )
+            .await
+            .unwrap(),
+        SecretApplied::Released
+    );
+    store.hasten(vec!["rv_late".into()], 100).await.unwrap();
+    assert_eq!(store.due(100, 8).await.unwrap().len(), 1);
+    store.settle("rv_late", None).await.unwrap();
+    assert!(store
+        .due(u64::MAX >> 2, 8)
+        .await
+        .unwrap()
+        .iter()
+        .all(|queued| queued.revocation.id != "rv_late"));
+    assert_eq!(store.rows().await.unwrap(), vec![(org, id)]);
 }

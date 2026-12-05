@@ -11,7 +11,8 @@ use tokio::sync::{Mutex, Semaphore};
 use super::records::{load_or_create_key, seal, unseal};
 use crate::application::team_connectors::ConnectorId;
 use crate::application::team_credentials::{
-    ConnectorCredentials, SecretApplied, SecretRevision, TeamAuditRecord, TeamCredentialAudit,
+    ConnectorCredentials, Outbox, QueuedRevocation, Revocation, SecretApplied, SecretRevision,
+    TeamAuditRecord, TeamCredentialAudit, TokenHint,
 };
 use crate::application::{AuditFailure, RecordFailure, TokenMaterial};
 use crate::domain::{ConnectorGrant, ConnectorRow, CredentialState, RefreshClaim};
@@ -24,13 +25,29 @@ CREATE TABLE credentials(
     connector TEXT NOT NULL,
     revision INTEGER NOT NULL CHECK(revision > 0),
     sealed BLOB NOT NULL,
-    PRIMARY KEY(organization, connector));",
+    PRIMARY KEY(organization, connector));
+CREATE TABLE revocations(
+    id TEXT PRIMARY KEY,
+    organization TEXT NOT NULL,
+    connector TEXT NOT NULL,
+    due_ms INTEGER NOT NULL,
+    tries INTEGER NOT NULL,
+    sealed BLOB NOT NULL);
+CREATE INDEX revocations_due ON revocations(due_ms);",
     postgres: "CREATE TABLE credentials(
     organization text NOT NULL,
     connector text NOT NULL,
     revision bigint NOT NULL CHECK(revision > 0),
     sealed bytea NOT NULL,
-    PRIMARY KEY(organization, connector));",
+    PRIMARY KEY(organization, connector));
+CREATE TABLE revocations(
+    id text PRIMARY KEY,
+    organization text NOT NULL,
+    connector text NOT NULL,
+    due_ms bigint NOT NULL,
+    tries bigint NOT NULL,
+    sealed bytea NOT NULL);
+CREATE INDEX revocations_due ON revocations(due_ms);",
 };
 
 pub trait RowSeal: Send + Sync {
@@ -148,21 +165,24 @@ impl ConnectorCredentials for SqlConnectorCredentials {
         }
     }
 
-    async fn apply(
+    async fn apply_with(
         &self,
         organization: &OrganizationId,
         connector: &ConnectorId,
         expected: SecretRevision,
         row: Option<ConnectorRow>,
+        outbox: Outbox,
     ) -> Result<SecretApplied, RecordFailure> {
         let sealed = row
             .as_ref()
             .map(|row| self.seal.seal(&encode(organization, connector, row)?))
             .transpose()?;
+        let queued = self.sealed_revocations(organization, connector, &outbox.revoke)?;
         let (organization, connector) = (
             organization.as_str().to_owned(),
             connector.as_str().to_owned(),
         );
+        let (release, now_ms) = (outbox.release, outbox.now_ms);
         let answer = self
             .run(move |store| {
                 store.write(|tx| {
@@ -176,6 +196,24 @@ impl ConnectorCredentials for SqlConnectorCredentials {
                         .unwrap_or(0);
                     if current != expected.get() {
                         return Ok(SecretApplied::Stale(SecretRevision::new(current)));
+                    }
+                    for id in &release {
+                        let waiting = tx
+                            .query_opt(
+                                "SELECT due_ms FROM revocations WHERE id = ? AND organization = ? AND connector = ?",
+                                params![id, organization, connector],
+                            )?
+                            .map(|row| row.get::<u64>(0))
+                            .transpose()?;
+                        if !waiting.is_some_and(|due| due > now_ms) {
+                            return Ok(SecretApplied::Released);
+                        }
+                    }
+                    for id in &release {
+                        tx.execute("DELETE FROM revocations WHERE id = ?", params![id])?;
+                    }
+                    for (id, sealed) in &queued {
+                        insert_revocation(tx, id, &organization, &connector, now_ms, sealed)?;
                     }
                     let next = current + 1;
                     tx.execute(
@@ -193,13 +231,179 @@ impl ConnectorCredentials for SqlConnectorCredentials {
             Err(_) => Err(RecordFailure::Unavailable),
         }
     }
+
+    async fn park(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        revocations: Vec<Revocation>,
+        due_ms: u64,
+    ) -> Result<(), RecordFailure> {
+        let queued = self.sealed_revocations(organization, connector, &revocations)?;
+        let (organization, connector) = (
+            organization.as_str().to_owned(),
+            connector.as_str().to_owned(),
+        );
+        self.run(move |store| {
+            store.write(|tx| {
+                for (id, sealed) in &queued {
+                    insert_revocation(tx, id, &organization, &connector, due_ms, sealed)?;
+                }
+                Ok::<_, SqlError>(())
+            })
+        })
+        .await
+        .map_err(|_| RecordFailure::Unavailable)
+    }
+
+    async fn hasten(&self, ids: Vec<String>, now_ms: u64) -> Result<(), RecordFailure> {
+        self.run(move |store| {
+            store.write(|tx| {
+                for id in &ids {
+                    tx.execute(
+                        "UPDATE revocations SET due_ms = ? WHERE id = ? AND due_ms > ?",
+                        params![now_ms, id, now_ms],
+                    )?;
+                }
+                Ok::<_, SqlError>(())
+            })
+        })
+        .await
+        .map_err(|_| RecordFailure::Unavailable)
+    }
+
+    async fn due(&self, now_ms: u64, limit: usize) -> Result<Vec<QueuedRevocation>, RecordFailure> {
+        let rows = self
+            .run(move |store| {
+                store.read(|tx| {
+                    tx.query(
+                        "SELECT id, organization, connector, tries, sealed FROM revocations WHERE due_ms <= ? ORDER BY due_ms LIMIT ?",
+                        params![now_ms, limit],
+                    )?
+                    .into_iter()
+                    .map(|row| {
+                        Ok::<_, SqlError>((
+                            row.get::<String>(0)?,
+                            row.get::<String>(1)?,
+                            row.get::<String>(2)?,
+                            row.get::<u64>(3)?,
+                            row.get::<Vec<u8>>(4)?,
+                        ))
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+                })
+            })
+            .await
+            .map_err(|_| RecordFailure::Unavailable)?;
+        let mut queued = Vec::with_capacity(rows.len());
+        for (id, organization, connector, tries, sealed) in rows {
+            let opened = self
+                .seal
+                .unseal(&sealed)
+                .and_then(|plain| decode_revocation(&id, &organization, &connector, &plain));
+            match opened {
+                Ok(revocation) => queued.push(QueuedRevocation {
+                    organization,
+                    connector,
+                    revocation,
+                    tries: u32::try_from(tries).unwrap_or(u32::MAX),
+                }),
+                Err(_) => {
+                    tracing::warn!(
+                        "a queued connector revocation could not be opened; dropping it"
+                    );
+                    self.settle(&id, None).await?;
+                }
+            }
+        }
+        Ok(queued)
+    }
+
+    async fn settle(&self, id: &str, next_due_ms: Option<u64>) -> Result<(), RecordFailure> {
+        let id = id.to_owned();
+        self.run(move |store| {
+            store.write(|tx| {
+                match next_due_ms {
+                    None => tx.execute("DELETE FROM revocations WHERE id = ?", params![id])?,
+                    Some(due) => tx.execute(
+                        "UPDATE revocations SET due_ms = ?, tries = tries + 1 WHERE id = ?",
+                        params![due, id],
+                    )?,
+                };
+                Ok::<_, SqlError>(())
+            })
+        })
+        .await
+        .map_err(|_| RecordFailure::Unavailable)
+    }
+
+    async fn rows(&self) -> Result<Vec<(OrganizationId, ConnectorId)>, RecordFailure> {
+        let rows = self
+            .run(|store| {
+                store.read(|tx| {
+                    tx.query(
+                        "SELECT organization, connector FROM credentials WHERE length(sealed) > 0",
+                        params![],
+                    )?
+                    .into_iter()
+                    .map(|row| Ok::<_, SqlError>((row.get::<String>(0)?, row.get::<String>(1)?)))
+                    .collect::<Result<Vec<_>, _>>()
+                })
+            })
+            .await
+            .map_err(|_| RecordFailure::Unavailable)?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(organization, connector)| {
+                Some((
+                    OrganizationId::new(organization).ok()?,
+                    ConnectorId::new(connector)?,
+                ))
+            })
+            .collect())
+    }
+}
+
+impl SqlConnectorCredentials {
+    fn sealed_revocations(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        revocations: &[Revocation],
+    ) -> Result<Vec<(String, Vec<u8>)>, RecordFailure> {
+        revocations
+            .iter()
+            .map(|revocation| {
+                let plain = encode_revocation(organization, connector, revocation)?;
+                Ok((revocation.id.clone(), self.seal.seal(&plain)?))
+            })
+            .collect()
+    }
+}
+
+fn insert_revocation(
+    tx: &mut dyn nessa_sql::Tx,
+    id: &str,
+    organization: &str,
+    connector: &str,
+    due_ms: u64,
+    sealed: &[u8],
+) -> Result<(), SqlError> {
+    tx.execute(
+        "INSERT INTO revocations(id, organization, connector, due_ms, tries, sealed) VALUES (?, ?, ?, ?, 0, ?)
+         ON CONFLICT(id) DO UPDATE SET due_ms = CASE WHEN excluded.due_ms < revocations.due_ms THEN excluded.due_ms ELSE revocations.due_ms END",
+        params![id, organization, connector, due_ms, sealed.to_vec()],
+    )?;
+    Ok(())
 }
 
 #[derive(Default)]
 struct MemoryRows {
     fence: u64,
     rows: HashMap<(String, String), (u64, Option<ConnectorRow>)>,
+    queue: HashMap<String, (QueuedRevocation, u64)>,
     applies: u64,
+    failing: bool,
 }
 
 #[derive(Clone)]
@@ -231,6 +435,16 @@ impl MemoryConnectorCredentials {
     pub async fn applies(&self) -> u64 {
         self.shared.lock().await.applies
     }
+
+    pub async fn queued(&self) -> Vec<(QueuedRevocation, u64)> {
+        let mut queued: Vec<_> = self.shared.lock().await.queue.values().cloned().collect();
+        queued.sort_by(|a, b| a.0.revocation.id.cmp(&b.0.revocation.id));
+        queued
+    }
+
+    pub async fn fail(&self, failing: bool) {
+        self.shared.lock().await.failing = failing;
+    }
 }
 
 impl Default for MemoryConnectorCredentials {
@@ -250,10 +464,11 @@ impl ConnectorCredentials for MemoryConnectorCredentials {
         organization: &OrganizationId,
         connector: &ConnectorId,
     ) -> Result<(SecretRevision, Option<ConnectorRow>), RecordFailure> {
-        Ok(self
-            .shared
-            .lock()
-            .await
+        let shared = self.shared.lock().await;
+        if shared.failing {
+            return Err(RecordFailure::Unavailable);
+        }
+        Ok(shared
             .rows
             .get(&memory_key(organization, connector))
             .map_or((SecretRevision::ABSENT, None), |(revision, row)| {
@@ -261,14 +476,18 @@ impl ConnectorCredentials for MemoryConnectorCredentials {
             }))
     }
 
-    async fn apply(
+    async fn apply_with(
         &self,
         organization: &OrganizationId,
         connector: &ConnectorId,
         expected: SecretRevision,
         row: Option<ConnectorRow>,
+        outbox: Outbox,
     ) -> Result<SecretApplied, RecordFailure> {
         let mut shared = self.shared.lock().await;
+        if shared.failing {
+            return Err(RecordFailure::Unavailable);
+        }
         if shared.fence > self.epoch {
             return Ok(SecretApplied::Deposed);
         }
@@ -277,11 +496,133 @@ impl ConnectorCredentials for MemoryConnectorCredentials {
         if current != expected.get() {
             return Ok(SecretApplied::Stale(SecretRevision::new(current)));
         }
+        let waiting = |id: &String| {
+            shared.queue.get(id).is_some_and(|(queued, due)| {
+                *due > outbox.now_ms && queued.organization == key.0 && queued.connector == key.1
+            })
+        };
+        if !outbox.release.iter().all(waiting) {
+            return Ok(SecretApplied::Released);
+        }
+        for id in &outbox.release {
+            shared.queue.remove(id);
+        }
+        for revocation in outbox.revoke {
+            enqueue(&mut shared.queue, &key, revocation, outbox.now_ms);
+        }
         shared.applies += 1;
         let next = current + 1;
         shared.rows.insert(key, (next, row));
         Ok(SecretApplied::Applied(SecretRevision::new(next)))
     }
+
+    async fn park(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        revocations: Vec<Revocation>,
+        due_ms: u64,
+    ) -> Result<(), RecordFailure> {
+        let mut shared = self.shared.lock().await;
+        if shared.failing || shared.fence > self.epoch {
+            return Err(RecordFailure::Unavailable);
+        }
+        let key = memory_key(organization, connector);
+        for revocation in revocations {
+            enqueue(&mut shared.queue, &key, revocation, due_ms);
+        }
+        Ok(())
+    }
+
+    async fn hasten(&self, ids: Vec<String>, now_ms: u64) -> Result<(), RecordFailure> {
+        let mut shared = self.shared.lock().await;
+        if shared.failing {
+            return Err(RecordFailure::Unavailable);
+        }
+        for id in ids {
+            if let Some((_, due)) = shared.queue.get_mut(&id) {
+                *due = (*due).min(now_ms);
+            }
+        }
+        Ok(())
+    }
+
+    async fn due(&self, now_ms: u64, limit: usize) -> Result<Vec<QueuedRevocation>, RecordFailure> {
+        let shared = self.shared.lock().await;
+        if shared.failing {
+            return Err(RecordFailure::Unavailable);
+        }
+        let mut due: Vec<_> = shared
+            .queue
+            .values()
+            .filter(|(_, due)| *due <= now_ms)
+            .cloned()
+            .collect();
+        due.sort_by_key(|(_, due)| *due);
+        Ok(due
+            .into_iter()
+            .take(limit)
+            .map(|(queued, _)| queued)
+            .collect())
+    }
+
+    async fn settle(&self, id: &str, next_due_ms: Option<u64>) -> Result<(), RecordFailure> {
+        let mut shared = self.shared.lock().await;
+        if shared.failing {
+            return Err(RecordFailure::Unavailable);
+        }
+        match next_due_ms {
+            None => {
+                shared.queue.remove(id);
+            }
+            Some(next) => {
+                if let Some((queued, due)) = shared.queue.get_mut(id) {
+                    queued.tries = queued.tries.saturating_add(1);
+                    *due = next;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn rows(&self) -> Result<Vec<(OrganizationId, ConnectorId)>, RecordFailure> {
+        let shared = self.shared.lock().await;
+        if shared.failing {
+            return Err(RecordFailure::Unavailable);
+        }
+        Ok(shared
+            .rows
+            .iter()
+            .filter(|(_, (_, row))| row.is_some())
+            .filter_map(|((organization, connector), _)| {
+                Some((
+                    OrganizationId::new(organization.clone()).ok()?,
+                    ConnectorId::new(connector.clone())?,
+                ))
+            })
+            .collect())
+    }
+}
+
+fn enqueue(
+    queue: &mut HashMap<String, (QueuedRevocation, u64)>,
+    key: &(String, String),
+    revocation: Revocation,
+    due_ms: u64,
+) {
+    let id = revocation.id.clone();
+    let entry = queue.entry(id).or_insert_with(|| {
+        (
+            QueuedRevocation {
+                organization: key.0.clone(),
+                connector: key.1.clone(),
+                revocation,
+                tries: 0,
+            },
+            due_ms,
+        )
+    });
+    entry.1 = entry.1.min(due_ms);
 }
 
 fn memory_key(organization: &OrganizationId, connector: &ConnectorId) -> (String, String) {
@@ -403,6 +744,62 @@ fn decode(
             _ => return Err(RecordFailure::Unavailable),
         },
         floor: stored.floor,
+    })
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredRevocation {
+    id: String,
+    organization: String,
+    connector: String,
+    endpoint: Option<String>,
+    client_id: String,
+    issuer: String,
+    token: String,
+    hint: String,
+}
+
+fn encode_revocation(
+    organization: &OrganizationId,
+    connector: &ConnectorId,
+    revocation: &Revocation,
+) -> Result<Vec<u8>, RecordFailure> {
+    serde_json::to_vec(&StoredRevocation {
+        id: revocation.id.clone(),
+        organization: organization.as_str().to_owned(),
+        connector: connector.as_str().to_owned(),
+        endpoint: revocation.endpoint.clone(),
+        client_id: revocation.client_id.clone(),
+        issuer: revocation.issuer.clone(),
+        token: revocation.token.clone(),
+        hint: revocation.hint.as_str().to_owned(),
+    })
+    .map_err(|_| RecordFailure::Unavailable)
+}
+
+fn decode_revocation(
+    id: &str,
+    organization: &str,
+    connector: &str,
+    plain: &[u8],
+) -> Result<Revocation, RecordFailure> {
+    let stored: StoredRevocation =
+        serde_json::from_slice(plain).map_err(|_| RecordFailure::Unavailable)?;
+    if stored.id != id || stored.organization != organization || stored.connector != connector {
+        return Err(RecordFailure::Unavailable);
+    }
+    Ok(Revocation {
+        id: stored.id,
+        endpoint: stored.endpoint,
+        client_id: stored.client_id,
+        issuer: stored.issuer,
+        token: stored.token,
+        hint: match stored.hint.as_str() {
+            "access_token" => TokenHint::Access,
+            "refresh_token" => TokenHint::Refresh,
+            _ => return Err(RecordFailure::Unavailable),
+        },
     })
 }
 

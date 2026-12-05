@@ -132,6 +132,7 @@ enum Stage {
 struct Attempt {
     key: AttemptKey,
     plan: AttemptPlan,
+    start: Secret32,
     deadline_ms: u64,
     stage: Stage,
 }
@@ -146,21 +147,27 @@ pub enum CallbackRefusal {
 }
 
 #[derive(Clone, Eq, PartialEq)]
+pub struct ExchangePlan {
+    pub key: AttemptKey,
+    pub deadline_ms: u64,
+    pub verifier: String,
+    pub redirect_uri: String,
+    pub grant: ConnectorGrant,
+}
+
+#[derive(Clone, Eq, PartialEq)]
 pub enum Delivery {
-    Exchange {
-        verifier: String,
-        redirect_uri: String,
-        grant: ConnectorGrant,
-    },
+    Exchange(Box<ExchangePlan>),
     Denied,
 }
 
 impl std::fmt::Debug for Delivery {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Exchange { grant, .. } => formatter
+            Self::Exchange(plan) => formatter
                 .debug_struct("Exchange")
-                .field("grant", grant)
+                .field("key", &plan.key)
+                .field("grant", &plan.grant)
                 .finish_non_exhaustive(),
             Self::Denied => formatter.write_str("Denied"),
         }
@@ -215,6 +222,7 @@ impl std::fmt::Debug for Confirmed {
 
 #[derive(Clone, Eq, PartialEq)]
 pub struct Dropped {
+    pub key: AttemptKey,
     pub grant: ConnectorGrant,
     pub access_token: String,
     pub refresh_token: Option<String>,
@@ -224,6 +232,7 @@ impl std::fmt::Debug for Dropped {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Dropped")
+            .field("key", &self.key)
             .field("grant", &self.grant)
             .finish_non_exhaustive()
     }
@@ -280,24 +289,25 @@ impl ConsentAttempts {
         if self.retired(&key, ticket) {
             return Err(StartRefused::Retired);
         }
-        self.remove_where(|attempt| attempt.key == key);
-        let in_organization = self
-            .attempts
-            .values()
-            .filter(|attempt| attempt.key.organization == key.organization)
-            .count();
-        if self.attempts.len() >= MAX_ATTEMPTS
+        let others = self.attempts.values().filter(|attempt| attempt.key != key);
+        let (total, in_organization) = others.fold((0, 0), |(total, mine), attempt| {
+            let same = attempt.key.organization == key.organization;
+            (total + 1, mine + usize::from(same))
+        });
+        if total >= MAX_ATTEMPTS
             || in_organization >= MAX_ATTEMPTS_PER_ORGANIZATION
             || self.attempts.contains_key(&nonce)
         {
             return Err(StartRefused::Full);
         }
+        self.remove_where(|attempt| attempt.key == key);
         let deadline_ms = now_ms.saturating_add(ATTEMPT_TTL_MS);
         self.attempts.insert(
             nonce,
             Attempt {
                 key,
                 plan,
+                start,
                 deadline_ms,
                 stage: Stage::Open { start },
             },
@@ -374,14 +384,22 @@ impl ConsentAttempts {
             return Ok(Delivery::Denied);
         }
         let plan = &attempt.plan;
-        Ok(Delivery::Exchange {
+        Ok(Delivery::Exchange(Box::new(ExchangePlan {
+            key: attempt.key.clone(),
+            deadline_ms: attempt.deadline_ms,
             verifier: plan.verifier.clone(),
             redirect_uri: plan.redirect_uri.clone(),
             grant: plan.grant.clone(),
-        })
+        })))
     }
 
-    pub fn exchanged(&mut self, nonce: &AttemptNonce, grant: ConnectorGrant, exchanged: Exchanged) {
+    pub fn exchanged(
+        &mut self,
+        nonce: &AttemptNonce,
+        key: AttemptKey,
+        grant: ConnectorGrant,
+        exchanged: Exchanged,
+    ) {
         if let Some(Attempt {
             stage: Stage::Delivered { result, .. },
             ..
@@ -399,6 +417,7 @@ impl ConsentAttempts {
         } = exchanged
         {
             self.dropped.push(Dropped {
+                key,
                 grant,
                 access_token,
                 refresh_token,
@@ -549,12 +568,8 @@ impl ConsentAttempts {
         self.expire(now_ms);
         self.attempts
             .iter()
-            .find_map(|(nonce, attempt)| match &attempt.stage {
-                Stage::Open { start } if &attempt.key == key && attempt.plan.request == request => {
-                    Some((*nonce, *start, attempt.deadline_ms))
-                }
-                _ => None,
-            })
+            .find(|(_, attempt)| &attempt.key == key && attempt.plan.request == request)
+            .map(|(nonce, attempt)| (*nonce, attempt.start, attempt.deadline_ms))
     }
 
     pub fn forget(&mut self, key: &AttemptKey, now_ms: u64, removed: bool) {
@@ -625,6 +640,7 @@ impl ConsentAttempts {
         } = result
         {
             self.dropped.push(Dropped {
+                key: attempt.key,
                 grant: attempt.plan.grant,
                 access_token,
                 refresh_token,

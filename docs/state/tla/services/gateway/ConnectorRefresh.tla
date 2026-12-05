@@ -37,6 +37,15 @@
 \* browser delivers and which leaks after that delivery (consent lure). The
 \* effect log `published` keeps every token a deployment stored, with the
 \* account that consented to its code.
+\*
+\* "lifecycle": one connector's tokens from the code exchange to the
+\* provider's revocation. The provider may refuse a revocation any number of
+\* times, and the process may crash at any moment, losing what it held in
+\* memory (open attempts, the token a step holds, anything not written). The
+\* registry, the credential row and the revocation queue are durable. A
+\* crash between a provider answer and the single write that records it is
+\* not modelled: the exchange parks its tokens and a rotation publishes in
+\* one step.
 EXTENDS Naturals, FiniteSets, TLC
 
 CONSTANTS None, MaxPosts, Scenarios
@@ -52,7 +61,8 @@ LatestOnly == TRUE           \* only the latest attempt of a connector may compl
 SessionBound == TRUE         \* an attempt completes only in the browser session that started it
 ConfirmStep == TRUE          \* a completed callback is pending until the session's person confirms the shown account
 OneDelivery == TRUE          \* the first callback carrying an attempt's nonce ends the attempt, whatever its session
-OwnedSteps == TRUE           \* FALSE: a step holding a token runs on the caller's request, which can be dropped mid-step
+DurableQueue == TRUE         \* FALSE: a dropped token is revoked by a POST the process holds in memory
+ParkIssued == TRUE           \* FALSE: exchanged tokens wait for confirm only in the attempt's memory
 RetireOnRemove == TRUE       \* FALSE: removing a connector leaves its row and its open attempt
 
 Epochs == {1, 2}
@@ -87,14 +97,16 @@ VARIABLES
   live,     \* tokens the provider still honours
   shown,    \* token held by a shown attempt, or 0
   held,     \* token in the credential row, or 0
-  hand,     \* token held by a running step, or 0
-  task      \* "idle" | "confirm" | "revoke": the step holding the connector's lock
+  hand,     \* token held by the confirm step, or 0
+  task,     \* "idle" | "confirm": the step holding the connector's lock
+  parked,   \* exchanged tokens waiting for confirm, not yet due for revocation
+  queue     \* tokens due for revocation at the provider
 
 vars == <<scenario, epoch, fence, row, prov, pc, lg, lrev, resp, posts, latest, codes, pending, ended, published,
-          exists, removal, open, issued, live, shown, held, hand, task>>
+          exists, removal, open, issued, live, shown, held, hand, task, parked, queue>>
 rvars == <<epoch, fence, row, prov, pc, lg, lrev, resp, posts>>
 cvars == <<latest, codes, pending, ended, published>>
-lvars == <<exists, removal, open, issued, live, shown, held, hand, task>>
+lvars == <<exists, removal, open, issued, live, shown, held, hand, task, parked, queue>>
 
 Refresh == scenario = "refresh"
 Consent == scenario = "consent"
@@ -104,8 +116,9 @@ TypeOK ==
   /\ epoch \in Epochs /\ fence \in Epochs
   /\ row.gen \in Gens /\ row.state \in {"ready", "consent"}
   /\ Cardinality(posts) <= MaxPosts
-  /\ removal \in {"none", "committed", "done"} /\ task \in {"idle", "confirm", "revoke"}
+  /\ removal \in {"none", "committed", "done"} /\ task \in {"idle", "confirm"}
   /\ live \subseteq 1..2 /\ {shown, held, hand} \subseteq 0..2
+  /\ parked \subseteq 1..2 /\ queue \subseteq 1..2
 
 Init ==
   /\ scenario \in Scenarios
@@ -123,6 +136,7 @@ Init ==
   /\ published = {}
   /\ exists = TRUE /\ removal = "none" /\ open = FALSE
   /\ issued = 0 /\ live = {} /\ shown = 0 /\ held = 0 /\ hand = 0 /\ task = "idle"
+  /\ parked = {} /\ queue = {}
 
 Active(e) == e = 1 \/ epoch = 2
 Fenced(e) == StoreFence => e >= fence
@@ -276,74 +290,98 @@ Confirm(p) ==
 
 \* ---- lifecycle ----
 
+\* A token leaves the row or an attempt: it is queued for revocation in the
+\* same write.
+Queue(q, t) == IF t = 0 THEN q ELSE q \cup {t}
+
 \* authorize starts an attempt only on a connector the registry holds and no
 \* removal has retired (the retire ticket).
 Begin ==
-  /\ Lifecycle /\ exists /\ ~open
+  /\ Lifecycle /\ exists /\ ~open /\ shown = 0
   /\ open' = TRUE
-  /\ UNCHANGED <<exists, removal, issued, live, shown, held, hand, task>>
+  /\ UNCHANGED <<exists, removal, issued, live, shown, held, hand, task, parked, queue>>
 
-\* The code exchange: the provider issues a live token into the attempt.
+\* The code exchange: the provider issues a live token, which is parked
+\* (durable, due at the attempt's deadline) before the attempt shows it.
 Issue ==
-  /\ Lifecycle /\ open /\ shown = 0 /\ issued < 2
+  /\ Lifecycle /\ open /\ issued < 2
   /\ issued' = issued + 1 /\ shown' = issued + 1 /\ live' = live \cup {issued + 1}
+  /\ parked' = parked \cup {issued + 1}
   /\ open' = FALSE
-  /\ UNCHANGED <<exists, removal, held, hand, task>>
+  /\ UNCHANGED <<exists, removal, held, hand, task, queue>>
 
 \* Confirm takes the attempt's token under the connector's lock.
 ConfirmTake ==
   /\ Lifecycle /\ task = "idle" /\ shown # 0
   /\ hand' = shown /\ shown' = 0 /\ task' = "confirm"
-  /\ UNCHANGED <<exists, removal, open, issued, live, held>>
+  /\ UNCHANGED <<exists, removal, open, issued, live, held, parked, queue>>
 
-\* Confirm stores the token, revoking the one it replaces, or revokes its own
-\* token when the store refuses.
+\* One write stores the token, releases it from the parked set only if it is
+\* still there (not yet due), and queues the token it replaces. A token that
+\* came due first is not stored; a refused write leaves it parked.
 ConfirmStore ==
   /\ Lifecycle /\ task = "confirm"
-  /\ \/ /\ held' = hand /\ live' = live \ {held}
-     \/ /\ UNCHANGED held /\ live' = live \ {hand}
+  /\ \/ /\ (ParkIssued => hand \in parked)
+        /\ held' = hand /\ parked' = parked \ {hand} /\ queue' = Queue(queue, held)
+     \/ UNCHANGED <<held, parked, queue>>
   /\ hand' = 0 /\ task' = "idle"
-  /\ UNCHANGED <<exists, removal, open, issued, shown>>
-
-\* Revoke retires the row under the lock, then tells the provider.
-Retire ==
-  /\ Lifecycle /\ task = "idle" /\ held # 0
-  /\ hand' = held /\ held' = 0 /\ task' = "revoke"
   /\ UNCHANGED <<exists, removal, open, issued, live, shown>>
 
+\* An attempt ends (cancel, another browser, expiry, supersession) or its
+\* deadline passes: its parked token comes due.
+Expire ==
+  /\ Lifecycle /\ parked # {}
+  /\ \E t \in parked :
+       /\ parked' = parked \ {t} /\ queue' = queue \cup {t}
+       /\ shown' = IF shown = t THEN 0 ELSE shown
+  /\ UNCHANGED <<exists, removal, open, issued, live, held, hand, task>>
+
+\* Revoke retires the row and queues its token in one write, under the lock.
+Retire ==
+  /\ Lifecycle /\ task = "idle" /\ held # 0
+  /\ held' = 0 /\ queue' = queue \cup {held}
+  /\ UNCHANGED <<exists, removal, open, issued, live, shown, hand, task, parked>>
+
+\* The sweep revokes a queued token; the provider may also refuse, which
+\* leaves it queued (a stutter).
 RevokeRemote ==
-  /\ Lifecycle /\ task = "revoke"
-  /\ live' = live \ {hand} /\ hand' = 0 /\ task' = "idle"
-  /\ UNCHANGED <<exists, removal, open, issued, shown, held>>
+  /\ Lifecycle /\ queue # {}
+  /\ \E t \in queue : live' = live \ {t} /\ queue' = queue \ {t}
+  /\ UNCHANGED <<exists, removal, open, issued, shown, held, hand, task, parked>>
 
-\* Without owned steps the caller can go away mid-step and the token in hand
-\* is lost while the provider still honours it.
-Abort ==
-  /\ Lifecycle /\ ~OwnedSteps /\ task # "idle"
-  /\ hand' = 0 /\ task' = "idle"
-  /\ UNCHANGED <<exists, removal, open, issued, live, shown, held>>
+\* The process crashes: memory is lost. What survives is what the design
+\* writes down.
+Crash ==
+  /\ Lifecycle
+  /\ open' = FALSE /\ shown' = 0 /\ hand' = 0 /\ task' = "idle"
+  /\ queue' = IF DurableQueue THEN queue ELSE {}
+  /\ parked' = IF ParkIssued THEN parked ELSE {}
+  /\ UNCHANGED <<exists, removal, issued, live, held>>
 
-\* The registry removes the connector. Retiring forgets the open attempt and
-\* revokes a shown token; the row is retired after the commit, under the lock.
+\* The registry removes the connector first. Retiring forgets the open attempt
+\* (its parked token comes due through Expire); the row is retired after the
+\* commit by the removal or, after a crash, by the sweep.
 RemoveCommit ==
   /\ Lifecycle /\ removal = "none"
   /\ exists' = FALSE
   /\ IF RetireOnRemove
        THEN /\ removal' = "committed" /\ open' = FALSE /\ shown' = 0
-            /\ live' = live \ {shown}
-       ELSE /\ removal' = "done" /\ UNCHANGED <<open, shown, live>>
-  /\ UNCHANGED <<issued, held, hand, task>>
+       ELSE /\ removal' = "done" /\ UNCHANGED <<open, shown>>
+  /\ UNCHANGED <<issued, live, held, hand, task, parked, queue>>
 
-RetireAfterRemove ==
-  /\ Lifecycle /\ removal = "committed" /\ task = "idle"
-  /\ IF held # 0
-       THEN /\ hand' = held /\ held' = 0 /\ task' = "revoke" /\ UNCHANGED removal
-       ELSE /\ removal' = "done" /\ UNCHANGED <<hand, held, task>>
-  /\ UNCHANGED <<exists, open, issued, live, shown>>
+SweepRemoved ==
+  /\ Lifecycle /\ RetireOnRemove /\ ~exists /\ task = "idle" /\ held # 0
+  /\ held' = 0 /\ queue' = queue \cup {held}
+  /\ UNCHANGED <<exists, removal, open, issued, live, shown, hand, task, parked>>
+
+RemovalDone ==
+  /\ Lifecycle /\ removal = "committed" /\ task = "idle" /\ held = 0 /\ shown = 0
+  /\ removal' = "done"
+  /\ UNCHANGED <<exists, open, issued, live, shown, held, hand, task, parked, queue>>
 
 LifecycleStep ==
-  \/ Begin \/ Issue \/ ConfirmTake \/ ConfirmStore \/ Retire \/ RevokeRemote \/ Abort
-  \/ RemoveCommit \/ RetireAfterRemove
+  \/ Begin \/ Issue \/ ConfirmTake \/ ConfirmStore \/ Expire \/ Retire \/ RevokeRemote
+  \/ Crash \/ RemoveCommit \/ SweepRemoved \/ RemovalDone
 
 RefreshStep ==
   \/ \E e \in Epochs : Read(e) \/ Claim(e) \/ Takeover(e) \/ Post(e) \/ Publish(e)
@@ -380,12 +418,14 @@ ConsentByOwnAdmin == \A p \in published : p.acct = Admin(p.d)
 \* Every stored token comes from the latest attempt at the moment it completed.
 LatestAttemptOnly == \A p \in published : p.attempt = p.latestThen
 
-\* Every token the provider still honours is held by the row, an attempt, or
-\* the step that holds the connector's lock: nothing dropped stays live.
-NothingDroppedStaysLive == \A t \in live : t = held \/ t = hand \/ t = shown
+\* Every token the provider still honours is written down: in the row,
+\* parked for a confirm, or queued for revocation. A crash loses nothing that
+\* would stay live.
+NothingDroppedStaysLive == \A t \in live : t = held \/ t \in parked \/ t \in queue
 
-\* Once a removal is done, the connector holds no token and none is live.
-RemovedHoldsNothing == removal = "done" => (held = 0 /\ shown = 0 /\ live = {})
+\* Once a removal is done, the connector holds no token and nothing can store
+\* one: what is still live is queued or parked (NothingDroppedStaysLive).
+RemovedHoldsNothing == removal = "done" => (held = 0 /\ shown = 0 /\ hand = 0 /\ ~open)
 
 \* Witnesses (must be breakable by a probe).
 NoRefreshAtEpoch2 == \A p \in posts : p[2] = 1
@@ -397,6 +437,7 @@ NoForeignPending == \A p \in pending : p.sess = "a1" => p.acct = "a1"
 NoLuredCode == \A c \in codes : c.acct = "a1" => c.chal[1] = "d1"
 NoReplacedToken == issued <= 1
 NoRemovalDone == removal # "done"
+NoProviderRevocation == \A t \in 1..issued : t \in live
 
 Witness == TRUE
 ControlScope == TRUE

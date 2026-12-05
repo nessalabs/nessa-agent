@@ -202,13 +202,25 @@ export const probes = [
   },
   {
     document: "gateway-connector-refresh",
-    name: "Run confirm and revoke on the caller's request, so a caller that goes away drops the token it holds",
+    name: "Revoke dropped tokens with a POST held in memory, so a crash before it succeeds leaves them live",
     expectedRules: ["NothingDroppedStaysLive"],
     mutate: (spec) =>
       scoped(
         spec,
-        "\nOwnedSteps == TRUE",
-        "\nOwnedSteps == FALSE",
+        "\nDurableQueue == TRUE",
+        "\nDurableQueue == FALSE",
+        'scenario = "lifecycle"',
+      ),
+  },
+  {
+    document: "gateway-connector-refresh",
+    name: "Keep exchanged tokens only in the attempt's memory until confirm, so a crash leaves them live",
+    expectedRules: ["NothingDroppedStaysLive"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nParkIssued == TRUE",
+        "\nParkIssued == FALSE",
         'scenario = "lifecycle"',
       ),
   },
@@ -245,6 +257,18 @@ export const probes = [
         spec,
         "\nWitness == TRUE",
         "\nWitness == NoRemovalDone",
+        'scenario = "lifecycle"',
+      ),
+  },
+  {
+    document: "gateway-connector-refresh",
+    name: "Witness: a queued token is revoked at the provider",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nWitness == TRUE",
+        "\nWitness == NoProviderRevocation",
         'scenario = "lifecycle"',
       ),
   },

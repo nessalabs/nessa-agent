@@ -15,18 +15,25 @@ use super::ports::{
 };
 use super::team_connectors::{ConnectorId, ConnectorKind, TeamConnector};
 use super::team_credentials::{
-    ConnectorCredentials, SecretApplied, SecretRevision, TeamAuditRecord, TeamCredentialAudit,
+    ConnectorCredentials, ConnectorPresence, Outbox, QueuedRevocation, Revocation, SecretApplied,
+    SecretRevision, TeamAuditRecord, TeamCredentialAudit, TokenHint,
 };
 use crate::domain::{
     Arrival, AttemptKey, AttemptNonce, AttemptPlan, CallbackRefusal, Confirmed, ConnectorGrant,
-    ConnectorRow, ConsentAttempts, CredentialState, Delivery, Dropped, Exchanged, RefreshOutcome,
-    RetireTicket, Secret32, StartRefused, Starting,
+    ConnectorRow, ConsentAttempts, CredentialState, Delivery, Dropped, ExchangePlan, Exchanged,
+    RefreshOutcome, RetireTicket, Secret32, StartRefused, Starting,
 };
+use sha2::{Digest, Sha256};
 
 pub const REFRESH_SKEW_MS: u64 = 10_000;
 pub const MAX_ACCOUNT_BYTES: usize = 256;
 const CAS_ROUNDS: usize = 4;
 const FLIGHTS_KEPT: usize = 256;
+const REVOKE_BATCH: usize = 64;
+pub const MAX_REVOKE_TRIES: u32 = 24;
+const REVOKE_RETRY_MS: u64 = 30_000;
+const REVOKE_RETRY_CAP_MS: u64 = 3_600_000;
+const UNREADABLE_EXPIRY_S: u64 = 300;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ConsentSite {
@@ -140,12 +147,19 @@ pub enum TeamRevoke {
     Absent,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Swept {
+    pub removed: usize,
+    pub revoked: usize,
+}
+
 #[derive(Clone)]
 struct Wire {
     credentials: Arc<dyn ConnectorCredentials>,
     http: Arc<dyn OAuthHttp>,
     clock: Arc<dyn AuthClock>,
     audit: Arc<dyn TeamCredentialAudit>,
+    sweeping: Arc<AsyncMutex<()>>,
 }
 
 pub struct TeamConnectorOwner {
@@ -291,6 +305,13 @@ impl TeamConnectorOwner {
         self.retire(organization, connector, initiator, true).await
     }
 
+    pub async fn sweep(&self, presence: Arc<dyn ConnectorPresence>) -> Swept {
+        let core = self.core.clone();
+        tokio::spawn(async move { core.sweep(presence).await })
+            .await
+            .unwrap_or_default()
+    }
+
     async fn retire(
         &self,
         organization: &OrganizationId,
@@ -325,6 +346,7 @@ impl OwnerCore {
                 http,
                 clock,
                 audit,
+                sweeping: Arc::new(AsyncMutex::new(())),
             },
             entropy,
             site,
@@ -470,20 +492,36 @@ impl OwnerCore {
         let denied = error.is_some() || code.is_none();
         let delivery = self
             .with_attempts(|attempts| attempts.deliver(&nonce, denied, self.wire.clock.now_ms()))?;
-        if let (
-            Delivery::Exchange {
+        if let (Delivery::Exchange(plan), Some(code)) = (delivery, code) {
+            let ExchangePlan {
+                key,
+                deadline_ms,
                 verifier,
                 redirect_uri,
                 grant,
-            },
-            Some(code),
-        ) = (delivery, code)
-        {
-            let exchanged = self
+            } = *plan;
+            let mut exchanged = self
                 .wire
                 .exchange(&code, &verifier, &redirect_uri, &grant)
                 .await;
-            self.with_attempts(|attempts| attempts.exchanged(&nonce, grant, exchanged));
+            if let Exchanged::Tokens {
+                access_token,
+                refresh_token,
+                ..
+            } = &exchanged
+            {
+                let tokens = Dropped {
+                    key: key.clone(),
+                    grant: grant.clone(),
+                    access_token: access_token.clone(),
+                    refresh_token: refresh_token.clone(),
+                };
+                if !self.wire.park(&tokens, deadline_ms).await {
+                    self.wire.drop_tokens(tokens).await;
+                    exchanged = Exchanged::Failed;
+                }
+            }
+            self.with_attempts(|attempts| attempts.exchanged(&nonce, key, grant, exchanged));
         }
         Ok(self.site.confirm_url(&nonce))
     }
@@ -534,7 +572,7 @@ impl OwnerCore {
             .await;
         drop(held);
         if let Some(tokens) = discarded {
-            self.wire.discard(tokens).await;
+            self.wire.drop_tokens(tokens).await;
         }
         answer
     }
@@ -547,18 +585,23 @@ impl OwnerCore {
         confirmed: Confirmed,
     ) -> (ConfirmAnswer, Option<Dropped>) {
         let initiator = confirmed.started_by.as_str();
-        let dropped = Dropped {
+        let ours = Dropped {
+            key: key.clone(),
             grant: confirmed.grant.clone(),
             access_token: confirmed.access_token.clone(),
             refresh_token: confirmed.refresh_token.clone(),
         };
+        let release: Vec<String> = revocations(&ours)
+            .into_iter()
+            .map(|revocation| revocation.id)
+            .collect();
         if self
             .wire
             .audit(key, initiator, "consent", true, 0, "asked")
             .await
             .is_err()
         {
-            return (ConfirmAnswer::StoreUnavailable, Some(dropped));
+            return (ConfirmAnswer::StoreUnavailable, Some(ours));
         }
         for _ in 0..CAS_ROUNDS {
             let Ok((expected, previous)) =
@@ -574,29 +617,49 @@ impl OwnerCore {
                 confirmed.expires_at_ms,
             );
             let generation = row.generation().unwrap_or(1);
-            match self
+            let outbox = Outbox {
+                revoke: previous
+                    .as_ref()
+                    .and_then(|previous| row_tokens(key, previous))
+                    .map(|tokens| revocations(&tokens))
+                    .unwrap_or_default(),
+                release: release.clone(),
+                now_ms: self.wire.clock.now_ms(),
+            };
+            let applied = self
                 .wire
                 .credentials
-                .apply(organization, connector, expected, Some(row))
-                .await
-            {
-                Ok(SecretApplied::Applied(_)) => {
-                    self.wire
-                        .audit_outcome(key, initiator, "consent", generation, "stored")
-                        .await;
-                    return (
-                        ConfirmAnswer::Stored { generation },
-                        previous.as_ref().and_then(row_tokens),
-                    );
-                }
+                .apply_with(organization, connector, expected, Some(row.clone()), outbox)
+                .await;
+            let stored = match applied {
+                Ok(SecretApplied::Applied(_)) => true,
                 Ok(SecretApplied::Stale(_)) => continue,
-                Ok(SecretApplied::Deposed) | Err(_) => break,
+                Ok(SecretApplied::Released) => {
+                    self.wire
+                        .audit_outcome(key, initiator, "consent", 0, "expired")
+                        .await;
+                    return (ConfirmAnswer::NoSuchAttempt, Some(ours));
+                }
+                Ok(SecretApplied::Deposed) => false,
+                Err(_) => self
+                    .wire
+                    .landed(organization, connector, &row)
+                    .await
+                    .is_some(),
+            };
+            if !stored {
+                break;
             }
+            self.wire
+                .audit_outcome(key, initiator, "consent", generation, "stored")
+                .await;
+            self.wire.kick();
+            return (ConfirmAnswer::Stored { generation }, None);
         }
         self.wire
             .audit_outcome(key, initiator, "consent", 0, "store_unavailable")
             .await;
-        (ConfirmAnswer::StoreUnavailable, Some(dropped))
+        (ConfirmAnswer::StoreUnavailable, Some(ours))
     }
 
     pub fn cancel(&self, nonce: &AttemptNonce, binder: &str) -> bool {
@@ -662,15 +725,31 @@ impl OwnerCore {
         self.with_attempts(|attempts| attempts.forget(&key, self.wire.clock.now_ms(), removed));
         let answer = self
             .wire
-            .retire(organization, connector, &key, initiator)
+            .retire(organization, connector, &key, initiator, removed)
             .await;
         drop(held);
         self.prune(&key, &lock);
-        let (revoked, discarded) = answer?;
-        if let Some(tokens) = discarded {
-            self.wire.discard(tokens).await;
+        answer
+    }
+
+    pub async fn sweep(&self, presence: Arc<dyn ConnectorPresence>) -> Swept {
+        let mut removed = 0;
+        if let Ok(rows) = self.wire.credentials.rows().await {
+            for (organization, connector) in rows {
+                if !matches!(presence.present(&organization, &connector).await, Ok(false)) {
+                    continue;
+                }
+                if let Ok(TeamRevoke::Removed) =
+                    self.revoke(&organization, &connector, SYSTEM, true).await
+                {
+                    removed += 1;
+                }
+            }
         }
-        Ok(revoked)
+        Swept {
+            removed,
+            revoked: self.wire.sweep_due().await,
+        }
     }
 
     async fn store_not_required(
@@ -682,31 +761,13 @@ impl OwnerCore {
     ) -> Result<(), TeamAuthorizeRefusal> {
         let key = key(organization, connector);
         let lock = self.flight(&key);
-        let held = lock.lock().await;
-        let answer = self
-            .write_not_required(organization, connector, &key, ticket, initiator)
-            .await;
-        drop(held);
-        if let Some(tokens) = answer? {
-            self.wire.discard(tokens).await;
-        }
-        Ok(())
-    }
-
-    async fn write_not_required(
-        &self,
-        organization: &OrganizationId,
-        connector: &ConnectorId,
-        key: &AttemptKey,
-        ticket: RetireTicket,
-        initiator: &str,
-    ) -> Result<Option<Dropped>, TeamAuthorizeRefusal> {
-        if self.with_attempts(|attempts| attempts.retired(key, ticket)) {
+        let _held = lock.lock().await;
+        if self.with_attempts(|attempts| attempts.retired(&key, ticket)) {
             return Err(TeamAuthorizeRefusal::Removed);
         }
         if self
             .wire
-            .audit(key, initiator, "authorize", true, 0, "asked")
+            .audit(&key, initiator, "authorize", true, 0, "asked")
             .await
             .is_err()
         {
@@ -722,30 +783,41 @@ impl OwnerCore {
                 .as_ref()
                 .is_some_and(|row| row.state == CredentialState::Ready && row.holds_material())
             {
-                return Ok(None);
+                return Ok(());
             }
-            match self
+            let row = ConnectorRow::not_required(previous.as_ref());
+            let outbox = Outbox {
+                revoke: previous
+                    .as_ref()
+                    .and_then(|previous| row_tokens(&key, previous))
+                    .map(|tokens| revocations(&tokens))
+                    .unwrap_or_default(),
+                release: Vec::new(),
+                now_ms: self.wire.clock.now_ms(),
+            };
+            let stored = match self
                 .wire
                 .credentials
-                .apply(
-                    organization,
-                    connector,
-                    expected,
-                    Some(ConnectorRow::not_required(previous.as_ref())),
-                )
+                .apply_with(organization, connector, expected, Some(row.clone()), outbox)
                 .await
             {
-                Ok(SecretApplied::Applied(_)) => {
-                    self.wire
-                        .audit_outcome(key, initiator, "authorize", 0, "not_required")
-                        .await;
-                    return Ok(previous.as_ref().and_then(row_tokens));
-                }
+                Ok(SecretApplied::Applied(_)) => true,
                 Ok(SecretApplied::Stale(_)) => continue,
-                Ok(SecretApplied::Deposed) | Err(_) => {
-                    return Err(TeamAuthorizeRefusal::StoreUnavailable)
-                }
+                Ok(SecretApplied::Released | SecretApplied::Deposed) => false,
+                Err(_) => self
+                    .wire
+                    .landed(organization, connector, &row)
+                    .await
+                    .is_some(),
+            };
+            if !stored {
+                return Err(TeamAuthorizeRefusal::StoreUnavailable);
             }
+            self.wire
+                .audit_outcome(&key, initiator, "authorize", 0, "not_required")
+                .await;
+            self.wire.kick();
+            return Ok(());
         }
         Err(TeamAuthorizeRefusal::StoreUnavailable)
     }
@@ -811,7 +883,7 @@ impl OwnerCore {
             .bytes(N)
             .ok()
             .and_then(|bytes| bytes.try_into().ok())
-            .ok_or(TeamAuthorizeRefusal::Busy)
+            .ok_or(TeamAuthorizeRefusal::StoreUnavailable)
     }
 }
 
@@ -866,7 +938,7 @@ impl Wire {
                     .await
                 {
                     Ok(SecretApplied::Applied(_)) => "needs_consent",
-                    Ok(SecretApplied::Stale(_)) => "stale",
+                    Ok(SecretApplied::Stale(_) | SecretApplied::Released) => "stale",
                     Ok(SecretApplied::Deposed) | Err(_) => "store_unavailable",
                 };
                 self.audit_outcome(&key, SYSTEM, "takeover", row.issued(), outcome)
@@ -918,13 +990,17 @@ impl Wire {
         row: ConnectorRow,
         rejected: Option<u64>,
     ) -> Result<Option<AdmittedToken>, AdmissionRefusal> {
-        let (Some(claimed), Some(grant), Some(refresh_token)) = (
+        let key = key(organization, connector);
+        let refreshable = (
             row.claim(self.credentials.epoch()),
-            row.grant.clone(),
+            row.grant
+                .clone()
+                .filter(|grant| discovery::https_url(&grant.token_endpoint)),
             row.material
                 .as_ref()
                 .and_then(|material| material.refresh_token.clone()),
-        ) else {
+        );
+        let (Some(claimed), Some(grant), Some(refresh_token)) = refreshable else {
             if row.state == CredentialState::Ready {
                 let outcome = match self
                     .credentials
@@ -932,32 +1008,35 @@ impl Wire {
                     .await
                 {
                     Ok(SecretApplied::Applied(_)) => "needs_consent",
-                    Ok(SecretApplied::Stale(_)) => "stale",
+                    Ok(SecretApplied::Stale(_) | SecretApplied::Released) => "stale",
                     Ok(SecretApplied::Deposed) | Err(_) => "store_unavailable",
                 };
-                self.audit_outcome(
-                    &key(organization, connector),
-                    SYSTEM,
-                    "unrefreshable",
-                    row.issued(),
-                    outcome,
-                )
-                .await;
+                self.audit_outcome(&key, SYSTEM, "unrefreshable", row.issued(), outcome)
+                    .await;
             }
             return Err(AdmissionRefusal::Unauthorized);
         };
         let Some(claim) = claimed.claim else {
             return Err(AdmissionRefusal::Unauthorized);
         };
+        if self
+            .audit(&key, SYSTEM, "refresh", true, row.issued(), "asked")
+            .await
+            .is_err()
+        {
+            return Err(AdmissionRefusal::Unreachable);
+        }
         let claimed_at = match self
             .credentials
             .apply(organization, connector, revision, Some(claimed.clone()))
             .await
         {
             Ok(SecretApplied::Applied(revision)) => revision,
-            Ok(SecretApplied::Stale(_)) | Ok(SecretApplied::Deposed) | Err(_) => {
-                return Err(AdmissionRefusal::Unreachable)
-            }
+            Err(_) => match self.landed(organization, connector, &claimed).await {
+                Some(revision) => revision,
+                None => return Err(AdmissionRefusal::Unreachable),
+            },
+            Ok(_) => return Err(AdmissionRefusal::Unreachable),
         };
         let outcome = self.post_refresh(&grant, &refresh_token).await;
         let named = refresh_name(&outcome);
@@ -967,6 +1046,7 @@ impl Wire {
                 refresh_token,
                 ..
             } => Some(Dropped {
+                key: key.clone(),
                 grant: grant.clone(),
                 access_token: access_token.clone(),
                 refresh_token: refresh_token.clone(),
@@ -976,14 +1056,29 @@ impl Wire {
         let Some(published) = claimed.publish(claim, outcome) else {
             return Err(AdmissionRefusal::Unauthorized);
         };
-        let stored = matches!(
-            self.credentials
+        let mut stored = false;
+        for _ in 0..CAS_ROUNDS {
+            match self
+                .credentials
                 .apply(organization, connector, claimed_at, Some(published.clone()))
-                .await,
-            Ok(SecretApplied::Applied(_))
-        );
+                .await
+            {
+                Ok(SecretApplied::Applied(_)) => stored = true,
+                Ok(_) => {}
+                Err(_) => {
+                    stored = self
+                        .landed(organization, connector, &published)
+                        .await
+                        .is_some();
+                    if !stored {
+                        continue;
+                    }
+                }
+            }
+            break;
+        }
         self.audit_outcome(
-            &key(organization, connector),
+            &key,
             SYSTEM,
             "refresh",
             published.issued(),
@@ -992,7 +1087,7 @@ impl Wire {
         .await;
         if !stored {
             if let Some(tokens) = rotated {
-                self.discard(tokens).await;
+                self.drop_tokens(tokens).await;
             }
             return Err(AdmissionRefusal::Unauthorized);
         }
@@ -1045,59 +1140,164 @@ impl Wire {
         connector: &ConnectorId,
         key: &AttemptKey,
         initiator: &str,
-    ) -> Result<(TeamRevoke, Option<Dropped>), RecordFailure> {
+        removed: bool,
+    ) -> Result<TeamRevoke, RecordFailure> {
+        let mut audited = false;
         for _ in 0..CAS_ROUNDS {
             let (revision, Some(row)) = self.credentials.load(organization, connector).await?
             else {
-                return Ok((TeamRevoke::Absent, None));
+                return Ok(TeamRevoke::Absent);
             };
-            if !row.holds_material() && row.state != CredentialState::NotRequired {
-                return Ok((TeamRevoke::Absent, None));
+            if !removed && !row.holds_material() && row.state != CredentialState::NotRequired {
+                return Ok(TeamRevoke::Absent);
             }
-            if self
-                .audit(key, initiator, "revoke", true, row.issued(), "asked")
-                .await
-                .is_err()
-            {
-                return Err(RecordFailure::Unavailable);
+            if !audited {
+                self.audit(key, initiator, "revoke", true, row.issued(), "asked")
+                    .await
+                    .map_err(|_| RecordFailure::Unavailable)?;
+                audited = true;
             }
+            let outbox = Outbox {
+                revoke: row_tokens(key, &row)
+                    .map(|tokens| revocations(&tokens))
+                    .unwrap_or_default(),
+                release: Vec::new(),
+                now_ms: self.clock.now_ms(),
+            };
+            let next = (!removed).then(|| row.retired());
             match self
                 .credentials
-                .apply(organization, connector, revision, Some(row.retired()))
+                .apply_with(organization, connector, revision, next, outbox)
                 .await?
             {
                 SecretApplied::Applied(_) => {
                     self.audit_outcome(key, initiator, "revoke", row.issued(), "removed")
                         .await;
-                    return Ok((TeamRevoke::Removed, row_tokens(&row)));
+                    self.kick();
+                    return Ok(TeamRevoke::Removed);
                 }
                 SecretApplied::Stale(_) => continue,
-                SecretApplied::Deposed => return Err(RecordFailure::Unavailable),
+                SecretApplied::Released | SecretApplied::Deposed => {
+                    return Err(RecordFailure::Unavailable)
+                }
             }
         }
         Err(RecordFailure::Unavailable)
     }
 
-    async fn discard(&self, tokens: Dropped) {
-        let Some(endpoint) = tokens
-            .grant
-            .revocation_endpoint
+    async fn landed(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        row: &ConnectorRow,
+    ) -> Option<SecretRevision> {
+        match self.credentials.load(organization, connector).await {
+            Ok((revision, Some(found))) if &found == row => Some(revision),
+            _ => None,
+        }
+    }
+
+    async fn park(&self, tokens: &Dropped, due_ms: u64) -> bool {
+        let Some((organization, connector)) = ids(&tokens.key) else {
+            return false;
+        };
+        self.credentials
+            .park(&organization, &connector, revocations(tokens), due_ms)
+            .await
+            .is_ok()
+    }
+
+    async fn drop_tokens(&self, tokens: Dropped) {
+        if self.park(&tokens, self.clock.now_ms()).await {
+            self.kick();
+            return;
+        }
+        tracing::warn!(issuer = %tokens.grant.issuer, "a dropped connector token could not be queued; revoking it once");
+        for revocation in revocations(&tokens) {
+            self.post_revocation(&revocation).await;
+        }
+    }
+
+    fn kick(&self) {
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            let wire = self.clone();
+            runtime.spawn(async move {
+                wire.sweep_due().await;
+            });
+        }
+    }
+
+    async fn sweep_due(&self) -> usize {
+        let _sweeping = self.sweeping.lock().await;
+        let mut revoked = 0;
+        loop {
+            let Ok(due) = self
+                .credentials
+                .due(self.clock.now_ms(), REVOKE_BATCH)
+                .await
+            else {
+                return revoked;
+            };
+            let full = due.len() == REVOKE_BATCH;
+            for queued in due {
+                let next = self.revoke_queued(&queued).await;
+                if self
+                    .credentials
+                    .settle(&queued.revocation.id, next)
+                    .await
+                    .is_err()
+                {
+                    return revoked;
+                }
+                revoked += usize::from(next.is_none());
+            }
+            if !full {
+                return revoked;
+            }
+        }
+    }
+
+    async fn revoke_queued(&self, queued: &QueuedRevocation) -> Option<u64> {
+        let key = AttemptKey {
+            organization: queued.organization.clone(),
+            connector: queued.connector.clone(),
+        };
+        let outcome = match self.post_revocation(&queued.revocation).await {
+            Revoked::Done => "revoked",
+            Revoked::Unrevocable => "unrevocable",
+            Revoked::Failed if queued.tries.saturating_add(1) >= MAX_REVOKE_TRIES => "abandoned",
+            Revoked::Failed => {
+                return Some(
+                    self.clock
+                        .now_ms()
+                        .saturating_add(retry_after_ms(queued.tries)),
+                )
+            }
+        };
+        self.audit_outcome(&key, SYSTEM, "provider_revoke", 0, outcome)
+            .await;
+        None
+    }
+
+    async fn post_revocation(&self, revocation: &Revocation) -> Revoked {
+        let Some(endpoint) = revocation
+            .endpoint
             .as_deref()
             .filter(|endpoint| discovery::https_url(endpoint))
         else {
-            return;
-        };
-        let (token, hint) = match &tokens.refresh_token {
-            Some(refresh) => (refresh.as_str(), "refresh_token"),
-            None => (tokens.access_token.as_str(), "access_token"),
+            return Revoked::Unrevocable;
         };
         let body = discovery::form(&[
-            ("token", token),
-            ("token_type_hint", hint),
-            ("client_id", &tokens.grant.client_id),
+            ("token", &revocation.token),
+            ("token_type_hint", revocation.hint.as_str()),
+            ("client_id", &revocation.client_id),
         ]);
-        if let Err(failure) = self.http.post_form(endpoint, &body).await {
-            tracing::warn!(?failure, issuer = %tokens.grant.issuer, "a dropped connector token was not revoked at its provider");
+        match self.http.post_form(endpoint, &body).await {
+            Ok(response) if (200..300).contains(&response.status) => Revoked::Done,
+            Ok(response) if response.status == 400 && unsupported_type(&response.body) => {
+                Revoked::Unrevocable
+            }
+            Ok(_) | Err(_) => Revoked::Failed,
         }
     }
 
@@ -1111,7 +1311,8 @@ impl Wire {
             .map(str::to_owned);
         let expires_at_ms = value
             .get("expires_in")
-            .and_then(Value::as_u64)
+            .filter(|seconds| !seconds.is_null())
+            .map(|seconds| seconds_of(seconds).unwrap_or(UNREADABLE_EXPIRY_S))
             .map(|seconds| {
                 self.clock
                     .now_ms()
@@ -1196,12 +1397,85 @@ fn on_attempts<T>(
             let wire = wire.clone();
             runtime.spawn(async move {
                 for tokens in dropped {
-                    wire.discard(tokens).await;
+                    wire.drop_tokens(tokens).await;
                 }
             });
         }
     }
     answer
+}
+
+enum Revoked {
+    Done,
+    Unrevocable,
+    Failed,
+}
+
+fn retry_after_ms(tries: u32) -> u64 {
+    REVOKE_RETRY_MS
+        .saturating_mul(1u64 << tries.min(16))
+        .min(REVOKE_RETRY_CAP_MS)
+}
+
+fn unsupported_type(body: &str) -> bool {
+    serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|value| value.get("error")?.as_str().map(str::to_owned))
+        .is_some_and(|error| error == "unsupported_token_type")
+}
+
+fn seconds_of(value: &Value) -> Option<u64> {
+    match value {
+        Value::Number(number) => number.as_u64().or_else(|| {
+            number
+                .as_f64()
+                .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
+                .map(|seconds| seconds as u64)
+        }),
+        Value::String(text) => text.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+fn revocations(tokens: &Dropped) -> Vec<Revocation> {
+    let mut queued = Vec::with_capacity(2);
+    if let Some(refresh) = &tokens.refresh_token {
+        queued.push(revocation(tokens, refresh, TokenHint::Refresh));
+    }
+    queued.push(revocation(tokens, &tokens.access_token, TokenHint::Access));
+    queued
+}
+
+fn revocation(tokens: &Dropped, token: &str, hint: TokenHint) -> Revocation {
+    let mut digest = Sha256::new();
+    for part in [
+        tokens.key.organization.as_str(),
+        tokens.key.connector.as_str(),
+        hint.as_str(),
+        token,
+    ] {
+        digest.update(part.as_bytes());
+        digest.update([0u8]);
+    }
+    let id = digest.finalize()[..16]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    Revocation {
+        id: format!("rv_{id}"),
+        endpoint: tokens.grant.revocation_endpoint.clone(),
+        client_id: tokens.grant.client_id.clone(),
+        issuer: tokens.grant.issuer.clone(),
+        token: token.to_owned(),
+        hint,
+    }
+}
+
+fn ids(key: &AttemptKey) -> Option<(OrganizationId, ConnectorId)> {
+    Some((
+        OrganizationId::new(key.organization.clone()).ok()?,
+        ConnectorId::new(key.connector.clone())?,
+    ))
 }
 
 fn row_status(row: &ConnectorRow, now_ms: u64) -> TeamConnectorStatus {
@@ -1228,9 +1502,10 @@ fn refresh_name(outcome: &RefreshOutcome) -> &'static str {
     }
 }
 
-fn row_tokens(row: &ConnectorRow) -> Option<Dropped> {
+fn row_tokens(key: &AttemptKey, row: &ConnectorRow) -> Option<Dropped> {
     let (grant, material) = (row.grant.as_ref()?, row.material.as_ref()?);
     Some(Dropped {
+        key: key.clone(),
         grant: grant.clone(),
         access_token: material.access_token.clone(),
         refresh_token: material.refresh_token.clone(),

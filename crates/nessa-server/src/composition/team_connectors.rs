@@ -1,6 +1,7 @@
 use crate::core::RunError;
 use nessa_gateway::env::Environment;
 use nessa_gateway::product::ProductRouteState;
+use nessa_gateway::product::RegistryPresence;
 use nessa_mcp_authorization::application::team_owner::{ConsentSite, TeamConnectorOwner};
 use nessa_mcp_authorization::infrastructure::central_callback::{
     OneDeployment, RoutedCallbackHost,
@@ -16,6 +17,7 @@ use std::sync::Arc;
 use url::Url;
 
 pub(crate) const LOCAL_DEPLOYMENT: &str = "local";
+const SWEEP_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
 
 pub(crate) fn compose(
     product: ProductRouteState,
@@ -63,6 +65,15 @@ pub(crate) fn compose(
         audit,
         site.clone(),
     ));
+    if let Some(service) = product.conversation.service.clone() {
+        let (owner, presence) = (owner.clone(), Arc::new(RegistryPresence(service)));
+        tokio::spawn(async move {
+            loop {
+                owner.sweep(presence.clone()).await;
+                nessa_timer::clock::sleep(SWEEP_EVERY).await;
+            }
+        });
+    }
     let host = Arc::new(RoutedCallbackHost::new(
         site.redirect_uri(),
         Arc::new(OneDeployment::new(LOCAL_DEPLOYMENT, owner.clone())),

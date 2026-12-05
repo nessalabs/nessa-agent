@@ -49,24 +49,27 @@ model:
     Confirm: "The person of the session that holds a pending result confirms the
       shown account; the token is stored."
     Begin: "An authorize opens an attempt, unless a removal has retired it."
-    Issue: "The code exchange: the provider issues a live token into the attempt."
+    Issue: "The code exchange: the provider issues a live token, parked in the
+      revocation queue (due at the attempt's deadline) before it is shown."
     ConfirmTake: "Confirm takes the attempt's token under the connector's lock."
-    ConfirmStore: "Confirm stores the token and revokes the one it replaces, or
-      revokes its own token when the store refuses."
-    Retire: "Revoke retires the row under the lock."
-    RevokeRemote: "A retired or dropped token is revoked at the provider."
-    Abort: "Without owned steps, the caller goes away mid-step and the token in
-      hand is lost while the provider still honours it."
-    RemoveCommit: "The registry removes the connector; the open attempt is
-      forgotten and a shown token revoked."
-    RetireAfterRemove: "The row is retired after the registry commit, under the
-      lock."
+    ConfirmStore: "One write stores the token, releases it from the queue only if
+      it is not yet due, and queues the token it replaces."
+    Expire: "An attempt ends or its deadline passes: its parked token comes due."
+    Retire: "Revoke retires the row and queues its tokens in one write."
+    RevokeRemote: "The sweep revokes a queued token; a refusal leaves it queued."
+    Crash: "The process loses its memory; the registry, the row and the queue
+      survive."
+    RemoveCommit: "The registry removes the connector first; the open attempt is
+      forgotten."
+    SweepRemoved: "The removal, or after a crash the sweep, retires the row of a
+      connector the registry no longer holds."
+    RemovalDone: "The removal finishes once nothing is held."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T15:31:42.331Z
+  date: 2026-12-05T16:11:10.493Z
   config: tla/services/gateway/ConnectorRefresh.cfg
-  modelDigest: 00b615e74b373b41b6a793609f1ed08f00577dbfcdbb7fbd2638389004a6477f
-  states: 1079
+  modelDigest: 1c61a5880a914ded21ec18ebe2c6adae24eec704b82cad641e36c1d89d0acaae
+  states: 1176
   held:
     - TypeOK
     - NoRefreshReuse
@@ -284,24 +287,37 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   replaces are revoked at the provider. A probe that is neither 401 nor a
   2xx/405 fails discovery and never overwrites a sign-in, and a "no
   authorization" probe keeps any token already held.
-- **Audit.** Consent and revoke record their intent, with the principal who
+- **Audit.** Consent, revoke and refresh record their intent, with the principal who
   started them, before they write and refuse when the audit cannot be
   written; every write's outcome, takeovers and refreshes included, is
   recorded after it.
 - **Work that must finish.** `TeamConnectorOwner` is a handle on one shared
-  core, and every step that holds a token or a claim (authorize, the code
-  exchange, confirm, a bearer refresh, revoke, remove) runs as its own task,
-  so a browser or caller that goes away cannot drop it halfway. That is the
-  model's `OwnedSteps`; its negative control `Abort` shows a dropped caller
-  leaving a live token. Revocation calls to the provider run after the
-  connector's lock is released.
-- **Removal retires twice.** Removing a connector first revokes (which must
-  succeed, or the removal is refused), then commits the registry change, then
-  retires again with a removal ticket, retried with backoff. Authorize takes
-  a ticket before it reads the connector, and an attempt whose ticket a
-  removal passed cannot start or confirm. A plain revoke does not refuse an
-  authorize already in flight. A retry of authorize with the same request id
-  answers the attempt it already opened.
+  core, and every step that holds a token or a claim runs as its own task,
+  so a caller that goes away cannot drop it halfway.
+- **Nothing dropped is forgotten.** A token that leaves the row (revoke,
+  removal, a replacing consent, not-required) is queued for revocation in
+  the same transaction that changes the row. Exchanged tokens are parked in
+  the queue, due at the attempt's deadline, before the confirm page shows
+  them; confirm releases them in the write that stores them, and only while
+  they are not yet due, so a confirm and the sweep never both win. Tokens
+  that could not be stored are queued due now. The sweep (every 60 s from
+  boot, and right after each write that queues) posts each due revocation:
+  a 2xx or `unsupported_token_type` ends it, anything else retries with
+  backoff (30 s doubling to an hour) and is abandoned after 24 tries with an
+  audit record. A crash loses nothing that stays live: that is the model's
+  `NothingDroppedStaysLive`, with negative controls for a queue held in
+  memory and for tokens kept only in the attempt.
+- **Removal.** The registry change commits first; then the removal retires
+  with a removal ticket (forgets the attempt, deletes the row, queues its
+  tokens), retried with backoff. A removal that could not retire, or a
+  crash, is finished by the sweep, which removes every row whose connector
+  the registry no longer holds. Authorize takes a ticket before it reads the
+  connector, and an attempt whose ticket a removal passed cannot start. A
+  plain revoke keeps the row with its highest generation and does not
+  refuse an authorize already in flight. A retry of authorize with the same
+  request id answers the attempt it already opened, in any stage.
+- **Ambiguous writes.** A write whose answer was lost is read back: if the
+  row is the one written, it counts as stored.
 - **The account must be named.** A provider that names no account (no
   verified email and no subject in an `id_token`) ends the attempt and its
   tokens are revoked: an admin cannot confirm an account they cannot see.
@@ -319,9 +335,12 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
 - **Bounds.** At most 32 open attempts per organization and 1024 in all.
   A removal is remembered for one attempt lifetime, longer than any
   authorize takes.
-- **Not yet.** A removal whose second retire keeps failing (it retries with
-  backoff) can leave a sealed row that nothing reads; a sweep of rows whose connector is
-  gone comes with the relay (P2-5b part 2b).
+- **Not covered.** A crash between a provider's answer (an exchange or a
+  rotation) and the single write that records it leaves that pair live
+  until it expires. A refresh whose answer was lost leaves the rotated pair,
+  which nothing saw, to the provider; the spent refresh token is queued when
+  the row is retired or replaced, which revokes the family at providers
+  that do so.
 - **Store.** Until P2-3's `SecretStore` lands, the row lives in its own
   fenced SQL store, `connector_credentials`, sealed with a key file beside
   it. A deleted row keeps its revision. A shared (Postgres) deployment does

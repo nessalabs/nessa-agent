@@ -24,7 +24,59 @@ impl SecretRevision {
 pub enum SecretApplied {
     Applied(SecretRevision),
     Stale(SecretRevision),
+    Released,
     Deposed,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TokenHint {
+    Access,
+    Refresh,
+}
+
+impl TokenHint {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Access => "access_token",
+            Self::Refresh => "refresh_token",
+        }
+    }
+}
+
+#[derive(Clone, Eq, PartialEq)]
+pub struct Revocation {
+    pub id: String,
+    pub endpoint: Option<String>,
+    pub client_id: String,
+    pub issuer: String,
+    pub token: String,
+    pub hint: TokenHint,
+}
+
+impl std::fmt::Debug for Revocation {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Revocation")
+            .field("id", &self.id)
+            .field("issuer", &self.issuer)
+            .field("hint", &self.hint)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct QueuedRevocation {
+    pub organization: String,
+    pub connector: String,
+    pub revocation: Revocation,
+    pub tries: u32,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Outbox {
+    pub revoke: Vec<Revocation>,
+    pub release: Vec<String>,
+    pub now_ms: u64,
 }
 
 #[async_trait]
@@ -43,7 +95,44 @@ pub trait ConnectorCredentials: Send + Sync {
         connector: &ConnectorId,
         expected: SecretRevision,
         row: Option<ConnectorRow>,
+    ) -> Result<SecretApplied, RecordFailure> {
+        self.apply_with(organization, connector, expected, row, Outbox::default())
+            .await
+    }
+
+    async fn apply_with(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        expected: SecretRevision,
+        row: Option<ConnectorRow>,
+        outbox: Outbox,
     ) -> Result<SecretApplied, RecordFailure>;
+
+    async fn park(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        revocations: Vec<Revocation>,
+        due_ms: u64,
+    ) -> Result<(), RecordFailure>;
+
+    async fn hasten(&self, ids: Vec<String>, now_ms: u64) -> Result<(), RecordFailure>;
+
+    async fn due(&self, now_ms: u64, limit: usize) -> Result<Vec<QueuedRevocation>, RecordFailure>;
+
+    async fn settle(&self, id: &str, next_due_ms: Option<u64>) -> Result<(), RecordFailure>;
+
+    async fn rows(&self) -> Result<Vec<(OrganizationId, ConnectorId)>, RecordFailure>;
+}
+
+#[async_trait]
+pub trait ConnectorPresence: Send + Sync {
+    async fn present(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+    ) -> Result<bool, RecordFailure>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

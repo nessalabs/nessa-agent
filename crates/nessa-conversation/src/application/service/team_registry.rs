@@ -395,6 +395,20 @@ impl ConversationService {
             .await
     }
 
+    pub async fn connector_present(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        id: &ConnectorId,
+    ) -> Result<bool, TeamRegistryError> {
+        let set = self
+            .team()?
+            .connectors
+            .read(organization)
+            .await
+            .map_err(store)?;
+        Ok(set.connectors.contains_key(id))
+    }
+
     pub async fn connector_to_manage(
         &self,
         who: RegistryCaller<'_>,
