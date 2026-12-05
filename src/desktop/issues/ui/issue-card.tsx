@@ -1,7 +1,8 @@
 import type { IssueCard as Card } from "@nessa/client"
+import { boardGateway } from "../model/board-key"
 import { useNow } from "../../../clock"
-import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
-import { qualifyEntityId, parseQualifiedId } from "../../workspace/model/gateway-id"
+import { useThread, useThreadOf, type ThreadOf } from "./threads"
+import { qualifyEntityId } from "../../workspace/model/gateway-id"
 import { sessionTime } from "../../workspace/model/time-labels"
 import { ThreadAvatar } from "./thread-avatar"
 
@@ -9,13 +10,9 @@ export type LeadState = "working" | "waiting" | "idle" | "unknown"
 
 export function useLead(project: string, card: Card) {
   const threadId = card.lead?.threadId
-  const gatewayId = parseQualifiedId(project).gatewayId
+  const gatewayId = boardGateway(project)
   const qualified = threadId ? qualifyEntityId(gatewayId, threadId) : undefined
-  const session = useWorkspaceSelector((state) =>
-    qualified && Object.hasOwn(state.workspace.sessions, qualified)
-      ? state.workspace.sessions[qualified]
-      : undefined,
-  )
+  const session = useThread(qualified)
   const state: LeadState = !qualified
     ? "idle"
     : !session
@@ -28,21 +25,16 @@ export function useLead(project: string, card: Card) {
   return { threadId: qualified, title: session?.title, state }
 }
 
-export function leadWaits(
-  sessions: Readonly<Record<string, { readonly status: string } | undefined>>,
-  gatewayId: string,
-  card: Card,
-): boolean {
+export function leadWaits(threadOf: ThreadOf, gatewayId: string, card: Card): boolean {
   const threadId = card.lead?.threadId
   if (!threadId) return false
-  const id = qualifyEntityId(gatewayId, threadId)
-  return Object.hasOwn(sessions, id) && sessions[id]?.status === "needs-you"
+  return threadOf(qualifyEntityId(gatewayId, threadId))?.status === "needs-you"
 }
 
 export function useWaiting(project: string): (card: Card) => boolean {
-  const gatewayId = parseQualifiedId(project).gatewayId
-  const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
-  return (card) => leadWaits(sessions, gatewayId, card)
+  const gatewayId = boardGateway(project)
+  const threadOf = useThreadOf()
+  return (card) => leadWaits(threadOf, gatewayId, card)
 }
 
 export function useAge(at: number): string {

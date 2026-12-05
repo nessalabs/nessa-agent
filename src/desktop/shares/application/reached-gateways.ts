@@ -6,13 +6,15 @@
  * each gateway's chats open in. `guestReaches` (`@nessa/client`) owns every
  * reach's own loop; this keeps the window's side of it.
  */
-import type { ShareApi } from "@nessa/client"
+import type { ConversationSummary as ConversationRow, ShareApi } from "@nessa/client"
 import type { GuestChat } from "../../workspace"
 import {
   offeredGateways,
   reachedAnswered,
   reachedAway,
   reachedOffers,
+  reachedProjectChats,
+  reachedProjects,
   reachedRestarted,
   reachedUnread,
   reachedShown,
@@ -64,6 +66,11 @@ export interface ReachedPorts<S, W extends GuestSource> {
   organization(): Promise<ReachOrganization<S> | "unlinked" | "unreachable">
   /** What a gateway shares with the person, read over its live session, at most `pages` pages. */
   received(session: S, pages: number): Promise<SharesRead>
+  /** The chats of one project the gateway shares with the person (`share.chats`). */
+  chats(
+    session: S,
+    channelId: string,
+  ): Promise<{ readonly rows: readonly ConversationRow[]; readonly complete: boolean }>
   /** Hears each change of which organizations the window is connected to. */
   onOrganizations(listener: () => void): () => void
   /** Whether a session is still open: a closed one is not lent, and a source waits for the next. */
@@ -91,6 +98,8 @@ export interface ReachedGateways<W> {
   read(pages?: number): void
   /** What the window holds of each reached gateway. */
   reached(): Reached
+  /** How many reads of what gateways share the window has asked so far: a read taken later is newer. */
+  asked(): number
   entries(): readonly ReachedEntry<W>[]
   /** Hears each change of `reached` or `entries`. */
   subscribe(listener: () => void): () => void
@@ -117,6 +126,8 @@ export function reachedGuests(gateway: ReachedGateway): readonly GuestChat[] {
     conversationId: chat.conversationId,
     access: chat.access,
     ...(chat.title === undefined ? {} : { title: chat.title }),
+    ...(chat.channelId === undefined ? {} : { channelId: chat.channelId }),
+    ...(chat.row === undefined ? {} : { row: chat.row as ConversationRow }),
     ...(away === undefined ? {} : { away }),
   }))
 }
@@ -134,6 +145,7 @@ export function reachedGateways<S, W extends GuestSource>(
   let held: Reached = new Map()
   let generations = 0
   let asked = 0
+  let chatsAsked = 0
   let offersAsked = 0
   let ending = false
   let pages = RECEIVED_PAGES
@@ -255,13 +267,41 @@ export function reachedGateways<S, W extends GuestSource>(
     newestAsked.set(gatewayKey, seq)
     const { generation } = gateway
     ports.received(session, pages).then(
-      (value) => set(reachedAnswered(held, gatewayKey, generation, seq, value)),
+      (value) => {
+        const was = held.get(gatewayKey)?.read
+        set(reachedAnswered(held, gatewayKey, generation, seq, value))
+        const now = held.get(gatewayKey)
+        if (now?.read !== undefined && now.read !== was)
+          for (const channelId of reachedProjects(now))
+            askChats(gatewayKey, generation, channelId)
+      },
       (error: unknown) => {
         if (newestAsked.get(gatewayKey) === seq)
           set(reachedUnread(held, gatewayKey, generation))
         console.warn("A personal gateway's shares were not read", gatewayKey, error)
       },
     )
+  }
+
+  /** Asks a gateway the chats of one project it shares; taken as `reachedProjectChats` says. */
+  const askChats = (gatewayKey: string, generation: number, channelId: string) => {
+    const session = liveSession(gatewayKey)
+    if (
+      ending ||
+      session === undefined ||
+      held.get(gatewayKey)?.generation !== generation
+    )
+      return
+    chatsAsked += 1
+    const seq = chatsAsked
+    const settle = (answer?: { rows: readonly ConversationRow[]; complete: boolean }) =>
+      set(
+        reachedProjectChats(held, gatewayKey, generation, channelId, {
+          seq,
+          ...(answer ? { answer } : {}),
+        }),
+      )
+    ports.chats(session, channelId).then(settle, () => settle())
   }
 
   const changed =
@@ -332,6 +372,7 @@ export function reachedGateways<S, W extends GuestSource>(
       )
     },
     reached: () => held,
+    asked: () => asked,
     onOrganizations: (listener) => ports.onOrganizations(listener),
     entries: () => [...sources.values()].map((kept) => kept.entry),
     subscribe(listener) {

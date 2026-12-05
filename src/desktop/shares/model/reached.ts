@@ -1,7 +1,12 @@
 import {
   guestChats,
+  projectChatsKept,
+  projectChatsSettled,
   receivedWork,
+  sharedProjects,
   type GuestChatEntry,
+  type ProjectChats,
+  type ProjectChatsRead,
   type Share,
   type SharesRead,
 } from "./shares"
@@ -45,8 +50,10 @@ export interface ReachedGateway {
   readonly shown: ReachShown
   /** The newest `share.received` answer taken in this generation, and its number. */
   readonly read?: { readonly seq: number; readonly value: SharesRead }
-  /** The chats that read reaches. */
+  /** The chats that read reaches, with the chats of the projects it shares. */
   readonly chats: readonly GuestChatEntry[]
+  /** Each shared project's chats, as `share.chats` answered over this reach. */
+  readonly projects: ProjectChats
 }
 
 export type Reached = ReadonlyMap<string, ReachedGateway>
@@ -119,6 +126,7 @@ function newGateway(
     route: generation,
     shown: "opening",
     chats: [],
+    projects: new Map(),
   }
 }
 
@@ -167,6 +175,7 @@ export function reachedShown(
           ...settled,
           shown,
           chats: [],
+          projects: new Map(),
         }
       : shown === "live"
         ? { ...withoutUnread(was), ...settled, shown }
@@ -195,11 +204,44 @@ export function reachedAnswered(
   )
     return held
   const { unread: _unread, ...rest } = was
+  const projects = projectChatsKept(was.projects, value)
   return new Map(held).set(gatewayKey, {
     ...rest,
     read: { seq, value },
-    chats: guestChats(was.chats, value),
+    projects,
+    chats: guestChats(was.chats, value, projects),
   })
+}
+
+/**
+ * One shared project's `share.chats` answer (or its failure), numbered
+ * `seq`, asked over the reach of `generation`: taken only while that reach is
+ * held and has not ended, and as `projectChatsSettled` says against the
+ * gateway's newest read; the chats move with it.
+ */
+export function reachedProjectChats(
+  held: Reached,
+  gatewayKey: string,
+  generation: number,
+  channelId: string,
+  settled: { readonly seq: number; readonly answer?: Omit<ProjectChatsRead, "seq"> },
+): Reached {
+  const was = held.get(gatewayKey)
+  if (!was?.read || was.generation !== generation || was.shown === "ended") return held
+  const projects = projectChatsSettled(was.projects, was.read.value, channelId, settled)
+  if (projects === was.projects) return held
+  return new Map(held).set(gatewayKey, {
+    ...was,
+    projects,
+    chats: guestChats(was.chats, was.read.value, projects),
+  })
+}
+
+/** The projects a reached gateway's newest read shares, whose chats are asked of it. */
+export function reachedProjects(gateway: ReachedGateway): readonly string[] {
+  return gateway.read
+    ? sharedProjects(gateway.read.value).map((share) => share.work.id)
+    : []
 }
 
 /** A read asked in `generation` failed: the gateway is no longer still reading. */
@@ -213,12 +255,14 @@ export function reachedUnread(
   return new Map(held).set(gatewayKey, { ...was, unread: true })
 }
 
-/** Whether a gateway whose chats the window holds is away: held, and not live now. */
+/** Whether a gateway whose shares or chats the window holds is away: held, and not live now. */
 export function reachedAway(gateway: ReachedGateway): boolean {
-  return gateway.shown !== "live" && gateway.chats.length > 0
+  return (
+    gateway.shown !== "live" && (gateway.read !== undefined || gateway.chats.length > 0)
+  )
 }
 
-/** A chat shared with the person from a gateway the window reaches, as Shared with you lists it. */
+/** Work shared with the person from a gateway the window reaches, as Shared with you lists it. */
 export interface ReachedWork {
   readonly gatewayKey: string
   /** The route its gateway's chats are opened under. */
@@ -232,23 +276,20 @@ export interface ReachedWork {
 }
 
 /**
- * The chats shared with the person on the gateways the window reaches, one
- * row each by the newest read of each gateway. Only chats: a reached
- * gateway's projects and issues are not opened through it.
+ * The chats, projects and issues shared with the person on the gateways the
+ * window reaches, one row each by the newest read of each gateway.
  */
 export function reachedWork(reached: Reached): readonly ReachedWork[] {
   return [...reached.values()].flatMap((gateway) =>
     gateway.read
-      ? receivedWork(gateway.read.value)
-          .filter((share) => share.work.kind === "conversation")
-          .map((share) => ({
-            gatewayKey: gateway.gatewayKey,
-            route: gateway.route,
-            title: gateway.title,
-            ...(gateway.from === undefined ? {} : { from: gateway.from }),
-            away: reachedAway(gateway),
-            share,
-          }))
+      ? receivedWork(gateway.read.value).map((share) => ({
+          gatewayKey: gateway.gatewayKey,
+          route: gateway.route,
+          title: gateway.title,
+          ...(gateway.from === undefined ? {} : { from: gateway.from }),
+          away: reachedAway(gateway),
+          share,
+        }))
       : [],
   )
 }

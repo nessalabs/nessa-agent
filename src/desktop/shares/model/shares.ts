@@ -457,16 +457,19 @@ export function guestChats<Row extends SharedChatRow>(
  * The project's chats as its newest `share.chats` answer lists them, plus its
  * lead: the answer decides which chats belong, the window's guest chats only
  * describe them. A chat the owner archived or moved stays held as an ended
- * guest chat but leaves the list.
+ * guest chat but leaves the list. `sessionOf` names each chat as the window
+ * holds it: qualified by its gateway when that is not the window's own.
  */
 export function listedChats(
   guests: Readonly<Record<string, SessionSummary>>,
   listed: ProjectChatsRead | undefined,
   lead: string | undefined,
+  sessionOf: (conversationId: string) => string = (id) => id,
 ): readonly SessionSummary[] {
   const ids = new Set(listed?.rows.map((row) => row.conversationId) ?? [])
   if (lead !== undefined) ids.add(lead)
-  return [...ids].flatMap((id) => {
+  return [...ids].flatMap((conversationId) => {
+    const id = sessionOf(conversationId)
     const guest = Object.hasOwn(guests, id) ? guests[id] : undefined
     return guest ? [guest] : []
   })

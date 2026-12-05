@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react"
+import { boardGateway } from "../../model/board-key"
 import { Button } from "@nessa-ui/react/button"
 import { QuestionnaireChoice, QuestionnaireChoices } from "@nessa-ui/react/questionnaire"
 import type { IssueEntry } from "@nessa/client"
@@ -24,7 +25,7 @@ import {
   type WaitingDecision,
 } from "../../../workspace"
 import { useWorkspaceSelector } from "../../../workspace/adapters/store/hooks"
-import { parseQualifiedId, qualifyEntityId } from "../../../workspace/model/gateway-id"
+import { qualifyEntityId } from "../../../workspace/model/gateway-id"
 import { decidedRows, questionView, type DecidedRow } from "../../model/question-entry"
 import { useAge } from "../issue-card"
 
@@ -112,7 +113,7 @@ export function useDecidedRows(
   project: string,
   entries: readonly IssueEntry[],
 ): DecidedRow[] {
-  const gatewayId = parseQualifiedId(project).gatewayId
+  const gatewayId = boardGateway(project)
   const seen = new Set<string>()
   const asked = entries.flatMap((entry) =>
     entry.decision && !seen.has(entry.entryId) && seen.add(entry.entryId)
@@ -144,10 +145,7 @@ export function useDecidedRows(
 }
 
 export function QuestionEntry({ project, decision, onOpenThread }: QuestionEntryProps) {
-  const sessionId = qualifyEntityId(
-    parseQualifiedId(project).gatewayId,
-    decision.threadId,
-  )
+  const sessionId = qualifyEntityId(boardGateway(project), decision.threadId)
   const askId = decision.decisionId
   const answers = useDecisionAnswers()
   const { bound, bind } = useContext(AnsweringContext)

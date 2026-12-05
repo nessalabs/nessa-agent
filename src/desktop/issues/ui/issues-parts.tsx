@@ -46,12 +46,14 @@ export function IssuePeek({
   onOpenIssue,
   viewer,
   nameOf,
+  away,
 }: {
   project: string
   issueId: string
   shown?: { status: IssueStatusId; number: number }
   viewer?: Viewer
   nameOf?: (personId: string) => string
+  away?: boolean
   onClose: () => void
   onOpenPage: () => void
   onOpenThread: (threadId: string) => void
@@ -111,6 +113,7 @@ export function IssuePeek({
           variant="peek"
           viewer={viewer}
           nameOf={nameOf}
+          away={away}
           onOpenThread={onOpenThread}
           onOpenIssue={onOpenIssue}
         />
