@@ -128,7 +128,9 @@ function LeaseFacts({ lease }: { lease: ConversationLease }) {
       ? "SSH host"
       : lease.environment === "peer"
         ? "Machine"
-        : undefined
+        : lease.environment === "org_sandbox"
+          ? "Runs in"
+          : undefined
   return (
     <FactGroup title="Where it runs">
       {!granted && host ? <Fact label={host} value={place} /> : null}

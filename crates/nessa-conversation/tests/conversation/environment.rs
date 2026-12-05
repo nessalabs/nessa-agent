@@ -2,6 +2,7 @@
 //! service: admission (rows L1, L2), which events a lease accepts (row L9),
 //! and how a lease left by an earlier run is ended (rows L11, L12, L16).
 use super::*;
+use crate::application::LeaseScope;
 use crate::conversation_test_support::{Provider, ProviderFactory};
 use crate::infrastructure::in_process_environment;
 use nessa_sdk::application::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
@@ -447,6 +448,7 @@ impl Environment for Granting {
         EnvironmentDeclaration {
             environment: EnvironmentRef::Here,
             sandbox: SandboxProfiles::HARNESS_DEFAULT,
+            lease_scope: LeaseScope::Conversation,
         }
     }
     fn open<'a>(
