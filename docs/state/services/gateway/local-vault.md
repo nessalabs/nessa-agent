@@ -3,7 +3,7 @@ id: local-vault
 title: Local vault
 kind: statechart
 status: implemented
-sourceRevision: "1458137ec18e6d91c4342d7ee1d0b1a30d320f1c"
+sourceRevision: "248a7056a09aa003ef16d55b4794ae3e879368e2"
 summary: A passphrase unlocks encrypted local credentials for one native app session.
 parent: gateway
 sources:
@@ -31,9 +31,9 @@ model:
   spec: tla/services/gateway/VaultOpening.tla
   config: tla/services/gateway/VaultOpening.cfg
 modelCheck:
-  sourceRevision: "1458137ec18e6d91c4342d7ee1d0b1a30d320f1c"
+  sourceRevision: "248a7056a09aa003ef16d55b4794ae3e879368e2"
   checker: tlc-1.7.4
-  date: 2026-12-05T08:58:19.119Z
+  date: 2026-12-05T09:15:14.909Z
   config: tla/services/gateway/VaultOpening.cfg
   modelDigest: 6c12a5711659d2c0d1b85e7984cb8e9699e6a9c601361219161797177b5a435f
   states: 28
