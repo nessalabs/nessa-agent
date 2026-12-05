@@ -12,10 +12,15 @@ export type ShareAccess = "read" | "comment" | "use"
 
 export const shareAccesses: readonly ShareAccess[] = ["read", "comment", "use"]
 
-/** Who a share is with: a person, or a team (a group, in the gateway's words). */
+/**
+ * Who a share is with: a person, or a team (a group, in the gateway's
+ * words), of the gateway's own organization, or of the organization it is
+ * linked to (`organizationId`).
+ */
 export interface ShareSubject {
   readonly kind: "person" | "group"
   readonly id: string
+  readonly organizationId?: string
 }
 
 /** The work a share is on. */
@@ -50,11 +55,18 @@ export interface SharesRead {
   readonly more?: boolean
 }
 
+/** The organization a candidate is in, when it is the one the Mac is linked to. */
+export interface CandidateOrganization {
+  readonly organizationId: string
+  readonly name: string
+}
+
 /** A person of the organization, as `share.candidates` lists them. */
 export interface CandidatePerson {
   readonly id: string
   readonly name: string
   readonly you: boolean
+  readonly organization?: CandidateOrganization
 }
 
 /** A team of the organization, as `share.candidates` lists it. */
@@ -62,13 +74,28 @@ export interface CandidateTeam {
   readonly id: string
   readonly name: string
   readonly people: number
+  readonly organization?: CandidateOrganization
 }
 
-/** Who work can be shared with: the organization's people and teams. */
+/**
+ * Who work can be shared with: the gateway's own people and teams, then
+ * those of the organization the Mac is linked to, each read from that
+ * organization's own gateway.
+ */
 export interface Candidates {
   readonly people: readonly CandidatePerson[]
   readonly teams: readonly CandidateTeam[]
   readonly complete: boolean
+}
+
+/** The subject a candidate person or team is shared with as. */
+export function candidateSubject(
+  kind: ShareSubject["kind"],
+  candidate: CandidatePerson | CandidateTeam,
+): ShareSubject {
+  return candidate.organization
+    ? { kind, id: candidate.id, organizationId: candidate.organization.organizationId }
+    : { kind, id: candidate.id }
 }
 
 export const accessLabels: Record<ShareAccess, string> = {
@@ -78,11 +105,13 @@ export const accessLabels: Record<ShareAccess, string> = {
 }
 
 export function sameSubject(a: ShareSubject, b: ShareSubject): boolean {
-  return a.kind === b.kind && a.id === b.id
+  return a.kind === b.kind && a.id === b.id && a.organizationId === b.organizationId
 }
 
 export function subjectKey(subject: ShareSubject): string {
-  return `${subject.kind}:${subject.id}`
+  return subject.organizationId === undefined
+    ? `${subject.kind}:${subject.id}`
+    : `${subject.kind}:${subject.organizationId}:${subject.id}`
 }
 
 export function sameWork(a: SharedWork, b: SharedWork): boolean {
@@ -118,8 +147,16 @@ export function shareStatus(share: Share): string {
 /** The name a person reads for who a share is with. */
 export function subjectName(subject: ShareSubject, candidates?: Candidates): string {
   if (subject.kind === "group")
-    return candidates?.teams.find((team) => team.id === subject.id)?.name ?? "A team"
-  return candidates?.people.find((each) => each.id === subject.id)?.name ?? "Someone"
+    return (
+      candidates?.teams.find((team) =>
+        sameSubject(candidateSubject("group", team), subject),
+      )?.name ?? "A team"
+    )
+  return (
+    candidates?.people.find((each) =>
+      sameSubject(candidateSubject("person", each), subject),
+    )?.name ?? "Someone"
+  )
 }
 
 /** The end of the day `ms` falls on, in the person's time zone. */

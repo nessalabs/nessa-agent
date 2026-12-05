@@ -6,13 +6,14 @@ use nessa_auth::adapters::org_statement::open;
 use nessa_auth::application::org_link::{
     may_hold, HeldLink, LinkOrg, LinkRefusal, OrgLink, OrgLinks,
 };
+use nessa_auth::application::org_offers::MAX_OFFERS_PER_SENDER;
 use nessa_auth::application::ports::{AccessError, PortFuture};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{
     org_statement::StatementRefusal, pairing::DeviceKey, OrganizationId, PrincipalId,
 };
 use nessa_protocol::product::generated::{
-    OrgGatewayProofParams, OrgGatewayProofResult, OrgLinkErrorCode, OrgLinkParams,
+    OfferSubject, OrgGatewayProofParams, OrgGatewayProofResult, OrgLinkErrorCode, OrgLinkParams,
     OrgLinkStatusResult, OrgLinkView, OrgUnlinkResult,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -238,6 +239,8 @@ async fn link(
         &frame.id,
         &OrgLinkStatusResult {
             link: Some(view(&link)),
+            gateway_key: None,
+            shared_with: None,
         },
     ))
 }
@@ -286,11 +289,29 @@ async fn status(state: &ProductRouteState, frame: &RequestFrame) -> Answer {
         .service
         .as_ref()
         .ok_or(OrgLinkErrorCode::OrgLinkUnavailable)?;
-    let link = service.org_link().await.map_err(unavailable)?;
+    let this_gateway = state
+        .accounts
+        .guests
+        .as_ref()
+        .map(|guests| guests.this_gateway.hex());
+    let held = service
+        .org_link_shares(state.clock.unix_milliseconds(), MAX_OFFERS_PER_SENDER)
+        .await
+        .map_err(unavailable)?;
     Ok(success(
         &frame.id,
         &OrgLinkStatusResult {
-            link: link.as_ref().map(view),
+            gateway_key: this_gateway,
+            link: held.as_ref().map(|held| view(&held.link)),
+            shared_with: held.map(|held| {
+                held.shared_with
+                    .iter()
+                    .map(|subject| OfferSubject {
+                        kind: subject.kind().to_owned(),
+                        id: subject.id().to_owned(),
+                    })
+                    .collect()
+            }),
         },
     ))
 }

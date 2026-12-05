@@ -6431,6 +6431,11 @@ export interface ShareOfferRevokeParams {
   /** The offer's id. */
   offerId: string
 }
+/** Which offers to read. */
+export interface ShareOffersParams {
+  /** true: every offer the caller posted and has not withdrawn, whether or not its gateway's registration is live, instead of the live offers reaching them. */
+  sent?: boolean
+}
 /** One offer reaching the caller. */
 export interface ShareOfferView {
   /** The offer's id. */
@@ -6447,7 +6452,7 @@ export interface ShareOfferView {
   /** When it was posted, in Unix milliseconds. */
   offeredAtMs: number
 }
-/** Every live offer reaching the caller or a team they are in. */
+/** Every live offer reaching the caller or a team they are in, or with sent every offer the caller posted. */
 export interface ShareOffersResult {
   /** At most 1024. */
   offers: ShareOfferView[]
@@ -6494,6 +6499,10 @@ export interface OrgLinkView {
 /** Result of org.link and org.linkStatus. */
 export interface OrgLinkStatusResult {
   link?: OrgLinkView
+  /** org.linkStatus only: this gateway's Ed25519 public key, the one its offers name, linked or not. */
+  gatewayKey?: string
+  /** org.linkStatus only, with a link: the linked organization's people and teams that hold a live share on this gateway, at most 128, each once. */
+  sharedWith?: OfferSubject[]
 }
 /** Result of org.unlink: the link is gone, every share with that organization's people and teams is removed, and their open sessions end. */
 export interface OrgUnlinkResult {

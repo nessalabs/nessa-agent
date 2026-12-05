@@ -7063,6 +7063,12 @@ pub struct ShareOfferRevokeParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareOffersParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ShareOfferView {
     pub offer_id: String,
     pub gateway_key: String,
@@ -7140,6 +7146,10 @@ pub struct OrgLinkView {
 pub struct OrgLinkStatusResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<OrgLinkView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_with: Option<Vec<OfferSubject>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -11522,10 +11532,9 @@ impl ProductMethod {
             ProductMethod::ShareOfferRevoke => ProductParams::ShareOfferRevoke(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
-            ProductMethod::ShareOffers => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::ShareOffers,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::ShareOffers => ProductParams::ShareOffers(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::OrgLink => {
                 ProductParams::OrgLink(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
@@ -11790,7 +11799,7 @@ pub enum ProductParams {
     OrgAttestSession(OrgAttestSessionParams),
     ShareOffer(ShareOfferParams),
     ShareOfferRevoke(ShareOfferRevokeParams),
-    ShareOffers,
+    ShareOffers(ShareOffersParams),
     OrgLink(OrgLinkParams),
     OrgGatewayProof(OrgGatewayProofParams),
     OrgUnlink,
@@ -12056,7 +12065,7 @@ impl ProductParams {
             ProductParams::OrgAttestSession(_) => ProductMethod::OrgAttestSession,
             ProductParams::ShareOffer(_) => ProductMethod::ShareOffer,
             ProductParams::ShareOfferRevoke(_) => ProductMethod::ShareOfferRevoke,
-            ProductParams::ShareOffers => ProductMethod::ShareOffers,
+            ProductParams::ShareOffers(_) => ProductMethod::ShareOffers,
             ProductParams::OrgLink(_) => ProductMethod::OrgLink,
             ProductParams::OrgGatewayProof(_) => ProductMethod::OrgGatewayProof,
             ProductParams::OrgUnlink => ProductMethod::OrgUnlink,

@@ -16,12 +16,14 @@ import { OwnerMark, ReadFailure, type Shown } from "../../teams"
 import type { SharesGateway } from "../adapters/shares-gateway"
 import {
   accessLabels,
+  candidateSubject,
   endChoices,
   endLabel,
   sameSubject,
   shareAccesses,
   subjectKey,
   subjectName,
+  type CandidateOrganization,
   type Candidates,
   type SharedWork,
   type ShareAccess,
@@ -42,18 +44,25 @@ interface Offer {
 
 function offers(candidates: Candidates | undefined): readonly Offer[] {
   if (!candidates) return []
+  const where = (organization: CandidateOrganization | undefined) =>
+    organization ? `In ${organization.name}` : undefined
   return [
     ...candidates.people
       .filter((person) => !person.you)
       .map((person) => ({
-        subject: { kind: "person" as const, id: person.id },
-        name: person.id,
+        subject: candidateSubject("person", person),
+        name: person.name,
+        detail: where(person.organization),
       })),
-    ...candidates.teams.map((team) => ({
-      subject: { kind: "group" as const, id: team.id },
-      name: team.name,
-      detail: team.people === 1 ? "1 person" : `${team.people} people`,
-    })),
+    ...candidates.teams.map((team) => {
+      const people = team.people === 1 ? "1 person" : `${team.people} people`
+      const organization = where(team.organization)
+      return {
+        subject: candidateSubject("group", team),
+        name: team.name,
+        detail: organization ? `${people} · ${organization}` : people,
+      }
+    }),
   ]
 }
 

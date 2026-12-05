@@ -32,7 +32,15 @@ const shot = (run, page, name) =>
     : undefined
 
 /** The owner's window shares the chat from its row's menu: Share…, the person, the access. */
-async function shareFromWindow(run, page, conversationId, principalId, access, failures) {
+export async function shareFromWindow(
+  run,
+  page,
+  conversationId,
+  principalId,
+  access,
+  failures,
+  offered = `person:${principalId}`,
+) {
   const row = page.locator(`[data-session-row="${conversationId}"]`).first()
   const dialog = page.locator(".shares-dialog")
   const opened = await waitFor(async () => {
@@ -51,7 +59,7 @@ async function shareFromWindow(run, page, conversationId, principalId, access, f
     return false
   }
   await dialog.locator("[data-share-find]").fill(principalId)
-  const offer = dialog.locator(`[data-share-offer="person:${principalId}"]`)
+  const offer = dialog.locator(`[data-share-offer="${offered}"]`)
   if (
     !(await offer.waitFor({ timeout: 15_000 }).then(
       () => true,

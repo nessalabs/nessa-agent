@@ -305,6 +305,8 @@ export interface DesktopGatewayRegistry extends GatewayRegistryPort {
   remoteAttachmentApi(gatewayId: string): Promise<AttachmentApi>
   /** The connected client of a remote gateway, for the vertical that calls it directly (Issues). */
   remoteClient(gatewayId: string): Promise<object>
+  /** The remote gateways the window signed in to as an organization (a hosted sign-in is their credential). */
+  organizations(): readonly GatewaySnapshot[]
   onTopologyChange(listener: () => void): () => void
   localIdentity(): Promise<string | undefined>
 }
@@ -823,6 +825,13 @@ export function createGatewayRegistry(
 
   const registry: DesktopGatewayRegistry = {
     list: listSnapshots,
+
+    organizations: () =>
+      listSnapshots().filter((snapshot) => {
+        if (snapshot.isLocal) return false
+        const credential = credentialOf(snapshot.gatewayId)
+        return credential !== null && hostedTokensOf(credential) !== undefined
+      }),
 
     subscribe(listener) {
       listeners.add(listener)

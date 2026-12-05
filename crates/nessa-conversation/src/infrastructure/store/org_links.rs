@@ -1,11 +1,13 @@
 use super::{failed, stored_time, time, unreadable, LocalConversationStore};
-use crate::application::{ConversationError, ConversationFuture, HeldOrgLink, OrgLinkStore};
+use crate::application::{
+    ConversationError, ConversationFuture, HeldOrgLink, OrgLinkShares, OrgLinkStore,
+};
 use nessa_auth::application::{
     org_link::{OrgLink, OrgLinkParts, OrgLinks},
     ports::{AccessError, PortFuture},
 };
 use nessa_auth::domain::{
-    org_statement::ORG_SUBJECT_PREFIX, pairing::DeviceKey, OrganizationId, PrincipalId,
+    org_statement::ORG_SUBJECT_PREFIX, pairing::DeviceKey, OrganizationId, OwnerRef, PrincipalId,
 };
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
@@ -114,9 +116,54 @@ fn record(connection: &Connection, change: &Change<'_>) -> Result<(), Conversati
     Ok(())
 }
 
+fn org_link_shares(
+    connection: &mut Connection,
+    at_ms: u64,
+    most: usize,
+) -> Result<Option<OrgLinkShares>, ConversationError> {
+    let transaction = connection.transaction().map_err(failed)?;
+    let Some(link) = linked_org(&transaction)? else {
+        return Ok(None);
+    };
+    let prefix = org_prefix(link.organization());
+    let limit = i64::try_from(most).map_err(|_| ConversationError::Metadata)?;
+    let mut statement = transaction
+        .prepare(
+            "SELECT DISTINCT subject_kind, subject_id FROM grants.resource_shares \
+             WHERE substr(subject_id, 1, length(?1)) = ?1 \
+               AND (ends_at_ms IS NULL OR ends_at_ms > ?2) \
+             ORDER BY subject_kind, subject_id LIMIT ?3",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![prefix, stored_time(at_ms)?, limit], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(failed)?;
+    let mut shared_with = Vec::new();
+    for row in rows {
+        let (kind, id) = row.map_err(failed)?;
+        let subject = id
+            .strip_prefix(prefix.as_str())
+            .and_then(|id| OwnerRef::parse(&kind, id))
+            .ok_or_else(|| unreadable("grants.resource_shares", &id))?;
+        shared_with.push(subject);
+    }
+    drop(statement);
+    Ok(Some(OrgLinkShares { link, shared_with }))
+}
+
 impl OrgLinkStore for LocalConversationStore {
     fn held_org_link(&self) -> ConversationFuture<'_, Option<HeldOrgLink>> {
         self.run(|connection| held_org_link(connection))
+    }
+
+    fn org_link_shares(
+        &self,
+        at_ms: u64,
+        most: usize,
+    ) -> ConversationFuture<'_, Option<OrgLinkShares>> {
+        self.run(move |connection| org_link_shares(connection, at_ms, most))
     }
 
     fn link_org<'a>(

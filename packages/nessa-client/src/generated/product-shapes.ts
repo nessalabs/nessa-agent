@@ -644,6 +644,7 @@ export type ProductShapeName =
   | "ShareOfferResult"
   | "ShareOfferRevokeParams"
   | "ShareOfferView"
+  | "ShareOffersParams"
   | "ShareOffersResult"
   | "ShareReceivedCursor"
   | "ShareReceivedParams"
@@ -1992,7 +1993,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   OrgLinkParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"organizationName":{"type":["string"],"minLength":1,"maxLength":120,"x-utf8MaxBytes":480},"keys":{"type":["array"],"minItems":1,"maxItems":4,"items":{"type":["string"],"pattern":"^[0-9a-f]{64}$","minLength":64,"maxLength":64,"x-utf8MaxBytes":64}},"registration":{"type":["string"],"minLength":1,"maxLength":16384,"x-utf8MaxBytes":16384},"relay":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512}},"required":["organizationId","organizationName","keys","registration"]}',
   OrgLinkStatusResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"link":{"$ref":"OrgLinkView"}},"required":[]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"link":{"$ref":"OrgLinkView"},"gatewayKey":{"type":["string"],"pattern":"^[0-9a-f]{64}$","minLength":64,"maxLength":64,"x-utf8MaxBytes":64},"sharedWith":{"type":["array"],"maxItems":128,"items":{"$ref":"OfferSubject"}}},"required":[]}',
   OrgLinkView:
     '{"type":["object"],"additionalProperties":false,"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"organizationName":{"type":["string"],"minLength":1,"maxLength":120,"x-utf8MaxBytes":480},"keys":{"type":["array"],"minItems":1,"maxItems":4,"items":{"type":["string"],"pattern":"^[0-9a-f]{64}$","minLength":64,"maxLength":64,"x-utf8MaxBytes":64}},"registeredUntilMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"relay":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512}},"required":["organizationId","organizationName","keys","registeredUntilMs"]}',
   OrgStatementResult:
@@ -2248,6 +2249,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"offerId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64}},"required":["offerId"]}',
   ShareOfferView:
     '{"type":["object"],"additionalProperties":false,"properties":{"offerId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"gatewayKey":{"type":["string"],"pattern":"^[0-9a-f]{64}$","minLength":64,"maxLength":64,"x-utf8MaxBytes":64},"relay":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255},"from":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"subject":{"$ref":"OfferSubject"},"title":{"type":["string"],"minLength":1,"maxLength":200,"x-utf8MaxBytes":200},"offeredAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["offerId","gatewayKey","from","subject","offeredAtMs"]}',
+  ShareOffersParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"sent":{"type":["boolean"]}},"required":[]}',
   ShareOffersResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"offers":{"type":["array"],"maxItems":1024,"items":{"$ref":"ShareOfferView"}}},"required":["offers"]}',
   ShareReceivedCursor:

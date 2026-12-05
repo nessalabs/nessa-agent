@@ -34,6 +34,7 @@ export const css = {
   organizationAddress: "[data-organization-address]",
   organizationSignIn: '[data-organization-action="sign-in"]',
   devicesPhoneTile: '[data-devices-add="phone"]',
+  macOrganization: "[data-mac-organization]",
   channelSettingsOpen: "[data-channel-settings-open]",
   channelSettingsDialog: "[data-channel-settings]",
   localLifetimes: "[data-local-lifetimes]",
@@ -452,6 +453,8 @@ export const owningTranscriptMessage =
 /** Parameterized selectors, built before passing their strings to the page. */
 export const selectorFor = {
   /** A row in the open Settings tab, by its catalogue id. */
+  macOrganizationAction: (action) => `[data-mac-organization-action="${action}"]`,
+  macOrganizationConfirm: (action) => `[data-mac-organization-confirm="${action}"]`,
   settingRow: (id) => `#settings-panel [data-setting="${id}"]`,
   appFeature: (id) => `#settings-panel [data-feature="${id}"]`, // a feature's row under Advanced › Mode, listed only in Advanced
   appFrameIn: (place) => `[data-app-frame="${place}"]`, // the app's frame in one place: inline, panel, window

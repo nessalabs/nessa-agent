@@ -1,0 +1,32 @@
+.org-link {
+  margin-top: 24px;
+}
+
+.org-link-lede {
+  margin: 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-body);
+  line-height: 1.5;
+}
+
+.org-link-facts {
+  margin-top: 14px;
+}
+
+.org-link-value {
+  color: var(--desktop-muted);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.org-link-key {
+  white-space: nowrap;
+  font-family: var(--nessa-font-mono);
+  font-size: var(--desktop-text-footnote);
+}
+
+.org-link-why {
+  margin: 12px 0 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}

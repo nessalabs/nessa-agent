@@ -321,6 +321,51 @@ fn only_the_sender_withdraws_and_offers_survive_reopen() {
 }
 
 #[test]
+fn a_sender_reads_every_offer_they_posted_and_none_of_anyone_else() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    register(&store, "owner", 7, NOW + DAY);
+    register(&store, "reader", 9, NOW + DAY);
+    let kept = offer(
+        &store,
+        "owner",
+        request("r1", 7, OwnerRef::Person(who("reader"))),
+        NOW,
+    )
+    .unwrap();
+    let gone = offer(
+        &store,
+        "owner",
+        request("r2", 7, OwnerRef::Person(who("eve"))),
+        NOW,
+    )
+    .unwrap();
+    offer(
+        &store,
+        "reader",
+        request("r3", 9, OwnerRef::Person(who("eve"))),
+        NOW,
+    )
+    .unwrap();
+    ready(store.withdraw(&org(), &who("owner"), &gone, NOW, &policy())).unwrap();
+    let sent = |person: &str| -> Vec<String> {
+        ready(store.sent(&org(), &who(person), &policy()))
+            .unwrap()
+            .into_iter()
+            .map(|offer| offer.id)
+            .collect()
+    };
+    assert_eq!(sent("owner"), vec![kept.clone()]);
+    assert_eq!(sent("eve"), Vec::<String>::new());
+    assert!(reaching_ids(&store, "reader", NOW + 2 * DAY).is_empty());
+    assert_eq!(sent("owner"), vec![kept]);
+    assert_eq!(
+        ready(store.sent(&org(), &who("stranger"), &policy())).map(|offers| offers.len()),
+        Err(OfferRefusal::NotAMember)
+    );
+}
+
+#[test]
 fn a_lapsed_registration_is_pruned_with_its_offers_on_the_next_write() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory);

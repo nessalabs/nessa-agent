@@ -16386,6 +16386,18 @@
       },
       "required": ["offerId"]
     },
+    "ShareOffersParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Which offers to read.",
+      "properties": {
+        "sent": {
+          "type": "boolean",
+          "description": "true: every offer the caller posted and has not withdrawn, whether or not its gateway's registration is live, instead of the live offers reaching them."
+        }
+      },
+      "required": []
+    },
     "ShareOfferView": {
       "type": "object",
       "additionalProperties": false,
@@ -16440,7 +16452,7 @@
     "ShareOffersResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Every live offer reaching the caller or a team they are in.",
+      "description": "Every live offer reaching the caller or a team they are in, or with sent every offer the caller posted.",
       "properties": {
         "offers": {
           "type": "array",
@@ -16570,7 +16582,24 @@
       "type": "object",
       "additionalProperties": false,
       "description": "Result of org.link and org.linkStatus.",
-      "properties": { "link": { "$ref": "#/$defs/OrgLinkView" } },
+      "properties": {
+        "link": { "$ref": "#/$defs/OrgLinkView" },
+        "gatewayKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "org.linkStatus only: this gateway's Ed25519 public key, the one its offers name, linked or not."
+        },
+        "sharedWith": {
+          "type": "array",
+          "maxItems": 128,
+          "items": { "$ref": "#/$defs/OfferSubject" },
+          "x-whole": "crates/nessa-auth/src/application/org_offers.rs#MAX_OFFERS_PER_SENDER",
+          "description": "org.linkStatus only, with a link: the linked organization's people and teams that hold a live share on this gateway, at most 128, each once."
+        }
+      },
       "required": []
     },
     "OrgUnlinkResult": {

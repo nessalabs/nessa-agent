@@ -1479,7 +1479,7 @@
     },
     {
       "name": "share.offers",
-      "params": null,
+      "params": "ShareOffersParams",
       "grant": "conversation.write",
       "readOnly": true,
       "destructive": false
