@@ -1,6 +1,7 @@
 //! Original tickets and cancellation-independent physical ownership.
 use super::ports::{ProductConnector, ProductInterrupt, ProductWake};
-use super::worker::{self, Open};
+use super::worker::{self, Open, Route};
+use crate::local_product::HostedAddress;
 use crate::read_only_sync::application::GatewayError;
 use nessa_auth::adapters::pairing::NativeIdentity;
 use nessa_protocol::clock::Clock;
@@ -341,6 +342,50 @@ impl ProductSession {
         wake: Arc<dyn ProductWake>,
         limits: ProductLimits,
     ) -> Self {
+        Self::prepared(
+            Route::Native {
+                address,
+                identity,
+                pin,
+                credential,
+            },
+            instance,
+            connector,
+            clock,
+            wake,
+            limits,
+        )
+    }
+    /// The same session to a hosted organization gateway at `address`,
+    /// opened with the identity provider's `id_token`. Everything after the
+    /// opening (requests, events, close, drain) is the same as a paired
+    /// gateway's.
+    pub fn prepare_hosted(
+        address: HostedAddress,
+        id_token: String,
+        instance: String,
+        connector: Arc<dyn ProductConnector>,
+        clock: Arc<dyn Clock>,
+        wake: Arc<dyn ProductWake>,
+        limits: ProductLimits,
+    ) -> Self {
+        Self::prepared(
+            Route::Hosted { address, id_token },
+            instance,
+            connector,
+            clock,
+            wake,
+            limits,
+        )
+    }
+    fn prepared(
+        route: Route,
+        instance: String,
+        connector: Arc<dyn ProductConnector>,
+        clock: Arc<dyn Clock>,
+        wake: Arc<dyn ProductWake>,
+        limits: ProductLimits,
+    ) -> Self {
         let owner = Arc::new(Owner {
             state: Mutex::new(State {
                 ready: None,
@@ -361,10 +406,7 @@ impl ProductSession {
             limits,
         });
         let open = Open {
-            address,
-            identity,
-            pin,
-            credential,
+            route,
             instance,
             connector,
         };

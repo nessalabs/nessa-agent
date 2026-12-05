@@ -16,6 +16,7 @@
 #[cfg(feature = "cli")]
 pub mod composition;
 pub mod hosted;
+mod hosted_link;
 pub mod outbox;
 pub mod pairing;
 pub mod product;

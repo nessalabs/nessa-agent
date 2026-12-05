@@ -1,4 +1,5 @@
 //! Injected socket/independent stop/wake effects for the product owner.
+use crate::local_product::HostedAddress;
 use nessa_auth::application::pairing::ClientPendingStore;
 use nessa_protocol::relay::RelayAddress;
 use nessa_protocol::tunnel::{TunnelAddress, TunnelSecret};
@@ -32,6 +33,21 @@ pub struct ConnectedProduct {
 pub trait ProductConnector: Send + Sync {
     /// Connect the original numeric address within the handshake budget.
     fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<ConnectedProduct>;
+    /// Open a hosted organization gateway's link within the handshake
+    /// budget: its WebSocket, bridged to a loopback socket that carries the
+    /// same frames a paired gateway's channel does.
+    fn connect_hosted(
+        &self,
+        address: &HostedAddress,
+        timeout: Duration,
+    ) -> IoResult<ConnectedProduct> {
+        let socket = crate::hosted_link::dial(address, timeout)?;
+        let interrupt = Arc::new(Socket(socket.try_clone()?));
+        Ok(ConnectedProduct {
+            stream: Box::new(Socket(socket)),
+            interrupt,
+        })
+    }
 }
 /// Versioned wake port. Waiting on a previously observed revision avoids a lost
 /// notification between checking shared state and parking.

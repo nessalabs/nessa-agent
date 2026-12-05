@@ -1,6 +1,7 @@
 //! The sole physical pump and its canonical retained-session handshake adapter.
-use super::ports::{ProductConnector, ProductStream};
+use super::ports::{ConnectedProduct, ProductConnector, ProductStream};
 use super::session::{lock, Owner, ProductCompletion, ProductFailure};
+use crate::local_product::HostedAddress;
 use crate::protected::Channel;
 use crate::read_only_sync::application::{
     Cancellation, GatewayConnector, GatewayError, GatewayPolicy, GatewayStream,
@@ -17,12 +18,25 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub(super) struct Open {
-    pub(super) address: SocketAddr,
-    pub(super) identity: Arc<NativeIdentity>,
-    pub(super) pin: [u8; 44],
-    pub(super) credential: String,
+    pub(super) route: Route,
     pub(super) instance: String,
     pub(super) connector: Arc<dyn ProductConnector>,
+}
+/// Which gateway a session opens to, with what it proves there.
+pub(super) enum Route {
+    /// A paired gateway's native address, with the device's key, the gateway
+    /// key it pinned, and its issued credential id.
+    Native {
+        address: SocketAddr,
+        identity: Arc<NativeIdentity>,
+        pin: [u8; 44],
+        credential: String,
+    },
+    /// A hosted organization gateway, with the identity provider's ID token.
+    Hosted {
+        address: HostedAddress,
+        id_token: String,
+    },
 }
 struct Stop(Arc<Owner>);
 impl Cancellation for Stop {
@@ -37,9 +51,16 @@ struct Connector<'a> {
     open: &'a Open,
     owner: Arc<Owner>,
 }
-impl GatewayConnector for Connector<'_> {
-    fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<Box<dyn GatewayStream>> {
-        let connected = self.open.connector.connect(address, timeout)?;
+impl Connector<'_> {
+    fn hosted(
+        &self,
+        address: &HostedAddress,
+        timeout: Duration,
+    ) -> IoResult<Box<dyn GatewayStream>> {
+        let connected = self.open.connector.connect_hosted(address, timeout)?;
+        Ok(self.adopt(connected))
+    }
+    fn adopt(&self, connected: ConnectedProduct) -> Box<dyn GatewayStream> {
         let stopped = {
             let mut state = lock(&self.owner.state);
             state.interrupt = Some(connected.interrupt.clone());
@@ -51,10 +72,16 @@ impl GatewayConnector for Connector<'_> {
         if stopped {
             self.owner.interrupt(connected.interrupt.as_ref());
         }
-        Ok(Box::new(Stream {
+        Box::new(Stream {
             inner: connected.stream,
             owner: self.owner.clone(),
-        }))
+        })
+    }
+}
+impl GatewayConnector for Connector<'_> {
+    fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<Box<dyn GatewayStream>> {
+        let connected = self.open.connector.connect(address, timeout)?;
+        Ok(self.adopt(connected))
     }
 }
 struct Stream {
@@ -99,27 +126,48 @@ pub(super) fn run(owner: Arc<Owner>, open: Open) {
     // pump's socket has dropped before the owner announces physical drain.
     owner.finish(cause);
 }
+/// The client id the phone opens every product session as.
+const CLIENT_ID: &str = "app.nessa.mobile";
 fn pump(owner: &Arc<Owner>, open: &Open) -> Result<(), ProductFailure> {
     let limits = owner.limits;
     let connector = Connector {
         open,
         owner: owner.clone(),
     };
-    let session = Session::connect_surface(
-        open.address,
-        DeviceEvidence {
-            identity: &open.identity,
-            pin: open.pin,
-            credential: &open.credential,
-        },
-        "app.nessa.mobile",
-        ProductSurfaceKind::Panel,
-        &open.instance,
-        &connector,
-        owner.clock.clone(),
-        Arc::new(Stop(owner.clone())),
-        GatewayPolicy::new(limits.handshake_ms, limits.request_ms, limits.events)?,
-    )?;
+    let policy = GatewayPolicy::new(limits.handshake_ms, limits.request_ms, limits.events)?;
+    let stop = Arc::new(Stop(owner.clone()));
+    let session = match &open.route {
+        Route::Native {
+            address,
+            identity,
+            pin,
+            credential,
+        } => Session::connect_surface(
+            *address,
+            DeviceEvidence {
+                identity,
+                pin: *pin,
+                credential,
+            },
+            CLIENT_ID,
+            ProductSurfaceKind::Panel,
+            &open.instance,
+            &connector,
+            owner.clock.clone(),
+            stop,
+            policy,
+        )?,
+        Route::Hosted { address, id_token } => Session::connect_hosted_surface(
+            &|timeout| connector.hosted(address, timeout),
+            id_token,
+            CLIENT_ID,
+            ProductSurfaceKind::Panel,
+            &open.instance,
+            owner.clock.clone(),
+            stop,
+            policy,
+        )?,
+    };
     let (mut channel, ready) = session.into_product_channel();
     // Retain the factual opening even when a simultaneous stop fences new work.
     lock(&owner.state).ready = Some(Arc::new(ready));
