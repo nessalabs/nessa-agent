@@ -163,9 +163,9 @@ describe("team chat profile (TeamChatProfile.tla)", () => {
       undefined,
     )
     expect(shownProfile({ profiles: [profile("p1")] }, undefined)?.id).toBe("p1")
-    expect(shownProfile({ profiles: [profile("p1")], bound: "gone" }, undefined)?.id).toBe(
-      "p1",
-    )
+    expect(
+      shownProfile({ profiles: [profile("p1")], bound: "gone" }, undefined)?.id,
+    ).toBe("p1")
   })
 
   it("drops a pick once a read shows it bound, or no longer usable", () => {

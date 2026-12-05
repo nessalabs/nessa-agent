@@ -245,7 +245,8 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   )
   const modelBusy = useRememberedValue(sessionId, modelBusyLive)
   const modelNote = modelPickerNote(modelChoice, modelControl, modelBusy)
-  const sendDraft = () => send({ draft, imageIds: images.images.map((image) => image.id) })
+  const sendDraft = () =>
+    send({ draft, imageIds: images.images.map((image) => image.id) })
   const profile = useComposerProfile(sessionId, sendDraft)
   return (
     <>

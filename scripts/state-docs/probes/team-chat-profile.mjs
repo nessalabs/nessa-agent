@@ -15,8 +15,8 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        "Refused == phase' = \"picking\"",
-        "Refused == phase' = \"idle\"",
+        'Refused == phase\' = "picking"',
+        'Refused == phase\' = "idle"',
       ),
   },
   {
@@ -48,8 +48,8 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        "Go(p) == phase' = \"binding\"",
-        "Go(p) == IF p = feed THEN phase' = \"submitting\" ELSE phase' = \"binding\"",
+        'Go(p) == phase\' = "binding"',
+        'Go(p) == IF p = feed THEN phase\' = "submitting" ELSE phase\' = "binding"',
       ),
   },
   {
@@ -57,7 +57,11 @@ export const probes = [
     name: "Send submits without binding",
     expectedRules: ["QuietSendLands"],
     mutate: (spec) =>
-      replaceExactlyOnce(spec, "Go(p) == phase' = \"binding\"", "Go(p) == phase' = \"submitting\""),
+      replaceExactlyOnce(
+        spec,
+        'Go(p) == phase\' = "binding"',
+        'Go(p) == phase\' = "submitting"',
+      ),
   },
   {
     document,
@@ -66,8 +70,8 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        "THEN phase' = \"picking\" /\\ UNCHANGED sentWith",
-        "THEN phase' = \"submitting\" /\\ UNCHANGED sentWith",
+        'THEN phase\' = "picking" /\\ UNCHANGED sentWith',
+        'THEN phase\' = "submitting" /\\ UNCHANGED sentWith',
       ),
   },
 ]

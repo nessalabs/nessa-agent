@@ -13,8 +13,7 @@ export interface ChatProfiles {
 }
 
 export type ChatProfilesRead =
-  | { readonly kind: "read"; readonly value: ChatProfiles }
-  | { readonly kind: "failed" }
+  { readonly kind: "read"; readonly value: ChatProfiles } | { readonly kind: "failed" }
 
 const refusals: ReadonlySet<string> = new Set(["profile_required", "profile_not_usable"])
 
@@ -44,9 +43,6 @@ export function pickAfterRead(
   return read.profiles.some((profile) => profile.id === picked) ? picked : undefined
 }
 
-export function pickOf(
-  read: ChatProfiles | undefined,
-  id: string,
-): string | undefined {
+export function pickOf(read: ChatProfiles | undefined, id: string): string | undefined {
   return read?.bound === id ? undefined : id
 }

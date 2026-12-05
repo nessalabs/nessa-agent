@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { openSettings } from "../../../settings"
 import { useFeature } from "../../../app-mode"
 import type { ComposerProfile } from "../../../ui/composer-profile-picker"
-import { pickProfile, readChatProfiles, resendMessage } from "../../adapters/store/commands"
+import {
+  pickProfile,
+  readChatProfiles,
+  resendMessage,
+} from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { profileForNextTurn, teamChat } from "../../adapters/store/profile-commands"
 import { selectFailedMessage } from "../../adapters/store/selectors"

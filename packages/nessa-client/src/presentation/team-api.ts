@@ -27,8 +27,7 @@ export type ProfileDraft = {
 export type ConnectorDraft = Omit<ConnectorCreateParams, "requestId" | "revision">
 
 export type ProfileTarget =
-  | { readonly conversationId: string }
-  | { readonly channelId: string }
+  { readonly conversationId: string } | { readonly channelId: string }
 
 export type TeamApi = {
   profiles(ownerId?: string): Promise<ProfileListResult>
