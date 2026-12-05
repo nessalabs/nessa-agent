@@ -195,6 +195,8 @@ async fn a_reported_answer_settles_one_row_per_provider_request() {
         .map(|(name, _)| name.to_ascii_lowercase())
         .collect();
     assert_eq!(names, vec!["content-type", "anthropic-version"]);
+    let sent: serde_json::Value = serde_json::from_slice(&seen[0].body).unwrap();
+    assert_eq!(sent["service_tier"], "standard_only");
     assert_eq!(seen[0].idempotency, rows[0].request_id);
     assert_eq!(
         rows[0].provider_request_id.as_deref(),

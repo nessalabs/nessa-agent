@@ -23,6 +23,8 @@ model:
     Reconcile: "The new holder forfeits every permit another process left open, then
       serves."
     Admit: "A request takes a permit, checking the hold in the same transaction."
+    AdmitLost: "The admit commits but its answer is lost; the process writes a
+      refused row for that request id."
     Settle: "The request's row is written; the store refuses it when this process no
       longer holds a live hold."
     Expire: "Time passes without a renewal and the hold runs out."
@@ -31,9 +33,9 @@ model:
     Crash: "The process dies with requests in flight."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T08:28:17.297Z
+  date: 2026-12-05T08:49:29.836Z
   config: tla/services/gateway/EgressLedgerHold.cfg
-  modelDigest: 0be40c6026218f95ab630741ddb780365ed84e32564d7c24e2dcc51801fe7c39
+  modelDigest: 4f47beb11a8124202652e1291c7bef1132196ba68cf1eefdd6c3b95c0abd3e41
   states: 1027
   held:
     - TypeOK
@@ -71,7 +73,9 @@ it with `Settle` while it holds a live hold; otherwise the next holder's
 
 - `OneEndPerPermit`: every permit is ended by at most one row.
 - `NoOrphanUnderLiveHold`: while a process holds a live hold, every open
-  permit it owns is one it can still settle. A permit whose row the store
+  permit it owns is one it can still settle. In the code every admitted
+  permit is held by a guard that writes its row when the request's work ends
+  any way other than a settle (a refusal, a panic, a lost admit answer). A permit whose row the store
   refused is therefore never stuck behind a holder that will not reconcile it.
 
 ## Scenario
@@ -92,6 +96,7 @@ defence is in the model and that the control removes the defence.
 | --- | --- | --- | --- |
 | `Reconcile`: a successor takes a hold that ran out while the old process still has requests in flight | `Fence` | Admit, settle and reconcile without checking the hold | `OneEndPerPermit` |
 | `Expire`: the hold runs out while the process's settles are refused, and it renews later | `NoRetake` | Take a lapsed own hold back and keep serving | `NoOrphanUnderLiveHold` |
+| `AdmitLost`: the store commits an admit but the answer is lost | `SettleLostAdmit` | Write no row after an admit whose answer was lost | `NoOrphanUnderLiveHold` |
 
 ## Negative controls and witnesses
 
@@ -103,5 +108,6 @@ able to break into the `Witness` slot.
 | --- | --- |
 | Admit, settle and reconcile without checking the hold | `OneEndPerPermit` |
 | Take a lapsed own hold back and keep serving | `NoOrphanUnderLiveHold` |
+| Write no row after an admit whose answer was lost | `NoOrphanUnderLiveHold` |
 | Witness: a successor forfeits a permit an earlier process admitted | `Witness` |
 | Witness: a permit settles | `Witness` |

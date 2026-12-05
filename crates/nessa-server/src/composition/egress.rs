@@ -4,7 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use nessa_deployment::{DeploymentId, Epoch};
-use nessa_gateway::env::Environment;
+use nessa_gateway::cli::entrypoint::EGRESS_HELP;
+use nessa_gateway::env::{self as gateway_env, Environment};
 use nessa_model_egress::application::{
     Egress, EgressParts, EgressStore, EpochView, Held, ModelGateway, TokenVerifier,
 };
@@ -12,10 +13,13 @@ use nessa_model_egress::domain::PriceTable;
 use nessa_model_egress::infrastructure::anthropic::{self, AnthropicGateway};
 use nessa_model_egress::infrastructure::keys_file::FileModelKeys;
 use nessa_model_egress::infrastructure::openai::{self, OpenaiGateway};
+use nessa_model_egress::infrastructure::price_book;
 use nessa_model_egress::infrastructure::route_term::CachedTerm;
-use nessa_model_egress::infrastructure::signer::SignerFiles;
+use nessa_model_egress::infrastructure::signer::{Ed25519Check, SignerFiles};
 use nessa_model_egress::infrastructure::{http, Ledger, SCHEMA};
 use nessa_model_egress::LOCAL_DEPLOYMENT;
+use nessa_postgres::{BlockingDatabase, DeploymentSchemas, PoolOptions};
+use nessa_sql::{PostgresTarget, SqlStore};
 use tokio::net::TcpListener;
 
 use crate::core::RunError;
@@ -24,6 +28,7 @@ const HOLD_TTL_MS: u64 = 10_000;
 const RENEW_EVERY: Duration = Duration::from_secs(3);
 const BUSY_RETRY: Duration = Duration::from_secs(1);
 const DRAIN_WITHIN: Duration = Duration::from_secs(30);
+const GRACE: Duration = Duration::from_secs(90);
 
 const SHIPPED_PRICES: &str = include_str!("../../../../protocol/defaults/model-prices.json");
 
@@ -39,7 +44,7 @@ fn failed(what: &str) -> impl Fn(&dyn std::fmt::Display) -> RunError + '_ {
 
 pub(super) async fn execute(help: bool) -> Result<(), RunError> {
     if help {
-        let _ = std::io::stdout().write_all(nessa_gateway::cli::entrypoint::EGRESS_HELP.as_bytes());
+        let _ = std::io::stdout().write_all(EGRESS_HELP.as_bytes());
         return Ok(());
     }
     let listen = variable("NESSA_EGRESS_LISTEN").ok_or_else(|| {
@@ -51,6 +56,17 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
     let ledger = place.ledger().await?;
     let store: Arc<dyn EgressStore> = Arc::new(ledger);
     take_hold(store.as_ref()).await?;
+    let renewing = tokio::spawn(keep_hold(Arc::clone(&store)));
+    serve_holding(&place, &listen, prices, store, renewing).await
+}
+
+async fn serve_holding(
+    place: &Place,
+    listen: &str,
+    prices: Arc<PriceTable>,
+    store: Arc<dyn EgressStore>,
+    mut renewing: tokio::task::JoinHandle<RunError>,
+) -> Result<(), RunError> {
     let forfeited = store
         .reconcile()
         .await
@@ -66,9 +82,9 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
     let check = tokio::task::spawn_blocking(move || {
         let files = SignerFiles::in_directory(&signer);
         files.check().or_else(|_| {
-            files.signer().map(|signer| {
-                nessa_model_egress::infrastructure::signer::Ed25519Check::new(signer.public_key())
-            })
+            files
+                .signer()
+                .map(|signer| Ed25519Check::new(signer.public_key()))
         })
     })
     .await
@@ -97,7 +113,7 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
         prices,
     }));
     let work = egress.work();
-    let listener = TcpListener::bind(&listen)
+    let listener = TcpListener::bind(listen)
         .await
         .map_err(|error| RunError::Agent(format!("{listen}: cannot listen: {error}")))?;
     let address = listener.local_addr()?;
@@ -107,11 +123,30 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
         )));
     }
     let _ = writeln!(std::io::stderr(), "Model egress listening on {address}");
+    let (stop, stopping) = tokio::sync::watch::channel(false);
+    tokio::spawn(async move {
+        stopped().await;
+        let _ = stop.send(true);
+    });
+    let graceful = {
+        let mut stopping = stopping.clone();
+        async move {
+            let _ = stopping.wait_for(|stop| *stop).await;
+        }
+    };
+    let bounded = {
+        let mut stopping = stopping;
+        async move {
+            let _ = stopping.wait_for(|stop| *stop).await;
+            nessa_timer::clock::sleep(GRACE).await;
+        }
+    };
     let ended = tokio::select! {
-        served = http::serve(listener, egress, peer, stopped()) => {
+        served = http::serve(listener, egress, peer, graceful) => {
             served.map_err(|error| failed("serve")(&error))
         }
-        lost = keep_hold(store) => Err(lost),
+        () = bounded => Ok(()),
+        lost = &mut renewing => Err(lost.unwrap_or_else(|error| failed("ledger hold")(&error))),
     };
     if !work.drained(DRAIN_WITHIN).await {
         tracing::warn!(
@@ -119,6 +154,7 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
             "the egress stopped with ledger rows unwritten; the next start forfeits their permits"
         );
     }
+    renewing.abort();
     ended
 }
 
@@ -170,8 +206,7 @@ fn prices() -> Result<PriceTable, RunError> {
         Some(path) => std::fs::read_to_string(&path).map_err(|error| failed(&path)(&error))?,
         None => SHIPPED_PRICES.to_owned(),
     };
-    nessa_model_egress::infrastructure::price_book::load(&text)
-        .map_err(|error| failed("price book")(&error))
+    price_book::load(&text).map_err(|error| failed("price book")(&error))
 }
 
 struct Place {
@@ -203,39 +238,34 @@ impl Place {
     }
 
     fn signer_directory(&self) -> PathBuf {
-        variable("NESSA_TURN_SIGNER_DIR").map_or_else(
-            || nessa_gateway::env::turn_signer(&self.namespace),
-            PathBuf::from,
-        )
+        variable("NESSA_TURN_SIGNER_DIR")
+            .map_or_else(|| gateway_env::turn_signer(&self.namespace), PathBuf::from)
     }
 
     fn model_keys(&self) -> PathBuf {
-        nessa_gateway::env::egress_model_keys(&self.namespace)
+        gateway_env::egress_model_keys(&self.namespace)
     }
 
     async fn ledger(&self) -> Result<Ledger, RunError> {
         let url = variable("NESSA_LEDGER_DATABASE_URL");
         let deployment = local_deployment()?;
-        let path = nessa_gateway::env::egress_ledger(&self.namespace);
+        let path = gateway_env::egress_ledger(&self.namespace);
         tokio::task::spawn_blocking(move || -> Result<Ledger, RunError> {
             let store = match url {
                 Some(url) => {
-                    let database = nessa_postgres::BlockingDatabase::open(
-                        &url,
-                        nessa_postgres::PoolOptions::default(),
-                    )
-                    .map_err(|error| failed("ledger")(&error))?;
-                    let target = nessa_sql::PostgresTarget {
+                    let database = BlockingDatabase::open(&url, PoolOptions::default())
+                        .map_err(|error| failed("ledger")(&error))?;
+                    let target = PostgresTarget {
                         database,
-                        schema: nessa_postgres::DeploymentSchemas::usage(&deployment),
+                        schema: DeploymentSchemas::usage(&deployment),
                     };
-                    nessa_sql::SqlStore::postgres(&target, SCHEMA, Epoch::FIRST)
+                    SqlStore::postgres(&target, SCHEMA, Epoch::FIRST)
                 }
                 None => {
                     let directory = path.parent().unwrap_or_else(|| Path::new("."));
                     nessa_local_storage::create_directory(directory)
                         .map_err(|error| failed("ledger")(&error))?;
-                    nessa_sql::SqlStore::sqlite(&path, SCHEMA, Epoch::FIRST)
+                    SqlStore::sqlite(&path, SCHEMA, Epoch::FIRST)
                 }
             };
             store
@@ -249,7 +279,7 @@ impl Place {
     fn term(&self) -> Arc<dyn EpochView> {
         let namespace = self.namespace.clone();
         Arc::new(CachedTerm::local(move || {
-            nessa_gateway::env::read_local_term(&namespace)
+            gateway_env::read_local_term(&namespace)
         }))
     }
 }

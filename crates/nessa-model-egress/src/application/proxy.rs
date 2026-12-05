@@ -18,7 +18,8 @@ use super::term::EpochView;
 use super::token::{claims_term, TurnTokenVerifier};
 use super::work::{Work, Working};
 use crate::domain::{
-    normalize, Admission, CostMicros, LedgerOutcome, PriceTable, RequestId, RunRef, Usage,
+    normalize, Admission, CostMicros, LedgerOutcome, PriceTable, RequestId, RunRef, TokenUsage,
+    Usage,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -456,8 +457,8 @@ impl Egress {
             reserve,
             attribution,
         };
-        match self.parts.store.admit(&admit).await {
-            Ok(Admission::Admitted { .. }) => {}
+        let permit = match self.parts.store.admit(&admit).await {
+            Ok(Admission::Admitted { .. }) => Permit::new(settle, reserve),
             Ok(Admission::Refused { .. }) => {
                 return Answer::error(provider, 403, "permission_error", "nessa_budget_exhausted")
             }
@@ -467,9 +468,10 @@ impl Egress {
             }
             Err(error) => {
                 tracing::warn!(%error, "the egress store refused an admission");
+                Permit::new(settle, reserve).refused(LedgerOutcome::ProviderRefused);
                 return Answer::error(provider, 503, "api_error", "nessa_egress_unavailable");
             }
-        }
+        };
         let key = match self
             .parts
             .keys
@@ -478,17 +480,17 @@ impl Egress {
         {
             Ok(Some(key)) => key,
             Ok(None) => {
-                settle.refused(LedgerOutcome::RefusedKeyRemoved, reserve);
+                permit.refused(LedgerOutcome::RefusedKeyRemoved);
                 return Answer::error(provider, 403, "permission_error", "nessa_key_removed");
             }
             Err(error) => {
                 tracing::warn!(%error, "the model keys are unavailable");
-                settle.refused(LedgerOutcome::ProviderRefused, reserve);
+                permit.refused(LedgerOutcome::ProviderRefused);
                 return Answer::error(provider, 503, "api_error", "nessa_egress_unavailable");
             }
         };
         let Some(gateway) = self.gateway(provider) else {
-            settle.refused(LedgerOutcome::ProviderRefused, reserve);
+            permit.refused(LedgerOutcome::ProviderRefused);
             return Answer::not_found();
         };
         let request = UpstreamRequest {
@@ -496,23 +498,25 @@ impl Egress {
             method: incoming.method,
             path: path.to_owned(),
             headers: forwarded(&incoming.headers),
-            body: incoming.body,
+            body: shape.forwarded(incoming.body),
             model: shape.model.clone(),
             stream: shape.stream,
         };
         match gateway.forward(request, key, request_id).await {
-            Ok(exchange) => settle.stream(exchange, shape, reserve, prices),
+            Ok(exchange) => permit.stream(exchange, shape, prices),
             Err(UpstreamFailure::NotSent) => {
-                settle.refused(LedgerOutcome::ProviderRefused, reserve);
+                permit.refused(LedgerOutcome::ProviderRefused);
                 Answer::error(provider, 502, "api_error", "nessa_provider_unreachable")
             }
             Err(UpstreamFailure::Lost) => {
-                settle.later(LedgerOutcome::Forfeit, reserve, reserve);
+                permit.forfeit();
                 Answer::error(provider, 502, "api_error", "nessa_provider_unreachable")
             }
         }
     }
 }
+
+const CLIENT_STALL: std::time::Duration = std::time::Duration::from_secs(60);
 
 fn refused_metric(reason: TokenRefusal) {
     tracing::info!(metric = "nessa.egress.token_refused", reason = ?reason, "the egress refused a turn token");
@@ -544,7 +548,7 @@ impl Settle {
     async fn write(
         &self,
         outcome: LedgerOutcome,
-        usage: Option<crate::domain::TokenUsage>,
+        usage: Option<TokenUsage>,
         cost: CostMicros,
         reserved: CostMicros,
         provider_request_id: Option<String>,
@@ -577,14 +581,53 @@ impl Settle {
             }
         }
     }
+}
+
+struct Permit {
+    settle: Option<Settle>,
+    reserve: CostMicros,
+}
+
+impl Drop for Permit {
+    fn drop(&mut self) {
+        if let Some(settle) = self.settle.take() {
+            tracing::error!(request = %settle.request_id, "a permit's work ended without a row; it is forfeit");
+            settle.later(LedgerOutcome::Forfeit, self.reserve, self.reserve);
+        }
+    }
+}
+
+impl Permit {
+    fn new(settle: Settle, reserve: CostMicros) -> Self {
+        Self {
+            settle: Some(settle),
+            reserve,
+        }
+    }
+
+    fn take(mut self) -> (Settle, CostMicros) {
+        let settle = self.settle.take().expect("a permit is ended once");
+        (settle, self.reserve)
+    }
+
+    fn refused(self, outcome: LedgerOutcome) {
+        let (settle, reserve) = self.take();
+        settle.refused(outcome, reserve);
+    }
+
+    fn forfeit(self) {
+        let (settle, reserve) = self.take();
+        settle.later(LedgerOutcome::Forfeit, reserve, reserve);
+    }
 
     fn stream(
         self,
         exchange: UpstreamExchange,
         shape: RequestShape,
-        reserve: CostMicros,
         prices: Arc<PriceTable>,
     ) -> Answer {
+        let reserve = self.reserve;
+        let work = Arc::clone(&self.settle.as_ref().expect("a permit is ended once").work);
         let UpstreamExchange {
             status,
             headers,
@@ -594,36 +637,43 @@ impl Settle {
         } = exchange;
         let (sender, receiver) = tokio::sync::mpsc::channel::<Result<Bytes, std::io::Error>>(32);
         let refused = status >= 400;
-        let working = self.work.begin();
+        let working = work.begin();
+        let permit = self;
         tokio::spawn(async move {
             let _working = working;
             let mut client = Some(sender);
             while let Some(chunk) = body.next().await {
                 let chunk = chunk.map_err(|_| std::io::Error::other("the provider stream was cut"));
                 if let Some(open) = &client {
-                    if open.send(chunk).await.is_err() {
+                    let sent = tokio::select! {
+                        sent = open.send(chunk) => sent.is_ok(),
+                        () = nessa_timer::clock::sleep(CLIENT_STALL) => false,
+                    };
+                    if !sent {
                         client = None;
                     }
                 }
             }
             drop(client);
+            let (settle, _) = permit.take();
             if refused {
-                self.write(
-                    LedgerOutcome::ProviderRefused,
-                    None,
-                    CostMicros::ZERO,
-                    reserve,
-                    provider_request_id,
-                )
-                .await;
+                settle
+                    .write(
+                        LedgerOutcome::ProviderRefused,
+                        None,
+                        CostMicros::ZERO,
+                        reserve,
+                        provider_request_id,
+                    )
+                    .await;
                 return;
             }
             let report = usage.await.unwrap_or(UpstreamUsage::Missing);
             let known = match report {
                 UpstreamUsage::Reported(report) => {
-                    match normalize(self.attribution.provider, &report, &shape.cache) {
+                    match normalize(settle.attribution.provider, &report, &shape.cache) {
                         Usage::Known(usage) => prices
-                            .cost(self.attribution.provider, &shape.model, &usage)
+                            .cost(settle.attribution.provider, &shape.model, &usage)
                             .map(|cost| (usage, cost)),
                         Usage::Missing => None,
                     }
@@ -632,24 +682,26 @@ impl Settle {
             };
             match known {
                 Some((usage, cost)) => {
-                    self.write(
-                        LedgerOutcome::Settled,
-                        Some(usage),
-                        cost,
-                        reserve,
-                        provider_request_id,
-                    )
-                    .await
+                    settle
+                        .write(
+                            LedgerOutcome::Settled,
+                            Some(usage),
+                            cost,
+                            reserve,
+                            provider_request_id,
+                        )
+                        .await
                 }
                 None => {
-                    self.write(
-                        LedgerOutcome::Forfeit,
-                        None,
-                        reserve,
-                        reserve,
-                        provider_request_id,
-                    )
-                    .await
+                    settle
+                        .write(
+                            LedgerOutcome::Forfeit,
+                            None,
+                            reserve,
+                            reserve,
+                            provider_request_id,
+                        )
+                        .await
                 }
             }
         });

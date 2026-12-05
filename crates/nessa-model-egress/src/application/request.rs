@@ -1,3 +1,4 @@
+use bytes::{BufMut, Bytes, BytesMut};
 use nessa_agent_launch::spec::EgressProvider;
 use serde_json::Value;
 
@@ -12,6 +13,24 @@ pub struct RequestShape {
     pub max_output: u64,
     pub max_server_tools: u64,
     pub stream: bool,
+    pub service_tier: Option<&'static str>,
+}
+
+impl RequestShape {
+    pub fn forwarded(&self, body: Bytes) -> Bytes {
+        let Some(tier) = self.service_tier else {
+            return body;
+        };
+        let Some(open) = body.iter().position(|byte| *byte == b'{') else {
+            return body;
+        };
+        let field = format!("\"service_tier\":\"{tier}\",");
+        let mut forwarded = BytesMut::with_capacity(body.len() + field.len());
+        forwarded.put_slice(&body[..=open]);
+        forwarded.put_slice(field.as_bytes());
+        forwarded.put_slice(&body[open + 1..]);
+        forwarded.freeze()
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -46,7 +65,8 @@ impl ShapeError {
     }
 }
 
-const ANTHROPIC_FIELDS: [&str; 15] = [
+const ANTHROPIC_FIELDS: [&str; 16] = [
+    "service_tier",
     "model",
     "messages",
     "system",
@@ -64,7 +84,8 @@ const ANTHROPIC_FIELDS: [&str; 15] = [
     "context_management",
 ];
 
-const OPENAI_FIELDS: [&str; 22] = [
+const OPENAI_FIELDS: [&str; 23] = [
+    "client_metadata",
     "model",
     "input",
     "instructions",
@@ -89,14 +110,42 @@ const OPENAI_FIELDS: [&str; 22] = [
     "service_tier",
 ];
 
-const OPENAI_STANDARD_TIERS: [&str; 2] = ["auto", "default"];
+const ANTHROPIC_STANDARD_TIER: &str = "standard_only";
+const OPENAI_STANDARD_TIER: &str = "default";
+const TOOLS_TOKEN_BOUND: u64 = 1_024;
+const BUILT_IN_TOOL_TOKEN_BOUND: u64 = 1_024;
 const ANTHROPIC_INLINE_SOURCES: [&str; 3] = ["base64", "text", "content"];
 const IMAGE_TOKEN_BOUND: u64 = 16_384;
 
 #[derive(Default)]
 struct Inputs {
     images: u64,
+    tools: u64,
     opaque: bool,
+    tier: Option<&'static str>,
+}
+
+fn tier(json: &Value, standard: &'static str) -> Result<Option<&'static str>, String> {
+    match json.get("service_tier") {
+        None => Ok(Some(standard)),
+        Some(Value::String(tier)) if tier == standard => Ok(None),
+        Some(other) => Err(format!(
+            "service_tier.{}",
+            other.as_str().unwrap_or("untyped")
+        )),
+    }
+}
+
+fn tool_bound(json: &Value) -> u64 {
+    let tools: Vec<&Value> = items(json.get("tools")).collect();
+    if tools.is_empty() {
+        return 0;
+    }
+    let built_in = tools
+        .iter()
+        .filter(|tool| !matches!(kind(tool), None | Some("custom" | "function")))
+        .count() as u64;
+    TOOLS_TOKEN_BOUND.saturating_add(built_in.saturating_mul(BUILT_IN_TOOL_TOKEN_BOUND))
 }
 
 const ANTHROPIC_DEFAULT_TTL: CacheTtl = CacheTtl::M5;
@@ -174,11 +223,13 @@ pub fn read_request(
     Ok(RequestShape {
         max_server_tools,
         stream: json.get("stream").and_then(Value::as_bool).unwrap_or(false),
+        service_tier: inputs.tier,
         counted_input: if inputs.opaque {
             price.max_input_tokens
         } else {
             (body.len() as u64)
                 .saturating_add(inputs.images.saturating_mul(IMAGE_TOKEN_BOUND))
+                .saturating_add(inputs.tools)
                 .min(price.max_input_tokens)
         },
         max_output,
@@ -222,8 +273,17 @@ fn items(value: Option<&Value>) -> impl Iterator<Item = &Value> {
 fn anthropic_blocks<'a>(blocks: impl Iterator<Item = &'a Value>, into: &mut Vec<&'a Value>) {
     for block in blocks {
         into.push(block);
-        if block.get("type").and_then(Value::as_str) == Some("tool_result") {
-            anthropic_blocks(items(block.get("content")), into);
+        match kind(block) {
+            Some("tool_result") => anthropic_blocks(items(block.get("content")), into),
+            Some("document") => {
+                if let Some(source) = block
+                    .get("source")
+                    .filter(|source| kind(source) == Some("content"))
+                {
+                    anthropic_blocks(items(source.get("content")), into);
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -281,8 +341,15 @@ fn anthropic_inputs(json: &Value) -> Result<Inputs, String> {
     for message in items(json.get("messages")) {
         anthropic_blocks(items(message.get("content")), &mut blocks);
     }
-    let mut inputs = Inputs::default();
+    let mut inputs = Inputs {
+        tier: tier(json, ANTHROPIC_STANDARD_TIER)?,
+        tools: tool_bound(json),
+        ..Inputs::default()
+    };
     for block in blocks {
+        if !matches!(kind(block), Some("image" | "document")) {
+            continue;
+        }
         let Some(source) = block.get("source") else {
             continue;
         };
@@ -306,13 +373,11 @@ fn anthropic_inputs(json: &Value) -> Result<Inputs, String> {
 
 fn openai_inputs(json: &Value) -> Result<Inputs, String> {
     unknown_fields(json, &OPENAI_FIELDS)?;
-    if let Some(tier) = json.get("service_tier").filter(|tier| !tier.is_null()) {
-        let tier = tier.as_str().unwrap_or("untyped");
-        if !OPENAI_STANDARD_TIERS.contains(&tier) {
-            return Err(format!("service_tier.{tier}"));
-        }
-    }
-    let mut inputs = Inputs::default();
+    let mut inputs = Inputs {
+        tier: tier(json, OPENAI_STANDARD_TIER)?,
+        tools: tool_bound(json),
+        ..Inputs::default()
+    };
     if json
         .get("input")
         .is_some_and(|input| !input.is_string() && !input.is_array())
@@ -500,7 +565,6 @@ mod tests {
             "inference_geo",
             "container",
             "mcp_servers",
-            "service_tier",
         ] {
             refused(anthropic, &format!(r#"{{"model":"m","{field}":1}}"#), field);
         }
@@ -559,12 +623,86 @@ mod tests {
         );
         let pdf = r#"{"model":"m","messages":[{"role":"user","content":[{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"x"}}]}]}"#;
         assert_eq!(body(anthropic, pdf).unwrap().counted_input, 1_000_000);
-        let inline = r#"{"model":"m","service_tier":"auto","input":[{"role":"user","content":[{"type":"input_file","file_data":"x"}]}]}"#;
+        let inline = r#"{"model":"m","service_tier":"default","input":[{"role":"user","content":[{"type":"input_file","file_data":"x"}]}]}"#;
         assert_eq!(body(openai, inline).unwrap().counted_input, 1_000_000);
         let schema = r#"{"model":"m","tools":[{"type":"function","parameters":{"properties":{"prompt_cache_breakpoint":{"type":"object"}}}}]}"#;
         assert_eq!(
             body(openai, schema).unwrap().cache.ttls,
             Vec::<CacheTtl>::new()
+        );
+    }
+
+    #[test]
+    fn round_two_inputs_are_bounded_or_refused() {
+        let anthropic = EgressProvider::Anthropic;
+        let openai = EgressProvider::Openai;
+        let refused = |provider, text: &str, wanted: &str| match body(provider, text) {
+            Err(ShapeError::UnmeteredField { field, .. }) => assert_eq!(field, wanted, "{text}"),
+            other => panic!("{text}: {other:?}"),
+        };
+        refused(
+            openai,
+            r#"{"model":"m","service_tier":"auto"}"#,
+            "service_tier.auto",
+        );
+        refused(
+            anthropic,
+            r#"{"model":"m","service_tier":"auto"}"#,
+            "service_tier.auto",
+        );
+        refused(
+            anthropic,
+            r#"{"model":"m","messages":[{"role":"user","content":[{"type":"document","source":{"type":"content","content":[{"type":"image","source":{"type":"url","url":"u"}}]}}]}]}"#,
+            "source.url",
+        );
+        let schema = r#"{"model":"m","tools":[{"type":"function","parameters":{}}]}"#;
+        assert_eq!(
+            body(openai, schema).unwrap().counted_input,
+            schema.len() as u64 + TOOLS_TOKEN_BOUND
+        );
+        let bash = r#"{"model":"m","tools":[{"type":"bash_20250124","name":"bash"}]}"#;
+        assert_eq!(
+            body(anthropic, bash).unwrap().counted_input,
+            bash.len() as u64 + TOOLS_TOKEN_BOUND + BUILT_IN_TOOL_TOKEN_BOUND
+        );
+        let search = r#"{"model":"m","messages":[{"role":"user","content":[{"type":"search_result","source":"https://x","title":"t","content":[]}]}]}"#;
+        assert!(body(anthropic, search).is_ok());
+        let nested = r#"{"model":"m","messages":[{"role":"user","content":[{"type":"document","source":{"type":"content","content":[{"type":"image","source":{"type":"base64","data":"x"}}]}}]}]}"#;
+        assert_eq!(
+            body(anthropic, nested).unwrap().counted_input,
+            nested.len() as u64 + IMAGE_TOKEN_BOUND
+        );
+        let codex = r#"{"model":"m","client_metadata":{"x":"y"},"input":"hi"}"#;
+        assert!(body(openai, codex).is_ok());
+    }
+
+    #[test]
+    fn the_egress_pins_the_standard_service_tier() {
+        let anthropic = EgressProvider::Anthropic;
+        let openai = EgressProvider::Openai;
+        let forwarded = |provider, text: &'static str| {
+            let shape = body(provider, text).unwrap();
+            let sent = shape.forwarded(Bytes::from_static(text.as_bytes()));
+            serde_json::from_slice::<Value>(&sent).unwrap()["service_tier"].clone()
+        };
+        assert_eq!(forwarded(anthropic, r#"{"model":"m"}"#), "standard_only");
+        assert_eq!(
+            forwarded(anthropic, " \n{\"model\":\"m\"} "),
+            "standard_only"
+        );
+        assert_eq!(
+            forwarded(openai, r#"{"model":"m","input":"hi"}"#),
+            "default"
+        );
+        assert_eq!(
+            forwarded(openai, r#"{"model":"m","service_tier":"default"}"#),
+            "default"
+        );
+        let kept = r#"{"model":"m","service_tier":"standard_only"}"#;
+        let shape = body(anthropic, kept).unwrap();
+        assert_eq!(
+            shape.forwarded(Bytes::from_static(kept.as_bytes())),
+            Bytes::from_static(kept.as_bytes())
         );
     }
 }

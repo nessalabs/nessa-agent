@@ -19,6 +19,13 @@ export const probes = [
   },
   {
     document: "gateway-egress-ledger-hold",
+    name: "Write no row after an admit whose answer was lost",
+    expectedRules: ["NoOrphanUnderLiveHold"],
+    mutate: (spec) =>
+      replaceOnce(spec, "\nSettleLostAdmit == TRUE", "\nSettleLostAdmit == FALSE"),
+  },
+  {
+    document: "gateway-egress-ledger-hold",
     name: "Witness: a successor forfeits a permit an earlier process admitted",
     expectedRules: ["Witness"],
     mutate: (spec) => witness(spec, '~(\\E i \\in Ids : state[i].at = "forfeit")'),

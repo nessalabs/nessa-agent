@@ -5,6 +5,7 @@ CONSTANTS Procs, Ids, None
 
 Fence == TRUE       \* FALSE: admit, settle and reconcile do not check the hold
 NoRetake == TRUE    \* FALSE: a process whose own hold ran out takes it back and keeps serving
+SettleLostAdmit == TRUE \* FALSE: an admit whose answer was lost gets no row from its process
 ControlScope == TRUE
 
 VARIABLES holder, live, running, serving, started, pending, state, ends
@@ -64,6 +65,13 @@ Admit(p, i) ==
   /\ pending' = [pending EXCEPT ![p] = @ \cup {i}]
   /\ UNCHANGED <<holder, live, running, serving, started, ends>>
 
+AdmitLost(p, i) ==
+  /\ running[p] /\ serving[p] /\ Allowed(p)
+  /\ state[i].at = "free"
+  /\ state' = [state EXCEPT ![i] = [owner |-> p, at |-> "open"]]
+  /\ pending' = IF SettleLostAdmit THEN [pending EXCEPT ![p] = @ \cup {i}] ELSE pending
+  /\ UNCHANGED <<holder, live, running, serving, started, ends>>
+
 Settle(p, i) ==
   /\ running[p] /\ i \in pending[p]
   /\ pending' = [pending EXCEPT ![p] = @ \ {i}]
@@ -103,7 +111,7 @@ Crash(p) ==
 Next ==
   \/ \E p \in Procs :
        \/ Start(p) \/ TakeHold(p) \/ Reconcile(p) \/ Renew(p) \/ LoseHold(p) \/ Crash(p)
-       \/ \E i \in Ids : Admit(p, i) \/ Settle(p, i)
+       \/ \E i \in Ids : Admit(p, i) \/ AdmitLost(p, i) \/ Settle(p, i)
   \/ Expire
 
 Spec == Init /\ [][Next]_vars
