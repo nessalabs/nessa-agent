@@ -121,6 +121,17 @@ pub struct ShareReceivedResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareChatsParams {
+    pub channel_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareChatsResult {
+    pub chats: Vec<ConversationSummary>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ShareCandidatesParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
@@ -4405,6 +4416,10 @@ pub struct ConversationNoteAuthor {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub you: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<ConversationAgentSource>,
 }
 #[derive(Deserialize, Serialize)]
@@ -8167,6 +8182,7 @@ pub mod product_method {
     pub const SHARE_REVOKE: &str = "share.revoke";
     pub const SHARE_LIST: &str = "share.list";
     pub const SHARE_RECEIVED: &str = "share.received";
+    pub const SHARE_CHATS: &str = "share.chats";
     pub const SHARE_CANDIDATES: &str = "share.candidates";
     pub const ORG_KEYS: &str = "org.keys";
     pub const ORG_ATTEST_GATEWAY: &str = "org.attestGateway";
@@ -8383,7 +8399,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 230
+                items.len() <= 231
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -8628,6 +8644,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "share.revoke",
     "share.list",
     "share.received",
+    "share.chats",
     "share.candidates",
     "org.keys",
     "org.attestGateway",
@@ -9146,6 +9163,8 @@ pub enum ProductMethod {
     ShareList,
     /// `share.received`
     ShareReceived,
+    /// `share.chats`
+    ShareChats,
     /// `share.candidates`
     ShareCandidates,
     /// `org.keys`
@@ -9393,6 +9412,7 @@ impl ProductMethod {
         ProductMethod::ShareRevoke,
         ProductMethod::ShareList,
         ProductMethod::ShareReceived,
+        ProductMethod::ShareChats,
         ProductMethod::ShareCandidates,
         ProductMethod::OrgKeys,
         ProductMethod::OrgAttestGateway,
@@ -9636,6 +9656,7 @@ impl ProductMethod {
             "share.revoke" => Some(ProductMethod::ShareRevoke),
             "share.list" => Some(ProductMethod::ShareList),
             "share.received" => Some(ProductMethod::ShareReceived),
+            "share.chats" => Some(ProductMethod::ShareChats),
             "share.candidates" => Some(ProductMethod::ShareCandidates),
             "org.keys" => Some(ProductMethod::OrgKeys),
             "org.attestGateway" => Some(ProductMethod::OrgAttestGateway),
@@ -9876,6 +9897,7 @@ impl ProductMethod {
             ProductMethod::ShareRevoke => "share.revoke",
             ProductMethod::ShareList => "share.list",
             ProductMethod::ShareReceived => "share.received",
+            ProductMethod::ShareChats => "share.chats",
             ProductMethod::ShareCandidates => "share.candidates",
             ProductMethod::OrgKeys => "org.keys",
             ProductMethod::OrgAttestGateway => "org.attestGateway",
@@ -10114,6 +10136,7 @@ impl ProductMethod {
             ProductMethod::ShareRevoke => Some("conversation.write"),
             ProductMethod::ShareList => Some("conversation.write"),
             ProductMethod::ShareReceived => Some("conversation.write"),
+            ProductMethod::ShareChats => Some("conversation.write"),
             ProductMethod::ShareCandidates => Some("conversation.write"),
             ProductMethod::OrgKeys => Some("conversation.write"),
             ProductMethod::OrgAttestGateway => Some("conversation.write"),
@@ -10351,6 +10374,7 @@ impl ProductMethod {
             ProductMethod::ShareRevoke => ProductLane::Requests,
             ProductMethod::ShareList => ProductLane::Requests,
             ProductMethod::ShareReceived => ProductLane::Requests,
+            ProductMethod::ShareChats => ProductLane::Requests,
             ProductMethod::ShareCandidates => ProductLane::Requests,
             ProductMethod::OrgKeys => ProductLane::Requests,
             ProductMethod::OrgAttestGateway => ProductLane::Requests,
@@ -10607,6 +10631,7 @@ impl ProductMethod {
             ProductMethod::ShareRevoke => Some(&["ShareChangeResult"]),
             ProductMethod::ShareList => Some(&["ShareListResult"]),
             ProductMethod::ShareReceived => Some(&["ShareReceivedResult"]),
+            ProductMethod::ShareChats => Some(&["ShareChatsResult"]),
             ProductMethod::ShareCandidates => Some(&["ShareCandidatesResult"]),
             ProductMethod::OrgKeys => Some(&["OrgKeysResult"]),
             ProductMethod::OrgAttestGateway => Some(&["OrgStatementResult"]),
@@ -11346,6 +11371,9 @@ impl ProductMethod {
             ProductMethod::ShareReceived => ProductParams::ShareReceived(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ShareChats => ProductParams::ShareChats(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ShareCandidates => ProductParams::ShareCandidates(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -11613,6 +11641,7 @@ pub enum ProductParams {
     ShareRevoke(ShareRevokeParams),
     ShareList(ShareListParams),
     ShareReceived(ShareReceivedParams),
+    ShareChats(ShareChatsParams),
     ShareCandidates(ShareCandidatesParams),
     OrgKeys,
     OrgAttestGateway(OrgAttestGatewayParams),
@@ -11874,6 +11903,7 @@ impl ProductParams {
             ProductParams::ShareRevoke(_) => ProductMethod::ShareRevoke,
             ProductParams::ShareList(_) => ProductMethod::ShareList,
             ProductParams::ShareReceived(_) => ProductMethod::ShareReceived,
+            ProductParams::ShareChats(_) => ProductMethod::ShareChats,
             ProductParams::ShareCandidates(_) => ProductMethod::ShareCandidates,
             ProductParams::OrgKeys => ProductMethod::OrgKeys,
             ProductParams::OrgAttestGateway(_) => ProductMethod::OrgAttestGateway,

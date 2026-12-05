@@ -228,10 +228,33 @@ impl Fixture {
         })
     }
 
+    fn with_policy(policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>) -> Self {
+        Self::built_with(
+            ProviderSessionErasers::default(),
+            None,
+            |_| crate::infrastructure::in_process_environment().into(),
+            policy,
+        )
+    }
+
     fn built(
         provider_sessions: ProviderSessionErasers,
         channel_store: Option<Arc<dyn ChannelStore>>,
         environment: impl FnOnce(&std::path::Path) -> crate::application::Environments,
+    ) -> Self {
+        Self::built_with(
+            provider_sessions,
+            channel_store,
+            environment,
+            crate::conversation_test_support::access_policy(),
+        )
+    }
+
+    fn built_with(
+        provider_sessions: ProviderSessionErasers,
+        channel_store: Option<Arc<dyn ChannelStore>>,
+        environment: impl FnOnce(&std::path::Path) -> crate::application::Environments,
+        policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
     ) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let root = &directory.path().join("gateway");
@@ -241,7 +264,7 @@ impl Fixture {
         let metadata = Arc::new(
             LocalConversationStore::open(&root.join("metadata.sqlite3"))
                 .unwrap()
-                .with_access_policy(crate::conversation_test_support::access_policy()),
+                .with_access_policy(policy.clone()),
         );
         let source = Arc::new(RecordingSource {
             factory: Arc::new(ProviderFactory::default()),
@@ -257,7 +280,7 @@ impl Fixture {
         let service = ConversationService::new(
             ConversationDependencies {
                 input_files: None,
-                access_policy: crate::conversation_test_support::access_policy(),
+                access_policy: policy,
                 agents,
                 storage: storage.clone(),
                 metadata: metadata.clone(),
@@ -1994,4 +2017,174 @@ async fn a_home_switch_is_recorded_before_and_after_and_an_audit_failure_blocks_
         fixture.settings.outcomes(),
         [SettingsOutcome::Requested, SettingsOutcome::Failed]
     );
+}
+
+/// Everyone asked about is an active member in no group.
+struct NoTeams;
+
+impl nessa_auth::application::group_admin::GroupClosureReader for NoTeams {
+    fn closure(
+        &self,
+        _: &nessa_auth::domain::OrganizationId,
+        _: &nessa_auth::domain::PrincipalId,
+    ) -> Result<
+        nessa_auth::application::group_admin::GroupClosure,
+        nessa_auth::application::ports::AccessError,
+    > {
+        Ok(nessa_auth::application::group_admin::GroupClosure {
+            revision: 1,
+            groups: Vec::new(),
+        })
+    }
+}
+
+/// A share for `kai` on the conversations and channels named, read. The
+/// rows that reach a conversation are its own and its channel's, as the
+/// grant store reads them through `channel_conversations`.
+#[derive(Default)]
+struct SharesFor {
+    shared: Mutex<Vec<String>>,
+    channel_of: Mutex<std::collections::HashMap<String, String>>,
+}
+
+impl nessa_auth::application::resource_shares::ShareRows for SharesFor {
+    fn reaching(
+        &self,
+        _: &nessa_auth::domain::OrganizationId,
+        resource: nessa_auth::application::resource_shares::SharedResource<'_>,
+    ) -> Result<
+        Vec<nessa_auth::application::resource_shares::ShareRow>,
+        nessa_auth::application::ports::AccessError,
+    > {
+        let shared = self.shared.lock().unwrap();
+        let channel = self.channel_of.lock().unwrap().get(resource.id).cloned();
+        Ok(shared
+            .iter()
+            .filter(|id| id.as_str() == resource.id || Some(id.as_str()) == channel.as_deref())
+            .map(|_| nessa_auth::application::resource_shares::ShareRow {
+                subject: nessa_auth::domain::OwnerRef::Person(
+                    nessa_auth::domain::PrincipalId::new("kai").unwrap(),
+                ),
+                role: nessa_auth::application::resource_shares::ShareRole::Read,
+                ends_at_ms: None,
+            })
+            .collect())
+    }
+}
+
+async fn said_in(fixture: &Fixture, channel: &Channel, request: &str) -> ConversationId {
+    let id = new_id();
+    fixture
+        .service
+        .create(
+            id.clone(),
+            caller("person", request),
+            RequestedConversation {
+                channel: Some(channel.id().clone()),
+                ..RequestedConversation::default()
+            },
+        )
+        .await
+        .unwrap();
+    fixture
+        .service
+        .submit(
+            id.clone(),
+            caller("person", &format!("{request}-say")),
+            "say".to_owned(),
+            SubmittedMessage {
+                uploads: Vec::new(),
+                text: "hello".into(),
+                ..SubmittedMessage::default()
+            },
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+    id
+}
+
+async fn kai_sees(fixture: &Fixture, channel: &Channel) -> Vec<String> {
+    let mut seen: Vec<String> = fixture
+        .service
+        .shared_chats(&caller("kai", "chats"), channel.id().as_str())
+        .await
+        .unwrap()
+        .chats
+        .into_iter()
+        .map(|entry| entry.conversation_id)
+        .collect();
+    seen.sort();
+    seen
+}
+
+#[tokio::test]
+async fn a_projects_chats_are_listed_to_a_person_only_as_each_ones_share_reaches_them() {
+    let shares = Arc::new(SharesFor::default());
+    let policy = crate::infrastructure::CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(NoTeams))
+        .with_shares(shares.clone());
+    let fixture = Fixture::with_policy(Arc::new(policy));
+    let channel = fixture.channel("project", None).await;
+    let first = said_in(&fixture, &channel, "first").await;
+    let second = said_in(&fixture, &channel, "second").await;
+    for id in [&first, &second] {
+        shares
+            .channel_of
+            .lock()
+            .unwrap()
+            .insert(id.to_string(), channel.id().as_str().to_owned());
+    }
+    let mut both = vec![first.to_string(), second.to_string()];
+    both.sort();
+    tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        loop {
+            let listed = fixture
+                .service
+                .shared_chats(&caller("person", "chats"), channel.id().as_str())
+                .await
+                .unwrap();
+            if listed.chats.len() == 2 {
+                assert!(listed.complete);
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the owner reads both chats of their project");
+
+    assert!(
+        kai_sees(&fixture, &channel).await.is_empty(),
+        "nothing is shared"
+    );
+    shares.shared.lock().unwrap().push(first.to_string());
+    assert_eq!(
+        kai_sees(&fixture, &channel).await,
+        vec![first.to_string()],
+        "a share of one chat reaches that chat and not its project's other one"
+    );
+    shares
+        .shared
+        .lock()
+        .unwrap()
+        .push(channel.id().as_str().to_owned());
+    assert_eq!(
+        kai_sees(&fixture, &channel).await,
+        both,
+        "a project share reaches every chat"
+    );
+    shares.shared.lock().unwrap().clear();
+    assert!(
+        kai_sees(&fixture, &channel).await.is_empty(),
+        "a stopped share lists none"
+    );
+    assert!(fixture
+        .service
+        .shared_chats(&caller("kai", "chats"), "not-a-project")
+        .await
+        .unwrap()
+        .chats
+        .is_empty());
 }

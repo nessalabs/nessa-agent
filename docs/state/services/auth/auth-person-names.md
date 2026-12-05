@@ -17,7 +17,9 @@ sources:
   - crates/nessa-auth/src/adapters/cedar/policies.cedar
   - crates/nessa-gateway/src/product/people.rs
   - crates/nessa-server/src/composition/account_name.rs
-  - src/desktop/teams/model/owner.ts
+  - src/conversation/model/person-name.ts
+  - crates/nessa-gateway/src/product/conversation.rs
+  - src/conversation/ui/transcript-note.tsx
   - src/desktop/teams/model/team-page.ts
 diagramLinks: {}
 model:
@@ -72,6 +74,7 @@ stateDiagram-v2
 | `principal.rename` | Cedar `principal.rename` allows an org admin only. Saved when the revision is current, with its cause and initiator, as revision N + 1. |
 | Names | Trimmed, 1 to 64 characters, no control characters. |
 | Readers | Each people answer carries `displayName` for every person it lists. |
+| Comment authors | A conversation view names each comment left through a share (`notes[].author.personName`) from the reader's own organization registry as the view is read: the gateway joins it in `read_view`, the one path every view read and subscription frame takes. A person the registry does not hold for that organization, or a registry that cannot be read, gets no name, and the window shows `personName`'s fallback, never the id. The same read sets `author.you` on the notes the reader left, so their own comment reads You, as it does everywhere else. A rename shows the next time the view is read. |
 
 ## Rules
 
@@ -84,5 +87,7 @@ stateDiagram-v2
 - The model: `PersonNames.tla`, 4 negative controls in `scripts/state-docs/probes/person-names.mjs` (a member renames, a rename from an older revision applies, a member registers, a rename clears a name).
 - The registry: `people_tests.rs` (a stale revision is refused, a rename survives reopening, an outsider is not found, a new human needs a name, a reissue keeps the name and refuses a different one).
 - The gateway: `tests/product/people.rs` (an admin renames anyone, themselves included, at the revision they read; a member is refused for everyone, themselves included; share candidates carry names and match a query by name).
-- The window: `personName` in `teams/model/owner.ts` is the one place a name or its fallback is chosen, held by `scripts/architecture/person-names.mjs`. The team page's `naming` state in `team-page.ts` sends one rename at the revision Settings read.
-- Stress: the `teams` step renames the person from their row and names them back, reading each name from the registry.
+- The registry's `names` read: `people_tests.rs` (members are named; an outsider and another organization are not).
+- Comment authors: `note_names` in `product/conversation.rs` (a held name is set, an unheld one cleared, `you` only on the reader's own); `transcript-note.test.tsx` (a comment shows its name, and the fallback, never the id, without one).
+- The window: `personName` in `conversation/model/person-name.ts` is the one place a name or its fallback is chosen, for the desktop window and the transcript alike, held by `scripts/architecture/person-names.mjs`. The team page's `naming` state in `team-page.ts` sends one rename at the revision Settings read.
+- Stress: the `teams` step renames the person from their row and names them back, reading each name from the registry; `resourceShareUse` checks a comment through a share reads `<name> commented:` in the owner's window and `You commented:` in the sharee's, never the id.
