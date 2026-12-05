@@ -229,6 +229,7 @@ const desktopView: ConversationView = conversationView(
     revision: "1",
     messages: [
       {
+        turn: 0,
         executionId: execution,
         userText: "Make me some files.",
         attachments: [],

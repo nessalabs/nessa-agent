@@ -1,4 +1,15 @@
-import { css, keys, sharesPreview, teamsPreview } from "./selectors.mjs"
+import { seededSearch } from "./seeded-load.mjs"
+import { css, keys, selectorFor, sharesPreview, teamsPreview } from "./selectors.mjs"
+
+const longChatSpec = {
+  seed: 1795,
+  now: 1_700_000_000_000,
+  sessions: 3,
+  longTranscripts: 1,
+  messages: 12,
+  messageCharacters: 600,
+  unreadTurns: 60,
+}
 
 const TEAMS = "src/desktop/teams/ui/"
 
@@ -59,6 +70,31 @@ export const screens = [
       "src/styles.css",
       "src/main.tsx",
       "desktop.html",
+      "nessa-ui-revision",
+    ],
+  },
+  {
+    name: "long-chat",
+    page: `/desktop.html${seededSearch(longChatSpec)}`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(selectorFor.sessionListRowFor("load-00000")).click()
+      const scroller = page.locator(css.transcript)
+      await scroller.waitFor()
+      await page.locator(css.message).first().waitFor()
+      await scroller.evaluate((element) => {
+        element.scrollTop = Math.max(0, element.scrollTop - element.clientHeight * 3)
+      })
+      await page.locator(css.unreadTurn).first().waitFor()
+      await page.locator(`${css.transcriptToTop}:not([aria-hidden="true"])`).waitFor()
+      const box = await scroller.boundingBox()
+      if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    },
+    sources: [
+      "src/desktop/ui/skeleton.",
+      "src/desktop/workspace/ui/transcript/",
+      "src/desktop/workspace/adapters/in-memory/seeded-workspace.ts",
       "nessa-ui-revision",
     ],
   },

@@ -1,0 +1,7 @@
+.desktop-skeleton-bar {
+  display: block;
+  flex: none;
+  height: 10px;
+  border-radius: var(--desktop-radius-pill);
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+}

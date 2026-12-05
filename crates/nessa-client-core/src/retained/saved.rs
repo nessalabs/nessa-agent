@@ -9,7 +9,7 @@ use crate::read_only_sync::infrastructure::cache::EarlierFold;
 use nessa_protocol::conversation::{
     catalogue_metadata::CatalogueMetadata,
     domain::ConversationId,
-    view::{ConversationEarlier, ConversationPoint, ConversationView},
+    view::{ConversationBound, ConversationEarlier, ConversationView},
 };
 use nessa_sync::replication::{
     catalogue::{CatalogueProgress, EntryKey, ManifestEntry},
@@ -251,8 +251,8 @@ impl RetainedCache {
         receiver: &str,
         origin: &str,
         conversation: &ConversationId,
-        before: &ConversationPoint,
-        after: Option<&ConversationPoint>,
+        before: &ConversationBound,
+        after: Option<&ConversationBound>,
     ) -> Result<Option<ConversationEarlier>, EarlierMiss> {
         let receiver = Id::new(receiver).map_err(|_| EarlierMiss::Read(ReadFailure::Protocol))?;
         let origin = Id::new(origin).map_err(|_| EarlierMiss::Read(ReadFailure::Protocol))?;

@@ -1258,6 +1258,7 @@ pub struct ConversationUsageLimit {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationMessage {
     pub execution_id: String,
+    pub turn: u64,
     pub user_text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retried: Option<bool>,
@@ -1550,9 +1551,14 @@ pub struct ConversationPoint {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationReadEarlierParams {
     pub conversation_id: String,
-    pub before: ConversationPoint,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<ConversationPoint>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_turn: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<ConversationPoint>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_turn: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

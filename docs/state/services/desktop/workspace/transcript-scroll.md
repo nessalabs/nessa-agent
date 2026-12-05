@@ -45,7 +45,7 @@ A chat can have any number of turns, so the transcript cannot keep every one in 
 2. Decide where the screen goes. A reader who moved since the last pass is never pulled back: where they stopped decides whether they now follow the end (within 24 pixels of it), and what they see becomes the anchor. Otherwise a reader following the end keeps it shown. While a tool disclosure holds the end still, the reader's place is held instead, exactly as for a reader away from the end: rows that change size above it (a row drawn ahead and measured, earlier turns arriving) move it with them, so the clicked header stays where it was. Anyone else gets the anchor's row put back where it was on screen.
 3. Choose the rows that position needs, with slack so a small scroll does not redraw.
 
-The anchor is a row and an edge: a row is held by its top, so it can grow downward (a reply streaming, a tool opening) without moving. While earlier turns are being read in, the first row is held by its bottom, because its own earlier part may arrive above what is shown. The anchor is taken again only when a pass settles, so a change is always held against what the reader last saw. Rows under a selection (up to 400) or holding focus stay drawn wherever the reader scrolls.
+The anchor is a row and an edge: a row is held by its top, so it can grow downward (a reply streaming, a tool opening) without moving. While a turn's head is being read in, that turn's reply is held by its bottom, because its own earlier part may arrive above what is shown. A stand-in for a turn not read yet shares a group with the turn's rows: when the held row leaves, the first row of its group starts where it did. How turns are laid out and read is [Lay out the whole chat and read its turns where the reader is](transcript-paging.md). The anchor is taken again only when a pass settles, so a change is always held against what the reader last saw. Rows under a selection (up to 400) or holding focus stay drawn wherever the reader scrolls.
 
 A row the stack stops drawing is unmounted, so state held inside it would go with it. Two kinds of state therefore live outside the row. What the reader chose in a turn (a tool run opened, the call card and tab picked in it, the retry details shown) is kept by the stack, by the turn's key, through nessa_ui's `useKeptState`, for as long as the turn is listed; scrolled back, the row draws as the reader left it. An MCP app's frame holds its own page, which no store can keep, so a turn that draws one is passed to the stack's `keep` and stays drawn wherever the reader scrolls. The kept choices are not part of the bounded model below: they change only on the reader's input and are read when a row mounts, so they never race the layout pass.
 
@@ -64,7 +64,7 @@ stateDiagram-v2
  Held --> Reading: Disclosure motion ends away from the end
  Reading --> Following: Reader stops within 24 px of the end, Return to latest, or the person sends a message
  Reading --> Reading: Rows grow, are measured or arrive above / pass puts the anchor back
- Reading --> LoadingEarlier: Top of the first turn reached with earlier turns / hold the first row by its bottom
+ Reading --> LoadingEarlier: A turn's head is read / hold its reply by its bottom
  LoadingEarlier --> Reading: Page lands and settles / anchor by top again
 ```
 

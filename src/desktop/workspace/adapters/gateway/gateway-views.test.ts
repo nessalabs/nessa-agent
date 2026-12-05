@@ -56,6 +56,7 @@ function signInRuntime(agent: string) {
 
 const turn = (change: Partial<ConversationMessage> = {}): ConversationMessage => ({
   executionId: "e1",
+  turn: 0,
   userText: "Chart the sales",
   attachments: [],
   files: [],

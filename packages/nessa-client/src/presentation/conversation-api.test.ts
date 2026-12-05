@@ -328,6 +328,7 @@ it("retains generated conversation identity when creation acknowledgement is los
 it("rejects terminal executions that remain pending or actionable", async () => {
   const terminal = {
     executionId: "finished",
+    turn: 0,
     userText: "done",
     attachments: [],
     files: [],
@@ -497,6 +498,7 @@ it("accepts bounded full replacement views and rejects mismatched identities or 
       messages: [
         {
           executionId: "e",
+          turn: 0,
           userText: "hi",
           attachments: [],
           files: [],
@@ -516,6 +518,7 @@ it("accepts bounded full replacement views and rejects mismatched identities or 
 it("rejects duplicate identities and impossible steering order at the response boundary", async () => {
   const message = {
     executionId: "first",
+    turn: 0,
     userText: "hello",
     attachments: [],
     files: [],
@@ -567,6 +570,7 @@ it("rejects duplicate identities and impossible steering order at the response b
       messages: [
         {
           executionId: "steer",
+          turn: 0,
           userText: "correction",
           attachments: [],
           files: [],
@@ -583,6 +587,7 @@ it("rejects duplicate identities and impossible steering order at the response b
       messages: [
         {
           executionId: "self",
+          turn: 0,
           userText: "correction",
           attachments: [],
           files: [],
@@ -598,6 +603,7 @@ it("rejects duplicate identities and impossible steering order at the response b
       messages: [
         {
           executionId: "steer",
+          turn: 0,
           userText: "correction",
           attachments: [],
           files: [],
@@ -632,6 +638,7 @@ it("accepts bounded omissions and the intentional pending-message overlap", asyn
     messages: [
       {
         executionId: "steer",
+        turn: 0,
         userText: "correction",
         attachments: [],
         files: [],
@@ -642,6 +649,7 @@ it("accepts bounded omissions and the intentional pending-message overlap", asyn
       },
       {
         executionId: "waiting",
+        turn: 0,
         userText: "next",
         attachments: [],
         files: [],
@@ -785,6 +793,7 @@ it.each([false, true])(
           messages: [
             {
               executionId: "execution",
+              turn: 0,
               userText: "Deploy",
               attachments: [],
               files: [],
@@ -1145,6 +1154,7 @@ it("enforces UTF-8 byte limits on server response identities", async () => {
     messages: [
       {
         executionId: "😀".repeat(65),
+        turn: 0,
         userText: "hello",
         attachments: [],
         files: [],

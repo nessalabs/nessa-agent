@@ -13,7 +13,7 @@ use nessa_local_database::{
 };
 use nessa_projection::{earlier_turns, retained_activity, retained_view, NoMcpToolUis};
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::{ConversationEarlier, ConversationPoint};
+use nessa_protocol::conversation::view::{ConversationBound, ConversationEarlier};
 use nessa_sdk::application::agent_execution::sessions::{CommittedStatus, StorageError};
 use nessa_sdk::infrastructure::session_storage::{
     TranscriptError, TranscriptFold, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
@@ -116,8 +116,8 @@ impl ReadOnlyCache {
         receiver: &Id,
         origin: &Id,
         conversation: &ConversationId,
-        before: &ConversationPoint,
-        after: Option<&ConversationPoint>,
+        before: &ConversationBound,
+        after: Option<&ConversationBound>,
     ) -> Result<EarlierFold, CacheError> {
         let stream = Id::new(conversation.to_string()).map_err(|_| CacheError::Corrupt)?;
         let result = (|| {

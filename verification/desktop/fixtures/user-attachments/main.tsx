@@ -28,6 +28,7 @@ const scenarios = ["committed", "pending", "restored"].flatMap((phase) =>
           : [
               {
                 executionId: "e1",
+                turn: 0,
                 userText: text,
                 attachments,
                 files,

@@ -181,68 +181,84 @@ async function readBackToStart(run, phrase, step, failures) {
     .evaluate((element) => element.setAttribute("data-stress-long", ""))
   const scroller = run.page.locator("[data-stress-long]")
   const turns = () =>
-    scroller.evaluate((element, phrase) => {
-      const said = [...element.querySelectorAll('.workspace-message[data-role="user"]')]
-        .map((message) => message.textContent ?? "")
-        .filter((text) => text.includes(phrase))
-        .map((text) => Number(/ t(\d+) /.exec(`${text} `)?.[1] ?? -1))
-      return {
-        said,
-        // A page adds turns above the first drawn, or only lengthens it.
-        first: (() => {
-          const row = element.querySelector("[data-virtual-row]")
-          return `${row?.getAttribute("data-key") ?? ""}:${row?.textContent?.length ?? 0}`
-        })(),
-        loading: Boolean(element.querySelector("[data-history-earlier]")),
-        omitted: Boolean(element.querySelector('[data-history-extent="omitted"]')),
-      }
-    }, phrase)
-  if (!(await waitFor(async () => (await turns()).loading, 10_000))) {
-    const shown = await turns()
-    failures.push(
-      `a conversation longer than its view offers no earlier turns (shows ${JSON.stringify(shown.said)})`,
+    scroller.evaluate(
+      (element, { phrase, unread }) => {
+        const said = [...element.querySelectorAll('.workspace-message[data-role="user"]')]
+          .map((message) => message.textContent ?? "")
+          .filter((text) => text.includes(phrase))
+          .map((text) => Number(/ t(\d+) /.exec(`${text} `)?.[1] ?? -1))
+        return {
+          said,
+          loading: Boolean(element.querySelector(unread)),
+          omitted: Boolean(element.querySelector('[data-history-extent="omitted"]')),
+        }
+      },
+      { phrase, unread: css.unreadTurn },
     )
-    return ""
-  }
-  // At the top, the first message drawn: where its end is on screen before
-  // the next page arrives, and after. A page joins whole turns above it, or
-  // the start of its own turn inside it; either way, its end stays put.
-  const top = () =>
-    scroller.evaluate((element) => {
-      element.scrollTop = 0
-      const first = element.querySelector(".workspace-message")
-      first?.setAttribute("data-stress-anchor", "")
-      return first?.getBoundingClientRect().bottom ?? null
-    })
+  const findStandIn = () =>
+    scroller.evaluate(async (element, unread) => {
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+      for (let top = 0; ; top += element.clientHeight / 2) {
+        element.scrollTop = top
+        await frame()
+        await frame()
+        const box = element.getBoundingClientRect()
+        const row = [...element.querySelectorAll(unread)].find((each) => {
+          const at = each.getBoundingClientRect()
+          return at.bottom > box.top && at.top < box.bottom
+        })
+        if (row) {
+          const key = row.closest("[data-virtual-row]")?.getAttribute("data-key") ?? ""
+          const below = [...element.querySelectorAll(".workspace-message")].find(
+            (each) => {
+              const at = each.getBoundingClientRect()
+              return at.top >= row.getBoundingClientRect().bottom && at.top < box.bottom
+            },
+          )
+          below?.setAttribute("data-stress-anchor", "")
+          return { key, anchor: below ? below.getBoundingClientRect().top : null }
+        }
+        if (element.scrollTop + element.clientHeight >= element.scrollHeight - 1)
+          return null
+      }
+    }, css.unreadTurn)
   const anchored = () =>
     scroller.evaluate(
       (element) =>
-        element.querySelector("[data-stress-anchor]")?.getBoundingClientRect().bottom ??
+        element.querySelector("[data-stress-anchor]")?.getBoundingClientRect().top ??
         null,
     )
+  const gone = (key) =>
+    scroller.evaluate(
+      (element, key) =>
+        ![...element.querySelectorAll("[data-virtual-row]")].some(
+          (row) => row.getAttribute("data-key") === key,
+        ),
+      key,
+    )
+  let found = await findStandIn()
   const end = Date.now() + 60_000
   let pages = 0
-  let shown = await turns()
-  while (shown.loading && Date.now() < end) {
-    const before = await top()
-    const count = shown.first
-    if (!(await waitFor(async () => (await turns()).first !== count, 15_000))) {
-      failures.push(`scrolled to the top, nothing earlier arrived after ${pages} pages`)
+  while (found && Date.now() < end) {
+    const { key, anchor } = found
+    if (!(await waitFor(() => gone(key), 15_000))) {
+      failures.push(`a turn not read yet was never read after ${pages} pages`)
       return ""
     }
     pages += 1
     const after = await anchored()
-    if (before !== null && after !== null && Math.abs(after - before) > 2)
+    if (anchor !== null && after !== null && Math.abs(after - anchor) > 2)
       failures.push(
-        `a page of earlier turns moved what was being read by ${Math.round(after - before)}px`,
+        `a page of earlier turns moved what was being read by ${Math.round(after - anchor)}px`,
       )
     await scroller.evaluate((element) =>
       element
         .querySelector("[data-stress-anchor]")
         ?.removeAttribute("data-stress-anchor"),
     )
-    shown = await turns()
+    found = await findStandIn()
   }
+  const shown = { loading: found !== null, omitted: (await turns()).omitted }
   const { said, oversized } = await readDown(run, scroller, phrase)
   const expected = Array.from({ length: step.turns }, (_, turn) => turn)
   if (shown.loading || JSON.stringify(said) !== JSON.stringify(expected))

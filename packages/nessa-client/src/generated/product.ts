@@ -1104,6 +1104,8 @@ export interface ConversationUsageLimit {
 export interface ConversationMessage {
   /** Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes. */
   executionId: string
+  /** Where this turn sits in the conversation's history: how many turns came before it. A client lays out turns it has not read yet by it. */
+  turn: number
   /** User input text, whole; empty for a message of images alone. Its only bound is the frame's. */
   userText: string
   /** Sent again for the person after a restart or a failure cut its first try short. userText is still the person's own words, never the notice the agent was given. Absent for a first try. */
@@ -1465,14 +1467,18 @@ export interface ConversationPoint {
   /** A place among the turn's parts, after the person's message; absent for the turn's start, before it. */
   at?: ConversationPartPosition
 }
-/** Read what came before a point in the conversation's history: the turns nearest it that fit one frame. With after, only what comes after that point, to fill a gap between two points. */
+/** Read what came before a point in the conversation's history: the turns nearest it that fit one frame. Its end is a point (before) or the start of a turn named by its place (beforeTurn), exactly one of the two. With after or fromTurn, at most one of them, only what comes after that point or from that turn's start, to fill a gap. */
 export interface ConversationReadEarlierParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
   /** Where what is read ends: the first point the reader already holds. */
-  before: ConversationPoint
+  before?: ConversationPoint
+  /** Where what is read ends: the start of the turn at this place in the history, its turn. */
+  beforeTurn?: number
   /** Where what is read starts, when the reader holds what comes before it; absent to read back toward the first turn. */
   after?: ConversationPoint
+  /** Where what is read starts: the start of the turn at this place in the history. */
+  fromTurn?: number
 }
 /** What came before a point, oldest first, ending where the point is. The first message starts partway through its turn when it carries startsAt. */
 export interface ConversationEarlier {
