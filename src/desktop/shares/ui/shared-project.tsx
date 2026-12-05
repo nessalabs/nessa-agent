@@ -94,15 +94,15 @@ function SharedProjectPage({
   const listed = place.projectChats(channelId)
   const { gatewayId, reread } = place
   const guests = useWorkspaceSelector((root) => root.workspace.guests)
-  const sessionOf = useCallback(
+  const qualified = useCallback(
     (conversationId: string) => qualifyEntityId(gatewayId, conversationId),
     [gatewayId],
   )
   const sessions = useMemo(
-    () => listedChats(guests, listed.read, share.lead, sessionOf),
-    [guests, listed.read, share.lead, sessionOf],
+    () => listedChats(guests, listed.read, share.lead, qualified),
+    [guests, listed.read, share.lead, qualified],
   )
-  const lead = share.lead === undefined ? undefined : sessionOf(share.lead)
+  const lead = share.lead === undefined ? undefined : qualified(share.lead)
   const candidates = useShareCandidates()
   const known = candidates.kind === "read" ? candidates.value : undefined
   const [front, setFront] = useState<SharedTab>("chats")
@@ -183,7 +183,7 @@ function SharedProjectPage({
           listed.failedSeq === undefined &&
           lead === undefined ? null : (
             <ChatsList
-              project={channelId}
+              project={qualified(channelId)}
               sessions={sessions}
               lead={lead}
               sort={sort}

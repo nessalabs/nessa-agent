@@ -249,7 +249,8 @@ const store = configureStore({
         ...(reachedOn
           ? theirChats.map((each) => {
               const id = qualifyEntityId(reachedId, each.id)
-              return [id, { ...each, id }] as const
+              const channelId = qualifyEntityId(reachedId, theirProject)
+              return [id, { ...each, id, channelId }] as const
             })
           : []),
       ]),
