@@ -162,18 +162,20 @@ impl TerminalHub {
                     }
                 }
             }
-            None => resume.forget(
-                terminal,
-                evidence(
-                    now,
-                    ResumeFact::Forget,
+            None => {
+                let _ = resume.forget(
                     terminal,
-                    "saved",
-                    "gone",
-                    ResumeCause::Helper,
-                    "program",
-                ),
-            ),
+                    evidence(
+                        now,
+                        ResumeFact::Forget,
+                        terminal,
+                        "saved",
+                        "gone",
+                        ResumeCause::Helper,
+                        "program",
+                    ),
+                );
+            }
         }
     }
 
@@ -384,18 +386,23 @@ impl TerminalHub {
         let mut owners = Vec::new();
         let mut hub = self.lock();
         for id in &remove {
-            resume.forget(
-                id,
-                evidence(
-                    self.clock.now_ms(),
-                    ResumeFact::Forget,
+            if resume
+                .forget(
                     id,
-                    "saved",
-                    "gone",
-                    ResumeCause::Person,
-                    "gateway",
-                ),
-            );
+                    evidence(
+                        self.clock.now_ms(),
+                        ResumeFact::Forget,
+                        id,
+                        "saved",
+                        "gone",
+                        ResumeCause::Person,
+                        "gateway",
+                    ),
+                )
+                .is_err()
+            {
+                continue;
+            }
             let Some(live) = hub.terminals.iter_mut().find(|live| live.entry.id == *id) else {
                 continue;
             };
@@ -416,9 +423,85 @@ impl TerminalHub {
         }
         if std::thread::current().name() == Some("terminal-helper-read") {
             let hub = Arc::clone(self);
-            std::thread::spawn(move || hub.reconcile_retention());
+            std::thread::spawn(move || hub.reconcile_after_inventory());
         } else {
-            self.reconcile_retention();
+            self.reconcile_after_inventory();
+        }
+    }
+
+    fn reconcile_after_inventory(&self) {
+        self.reconcile_retention();
+        self.retry_pending_forgets();
+        self.reconcile_titles();
+    }
+
+    fn retry_pending_forgets(&self) {
+        let Some(resume) = &self.resume else {
+            return;
+        };
+        let pending: Vec<String> = resume
+            .pending_forget
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .iter()
+            .cloned()
+            .collect();
+        for id in pending {
+            let _writing = resume.writing();
+            let _ = resume.forget(
+                &id,
+                evidence(
+                    self.clock.now_ms(),
+                    ResumeFact::Forget,
+                    &id,
+                    "saved",
+                    "gone",
+                    ResumeCause::Reconnect,
+                    "gateway",
+                ),
+            );
+        }
+    }
+
+    /// The saved file is the last title that committed. Ask the helper for it
+    /// again when a commit had to be undone and the undo did not land.
+    fn reconcile_titles(&self) {
+        let Some(resume) = &self.resume else {
+            return;
+        };
+        let dirty: Vec<String> = resume
+            .title_dirty
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .iter()
+            .cloned()
+            .collect();
+        let Some(engine) = &self.engine else {
+            return;
+        };
+        for id in dirty {
+            let Some(saved) = resume
+                .store
+                .saved()
+                .into_iter()
+                .find(|saved| saved.id == id)
+            else {
+                resume
+                    .title_dirty
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .remove(&id);
+                continue;
+            };
+            self.with_terminal_tx(&id, || {
+                if engine.rename_session(&id, &saved.title).is_ok() {
+                    resume
+                        .title_dirty
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .remove(&id);
+                }
+            });
         }
     }
 
@@ -560,7 +643,7 @@ impl TerminalHub {
             if let Some(ended) = existing {
                 if ended {
                     let _writing = resume.writing();
-                    resume.forget(
+                    let _ = resume.forget(
                         &saved.id,
                         evidence(
                             self.clock.now_ms(),
@@ -588,7 +671,7 @@ impl TerminalHub {
                         "kept terminal program not resumed"
                     );
                     let _writing = resume.writing();
-                    resume.forget(
+                    let _ = resume.forget(
                         &saved.id,
                         evidence(
                             self.clock.now_ms(),
@@ -651,7 +734,7 @@ impl TerminalHub {
                     ),
                 }) {
                     tracing::warn!(target: "nessa::terminal", terminal = %saved.id, %error, "kept terminal not marked; not resumed");
-                    resume.forget(
+                    let _ = resume.forget(
                         &saved.id,
                         evidence(
                             self.clock.now_ms(),
@@ -681,7 +764,7 @@ impl TerminalHub {
                 Err(error) => {
                     tracing::warn!(target: "nessa::terminal", terminal = %saved.id, ?error, "kept terminal program did not start");
                     let _writing = resume.writing();
-                    resume.forget(
+                    let _ = resume.forget(
                         &saved.id,
                         evidence(
                             self.clock.now_ms(),

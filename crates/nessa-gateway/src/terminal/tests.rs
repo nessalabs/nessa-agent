@@ -54,6 +54,8 @@ struct FakeEngine {
     refuse_close: std::sync::atomic::AtomicBool,
     unknown_close: std::sync::atomic::AtomicBool,
     refuse_forget: std::sync::atomic::AtomicBool,
+    renames: Mutex<Vec<String>>,
+    hook: Mutex<Option<ipc::InventoryHook>>,
 }
 
 impl TerminalEngine for FakeEngine {
@@ -91,6 +93,19 @@ impl TerminalEngine for FakeEngine {
             return Err(TerminalError::Unavailable);
         }
         Ok(())
+    }
+
+    fn rename_session(
+        &self,
+        _id: &str,
+        title: &str,
+    ) -> Result<Option<RecordedRename>, TerminalError> {
+        self.renames.lock().unwrap().push(title.to_owned());
+        Ok(None)
+    }
+
+    fn on_inventory(&self, hook: ipc::InventoryHook) {
+        *self.hook.lock().unwrap() = Some(hook);
     }
 }
 
@@ -587,6 +602,55 @@ fn a_terminal_closed_while_starting_is_not_answered() {
     );
     assert!(hub.list(&owner("p")).is_empty());
     assert_eq!(engine.recorded.0.lock().unwrap().as_slice(), ["close"]);
+}
+
+#[test]
+fn a_close_during_start_waits_until_the_open_commits() {
+    let (hub, engine) = setup();
+    let (link, _out) = hub.connect(owner("p"));
+    let release = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
+    let started = Arc::new((Mutex::new(None), std::sync::Condvar::new()));
+    let release_for_start = Arc::clone(&release);
+    let started_for_start = Arc::clone(&started);
+    *engine.during_start.lock().unwrap() = Some(Box::new(move |id, _| {
+        {
+            let (seen, wake) = &*started_for_start;
+            *seen.lock().unwrap() = Some(id.to_owned());
+            wake.notify_all();
+        }
+        let (go, wake) = &*release_for_start;
+        let mut go = go.lock().unwrap();
+        while !*go {
+            go = wake.wait(go).unwrap();
+        }
+    }));
+    let opening =
+        std::thread::spawn(move || link.open(request(&owner("p"), "r1"), "/bin/sh".into()));
+    let id = {
+        let (seen, wake) = &*started;
+        let mut seen = seen.lock().unwrap();
+        while seen.is_none() {
+            seen = wake.wait(seen).unwrap();
+        }
+        seen.clone().unwrap()
+    };
+    let closing = Arc::clone(&hub);
+    let closing_id = id.clone();
+    let closed = std::thread::spawn(move || closing.close(&owner("p"), &closing_id));
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert!(
+        engine.recorded.0.lock().unwrap().is_empty(),
+        "close reached the helper before open committed"
+    );
+    {
+        let (go, wake) = &*release;
+        *go.lock().unwrap() = true;
+        wake.notify_all();
+    }
+    let opened = opening.join().unwrap().unwrap();
+    assert!(closed.join().unwrap().is_ok());
+    assert_eq!(opened.id, id);
+    assert!(hub.list(&owner("p")).is_empty());
 }
 
 #[test]
@@ -2057,6 +2121,51 @@ fn a_settings_commit_whose_audit_fails_leaves_the_mirror() {
     assert!(store.settings().enabled);
     assert!(engine.retain.load(std::sync::atomic::Ordering::SeqCst));
     assert!(store.audits().is_empty());
+}
+
+#[test]
+fn a_close_whose_file_commit_fails_is_not_success() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    store
+        .fail_audit
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        hub.close(&owner("ana"), "t_kept"),
+        Err(TerminalError::Storage(_))
+    ));
+    assert_eq!(store.saved().len(), 1);
+    assert!(hub
+        .list(&owner("ana"))
+        .iter()
+        .all(|entry| entry.id != "t_kept"));
+    store
+        .fail_audit
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(Vec::new(), Vec::new());
+    assert!(store.saved().is_empty());
+}
+
+#[test]
+fn a_rename_whose_file_commit_fails_restores_the_helper_title() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    store
+        .fail_audit
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        hub.rename(&owner("ana"), "t_kept", "logs".into()),
+        Err(TerminalError::Storage(_))
+    ));
+    assert_eq!(
+        engine.renames.lock().unwrap().as_slice(),
+        ["logs".to_owned(), "edit".to_owned()]
+    );
+    assert_eq!(hub.list(&owner("ana"))[0].title, "edit");
+    assert_eq!(store.saved()[0].title, "edit");
 }
 
 #[test]
