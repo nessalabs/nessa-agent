@@ -1,3 +1,5 @@
+import { useMemo } from "react"
+import type { AgentId } from "../../onboarding/model/onboarding"
 import {
   ModelLevelPicker,
   type ModelLevelPickerGroup,
@@ -209,18 +211,30 @@ export function CatalogueModelPicker({
   value,
   onChange,
   disabled,
+  agents,
   className,
 }: {
   value: ModelRef | null | undefined
   onChange?: (model: ModelRef) => void
   disabled?: boolean
+  agents?: readonly AgentId[]
   className: string
 }) {
   const [starred, setStarred] = useStarredModels()
+  const groups = useMemo(
+    () =>
+      agents
+        ? modelOnlyGroups.filter((group) => {
+            const agent = agentForProvider(group.id)
+            return agent !== undefined && agents.includes(agent)
+          })
+        : modelOnlyGroups,
+    [agents],
+  )
   return (
     <ModelLevelPicker
       disabled={disabled || !onChange}
-      groups={modelOnlyGroups}
+      groups={groups}
       value={value ? { providerId: value.provider, modelId: value.modelId } : undefined}
       onValueChange={({ providerId, modelId }) => {
         const next = findComposerModel(providerId, modelId)
@@ -237,7 +251,7 @@ export function CatalogueModelPicker({
         )
       }
       placeholder="Choose model"
-      className={className}
+      className={`desktop-catalogue-model ${className}`}
     />
   )
 }

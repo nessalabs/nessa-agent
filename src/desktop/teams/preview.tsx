@@ -8,6 +8,7 @@ import "../styles.css"
 
 import {
   OwnerChoices,
+  ProfilesSection,
   ProjectAccess,
   TeamPage,
   TeamsList,
@@ -16,6 +17,7 @@ import {
   type OwnerChoice,
   type TeamOwner,
   type TeamPerson,
+  type TeamProfile,
 } from "./index"
 
 const groups: GroupView[] = [
@@ -61,6 +63,25 @@ const choices: OwnerChoice[] = [
   { owner: { kind: "group", id: "ops" }, name: "Operations", people: 2, outside: true },
 ]
 
+const profiles: TeamProfile[] = [
+  {
+    id: "pf_reviewer",
+    name: "Reviewer",
+    agent: "claude",
+    model: "claude-opus-5",
+    access: "ask",
+    bound: 4,
+  },
+  {
+    id: "pf_builder",
+    name: "Builder",
+    agent: "codex",
+    model: "gpt-5.6-terra",
+    access: "auto",
+    bound: 1,
+  },
+]
+
 const tree = teamTree(groups)
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 600))
@@ -102,6 +123,15 @@ function Preview() {
                     throw new NessaRpcError("group_owns_resources", "owns work")
                   })
                 : settle()
+            }
+            profiles={
+              <ProfilesSection
+                profiles={{
+                  kind: "read",
+                  value: { revision: 1, profiles: teamId === "design" ? profiles : [] },
+                }}
+                onChange={settle}
+              />
             }
           />
         ) : null}

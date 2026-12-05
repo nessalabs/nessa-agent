@@ -242,6 +242,8 @@ pub enum ChannelError {
     /// The channel's project still holds work another store keeps for its
     /// owner (issues), which does not move with it.
     HoldsIssues,
+    OwnerRequired,
+    ProfileNotUsable,
 }
 
 impl From<ConversationError> for ChannelError {
@@ -439,6 +441,11 @@ impl ConversationService {
         match self.inner.access_policy.evaluate(&ask) {
             AccessDecision::Allow { .. } => Ok(()),
             AccessDecision::Deny(AccessDenial::Unavailable) => Err(ChannelError::Unavailable),
+            AccessDecision::Deny(AccessDenial::Forbidden { policies })
+                if crate::application::access_policy::hosted_refusal(&policies) =>
+            {
+                Err(ChannelError::OwnerRequired)
+            }
             AccessDecision::Deny(_) => Err(ChannelError::Forbidden),
         }
     }

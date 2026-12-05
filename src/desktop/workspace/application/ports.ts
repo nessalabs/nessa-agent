@@ -6,6 +6,7 @@ import type { ShownWindow } from "../model/shown-window"
 import type { WindowChange, WindowChangeOutcome } from "../model/window-change"
 import type { FailureDiagnostic } from "../model/failure"
 import type { DraftImage } from "../model/draft-images"
+import type { ChatProfiles } from "../model/team-chat-profile"
 /**
  * What the workspace needs from whoever holds the sessions: the one port a
  * backend implements to attach. `adapters/gateway/` implements it over the
@@ -98,6 +99,8 @@ export interface OutgoingMessage {
   readonly spoken?: true
   /** The model the turn runs on, chosen in the composer. */
   readonly model: ModelRef
+  readonly profileId?: string
+  readonly onProfileBound?: () => void
   /**
    * Present while the source has not spoken of the session — its first
    * message, one sent before the source answered the first, or one sent after
@@ -164,6 +167,7 @@ export interface WorkspaceSource {
   /** Changes to any session, until the returned function is called. */
   subscribe(listener: (update: WorkspaceUpdate) => void): () => void
   send(message: OutgoingMessage): Promise<void>
+  profiles?(sessionId: string, channelId?: string): Promise<ChatProfiles>
   /**
    * Leaves a note in a chat shared with the person to comment on: the owner
    * and the chat's readers see it, and the agent is never handed it. A note

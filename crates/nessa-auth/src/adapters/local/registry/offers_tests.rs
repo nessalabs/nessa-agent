@@ -103,6 +103,7 @@ fn holding() -> OwnerWorkStores {
         conversations: empty(),
         channels: empty(),
         issues: empty(),
+        profiles: empty(),
     }
 }
 

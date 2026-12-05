@@ -8,6 +8,7 @@
 import { useCallback, useContext, useMemo, useState } from "react"
 import {
   MoveOwnerDialog,
+  ProfilesSection,
   ReadFailure,
   TeamPage,
   TeamsList,
@@ -19,6 +20,7 @@ import {
   type OwnedWork,
   type OwnerChoice,
   type PeopleList,
+  type ProfileChange,
   type Shown,
   type TeamPerson,
 } from "../../teams"
@@ -91,6 +93,34 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
     ),
     open && rootId ? rootId : "",
   )
+  const [profiles, rereadProfiles] = useTeamRead(
+    useCallback(
+      () =>
+        open ? gateway.profiles(open.id) : Promise.resolve({ revision: 0, profiles: [] }),
+      [gateway, open],
+    ),
+    open?.id ?? "",
+  )
+  const [learnedProfiles, setLearnedProfiles] = useState(0)
+  const profilesRevision = Math.max(
+    profiles.kind === "read" ? profiles.value.revision : 0,
+    learnedProfiles,
+  )
+  const changeProfile = useCallback(
+    async (change: ProfileChange) => {
+      if (!open) return
+      try {
+        const left =
+          change.kind === "save"
+            ? await gateway.saveProfile(profilesRevision, open.id, change.draft)
+            : await gateway.removeProfile(profilesRevision, change.id)
+        setLearnedProfiles((was) => Math.max(was, left))
+      } finally {
+        rereadProfiles()
+      }
+    },
+    [gateway, open, profilesRevision, rereadProfiles],
+  )
   const changed = (revision?: number) => {
     if (revision !== undefined) setLearned((was) => Math.max(was, revision))
     reread()
@@ -116,6 +146,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
           everyone={everyone}
           owned={owned.get(team.id) ?? []}
           startRenaming={open.made}
+          profiles={<ProfilesSection profiles={profiles} onChange={changeProfile} />}
           onOpenTeam={(id) => setOpen(id === undefined ? undefined : { id })}
           onMoveWork={setMoving}
           onChange={async (change) => {

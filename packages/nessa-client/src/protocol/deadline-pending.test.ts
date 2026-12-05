@@ -27,6 +27,20 @@ describe("deadlinePendingLine", () => {
     )
   })
 
+  it("counts a wait an hour or more away in hours and minutes, as the countdown shows it", () => {
+    const line = (leftMs: number) =>
+      deadlinePendingLine({ dueAtMs, effect: "deny", stopsTurn: false }, dueAtMs - leftMs)
+    expect(line(86_400_000 - 480_000)).toBe(
+      "If nobody answers within 23 hours 52 minutes, this is denied automatically.",
+    )
+    expect(line(3_600_000)).toBe(
+      "If nobody answers within 1 hour, this is denied automatically.",
+    )
+    expect(line(3_661_000)).toBe(
+      "If nobody answers within 1 hour 1 minute, this is denied automatically.",
+    )
+  })
+
   it("counts a wait past a minute in whole minutes", () => {
     const line = (leftMs: number) =>
       deadlinePendingLine({ dueAtMs, effect: "deny", stopsTurn: false }, dueAtMs - leftMs)

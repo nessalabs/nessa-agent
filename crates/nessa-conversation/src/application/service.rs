@@ -36,6 +36,13 @@ mod shared_use;
 pub use resource_shares::{LinkOrgError, SharedWork};
 pub use shared_use::{CommandStanding, SharedRefusal, SharedUse};
 mod sign_in;
+mod team_profiles;
+mod team_registry;
+pub use team_profiles::TurnProfile;
+pub use team_registry::{
+    ConversationProfiles, ListedConnector, ListedProfile, ProfileTarget, RegistryApplied,
+    RegistryCaller, TeamRegistryError,
+};
 mod terminals;
 mod thread_report_admission;
 mod thread_reports;
@@ -1213,6 +1220,7 @@ struct Inner {
     /// The one read of group membership, for lists of work a group owns.
     /// Unbound, a person reaches only their own.
     group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
+    team_profiles: OnceLock<crate::application::agent_profiles::TeamProfiles>,
     resource_shares: OnceLock<Arc<dyn crate::application::ResourceShares>>,
     org_links: OnceLock<Arc<dyn crate::application::OrgLinkStore>>,
     issue_shares: OnceLock<Arc<dyn crate::application::IssueShareAdmission>>,
@@ -1889,6 +1897,7 @@ impl ConversationService {
                 scheduled_messages: OnceLock::new(),
                 credential_devices: OnceLock::new(),
                 group_closure: OnceLock::new(),
+                team_profiles: OnceLock::new(),
                 resource_shares: OnceLock::new(),
                 org_links: OnceLock::new(),
                 issue_shares: OnceLock::new(),
@@ -2171,6 +2180,7 @@ impl ConversationService {
             None => caller.owner(),
         };
         let proposed = proposed_under(owner)?;
+        service.refuse_hosted_person_work(&proposed, &caller)?;
         // Decided on the owner just read, before anything is written: a
         // channel moved to someone the caller does not reach takes no row.
         service
@@ -4034,6 +4044,25 @@ impl ConversationService {
 
     /// Metadata-only creation and an admitted cold preset may precede the
     /// first SDK record. Missing history is distinct from unreadable history.
+    async fn has_submission(
+        &self,
+        id: &ConversationId,
+        execution: &ExecutionId,
+    ) -> Result<bool, ConversationError> {
+        Ok(self
+            .committed_if_present_with_order(id)
+            .await?
+            .and_then(|(committed, _)| {
+                committed.snapshot().map(|snapshot| {
+                    snapshot
+                        .invocations
+                        .iter()
+                        .any(|record| &record.request.execution_id == execution)
+                })
+            })
+            .unwrap_or(false))
+    }
+
     async fn committed_if_present_with_order(
         &self,
         id: &ConversationId,
@@ -4643,6 +4672,15 @@ impl ConversationService {
             // opens an agent. A missing source refuses the send, and does not
             // start a fresh session over the history that was not fetched.
             service.prepare_restored_history(&id).await?;
+            if service.team_profiles().is_some() {
+                if let Some(record) = service.inner.metadata.load(&id).await? {
+                    if let Err(refused) = service.turn_profile(&record).await {
+                        if !service.has_submission(&id, &execution).await? {
+                            return Err(refused.into());
+                        }
+                    }
+                }
+            }
             // An app's message is for a live opening, and opens none: one
             // ended by the desktop stopping the agent is refused below, not
             // opened again for it.
@@ -4833,6 +4871,7 @@ impl ConversationService {
                                 files: !message.files().is_empty() || !message.uploads().is_empty(),
                                 receipt_operation: None,
                                 grantee: None,
+                                ..Default::default()
                             },
                         )
                         .await?;
@@ -7246,6 +7285,9 @@ impl ConversationService {
             // Where it ran goes with its history; failing to forget it is
             // the summary's kind of failure, retried with the erasure.
             if let Err(error) = self.inner.environment.erase(&id).await {
+                failures.summary.get_or_insert(error);
+            }
+            if let Err(error) = self.forget_profile(&id).await {
                 failures.summary.get_or_insert(error);
             }
             if let Some(store) = self.inner.scheduled_messages.get() {

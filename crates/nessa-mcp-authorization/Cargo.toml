@@ -9,6 +9,8 @@ description = "One remote MCP server's consent, token generation, refresh and re
 
 [dependencies]
 nessa-agent-install = { path = "../nessa-agent-install" }
+nessa-auth = { path = "../nessa-auth" }
+nessa-deployment = { path = "../nessa-deployment" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-sdk = { path = "../nessa-sdk" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
