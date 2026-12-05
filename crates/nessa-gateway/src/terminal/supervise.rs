@@ -543,13 +543,13 @@ impl TerminalEngine for SupervisedEngine {
         Ok(super::SessionClose::Confirmed)
     }
 
-    fn forget_resume(&self, id: &str, record_time: Option<u64>) -> Result<(), TerminalError> {
+    fn forget_resume(&self, id: &str, revision: Option<u64>) -> Result<(), TerminalError> {
         self.supervisor.request(
             id,
             HelperMessage::ForgetResume {
                 id: id.to_owned(),
                 token: 0,
-                record_time,
+                revision,
             },
             WaitOn::Forget,
         )?;
@@ -799,11 +799,9 @@ fn stamp(message: HelperMessage, token: u64) -> HelperMessage {
     match message {
         HelperMessage::Close { id, .. } => HelperMessage::Close { id, token },
         HelperMessage::Rename { id, title, .. } => HelperMessage::Rename { id, title, token },
-        HelperMessage::ForgetResume {
-            id, record_time, ..
-        } => HelperMessage::ForgetResume {
+        HelperMessage::ForgetResume { id, revision, .. } => HelperMessage::ForgetResume {
             id,
-            record_time,
+            revision,
             token,
         },
         other => other,
@@ -1621,7 +1619,20 @@ impl Supervisor {
                     events.program_status(&id, status);
                 }
             }
-            HelperMessage::Resume { id, change, token } => {
+            HelperMessage::Resume {
+                id,
+                change,
+                token,
+                revision,
+            } => {
+                let events = self
+                    .lock()
+                    .sessions
+                    .get(&id)
+                    .map(|session| Arc::clone(&session.events));
+                if let Some(events) = &events {
+                    events.resume_revision(&id, revision);
+                }
                 let waiter = if matches!(change, super::ResumeChange::Forget) {
                     take_session(&mut self.lock().forgetting, &id, token)
                 } else {
@@ -1629,13 +1640,8 @@ impl Supervisor {
                 };
                 if let Some(waiter) = waiter {
                     waiter.wait.finish(Ok(()));
-                } else {
-                    let events = self
-                        .lock()
-                        .sessions
-                        .get(&id)
-                        .map(|session| Arc::clone(&session.events));
-                    if let Some(events) = events {
+                } else if let Some(events) = events {
+                    if !(matches!(change, super::ResumeChange::Forget) && token != 0) {
                         events.resume(&id, change);
                     }
                 }
@@ -2244,6 +2250,7 @@ mod delivery {
             life: super::ipc::SessionLife::Running,
             program_status: None,
             resume: super::ipc::InventoryResume::Unset,
+            resume_revision: 0,
         }
     }
 
@@ -2569,6 +2576,7 @@ mod delivery {
             HelperMessage::Resume {
                 id: "t".into(),
                 change: crate::terminal::ResumeChange::Forget,
+                revision: 0,
                 token: 0,
             },
         );
@@ -2583,6 +2591,7 @@ mod delivery {
             HelperMessage::Resume {
                 id: "t".into(),
                 change: crate::terminal::ResumeChange::Forget,
+                revision: 0,
                 token: first_token,
             },
         );
@@ -2601,6 +2610,7 @@ mod delivery {
             HelperMessage::Resume {
                 id: "t".into(),
                 change: crate::terminal::ResumeChange::Forget,
+                revision: 0,
                 token: second_token,
             },
         );
@@ -2630,6 +2640,7 @@ mod delivery {
             HelperMessage::Resume {
                 id: "t".into(),
                 change: crate::terminal::ResumeChange::Forget,
+                revision: 0,
                 token,
             },
         );
@@ -2640,10 +2651,47 @@ mod delivery {
             HelperMessage::Resume {
                 id: "t".into(),
                 change: crate::terminal::ResumeChange::Forget,
+                revision: 0,
                 token: 0,
             },
         );
         assert_eq!(reports.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_late_forget_acknowledgement_is_not_a_program_report() {
+        let (engine, _mailbox) = ready_session();
+        let reports = Arc::new(AtomicU32::new(0));
+        let counting = Arc::clone(&reports);
+        engine
+            .supervisor
+            .lock()
+            .sessions
+            .get_mut("t")
+            .unwrap()
+            .events = Arc::new(CountingEvents(counting));
+        let token = 4;
+        engine.supervisor.lock().forgetting.insert(
+            "t".into(),
+            vec![super::ControlWait {
+                token,
+                enabled: false,
+                wait: Arc::new(super::OpenWait::new()),
+            }],
+        );
+        engine
+            .supervisor
+            .drop_control("t", super::WaitOn::Forget, token);
+        engine.supervisor.on_message(
+            0,
+            HelperMessage::Resume {
+                id: "t".into(),
+                change: crate::terminal::ResumeChange::Forget,
+                revision: 2,
+                token,
+            },
+        );
+        assert_eq!(reports.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 
     #[test]
@@ -2663,6 +2711,7 @@ mod delivery {
                 HelperMessage::Resume {
                     id: "t".into(),
                     change: crate::terminal::ResumeChange::Forget,
+                    revision: 0,
                     token: 0,
                 },
             );

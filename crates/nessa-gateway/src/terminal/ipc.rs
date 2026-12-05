@@ -80,10 +80,10 @@ pub enum HelperMessage {
     ForgetResume {
         id: String,
         token: u64,
-        /// The saved record this forget is removing. `None` forgets whatever
-        /// the helper holds now. A time that is not the current save leaves
-        /// that newer save in place.
-        record_time: Option<u64>,
+        /// The helper revision this forget is removing. `None` forgets
+        /// whatever the helper holds now. A revision that is not the current
+        /// one leaves that newer save in place.
+        revision: Option<u64>,
     },
     Saturated {
         id: String,
@@ -112,6 +112,9 @@ pub enum HelperMessage {
         id: String,
         change: ResumeChange,
         token: u64,
+        /// The helper's revision of this session's save. A program report
+        /// uses token 0. Any other token is an acknowledgement.
+        revision: u64,
     },
     Fail {
         id: String,
@@ -144,6 +147,9 @@ pub struct InventorySession {
     pub life: SessionLife,
     pub program_status: Option<ProgramStatus>,
     pub resume: InventoryResume,
+    /// How many saves this helper has accepted for the session. Zero means
+    /// none. A later save has a greater revision, even in the same second.
+    pub resume_revision: u64,
 }
 
 /// The resume command a session has now.
@@ -506,6 +512,7 @@ mod tests {
                 life: SessionLife::Running,
                 program_status: None,
                 resume: InventoryResume::Unset,
+                resume_revision: 0,
             })
             .collect();
         let whole = HelperMessage::Inventory {
@@ -573,6 +580,7 @@ mod tests {
             life: SessionLife::Exited { status: Some(1) },
             program_status: None,
             resume: InventoryResume::Unset,
+            resume_revision: 0,
         }];
         let pages = inventory_pages(u64::MAX, sessions);
         assert_eq!(pages.len(), 1);

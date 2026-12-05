@@ -14,6 +14,8 @@ pub trait EngineEvents: Send + Sync {
     fn program_status(&self, terminal: &str, status: Option<ProgramStatus>);
     /// The terminal's OSC 7577 record changed.
     fn resume(&self, _terminal: &str, _change: ResumeChange) {}
+    /// The helper's revision of that record. A later report has a greater one.
+    fn resume_revision(&self, _terminal: &str, _revision: u64) {}
     /// What reads the processes a resume report names.
     fn processes(&self) -> Arc<dyn Processes> {
         Arc::new(SystemProcesses)
@@ -85,8 +87,8 @@ pub trait TerminalEngine: Send + Sync {
     /// Write a forget onto the helper record for a live session. `Ok`
     /// means there is no helper record to update, or the record now says
     /// forgotten.
-    fn forget_resume(&self, id: &str, record_time: Option<u64>) -> Result<(), TerminalError> {
-        let _ = (id, record_time);
+    fn forget_resume(&self, id: &str, revision: Option<u64>) -> Result<(), TerminalError> {
+        let _ = (id, revision);
         Ok(())
     }
 

@@ -66,8 +66,8 @@ pub struct ResumeParts {
 struct PendingForget {
     cause: ResumeCause,
     initiator: String,
-    /// The saved record this retry is removing. A newer save has another time.
-    record_time: Option<u64>,
+    /// The helper revision this retry is removing.
+    revision: u64,
 }
 
 struct Resume {
@@ -87,11 +87,13 @@ struct Resume {
     title_dirty: Mutex<HashSet<String>>,
     /// File deletes that failed after the helper had already accepted.
     /// Reconcile retries them, with the cause and initiator of the delete
-    /// that failed, and the time of the record that delete was removing.
-    /// A later save of the same terminal removes its id, so the retry does
-    /// not delete that newer record. The helper forget names that time, so
-    /// a save that lands first stays on the helper record.
+    /// that failed, and the helper revision of the save that delete was
+    /// removing. A later save of the same terminal removes its id, so the
+    /// retry does not delete that newer record. The helper forget names
+    /// that revision, so a later save stays even when its signed time matches.
     pending_forget: Mutex<HashMap<String, PendingForget>>,
+    /// The newest helper revision reported for each terminal.
+    revisions: Mutex<HashMap<String, u64>>,
     /// Held across "is it still open" and the write that follows, so a
     /// terminal closed meanwhile never has a record written after its
     /// close forgot it.
@@ -185,12 +187,13 @@ impl Resume {
         let pending = PendingForget {
             cause: audit.cause,
             initiator: audit.initiator.clone(),
-            record_time: self
-                .store
-                .saved()
-                .into_iter()
-                .find(|saved| saved.id == id)
-                .map(|saved| saved.record.time),
+            revision: self
+                .revisions
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .get(id)
+                .copied()
+                .unwrap_or(0),
         };
         let result = self.store.commit(&ResumeWrite {
             settings: None,
@@ -215,6 +218,21 @@ impl Resume {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .remove(id);
+    }
+
+    fn note_revision(&self, id: &str, revision: u64) {
+        let mut revisions = self
+            .revisions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        revisions
+            .entry(id.to_owned())
+            .and_modify(|current| {
+                if revision > *current {
+                    *current = revision;
+                }
+            })
+            .or_insert(revision);
     }
 }
 
@@ -404,6 +422,14 @@ impl EngineEvents for HubEvents {
         }
     }
 
+    fn resume_revision(&self, terminal: &str, revision: u64) {
+        if let Some(hub) = self.0.upgrade() {
+            if let Some(resume) = &hub.resume {
+                resume.note_revision(terminal, revision);
+            }
+        }
+    }
+
     fn processes(&self) -> Arc<dyn Processes> {
         self.0
             .upgrade()
@@ -463,6 +489,7 @@ impl TerminalHub {
                 retention_dirty: AtomicBool::new(false),
                 title_dirty: Mutex::new(HashSet::new()),
                 pending_forget: Mutex::new(HashMap::new()),
+                revisions: Mutex::new(HashMap::new()),
                 writing: Mutex::new(()),
                 #[cfg(test)]
                 settings_hold: Mutex::new(None),
@@ -985,6 +1012,9 @@ impl TerminalHub {
     }
 
     fn apply_resume(&self, id: &str, session: &ipc::InventorySession) {
+        if let Some(resume) = &self.resume {
+            resume.note_revision(id, session.resume_revision);
+        }
         if matches!(session.life, ipc::SessionLife::Exited { .. }) {
             self.resume_changed(id, ResumeChange::Forget);
             return;

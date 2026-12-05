@@ -69,6 +69,7 @@ struct Record {
     life: SessionLife,
     program_status: Option<ProgramStatus>,
     resume: InventoryResume,
+    resume_revision: u64,
 }
 
 struct Link {
@@ -189,15 +190,17 @@ impl EngineEvents for HelperEvents {
             .records
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let applied = match records.get_mut(terminal) {
-            None => false,
-            Some(record) => note_resume(record, self.link.retain.load(Ordering::Acquire), &change),
+        let revision = match records.get_mut(terminal) {
+            None => None,
+            Some(record) => note_resume(record, self.link.retain.load(Ordering::Acquire), &change)
+                .then_some(record.resume_revision),
         };
-        if applied {
+        if let Some(revision) = revision {
             self.send(HelperMessage::Resume {
                 id: terminal.to_owned(),
                 change,
                 token: 0,
+                revision,
             });
         }
     }
@@ -332,6 +335,7 @@ fn snapshot(generation: u64, records: &HashMap<String, Record>) -> Vec<HelperMes
                 life: record.life.clone(),
                 program_status: record.program_status.clone(),
                 resume: record.resume.clone(),
+                resume_revision: record.resume_revision,
             })
             .collect(),
     )
@@ -480,22 +484,7 @@ fn dispatch(
             connection,
             view,
         } => {
-            let slot = BatchSlot::new();
-            let queued = Arc::downgrade(&slot);
-            let target = Arc::clone(outbox);
-            let session = id.clone();
-            let view_id = view.clone();
-            slot.on_push(Arc::new(move || {
-                let Some(slot) = queued.upgrade() else {
-                    return;
-                };
-                target.push(Item::View {
-                    id: session.clone(),
-                    connection,
-                    view: view_id.clone(),
-                    slot,
-                });
-            }));
+            let slot = enqueue_view(outbox, id.clone(), connection, view.clone());
             views.entry(id.clone()).or_default().push(ViewKey {
                 connection,
                 view: view.clone(),
@@ -575,8 +564,8 @@ fn dispatch(
         HelperMessage::ForgetResume {
             id,
             token,
-            record_time,
-        } => forget_resume(sessions, link, id, token, record_time),
+            revision,
+        } => forget_resume(sessions, link, id, token, revision),
         HelperMessage::Retain { enabled, token } => {
             set_retention(sessions, link, enabled);
             link.send(HelperMessage::Retained { enabled, token });
@@ -598,6 +587,7 @@ fn begin_record(sessions: &Mutex<HashMap<String, Record>>, id: &str, spec: Start
             life: SessionLife::Running,
             program_status: None,
             resume: InventoryResume::Unset,
+            resume_revision: 0,
         },
     );
     true
@@ -644,6 +634,7 @@ fn note_resume(record: &mut Record, retain: bool, change: &super::ResumeChange) 
     match change {
         super::ResumeChange::Saved(_) if !retain => false,
         super::ResumeChange::Saved(saved) => {
+            record.resume_revision = record.resume_revision.saturating_add(1);
             record.resume = InventoryResume::Saved {
                 record: saved.clone(),
             };
@@ -656,27 +647,49 @@ fn note_resume(record: &mut Record, retain: bool, change: &super::ResumeChange) 
     }
 }
 
+fn enqueue_view(outbox: &Arc<Outbox>, id: String, connection: u64, view: String) -> Arc<BatchSlot> {
+    let slot = BatchSlot::new();
+    let queued = Arc::downgrade(&slot);
+    let target = Arc::downgrade(outbox);
+    slot.on_push(Arc::new(move || {
+        let Some(slot) = queued.upgrade() else {
+            return;
+        };
+        let Some(target) = target.upgrade() else {
+            return;
+        };
+        target.push(Item::View {
+            id: id.clone(),
+            connection,
+            view: view.clone(),
+            slot,
+        });
+    }));
+    slot
+}
+
 fn forget_resume(
     sessions: &Mutex<HashMap<String, Record>>,
     link: &Link,
     id: String,
     token: u64,
-    record_time: Option<u64>,
+    revision: Option<u64>,
 ) {
     let mut records = pumps(sessions);
-    if let Some(record) = records.get_mut(&id) {
-        let newer = record_time.is_some_and(|time| match &record.resume {
-            InventoryResume::Saved { record: saved } => saved.time != time,
-            _ => false,
-        });
+    let reported = if let Some(record) = records.get_mut(&id) {
+        let newer = revision.is_some_and(|expected| record.resume_revision != expected);
         if !newer {
             record.resume = InventoryResume::Forgotten;
         }
-    }
+        record.resume_revision
+    } else {
+        0
+    };
     link.send(HelperMessage::Resume {
         id,
         change: super::ResumeChange::Forget,
         token,
+        revision: reported,
     });
 }
 
@@ -703,6 +716,20 @@ mod record_order {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Barrier, Mutex};
+
+    #[test]
+    fn a_queued_view_does_not_keep_the_outbox() {
+        let outbox = Arc::new(super::Outbox {
+            items: Mutex::new(std::collections::VecDeque::new()),
+            wake: std::sync::Condvar::new(),
+        });
+        let weak = Arc::downgrade(&outbox);
+        let slot = super::enqueue_view(&outbox, "t".into(), 1, "pane".into());
+        assert!(slot.try_push(vec!["frame".into()]));
+        drop(slot);
+        drop(outbox);
+        assert!(weak.upgrade().is_none());
+    }
 
     #[test]
     fn an_exit_before_the_pump_is_stored_stays_exited() {
@@ -922,6 +949,7 @@ mod record_order {
                     id: session,
                     change,
                     token: _,
+                    revision: _,
                 } if session == id => Some(change),
                 _ => None,
             })
@@ -1008,11 +1036,7 @@ mod record_order {
             link: Arc::clone(&link),
         };
         events.resume("t", saved("nvim"));
-        let ResumeChange::Saved(mut newer) = saved("vim") else {
-            panic!("save");
-        };
-        newer.time = 2;
-        events.resume("t", ResumeChange::Saved(newer));
+        events.resume("t", saved("vim"));
         super::forget_resume(&records, &link, "t".into(), 1, Some(1));
         let pages = inventory(1, &records);
         let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
@@ -1021,10 +1045,11 @@ mod record_order {
         match &sessions[0].resume {
             crate::terminal::ipc::InventoryResume::Saved { record } => {
                 assert_eq!(record.argv, vec!["vim".to_owned()]);
-                assert_eq!(record.time, 2);
+                assert_eq!(record.time, 1);
             }
             other => panic!("newer save was forgotten: {other:?}"),
         }
+        assert_eq!(sessions[0].resume_revision, 2);
         super::forget_resume(&records, &link, "t".into(), 2, Some(2));
         let pages = inventory(1, &records);
         let HelperMessage::Inventory { sessions, .. } = &pages[0] else {

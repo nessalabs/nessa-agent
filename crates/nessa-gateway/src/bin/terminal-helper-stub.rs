@@ -23,6 +23,7 @@ mod unix_stub {
         pid: i32,
         spec: StartSpec,
         resume: InventoryResume,
+        resume_revision: u64,
     }
 
     struct Guardian {
@@ -148,6 +149,7 @@ mod unix_stub {
                     life: SessionLife::Running,
                     program_status: None,
                     resume: shell.resume.clone(),
+                    resume_revision: shell.resume_revision,
                 })
                 .collect(),
         )
@@ -185,6 +187,7 @@ mod unix_stub {
                                     pid,
                                     spec,
                                     resume: InventoryResume::Unset,
+                                    resume_revision: 0,
                                 },
                             );
                         if std::env::var_os("NESSA_STUB_HOLD_OPEN").is_some() {
@@ -264,25 +267,26 @@ mod unix_stub {
             HelperMessage::ForgetResume {
                 id,
                 token,
-                record_time,
+                revision,
             } => {
-                if let Some(shell) = shells
+                let reported = if let Some(shell) = shells
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
                     .get_mut(&id)
                 {
-                    let newer = record_time.is_some_and(|time| match &shell.resume {
-                        InventoryResume::Saved { record } => record.time != time,
-                        _ => false,
-                    });
+                    let newer = revision.is_some_and(|expected| shell.resume_revision != expected);
                     if !newer {
                         shell.resume = InventoryResume::Forgotten;
                     }
-                }
+                    shell.resume_revision
+                } else {
+                    0
+                };
                 vec![HelperMessage::Resume {
                     id,
                     change: ResumeChange::Forget,
                     token,
+                    revision: reported,
                 }]
             }
             HelperMessage::Shutdown => std::process::exit(0),

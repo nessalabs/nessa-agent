@@ -396,12 +396,13 @@ impl TerminalHub {
         };
         for id in ids {
             if engine.forget_resume(id, None).is_err() {
-                let record_time = resume
-                    .store
-                    .saved()
-                    .into_iter()
-                    .find(|saved| saved.id == *id)
-                    .map(|saved| saved.record.time);
+                let revision = resume
+                    .revisions
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .get(id)
+                    .copied()
+                    .unwrap_or(0);
                 resume
                     .pending_forget
                     .lock()
@@ -411,7 +412,7 @@ impl TerminalHub {
                         PendingForget {
                             cause,
                             initiator: initiator.to_owned(),
-                            record_time,
+                            revision,
                         },
                     );
             }
@@ -535,7 +536,7 @@ impl TerminalHub {
                 }
             }
             if let Some(engine) = &self.engine {
-                if engine.forget_resume(&id, pending.record_time).is_err() {
+                if engine.forget_resume(&id, Some(pending.revision)).is_err() {
                     continue;
                 }
             }

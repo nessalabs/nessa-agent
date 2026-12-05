@@ -98,11 +98,11 @@ impl TerminalEngine for FakeEngine {
         Ok(SessionClose::Local)
     }
 
-    fn forget_resume(&self, _id: &str, record_time: Option<u64>) -> Result<(), TerminalError> {
+    fn forget_resume(&self, _id: &str, revision: Option<u64>) -> Result<(), TerminalError> {
         if self.refuse_forget.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(TerminalError::Unavailable);
         }
-        self.forget_times.lock().unwrap().push(record_time);
+        self.forget_times.lock().unwrap().push(revision);
         if let Some(during) = self.during_forget.lock().unwrap().take() {
             during();
         }
@@ -1176,7 +1176,7 @@ fn a_close_whose_pump_ends_first_and_whose_commit_fails_retries_as_the_person() 
     let hook = engine.hook.lock().unwrap().clone().unwrap();
     hook(Vec::new(), Vec::new());
     assert!(store.saved().is_empty());
-    assert_eq!(engine.forget_times.lock().unwrap().as_slice(), [Some(1)]);
+    assert_eq!(engine.forget_times.lock().unwrap().as_slice(), [Some(0)]);
     let forget = store
         .audits()
         .into_iter()
@@ -1184,6 +1184,27 @@ fn a_close_whose_pump_ends_first_and_whose_commit_fails_retries_as_the_person() 
         .expect("forget");
     assert_eq!(forget.cause, ResumeCause::Person);
     assert_eq!(forget.initiator, "org:ana");
+}
+
+#[test]
+fn a_retried_forget_names_the_helper_revision() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    events.resume_revision("t_kept", 4);
+    store
+        .fail_audit
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    events.resume("t_kept", ResumeChange::Forget);
+    assert_eq!(store.saved().len(), 1);
+    store
+        .fail_audit
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(Vec::new(), vec!["t_kept".into()]);
+    assert!(store.saved().is_empty());
+    assert_eq!(engine.forget_times.lock().unwrap().as_slice(), [Some(4)]);
 }
 
 #[test]
@@ -1330,16 +1351,13 @@ impl TerminalEngine for SnapshotEngine {
         Ok(None)
     }
 
-    fn forget_resume(&self, id: &str, record_time: Option<u64>) -> Result<(), TerminalError> {
+    fn forget_resume(&self, id: &str, revision: Option<u64>) -> Result<(), TerminalError> {
         if self.refuse_forget.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(TerminalError::Unavailable);
         }
         let mut sessions = self.sessions.lock().unwrap();
         if let Some(session) = sessions.iter_mut().find(|session| session.id == id) {
-            let newer = record_time.is_some_and(|time| match &session.resume {
-                ipc::InventoryResume::Saved { record } => record.time != time,
-                _ => false,
-            });
+            let newer = revision.is_some_and(|expected| session.resume_revision != expected);
             if !newer {
                 session.resume = ipc::InventoryResume::Forgotten;
             }
@@ -1407,6 +1425,7 @@ fn described(
         life,
         program_status: None,
         resume,
+        resume_revision: 0,
     }
 }
 
