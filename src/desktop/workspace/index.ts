@@ -190,7 +190,11 @@ export {
   type RemoteClient,
   type RemoteClientConnector,
 } from "./adapters/gateway/gateway-registry-adapter"
-export { multiGatewaySource } from "./adapters/gateway/multi-gateway-source"
+export {
+  multiGatewaySource,
+  type ManagedWorkspaceGateway,
+  type MultiGatewayWorkspaceBacking,
+} from "./adapters/gateway/multi-gateway-source"
 export { multiTerminalGateway } from "./adapters/gateway/multi-terminal-gateway"
 export { multiChannelGateway } from "./adapters/gateway/multi-channel-gateway"
 export {

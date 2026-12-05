@@ -25,6 +25,7 @@ when {
         "conversation.permissionReview",
         "conversation.questionReview",
         "conversation.decisions",
+        "artifact.read",
         "share.received",
         "guest.refresh"
     ].contains(resource.name)
