@@ -49,7 +49,7 @@ export function SharedWithYouPage() {
         key={open.id}
         channelId={open.id}
         share={share}
-        onOpenChat={openChat}
+        onOpenChat={(conversationId) => openChat(conversationId)}
         onClose={close}
       />
     )
@@ -181,7 +181,7 @@ function SharedRow({
 
 /** A chat shared from another person's own gateway: named by that gateway, and whether it is away. */
 function ReachedRow({
-  reached: { gatewayKey, route, title, away, share },
+  reached: { gatewayKey, route, title, from, away, share },
   ownerName,
   onOpen,
 }: {
@@ -201,7 +201,9 @@ function ReachedRow({
       }
     >
       <span className="shared-row-icon" aria-hidden="true">
-        {share.owner ? <OwnerMark owner={share.owner} name={ownerName} /> : null}
+        {from === undefined ? null : (
+          <OwnerMark owner={{ kind: "person", id: from }} name={ownerName} />
+        )}
       </span>
       <span className="teams-row-text">
         <span className="teams-row-name">{share.title ?? untitled.conversation}</span>

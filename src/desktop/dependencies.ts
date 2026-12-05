@@ -713,6 +713,8 @@ function windowReached(
       },
       mac: async () => (await source.connected()) as unknown as NessaClient,
       bridged,
+      onOrganizations: ports.onOrganizations,
+      after: clock.after,
       source: (_gatewayKey, connect) =>
         gatewaySource<NessaClient>({
           connect,

@@ -232,11 +232,12 @@ export function reachedWork(reached: Reached): readonly ReachedWork[] {
   )
 }
 
-/** Whether some reached gateway is still opening for the first time, before any answer: its shares may yet come. */
+/** Whether some reached gateway has not answered while live, or is still opening for the first time: its shares may yet come. */
 export function reachedReading(reached: Reached): boolean {
   return [...reached.values()].some(
     (gateway) =>
-      gateway.shown === "opening" && !gateway.settled && gateway.read === undefined,
+      gateway.read === undefined &&
+      (gateway.shown === "live" || (gateway.shown === "opening" && !gateway.settled)),
   )
 }
 

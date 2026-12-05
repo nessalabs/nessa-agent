@@ -173,9 +173,11 @@ export function SharesProvider({
     read()
     const timer = window.setInterval(read, RECEIVED_EVERY_MS)
     window.addEventListener("focus", read)
+    const offOrganizations = reached.onOrganizations(read)
     return () => {
       window.clearInterval(timer)
       window.removeEventListener("focus", read)
+      offOrganizations()
     }
   }, [reached, pages])
   return (

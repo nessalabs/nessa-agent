@@ -63,6 +63,12 @@ export interface ReachedPorts<S, W extends GuestSource> {
   organization(): Promise<ReachOrganization<S> | "unlinked" | "unreachable">
   /** What a gateway shares with the person, read over its live session, at most `pages` pages. */
   received(session: S, pages: number): Promise<SharesRead>
+  /** Hears each change of which organizations the window is signed in to or connected to. */
+  onOrganizations(listener: () => void): () => void
+  /** Waits `ms`. */
+  wait(ms: number): Promise<void>
+  /** How long a reach's ending is waited for before the next reaches start. */
+  readonly hangUpMs: number
   /** Whether a session is still open: a closed one is not lent, and a source waits for the next. */
   open(session: S): boolean
   /** A guest-only source for one gateway, connecting to its live session. */
@@ -91,6 +97,8 @@ export interface ReachedGateways<W> {
   entries(): readonly ReachedEntry<W>[]
   /** Hears each change of `reached` or `entries`. */
   subscribe(listener: () => void): () => void
+  /** Hears each change of which organizations the window is signed in to: a time to read again. */
+  onOrganizations(listener: () => void): () => void
   /** Ends every reach and holds nothing; a later read starts again. */
   stop(): Promise<void>
 }
@@ -265,12 +273,18 @@ export function reachedGateways<S, W extends GuestSource>(
       settleWaiting(gatewayKey)
     }
 
+  /** The reaches before hang up, for as long as `ports.hangUpMs` allows: one stuck never holds every later read. */
+  const hangUp = (was: { reaches: Reaches } | undefined) =>
+    was === undefined
+      ? Promise.resolve()
+      : Promise.race([was.reaches.stop(), ports.wait(ports.hangUpMs)])
+
   const letGo = async () => {
     const was = running
     running = undefined
     sessions.clear()
-    set(new Map())
-    await was?.reaches.stop()
+    if (held.size > 0) set(new Map())
+    await hangUp(was)
   }
 
   /** The clients the reaches ran over were replaced: they start again, and every gateway keeps its route and chats. */
@@ -279,7 +293,7 @@ export function reachedGateways<S, W extends GuestSource>(
     running = undefined
     sessions.clear()
     set(reachedRestarted(held, () => ++generations))
-    await was?.reaches.stop()
+    await hangUp(was)
   }
 
   let turn: Promise<void> = Promise.resolve()
@@ -322,6 +336,7 @@ export function reachedGateways<S, W extends GuestSource>(
       )
     },
     reached: () => held,
+    onOrganizations: (listener) => ports.onOrganizations(listener),
     entries: () => [...sources.values()].map((kept) => kept.entry),
     subscribe(listener) {
       listeners.add(listener)

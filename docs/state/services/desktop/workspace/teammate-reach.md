@@ -32,9 +32,9 @@ model:
   spec: tla/services/desktop/workspace/TeammateReach.tla
   config: tla/services/desktop/workspace/TeammateReach.cfg
 modelCheck:
-  sourceRevision: "93a2a5ec8d61dd19a1f712211553c5e42cacbb5c"
+  sourceRevision: "5d16bd6a497246037f84a1d5d0973a8f95584466"
   checker: tlc-1.7.4
-  date: 2026-12-05T08:57:42.005Z
+  date: 2026-12-05T09:20:25.025Z
   config: tla/services/desktop/workspace/TeammateReach.cfg
   modelDigest: 3752d756c3df4a65ff45d22a5d141ac26338d4e24a52c77efead0132f791a244
   states: 1016
@@ -85,8 +85,11 @@ or the window no longer signed in to the organization it is linked to (signed
 out, or its sign-in refused), lets every reach go.
 
 Reads of the offers, and the ending of every reach, run one at a time: new
-reaches start only once the ones before have hung up, so an old reach's
-hang-up never cuts a new bridge to the same gateway. Stopping (Shared with
+reaches start only once the ones before have hung up (or had 15 s to), so an
+old reach's hang-up never cuts a new bridge to the same gateway and one stuck
+ending never holds every later read. The offers are read again whenever the
+organizations the window is signed in to or connected to change, as well as
+when Shared with you opens, on focus, and every half minute. Stopping (Shared with
 you's provider going away) ends every reach and holds nothing; the next read
 starts again. The bridged sessions connect with the window's own
 credential, so only the app's window reaches; a browser's cookie session has
@@ -104,6 +107,9 @@ stateDiagram-v2
     Away --> Opening: after a pause
     Opening --> Ended: refused for good
     Live --> Ended: refused for good
+    Live --> Opening: clients replaced (new generation)
+    Away --> Opening: clients replaced (new generation)
+    Ended --> Opening: clients replaced (new generation)
     Opening --> [*]: no longer offered
     Live --> [*]: no longer offered
     Away --> [*]: no longer offered
@@ -121,7 +127,12 @@ stateDiagram-v2
   it last showed and its foot says "*name* is away. This chat opens again
   when it's back." Its row under Shared with you adds "Away".
 - An ended reach holds nothing: its chats leave the window, and an offers
-  read that still names the gateway does not start it again.
+  read that still names the gateway does not start it again. Reaches started
+  again over replaced clients do try it again, as a new generation under the
+  same route.
+- The organization's offers that the person sent themselves are not reached:
+  a person offering their own Mac to a team they are in never reaches it as
+  a guest of itself.
 
 ## Guest-only gateways
 
@@ -152,8 +163,9 @@ cut short keeps the chats it left out, as the window's own does.
 
 Shared with you lists the window's own shares, then each reached gateway's
 chats, marked by who offered the gateway and named by the gateway's offer
-title with the access and, while away, "Away". While a gateway held has not
-answered yet, the page does not say nothing is shared. An offer without a title names its gateway "A teammate’s
+title with the access and, while away, "Away". While a gateway held is live
+and has not answered, or is still opening for the first time, the page does
+not say nothing is shared. An offer without a title names its gateway "A teammate’s
 gateway". A reached gateway's projects and issues are not listed: a guest
 session reads chats only.
 
@@ -179,7 +191,7 @@ asked and answered in any order. Its invariants:
   end of the link says otherwise, so an organization out of reach drops
   nothing.
 
-Nine negative controls (`scripts/state-docs/probes/teammate-reach.mjs`) each
+Ten negative controls (`scripts/state-docs/probes/teammate-reach.mjs`) each
 remove one guard, and each breaks a rule:
 
 - taking a read asked in an earlier generation
@@ -187,6 +199,7 @@ remove one guard, and each breaks a rule:
 - taking a read while the reach is not live
 - keeping the chats of a reach that ended
 - keeping the chats of a gateway no longer offered
+- keeping the chats of every gateway once the link ended
 - saying nothing when the gateway is away
 - still saying away once it is live again
 - letting go while the organization can't be reached

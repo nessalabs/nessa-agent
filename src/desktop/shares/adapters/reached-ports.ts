@@ -36,6 +36,8 @@ export interface ReachedClients<W extends GuestSource> {
   /** The window's client of its own gateway. */
   mac(): Promise<NessaClient>
   readonly bridged: BridgedConnect
+  onOrganizations(listener: () => void): () => void
+  after(ms: number, run: () => void): () => void
   source(gatewayKey: string, connect: () => Promise<NessaClient>): W
   readonly newId: () => string
 }
@@ -85,7 +87,11 @@ export function reachedPorts<W extends GuestSource>(
       if (url === undefined) return "unreachable"
       return {
         id: `${found.gatewayId}#${clientId(found.client)}#${clientId(laptop)}`,
-        offers: () => found.client.shares.offers(),
+        offers: async () => {
+          const { offers } = await found.client.shares.offers()
+          const me = found.client.productSession?.principalId
+          return { offers: offers.filter((offer) => offer.from !== me) }
+        },
         reaches: (changed) =>
           guestReaches({
             org: found.client,
@@ -106,6 +112,9 @@ export function reachedPorts<W extends GuestSource>(
     received: (session, pages) => readReceived(session.shares, pages),
     source: (gatewayKey, connect) => clients.source(gatewayKey, connect),
     lend,
+    onOrganizations: (listener) => clients.onOrganizations(listener),
+    wait: (ms) => new Promise((resolve) => clients.after(ms, resolve)),
+    hangUpMs: 15_000,
     open: (session) => session.connectionState.status !== "closed",
   }
 }

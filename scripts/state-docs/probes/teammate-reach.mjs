@@ -32,8 +32,8 @@ export const probes = [
     expectedRules: ["WithdrawnHoldsNothing"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ reach' = None /\\ held' = NoEntry",
-        "/\\ reach' = None /\\ held' = [held EXCEPT !.present = FALSE]",
+        "/\\ ~offered /\\ held.present\n     /\\ reach' = None /\\ held' = NoEntry",
+        "/\\ ~offered /\\ held.present\n     /\\ reach' = None /\\ held' = [held EXCEPT !.present = FALSE]",
       ),
   },
   {
@@ -74,6 +74,16 @@ export const probes = [
       spec.replace(
         "[held EXCEPT !.gen = gen + 1, !.away = held.chats]",
         "[held EXCEPT !.gen = gen + 1, !.route = gen + 1, !.away = held.chats]",
+      ),
+  },
+  {
+    document: reach,
+    name: "Keep the chats of every gateway once the link ended",
+    expectedRules: ["WithdrawnHoldsNothing"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ linked /\\ linked' = FALSE\n  /\\ reach' = None /\\ held' = NoEntry",
+        "/\\ linked /\\ linked' = FALSE\n  /\\ reach' = None /\\ held' = [held EXCEPT !.present = FALSE]",
       ),
   },
 ]
