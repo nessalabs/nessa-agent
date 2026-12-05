@@ -505,3 +505,61 @@ button.teams-item,
     opacity: 1;
   }
 }
+
+.teams-profile-mark {
+  --teams-lead-size: 20px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--teams-lead-size);
+  height: var(--teams-lead-size);
+  margin-inline-end: calc(var(--teams-lead) - var(--teams-lead-size));
+}
+
+.teams-profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.teams-profile-name {
+  block-size: 32px;
+}
+
+.teams-profile-choice {
+  align-self: stretch;
+}
+
+.teams-profile-model {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.teams-profile-model select {
+  flex: 1;
+  min-width: 0;
+  block-size: 32px;
+  padding-inline: 10px 28px;
+  border: 1px solid var(--teams-line);
+  border-radius: var(--desktop-radius-sm);
+  background: var(--teams-surface);
+  color: inherit;
+  font: inherit;
+  appearance: none;
+}
+
+.teams-profile-model select:focus-visible {
+  outline: 2px solid var(--desktop-light-edge);
+  outline-offset: 1px;
+}
+
+.teams-profile-caret {
+  position: absolute;
+  inset-inline-end: 10px;
+  width: 12px;
+  height: 12px;
+  color: var(--desktop-muted);
+  pointer-events: none;
+}

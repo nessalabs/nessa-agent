@@ -1,0 +1,125 @@
+import { agentForProvider, composerModels, type ComposerModel } from "../../model/composer-options"
+
+export type ProfileAgent = "claude" | "codex"
+export type ProfileAccess = "ask" | "auto" | "full"
+
+export const profileAgents: readonly ProfileAgent[] = ["claude", "codex"]
+export const profileAccesses: readonly ProfileAccess[] = ["ask", "auto", "full"]
+
+export interface TeamProfile {
+  readonly id: string
+  readonly name: string
+  readonly agent: ProfileAgent
+  readonly model: string
+  readonly access: ProfileAccess
+  readonly bound: number
+}
+
+export interface TeamProfiles {
+  readonly revision: number
+  readonly profiles: readonly TeamProfile[]
+}
+
+export interface ProfileDraft {
+  readonly id?: string
+  readonly name: string
+  readonly agent: ProfileAgent
+  readonly model: string
+  readonly access: ProfileAccess
+}
+
+export type ProfileChange =
+  | { readonly kind: "save"; readonly draft: ProfileDraft }
+  | { readonly kind: "remove"; readonly id: string }
+
+export type ProfilesState = { readonly seq: number } & (
+  | { readonly kind: "idle"; readonly refusal?: ProfileRefusal }
+  | {
+      readonly kind: "editing"
+      readonly draft: ProfileDraft
+      readonly refusal?: ProfileRefusal
+    }
+  | { readonly kind: "sending"; readonly change: ProfileChange }
+)
+
+export interface ProfileRefusal {
+  readonly code: string | undefined
+  readonly change: ProfileChange["kind"]
+}
+
+export type ProfilesEvent =
+  | { readonly type: "add" }
+  | { readonly type: "edit"; readonly profile: TeamProfile }
+  | { readonly type: "draft"; readonly draft: ProfileDraft }
+  | { readonly type: "cancel" }
+  | { readonly type: "save" }
+  | { readonly type: "remove"; readonly id: string }
+  | { readonly type: "settled"; readonly seq: number }
+  | { readonly type: "refused"; readonly seq: number; readonly code: string | undefined }
+
+export const initialProfiles: ProfilesState = { kind: "idle", seq: 0 }
+
+export function modelsFor(agent: ProfileAgent): readonly ComposerModel[] {
+  return composerModels.filter((model) => agentForProvider(model.provider) === agent)
+}
+
+export function withAgent(draft: ProfileDraft, agent: ProfileAgent): ProfileDraft {
+  if (agent === draft.agent) return draft
+  return { ...draft, agent, model: modelsFor(agent)[0]?.modelId ?? "" }
+}
+
+export function newDraft(): ProfileDraft {
+  return withAgent({ name: "", agent: "codex", model: "", access: "ask" }, "claude")
+}
+
+export function draftOf(profile: TeamProfile): ProfileDraft {
+  return {
+    id: profile.id,
+    name: profile.name,
+    agent: profile.agent,
+    model: profile.model,
+    access: profile.access,
+  }
+}
+
+export function draftReady(draft: ProfileDraft): boolean {
+  return draft.name.trim().length > 0 && draft.model.length > 0
+}
+
+function send(state: ProfilesState, change: ProfileChange): ProfilesState {
+  return { kind: "sending", change, seq: state.seq + 1 }
+}
+
+export function profilesReducer(state: ProfilesState, event: ProfilesEvent): ProfilesState {
+  const { seq } = state
+  switch (event.type) {
+    case "add":
+      return state.kind === "sending" ? state : { kind: "editing", draft: newDraft(), seq }
+    case "edit":
+      return state.kind === "sending"
+        ? state
+        : { kind: "editing", draft: draftOf(event.profile), seq }
+    case "draft":
+      return state.kind === "editing" ? { kind: "editing", draft: event.draft, seq } : state
+    case "cancel":
+      return state.kind === "editing" ? { kind: "idle", seq } : state
+    case "save":
+      return state.kind === "editing" && draftReady(state.draft)
+        ? send(state, {
+            kind: "save",
+            draft: { ...state.draft, name: state.draft.name.trim() },
+          })
+        : state
+    case "remove":
+      return state.kind === "sending" ? state : send(state, { kind: "remove", id: event.id })
+    case "settled":
+      return state.kind === "sending" && seq === event.seq ? { kind: "idle", seq } : state
+    case "refused": {
+      if (state.kind !== "sending" || seq !== event.seq) return state
+      const refusal = { code: event.code, change: state.change.kind }
+      return state.change.kind === "save"
+        ? { kind: "editing", draft: state.change.draft, refusal, seq }
+        : { kind: "idle", refusal, seq }
+    }
+  }
+}

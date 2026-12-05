@@ -7,17 +7,22 @@ const reviewer = { id: "pf_one", name: "Reviewer", agent: "claude", model: "opus
 const builder = { id: "pf_two", name: "Builder", agent: "codex", model: "gpt-5" } as const
 
 function teamSource(answers: (() => Promise<ChatProfiles>)[]) {
-  const index = testIndex()
-  index.channels.push({
-    id: "team",
-    name: "team",
-    sectionId: "labs",
-    private: false,
-    topic: "",
-    owner: { kind: "group", id: "g_team" },
+  const base = testIndex()
+  const source = fakeSource({
+    ...base,
+    channels: [
+      ...base.channels,
+      {
+        id: "team",
+        name: "team",
+        sectionId: "labs",
+        private: false,
+        topic: "",
+        owner: { kind: "group", id: "g_team" },
+      },
+    ],
+    sessions: [...base.sessions, summary("t", "team", 500)],
   })
-  index.sessions.push(summary("t", "team", 500))
-  const source = fakeSource(index)
   const asked: unknown[][] = []
   return Object.assign(source, {
     asked,
@@ -38,7 +43,7 @@ describe("team chat profiles in the store", () => {
   it("sends a team chat's only profile with its turn", async () => {
     const source = teamSource([async () => ({ profiles: [reviewer] })])
     const { store } = await ready(source)
-    store.dispatch(openSession("t"))
+    store.dispatch(openSession({ sessionId: "t" }))
     await store.dispatch(readChatProfiles("t"))
     await store.dispatch(sendMessage({ initiator: "person", sessionId: "t", text: "Go" }))
     await settle()
@@ -50,7 +55,7 @@ describe("team chat profiles in the store", () => {
       async () => ({ profiles: [reviewer, builder], bound: "pf_one" }),
     ])
     const { store } = await ready(source)
-    store.dispatch(openSession("t"))
+    store.dispatch(openSession({ sessionId: "t" }))
     await store.dispatch(readChatProfiles("t"))
     store.dispatch(pickProfile({ sessionId: "t", profileId: "pf_two" }))
     await store.dispatch(sendMessage({ initiator: "person", sessionId: "t", text: "Go" }))

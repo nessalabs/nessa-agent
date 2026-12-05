@@ -212,7 +212,7 @@ export interface GatewayClient {
     Partial<Pick<ConversationApi, "message">>
   /** Where a message's images are put before it names them. */
   readonly attachments: Pick<AttachmentApi, "begin" | "upload">
-  readonly team?: Pick<TeamApi, "profilesFor" | "setProfile">
+  readonly team?: TeamApi
   readonly subscriptions: Pick<SubscriptionApi, "view" | "list">
   /** The person's channels, which the index lists and a new session names. */
   readonly channels: Pick<ChannelApi, "list" | "create">

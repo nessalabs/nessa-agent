@@ -601,6 +601,8 @@ export function fakeGateway(
     const behaviour = overrides.get(method)?.shift()
     return behaviour ? behaviour(normal) : Promise.resolve().then(normal)
   }
+  const noProfiles = () =>
+    Promise.reject(new Error("Team profiles are not managed in this fixture"))
   const notFound = () => {
     throw new NessaRpcError("conversation_not_found", "No such conversation")
   }
@@ -1055,6 +1057,14 @@ export function fakeGateway(
         }) as never,
     },
     team: {
+      profiles: noProfiles,
+      saveProfile: noProfiles,
+      removeProfile: noProfiles,
+      attachConnector: noProfiles,
+      detachConnector: noProfiles,
+      connectors: noProfiles,
+      createConnector: noProfiles,
+      removeConnector: noProfiles,
       profilesFor: (target) =>
         answer("profilesFor", [target], () => ({
           revision: 1,
