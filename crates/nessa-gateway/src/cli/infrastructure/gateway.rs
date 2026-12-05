@@ -6,7 +6,7 @@ use crate::cli::application::{
 };
 use nessa_auth::application::dto::CredentialMetadataDto;
 use nessa_client_core::local_product::{
-    ExchangeError, LocalProduct, LocalProductError, ProductCaller,
+    ExchangeError, HostedAddress, LocalProduct, LocalProductError, ProductCaller,
 };
 use nessa_protocol::product::generated::VaultErrorCode;
 use serde::de::DeserializeOwned;
@@ -16,11 +16,26 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
+use zeroize::Zeroizing;
+/// Which gateway a session reaches, and what it signs in with.
+enum Dial {
+    /// This machine's gateway, with a private credential file.
+    Local {
+        address: SocketAddr,
+        credential: PathBuf,
+    },
+    /// A hosted organization gateway, with its provider's ID token. The
+    /// token is only ever sent to `address`.
+    Hosted {
+        address: HostedAddress,
+        id_token: Zeroizing<String>,
+    },
+}
+
 pub struct LocalGateway {
     client: Option<LocalProduct>,
     identity: GatewayIdentity,
-    address: SocketAddr,
-    credential: PathBuf,
+    dial: Dial,
     caller: ProductCaller,
     wait: Duration,
 }
@@ -48,6 +63,28 @@ impl LocalGateway {
         caller: ProductCaller,
         wait: Duration,
     ) -> Result<Self, CliError> {
+        Self::dial(
+            Dial::Local {
+                address,
+                credential,
+            },
+            caller,
+            wait,
+        )
+    }
+    /// A session to the hosted gateway at `address`, signed in with `id_token`.
+    pub fn hosted(
+        address: HostedAddress,
+        id_token: Zeroizing<String>,
+        caller: ProductCaller,
+    ) -> Result<Self, CliError> {
+        Self::dial(
+            Dial::Hosted { address, id_token },
+            caller,
+            surface_call_budget(),
+        )
+    }
+    fn dial(dial: Dial, caller: ProductCaller, wait: Duration) -> Result<Self, CliError> {
         let mut gateway = Self {
             client: None,
             identity: GatewayIdentity {
@@ -56,8 +93,7 @@ impl LocalGateway {
                 principal_id: String::new(),
                 expires_at: None,
             },
-            address,
-            credential,
+            dial,
             caller,
             wait,
         };
@@ -66,8 +102,16 @@ impl LocalGateway {
     }
     fn live(&mut self) -> Result<&mut LocalProduct, CliError> {
         if self.client.is_none() {
-            let client = LocalProduct::connect_as(self.address, &self.credential, self.caller)
-                .map_err(problem)?;
+            let client = match &self.dial {
+                Dial::Local {
+                    address,
+                    credential,
+                } => LocalProduct::connect_as(*address, credential, self.caller),
+                Dial::Hosted { address, id_token } => {
+                    LocalProduct::connect_hosted(address, id_token, self.caller)
+                }
+            }
+            .map_err(problem)?;
             let found = client.identity();
             self.identity = GatewayIdentity {
                 gateway_id: found.gateway_id.clone(),

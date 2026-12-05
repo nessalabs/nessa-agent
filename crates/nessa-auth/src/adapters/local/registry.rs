@@ -68,6 +68,7 @@ use subtle::ConstantTimeEq;
 use tokio::sync::{OwnedRwLockWriteGuard, RwLock as AdmissionRwLock};
 
 mod app_credentials;
+mod external;
 mod groups;
 mod offers;
 mod people;
@@ -265,6 +266,7 @@ enum StoredProof {
     Bearer(String),
     App(AppProof),
     Device(DeviceProofBinding),
+    External(external::ExternalProof),
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -318,6 +320,9 @@ struct Registry {
     /// The newest group changes, oldest first.
     #[serde(default)]
     group_transitions: Vec<groups::StoredGroupTransition>,
+    /// Hosted people and the directory feed's position (hosted gateways).
+    #[serde(default, skip_serializing_if = "external::ExternalState::is_empty")]
+    external: external::ExternalState,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     gateway_registrations: Vec<offers::StoredRegistration>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -768,6 +773,7 @@ impl LocalCredentialStore {
             groups: vec![],
             group_members: vec![],
             group_transitions: vec![],
+            external: external::ExternalState::default(),
             person_renames: vec![],
             gateway_registrations: vec![],
             share_offers: vec![],
@@ -998,7 +1004,10 @@ impl LocalCredentialStore {
             IssuePath::AppIssue => IssuanceCause::AppIssue,
             IssuePath::ProductIssue => IssuanceCause::AdminIssue,
             IssuePath::Window => IssuanceCause::WindowIssue,
-            IssuePath::Bootstrap | IssuePath::OwnerRecovery | IssuePath::StoredOnLoad => {
+            IssuePath::Bootstrap
+            | IssuePath::OwnerRecovery
+            | IssuePath::StoredOnLoad
+            | IssuePath::ExternalSignIn => {
                 return Err(LocalStoreError::Corrupt);
             }
         };
@@ -2334,6 +2343,9 @@ fn validate_registry(
                 Some(TransitionCauseDto::Issued {
                     cause: IssuanceCauseDto::AppIssue,
                 }) => IssuePath::AppIssue,
+                Some(TransitionCauseDto::Issued {
+                    cause: IssuanceCauseDto::ExternalSignIn,
+                }) => IssuePath::ExternalSignIn,
                 Some(TransitionCauseDto::Issued { .. }) => IssuePath::StoredOnLoad,
                 _ => return Err(LocalStoreError::Corrupt),
             };
@@ -2377,6 +2389,17 @@ fn validate_registry(
             StoredProof::Bearer(verifier) => URL_SAFE_NO_PAD
                 .decode(verifier)
                 .is_ok_and(|bytes| bytes.len() == 32),
+            StoredProof::External(proof) => {
+                registry.external.binds(proof, &credential.metadata.id)
+                    && matches!(
+                        original_issuance
+                            .get(credential.metadata.id.as_str())
+                            .map(|record| &record.cause),
+                        Some(TransitionCauseDto::Issued {
+                            cause: IssuanceCauseDto::ExternalSignIn
+                        })
+                    )
+            }
             StoredProof::Device(DeviceProofBinding::DevicePairing {
                 invitation,
                 generation,

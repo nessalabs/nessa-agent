@@ -14,4 +14,10 @@ export {
   nativeCredentialSource,
   nativeGatewayEndpointSource,
 } from "./adapters/client/credential-source"
-export { isSignedOut } from "./adapters/client/authentication-failure"
+export {
+  isAuthenticationFailure,
+  isSignedOut,
+} from "./adapters/client/authentication-failure"
+export { returnedFromProvider } from "./adapters/client/hosted-browser-return"
+export const loadHostedBrowserSignIn = () =>
+  import("./adapters/client/hosted-browser-sign-in")

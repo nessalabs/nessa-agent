@@ -71,6 +71,7 @@ export async function selectedStressConversation(page, title) {
 
 /** Opens a stress conversation, awaiting its selection and a composer together. */
 export async function openStressConversation(page, conversationId, title) {
+  await showTasks(page)
   const columns = await page.locator(css.sessionList).count()
   const row = () =>
     page.locator(

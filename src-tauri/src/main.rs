@@ -20,6 +20,7 @@ mod gateway_endpoint;
 mod host;
 mod host_log;
 mod host_refusal;
+mod hosted_sign_in;
 mod installed_apps;
 mod launch;
 #[path = "launch/location.rs"]
@@ -155,6 +156,9 @@ fn main() {
             tray::setup_tray_point,
             agent_credentials::infrastructure::save_agent_api_key,
             provider_authentication::commands::sign_in_to_provider,
+            hosted_sign_in::hosted_sign_in_listen,
+            hosted_sign_in::hosted_sign_in_wait,
+            hosted_sign_in::hosted_sign_in_cancel,
             provider_authentication::commands::provider_login_available,
             gateway::infrastructure::gateway_startup,
             gateway::infrastructure::retry_gateway_startup,
