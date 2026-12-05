@@ -367,6 +367,19 @@ impl BiometricStore for Held {
     }
 }
 
+fn forget_on_a_thread(kept: &Arc<KeptPassphrase>) -> std::thread::JoinHandle<serde_json::Value> {
+    let kept = kept.clone();
+    std::thread::spawn(move || {
+        run(execute_biometric(
+            Vault::new(WORDS),
+            kept,
+            command("forget"),
+            DEADLINE,
+        ))
+        .unwrap()
+    })
+}
+
 #[test]
 fn turning_off_during_a_change_is_never_undone_by_its_replacement() {
     let inner = Store::new(true, Ok(()), Some(WORDS));
@@ -379,26 +392,21 @@ fn turning_off_during_a_change_is_never_undone_by_its_replacement() {
         &json!({"ok": true, "status": {"state": "locked"}}),
     );
     checking.recv().unwrap();
-    let turned_off = run(execute_biometric(
-        Vault::new(WORDS),
-        kept.clone(),
-        command("forget"),
-        DEADLINE,
-    ))
-    .unwrap();
-    assert_eq!(turned_off, json!({"available": true, "saved": false}));
+    let turning_off = forget_on_a_thread(&kept);
+    go.send(()).unwrap();
+    assert_eq!(
+        turning_off.join().unwrap(),
+        json!({"available": true, "saved": false})
+    );
     assert_eq!(
         inner.saved_copy(),
         None,
-        "turned off only once the copy is gone, even with a save stuck"
+        "Settings answered before the copy was gone, or the replacement undid it"
     );
-    go.send(()).unwrap();
-    kept.flush();
-    assert_eq!(inner.saved_copy(), None, "the person's turn-off was undone");
 }
 
 #[test]
-fn nothing_waits_for_a_stuck_keychain_and_status_reads_what_it_will_leave() {
+fn nothing_but_a_turn_off_waits_for_a_stuck_keychain() {
     let inner = Store::new(true, Ok(()), None);
     let (kept, saving, go) = Held::kept(&inner, false);
     let unlocked = json!({"ok": true, "status": {"state": "unlocked"}});
@@ -416,19 +424,80 @@ fn nothing_waits_for_a_stuck_keychain_and_status_reads_what_it_will_leave() {
         .unwrap()
     };
     assert_eq!(status(), json!({"available": true, "saved": true}));
-    let off = run(execute_biometric(
+    let turning_off = forget_on_a_thread(&kept);
+    while status() != json!({"available": true, "saved": false}) {
+        std::thread::yield_now();
+    }
+    assert!(
+        !turning_off.is_finished(),
+        "answered with a save still stuck"
+    );
+    go.send(()).unwrap();
+    assert_eq!(
+        turning_off.join().unwrap(),
+        json!({"available": true, "saved": false})
+    );
+    assert_eq!(inner.saved_copy(), None, "the turn-off ran last");
+    kept.flush();
+    assert_eq!(status(), json!({"available": true, "saved": false}));
+}
+
+#[test]
+fn a_save_asked_after_a_turn_off_is_kept() {
+    struct HeldForget {
+        inner: Arc<Store>,
+        stopped: SyncSender<()>,
+        go: Mutex<Receiver<()>>,
+    }
+    impl BiometricStore for HeldForget {
+        fn available(&self) -> bool {
+            true
+        }
+        fn saved(&self) -> bool {
+            self.inner.saved()
+        }
+        fn save(&self, passphrase: &str) -> Result<(), BiometricFailure> {
+            self.inner.save(passphrase)
+        }
+        fn release(&self) -> Result<Zeroizing<String>, BiometricFailure> {
+            self.inner.release()
+        }
+        fn forget(&self) {
+            let _ = self.stopped.send(());
+            let _ = self.go.lock().unwrap().recv();
+            self.inner.forget()
+        }
+    }
+    let inner = Store::new(true, Ok(()), Some("an older passphrase"));
+    let (stopped, forgetting) = sync_channel(1);
+    let (go, held) = sync_channel(1);
+    let kept = Arc::new(KeptPassphrase::new(Arc::new(HeldForget {
+        inner: inner.clone(),
+        stopped,
+        go: Mutex::new(held),
+    })));
+    let refused = run(execute_biometric(
         Vault::new(WORDS),
         kept.clone(),
-        command("forget"),
+        command("unlock"),
         DEADLINE,
     ))
     .unwrap();
-    assert_eq!(off, json!({"available": true, "saved": false}));
-    assert_eq!(status(), json!({"available": true, "saved": false}));
+    assert_eq!(
+        refused,
+        json!({"ok": false, "code": "vault_wrong_passphrase"})
+    );
+    forgetting.recv().unwrap();
+    settle_biometric(
+        &kept,
+        &Operation::Unlock,
+        true,
+        Some(Zeroizing::new(WORDS.to_string())),
+        &json!({"ok": true, "status": {"state": "unlocked"}}),
+    );
     go.send(()).unwrap();
     kept.flush();
-    assert_eq!(inner.saved_copy(), None, "the turn-off ran last");
-    assert_eq!(status(), json!({"available": true, "saved": false}));
+    assert_eq!(inner.saved_copy().as_deref(), Some(WORDS));
 }
 
 #[test]

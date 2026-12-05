@@ -88,39 +88,37 @@ pub fn stage_keeps_passphrases(stage: &str) -> bool {
     stage != "ci"
 }
 
-/// One write the writer runs in the order it was asked.
+/// One write, run by the writer in the order it was asked.
 enum Write {
-    /// `only_if_kept` replaces a copy and never creates one. `turn` is the
-    /// turn-off count when it was asked: a turn-off since then makes it stale.
+    /// `only_if_kept` replaces a copy and never creates one.
     Save {
         passphrase: Zeroizing<String>,
         only_if_kept: bool,
-        turn: u64,
     },
+    /// Hears back once the copy is gone, when someone waits for it.
+    Forget(Option<mpsc::SyncSender<()>>),
     #[cfg(test)]
     Flush(mpsc::SyncSender<()>),
 }
 
-/// What the writes still running will leave, and how many turn-offs there
-/// have been.
+/// What the writes still to run will leave.
 #[derive(Default)]
 struct Queued {
     count: usize,
     /// Kept or not once they all run; `None` when they leave it as it is.
     kept: Option<bool>,
-    turn_offs: u64,
 }
 
-/// The kept copy. The OS store can stop on a dialog of its own (a locked
+/// The kept copy. One writer thread owns every write to the OS store, saves
+/// and turn-offs alike, and runs them in the order they were asked, so a
+/// turn-off is never undone by a save asked before it and never undoes one
+/// asked after it. The OS store can stop on a dialog of its own (a locked
 /// login keychain, an item another build of the app saved, no keychain at
-/// all) for as long as the person leaves it, so nothing a window waits on
-/// sits behind another write: saves go to one writer thread, in the order
-/// they were asked, and a status read answers from what the running writes
-/// will leave. A turn-off is never queued: it drops the copy at once, and
-/// every save asked before it is stale. The writer skips a stale save, and
-/// drops the copy again when a turn-off came while a save was running, so a
-/// turn-off always wins. A save that fails reads as not kept once the writer
-/// is done.
+/// all) for as long as the person leaves it, and that dialog holds any write
+/// to the item, so only the person turning Touch ID off waits for the writer:
+/// Settings answers once the copy is gone. Everything else asks and returns
+/// at once, and a status read answers from what the queued writes will
+/// leave. A save that fails reads as not kept once the writer is done.
 pub struct KeptPassphrase {
     store: Arc<dyn BiometricStore>,
     writes: mpsc::Sender<Write>,
@@ -131,33 +129,26 @@ fn lock(queued: &Mutex<Queued>) -> MutexGuard<'_, Queued> {
     queued.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Counts one write as done when dropped, so a write that panics, or one
-/// dropped before it ran, is done too.
-struct Done(Arc<Mutex<Queued>>);
-impl Drop for Done {
-    fn drop(&mut self) {
-        let mut now = lock(&self.0);
-        now.count = now.count.saturating_sub(1);
-        if now.count == 0 {
-            now.kept = None;
+fn run(store: &dyn BiometricStore, write: Write) {
+    match write {
+        Write::Save {
+            passphrase,
+            only_if_kept,
+        } => {
+            if store.available() && (!only_if_kept || store.saved()) {
+                let _ = store.save(&passphrase);
+            }
         }
-    }
-}
-
-fn run_save(
-    store: &dyn BiometricStore,
-    queued: &Mutex<Queued>,
-    passphrase: &str,
-    only_if_kept: bool,
-    turn: u64,
-) {
-    let stale = || lock(queued).turn_offs != turn;
-    if stale() || !store.available() || (only_if_kept && !store.saved()) || stale() {
-        return;
-    }
-    let _ = store.save(passphrase);
-    if stale() {
-        store.forget();
+        Write::Forget(gone) => {
+            store.forget();
+            if let Some(gone) = gone {
+                let _ = gone.send(());
+            }
+        }
+        #[cfg(test)]
+        Write::Flush(done) => {
+            let _ = done.send(());
+        }
     }
 }
 
@@ -171,20 +162,13 @@ impl KeptPassphrase {
             .spawn(move || {
                 let (store, queued) = writer;
                 for write in asked {
-                    match write {
-                        Write::Save {
-                            passphrase,
-                            only_if_kept,
-                            turn,
-                        } => {
-                            let _done = Done(queued.clone());
-                            let _ = std::panic::catch_unwind(AssertUnwindSafe(|| {
-                                run_save(&*store, &queued, &passphrase, only_if_kept, turn)
-                            }));
-                        }
-                        #[cfg(test)]
-                        Write::Flush(done) => {
-                            let _ = done.send(());
+                    let counted = matches!(write, Write::Forget(_) | Write::Save { .. });
+                    let _ = std::panic::catch_unwind(AssertUnwindSafe(|| run(&*store, write)));
+                    if counted {
+                        let mut now = lock(&queued);
+                        now.count = now.count.saturating_sub(1);
+                        if now.count == 0 {
+                            now.kept = None;
                         }
                     }
                 }
@@ -204,47 +188,39 @@ impl KeptPassphrase {
     fn release(&self) -> Result<Zeroizing<String>, BiometricFailure> {
         self.store.release()
     }
-    /// Makes every save asked so far stale and reads as not kept at once.
-    /// Returns the drop itself, which can block on the OS store: run it off
-    /// the async workers.
-    fn turn_off(&self) -> impl FnOnce() + Send + 'static {
-        {
-            let mut now = lock(&self.queued);
-            now.turn_offs += 1;
-            now.count += 1;
-            now.kept = Some(false);
+    fn ask(&self, write: Write, leaves: Option<bool>) -> bool {
+        let mut now = lock(&self.queued);
+        if self.writes.send(write).is_err() {
+            return false;
         }
-        let done = Done(self.queued.clone());
-        let store = self.store.clone();
-        move || {
-            let _done = done;
-            let _ = std::panic::catch_unwind(AssertUnwindSafe(|| store.forget()));
+        now.count += 1;
+        if leaves.is_some() {
+            now.kept = leaves;
         }
+        true
     }
-    /// Turns off without waiting: the copy is dropped on a thread of its own,
-    /// which, unlike the async runtime's pool, a runtime shutdown never drops.
-    fn turn_off_soon(&self) {
-        let drop_copy = self.turn_off();
-        let _ = std::thread::Builder::new()
-            .name("kept-passphrase-off".into())
-            .spawn(drop_copy);
+    /// Returns at once; the writer drops the copy in its turn.
+    fn forget(&self) {
+        self.ask(Write::Forget(None), Some(false));
+    }
+    /// Blocks until the writer has dropped the copy: run it off the async
+    /// workers.
+    fn forget_and_wait(&self) {
+        let (gone, dropped) = mpsc::sync_channel(1);
+        if self.ask(Write::Forget(Some(gone)), Some(false)) {
+            let _ = dropped.recv();
+        }
     }
     /// Returns at once; the writer saves in its turn, where a reader can
     /// guard it. A replacement leaves "kept" as the writes before it leave it.
     fn save(&self, passphrase: Zeroizing<String>, only_if_kept: bool) {
-        let mut now = lock(&self.queued);
-        let turn = now.turn_offs;
-        let write = Write::Save {
-            passphrase,
-            only_if_kept,
-            turn,
-        };
-        if self.writes.send(write).is_ok() {
-            now.count += 1;
-            if !only_if_kept {
-                now.kept = Some(true);
-            }
-        }
+        self.ask(
+            Write::Save {
+                passphrase,
+                only_if_kept,
+            },
+            (!only_if_kept).then_some(true),
+        );
     }
     /// Never waits for the writer: while writes are running it answers what
     /// they will leave, else what the store holds.
@@ -254,15 +230,12 @@ impl KeptPassphrase {
         let saved = available && queued.unwrap_or_else(|| self.store.saved());
         serde_json::json!({ "available": available, "saved": saved })
     }
-    /// Waits until every write asked so far has run, turn-offs included.
+    /// Waits until every write asked so far has run.
     #[cfg(test)]
     pub fn flush(&self) {
         let (done, flushed) = mpsc::sync_channel(1);
         if self.writes.send(Write::Flush(done)).is_ok() {
             let _ = flushed.recv();
-        }
-        while lock(&self.queued).count > 0 {
-            std::thread::sleep(Duration::from_millis(1));
         }
     }
 }
@@ -306,10 +279,9 @@ pub async fn execute_biometric(
         BiometricOperation::Forget => {
             // The person waits until the copy is gone, so a quit right
             // after "off" cannot leave one behind.
-            let drop_copy = store.turn_off();
             let pending = store.clone();
             tokio::task::spawn_blocking(move || {
-                drop_copy();
+                pending.forget_and_wait();
                 pending.status()
             })
             .await
@@ -332,7 +304,7 @@ pub async fn execute_biometric(
                         failure,
                         BiometricFailure::Changed | BiometricFailure::Missing
                     ) {
-                        store.turn_off_soon();
+                        store.forget();
                     }
                     return Err(BiometricRefusal::Biometric(failure));
                 }
@@ -351,7 +323,7 @@ pub async fn execute_biometric(
             if refusal_code(&reply) == Some("vault_wrong_passphrase") {
                 // Changed elsewhere (another app session, a lost change
                 // reply): the copy can never unlock again.
-                store.turn_off_soon();
+                store.forget();
             }
             Ok(reply)
         }

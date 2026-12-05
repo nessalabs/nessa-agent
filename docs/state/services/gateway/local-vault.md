@@ -152,20 +152,19 @@ stateDiagram-v2
     Kept --> NotKept: turned off in Settings
 ```
 
-The window hears the gateway's answer before the save, and nothing it waits
-on sits behind another keychain write (`KeptPassphrase`). The login keychain
-can stop on a dialog of its own (it is locked, an item another build of the
-app saved asks for access, or no keychain can be found) for as long as the
-person leaves it. So saves and replacements go to one writer that runs them
-in the order they were asked, an unlock never sits on "Unlocking…" behind
-one, and a Touch ID status read answers at once from what the running writes
-will leave; a save that then fails reads as not kept once the writer is done.
-A turn-off is never queued behind them: it drops the copy at once (Settings
-answers only once the copy is gone) and makes every save asked before it
-stale. The writer skips a stale save, and drops the copy again when a
-turn-off came while a save was running, so a turn-off always wins. A copy the
-fingerprints no longer match, or the gateway refuses, is turned off the same
-way. An app at the `ci` stage (automation, the demo's window under a home of
+The window hears the gateway's answer before the save. One writer owns every
+write to the keychain item (`KeptPassphrase`): saves, replacements and
+turn-offs run one at a time in the order they were asked, so a turn-off is
+never undone by a save asked before it and never undoes one asked after it.
+The login keychain can stop on a dialog of its own (it is locked, an item
+another build of the app saved asks for access, or no keychain can be found)
+for as long as the person leaves it, and that dialog holds any write to the
+item. So only a person turning Touch ID off waits for the writer (Settings
+answers once the copy is gone, so a quit right after cannot leave one); an
+unlock never sits on "Unlocking…" behind it, and a status read answers at
+once from what the queued writes will leave. A save that then fails reads as
+not kept once the writer is done. A copy the fingerprints no longer match, or
+the gateway refuses, is dropped through the same writer. An app at the `ci` stage (automation, the demo's window under a home of
 its own) never offers Touch ID and never reads or writes the keychain.
 
 A dismissed prompt leaves the passphrase form and a Use Touch ID button; it is

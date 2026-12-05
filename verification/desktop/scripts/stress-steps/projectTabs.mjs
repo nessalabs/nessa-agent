@@ -547,17 +547,19 @@ async function closeTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
   await tab("lead").click()
   await frontIs("lead")
   const kept = await tabIds()
+  const leadPanes = await panes()
   if (surface === "browser") await page.keyboard.press(closeChord)
   else await repeatClose()
   await page.waitForTimeout(200)
-  if (
-    JSON.stringify(await tabIds()) !== JSON.stringify(kept) ||
-    (await front()) !== "lead" ||
-    (await panes()) !== paneCount
-  )
+  const onLead = surface === "browser" ? closeName : `a repeat of ${closeName}`
+  if (JSON.stringify(await tabIds()) !== JSON.stringify(kept))
     failures.push(
-      `${surface === "browser" ? closeName : `a repeat of ${closeName}`} on the lead changed the tabs to ${JSON.stringify(await tabIds())} or closed a pane`,
+      `${onLead} on the lead changed the tabs to ${JSON.stringify(await tabIds())}`,
     )
+  if ((await front()) !== "lead")
+    failures.push(`${onLead} on the lead fronted ${await front()}`)
+  if ((await panes()) !== leadPanes)
+    failures.push(`${onLead} on the lead left ${await panes()} panes, not ${leadPanes}`)
   for (const id of await fresh()) {
     await tab(id).click()
     await frontIs(id)
