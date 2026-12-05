@@ -3,11 +3,12 @@ use super::ports::{
     GatewayUnit, Held, HostDisk, HostFailure, LockRefusal, Pause, Revoked, RunningGateway,
     StageFailure, UnitReadiness,
 };
-use crate::host_install::domain::{
+use super::wire::Wire;
+use crate::server::listen_record::ListenRecord;
+use nessa_host_core::install::{
     activate_start, repair_plan, retained_versions, ActivateStart, Data, HostState, Refusal,
     VersionName,
 };
-use crate::server::listen_record::ListenRecord;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -203,14 +204,14 @@ impl HostService<'_> {
         }
         json!({
             "state": read(self.disk.state().map(|state| state.map_or(Value::Null, |state| json!({
-                "current": state.current,
-                "previous": state.previous,
-                "pending": state.pending,
+                "current": state.current.wire(),
+                "previous": state.previous.wire(),
+                "pending": state.pending.wire(),
             })))),
-            "link": read(self.disk.link().map(|link| json!(link))),
+            "link": read(self.disk.link().map(|link| link.wire())),
             "data": read(self.disk.live().map(|data| data_json(&data))),
             "copy": read(self.disk.copy().map(|data| data_json(&data))),
-            "versions": read(self.disk.versions().map(|versions| json!(versions))),
+            "versions": read(self.disk.versions().map(|versions| versions.wire())),
         })
     }
 
@@ -264,7 +265,7 @@ impl HostService<'_> {
         self.disk
             .write_state(&call.state.reserving(name.clone()))
             .map_err(io)?;
-        Ok(json!({"version": name, "alreadyStaged": already}))
+        Ok(json!({"version": name.wire(), "alreadyStaged": already}))
     }
 
     fn activate_in(&self, call: &Call, target: &str) -> Outcome {
@@ -346,8 +347,8 @@ impl HostService<'_> {
             let committed = call.state.committing(target.clone());
             self.disk.write_state(&committed).map_err(io)?;
             return Ok(json!({
-                "activated": target,
-                "previous": committed.previous,
+                "activated": target.wire(),
+                "previous": committed.previous.wire(),
                 "listening": listening,
             }));
         }
@@ -433,7 +434,7 @@ impl HostService<'_> {
         match self.healthy(current)? {
             Some(listening) => Ok(json!({
                 "repaired": plan.changes_anything(),
-                "running": current,
+                "running": current.wire(),
                 "listening": listening,
             })),
             None => Err(refused(
@@ -472,7 +473,7 @@ impl HostService<'_> {
             }
         }
         self.disk.remove_leftovers().map_err(io)?;
-        Ok(json!({"kept": kept, "removed": removed}))
+        Ok(json!({"kept": kept.wire(), "removed": removed.wire()}))
     }
 
     fn uninstall_in(&self, call: &Call, purge: bool) -> Outcome {
@@ -488,7 +489,7 @@ impl HostService<'_> {
                 }
             }
             self.disk.remove_leftovers().map_err(io)?;
-            return Ok(json!({"uninstalled": true, "purged": false, "kept": kept.current}));
+            return Ok(json!({"uninstalled": true, "purged": false, "kept": kept.current.wire()}));
         }
         let _namespace = {
             match self.disk.lock_namespace(false) {
@@ -609,10 +610,10 @@ impl HostService<'_> {
                 UnitReadiness::NoSystemd => "no_systemd",
                 UnitReadiness::LingerDisabled => "linger_disabled",
             },
-            "current": current,
-            "previous": state.as_ref().and_then(|state| state.previous.clone()),
-            "pending": state.as_ref().and_then(|state| state.pending.clone()),
-            "link": link,
+            "current": current.wire(),
+            "previous": state.as_ref().and_then(|state| state.previous.as_ref()).wire(),
+            "pending": state.as_ref().and_then(|state| state.pending.as_ref()).wire(),
+            "link": link.wire(),
             "data": data_json(&live),
             "needsRepair": !settled,
             "active": active,
@@ -627,7 +628,7 @@ fn data_json(data: &Data) -> Value {
     match data {
         Data::Absent => Value::Null,
         Data::Unmarked => json!("unmarked"),
-        Data::At(version) => json!(version),
+        Data::At(version) => version.wire(),
     }
 }
 

@@ -1,5 +1,5 @@
 use super::{Cause, GatewayId};
-use crate::host_install::domain::VersionName;
+use crate::install::VersionName;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -66,6 +66,59 @@ impl std::fmt::Debug for Confirmed {
     }
 }
 
+#[derive(Clone, PartialEq, Eq)]
+struct Expected {
+    build_version: String,
+    confirmed_credential: Option<String>,
+}
+
+impl std::fmt::Debug for Expected {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Expected")
+            .field("build_version", &self.build_version)
+            .field("confirmed", &self.confirmed_credential.is_some())
+            .finish()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct Pinned {
+    gateway_id: GatewayId,
+    minted: Option<String>,
+    expected: Option<Expected>,
+}
+
+impl Pinned {
+    fn new(gateway_id: GatewayId) -> Self {
+        Self {
+            gateway_id,
+            minted: None,
+            expected: None,
+        }
+    }
+
+    fn confirmed(&self) -> Option<Confirmed> {
+        let expected = self.expected.as_ref()?;
+        Some(Confirmed {
+            gateway_id: self.gateway_id.clone(),
+            build_version: expected.build_version.clone(),
+            credential: expected.confirmed_credential.clone()?,
+        })
+    }
+}
+
+impl std::fmt::Debug for Pinned {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Pinned")
+            .field("gateway_id", &self.gateway_id)
+            .field("minted", &self.minted.is_some())
+            .field("expected", &self.expected)
+            .finish()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
     Probed(ProbeReading),
@@ -124,11 +177,8 @@ pub struct Operation {
     target: VersionName,
     registered: Option<Registered>,
     phase: Phase,
-    pin: Option<GatewayId>,
+    pinned: Option<Pinned>,
     seen_commit: bool,
-    minted: Option<String>,
-    expected_build: Option<String>,
-    confirmed: Option<Confirmed>,
     claimed: Option<GatewayId>,
     resume: Option<Phase>,
 }
@@ -139,11 +189,8 @@ impl Operation {
             target,
             registered,
             phase: Phase::Probing,
-            pin: None,
+            pinned: None,
             seen_commit: false,
-            minted: None,
-            expected_build: None,
-            confirmed: None,
             claimed: None,
             resume: None,
         }
@@ -158,11 +205,11 @@ impl Operation {
     }
 
     pub fn pin(&self) -> Option<&GatewayId> {
-        self.pin.as_ref()
+        self.pinned.as_ref().map(|pinned| &pinned.gateway_id)
     }
 
-    pub fn confirmed(&self) -> Option<&Confirmed> {
-        self.confirmed.as_ref()
+    pub fn confirmed(&self) -> Option<Confirmed> {
+        self.pinned.as_ref().and_then(Pinned::confirmed)
     }
 
     pub fn seen_commit(&self) -> bool {
@@ -170,7 +217,14 @@ impl Operation {
     }
 
     pub fn minted(&self) -> Option<&str> {
-        self.minted.as_deref()
+        self.pinned.as_ref()?.minted.as_deref()
+    }
+
+    fn credential(&self) -> String {
+        self.minted()
+            .map(str::to_owned)
+            .or_else(|| self.registered.as_ref().map(|r| r.credential.clone()))
+            .unwrap_or_default()
     }
 
     pub fn finished(&self) -> bool {
@@ -183,7 +237,7 @@ impl Operation {
     pub fn next(&self) -> Next {
         match self.phase {
             Phase::Probing => Next::Probe,
-            Phase::Claiming => match &self.pin {
+            Phase::Claiming => match self.pin() {
                 Some(pin) => Next::Claim {
                     gateway_id: pin.clone(),
                 },
@@ -196,19 +250,15 @@ impl Operation {
             Phase::Staging => Next::Stage,
             Phase::Activating => Next::Activate,
             Phase::StatusChecking => Next::Status,
-            Phase::Registering => match (&self.confirmed, &self.pin) {
-                (Some(confirmed), _) => Next::Register(confirmed.clone()),
+            Phase::Registering => match (self.confirmed(), self.pin()) {
+                (Some(confirmed), _) => Next::Register(confirmed),
                 (None, Some(pin)) => Next::Mint {
                     gateway_id: pin.clone(),
                 },
                 (None, None) => Next::Finished,
             },
             Phase::ReadyChecking => Next::Ready {
-                credential: self
-                    .minted
-                    .clone()
-                    .or_else(|| self.registered.as_ref().map(|r| r.credential.clone()))
-                    .unwrap_or_default(),
+                credential: self.credential(),
             },
             Phase::Done | Phase::Refused(_) | Phase::RolledBack => Next::Finished,
         }
@@ -250,7 +300,7 @@ impl Operation {
             (Phase::Claiming, Event::Claimed) => {
                 let resume = self.resume.unwrap_or(Phase::Probing);
                 Ok(Self {
-                    claimed: self.pin.clone(),
+                    claimed: self.pin().cloned(),
                     resume: None,
                     ..self.to(resume)
                 })
@@ -275,15 +325,19 @@ impl Operation {
                     gateway_id,
                     credential,
                 },
-            ) if self.confirmed.is_none() && self.registered.is_none() => {
-                if Some(&gateway_id) != self.pin.as_ref() {
-                    return Ok(self.refused(Cause::WrongGateway));
+            ) if self.confirmed().is_none() && self.registered.is_none() => match self.pinned {
+                Some(ref pinned) if pinned.gateway_id == gateway_id => {
+                    let pinned = Pinned {
+                        minted: Some(credential),
+                        ..pinned.clone()
+                    };
+                    Ok(Self {
+                        pinned: Some(pinned),
+                        ..self.to(Phase::ReadyChecking)
+                    })
                 }
-                Ok(Self {
-                    minted: Some(credential),
-                    ..self.to(Phase::ReadyChecking)
-                })
-            }
+                _ => Ok(self.refused(Cause::WrongGateway)),
+            },
             (Phase::ReadyChecking, Event::ReadyRefused) => Ok(self.refused(Cause::AuthRefused)),
             (
                 Phase::ReadyChecking,
@@ -292,7 +346,7 @@ impl Operation {
                     build_version,
                 },
             ) => Ok(self.ready_answered(gateway_id, build_version)),
-            (Phase::Registering, Event::Registered) if self.confirmed.is_some() => {
+            (Phase::Registering, Event::Registered) if self.confirmed().is_some() => {
                 Ok(self.to(Phase::Done))
             }
             (Phase::Registering, Event::Registered) => Err(Unexpected {
@@ -310,18 +364,14 @@ impl Operation {
                 .as_ref()
                 .is_some_and(|seen| *seen != registered.gateway_id);
             if elsewhere || reading.current.is_none() {
-                return Self {
-                    pin: reading.gateway_id,
-                    ..self
-                }
-                .refused(Cause::WrongGateway);
+                return self.repin(reading.gateway_id).refused(Cause::WrongGateway);
             }
         }
         let pin = match &self.registered {
             Some(registered) => Some(registered.gateway_id.clone()),
             None => reading.gateway_id.clone(),
         };
-        let next = Self { pin, ..self };
+        let next = self.repin(pin);
         let after = if reading.locked {
             Phase::Waiting
         } else if reading.needs_repair {
@@ -338,8 +388,19 @@ impl Operation {
         next.claim_then(after)
     }
 
+    fn repin(self, pin: Option<GatewayId>) -> Self {
+        if pin.as_ref() == self.pin() {
+            return self;
+        }
+        Self {
+            pinned: pin.map(Pinned::new),
+            ..self
+        }
+    }
+
     fn claim_then(self, after: Phase) -> Self {
-        if self.registered.is_none() && self.pin.is_some() && self.claimed != self.pin {
+        if self.registered.is_none() && self.pin().is_some() && self.claimed.as_ref() != self.pin()
+        {
             Self {
                 resume: Some(after),
                 ..self.to(Phase::Claiming)
@@ -350,49 +411,62 @@ impl Operation {
     }
 
     fn status_read(self, reading: StatusReading) -> Self {
-        let pin = self.pin.clone().or_else(|| reading.gateway_id.clone());
-        let next = Self { pin, ..self };
-        if reading.gateway_id.is_none() || reading.gateway_id != next.pin {
+        let pin = self.pin().cloned().or_else(|| reading.gateway_id.clone());
+        let next = self.repin(pin);
+        let Some(mut pinned) = next.pinned.clone() else {
+            return next.refused(Cause::WrongGateway);
+        };
+        if reading.gateway_id.as_ref() != Some(&pinned.gateway_id) {
             return next.refused(Cause::WrongGateway);
         }
-        if reading.running.as_ref() != Some(&next.target) || reading.build_version.is_none() {
+        let Some(build_version) = reading.build_version else {
+            return next.refused(Cause::HealthMismatch);
+        };
+        if reading.running.as_ref() != Some(&next.target) {
             return next.refused(Cause::HealthMismatch);
         }
-        let phase = if next.registered.is_some() {
+        let phase = if next.registered.is_some() || pinned.minted.is_some() {
             Phase::ReadyChecking
         } else {
             Phase::Registering
         };
+        let kept = pinned
+            .expected
+            .take()
+            .filter(|expected| expected.build_version == build_version);
+        pinned.expected = Some(kept.unwrap_or(Expected {
+            build_version,
+            confirmed_credential: None,
+        }));
         Self {
-            expected_build: reading.build_version,
+            pinned: Some(pinned),
             ..next
         }
         .claim_then(phase)
     }
 
     fn ready_answered(self, gateway_id: GatewayId, build_version: String) -> Self {
-        if Some(&gateway_id) != self.pin.as_ref() {
+        let credential = self.credential();
+        let Some(mut pinned) = self.pinned.clone() else {
+            return self.refused(Cause::WrongGateway);
+        };
+        if gateway_id != pinned.gateway_id {
             return self.refused(Cause::WrongGateway);
         }
-        if Some(&build_version) != self.expected_build.as_ref() {
+        let Some(expected) = pinned.expected.as_mut() else {
+            return self.refused(Cause::HealthMismatch);
+        };
+        if expected.build_version != build_version {
             return self.refused(Cause::HealthMismatch);
         }
-        let credential = self
-            .minted
-            .clone()
-            .or_else(|| self.registered.as_ref().map(|r| r.credential.clone()))
-            .unwrap_or_default();
+        expected.confirmed_credential = Some(credential);
         Self {
-            confirmed: Some(Confirmed {
-                gateway_id,
-                build_version,
-                credential,
-            }),
+            pinned: Some(pinned),
             ..self.to(Phase::Registering)
         }
     }
 }
 
 #[cfg(test)]
-#[path = "../../../tests/host_client/operation.rs"]
+#[path = "../../tests/client/operation.rs"]
 mod tests;

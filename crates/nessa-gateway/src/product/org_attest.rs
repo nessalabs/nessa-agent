@@ -19,8 +19,8 @@ pub(super) async fn dispatch(
     let answer = match admitted(state, session).await {
         Ok(org) => match method {
             ProductMethod::OrgKeys => Ok(keys(&org, session, &frame)),
-            ProductMethod::OrgAttestGateway => attest_gateway(&org, session, &frame).await,
-            ProductMethod::OrgAttestSession => attest_session(&org, session, &frame).await,
+            ProductMethod::OrgAttestGateway => attest_gateway(state, &org, session, &frame).await,
+            ProductMethod::OrgAttestSession => attest_session(state, &org, session, &frame).await,
             _ => Err(OrgErrorCode::InvalidRequest),
         },
         Err(code) => Err(code),
@@ -91,6 +91,7 @@ fn keys(org: &OrgAttest, session: &AuthenticatedSession, frame: &RequestFrame) -
 }
 
 async fn attest_gateway(
+    state: &ProductRouteState,
     org: &OrgAttest,
     session: &AuthenticatedSession,
     frame: &RequestFrame,
@@ -113,11 +114,13 @@ async fn attest_gateway(
         &OrgStatementResult {
             statement: sealed.statement,
             until_ms: sealed.until_ms,
+            server_now_ms: state.clock.unix_milliseconds(),
         },
     ))
 }
 
 async fn attest_session(
+    state: &ProductRouteState,
     org: &OrgAttest,
     session: &AuthenticatedSession,
     frame: &RequestFrame,
@@ -139,6 +142,7 @@ async fn attest_session(
         &OrgStatementResult {
             statement: sealed.statement,
             until_ms: sealed.until_ms,
+            server_now_ms: state.clock.unix_milliseconds(),
         },
     ))
 }

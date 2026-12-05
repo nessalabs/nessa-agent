@@ -1,5 +1,6 @@
 use super::*;
-use nessa_protocol::relay::DIRECT_HEAD_START;
+use nessa_protocol::relay::wire::read_frame;
+use nessa_protocol::relay::{RelayFrame, RelayRefusal, DIRECT_HEAD_START};
 use std::io::Read;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};

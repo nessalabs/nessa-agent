@@ -1,9 +1,9 @@
 use crate::agents::entrypoint::http as agents_handler;
 use crate::attachments::http as attachments_handler;
 use crate::browser_session::entrypoint as browser;
+use crate::core::served_origin::BearerOrigin;
 use crate::health::entrypoint::handler as health_handler;
 use crate::mcp_servers::entrypoint::http as mcp_resources_handler;
-use crate::server::entrypoint::origin;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode};
@@ -25,6 +25,7 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
         )
         .route("/preview/{channel}", get(crate::product::preview::upgrade))
         .route("/session", get(product_upgrade))
+        .route("/guest/{key}/session", get(guest_upgrade))
         .route("/.well-known/nessa-identity", get(identity_discovery))
         .route("/browser/login", post(browser::login))
         .route("/browser/claim", post(browser::claim))
@@ -94,10 +95,7 @@ async fn product_upgrade(
     headers: HeaderMap,
     State(state): State<crate::product::ProductRouteState>,
 ) -> Response {
-    if headers
-        .get(header::ORIGIN)
-        .is_some_and(|value| !origin::is_trusted_ws_origin(value))
-    {
+    if state.browser.served.bearer(&headers) == BearerOrigin::Refused {
         return StatusCode::FORBIDDEN.into_response();
     }
     ws.max_message_size(MAX_PAYLOAD_BYTES as usize)
@@ -106,12 +104,30 @@ async fn product_upgrade(
         .into_response()
 }
 
+async fn guest_upgrade(
+    ws: WebSocketUpgrade,
+    headers: HeaderMap,
+    axum::extract::Path(key): axum::extract::Path<String>,
+    State(state): State<crate::product::ProductRouteState>,
+) -> Response {
+    if state.browser.served.bearer(&headers) == BearerOrigin::Refused {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(gateway) = nessa_auth::domain::pairing::DeviceKey::from_hex(&key) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    ws.max_message_size(MAX_PAYLOAD_BYTES as usize)
+        .max_frame_size(MAX_PAYLOAD_BYTES as usize)
+        .on_upgrade(move |socket| crate::product::serve_bridge(socket, state, gateway))
+        .into_response()
+}
+
 async fn browser_upgrade(
     ws: WebSocketUpgrade,
     headers: HeaderMap,
     State(mut state): State<crate::product::ProductRouteState>,
 ) -> Response {
-    let Some(page) = browser::PageOrigin::of(&headers) else {
+    let Some(page) = state.browser.served.page_origin(&headers) else {
         return StatusCode::FORBIDDEN.into_response();
     };
     let session = match (&state.browser.sessions, page.cookie(&headers)) {

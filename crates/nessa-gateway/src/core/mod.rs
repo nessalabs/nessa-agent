@@ -2,8 +2,8 @@
 //!
 //! Owns everything that applies to the whole binary before any feature runs:
 //! tracing setup, Linux process-local dump/inspection protection, the gateway
-//! log's size bound, fatal error reporting, and the trusted-origin predicate every
-//! context shares in `trusted_origin`. `local_timings` is the duration files kept in the
+//! log's size bound, fatal error reporting, and the origin every context answers
+//! to, in `served_origin`. `local_timings` is the duration files kept in the
 //! log directory; `nessa doctor` reads them and nothing sends them.
 //!
 //! How a run ends is decided in `ending`, out of four facts: what went wrong
@@ -46,9 +46,9 @@ pub mod process_memory;
 pub mod restart;
 #[cfg(unix)]
 pub mod self_restart;
+pub mod served_origin;
 pub mod shutdown;
 pub mod startup_failure;
-pub mod trusted_origin;
 
 pub use error::{
     Dataset, DatasetRefusal, MissingReceiverJournal, NativeFailure, RunError, ServeAndShutdown,

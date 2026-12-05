@@ -1376,6 +1376,12 @@
       "lane": "requests",
       "result": "OrgLinkStatusResult"
     },
+    "org.gatewayProof": {
+      "params": "OrgGatewayProofParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "OrgGatewayProofResult"
+    },
     "org.unlink": {
       "params": null,
       "grant": "credential.manage",
@@ -1393,6 +1399,24 @@
       "grant": "conversation.write",
       "lane": "requests",
       "result": "GuestRefreshResult"
+    },
+    "guest.key": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "GuestKeyResult"
+    },
+    "guest.dial": {
+      "params": "GuestDialParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "GuestDialResult"
+    },
+    "guest.hangUp": {
+      "params": "GuestHangUpParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
     }
   },
   "events": {

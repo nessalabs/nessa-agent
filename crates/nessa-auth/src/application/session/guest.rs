@@ -211,6 +211,7 @@ fn refused(
             registry_revision: *registry_revision,
             until_ms: statement.until_ms(),
         }),
+        bridge: None,
     })
 }
 

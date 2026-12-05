@@ -463,7 +463,7 @@ export const PersonErrorCode = {
   PersonStoreUnavailable: "person_store_unavailable",
 } as const
 export type PersonErrorCode = (typeof PersonErrorCode)[keyof typeof PersonErrorCode]
-/** Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader. */
+/** Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader. A session bridged to a teammate's personal gateway (/guest/<key>/session) closes with the bridge's own reasons for anything the personal gateway or the relay decided: guest_away (the relay says the gateway is not connected to it), guest_retry (ask for a fresh statement and open again), guest_ended (the personal gateway refused or ended the guest, or another window of the person took the bridge); the bridged client does not reconnect by itself. */
 export const SessionCloseReason = {
   AuthenticationFailed: "authentication_failed",
   CredentialRevoked: "credential_revoked",
@@ -476,6 +476,9 @@ export const SessionCloseReason = {
   GatewayOverloaded: "gateway_overloaded",
   ServerShutdown: "server_shutdown",
   TransportInterrupted: "transport_interrupted",
+  GuestAway: "guest_away",
+  GuestRetry: "guest_retry",
+  GuestEnded: "guest_ended",
 } as const
 export type SessionCloseReason =
   (typeof SessionCloseReason)[keyof typeof SessionCloseReason]
@@ -491,6 +494,9 @@ export const sessionClosePolicy = {
   gateway_overloaded: { webSocketCode: 1013, retryable: true },
   server_shutdown: { webSocketCode: 1000, retryable: false },
   transport_interrupted: { webSocketCode: 1006, retryable: true },
+  guest_away: { webSocketCode: 4011, retryable: true },
+  guest_retry: { webSocketCode: 4012, retryable: true },
+  guest_ended: { webSocketCode: 4013, retryable: false },
 } as const
 /** Supported categories of authenticated actors: human users, integrations, agents, and paired peer gateways. Only device pairing creates a gateway principal; credential.issue refuses one. */
 export const PrincipalKind = {
@@ -6386,6 +6392,8 @@ export interface OrgStatementResult {
   statement: string
   /** When the statement lapses, in Unix milliseconds. */
   untilMs: number
+  /** The organization gateway's clock when it answered: untilMs minus this is how long the statement holds, whatever the caller's clock says. */
+  serverNowMs: number
 }
 /** Vouch for the caller on one gateway: a guest-session statement naming the caller, their teams and the guest key their own gateway holds. */
 export interface OrgAttestSessionParams {
@@ -6492,10 +6500,27 @@ export interface OrgUnlinkResult {
   /** How many shares were removed. */
   removedShares: number
 }
-/** Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one). */
+/** Have this gateway prove, now, that the named person of an organization may register it there (org.attestGateway at the organization's gateway). */
+export interface OrgGatewayProofParams {
+  /** The organization's id at its org gateway. */
+  organizationId: string
+  /** The caller's own principal id at the organization's gateway. */
+  person: string
+}
+/** This gateway's possession proof, to pass to org.attestGateway unchanged. */
+export interface OrgGatewayProofResult {
+  /** This gateway's Ed25519 public key, lowercase hex. */
+  gatewayKey: string
+  /** The gateway's signature, lowercase hex. */
+  proof: string
+  /** When the gateway signed it, in Unix milliseconds. */
+  provedAtMs: number
+}
+/** Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. person_mismatch: this gateway is linked for another person of the organization; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one). */
 export const OrgLinkErrorCode = {
   InvalidRequest: "invalid_request",
   OrgMismatch: "org_mismatch",
+  PersonMismatch: "person_mismatch",
   OrgLinkUnavailable: "org_link_unavailable",
   StatementMalformed: "statement_malformed",
   StatementBadSignature: "statement_bad_signature",
@@ -6520,6 +6545,47 @@ export interface GuestRefreshResult {
   /** When the session ends unless refreshed again, in Unix milliseconds. */
   untilMs: number
 }
+/** This gateway's dedicated guest key, made once when native pairing first starts. It is never the gateway's native or peer key. */
+export interface GuestKeyResult {
+  /** The guest key's Ed25519 public half, hex. */
+  guestKey: string
+}
+/** Keep the caller's dial to a teammate's personal gateway with a guest session statement the organization signed for this gateway's guest key. The dial belongs to the person behind the caller; their windows share it. An older statement than the held one is kept out, not refused. */
+export interface GuestDialParams {
+  /** The personal gateway's key, hex. */
+  gatewayKey: string
+  /** The sealed guest session statement org.attestSession answered for this gateway's guest key. */
+  statement: string
+}
+/** Where the caller's window opens the bridged session. */
+export interface GuestDialResult {
+  /** The bridged session's path on this gateway; the window authenticates there with its own credential for this gateway. */
+  path: string
+}
+/** End the caller's person's dial to a gateway and close its bridge. */
+export interface GuestHangUpParams {
+  /** The personal gateway's key, hex. */
+  gatewayKey: string
+}
+/** Why the gateway refused guest.key, guest.dial or guest.hangUp; nothing changed. org_not_linked: this gateway is not linked to an organization. guest_capacity: it holds the most dials it keeps. guest_unavailable: the guest key could not be read or made. statement_*: the statement failed that check against this gateway's org link (statement_other_key: for another guest key or person; statement_other_gateway: for another gateway than gatewayKey). */
+export const GuestDialErrorCode = {
+  InvalidRequest: "invalid_request",
+  OrgNotLinked: "org_not_linked",
+  GuestCapacity: "guest_capacity",
+  GuestUnavailable: "guest_unavailable",
+  StatementMalformed: "statement_malformed",
+  StatementBadSignature: "statement_bad_signature",
+  StatementWrongKind: "statement_wrong_kind",
+  StatementUnknownSigner: "statement_unknown_signer",
+  StatementOtherOrganization: "statement_other_organization",
+  StatementOtherGateway: "statement_other_gateway",
+  StatementOtherKey: "statement_other_key",
+  StatementNotYetValid: "statement_not_yet_valid",
+  StatementExpired: "statement_expired",
+  StatementTooLong: "statement_too_long",
+} as const
+export type GuestDialErrorCode =
+  (typeof GuestDialErrorCode)[keyof typeof GuestDialErrorCode]
 /** Why the gateway refused guest.refresh; the held session is unchanged. not_a_guest: the caller is not a guest session. guest_session_ended: the held session was replaced, released or has ended. statement_*: the statement failed that check (statement_older: not newer than the held one; statement_other_key: for another key or person). */
 export const GuestErrorCode = {
   InvalidRequest: "invalid_request",
@@ -7154,7 +7220,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 231,
+  maxReadyMethods: 235,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7604,9 +7670,13 @@ export const ProductMethod = {
   ShareOfferRevoke: "share.offerRevoke",
   ShareOffers: "share.offers",
   OrgLink: "org.link",
+  OrgGatewayProof: "org.gatewayProof",
   OrgUnlink: "org.unlink",
   OrgLinkStatus: "org.linkStatus",
   GuestRefresh: "guest.refresh",
+  GuestKey: "guest.key",
+  GuestDial: "guest.dial",
+  GuestHangUp: "guest.hangUp",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -7858,9 +7928,13 @@ export const productReadyMethods = [
   "share.offerRevoke",
   "share.offers",
   "org.link",
+  "org.gatewayProof",
   "org.unlink",
   "org.linkStatus",
   "guest.refresh",
+  "guest.key",
+  "guest.dial",
+  "guest.hangUp",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -8093,7 +8167,11 @@ export const productMethodGrants = {
   "share.offerRevoke": "conversation.write",
   "share.offers": "conversation.write",
   "org.link": "credential.manage",
+  "org.gatewayProof": "credential.manage",
   "org.unlink": "credential.manage",
   "org.linkStatus": "conversation.write",
   "guest.refresh": "conversation.write",
+  "guest.key": "credential.manage",
+  "guest.dial": "credential.manage",
+  "guest.hangUp": "credential.manage",
 } as const

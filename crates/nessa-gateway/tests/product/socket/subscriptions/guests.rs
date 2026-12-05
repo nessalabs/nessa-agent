@@ -229,7 +229,11 @@ async fn linked() -> Linked {
     .unwrap();
     fixture
         .service
-        .link_org(link, &PrincipalId::new("principal").unwrap(), now)
+        .link_org(
+            |_| Ok::<_, ()>(link),
+            &PrincipalId::new("principal").unwrap(),
+            now,
+        )
         .await
         .unwrap();
     let journal = TempDir::new().unwrap();
@@ -252,6 +256,7 @@ async fn linked() -> Linked {
                 .unwrap(),
         ))
         .with_guests(Arc::new(GuestRoutes {
+            prover: Arc::new(NoProof),
             roster,
             this_gateway: org.gateway,
             organization,
@@ -262,6 +267,19 @@ async fn linked() -> Linked {
         state,
         org,
         journal,
+    }
+}
+
+struct NoProof;
+
+impl crate::product::GatewayProver for NoProof {
+    fn prove(
+        &self,
+        _: &OrganizationId,
+        _: &nessa_auth::domain::PrincipalId,
+        _: u64,
+    ) -> Option<[u8; 64]> {
+        None
     }
 }
 
@@ -330,6 +348,14 @@ impl Guest {
                 Message::Text(text) => return Some(serde_json::from_str(&text).unwrap()),
                 Message::Close(_) => return None,
                 _ => {}
+            }
+        }
+    }
+
+    async fn close_code(&mut self) -> Option<u16> {
+        loop {
+            if let Message::Close(frame) = timeout(EXPECTED, self.output.recv()).await.unwrap()? {
+                return frame.map(|frame| frame.code);
             }
         }
     }
@@ -501,15 +527,9 @@ async fn unlinking_ends_a_live_guest_session() {
         panic!("response expected")
     };
     assert!(unlinked.ok, "{:?}", unlinked.error);
-    let after = guest
-        .call(
-            "conversation.read",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
-        .await;
-    assert!(
-        after.as_ref().is_none_or(|frame| frame["ok"] == false),
-        "{after:?}"
+    assert_eq!(
+        guest.close_code().await,
+        Some(SessionCloseReason::AuthorizationLost.web_socket_code())
     );
     timeout(EXPECTED, guest.socket).await.unwrap().unwrap();
 }
@@ -744,4 +764,62 @@ async fn reconnecting_with_an_older_statement_cannot_roll_back_the_newer_session
         .await
         .unwrap();
     assert_eq!(read["ok"], true, "{read}");
+}
+
+#[tokio::test]
+async fn concurrent_links_each_decide_against_the_link_the_other_wrote() {
+    let Linked {
+        fixture,
+        journal: _journal,
+        ..
+    } = linked().await;
+    let first = fixture.service.org_link().await.unwrap().unwrap();
+    let by = PrincipalId::new("principal").unwrap();
+    let newer = |issued_at_ms: u64| {
+        let parts = first.parts();
+        OrgLink::restore(OrgLinkParts {
+            organization: parts.organization.clone(),
+            organization_name: parts.organization_name.clone(),
+            keys: parts.keys.clone(),
+            registration: parts.registration.clone(),
+            registration_issued_at_ms: issued_at_ms,
+            registered_until_ms: parts.registered_until_ms,
+            relay: None,
+        })
+        .unwrap()
+    };
+    let issued = first.registration_issued_at_ms();
+    let seen = std::sync::Mutex::new(Vec::new());
+    let decide = |link: OrgLink| {
+        let seen = &seen;
+        move |held: Option<&OrgLink>| {
+            let held = held.unwrap().registration_issued_at_ms();
+            let mine = link.registration_issued_at_ms();
+            seen.lock().unwrap().push((held, mine));
+            (held < mine).then_some(link).ok_or(())
+        }
+    };
+    let (one, two) = tokio::join!(
+        fixture
+            .service
+            .link_org(decide(newer(issued + 1)), &by, issued + 1),
+        fixture
+            .service
+            .link_org(decide(newer(issued + 2)), &by, issued + 2),
+    );
+    let seen = seen.into_inner().unwrap();
+    assert_eq!(seen.len(), 2);
+    assert_eq!(seen[0].0, issued);
+    assert_eq!(seen[1].0, seen[0].1);
+    assert!(one.is_ok() || two.is_ok());
+    assert_eq!(
+        fixture
+            .service
+            .org_link()
+            .await
+            .unwrap()
+            .unwrap()
+            .registration_issued_at_ms(),
+        issued + 2
+    );
 }

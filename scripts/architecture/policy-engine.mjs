@@ -95,7 +95,7 @@ const MOD = String.raw`(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*`
  * `impl`, a function, a `use`. The item runs from its attributes to its
  * matching `}`, or to its `;` when it has no body.
  */
-function withoutTestItems(text) {
+export function withoutTestItems(text) {
   const out = text.split("")
   const attributes = /((?:#\[[^\]]*\]\s*)+)/g
   for (let match; (match = attributes.exec(text));) {

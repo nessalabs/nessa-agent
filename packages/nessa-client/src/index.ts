@@ -609,7 +609,25 @@ export type { ReplyStyleApi } from "./presentation/reply-style-api.js"
 export { type GroupApi, groupRefusal } from "./presentation/group-api.js"
 export { type PeopleApi, personRefusal } from "./presentation/people-api.js"
 export { type ShareApi, shareRefusal } from "./presentation/share-api.js"
-export { type OrgApi, orgRefusal } from "./presentation/org-api.js"
+export { type OrgApi, orgRefusal, orgLinkRefusal } from "./presentation/org-api.js"
+export { type GuestApi, guestDialRefusal } from "./presentation/guest-api.js"
+export {
+  guestReaches,
+  guestReachPorts,
+  type GuestReachOptions,
+} from "./presentation/guest-reach.js"
+export {
+  GuestReaches,
+  guestReachOutcome,
+  GUEST_AWAY_PAUSE_MS,
+  GUEST_REFRESH_MIN_MS,
+  guestRefreshDelay,
+  GUEST_RETRY_MAX_MS,
+  type GuestReachOutcome,
+  type GuestReachPorts,
+  type GuestReachShown,
+  type GuestReachView,
+} from "./application/guest-reach.js"
 export { ShareErrorCode } from "./generated/product.js"
 export type {
   ShareAccessLevel,

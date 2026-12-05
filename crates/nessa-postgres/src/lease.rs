@@ -1,4 +1,6 @@
-use crate::{ensure_schema, schema::valid_identifier, Pool, PostgresError, SchemaComponent};
+use crate::{
+    ensure_schema, schema::valid_identifier, LeaseConnections, Pool, PostgresError, SchemaComponent,
+};
 use async_trait::async_trait;
 use nessa_deployment::application::{
     DeploymentLease, Held, LeaderRoute, LeaseError, LeaseGrant, Published, Route,
@@ -48,13 +50,18 @@ struct Statements {
 }
 
 impl PostgresLease {
-    pub async fn open(pool: Pool, schema: &str, ttl: Duration) -> Result<Self, PostgresError> {
+    pub async fn open(
+        connections: LeaseConnections,
+        schema: &str,
+        ttl: Duration,
+    ) -> Result<Self, PostgresError> {
         if !valid_identifier(schema) {
             return Err(PostgresError::Invalid(format!("schema name {schema:?}")));
         }
         if ttl < Duration::from_millis(10) {
             return Err(PostgresError::Invalid("lease ttl below 10 ms".into()));
         }
+        let pool = connections.into_pool();
         ensure_schema(&pool, schema, LEASE).await?;
         ensure_schema(&pool, schema, ROUTE).await?;
         let table = format!("\"{schema}\".deployment_lease");
