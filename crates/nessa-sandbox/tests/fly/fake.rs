@@ -39,6 +39,8 @@ pub struct Fly {
     pub made: u64,
     pub lag: u32,
     pub requests: Vec<String>,
+    pub fail_lists_after_create: bool,
+    pub failing_lists: bool,
 }
 
 pub type Shared = Arc<Mutex<Fly>>;
@@ -80,6 +82,9 @@ async fn list(
 ) -> Response {
     let mut fly = fly.lock().unwrap();
     fly.requests.push("list".to_owned());
+    if fly.failing_lists {
+        return error(StatusCode::SERVICE_UNAVAILABLE, "lists are down");
+    }
     let deleted = query.get("include_deleted").map(String::as_str) == Some("true");
     let filters: Vec<(String, String)> = query
         .iter()
@@ -169,6 +174,9 @@ async fn create(State(fly): State<Shared>, Json(body): Json<Value>) -> Response 
         _ => Tree::new(),
     };
     fly.made += 1;
+    if fly.fail_lists_after_create {
+        fly.failing_lists = true;
+    }
     let machine = FakeMachine {
         id: format!("e{:013x}", fly.made),
         name,

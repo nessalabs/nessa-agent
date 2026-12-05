@@ -594,3 +594,16 @@ async fn a_snapshot_into_a_supplied_upload_is_named_by_that_upload() {
     setup.provider.delete_snapshot(&snapshot).await.unwrap();
     assert!(!blobs.path("chosen").unwrap().exists());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_check_that_fails_after_the_create_is_uncertain() {
+    let setup = setup(0).await;
+    let key = Fixture::new().key(A, 1);
+    setup.fly.lock().unwrap().fail_lists_after_create = true;
+    let answer = setup.provider.create(&key, &spec_for(&key)).await;
+    assert!(
+        matches!(answer, Err(SandboxError::Uncertain(_))),
+        "a machine was made, so the answer is Uncertain, not {answer:?}"
+    );
+    assert_eq!(setup.fly.lock().unwrap().machines.len(), 1);
+}

@@ -115,6 +115,13 @@ fn read_error(error: CallError) -> SandboxError {
     }
 }
 
+fn after_change(error: SandboxError) -> SandboxError {
+    match error {
+        SandboxError::Uncertain(detail) => SandboxError::Uncertain(detail),
+        other => SandboxError::Uncertain(format!("after the change took effect: {other}")),
+    }
+}
+
 fn write_error(error: CallError) -> SandboxError {
     match error {
         CallError::NotSent(detail) => SandboxError::Unavailable(detail),
@@ -270,8 +277,12 @@ impl FlyMachinesProvider {
             };
             match self.api.create(body.clone()).await {
                 Ok(machine) => {
-                    if let Found::Retired = found(self.lookup(key).await?) {
-                        self.api.destroy(&machine.id).await.map_err(write_error)?;
+                    let checked = self.lookup(key).await.map_err(after_change)?;
+                    if let Found::Retired = found(checked) {
+                        self.api
+                            .destroy(&machine.id)
+                            .await
+                            .map_err(|error| after_change(write_error(error)))?;
                         return Err(SandboxError::Refused(SandboxRefusal::KeyRetired));
                     }
                     return Ok(created(&machine));
@@ -430,10 +441,12 @@ impl SandboxProvider for FlyMachinesProvider {
             return Ok(Destroyed::Uncertain);
         }
         let mut answer = Destroyed::Confirmed;
+        let mut changed = false;
         for machine in machines.iter().filter(|machine| !destroyed(machine)) {
             match self.api.destroy(&machine.id).await {
-                Ok(()) | Err(CallError::Status(404, _)) => {}
+                Ok(()) | Err(CallError::Status(404, _)) => changed = true,
                 Err(CallError::Lost(_)) => answer = Destroyed::Uncertain,
+                Err(error) if changed => return Err(after_change(write_error(error))),
                 Err(error) => return Err(write_error(error)),
             }
         }

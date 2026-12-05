@@ -83,7 +83,8 @@ stateDiagram-v2
   (`labels.rs`) carries the key and the spec's labels, and every call lists
   on it with deleted machines included. A call that failed before it was sent
   is `Unavailable`; a change whose answer was lost, or that Fly answered 5xx,
-  is `Uncertain`. Fly's states read as the port's: `started` is Running,
+  is `Uncertain`, and so is any failure after a change took effect (the check
+  after a create, the second delete of a destroy). Fly's states read as the port's: `started` is Running,
   `stopping`/`suspending` Stopping, `stopped`/`suspended`/`failed` Stopped,
   `destroying`/`destroyed` Gone, anything else Starting.
 - **Secrets never pass through a hosted adapter.** An `EnvValue::Secret`
