@@ -20,9 +20,6 @@ pub async fn vault_command(
     let passphrase = request.passphrase.clone();
     let reply =
         crate::vault::application::execute(deps.vault.clone(), request, VAULT_DEADLINE).await?;
-    // The vault has answered: the save takes its place in the write order
-    // now, the window hears the answer, and the keychain save, which can sit
-    // behind a system dialog, finishes on its own.
     if let Some(settling) = begin_settle(
         deps.biometrics.clone(),
         &operation,

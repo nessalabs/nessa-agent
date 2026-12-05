@@ -69,8 +69,6 @@ export function useKeyBindings<Command extends string>(
       event.preventDefault()
       if (run(binding.command, event) !== false && over) taken.add(event)
     }
-    // A page's keys listen as the event comes down, so they hear it before
-    // the window's, whatever order the two were mounted in.
     window.addEventListener("keydown", onKeyDown, over)
     return () => window.removeEventListener("keydown", onKeyDown, over)
   }, [over])

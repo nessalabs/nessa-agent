@@ -98,7 +98,6 @@ it("a page's keys hear a chord first and the window's never see one it took", as
   const chord = [{ chord: { code: "KeyW", command: true }, command: "close" }] as const
   for (const pageTakes of [true, false]) {
     const heard: string[] = []
-    // The page mounts after the window, as a project page opened later does.
     function Window() {
       useKeyBindings(chord, () => {
         heard.push("window")

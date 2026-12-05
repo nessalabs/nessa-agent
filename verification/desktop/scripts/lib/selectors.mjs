@@ -608,8 +608,6 @@ export const keys = {
   newSession: "Meta+KeyN",
   newTab: "Meta+KeyT",
   focusAddress: "Meta+KeyL",
-  // Closing a project tab in a browser tab (the web window): ⌥⌘W, and ⌘⇧W
-  // for an installed app window. The app's own window closes it with ⌘W.
   closeTab: "Meta+KeyW",
   closeTabBrowser: "Meta+Alt+KeyW",
   closeTabAppWindow: "Meta+Shift+KeyW",

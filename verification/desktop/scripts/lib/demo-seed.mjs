@@ -68,7 +68,6 @@ async function seedTaskOnce(client, projectId, task, parent) {
     ...(parent ? { parent } : {}),
   })
   const issue = made.issue ?? made
-  // Moved before its sub-tasks are added, so the version it was made at holds.
   const action = TASK_ACTIONS[task.state]
   if (action)
     await client.issues.setStatus({

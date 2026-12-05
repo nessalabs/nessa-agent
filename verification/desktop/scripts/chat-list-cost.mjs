@@ -125,7 +125,6 @@ async function run() {
     size: values.size,
     seed: 1,
     agents: ["claude", "codex"],
-    // Chats only: tasks are not what this measures.
     tasks: 0,
     ...(values["long-turns"] ? { longTurns: Number(values["long-turns"]) } : {}),
   })

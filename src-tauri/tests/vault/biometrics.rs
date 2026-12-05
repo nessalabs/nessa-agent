@@ -432,7 +432,6 @@ fn the_answer_never_waits_for_the_keychain_and_a_later_read_does() {
         saving,
         go: Mutex::new(held),
     })));
-    // As the command does: take the place, answer, then finish on its own.
     let settling = run(begin_settle(
         kept.clone(),
         &Operation::Setup,
@@ -443,8 +442,6 @@ fn the_answer_never_waits_for_the_keychain_and_a_later_read_does() {
     .expect("an accepted setup that asked to remember saves");
     let finishing = std::thread::spawn(move || run(settling.finish()));
     saved.recv().unwrap();
-    // The window has its answer and now reads the status: it waits for the
-    // save rather than answering "not saved" from before it.
     let (read, reading) = std::sync::mpsc::channel();
     {
         let kept = kept.clone();

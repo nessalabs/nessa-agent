@@ -349,7 +349,6 @@ async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
     5_000,
   )
   if (!typing) failures.push("a New tab opened with ⌘T left the caret off its field")
-  // The caret and the focus fill mark the field; no ring as the tab opens.
   const ring = await field
     .first()
     .evaluate((input) => {
@@ -476,7 +475,6 @@ async function closeTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
   const panes = () => page.locator(css.pane).count()
   const paneCount = await panes()
   const fresh = async () => (await tabIds()).filter((id) => id.startsWith("new:"))
-  // The chords follow where the window runs, as the workspace drew it.
   const surface = await page
     .locator("[data-surface]")
     .first()
@@ -516,8 +514,6 @@ async function closeTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
   await tab("lead").click()
   await frontIs("lead")
   const kept = await tabIds()
-  // On the lead the chord is the window's own (⌘W closes the pane), so press
-  // the browser's, which nothing else binds.
   await page.keyboard.press(keys.closeTabBrowser)
   await page.waitForTimeout(200)
   if (

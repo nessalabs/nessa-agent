@@ -140,9 +140,6 @@ async function run() {
     stack = await startGatewayStack(
       { agent: spec.agents[0], mode: "dev", verbose: false },
       "demo",
-      // The vault is set up and held open by this process with the public
-      // throwaway passphrase, so a window finds it unlocked and never asks
-      // (a window at the ci stage never offers Touch ID or the keychain).
       { as: "panel", scenario, others: spec.agents.slice(1), web: true, vault: true },
     )
     if (interrupted) return INTERRUPTED_STATUS
