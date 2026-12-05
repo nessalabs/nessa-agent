@@ -19,6 +19,7 @@ serde_json = "1"
 
 [dependencies]
 nessa-timer = { path = "../crates/nessa-timer" }
+nessa-ssh-forward = { path = "../crates/nessa-ssh-forward" }
 zeroize = { version = "=1.9.0", features = ["serde"] }
 nessa-local-storage = { path = "../crates/nessa-local-storage" }
 nessa-gateway-endpoint = { path = "../crates/nessa-gateway-endpoint" }
@@ -213,13 +214,17 @@ objc2-web-kit = { version = "0.3", default-features = false, features = [
   "objc2-app-kit",
   "objc2-core-foundation",
   "WKContentWorld",
+  "WKDownload",
   "WKFrameInfo",
   "WKNavigation",
+  "WKNavigationAction",
   "WKNavigationDelegate",
+  "WKNavigationResponse",
   "WKScriptMessage",
   "WKScriptMessageHandlerWithReply",
   "WKSecurityOrigin",
   "WKUserContentController",
+  "WKUserScript",
   "WKWebsiteDataStore",
   "WKWebView",
   "WKWebViewConfiguration",
@@ -259,6 +264,11 @@ path = "examples/page_load_acceptance/main.rs"
 [[test]]
 name = "dictation_close_acceptance"
 path = "tests/dictation_close_acceptance/main.rs"
+harness = false
+
+[[test]]
+name = "packaged_dictation_close"
+path = "tests/packaged_dictation_close/main.rs"
 harness = false
 
 [[example]]

@@ -24,10 +24,16 @@ export interface FollowContext {
   readonly timers: IssuesTimers
   readonly copy: () => IssuesCopy
   readonly events: IssuesEvents
+  readonly feed?: boolean
+  readonly readsSource?: boolean
+  readonly reopensEnded?: boolean
+  readonly refused?: (issueId: string, error: unknown) => void
 }
 
 export interface ProjectFollower {
   look(): void
+  refresh(): void
+  reread(): void
   stop(): void
 }
 
@@ -100,11 +106,13 @@ const childrenKey = (parent: string) => `children:${parent}`
 
 export function followProject(context: FollowContext): ProjectFollower {
   const { project, gateway, timers, copy, events } = context
+  const opensFeed = context.feed !== false
   let stopped = false
   let feed: IssueFeed | undefined
   let controller: AbortController | undefined
   let opening = 0
   let cancelSettled: (() => void) | undefined
+  let openedBefore = false
   const again = retrier(timers)
   const refused = new Set<string>()
   const asked = new Set<string>()
@@ -113,7 +121,7 @@ export function followProject(context: FollowContext): ProjectFollower {
   const alive = (stamp: number, mine: number) =>
     !stopped && opening === mine && copy().feed === stamp
 
-  function look() {
+  function look(force = false, fresh = force) {
     if (stopped) return
     const now = copy()
     for (const issueId of asked) {
@@ -130,8 +138,11 @@ export function followProject(context: FollowContext): ProjectFollower {
     if (now.phase === "replacing" || now.phase === "ended") return
     readChildren()
     for (const issueId of Object.keys(now.details)) {
+      if (force) refused.delete(issueId)
       if (refused.has(issueId) || again.waiting(detailKey(issueId))) continue
-      const at = detailNeedsRead(now, issueId)
+      const at = fresh
+        ? Math.max(now.details[issueId]?.changeSeq ?? 0, 1)
+        : detailNeedsRead(now, issueId)
       if (at === undefined) continue
       const stamp = now.feed
       const mine = () => !stopped && copy().feed === stamp
@@ -149,6 +160,7 @@ export function followProject(context: FollowContext): ProjectFollower {
           events.detailReadFailed({ project, feed: stamp, issueId })
           if (failureOf(error).kind === "final") {
             refused.add(issueId)
+            context.refused?.(issueId, error)
             return
           }
           again.later(detailKey(issueId), look)
@@ -202,7 +214,8 @@ export function followProject(context: FollowContext): ProjectFollower {
   }
 
   function readSource(stamp: number, mine: number) {
-    if (!alive(stamp, mine) || isEveryProject(project)) return
+    if (!alive(stamp, mine) || isEveryProject(project) || context.readsSource === false)
+      return
     events.sourceAsked({ project, feed: stamp })
     gateway.readSource(project).then(
       (answer) => {
@@ -310,7 +323,13 @@ export function followProject(context: FollowContext): ProjectFollower {
   }
 
   async function open() {
-    if (stopped || copy().phase === "ended") return
+    if (stopped) return
+    const first = !openedBefore
+    openedBefore = true
+    if (copy().phase === "ended") {
+      if (!context.reopensEnded || !first) return
+      events.feedReopened({ project })
+    }
     events.feedSubscribing({ project })
     const before = copy()
     const stamp = before.feed
@@ -380,8 +399,14 @@ export function followProject(context: FollowContext): ProjectFollower {
     events.feedReleased({ project, feed: copy().feed })
   }
 
-  void open()
-  return { look, stop }
+  if (opensFeed) void open()
+  else look()
+  return {
+    look: () => look(),
+    refresh: () => look(true),
+    reread: () => look(false, true),
+    stop,
+  }
 }
 
 type EndMark = IssueChangesFrame & { readonly end: SubscriptionEnd; readonly mark: true }

@@ -226,6 +226,23 @@ export {
   type CredentialSource,
 } from "./application/credential-source.js"
 export { LocalFileCredentialSource } from "./transport/local-credential-source.js"
+export {
+  HostedSignIn,
+  HostedSignInError,
+  MemoryHostedTokenStore,
+  HOSTED_REFRESH_LEAD_SECONDS,
+  discoverHostedSignIn,
+  gatewayOrigin,
+  tokenTimes,
+  type HostedTokens,
+  type HostedTokenStore,
+  type PendingHostedSignIn,
+  type HostedAuthorizationRequest,
+} from "./application/hosted-sign-in.js"
+export type {
+  IdentityProviderDiscovery,
+  AuthorizeParameter,
+} from "./generated/product.js"
 
 export type {
   ConversationApi,
@@ -587,8 +604,42 @@ export {
 } from "./generated/product.js"
 
 export type { DevicesApi } from "./presentation/devices-api.js"
+export type { RemoteApi } from "./presentation/remote-api.js"
 export type { ReplyStyleApi } from "./presentation/reply-style-api.js"
 export { type GroupApi, groupRefusal } from "./presentation/group-api.js"
+export { type PeopleApi, personRefusal } from "./presentation/people-api.js"
+export { type ShareApi, shareRefusal } from "./presentation/share-api.js"
+export { type OrgApi, orgRefusal, orgLinkRefusal } from "./presentation/org-api.js"
+export { type GuestApi, guestDialRefusal } from "./presentation/guest-api.js"
+export {
+  guestReaches,
+  guestReachPorts,
+  type GuestReachOptions,
+} from "./presentation/guest-reach.js"
+export {
+  GuestReaches,
+  guestReachOutcome,
+  GUEST_AWAY_PAUSE_MS,
+  GUEST_REFRESH_MIN_MS,
+  guestRefreshDelay,
+  GUEST_RETRY_MAX_MS,
+  type GuestReachOutcome,
+  type GuestReachPorts,
+  type GuestReachShown,
+  type GuestReachView,
+} from "./application/guest-reach.js"
+export { OrgErrorCode, OrgLinkErrorCode, ShareErrorCode } from "./generated/product.js"
+export { bounds as productBounds } from "./generated/product.js"
+export type {
+  ShareAccessLevel,
+  ShareCandidatesResult,
+  ShareCandidateTeam,
+  ShareListResult,
+  ShareReceivedResult,
+  ShareView,
+  SharedResourceRef,
+  ShareSubjectRef,
+} from "./generated/product.js"
 export {
   GroupErrorCode,
   type GroupChangeResult,
@@ -597,6 +648,7 @@ export {
   type GroupMemberView,
   type GroupView,
 } from "./generated/product.js"
+export { PersonErrorCode, type PersonRenameResult } from "./generated/product.js"
 export type { ChangesApi } from "./presentation/changes-api.js"
 export {
   ChangedStatus,
@@ -614,6 +666,7 @@ export {
   type ChangesTotals,
 } from "./generated/product.js"
 export type { DeviceDisk, DeviceMachine, DevicesListResult } from "./generated/product.js"
+export type { RemoteGateway, RemoteListResult } from "./generated/product.js"
 export type {
   ReplyStyleChoice,
   ReplyStyleMode,

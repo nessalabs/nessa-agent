@@ -200,6 +200,13 @@ pub trait AccessAdmission: Send + Sync {
     fn hold<'a>(&'a self, credential: &'a CredentialId) -> PortFuture<'a, AccessHold>;
 }
 
+/// The registry kept still while a check reads a person's teams and the
+/// effect it admits starts: no change to the registry lands until the value
+/// returned drops. It reads nothing; the check reads the closure itself.
+pub trait RegistryFence: Send + Sync {
+    fn steady(&self) -> PortFuture<'_, Box<dyn Send>>;
+}
+
 /// Absolute time for credential expiration, distinct from the server uptime clock.
 pub trait Clock: Send + Sync {
     /// Current absolute Unix time in milliseconds, used to advertise deadlines.
@@ -254,6 +261,9 @@ pub enum IssuePath {
     /// The local operator replaces the owner credential offline.
     OwnerRecovery,
     Window,
+    /// An identity-provider member's first sign-in on a hosted gateway. The
+    /// provider, not a Nessa admin, decided the membership and its role.
+    ExternalSignIn,
     /// A credential already in the registry, checked again when it is read.
     StoredOnLoad,
 }

@@ -355,7 +355,11 @@ function scriptedGateway(scenario = {}) {
             stateVersion: 0,
             payload: {
               subscriptionId: result.payload.subscriptionId,
-              list: { conversations: [listed], complete: true },
+              replace: true,
+              conversations: [listed],
+              removed: [],
+              complete: true,
+              serverNowMs: Date.now(),
             },
           }),
         )

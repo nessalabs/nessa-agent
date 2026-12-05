@@ -3,6 +3,7 @@ use crate::{
     application::{ChannelStore, ConversationFuture, PlaceWrite},
     domain::{Channel, ChannelId, ChannelPlace, ChannelTwin, DefaultCoordinator, PlaceBox},
 };
+use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
 use std::collections::HashMap;
@@ -94,5 +95,16 @@ impl ChannelStore for ChannelLookup {
     }
     fn is_home_box(&self, _: &PlaceBox) -> ConversationFuture<'_, bool> {
         Box::pin(async { Ok(false) })
+    }
+    fn transfer(
+        &self,
+        _: &ChannelId,
+        _: &crate::application::OwnerTransfer,
+        _: &OwnerMoving,
+    ) -> ConversationFuture<'_, bool> {
+        Box::pin(async { Ok(false) })
+    }
+    fn conversations_in(&self, _: &ChannelId) -> ConversationFuture<'_, Vec<ConversationId>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
 }

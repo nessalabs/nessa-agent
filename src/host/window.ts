@@ -154,6 +154,27 @@ export async function lingerStatus(): Promise<unknown> {
   return invoke("linger_status")
 }
 
+/**
+ * A loopback port for one hosted organization sign-in's return
+ * (`src-tauri/src/hosted_sign_in.rs`).
+ */
+export async function hostedSignInListen(): Promise<number> {
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<number>("hosted_sign_in_listen")
+}
+
+/** The address the identity provider sent the browser back to on `port`. */
+export async function hostedSignInWait(port: number): Promise<string> {
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<string>("hosted_sign_in_wait", { port })
+}
+
+/** Stop waiting on `port`. */
+export async function hostedSignInCancel(port: number): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("hosted_sign_in_cancel", { port })
+}
+
 /** Ask logind to enable linger. The answer is the confirming read. */
 export async function lingerAccept(): Promise<unknown> {
   if (!inTauri) return { shown: "not-applicable" }
@@ -1919,4 +1940,72 @@ export async function stopBrowserForward(key: string): Promise<void> {
 export async function onBrowserForwardClosed(closed: (key: string) => void) {
   const { listen } = await import("@tauri-apps/api/event")
   return listen<string>("nessa://preview-closed", (event) => closed(event.payload))
+}
+
+export interface SshForward {
+  readonly forward: number
+  readonly seq: number
+  readonly gatewayId: string
+  readonly sshAlias: string
+  readonly port: number
+  readonly phase:
+    | "idle"
+    | "starting"
+    | "up"
+    | "lost"
+    | "backoff"
+    | "needsAuth"
+    | "unreachable"
+    | "removing"
+    | "removed"
+  readonly generation: number
+  readonly fails: number
+  readonly detail: string | null
+}
+
+export function canHoldSshForwards(): boolean {
+  return inTauri
+}
+
+export async function holdSshForwards(
+  hosts: readonly { gatewayId: string; sshAlias: string; localPort: number }[],
+): Promise<readonly SshForward[]> {
+  if (!inTauri) return []
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke("ssh_forwards_hold", {
+    hosts: hosts.map(({ gatewayId, sshAlias, localPort }) => ({
+      gatewayId,
+      sshAlias,
+      localPort,
+    })),
+  })
+}
+
+export async function retrySshForward(gatewayId: string): Promise<void> {
+  if (!inTauri) return
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke("ssh_forward_retry", { gatewayId })
+}
+
+export async function onSshForwardChanged(
+  changed: (forward: SshForward) => void,
+): Promise<() => void> {
+  if (!inTauri) return () => {}
+  const { listen } = await import("@tauri-apps/api/event")
+  return listen<SshForward>("ssh-forward-changed", (event) => changed(event.payload))
+}
+
+export async function runSshHost(
+  action: "list" | "add" | "update" | "remove",
+  alias?: string,
+): Promise<Record<string, unknown>> {
+  if (!inTauri) throw new Error("Adding SSH hosts needs the Nessa app.")
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke("ssh_host_run", { action, alias: alias ?? null })
+}
+
+export async function openSshHost(alias: string): Promise<void> {
+  if (!inTauri) throw new Error("Opening an SSH host in a browser needs the Nessa app.")
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke("ssh_host_open", { alias })
 }

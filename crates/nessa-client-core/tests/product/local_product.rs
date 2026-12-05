@@ -1,4 +1,7 @@
-use super::{after_dispatch, ExchangeError, LocalProduct, LocalProductError, LocalProductIdentity};
+use super::{
+    after_dispatch, ExchangeError, HostedAddress, LocalProduct, LocalProductError,
+    LocalProductIdentity, ProductStream,
+};
 use nessa_protocol::product::generated::VaultStatus;
 use serde_json::{json, Value};
 use std::{
@@ -32,7 +35,7 @@ fn peer(
     });
     (
         LocalProduct {
-            socket: WebSocket::from_raw_socket(stream, Role::Client, None),
+            socket: WebSocket::from_raw_socket(ProductStream::Plain(stream), Role::Client, None),
             identity: LocalProductIdentity {
                 build_version: String::new(),
                 gateway_id: "synthetic-gateway".into(),
@@ -350,4 +353,39 @@ fn a_timed_out_exchange_is_not_read_by_the_next_call() {
     ));
     drop(client);
     worker.join().unwrap();
+}
+
+#[test]
+fn a_hosted_address_is_an_https_origin_or_http_on_this_machine() {
+    let parsed = |text: &str| HostedAddress::parse(text).map(|address| address.origin());
+    assert_eq!(
+        parsed("https://team.example.com").as_deref(),
+        Some("https://team.example.com")
+    );
+    assert_eq!(
+        parsed("https://team.example.com:8443/").as_deref(),
+        Some("https://team.example.com:8443")
+    );
+    assert_eq!(
+        parsed("http://127.0.0.1:4100").as_deref(),
+        Some("http://127.0.0.1:4100")
+    );
+    assert_eq!(
+        parsed("https://[::1]:4100").as_deref(),
+        Some("https://[::1]:4100")
+    );
+    assert_eq!(parsed("http://team.example.com"), None);
+    assert_eq!(parsed("https://team.example.com/session"), None);
+    assert_eq!(parsed("https://someone@team.example.com"), None);
+    assert_eq!(parsed("https://team.example.com:0"), None);
+    assert_eq!(parsed("wss://team.example.com"), None);
+}
+
+#[test]
+fn plain_http_to_a_name_that_is_not_this_machine_is_refused_before_dialing() {
+    let local = HostedAddress::parse("http://localhost:1").unwrap();
+    assert!(matches!(
+        LocalProduct::connect_hosted(&local, "token", super::ProductCaller::CLI),
+        Err(LocalProductError::Unreachable)
+    ));
 }

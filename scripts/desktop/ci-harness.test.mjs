@@ -85,7 +85,7 @@ test("local and CI aggregate the same named frontend and native checks", () => {
   }
   assert.match(
     workflow,
-    /cargo fmt -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -- --check/,
+    /cargo fmt -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -p nessa-host-core -- --check/,
   )
   assert.equal(
     root.scripts.architecture,
@@ -97,17 +97,17 @@ test("local and CI aggregate the same named frontend and native checks", () => {
   // limit (#366). The package list is one build; the runner overlaps binaries.
   assert.match(
     workflow,
-    /run: node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward\r?\n\s+timeout-minutes: \d+\r?\n/,
+    /run: node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -p nessa-host-core\r?\n\s+timeout-minutes: \d+\r?\n/,
   )
   assert.doesNotMatch(
     workflow,
-    /run: cargo test -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward\b/,
+    /run: cargo test -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -p nessa-host-core\b/,
   )
   // Both Windows partitions compile the same package graph; the remaining
   // partition owns dependency crates' tests, including the vault's regressions.
   assert.match(
     workflow,
-    /run: node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward\r?\n/,
+    /run: node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -p nessa-host-core\r?\n/,
   )
   // The coverage gate runs the same SDK tests again, instrumented, in its own job.
   assert.match(
@@ -116,7 +116,7 @@ test("local and CI aggregate the same named frontend and native checks", () => {
   )
   assert.match(
     workflow,
-    /cargo clippy -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward --all-targets -- -D warnings/,
+    /cargo clippy -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -p nessa-host-core --all-targets -- -D warnings/,
   )
   // The database opener's privacy checks answer differently on each OS, so
   // they run in the matrix, as `pnpm check` runs them locally.
@@ -659,7 +659,7 @@ test("apt installs and every CI job are bounded", () => {
       "local-auth": 140,
       "windows-server-tests": 95,
       "sdk-domain-coverage": 60,
-      "state-models": 40,
+      "state-models": 50,
       "required-checks": 10,
     },
     "conversation-stress-load.yml": { load: 210 },
@@ -1000,7 +1000,7 @@ test("the frontend job owns top-level script and verification-script tests, and 
 
   assert.equal(
     root.scripts["scripts:test"],
-    "node --test scripts/*.test.mjs scripts/mcp-test-server/*.test.mjs scripts/workspaces/*.test.mjs scripts/subagent-contracts/*.test.mjs scripts/process-cleanup/*.test.mjs",
+    "node --test scripts/*.test.mjs scripts/mcp-test-server/*.test.mjs scripts/workspaces/*.test.mjs scripts/subagent-contracts/*.test.mjs scripts/process-cleanup/*.test.mjs scripts/visual-review/*.test.mjs",
   )
   assert.ok(root.scripts["frontend:check"].includes("pnpm scripts:test"))
   assert.equal(
@@ -1138,6 +1138,16 @@ test("publication names the tagged or checked commit and states the channel", ()
   // so publishing makes the tag on that commit and never on the default branch.
   assert.match(workflow, /where=\(--target "\$SHA"\)/)
   assert.match(workflow, /grep -Eq '\^\[0-9a-f\]\{40\}\$'/)
+  // gh prints a 404's body on stdout, so the tag lookup is judged by its exit
+  // status. Run 47169018827 read that body as a tag and refused to build.
+  assert.match(
+    workflow,
+    /if object="\$\(gh api "repos\/\$\{GITHUB_REPOSITORY\}\/git\/ref\/tags\/\$\{TAG\}"/,
+  )
+  assert.doesNotMatch(
+    workflow,
+    /git\/ref\/tags\/\$\{TAG\}" \\\n\s+--jq '[^']*' 2>\/dev\/null \|\| true/,
+  )
   assert.match(workflow, /\$\{PRERELEASE:\+--prerelease\}/)
   // A draft from a run before the channel was set is corrected rather than left.
   assert.match(workflow, /gh release edit "\$TAG" --prerelease=/)

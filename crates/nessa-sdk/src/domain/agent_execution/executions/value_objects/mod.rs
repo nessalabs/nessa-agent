@@ -34,7 +34,9 @@ mod submission;
 pub use submission::SubmissionMode;
 
 mod initiation;
-pub use initiation::{AgentSource, GrantInitiator, Initiation, Initiator, ToolChecking};
+pub use initiation::{
+    AgentSource, GrantInitiator, Initiation, Initiator, SharedInitiator, ToolChecking,
+};
 
 mod queue_order;
 pub use queue_order::{QueueOrderChange, QueueOrderError};
@@ -44,6 +46,9 @@ pub use queue_history::{QueueMutation, QueueRemovalCause};
 
 mod resumption;
 pub use resumption::Resumption;
+
+mod host_turn_facts;
+pub use host_turn_facts::HostTurnFacts;
 
 #[cfg(test)]
 pub(crate) use message::MESSAGE_CLONES;

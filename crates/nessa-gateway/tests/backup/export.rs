@@ -145,6 +145,7 @@ async fn a_read_and_a_send_finish_while_the_export_is_still_reading() {
             principal_id: PrincipalId::new("alice").unwrap(),
             surface_id: "desktop".into(),
             action_id: action.into(),
+            person: None,
         }
     }
 

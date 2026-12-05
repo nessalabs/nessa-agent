@@ -17,15 +17,15 @@ use crate::application::agent_execution::providers::{
 pub use crate::domain::agent_execution::sessions::ProviderContext;
 use crate::domain::agent_execution::{
     executions::{
-        ExecutionId, ExecutionOutcome, Initiation, InvocationCancellation, InvocationKind,
-        InvocationStage, QueueMutation, SchedulingCause, SchedulingInitiator, SchedulingTransition,
-        SchedulingTransitionError,
+        ExecutionId, ExecutionOutcome, HostTurnFacts, Initiation, InvocationCancellation,
+        InvocationKind, InvocationStage, QueueMutation, SchedulingCause, SchedulingInitiator,
+        SchedulingTransition, SchedulingTransitionError,
     },
     sessions::SessionId,
 };
 use nessa_sync::replication::domain::Id;
 use serde::{Deserialize, Serialize};
-use std::{error::Error, fmt, future::Future, mem, pin::Pin, sync::Arc};
+use std::{collections::HashMap, error::Error, fmt, future::Future, mem, pin::Pin, sync::Arc};
 
 /// Asynchronous storage result borrowing its adapter for `'a` and returning `T`.
 pub type StorageFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, StorageError>> + Send + 'a>>;
@@ -673,22 +673,43 @@ impl SessionSnapshot {
     /// Where `note` stands, read from this snapshot: the turn whose saved
     /// acceptance names it, its retirement, or neither.
     pub fn note_state(&self, note: &NoteRecord) -> NoteState {
-        if note.delivery == NoteDelivery::RecordOnly {
-            return NoteState::Recorded;
-        }
-        if let Some(retirement) = note.retired {
-            return NoteState::Retired(retirement);
-        }
-        self.invocations
-            .iter()
-            .find(|record| record.notes.contains(&note.id))
-            .map_or(NoteState::Pending, |record| {
-                NoteState::Assigned(record.request.execution_id.clone())
-            })
+        Self::unassigned_note_state(note).unwrap_or_else(|| {
+            self.invocations
+                .iter()
+                .find(|record| record.notes.contains(&note.id))
+                .map_or(NoteState::Pending, |record| {
+                    NoteState::Assigned(record.request.execution_id.clone())
+                })
+        })
     }
 
-    /// Maximum durable invocation records retained by one conversation.
-    pub const MAX_INVOCATIONS: usize = 1024;
+    /// [`Self::note_state`] of each of [`Self::notes`], in their order, read
+    /// in one pass over the turns rather than one pass for each note.
+    pub fn note_states(&self) -> Vec<NoteState> {
+        let mut taken: HashMap<&NoteId, &ExecutionId> = HashMap::new();
+        for record in &self.invocations {
+            for id in &record.notes {
+                taken.entry(id).or_insert(&record.request.execution_id);
+            }
+        }
+        self.notes
+            .iter()
+            .map(|note| {
+                Self::unassigned_note_state(note).unwrap_or_else(|| {
+                    taken.get(&note.id).map_or(NoteState::Pending, |execution| {
+                        NoteState::Assigned((*execution).clone())
+                    })
+                })
+            })
+            .collect()
+    }
+
+    fn unassigned_note_state(note: &NoteRecord) -> Option<NoteState> {
+        if note.delivery == NoteDelivery::RecordOnly {
+            return Some(NoteState::Recorded);
+        }
+        note.retired.map(NoteState::Retired)
+    }
 }
 
 /// One queue membership decision, recorded in global scheduler order.
@@ -745,6 +766,10 @@ pub struct InvocationRecord {
     /// Whether the conversation's owner or a share grant started this turn, and
     /// whether its tools were checked. Retries must preserve it.
     pub initiation: Initiation,
+    /// What the host fixed about this turn at admission, opaque to the SDK.
+    /// A retry must carry the same facts; a successor turn carries its
+    /// predecessor's unchanged. `None` for a turn the host attached none to.
+    pub host_facts: Option<HostTurnFacts>,
     /// The `next_turn` notes this turn took, in saved order, assigned by
     /// saving this record. The conversation chooses them at admission; a
     /// retry finds them here and chooses nothing again.
@@ -1361,6 +1386,7 @@ mod committed_tests {
                 target_event_offset: None,
                 actor: ActionContext::new("user", "surface", "request").unwrap(),
                 initiation: Initiation::owner(),
+                host_facts: None,
                 notes: Vec::new(),
                 handoff: None,
                 acknowledgement: SubmissionAcknowledgement::Pending,

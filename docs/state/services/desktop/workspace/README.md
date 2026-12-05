@@ -101,6 +101,7 @@ flowchart TB
 
 ## Browse flows
 
+- [Show the chat list from its first frame](show-the-chat-list-from-its-first-frame.md)
 - [Manage MCP integrations](manage-mcp-integrations.md)
 - [Configure native harness hooks](configure-native-hooks.md)
 - [Enable waiting-review notifications](enable-review-notices.md)
@@ -109,6 +110,7 @@ flowchart TB
 
 - [Pair, approve and revoke a linked device](linked-devices.md)
 - [Share a conversation and revoke its grant](conversation-sharing.md)
+- [Link the Mac to an organization and keep its offers](org-offer-keeper.md)
 
 - [Finish or retire a settings action](settings-action-owners.md)
 
@@ -159,7 +161,7 @@ The current composition also supplies GitHub, Boat, vault and voice-key settings
 
 - [Keep a local window preference](window-preferences.md)
 
-- [Keep the reader position when a transcript grows](transcript-scroll.md)
+- [Draw only the turns near the screen and keep the reader's place](transcript-scroll.md)
 
 ## Newer placement and access tasks
 

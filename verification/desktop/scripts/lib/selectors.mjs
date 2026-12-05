@@ -29,7 +29,12 @@ export const css = {
   devicesAddAction: '[data-devices-action="add"]',
   devicesBackAction: '[data-devices-action="back"]',
   devicesGatewayTile: '[data-devices-add="gateway"]',
+  devicesOrganizationTile: '[data-devices-add="organization"]',
+  organizationPage: '[data-devices-page="add-organization"]',
+  organizationAddress: "[data-organization-address]",
+  organizationSignIn: '[data-organization-action="sign-in"]',
   devicesPhoneTile: '[data-devices-add="phone"]',
+  macOrganization: "[data-mac-organization]",
   channelSettingsOpen: "[data-channel-settings-open]",
   channelSettingsDialog: "[data-channel-settings]",
   localLifetimes: "[data-local-lifetimes]",
@@ -89,6 +94,7 @@ export const css = {
   transcript: ".workspace-transcript", // class
   liveTime: ".workspace-live-time",
   message: ".workspace-message[data-role]", // class: one message in a transcript; data-role is user, agent or note
+  historyEarlier: "[data-history-earlier]", // the marker that loads earlier turns as it scrolls into view
   dock: ".workspace-dock", // class: a conversation's composer, at its pane's foot — and a new session's home's, docked there in a small pane
   conversationDock: ".workspace-conversation .workspace-dock", // class: a conversation's composer, never a home's
   paneHome: ".workspace-pane-home", // class: a new session's home in a pane
@@ -447,6 +453,8 @@ export const owningTranscriptMessage =
 /** Parameterized selectors, built before passing their strings to the page. */
 export const selectorFor = {
   /** A row in the open Settings tab, by its catalogue id. */
+  macOrganizationAction: (action) => `[data-mac-organization-action="${action}"]`,
+  macOrganizationConfirm: (action) => `[data-mac-organization-confirm="${action}"]`,
   settingRow: (id) => `#settings-panel [data-setting="${id}"]`,
   appFeature: (id) => `#settings-panel [data-feature="${id}"]`, // a feature's row under Advanced › Mode, listed only in Advanced
   appFrameIn: (place) => `[data-app-frame="${place}"]`, // the app's frame in one place: inline, panel, window
@@ -682,6 +690,7 @@ export const names = {
   accessTab: "Access",
   /** Settings' category and tab holding the previews. */
   advanced: "Advanced",
+  teams: "Teams",
   experimental: "Experimental",
   /** Settings › Advanced's tab holding first-run setup, and its row's button. */
   setupTab: "Setup",
@@ -1216,4 +1225,28 @@ export const settingsActionOwners = {
   grantA: "A grants notification access",
   grantB: "B grants notification access",
   replaceNotice: "Replace notification source",
+}
+
+/** The dev-only teams preview (src/desktop/teams/preview.tsx), #1688. */
+export const teamsPreview = {
+  page: "/teams-preview.html",
+  ready: ".teams-list, .teams-page, .teams-access, .teams-choices",
+  row: ".teams-card[role=list] > [role=listitem]",
+  rowMain: ".teams-row-main",
+  find: 'input[aria-label="Find a team"]',
+  actions: 'button[aria-label="Team actions"]',
+  rename: 'input[aria-label="Team name"]',
+  personName: 'input[aria-label="Person\'s name"]',
+  title: ".teams-title",
+  dialog: "[role=dialog]",
+  radio: "[role=radio]",
+  refusal: ".teams-refusal",
+}
+
+/** The dev-only shares preview (src/desktop/shares/fixture/preview.tsx): Shared with you and a shared project. */
+export const sharesPreview = {
+  page: "/shares-preview.html",
+  ready: "[data-shared-with-you] .shared-row, [data-shared-project] .project-chats-row",
+  tasks: '[data-shared-project] [data-tab="tasks"]',
+  taskRow: '[data-shared-project] [id^="issue-row-"]',
 }

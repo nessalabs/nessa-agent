@@ -12,6 +12,10 @@ sources:
   - scripts/check-frontend-changed.mjs
   - scripts/check-frontend-inputs.mjs
   - scripts/pre-push.mjs
+  - scripts/push-plan.mjs
+  - scripts/check-pushed-files.mjs
+  - scripts/check-rust-changed.mjs
+  - scripts/check-scripts-changed.mjs
   - scripts/pre-push-reaper.py
   - .githooks/pre-push
   - .github/actions/pnpm-install/action.yml
@@ -22,6 +26,7 @@ sources:
   - scripts/desktop/ci-harness.test.mjs
   - .github/workflows/local-auth.yml
   - scripts/ci-plan.mjs
+  - scripts/ci-main-run.mjs
   - scripts/ci-result.mjs
   - scripts/state-docs/check.mjs
   - scripts/state-docs/check.test.mjs
@@ -111,55 +116,37 @@ use the repository's normal setup and the prerequisites of their owning guide.
 ## Local push checks
 
 The pre-push hook compares the checkout with the commits being pushed before
-running any checks. It refuses dirty checkouts and non-HEAD commits. Use
-`pnpm check:changed --plan --push --git` to see the checks it will select.
-`pnpm check:changed` without `--push` still selects the larger package checks
-for a local review.
+running any checks. It refuses dirty checkouts and non-HEAD commits. Then it
+runs the quick checks `scripts/push-plan.mjs` selects for the branch's paths;
+`node scripts/push-plan.mjs` prints that plan.
 
-A frontend source change checks formatting and lint on the changed files,
-then runs the related Vitest tests and the owning TypeScript check. Tests that
-open files directly, such as the desktop stylesheet tests and the shared
-thread-report fixture test, are also selected by their inputs. Browser harness
-changes run their helper tests. Git-discovered paths keep their original
-spelling; only manually supplied paths get separator normalization.
+The hook is a pre-flight, not a second CI. Required CI runs every suite on
+every pull request, so the hook never runs one: no `cargo test`, no full
+Vitest run, no build, and no fallback to `pnpm check`. A path no row owns adds
+no check. What it keeps is what fails in seconds and used to break `main`:
 
-The hook chooses its baseline separately from the checks that own specific
-inputs. The manifest defines what each check runs. The planner selects the
-owners even when another file widens the baseline.
-
-| Changed inputs | Local plan |
+| Changed inputs | Push check |
 | --- | --- |
-| Only known inputs | Run the owning checks and the narrow baseline. |
-| Any unknown input | Run the owning checks before the full `pnpm check` baseline. |
-| An input with multiple owners | Select each direct check once in the declared order. The full baseline may run some of those suites again. |
-| Only registered hook wrappers change in the manifest | Run the changed wrappers and the hook harness with the narrow baseline. |
-| A registered wrapper changes as part of a broader manifest edit | Run the changed wrapper before the full baseline; a missing or failing wrapper stops the push. |
-| Git cannot discover the change list | Run the full baseline instead of treating the push as documentation-only. |
+| Anything | `push:files`: a file `.gitignore` excludes, a leftover conflict marker, or a prose comment the branch adds to source. |
+| Formatter or lint configuration | `format:check` or `lint` over the repository. |
+| Frontend, package, verification or script sources | `frontend:changed`: Prettier and ESLint on the changed files, the Vitest files that import them, and tests selected by their inputs. |
+| A script or a node test | `scripts:changed`: the changed test, and the test beside each changed script. |
+| Rust, TypeScript or package sources | `architecture:check`. |
+| Protocol sources, generators or generated outputs | `protocol:check`. |
+| TypeScript sources or their configuration | `typecheck`, and `client:typecheck` for the client package. |
+| A workspace crate or the desktop host | `rust:changed`: `rustfmt` and clippy on the changed crates only. The host is linted only where WebKitGTK is installed. |
 
-The hook harness owns the workflow assertions. UI preparation inputs run the
-real UI tooling tests; the cloud fixture's stub does not stand in for them.
-Desktop helper tests own frontend source and desktop fixtures, the shared
-client package, SDK model data, and the shared harness, schemas, defaults, and
-configuration they use. The frontend source boundary includes features such as
-onboarding, which the seeded workspace can load through shared models. A model
-catalog or client runtime change still selects the helper tests when a lockfile
-change widens the plan.
-The protocol generators publish their output paths in one inventory. A change
-to one of those paths selects `protocol:check` directly, for Rust and TypeScript
-alike, before `pnpm check` in a full plan. This includes `generated_types.rs`,
-the two product Rust `generated.rs` files, and `catalog.ts`. Changes to the
-generator tooling also run the drift check without replacing the full
-baseline. Webhook package changes run the webhook suite directly even in a
-full plan. A script named `test` is not evidence that it still calls another
-package's tests.
+`push:files` asks git which branch paths `.gitignore` excludes, so
+`.gitignore` stays the one list of what is never committed. `rust:changed`
+lints only the crates the branch changes, not their dependents, and asks
+`scripts/desktop/host-build.mjs` whether this machine can build the desktop
+host: on Linux that is whether pkg-config finds WebKitGTK, so CI, which
+installs it, never skips. `scripts:changed` runs `name.test.mjs` beside a
+changed `name.mjs`; suites that reach a script from further away are CI's.
+
+`pnpm check:changed` is the separate, larger local review: it selects the
+package suites that own the paths, or the full `pnpm check`.
 The local plan does not replace the required hosted gate.
-
-Cloud startup fixtures use Bash, Python and tar against an isolated tool
-fixture. The local hook runs them for cloud startup and its preparation inputs,
-even when other paths in the same push need the full local check.
-The required Linux frontend job runs them separately from `pnpm frontend:check`;
-neither that command nor `pnpm check` runs them indirectly. To check cloud setup
-locally without the rest of the repository suites, run `pnpm scripts:cloud:test`.
 
 A cloud sandbox runs the hook as root, under a PID 1 that does not reap
 orphaned processes. CI runs as an ordinary user under an init that does. Root
@@ -208,11 +195,19 @@ so it starts as soon as a runner is free. Runs for one branch or queue entry
 share a group, and a newer pull request run cancels the older one. A shared
 `main` group was tried and left every new `main` run pending with no visible
 run holding the group (runs 47003092373 to 47008945630), so `main` never
-started. Instead, the `changes` job of a `main` run asks for the branch's
-newest commit. When `main` has moved on, it plans nothing (`superseded`): every
-compile and browser job is skipped, `Required checks passed` accepts that like
-a documentation-only change, and the runners go to the newer run, which checks
-the older commit's change too. `tag-release.yml` starts a release only from a
+started. Instead, the `changes` job of a `main` run asks
+`scripts/ci-main-run.mjs` whether to do the work. The run of `main`'s tip
+always does. A run whose commit `main` has moved past plans nothing
+(`superseded`) only while another `main` run started full work in the last
+hour: every compile and browser job is skipped, `Required checks passed`
+accepts that like a documentation-only change, and the runners go to that
+newer run, which checks the older commit's change too. Without the hour, a
+day of merges faster than the runner queue left every `main` run finding a
+newer commit by the time it started, so none ran the stress check for eight
+hours (2026-12-04). `scripts/ci-main-run.test.mjs` walks every schedule of up
+to four pushes and start delays: the tip always runs, every run starts with a
+full run in the hour before it, and every commit is covered by a full run of
+it or a newer one. The same walk with no hour finds the starvation. `tag-release.yml` starts a release only from a
 run whose `gateway-contract` job ran and passed, so a skipped run never claims
 a release. The workflow token may not create tags, so the release is a draft
 that targets that commit, and publishing it makes the tag. This release paragraph

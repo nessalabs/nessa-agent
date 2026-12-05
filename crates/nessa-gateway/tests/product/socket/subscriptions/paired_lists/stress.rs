@@ -11,13 +11,12 @@ use std::time::Instant;
 mod settlement;
 
 fn reply_settled(frame: &Value, main: &str, reply: &str) -> bool {
-    let row = frame["payload"]["list"]["conversations"]
+    frame["payload"]["conversations"]
         .as_array()
         .unwrap()
         .iter()
         .find(|row| row["conversationId"] == main)
-        .unwrap();
-    row["running"] == false && row["preview"] == reply
+        .is_some_and(|row| row["running"] == false && row["preview"] == reply)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -79,6 +78,7 @@ fn plan(seed: &mut u64) -> [Step; 6] {
 struct ExpectedCatalogue {
     main: String,
     active: BTreeSet<String>,
+    held: std::collections::BTreeMap<String, Value>,
 }
 
 impl ExpectedCatalogue {
@@ -110,10 +110,39 @@ impl ExpectedCatalogue {
         assert_eq!(list["complete"], actual.len() == self.active.len());
     }
 
-    fn frame(&self, frame: &Value, subscription: &str) {
+    fn frame(&mut self, frame: &Value, subscription: &str) {
         assert_eq!(frame["event"], "conversation.listed", "{frame}");
-        assert_eq!(frame["payload"]["subscriptionId"], subscription);
-        self.check(&frame["payload"]["list"]);
+        let payload = &frame["payload"];
+        assert_eq!(payload["subscriptionId"], subscription);
+        if payload["replace"] == true {
+            self.held.clear();
+        }
+        for row in payload["conversations"].as_array().unwrap() {
+            self.held
+                .insert(row["conversationId"].as_str().unwrap().to_owned(), row.clone());
+        }
+        for id in payload["removed"].as_array().unwrap() {
+            assert!(
+                self.held.remove(id.as_str().unwrap()).is_some(),
+                "a removal names a held row"
+            );
+        }
+        if payload["complete"] == true {
+            let held: BTreeSet<String> = self.held.keys().cloned().collect();
+            assert_eq!(held, self.active, "the client holds the granted rows");
+        }
+    }
+
+    async fn replay(&mut self, client: &mut Client, first: &Value, subscription: &str) {
+        assert_eq!(first["payload"]["replace"], true, "{first}");
+        self.frame(first, subscription);
+        let mut complete = first["payload"]["complete"] == true;
+        while !complete {
+            let next = client.next().await;
+            assert_eq!(next["payload"]["replace"], false, "{next}");
+            self.frame(&next, subscription);
+            complete = next["payload"]["complete"] == true;
+        }
     }
 }
 
@@ -184,6 +213,7 @@ async fn run(seed: u64, cycles: usize) {
     let mut expected = ExpectedCatalogue {
         main: fixture.id.to_string(),
         active: BTreeSet::from([fixture.id.to_string()]),
+        held: std::collections::BTreeMap::new(),
     };
     for index in 0..=MAX_LISTED_CONVERSATIONS {
         expected
@@ -216,7 +246,7 @@ async fn run(seed: u64, cycles: usize) {
     let mut client = fixture.connect();
     progress.at("subscription_start", 0);
     let (mut subscription, first) = open_list(&mut client).await;
-    expected.frame(&first, &subscription);
+    expected.replay(&mut client, &first, &subscription).await;
     progress.at("subscription_open", 0);
 
     let mut random = seed;
@@ -313,15 +343,14 @@ async fn run(seed: u64, cycles: usize) {
                     progress.at("turn_dispatched", cycle);
                     fixture.provider.execution_started.notified().await;
                     progress.at("turn_started", cycle);
+                    let main = expected.main.clone();
                     let running = |frame: &Value| {
-                        frame["payload"]["list"]["conversations"]
+                        frame["payload"]["conversations"]
                             .as_array()
                             .unwrap()
                             .iter()
-                            .find(|row| row["conversationId"] == expected.main)
-                            .unwrap()["running"]
-                            .as_bool()
-                            .unwrap()
+                            .find(|row| row["conversationId"] == main)
+                            .is_some_and(|row| row["running"] == true)
                     };
                     for frame in client.until(&subscription, running).await {
                         expected.frame(&frame, &subscription);
@@ -331,10 +360,9 @@ async fn run(seed: u64, cycles: usize) {
                     fixture.turn_settled(&execution).await;
                     progress.at("turn_transcript_settled", cycle);
                     let reply = format!("Response: question {execution}");
+                    let main = expected.main.clone();
                     for frame in client
-                        .until(&subscription, |frame| {
-                            reply_settled(frame, &expected.main, &reply)
-                        })
+                        .until(&subscription, |frame| reply_settled(frame, &main, &reply))
                         .await
                     {
                         expected.frame(&frame, &subscription);
@@ -347,7 +375,7 @@ async fn run(seed: u64, cycles: usize) {
                     client = fixture.connect();
                     let (id, frame) = open_list(&mut client).await;
                     subscription = id;
-                    expected.frame(&frame, &subscription);
+                    expected.replay(&mut client, &frame, &subscription).await;
                 }
             }
             let list = fixture.call("conversation.list", json!({})).await;

@@ -18,6 +18,18 @@ export const probes = [
   },
   {
     document: access,
+    name: "Delete the group while a give-to-group hold is kept",
+    expectedRules: ["OwnedByLiveOwner"],
+    mutate: (spec) => spec.replace(`DeleteG2 ==\n  /\\ Registry\n`, `DeleteG2 ==\n`),
+  },
+  {
+    document: access,
+    name: "Send a group-owned turn's question to its owner",
+    expectedRules: ["AskToInitiator"],
+    mutate: (spec) => spec.replace(`AskTarget == "p"`, `AskTarget == owner.id`),
+  },
+  {
+    document: access,
     name: "Transfer to an owner the actor is not in",
     expectedRules: ["TransferByMember"],
     mutate: (spec) =>
@@ -43,16 +55,6 @@ export const probes = [
     name: "Skip the depth cap before saving",
     expectedRules: ["DepthCapped"],
     mutate: (spec) => spec.replace(`    /\\ \\A g \\in live : Shallow(par, g)\n`, ``),
-  },
-  {
-    document: registry,
-    name: "Let an admin add themselves to a group",
-    expectedRules: ["NoSelfMembership"],
-    mutate: (spec) =>
-      spec.replace(
-        `  /\\ x # Admin\n  /\\ Commit(e, parent, status, [members EXCEPT ![g] = @ \\cup {x}])`,
-        `  /\\ Commit(e, parent, status, [members EXCEPT ![g] = @ \\cup {x}])`,
-      ),
   },
   {
     document: registry,

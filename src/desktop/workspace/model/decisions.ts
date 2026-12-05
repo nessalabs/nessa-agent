@@ -1,7 +1,8 @@
 /**
  * The decisions an agent asked the person in one chat (`ask_owner`), and
- * what became of each: still waiting, decided by the person's message, or
- * replaced by a newer question before anyone answered. The gateway keeps
+ * what became of each: still waiting, decided by the person's message,
+ * replaced by a newer question before anyone answered, or withdrawn when
+ * the person it was for could no longer use the chat. The gateway keeps
  * them (`conversation.decisions`); this is how the window says them.
  */
 import type { OwnerAsk } from "./workspace-index"
@@ -19,6 +20,8 @@ export type DecisionOutcome =
       readonly atMs: number
     }
   | { readonly state: "replaced"; readonly atMs: number }
+  /** The person it was for can no longer use the chat, so it stopped waiting. */
+  | { readonly state: "withdrawn"; readonly atMs: number }
 
 export interface Decision {
   readonly ask: OwnerAsk
@@ -97,18 +100,23 @@ export function decisionLine(decision: Decision, now: number): string {
       return `${outcome.auto ? "Auto-picked " : ""}${answerLabel(decision)} · ${ago(outcome.atMs, now)}`
     case "replaced":
       return "Replaced by a newer question"
+    case "withdrawn":
+      return "Withdrawn · access ended"
   }
 }
 
-/** The state as a label: Waiting on you, Decided, Auto-picked, Replaced. */
+/** The state as a label: Waiting on you, Decided, Auto-picked, Replaced, Withdrawn. */
 export function stateLabel(outcome: DecisionOutcome): string {
-  return outcome.state === "waiting"
-    ? "Waiting on you"
-    : outcome.state === "decided"
-      ? outcome.auto
-        ? "Auto-picked"
-        : "Decided"
-      : "Replaced"
+  switch (outcome.state) {
+    case "waiting":
+      return "Waiting on you"
+    case "decided":
+      return outcome.auto ? "Auto-picked" : "Decided"
+    case "replaced":
+      return "Replaced"
+    case "withdrawn":
+      return "Withdrawn"
+  }
 }
 
 /** Time until `atMs`, the way a countdown says it: 4:05, 59:59, 2h 5m; 0:00 once it has passed. */

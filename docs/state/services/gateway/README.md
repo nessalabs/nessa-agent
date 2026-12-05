@@ -79,6 +79,7 @@ models link back to the source that owns those decisions.
 - [Delegate to another agent thread](agent-thread-tools.md)
 - [Check a change guide against a fresh listing](change-guide-check.md)
 - [List a repository's change once for everyone waiting](change-listing.md)
+- [Send a chat list as only the rows that changed](list-feed.md)
 - [Enroll, read and forget peer gateways](peer-gateways.md)
 - [Announce a paired gateway on the local network](peer-discovery.md)
 - [Reach a gateway through a tunnel](tunnel-connectivity.md)
@@ -95,6 +96,19 @@ models link back to the source that owns those decisions.
 - [Settle a model change before an agent opens](model-change-settle.md)
 - [Count a turn's tokens once, for the owner it ran for](token-usage-ledger.md)
 - [Call a gateway method from the CLI or MCP](call-a-method-from-the-cli-or-mcp.md)
+- [One leader per org deployment, fenced at every store](deployment-leader.md) (proposed, ADR 1705)
+- [External effects are at least once, keyed by intent](deployment-leader-effects.md) (proposed, ADR 1705)
+- [Run teammates' turns in one team chat's sandbox](sandbox-turn.md) (proposed, ADR 1705)
+- [Each per-turn sandbox defence is needed](sandbox-turn-defences.md) (proposed, ADR 1705)
+- [Send a turn's model requests through the cell's egress proxy](model-egress.md) (proposed, ADR 1705)
+- [One ledger row per model request, spend within a stated bound](model-egress-budget.md) (proposed, ADR 1705)
+- [Refresh a team connector's token once, and bind consent to its attempt](connector-refresh.md) (proposed, ADR 1705)
+- [Edit a team's agent profile while its chats run](team-profile.md) (proposed, ADR 1705)
+- [Wake, sleep and adopt a team chat's sandbox](sandbox-lifecycle.md) (proposed, ADR 1705)
+- [A lost wake leaves at most an orphan the leader refuses, and a restore never asks for a destroyed key](sandbox-lost-wake.md) (proposed, ADR 1705)
+- [The runner in a team chat's sandbox adopts one term and runs only its runs](sandbox-runner.md) (proposed, ADR 1705)
+- [Restore one org deployment to a point in time, in place](hosted-restore.md) (proposed, ADR 1705)
+- [Hold every org, team and person cost limit at the egress proxy](cost-limits.md) (proposed, ADR 1705)
 
 
 [Busy record discovery](record-read-discovery.md) owns the distinction between

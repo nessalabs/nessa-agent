@@ -13,8 +13,8 @@ use super::{
     ConversationAgent, ConversationAgents, ConversationAttachments, ConversationCaller,
     ConversationDeletionBudgets, ConversationDependencies, ConversationError, ConversationLimits,
     ConversationService, Environment, EnvironmentDeclaration, EnvironmentFuture, EnvironmentLease,
-    Environments, GrantedTerms, LeaseHold, LeaseRelease, RequestedConversation, SubmissionMode,
-    SubmittedMessage,
+    Environments, GrantedTerms, LeaseHold, LeaseRelease, LeaseScope, RequestedConversation,
+    SubmissionMode, SubmittedMessage,
 };
 use crate::conversation_test_support::{
     claude_erasers, AcceptingModeAudit, Provider, ProviderFactory, TestClock, DELETION_BUDGETS,
@@ -77,6 +77,7 @@ fn caller(action: &str) -> ConversationCaller {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "desktop".into(),
         action_id: action.into(),
+        person: None,
     }
 }
 
@@ -110,6 +111,7 @@ impl Environment for Substitute {
         EnvironmentDeclaration {
             environment: EnvironmentRef::Here,
             sandbox: self.sandbox,
+            lease_scope: LeaseScope::Conversation,
         }
     }
     fn open<'a>(
@@ -1670,6 +1672,7 @@ impl Environment for Host {
         EnvironmentDeclaration {
             environment: EnvironmentRef::Here,
             sandbox: SandboxProfiles::HARNESS_DEFAULT,
+            lease_scope: LeaseScope::Conversation,
         }
     }
     fn open<'a>(
@@ -2173,9 +2176,10 @@ async fn revoke_drive(store: &LocalConversationStore, id: &ConversationId, recei
             expected_policy_revision: None,
             initiator: ConversationCaller {
                 organization_id: conversation.organization().clone(),
-                principal_id: conversation.owner_person().unwrap().clone(),
+                principal_id: conversation.creation().creator().clone(),
                 surface_id: "test".into(),
                 action_id: uuid::Uuid::new_v4().to_string(),
+                person: None,
             },
             at_ms: 1,
         },

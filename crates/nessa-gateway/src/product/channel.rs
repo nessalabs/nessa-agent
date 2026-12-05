@@ -11,19 +11,28 @@
 //!   (channel.settings, audited) ──▶ { channel }, the same main conversation
 //! channel.setHome ──▶ ConversationService::set_channel_home (channel.settings, audited,
 //!   compare-and-set on the place version, box held by this gateway) ──▶ { channel }
+//! owner.transfer ──▶ registry admission held (no member change, disable or
+//!   group delete lands meanwhile) ──▶ ConversationService::transfer_owner
+//!   (the policy on both owners) ──▶ { from, to, conversations }
 //! ```
+//!
+//! Giving work to a group, by `channel.create` with a group `owner` or by
+//! `owner.transfer`, holds the registry's admission fence from before the
+//! policy reads the caller's closure until the owner is written.
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::{
-    ChannelError, ChannelListing, CopyRefusal, DefaultChannel, FolderRefusal, PlacedChannel,
-    SeedChunk, SeedState,
+    ChannelError, ChannelListing, ConversationCaller, CopyRefusal, DefaultChannel, FolderRefusal,
+    PlacedChannel, SeedChunk, SeedState, TransferredWork,
 };
 use crate::conversation::domain::{
     Channel, ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelPath, ChannelPlace,
     ChannelRequest, ChannelResources, ChannelTwin, PlaceBox, TwinOf,
 };
 use base64::Engine as _;
+use nessa_auth::application::ports::AccessHold;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::domain::{GroupId, Owner, OwnerRef, PrincipalId};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId,
@@ -35,6 +44,7 @@ use nessa_protocol::product::generated::{
     ChannelFolderSeedResult, ChannelListParams, ChannelListResult, ChannelPlace as WirePlace,
     ChannelSetCoordinatorParams, ChannelSetCoordinatorResult, ChannelSetHomeParams,
     ChannelSetHomeResult, ChannelTwin as WireTwin, ChannelTwinOf as WireTwinOf,
+    OwnerTransferParams, OwnerTransferResult, WorkOwner,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use std::path::PathBuf;
@@ -63,9 +73,17 @@ pub(super) async fn dispatch(
                 return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
             };
             let caller = super::conversation::caller(session, params.request_id.clone());
+            let Some(owner) = requested_owner(&caller, params.owner.as_ref()) else {
+                return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
+            };
+            let _held = match give_hold(state, session, &owner).await {
+                Ok(held) => held,
+                Err(error) => return refused(&frame.id, error),
+            };
             match super::issue_source::create_channel(
                 state,
                 caller,
+                owner,
                 params.request_id.clone(),
                 request,
                 params.issues.as_ref(),
@@ -91,6 +109,46 @@ pub(super) async fn dispatch(
                 Err(super::issue_source::CreateRefused::Source(code)) => {
                     failure(&frame.id, code.as_str())
                 }
+            }
+        }
+        "owner.transfer" => {
+            let Some((params, work, caller)) =
+                serde_json::from_value::<OwnerTransferParams>(frame.params)
+                    .ok()
+                    .and_then(|params| {
+                        let work = match (&params.channel_id, &params.conversation_id) {
+                            (Some(channel), None) => TransferredWork::Channel(
+                                ChannelId::new(channel).ok().filter(|id| !id.is_default())?,
+                            ),
+                            (None, Some(conversation)) => TransferredWork::Conversation(
+                                ConversationId::new(conversation).ok()?,
+                            ),
+                            _ => return None,
+                        };
+                        let caller =
+                            super::conversation::caller(session, params.request_id.clone());
+                        Some((params, work, caller))
+                    })
+            else {
+                return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
+            };
+            let Some(to) = requested_owner(&caller, Some(&params.to)) else {
+                return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
+            };
+            let _held = match give_hold(state, session, &to).await {
+                Ok(held) => held,
+                Err(error) => return refused(&frame.id, error),
+            };
+            match service.transfer_owner(&caller, &work, to).await {
+                Ok(moved) => success(
+                    &frame.id,
+                    &OwnerTransferResult {
+                        from: wire_owner(&moved.from),
+                        to: wire_owner(&moved.to),
+                        conversations: u64::try_from(moved.conversations).unwrap_or(u64::MAX),
+                    },
+                ),
+                Err(error) => refused(&frame.id, error),
             }
         }
         "channel.list" => {
@@ -120,7 +178,7 @@ pub(super) async fn dispatch(
                 }
                 Ok(listing) => success(
                     &frame.id,
-                    &fitted(listed(listing, after.as_ref()), &frame.id),
+                    &fitted(listed(listing, after.as_ref(), &caller.owner()), &frame.id),
                 ),
                 Err(error) => refused(&frame.id, error),
             }
@@ -141,7 +199,7 @@ pub(super) async fn dispatch(
                 service
                     .set_default_coordinator(&caller, params.on)
                     .await
-                    .map(|default| wire_default(&default))
+                    .map(|default| wire_default(&default, &caller.owner()))
             } else {
                 match service
                     .set_channel_coordinator(&caller, &channel, params.on)
@@ -182,7 +240,7 @@ pub(super) async fn dispatch(
                 Ok(PlacedChannel::Default(default)) => success(
                     &frame.id,
                     &ChannelSetHomeResult {
-                        channel: wire_default(&default),
+                        channel: wire_default(&default, &caller.owner()),
                     },
                 ),
                 Ok(PlacedChannel::Made(channel, place)) => success(
@@ -376,6 +434,7 @@ fn wire_channel(channel: &Channel, place: &ChannelPlace) -> WireChannel {
         coordinator_on: channel.coordinator_on(),
         created_at_ms: channel.created_at_ms(),
         place: wire_place(place),
+        owner: wire_owner(channel.owner()),
         twin_of: channel.twin_of().map(|root| WireTwinOf {
             gateway: root.gateway().to_owned(),
             channel: root.channel().as_str().to_owned(),
@@ -385,9 +444,11 @@ fn wire_channel(channel: &Channel, place: &ChannelPlace) -> WireChannel {
 }
 
 /// The default channel as the caller has it: the gateway's workspace, and
-/// their own coordinator there when a channel store keeps one.
-fn wire_default(default: &DefaultChannel) -> WireChannel {
+/// their own coordinator there when a channel store keeps one. It is always
+/// the caller's own.
+fn wire_default(default: &DefaultChannel, owner: &Owner) -> WireChannel {
     WireChannel {
+        owner: wire_owner(owner),
         channel_id: ChannelId::DEFAULT.to_owned(),
         name: DEFAULT_NAME.to_owned(),
         folder: default.folder.clone(),
@@ -413,7 +474,7 @@ fn wire_default(default: &DefaultChannel) -> WireChannel {
 /// The default channel, then the stored ones; after `after`, only the stored
 /// ones made after it. With no workspace configured the default channel has
 /// no folder to show, and is left out.
-fn listed(listing: ChannelListing, after: Option<&ChannelId>) -> ChannelListResult {
+fn listed(listing: ChannelListing, after: Option<&ChannelId>, owner: &Owner) -> ChannelListResult {
     let placed = |channel: &Channel| {
         wire_channel(
             channel,
@@ -435,7 +496,7 @@ fn listed(listing: ChannelListing, after: Option<&ChannelId>) -> ChannelListResu
         None => listing
             .default
             .as_ref()
-            .map(wire_default)
+            .map(|default| wire_default(default, owner))
             .into_iter()
             .chain(listing.channels.iter().map(placed))
             .collect(),
@@ -485,6 +546,44 @@ fn fitted(mut list: ChannelListResult, request_id: &str) -> ChannelListResult {
     list
 }
 
+/// The owner a request names, in the caller's organization; omitted is the
+/// caller. `None` for an id no owner can have.
+fn requested_owner(caller: &ConversationCaller, wire: Option<&WorkOwner>) -> Option<Owner> {
+    let Some(wire) = wire else {
+        return Some(caller.owner());
+    };
+    let subject = match wire.kind.as_str() {
+        "person" => OwnerRef::Person(PrincipalId::new(wire.id.clone()).ok()?),
+        "group" => OwnerRef::Group(GroupId::new(wire.id.clone()).ok()?),
+        _ => return None,
+    };
+    Some(Owner::new(caller.organization_id.clone(), subject))
+}
+
+fn wire_owner(owner: &Owner) -> WorkOwner {
+    WorkOwner {
+        kind: owner.subject().kind().to_owned(),
+        id: owner.subject().id().to_owned(),
+    }
+}
+
+/// The registry's admission, held while work is given to a group: a
+/// membership change, disable or group delete waits until the owner is
+/// written. Work given to a person needs none.
+///
+/// # Errors
+/// `Unavailable` when the registry cannot be held, or this gateway has none.
+async fn give_hold(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    owner: &Owner,
+) -> Result<Option<AccessHold>, ChannelError> {
+    state
+        .group_hold(session.context().credential_id(), owner)
+        .await
+        .map_err(|_| ChannelError::Unavailable)
+}
+
 fn refused(request_id: &str, error: ChannelError) -> OutgoingMessage {
     let code = match error {
         ChannelError::InvalidInput => ChannelErrorCode::InvalidRequest,
@@ -504,6 +603,7 @@ fn refused(request_id: &str, error: ChannelError) -> OutgoingMessage {
         ChannelError::Unavailable => ChannelErrorCode::TemporarilyUnavailable,
         ChannelError::PlaceChanged => ChannelErrorCode::PlaceChanged,
         ChannelError::BoxNotFound => ChannelErrorCode::BoxNotFound,
+        ChannelError::HoldsIssues => ChannelErrorCode::ChannelHoldsIssues,
         ChannelError::Copy(CopyRefusal::TooLarge) => ChannelErrorCode::ChannelFolderTooLarge,
         ChannelError::Copy(CopyRefusal::Gone) => ChannelErrorCode::ChannelCopyGone,
         ChannelError::Copy(CopyRefusal::Mismatch) => ChannelErrorCode::ChannelCopyMismatch,

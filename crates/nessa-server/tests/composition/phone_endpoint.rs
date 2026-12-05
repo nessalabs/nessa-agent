@@ -15,6 +15,7 @@ fn token(registry: &LocalCredentialStore, read: bool) -> String {
             principal: PrincipalInputDto {
                 id: "owner".into(),
                 kind: PrincipalKindDto::Human,
+                display_name: Some("Ada".to_owned()),
             },
             membership: MembershipInputDto {
                 id: "member".into(),

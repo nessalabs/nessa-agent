@@ -50,6 +50,7 @@ pub(crate) fn outcome_name(outcome: &OwnerDecisionOutcome) -> &'static str {
         } => "picked",
         OwnerDecisionOutcome::Decided { .. } => "own_words",
         OwnerDecisionOutcome::Replaced { .. } => "replaced",
+        OwnerDecisionOutcome::Withdrawn { .. } => "withdrawn",
     }
 }
 
@@ -113,7 +114,8 @@ fn settled_attributes(mut event: Event, settled: &SettledAsk) -> Event {
             }
             *at_ms
         }
-        OwnerDecisionOutcome::Replaced { at_ms, .. } => *at_ms,
+        OwnerDecisionOutcome::Replaced { at_ms, .. }
+        | OwnerDecisionOutcome::Withdrawn { at_ms } => *at_ms,
     };
     event.attr(
         "decision.time_to_answer_ms",
@@ -125,7 +127,8 @@ fn settled_attributes(mut event: Event, settled: &SettledAsk) -> Event {
 fn settled_at(settled: &SettledAsk) -> u64 {
     match &settled.outcome {
         OwnerDecisionOutcome::Decided { at_ms, .. }
-        | OwnerDecisionOutcome::Replaced { at_ms, .. } => *at_ms,
+        | OwnerDecisionOutcome::Replaced { at_ms, .. }
+        | OwnerDecisionOutcome::Withdrawn { at_ms } => *at_ms,
     }
 }
 
@@ -295,6 +298,7 @@ mod tests {
             auto_pick: Some(AutoPick::Allowed),
             background: None,
             steps: Vec::new(),
+            asked_of: None,
         }
     }
 

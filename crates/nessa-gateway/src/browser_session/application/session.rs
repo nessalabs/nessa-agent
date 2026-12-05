@@ -2,7 +2,7 @@ use crate::{
     browser_session::domain::value_objects::{
         BrowserSessionOrigin, BrowserSessionState, RemovalReason,
     },
-    core::trusted_origin::is_trusted_origin_value,
+    core::served_origin::ServedOrigin,
 };
 use nessa_auth::application::ports::{
     AccessError, CredentialEvidence, PortFuture, SessionEvidence, SessionVerifier,
@@ -88,6 +88,7 @@ impl ReadBrowserSession<'_> {
 pub struct BrowserSessionVerifier<'a> {
     pub store: &'a dyn SessionStore,
     pub expected_origin: &'a str,
+    pub served: &'a ServedOrigin,
     pub now: u64,
 }
 impl SessionVerifier for BrowserSessionVerifier<'_> {
@@ -98,7 +99,7 @@ impl SessionVerifier for BrowserSessionVerifier<'_> {
     ) -> PortFuture<'a, VerifiedSessionCredential> {
         Box::pin(async move {
             let expected_origin = BrowserSessionOrigin::new(self.expected_origin.to_owned())
-                .filter(|origin| is_trusted_origin_value(origin.as_str()))
+                .filter(|origin| self.served.admits_session_origin(origin))
                 .ok_or(AccessError::InvalidCredential)?;
             let id = std::str::from_utf8(evidence.expose_bytes())
                 .ok()
@@ -121,6 +122,7 @@ pub struct SignIn<'a> {
     pub authentication: nessa_auth::application::session::AuthenticateSession<'a>,
     pub store: &'a dyn SessionStore,
     pub audience: &'a nessa_auth::domain::AudienceId,
+    pub served: &'a ServedOrigin,
 }
 impl SignIn<'_> {
     pub async fn execute(
@@ -131,7 +133,7 @@ impl SignIn<'_> {
         prior: Option<&str>,
     ) -> Result<(u64, Option<(String, BrowserSessionState)>), AccessError> {
         let origin = BrowserSessionOrigin::new(origin)
-            .filter(|origin| is_trusted_origin_value(origin.as_str()))
+            .filter(|origin| self.served.admits_session_origin(origin))
             .ok_or(AccessError::InvalidCredential)?;
         let evidence = CredentialEvidence::new(token.into_bytes())?;
         let identity = self
@@ -141,8 +143,9 @@ impl SignIn<'_> {
         let now = self.authentication.clock.unix_seconds();
         let session =
             BrowserSessionState::new(identity.context().credential_id().clone(), origin, now)
-                .ok_or(AccessError::InvalidCredential)?;
-        let idle_expires_at = session.idle_expires_at();
+                .ok_or(AccessError::InvalidCredential)?
+                .ending_at(identity.expires_at());
+        let idle_expires_at = session.cookie_expires_at();
         let replaced = self
             .store
             .insert(id, session, prior.map(str::to_owned), now)

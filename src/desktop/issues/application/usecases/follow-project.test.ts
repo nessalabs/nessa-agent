@@ -690,3 +690,112 @@ describe("an issue's sub-issue rows", () => {
     expect(copy().phase).toBe("live")
   })
 })
+
+describe("another owner's project board, shared with the person", () => {
+  it("opens again from nothing once a new follower starts after access comes back, and only then", async () => {
+    const gateway = seeded(2)
+    const project = "default"
+    const store = configureStore({ reducer: { issues: issuesReducer } })
+    const copy = () => selectProjectCopy(store.getState(), project)
+    const start = (reopensEnded: boolean) => {
+      const follower = followProject({
+        project,
+        gateway,
+        timers,
+        copy,
+        events: issuesEvents(store.dispatch),
+        reopensEnded,
+      })
+      followers.push(follower)
+      return follower
+    }
+    const first = start(true)
+    await settle()
+    gateway.revoke(project)
+    await settle()
+    expect(copy().phase).toBe("ended")
+    expect(store.getState().issues.copies.notices[project]?.code).toBe(
+      "issue_not_permitted",
+    )
+    const endedFeed = copy().feed
+    first.stop()
+    const still = start(true)
+    await settle()
+    expect(copy().phase).toBe("ended")
+    expect(gateway.calls.filter((c) => c === "subscribe")).toHaveLength(2)
+    still.stop()
+    gateway.grant(project)
+    const owner = start(false)
+    await settle()
+    expect(copy().phase).toBe("ended")
+    owner.stop()
+    start(true)
+    await settle()
+    expect(copy().phase).toBe("live")
+    expect(store.getState().issues.copies.notices[project]).toBeUndefined()
+    expect(copy().feed).toBeGreaterThan(endedFeed)
+    expect(Object.keys(copy().held)).toHaveLength(2)
+  })
+})
+
+describe("another owner's board, reached through an issue shared with the person", () => {
+  it("opens no feed, reads the open issue on start and again on refresh, and says when a read is refused", async () => {
+    const gateway = seeded(1)
+    const [card] = gateway.issues("default")
+    let follows = 0
+    const follow = gateway.follow.bind(gateway)
+    gateway.follow = (...args: Parameters<typeof follow>) => {
+      follows += 1
+      return follow(...args)
+    }
+    let reads = 0
+    const read = gateway.read.bind(gateway)
+    let refuse = false
+    gateway.read = (...args: Parameters<typeof read>) => {
+      reads += 1
+      return refuse ? Promise.reject(new NessaRpcError("forbidden", "no")) : read(...args)
+    }
+    const project = "shared:person:p1@local"
+    const store = configureStore({ reducer: { issues: issuesReducer } })
+    const copy = () => selectProjectCopy(store.getState(), project)
+    store.dispatch(issuesActions.detailOpened({ project, issueId: card!.issueId }))
+    const refusals: string[] = []
+    const follower = followProject({
+      project,
+      gateway,
+      timers,
+      copy,
+      events: issuesEvents(store.dispatch),
+      feed: false,
+      refused: (issueId) => refusals.push(issueId),
+    })
+    followers.push(follower)
+    await settle()
+    expect(follows).toBe(0)
+    expect(reads).toBe(1)
+    expect(copy().held[card!.issueId]?.title).toBe(card!.title)
+    expect(copy().details[card!.issueId]?.data).toBeDefined()
+    follower.look()
+    await settle()
+    expect(reads).toBe(1)
+    follower.refresh()
+    await settle()
+    expect(reads).toBe(2)
+    refuse = true
+    follower.refresh()
+    await settle()
+    expect(refusals).toEqual([card!.issueId])
+    expect(copy().details[card!.issueId]?.data).toBeDefined()
+    const refusedAt = reads
+    follower.reread()
+    await settle()
+    expect(reads).toBe(refusedAt)
+    refuse = false
+    follower.refresh()
+    await settle()
+    expect(reads).toBe(refusedAt + 1)
+    follower.reread()
+    await settle()
+    expect(reads).toBe(refusedAt + 2)
+  })
+})

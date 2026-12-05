@@ -1,3 +1,4 @@
+use crate::conversation::domain::Creation;
 use crate::conversation::{
     application::{
         AccessAction, AccessAsk, AccessDecision, AccessResource, AccessSubject,
@@ -89,6 +90,7 @@ impl Fixture {
                 principal: PrincipalInputDto {
                     id: "owner".into(),
                     kind: PrincipalKindDto::Human,
+                    display_name: Some("Ada".to_owned()),
                 },
                 membership: MembershipInputDto {
                     id: "owner-member".into(),
@@ -112,6 +114,7 @@ impl Fixture {
                 principal: PrincipalInputDto {
                     id: "hook".into(),
                     kind: PrincipalKindDto::Integration,
+                    display_name: None,
                 },
                 membership: MembershipInputDto {
                     id: "hook-member".into(),
@@ -134,19 +137,20 @@ impl Fixture {
         let b = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         for id in [&a, &b] {
             let _created = grants
-                .create(
-                    Conversation::new(
-                        id.clone(),
+                .create(Conversation::new(
+                    id.clone(),
+                    Creation::new(
                         nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                        owner.clone(),
                         "test".into(),
                         format!("create-{id}"),
                         1,
-                        AgentId::Claude,
-                        ConversationModelId::new("synthetic").unwrap(),
-                        ConversationApprovalMode::Ask,
                     )
                     .unwrap(),
-                )
+                    AgentId::Claude,
+                    ConversationModelId::new("synthetic").unwrap(),
+                    ConversationApprovalMode::Ask,
+                ))
                 .await
                 .unwrap();
         }
@@ -198,6 +202,7 @@ impl Fixture {
                     principal_id: self.target.owner.clone(),
                     surface_id: "synthetic".into(),
                     action_id: request.into(),
+                    person: None,
                 },
                 at_ms: self.clock.unix_milliseconds(),
             })

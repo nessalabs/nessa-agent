@@ -15,6 +15,9 @@ export function shownNote(note: ConversationView["notes"][number]): Note {
     author: {
       kind: note.author.kind,
       surface: note.author.surface,
+      ...(note.author.person ? { person: note.author.person } : {}),
+      ...(note.author.personName ? { personName: note.author.personName } : {}),
+      ...(note.author.you ? { you: true } : {}),
       ...(note.author.agent ? { agent: note.author.agent } : {}),
     },
     deliveryState: note.deliveryState,

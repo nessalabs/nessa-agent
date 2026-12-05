@@ -70,7 +70,7 @@ GitHub workflows in this repository set `node-version: 24`. Desktop evidence on 
 
 ## How the desktop observes every owned summary
 
-The workspace gateway source follows one `conversation.subscribeList` subscription ([record subscriptions](record-subscriptions.md)); each `conversation.listed` frame is what `conversation.list` returns. It does not call `conversation.catalogueManifest`. When a frame is incomplete, the list's turn walks `conversation.observe` until the pass finishes or a page cannot resume. The gateway sends an incomplete frame again when the owner's catalogue changed though the rows it carries did not, because a row it left out may have gone, and only a walk sees that ([record subscriptions](record-subscriptions.md), rows L5 and D18). [ADR 596](../adr/done/596-observe-every-owned-conversation.md).
+The workspace gateway source follows one `conversation.subscribeList` subscription ([record subscriptions](record-subscriptions.md)). The subscription is a change feed: a replay of every row first, then only the rows that changed and the ids that left ([list feed](../state/services/gateway/list-feed.md)). `@nessa/client` folds the frames and hands the source the whole list as each pass ends, so every list the source applies is the membership, and it never walks `conversation.observe`. No transcript is read to show the list; a conversation is read when a pane, the overview or a call needs it.
 
 ```mermaid
 sequenceDiagram
@@ -107,6 +107,16 @@ sequenceDiagram
 | Any | The list subscription was let go | The walk ends | Nothing |
 | Observing | A page refused, or the walk's budget ran out | Unapplied, a gap; the frame is walked again on the retry clock, or at once by the next index, unless a newer frame walks first | Nothing. The rows the frame named still apply |
 
+The gateway answers one observe request with this machine. The room is owned by that request alone and starts at `MAX_CATALOGUE_ENTRIES`. A page asked with less room is a prefix of the page asked with more, and its cursor resumes right after the descriptors it walked.
+
+| State | Event | Next |
+| --- | --- | --- |
+| Asking(room) | Every row of the page fits one frame (`MAX_PAYLOAD_BYTES`) | Sent |
+| Asking(room) | Only `fit` rows fit, and room > 1 | Asking(min(max(fit, 1), room − 1)) |
+| Asking(1) | The one row does not fit | Sent as `complete: false` with no rows and no cursor: the walk above ends Applied incomplete |
+
+Room falls on every ask, so a request asks at most its first room's number of times, even when rows change size between asks. Before this, an observe page was bounded in rows only: a page of long rows was over one frame, the gateway closed the socket rather than send it, and the window reconnected and walked into the same page again. `rows_within_frame` in `crates/nessa-gateway/src/product/conversation.rs` is the one place a list and an observe page are fitted to a frame. The machine is checked by `wire_observe_room` (every transition, and every catalogue of up to five rows of three sizes walked to the end in frames that fit, with the real encoding), `a_page_asked_with_less_room_resumes_where_it_stopped` in the store, and the `wideIndex` conversation stress step.
+
 Creation revisions compare as integers, so a cursor of `"10"` is after `"9"`. One `within()` budget covers every observe page of a walk. Before each page the walk also asks whether its list subscription is still the current one; a listener who has left is not asked another page (`a listener who leaves during an observe walk is asked no further page`). A stored row that cannot be read back makes that observe page unfinished and nameless as a cursor, so the index keeps the list and does not drop the rows the page left out (`an_unreadable_summary_leaves_the_page_unfinished_and_keeps_the_others`). A list frame has no second page. An incomplete list of 500, with an observe pass that does not finish, is not a 10,000-chat success.
 
 ## Verification sampling order
@@ -138,7 +148,7 @@ Numbers below are the owners' published values. This change does not alter them.
 | Bound | Value | Owner | What it means here |
 | --- | --- | --- | --- |
 | Listed conversations | 500 | `MAX_LISTED_CONVERSATIONS` in `crates/nessa-conversation/src/application/service.rs`. Wire `ConversationListResult.conversations.maxItems` is 500. `complete` is false when the bound left rows out. | One list still cannot carry 10,000 summaries. The index walks `conversation.observe` when `complete` is false. |
-| Catalogue page | 256 entries | `MAX_CATALOGUE_ENTRIES` in sync-engine `f2a05ef24fcff66df9d55e508539cec718e2d805` (`src/replication/catalogue/domain.rs`). Nessa consumes that constant; it does not restate it. Wire `ConversationObserveResult.conversations.maxItems` is that constant. | `conversation.observe` returns at most one of these pages. The desktop walks the cursor. |
+| Catalogue page | 256 entries | `MAX_CATALOGUE_ENTRIES` in sync-engine `f2a05ef24fcff66df9d55e508539cec718e2d805` (`src/replication/catalogue/domain.rs`). Nessa consumes that constant; it does not restate it. Wire `ConversationObserveResult.conversations.maxItems` is that constant. | `conversation.observe` returns at most one of these pages, and fewer rows when the page's rows would not fit one frame. The desktop walks the cursor. |
 | Catalogue payload | 1 MiB | `MAX_CATALOGUE_PAYLOAD_BYTES` in that same sync-engine file. An oversized resolved value is `OversizedEntry` and does not advance the cursor (`docs/design/conversation-catalogue.md`). | One summary is far under this. This investigation did not time a 10,000-entry walk. Resolve is one descriptor at a time, so a full walk is one resolve per conversation plus the manifest pages. |
 | Live conversation slots | 32 | `ConversationLimits::default.max_conversations` in `service.rs`. `create` and `read` take a slot (`read` calls `resolve`). When `close` succeeds, `release_live_slot` removes that slot. A close that fails leaves it. | Opening every chat and leaving it open stops at this cap. Listing does not open providers (`list` documents that). This investigation did not open a 33rd conversation or cycle create and close. |
 | User message | 8192 UTF-8 bytes | `ConversationLimits::default.max_input_bytes`, `conversation.send` `x-utf8MaxBytes`, projection `MAX_TEXT`. | A longer "very long message" cannot be submitted on this seam. |

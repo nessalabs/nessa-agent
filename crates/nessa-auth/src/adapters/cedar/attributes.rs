@@ -76,6 +76,7 @@ impl ActorAttributes<'_> {
                         IssuanceCause::SurfaceProvision => "surface_provision",
                         IssuanceCause::OwnerRecovery => "owner_recovery",
                         IssuanceCause::WindowIssue => "window_issue",
+                        IssuanceCause::ExternalSignIn => "external_sign_in",
                     }
                     .to_owned(),
                 ),
@@ -137,16 +138,6 @@ impl ResourceAttributes<'_> {
             attrs.insert(
                 "panelMembershipId".to_owned(),
                 RestrictedExpression::new_string(panel.as_str().to_owned()),
-            );
-        }
-        if let Some(facts) = self.resource.group_member() {
-            attrs.insert(
-                "groupCallerPersonId".to_owned(),
-                RestrictedExpression::new_string(facts.caller_person.as_str().to_owned()),
-            );
-            attrs.insert(
-                "groupMemberPersonId".to_owned(),
-                RestrictedExpression::new_string(facts.member_person.as_str().to_owned()),
             );
         }
         if let Some(call) = self.resource.app_call() {
@@ -223,6 +214,7 @@ pub(super) fn path(path: IssuePath) -> &'static str {
         IssuePath::SurfaceProvision => "provision",
         IssuePath::OwnerRecovery => "recovery",
         IssuePath::Window => "window",
+        IssuePath::ExternalSignIn => "external",
         IssuePath::StoredOnLoad => "stored",
     }
 }

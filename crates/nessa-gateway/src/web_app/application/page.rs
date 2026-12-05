@@ -26,15 +26,21 @@ impl Page {
         &self.html
     }
 
-    /// The content policy for the page served at `host`, a loopback authority
-    /// the request named, so the page's socket back to it is allowed.
-    pub fn content_policy(&self, host: &str) -> String {
+    /// `providers` are the origins of the identity provider a hosted gateway
+    /// signs people in with, which the page calls for discovery and the code
+    /// exchange (any https origin is allowed already; a provider on this
+    /// machine is named here).
+    pub fn content_policy(&self, socket: &str, providers: &[String]) -> String {
         let scripts = self.script_hashes.join(" ");
+        let providers: String = providers
+            .iter()
+            .map(|origin| format!(" {origin}"))
+            .collect();
         format!(
             "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' {scripts}; \
              style-src 'self' 'unsafe-inline'; font-src 'self' data:; \
              media-src 'self' data: blob:; img-src 'self' blob: data: https:; \
-             connect-src 'self' ws://{host} blob: https:; worker-src 'self' blob:; \
+             connect-src 'self' {socket} blob: https:{providers}; worker-src 'self' blob:; \
              object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
         )
     }

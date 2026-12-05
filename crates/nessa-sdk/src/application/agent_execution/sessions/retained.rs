@@ -35,6 +35,7 @@ fn initiator(value: &Initiator) -> usize {
     match value {
         Initiator::Owner => 0,
         Initiator::Grant(grant) => grant.grant().len(),
+        Initiator::Shared(person) => person.person().len(),
         Initiator::Agent(source) => source.payload_bytes(),
     }
 }
@@ -272,6 +273,7 @@ fn command_terms(terms: &CommandTerms) -> usize {
         EnvironmentRef::Ssh(host) => host.as_str().len(),
         EnvironmentRef::Boat => "boat:thread".len(),
         EnvironmentRef::Peer(_) => PeerEnvironment::PREFIX.len() + 2 * PeerEnvironment::KEY_BYTES,
+        EnvironmentRef::OrgSandbox => EnvironmentRef::ORG_SANDBOX.len(),
     };
     terms
         .command
@@ -437,6 +439,12 @@ pub(super) fn invocation(record: &InvocationRecord) -> usize {
         )
         .saturating_add(actor(&record.actor))
         .saturating_add(initiation(&record.initiation))
+        .saturating_add(
+            record
+                .host_facts
+                .as_ref()
+                .map_or(0, |facts| facts.as_bytes().len()),
+        )
         .saturating_add(
             record
                 .notes

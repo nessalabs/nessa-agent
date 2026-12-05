@@ -976,10 +976,13 @@ const leaseValues = {
     refused: true,
     unreadable: true,
   } satisfies Record<ConversationLease["state"], true>,
-  environment: { here: true, ssh: true, peer: true, boat: true } satisfies Record<
-    NonNullable<ConversationLease["environment"]>,
-    true
-  >,
+  environment: {
+    here: true,
+    ssh: true,
+    peer: true,
+    boat: true,
+    org_sandbox: true,
+  } satisfies Record<NonNullable<ConversationLease["environment"]>, true>,
   sandbox: { harness_default: true, none: true } satisfies Record<
     NonNullable<ConversationLease["sandbox"]>,
     true
@@ -1443,6 +1446,9 @@ function ownerAsk(value: unknown): OwnerAsk {
       ? { background: multiline(ask, "background", 3000) }
       : {}),
     ...(Object.hasOwn(ask, "steps") ? { steps: lines(ask, "steps", 6) } : {}),
+    ...(Object.hasOwn(ask, "askedOf")
+      ? { askedOf: text(ask, "askedOf", 256, false) }
+      : {}),
   }
 }
 
@@ -1648,6 +1654,51 @@ export function conversationList(
   }
 }
 
+export type ConversationListChange = {
+  replace: boolean
+  conversations: ConversationSummary[]
+  removed: string[]
+  complete: boolean
+  serverNowMs: number
+}
+
+export function conversationListChange(
+  value: unknown,
+  archived: boolean,
+): ConversationListChange {
+  const item = record(value)
+  flag(item, "replace")
+  flag(item, "complete")
+  const serverNowMs = time(item, "serverNowMs")
+  const seen = new Set<string>()
+  const conversations = items(item, "conversations", bounds.maxListedConversations).map(
+    (row) =>
+      summaryRow(
+        row,
+        archived,
+        seen,
+        "Conversation list row contradicts the archived filter",
+      ),
+  )
+  const removedIds = item.removed
+  if (!Array.isArray(removedIds) || removedIds.length > LIST_REMOVALS)
+    throw new Error("Invalid conversation removed")
+  const removed = removedIds.map((id) => {
+    if (typeof id !== "string" || !conversationIdPattern.test(id) || seen.has(id))
+      throw new Error("Invalid conversation removed")
+    seen.add(id)
+    return id
+  })
+  return {
+    replace: item.replace as boolean,
+    conversations,
+    removed,
+    complete: item.complete as boolean,
+    serverNowMs,
+  }
+}
+const LIST_REMOVALS = 1500
+
 /**
  * One page of `conversation.observe`. The row checks are the list's. A page
  * longer than the catalogue bound is refused. `complete: false` is kept,
@@ -1686,8 +1737,18 @@ export function conversationObserve(
       boundary: cursor.boundary,
       creation: cursor.creation,
       id,
+      ...(Object.hasOwn(cursor, "owner") ? { owner: observedOwner(cursor.owner) } : {}),
     },
   }
+}
+
+/** The owner whose catalogue an observe cursor is in: a person or a group. */
+function observedOwner(value: unknown): { kind: "person" | "group"; id: string } {
+  const owner = record(value)
+  const kind = owner.kind
+  if (kind !== "person" && kind !== "group")
+    throw new Error("Invalid conversation observe cursor")
+  return { kind, id: text(owner, "id", bounds.maxPrincipalIdBytes, false) }
 }
 
 /**

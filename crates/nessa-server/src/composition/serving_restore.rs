@@ -590,10 +590,11 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
         transaction
             .execute(
                 "INSERT OR IGNORE INTO conversations (
-                    id, organization_id, owner_kind, owner_id, creator_surface, creation_action,
+                    id, organization_id, owner_kind, owner_id, creator_surface, creator_id, creation_action,
                     creation_requested_at_ms, agent, model, approval_mode,
-                    creation_revision, change_revision, app_namespace
-                 ) VALUES (?1, ?2, ?3, ?4, 'restore', 'backup.restore.accept', 0, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    creation_revision, change_revision, app_namespace,
+                    creation_owner_kind, creation_owner_id
+                 ) VALUES (?1, ?2, ?3, ?4, 'restore', ?4, 'backup.restore.accept', 0, ?5, ?6, ?7, ?8, ?9, ?10, ?3, ?4)",
                 params![
                     row.id,
                     row.organization,

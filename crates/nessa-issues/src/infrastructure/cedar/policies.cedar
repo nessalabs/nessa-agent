@@ -42,6 +42,60 @@ when {
     context.holdsSignIn
 };
 
+// A person uses an owner's issues (lists, reads, writes, follows them)
+// only when they are in that owner, in its organization: their own, or a
+// group's in their closure, which is read for every question.
+@id("issue.person.use")
+permit(
+    principal is NessaIssues::Person,
+    action == NessaIssues::Action::"use",
+    resource is NessaIssues::Issue
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization
+};
+
+@id("issue.person.share")
+permit(
+    principal is NessaIssues::Person,
+    action == NessaIssues::Action::"share",
+    resource is NessaIssues::Issue
+)
+when {
+    !(context has grantee &&
+      context.grantee.kind == "person" &&
+      principal in context.grantee.owner) &&
+    principal in resource.owner &&
+    principal.organization == resource.organization
+};
+
+@id("issue.share.read")
+permit(
+    principal is NessaIssues::Person,
+    action == NessaIssues::Action::"readShared",
+    resource is NessaIssues::Issue
+)
+when {
+    principal in context.share.subject &&
+    context.share.capabilities.contains("read") &&
+    principal.organization == resource.organization &&
+    (if context.share has endsAtMs then context.nowMs < context.share.endsAtMs else true)
+};
+
+@id("issue.share.comment")
+permit(
+    principal is NessaIssues::Person,
+    action == NessaIssues::Action::"commentShared",
+    resource is NessaIssues::Issue
+)
+when {
+    principal in context.share.subject &&
+    context.share.capabilities.contains("comment") &&
+    principal.organization == resource.organization &&
+    (if context.share has endsAtMs then context.nowMs < context.share.endsAtMs else true)
+};
+
 // Threads never read GitHub through the issue: they use their own tools.
 @id("issue.thread.readGithub")
 forbid(principal is NessaIssues::Thread, action == NessaIssues::Action::"readGithub", resource);

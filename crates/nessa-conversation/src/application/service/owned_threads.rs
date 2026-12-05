@@ -94,6 +94,7 @@ impl Preparation {
                 .map_err(|_| ConversationError::InvalidInput)?,
             surface_id: self.surface.clone(),
             action_id: self.action.clone(),
+            person: None,
         })
     }
     fn requested(
@@ -691,13 +692,11 @@ impl ConversationService {
         let Some(record) = super::load_conversation(self.inner.metadata.as_ref(), id).await? else {
             return Ok(None);
         };
-        let Some(person) = record.owner_person() else {
-            return Ok(None);
-        };
+        let person = record.creation().creator();
         if creation_request(
             person.as_str(),
-            record.creator_surface(),
-            record.creation_action(),
+            record.creation().surface(),
+            record.creation().action(),
         ) != binding.request_id
         {
             return Ok(None);
@@ -711,8 +710,12 @@ impl ConversationService {
         if record.organization() != parent.organization() {
             return Ok(None);
         }
-        ConversationCaller::owner_of(&record, record.creator_surface(), record.creation_action())
-            .map(Some)
+        ConversationCaller::owner_of(
+            &record,
+            record.creation().surface(),
+            record.creation().action(),
+        )
+        .map(Some)
     }
 
     /// Resource adapters are bound only from the original child command and

@@ -2,8 +2,9 @@
 //! ticket `mcp.readResource` answered with. The protocol's contract is
 //! `protocol/README.md`, "An MCP App's calls".
 use crate::conversation::application::McpAppAudit;
+use crate::core::served_origin::{BearerOrigin, ServedOrigin};
 use crate::mcp_servers::infrastructure::ResourceTicketStore;
-use crate::server::entrypoint::origin::{self, allowed_origin, with_cors, Allowed};
+use crate::server::entrypoint::origin::{self, with_cors};
 use axum::{
     body::Body,
     extract::State,
@@ -51,9 +52,13 @@ impl ResourceRoute {
 /// read the resource, before a byte is served. When it cannot be, the answer
 /// is `503` with no body: the ticket is spent and nothing is served
 /// (`a_redemption_that_cannot_be_recorded_serves_nothing_and_spends_the_ticket`).
-pub async fn handle_resource(State(route): State<ResourceRoute>, headers: HeaderMap) -> Response {
-    let allowed = allowed_origin(&headers);
-    if matches!(allowed, Allowed::No) {
+pub async fn handle_resource(
+    State(route): State<ResourceRoute>,
+    State(served): State<ServedOrigin>,
+    headers: HeaderMap,
+) -> Response {
+    let allowed = served.bearer(&headers);
+    if matches!(allowed, BearerOrigin::Refused) {
         return with_cors(StatusCode::FORBIDDEN.into_response(), allowed);
     }
     let response = match &route.tickets {
@@ -66,9 +71,9 @@ pub async fn handle_resource(State(route): State<ResourceRoute>, headers: Header
 
 /// `HEAD /mcp-resources` is refused like any spent ticket, never redeemed:
 /// a ticket is single use, and an answer with no body would spend it.
-pub async fn handle_head(headers: HeaderMap) -> Response {
-    let allowed = allowed_origin(&headers);
-    if matches!(allowed, Allowed::No) {
+pub async fn handle_head(State(served): State<ServedOrigin>, headers: HeaderMap) -> Response {
+    let allowed = served.bearer(&headers);
+    if matches!(allowed, BearerOrigin::Refused) {
         return with_cors(StatusCode::FORBIDDEN.into_response(), allowed);
     }
     with_cors(not_found(), allowed)
@@ -125,8 +130,8 @@ fn not_found() -> Response {
 
 /// `OPTIONS /mcp-resources`: the same preflight as `PUT /attachments`, for a
 /// `GET` carrying the ticket header.
-pub async fn handle_preflight(headers: HeaderMap) -> Response {
-    origin::preflight(&headers, "GET", TICKET_HEADER)
+pub async fn handle_preflight(State(served): State<ServedOrigin>, headers: HeaderMap) -> Response {
+    origin::preflight(&served, &headers, "GET", TICKET_HEADER)
 }
 
 #[cfg(test)]

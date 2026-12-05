@@ -35,6 +35,44 @@
     "readOnly": false,
     "destructive": true
   },
+  "share.grant": { "readOnly": false, "destructive": false },
+  "share.revoke": { "readOnly": false, "destructive": true },
+  "share.list": { "readOnly": true, "destructive": false },
+  "share.received": { "readOnly": true, "destructive": false },
+  "share.candidates": { "readOnly": true, "destructive": false },
+  "share.chats": { "readOnly": true, "destructive": false },
+  "org.link": { "readOnly": false, "destructive": false },
+  "org.gatewayProof": { "readOnly": false, "destructive": false },
+  "org.unlink": { "readOnly": false, "destructive": true },
+  "org.linkStatus": { "readOnly": true, "destructive": false },
+  "guest.refresh": { "readOnly": false, "destructive": false },
+  "guest.key": { "readOnly": false, "destructive": false },
+  "guest.dial": { "readOnly": false, "destructive": false },
+  "guest.hangUp": { "readOnly": false, "destructive": false },
+  "org.keys": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "org.attestGateway": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "org.attestSession": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "share.offer": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "share.offerRevoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "share.offers": {
+    "readOnly": true,
+    "destructive": false
+  },
   "group.list": {
     "readOnly": true,
     "destructive": false
@@ -44,6 +82,10 @@
     "destructive": false
   },
   "group.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "person.rename": {
     "readOnly": false,
     "destructive": false
   },
@@ -457,6 +499,18 @@
   },
   "channel.create": {
     "readOnly": false,
+    "destructive": false
+  },
+  "owner.transfer": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "owner.choices": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "owner.people": {
+    "readOnly": true,
     "destructive": false
   },
   "channel.list": {

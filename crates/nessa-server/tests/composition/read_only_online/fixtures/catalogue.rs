@@ -4,6 +4,7 @@ use crate::conversation::application::{
     ConversationCaller, ConversationRepository, ConversationSummaries, ShareGrantChange,
     ShareGrantTransition, ShareGrants, MAX_LISTED_CONVERSATIONS,
 };
+use crate::conversation::domain::Creation;
 use crate::conversation::domain::{Conversation, ShareAccess};
 use crate::conversation::infrastructure::LocalConversationStore;
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
@@ -26,22 +27,23 @@ pub(super) async fn serve(setup: &Setup, metadata: Arc<LocalConversationStore>) 
             ConversationId::new(&uuid()).unwrap()
         };
         metadata
-            .create(
-                Conversation::new(
-                    id.clone(),
+            .create(Conversation::new(
+                id.clone(),
+                Creation::new(
                     nessa_auth::domain::Owner::person(
                         OrganizationId::new(&setup.organization).unwrap(),
                         PrincipalId::new(&setup.owner).unwrap(),
                     ),
+                    PrincipalId::new(&setup.owner).unwrap(),
                     "catalogue".into(),
                     uuid(),
                     1,
-                    AgentId::Claude,
-                    ConversationModelId::new("model").unwrap(),
-                    ConversationApprovalMode::Ask,
                 )
                 .unwrap(),
-            )
+                AgentId::Claude,
+                ConversationModelId::new("model").unwrap(),
+                ConversationApprovalMode::Ask,
+            ))
             .await
             .unwrap();
         summary(&metadata, &id, 1000 + index as u64, false).await;
@@ -82,6 +84,7 @@ pub(super) async fn serve(setup: &Setup, metadata: Arc<LocalConversationStore>) 
                         principal_id: PrincipalId::new(&setup.owner).unwrap(),
                         surface_id: "catalogue".into(),
                         action_id: uuid(),
+                        person: None,
                     },
                     at_ms: revision,
                 };

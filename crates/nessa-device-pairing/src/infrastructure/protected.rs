@@ -39,6 +39,12 @@ pub trait ProtectedSessions: Send + Sync {
     /// paired devices cannot hold the pool; the session still authenticates
     /// in full (design row PR15).
     fn admits(&self, proof: &DeviceConnectionProof) -> Result<bool, AccessError>;
+    /// Whether a guest session may take a guest permit: this gateway serves
+    /// guest sessions at all. Whether it is linked, and the guest's statement,
+    /// are checked when the session authenticates.
+    fn admits_guest(&self) -> Result<bool, AccessError> {
+        Ok(false)
+    }
     /// Serve one connection until its session ends. The connection has moved
     /// to the product pool and returned its connection permit; its product
     /// session permit is held by the caller for the whole of the returned
@@ -59,11 +65,19 @@ pub trait ProtectedSessions: Send + Sync {
 pub struct ProtectedConnection<S: AsyncRead + AsyncWrite + Unpin = TcpStream> {
     stream: TlsStream<S>,
     frames: FrameReader,
+    outgoing: usize,
 }
 impl ProtectedConnection {
     /// Take the socket out of `transport` and register it with the runtime.
     pub(super) fn open(transport: NativeTransport<DeadlineStream>) -> IoResult<Self> {
         TlsStream::open(transport).map(Self::framing)
+    }
+    pub fn dialed(transport: NativeTransport<DeadlineStream>) -> IoResult<Self> {
+        TlsStream::open(transport).map(|stream| Self {
+            stream,
+            frames: FrameReader::new(MAX_PROTECTED_RESPONSE_BYTES),
+            outgoing: MAX_PROTECTED_REQUEST_BYTES,
+        })
     }
 }
 impl<S: AsyncRead + AsyncWrite + Unpin> ProtectedConnection<S> {
@@ -71,6 +85,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> ProtectedConnection<S> {
         Self {
             stream,
             frames: FrameReader::new(MAX_PROTECTED_REQUEST_BYTES),
+            outgoing: MAX_PROTECTED_RESPONSE_BYTES,
         }
     }
     /// A connection over `socket` after a TLS handshake whose socket was
@@ -120,8 +135,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Sink<Vec<u8>> for ProtectedConnection<S>
         self.get_mut().stream.poll_send(context)
     }
     fn start_send(self: Pin<&mut Self>, body: Vec<u8>) -> IoResult<()> {
-        let frame = encode_frame(MAX_PROTECTED_RESPONSE_BYTES, &body).map_err(|_| too_large())?;
-        self.get_mut().stream.send(&frame)
+        let connection = self.get_mut();
+        let frame = encode_frame(connection.outgoing, &body).map_err(|_| too_large())?;
+        connection.stream.send(&frame)
     }
     fn poll_flush(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<IoResult<()>> {
         Pin::new(&mut self.get_mut().stream).poll_flush(context)

@@ -14,6 +14,7 @@ mod delivery;
 mod events;
 mod grants;
 mod issues;
+mod list_feed;
 mod target;
 
 pub(super) use connection::ConnectionSubscriptions;

@@ -97,7 +97,11 @@ Nessa conversation, policy, provider, UI, and WebSocket types out of the generic
 library. Expose only the operations the runtime and gateway need.
 
 The first production store is local SQLite under ADR 0005's stage/instance root.
-Only one runtime may own that store at a time. Use memory storage to test replacing
+Only one writer per fence epoch may write that store: the store keeps its
+own fence and refuses a write from an older epoch, so a paused process that
+lost its lease cannot write after its successor took over
+([1705](1705-logical-gateway-per-organization.md)). Locally that writer is
+the one gateway process. Use memory storage to test replacing
 adapters. Other stores, replication, snapshots, history retention rules, raw-input
 capture, and generic decoders wait for a real need. The ACP binding already parses
 its protocol; do not parse its decoded records again.
@@ -211,7 +215,7 @@ above unless stated; the subscription tests are in
 | Slow subscribers (evidence refreshed 2026-10-15, #935) | Evidenced: one frame in flight per subscription; changes while it waits inside the delivery budget coalesce through the shared subscription loop (`changes_while_a_catalog_frame_waits_collapse_into_one_frame`, controlled catalog changes), with real durable view/cursor integration covered separately by `replay_then_live_misses_no_commit_under_concurrent_writes`; a frame not taken within the published delivery timeout ends the subscription `lagging` (`an_untaken_frame_ends_lagging_with_the_last_written_cursor` in `product/subscription/target.rs`); a stalled socket delays no commit and no other subscriber (`one_stalled_socket_delays_no_commit_and_no_other_subscriber`); source admission is bounded (`busy_source_refuses_excess_reads_and_full_queue_does_not_hold_shutdown`) |
 | Restart and shutdown | Evidenced: `child_process_*`, `restarted_process_revalidates_durable_stream_in_bounded_steps`, `storage_shutdown_waits_for_source_join_after_caller_cancellation`, server shutdown-report tests in `composition/root.rs`. Process restart only; power loss is not claimed |
 | Application/store isolation | Gap: composition gives each instance its own store root; no test runs two instances side by side |
-| Expected-workload performance | Partly: #299 measured local commit latency (p95 108 ms over 64 commits), #293 counted receiver bytes, #319 bounds discovery work. #702 measured commit-to-frame latency on the largest realistic fixture, not a real conversation: 990 turns (1,980 messages, answers of about 2 KiB; the SDK caps a session at 1,024 turns), then 30 live turns followed by one subscriber over a real socket. First frame 17.7 ms (57,054 bytes); commit to frame p50 26.7 ms, p95 30.4 ms, max 31.4 ms; debug build, one machine (`measure_commit_to_frame_latency_on_the_largest_realistic_fixture`, ignored, run by hand). Gap: many conversations at once are not measured, and remote delivery is #262 |
+| Expected-workload performance | Partly: #299 measured local commit latency (p95 108 ms over 64 commits), #293 counted receiver bytes, #319 bounds discovery work. #702 measured commit-to-frame latency on the largest realistic fixture, not a real conversation: 990 turns (1,980 messages, answers of about 2 KiB; a conversation has no turn limit since #1699), then 30 live turns followed by one subscriber over a real socket. First frame 17.7 ms (57,054 bytes); commit to frame p50 26.7 ms, p95 30.4 ms, max 31.4 ms; debug build, one machine (`measure_commit_to_frame_latency_on_the_largest_realistic_fixture`, ignored, run by hand). Gap: many conversations at once are not measured, and remote delivery is #262 |
 
 This ADR can finish with a small test producer and subscriber in Nessa. A live
 Claude binding, collaboration inbox, and MCP package are not required. The library

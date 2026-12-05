@@ -200,6 +200,7 @@ pub(super) async fn provider_agent_with_review(
             },
             actor: close_action(),
             initiation: Initiation::owner(),
+            host_facts: None,
             notes: Vec::new(),
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Pending,

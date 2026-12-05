@@ -1,6 +1,7 @@
 //! Real signed Auth purpose and pinned TLS feed the Cedar-only scope decision.
 //! This child module is hooked by its owner under the Cedar evaluator.
 use super::*;
+use crate::domain::Creation;
 use crate::domain::ReceiverBinding;
 use crate::owner_phone_test_support::{fixture, ActualHolding, Fixture, Time};
 use nessa_auth::{
@@ -332,15 +333,18 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
         let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
         Conversation::new(
             id.clone(),
-            nessa_auth::domain::Owner::person(organization, owner),
-            "test".into(),
-            id.to_string(),
-            110_001,
+            Creation::new(
+                nessa_auth::domain::Owner::person(organization, owner.clone()),
+                owner,
+                "test".into(),
+                id.to_string(),
+                110_001,
+            )
+            .unwrap(),
             AgentId::Claude,
             ConversationModelId::new("model").unwrap(),
             ConversationApprovalMode::Ask,
         )
-        .unwrap()
     };
     let owned = target(f.purpose.owner().clone(), f.purpose.organization().clone());
     for action in [AccessAction::Read, AccessAction::Act, AccessAction::Locate] {

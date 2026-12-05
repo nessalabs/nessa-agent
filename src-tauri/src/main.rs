@@ -20,6 +20,7 @@ mod gateway_endpoint;
 mod host;
 mod host_log;
 mod host_refusal;
+mod hosted_sign_in;
 mod installed_apps;
 mod launch;
 #[path = "launch/location.rs"]
@@ -38,6 +39,7 @@ mod saving;
 mod settings;
 mod shortcut;
 mod shortcuts;
+mod ssh_hosts;
 mod vault;
 // Read by the launchd registration alone, which is the macOS gateway adapter:
 // the table it consults says which loopback port a stage's background service
@@ -142,6 +144,10 @@ fn main() {
             preview_pane::preview_pane,
             preview_forward::start_forward,
             preview_forward::stop_forward,
+            ssh_hosts::ssh_forwards_hold,
+            ssh_hosts::ssh_forward_retry,
+            ssh_hosts::ssh_host_run,
+            ssh_hosts::ssh_host_open,
             panel::finish_setup,
             panel::retry_setup_record,
             panel::chosen_agent,
@@ -150,6 +156,9 @@ fn main() {
             tray::setup_tray_point,
             agent_credentials::infrastructure::save_agent_api_key,
             provider_authentication::commands::sign_in_to_provider,
+            hosted_sign_in::hosted_sign_in_listen,
+            hosted_sign_in::hosted_sign_in_wait,
+            hosted_sign_in::hosted_sign_in_cancel,
             provider_authentication::commands::provider_login_available,
             gateway::infrastructure::gateway_startup,
             gateway::infrastructure::retry_gateway_startup,
@@ -492,6 +501,7 @@ fn main() {
                 // what it needs as parameters and lives below.
                 if let Some(deps) = composition::resolve(app) {
                     deps.vault.close();
+                    deps.ssh_hosts.end();
                     // A notice outliving the app would name a review nobody
                     // is told has settled.
                     review_notices::infrastructure::leave_before_exit(app);

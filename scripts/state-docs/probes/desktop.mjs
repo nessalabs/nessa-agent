@@ -231,6 +231,120 @@ export const probes = [
     mutate: (spec) => spec.replace("dock' = TRUE", "dock' = FALSE"),
   },
   {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Hide on send without renderer delivery",
+    expectedRules: ["HideNeedsLiveAck"],
+    mutate: (spec) =>
+      spec.replace(
+        '!.phase = "Waiting", !.id = @ + 1',
+        '!.phase = "Hidden", !.id = @ + 1, !.hideIssued = TRUE',
+      ),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Hide after the deadline without an acknowledgment",
+    expectedRules: ["HideNeedsLiveAck"],
+    mutate: (spec) =>
+      spec.replace(
+        '!.phase = "Failed", !.pending = NoToken, !.conflict = reason',
+        '!.phase = "Failed", !.pending = NoToken, !.conflict = reason, !.hideIssued = (reason = "Timeout")',
+      ),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Use an older close acknowledgment for a new flight",
+    expectedRules: ["HideNeedsLiveAck"],
+    mutate: (spec) => spec.replace("reply.id = r.pending.id", "TRUE"),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Use an acknowledgment from before reopen",
+    expectedRules: ["HideNeedsLiveAck"],
+    mutate: (spec) => spec.replace("reply.scope.opened = r.scope.opened", "TRUE"),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Use an acknowledgment from the document replaced on reload",
+    expectedRules: ["HideNeedsLiveAck"],
+    mutate: (spec) => spec.replace("reply.scope.doc = r.scope.doc", "TRUE"),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Accept an exact current payload from the retired native sender",
+    expectedRules: ["HideNeedsNativeSender"],
+    mutate: (spec) => spec.replace("sender = r.scope.doc", "TRUE"),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Consume an acknowledgment but defer the native hide attempt",
+    expectedRules: ["NoDeferredHide"],
+    mutate: (spec) =>
+      spec.replace(
+        "!.acceptedSender = sender, !.hideIssued = TRUE",
+        "!.acceptedSender = sender, !.hideIssued = FALSE",
+      ),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "A canceled permission request counts as confirmed quiescence",
+    expectedRules: ["AckNeedsPhysicalClear"],
+    mutate: (spec) =>
+      spec.replace(
+        'r.prepared # NoToken /\\ r.retired /\\ r.physical = "Clear"',
+        'r.prepared # NoToken /\\ r.retired /\\ r.physical \\in {"Clear", "Canceled"}',
+      ),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Treat an expired Close as terminal permission cleanup",
+    expectedRules: ["PermissionClearRequiresProof"],
+    mutate: (spec) =>
+      spec.replace(
+        '!.phase = "Failed", !.pending = NoToken, !.conflict = reason',
+        '!.phase = "Failed", !.pending = NoToken, !.conflict = reason, !.physical = "Clear"',
+      ),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Grant the replacement document while old permission is unresolved",
+    expectedRules: ["ReplacementGrantRequiresClear"],
+    mutate: (spec) =>
+      spec.replace(
+        'r.renderer # r.scope /\\ r.physical = "Clear"',
+        "r.renderer # r.scope",
+      ),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Grant the newer open without retiring its predecessor's eligible final",
+    expectedRules: ["NoPriorFinalAfterOpenGrant"],
+    mutate: (spec) =>
+      spec.replace(
+        "!.renderer = r.scope, !.retired = FALSE, !.result = FALSE",
+        "!.renderer = r.scope, !.retired = FALSE",
+      ),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Apply a final dispatched after renderer retirement",
+    expectedRules: ["NoRetiredWrite"],
+    mutate: (spec) =>
+      spec.replace(
+        'IF r.retired THEN "Discarded"',
+        'IF r.retired THEN "AfterRetirement"',
+      ),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Admit a new attempt after retirement without a verified open",
+    expectedRules: ["NoEarlyReadmission"],
+    mutate: (spec) =>
+      spec.replace(
+        "admitted == ~r.retired /\\ r.renderer = r.scope",
+        "admitted == r.renderer = r.scope",
+      ),
+  },
+  {
     document: "desktop-linked-devices",
     name: "DeviceApprovalDisplay safety weakening",
     expectedRules: ["ExactKeyApproval"],
@@ -411,13 +525,79 @@ export const probes = [
         "selected' = queue[Len(queue)] /\\ queue' = SubSeq(queue,1,Len(queue)-1)",
       ),
   },
-  {
+  ...[
+    [
+      "Hold the first item by its top while a read is under way",
+      "PlaceHeld",
+      'edge |-> IF TopItem(t) = first /\\ r THEN "bottom" ELSE "top"',
+      'edge |-> "top"',
+    ],
+    [
+      "Leave the scroll where it was after a page or a measure",
+      "PlaceHeld",
+      "t2 == IF pinned /\\ ~held THEN Max ELSE Clamp(EdgePos(anchor) - anchor.off)",
+      "t2 == IF pinned /\\ ~held THEN Max ELSE top",
+    ],
+    [
+      "Keep the anchor from before a settle instead of taking it again",
+      "PlaceHeld",
+      "/\\ anchor' = IF dirty' THEN anchor ELSE Capture(top, reading)",
+      "/\\ anchor' = anchor",
+    ],
+    [
+      "Take the anchor before the read flag is set",
+      "PlaceHeld",
+      "anchor' = Capture(top, TRUE)",
+      "anchor' = Capture(top, FALSE)",
+    ],
+    [
+      "Hold the place even while following the end",
+      "EndFollowed",
+      "t2 == IF pinned /\\ ~held THEN Max ELSE",
+      "t2 == IF FALSE THEN Max ELSE",
+    ],
+    [
+      "A held end keeps the screen still instead of holding the place",
+      "PlaceHeld",
+      "t2 == IF pinned /\\ ~held THEN Max ELSE",
+      "t2 == IF pinned THEN (IF held THEN top ELSE Max) ELSE",
+    ],
+    [
+      "A hold follows the end anyway",
+      "PlaceHeld",
+      "t2 == IF pinned /\\ ~held THEN Max ELSE",
+      "t2 == IF pinned THEN Max ELSE",
+    ],
+    [
+      "Draw only what is on screen, dropping the focused item",
+      "FocusDrawn",
+      "/\\ mounted' = Visible(t2) \\cup Kept",
+      "/\\ mounted' = Visible(t2)",
+    ],
+    [
+      "Keep the size measured before, not what is drawn now",
+      "MeasuredDrawn",
+      "LET k2 == [k \\in Ks |-> IF k \\in mounted THEN size[k] ELSE known[k]]",
+      "LET k2 == known",
+    ],
+    [
+      "Never let a drawn item go",
+      "OnlyNeeded",
+      "/\\ mounted' = Visible(t2) \\cup Kept",
+      "/\\ mounted' = mounted \\cup Visible(t2) \\cup Kept",
+    ],
+    [
+      "Draw nothing new, only keep what was drawn",
+      "ScreenDrawn",
+      "/\\ mounted' = Visible(t2) \\cup Kept",
+      "/\\ mounted' = (Visible(t2) \\cap mounted) \\cup Kept",
+    ],
+  ].map(([name, rule, from, to]) => ({
     document: "desktop-transcript-scroll",
-    name: "Reuse stale pin after reader movement before its scroll event",
-    expectedRules: ["ReaderMovementWins"],
-    mutate: (spec) =>
-      spec.replaceAll("IF top # seenTop THEN height - 1 - top < 1 ELSE pinned", "pinned"),
-  },
+    name,
+    expectedRules: [rule],
+    mutate: (spec) => spec.replace(from, to),
+  })),
   {
     document: "desktop-terminal-helper",
     name: "Hand the next helper the shell Guardian still owns",

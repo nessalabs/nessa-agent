@@ -1,6 +1,6 @@
 //! Offline local owner provisioning. OS access and the exclusive registry lock
 //! establish authority; these commands are never available through the gateway.
-use super::credential_registry::{self, RegistryOpenContext};
+use super::credential_registry::{self, RegistryOpenContext, RegistrySource};
 use super::local_auth::SystemClock;
 use crate::{core::RunError, env::Environment};
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
@@ -25,16 +25,17 @@ use std::{
 use uuid::Uuid;
 
 /// Parse the explicit offline command; credential material never appears in argv.
-pub(super) fn execute(args: &[String]) -> Result<(), RunError> {
-    execute_with_context(args, RegistryOpenContext::LocalAuthCommand)
+pub(super) fn execute(args: &[String], source: &RegistrySource) -> Result<(), RunError> {
+    execute_with_context(args, RegistryOpenContext::LocalAuthCommand, source)
 }
 
 pub(super) fn execute_with_context(
     args: &[String],
     registry_context: RegistryOpenContext,
+    source: &RegistrySource,
 ) -> Result<(), RunError> {
     if args.get(1).is_some_and(|arg| arg == "provision-surface") {
-        return provision_command(args, registry_context);
+        return provision_command(args, registry_context, source);
     }
     let (recover, output) = parse(&args[..args.len().min(4)])?;
     let extra = &args[args.len().min(4)..];
@@ -57,7 +58,13 @@ pub(super) fn execute_with_context(
     let directory = Environment::auth_directory_from_system()?;
     prepare_auth_directory(&directory)?;
     let settings = super::runtime_config::RuntimeConfig::load(&directory)?;
-    let store = credential_registry::open(&directory, settings.registry, policy, registry_context)?;
+    let store = credential_registry::open(
+        &directory,
+        settings.registry,
+        policy,
+        registry_context,
+        source,
+    )?;
     // Reserve a new protected output before changing durable state. Never overwrite.
     let mut file = private_output(&output).map_err(failure)?;
     let now = SystemClock.unix_seconds();
@@ -77,6 +84,7 @@ pub(super) fn execute_with_context(
             principal: PrincipalInputDto {
                 id: principal_id.clone(),
                 kind: PrincipalKindDto::Human,
+                display_name: Some(super::account_name::account_name()),
             },
             membership: MembershipInputDto {
                 id: Uuid::new_v4().to_string(),
@@ -232,6 +240,7 @@ fn expiry_option(args: &[String]) -> Result<Option<u64>, RunError> {
 fn provision_command(
     args: &[String],
     registry_context: RegistryOpenContext,
+    source: &RegistrySource,
 ) -> Result<(), RunError> {
     let args = &args[2..];
     validate_options(args, &["--surface-id", "--grants", "--expires-at"])?;
@@ -248,7 +257,13 @@ fn provision_command(
     let directory = Environment::auth_directory_from_system()?;
     prepare_auth_directory(&directory)?;
     let settings = super::runtime_config::RuntimeConfig::load(&directory)?;
-    let store = credential_registry::open(&directory, settings.registry, policy, registry_context)?;
+    let store = credential_registry::open(
+        &directory,
+        settings.registry,
+        policy,
+        registry_context,
+        source,
+    )?;
     provision(
         &store,
         &directory,

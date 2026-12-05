@@ -72,7 +72,13 @@ export default async function agentPlanStep(run, step, failures) {
     failures.push("no plan pill shows above the composer after update_plan")
     return
   }
-  const label = (await pill.innerText()).replace(/\s+/g, " ").trim()
+  const pillText = async () => (await pill.innerText()).replace(/\s+/g, " ").trim()
+  const settledBy = Date.now() + 15_000
+  let label = await pillText()
+  while (label !== "Plan 2/3" && Date.now() < settledBy) {
+    await page.waitForTimeout(100)
+    label = await pillText()
+  }
   if (label !== "Plan 2/3")
     failures.push(`the plan pill reads ${JSON.stringify(label)}, not "Plan 2/3"`)
   for (const call of calls)

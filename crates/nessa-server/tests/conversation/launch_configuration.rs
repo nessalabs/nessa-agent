@@ -773,3 +773,17 @@ fn a_coordinators_job_is_told_after_the_channel_and_before_its_style() {
     let job = coordinator.contributions().nth(2).unwrap();
     assert_eq!(job.text(), "\n\nYou are this channel's coordinator.");
 }
+
+#[test]
+fn a_team_launch_removes_every_credential_a_personal_launch_passes_on() {
+    use nessa_agent_launch::spec::{launch_spec, LaunchAgent};
+    for (agent, launched) in [
+        (AgentId::Claude, LaunchAgent::Claude),
+        (AgentId::Codex, LaunchAgent::Codex),
+    ] {
+        let removed = launch_spec(launched).removed_credentials;
+        for name in super::credential_names(agent) {
+            assert!(removed.iter().any(|kept| kept == name), "{agent:?} {name}");
+        }
+    }
+}

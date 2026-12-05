@@ -17,6 +17,7 @@ import type {
   ChannelDraft,
   ChannelFailure,
   ChannelStep,
+  OwnerOption,
   ResourceKind,
 } from "../model/channel-draft"
 import {
@@ -151,6 +152,11 @@ export interface WorkspaceState {
   readonly sections: readonly Section[]
   readonly channels: readonly Channel[]
   readonly sessions: Readonly<Record<string, SessionSummary>>
+  /**
+   * Chats someone shared with the person, by id: opened in the same pane as
+   * the person's own, never listed with them (each carries its `access`).
+   */
+  readonly guests: Readonly<Record<string, SessionSummary>>
   readonly drafts: Readonly<Record<string, Draft>>
   /** The person's terminals, by id, as the gateway last listed them (`model/terminal.ts`). */
   readonly terminals: Readonly<Record<string, TerminalEntry>>
@@ -180,6 +186,7 @@ export interface WorkspaceState {
   readonly outbox: Readonly<Record<string, readonly TurnMessage[]>>
   /** Why a conversation a pane shows could not be read, by session. */
   readonly transcriptFailures: Readonly<Record<string, WorkspaceFailureReason>>
+  readonly recentlyShown: readonly string[]
   /**
    * Sessions the source removed, newest last, with the summary revision it
    * removed them at, so an older summary — an index read before the
@@ -383,6 +390,12 @@ export interface ChannelCreation {
    * Create sent now would leave out files the person already dropped.
    */
   readonly landing: readonly string[]
+  /**
+   * Who the gateway says the channel may be given to, read once for this
+   * opening (`owner.choices`); empty until it answers, and where teams are
+   * not shown. With more than one, the flow asks who should own it.
+   */
+  readonly owners: readonly OwnerOption[]
 }
 
 /**
@@ -503,6 +516,7 @@ export const initialWorkspace: WorkspaceState = {
   sections: [],
   channels: [],
   sessions: {},
+  guests: {},
   drafts: {},
   terminals: {},
   transcripts: {},
@@ -510,6 +524,7 @@ export const initialWorkspace: WorkspaceState = {
   conversationRevisions: {},
   outbox: {},
   transcriptFailures: {},
+  recentlyShown: [],
   removed: [],
   outputPins: [],
   outputsDeletable: false,
@@ -572,7 +587,7 @@ export function sessionOf(
   state: WorkspaceState,
   sessionId: string,
 ): SessionSummary | undefined {
-  return entry(state.sessions, sessionId)
+  return entry(state.sessions, sessionId) ?? entry(state.guests, sessionId)
 }
 
 export function draftOf(state: WorkspaceState, sessionId: string): Draft | undefined {
@@ -592,6 +607,10 @@ export function withSession(
   state: WorkspaceState,
   session: SessionSummary,
 ): WorkspaceState {
+  if (session.access !== undefined) {
+    if (entry(state.guests, session.id) === session) return state
+    return { ...state, guests: { ...state.guests, [session.id]: session } }
+  }
   if (entry(state.sessions, session.id) === session) return state
   return { ...state, sessions: { ...state.sessions, [session.id]: session } }
 }
@@ -721,14 +740,22 @@ export function withTranscript(
   const answer = entry(state.answers, id)
   const choice = entry(state.accessChoices, id)
   const access = settledBy(choice, transcript)
+  const shown = shownIds(state)
+  const recentlyShown = shownRecently(state.recentlyShown, shown)
   const transcripts = keptConversations(
     { ...state.transcripts, [id]: transcript },
-    shownIds(state),
-    (sessionId) => sessionOf(state, sessionId)?.updatedAt ?? 0,
+    shown,
+    (sessionId) => {
+      const at = recentlyShown.indexOf(sessionId)
+      return at >= 0
+        ? Number.MAX_SAFE_INTEGER - at
+        : (sessionOf(state, sessionId)?.updatedAt ?? 0)
+    },
   )
   return {
     ...state,
     transcripts,
+    recentlyShown,
     conversationRevisions: { ...state.conversationRevisions, [id]: transcript.revision },
     // Held now, so a read that failed before no longer matters.
     transcriptFailures: without(state.transcriptFailures, id),
@@ -748,6 +775,19 @@ export function withTranscript(
           ? { ...state.accessChoices, [id]: access }
           : without(state.accessChoices, id),
   }
+}
+
+function shownRecently(
+  before: readonly string[],
+  shown: ReadonlySet<string>,
+): readonly string[] {
+  const next = [...shown, ...before.filter((id) => !shown.has(id))].slice(
+    0,
+    retention.recentlyShown,
+  )
+  return next.length === before.length && next.every((id, at) => id === before[at])
+    ? before
+    : next
 }
 
 /** A record without `key`; the same record when it has no such key. */
@@ -882,6 +922,7 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
     ...state,
     panels: without(state.panels, sessionId),
     sessions: without(state.sessions, sessionId),
+    guests: without(state.guests, sessionId),
     transcripts: without(state.transcripts, sessionId),
     conversationRevisions: without(state.conversationRevisions, sessionId),
     transcriptFailures: without(state.transcriptFailures, sessionId),

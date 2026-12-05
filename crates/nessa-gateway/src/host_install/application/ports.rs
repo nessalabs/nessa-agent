@@ -1,5 +1,5 @@
-use crate::host_install::domain::{Data, HostState, VersionName};
 use crate::server::listen_record::ListenRecord;
+use nessa_host_core::install::{Data, HostState, VersionName};
 use serde_json::Value;
 use std::path::Path;
 

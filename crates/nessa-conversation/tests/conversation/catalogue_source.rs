@@ -1,5 +1,6 @@
 use super::super::store::LocalConversationStore;
 use super::*;
+use crate::domain::Creation;
 use crate::{
     application::{
         AccessAction, AccessAsk, AccessDecision, AccessDenial, CatalogueEntryAccess, CatalogueHead,
@@ -111,6 +112,7 @@ fn caller() -> crate::application::ConversationCaller {
         principal_id: PrincipalId::new("alice").unwrap(),
         surface_id: "panel".into(),
         action_id: "read".into(),
+        person: None,
     }
 }
 fn scope(incarnation: &str) -> Scope {
@@ -126,18 +128,21 @@ fn scope(incarnation: &str) -> Scope {
 fn owned(id: &ConversationId, owner: &str) -> Conversation {
     Conversation::new(
         id.clone(),
-        nessa_auth::domain::Owner::person(
-            OrganizationId::new("org").unwrap(),
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new(owner).unwrap(),
+            ),
             PrincipalId::new(owner).unwrap(),
-        ),
-        "panel".into(),
-        "create".into(),
-        1,
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("model").unwrap(),
         ConversationApprovalMode::Ask,
     )
-    .unwrap()
 }
 fn pass(scope: Scope, boundary: u64) -> CataloguePass {
     CataloguePass {

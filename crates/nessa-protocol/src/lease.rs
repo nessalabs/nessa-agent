@@ -188,12 +188,18 @@ pub const MAX_FETCHES_IN_FLIGHT: usize = nessa_types::leases::MAX_ASKED_FETCHES;
 /// gateway keeps within it by leaving no more than this unanswered.
 pub const MAX_ARTIFACT_READS_IN_FLIGHT: usize = 4;
 
-/// A harness's bytes, base64 on the wire.
+/// A harness's bytes, base64 on the wire, at most [`MAX_DATA_BYTES`]:
+/// neither written nor read when longer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Data(pub Vec<u8>);
 
 impl Serialize for Data {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if self.0.len() > MAX_DATA_BYTES {
+            return Err(serde::ser::Error::custom(
+                "data larger than a frame carries",
+            ));
+        }
         serializer.serialize_str(&STANDARD.encode(&self.0))
     }
 }

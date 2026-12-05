@@ -4,6 +4,7 @@ use crate::conversation_test_support::{
     fixture, mode_agents, mode_fixture, mode_fixture_with_summaries, MemoryRepository,
     MemorySummaries, ModeReadbackFault, ModeRecordChange, ModeTerminalFault, ProviderFactory,
 };
+use crate::domain::Creation;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -14,6 +15,7 @@ fn caller() -> ConversationCaller {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "desktop".into(),
         action_id: Uuid::new_v4().to_string(),
+        person: None,
     }
 }
 async fn current(
@@ -1041,22 +1043,23 @@ async fn terminal_loaded_conversation_must_be_the_pending_query_target() {
         .is_err());
     let opens = provider.open_calls.load(Ordering::SeqCst);
     let closes = provider.close_calls.load(Ordering::SeqCst);
-    *repository.mode_loaded_reply.lock().unwrap() = Some(
-        Conversation::new(
-            ConversationId::new(&Uuid::from_u128(2).to_string()).unwrap(),
+    *repository.mode_loaded_reply.lock().unwrap() = Some(Conversation::new(
+        ConversationId::new(&Uuid::from_u128(2).to_string()).unwrap(),
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
+            PrincipalId::new("person").unwrap(),
             "desktop".into(),
             "other-create".into(),
             1,
-            AgentId::Claude,
-            ConversationModelId::new("test").unwrap(),
-            ConversationApprovalMode::Ask,
         )
         .unwrap(),
-    );
+        AgentId::Claude,
+        ConversationModelId::new("test").unwrap(),
+        ConversationApprovalMode::Ask,
+    ));
     let blocked = service.read(id.clone(), caller()).await.unwrap();
     assert!(blocked.approval_mode_change.is_some());
     assert_eq!(
@@ -1244,18 +1247,21 @@ async fn retained_stopping_publication_rechecks_owner_after_summary_wait() {
 fn foreign_metadata() -> Conversation {
     Conversation::new(
         ConversationId::new(&Uuid::from_u128(2).to_string()).unwrap(),
-        nessa_auth::domain::Owner::person(
-            OrganizationId::new("org").unwrap(),
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             PrincipalId::new("person").unwrap(),
-        ),
-        "historical-window".into(),
-        "foreign-create".into(),
-        1,
+            "historical-window".into(),
+            "foreign-create".into(),
+            1,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("foreign-model").unwrap(),
         ConversationApprovalMode::Auto,
     )
-    .unwrap()
 }
 #[tokio::test]
 async fn metadata_query_target_fences_effect_entry_paths() {

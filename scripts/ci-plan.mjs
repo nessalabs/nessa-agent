@@ -101,6 +101,7 @@ export const RUST_TEST_PACKAGES = [
   "nessa-telemetry",
   "nessa-issues",
   "nessa-ssh-forward",
+  "nessa-host-core",
 ]
 
 /** The files API returns at most this many files; a list that long may be cut. */
@@ -214,6 +215,17 @@ function frontendPath(path) {
 }
 
 /** What a member's source would have to say to be reading this file. */
+/**
+ * Whether `text` names `name` as a whole path: `src/host` is named by
+ * `"src/host"` and `"src/host/window.ts"`, never by `"src/hosted.rs"`.
+ */
+function mentions(text, name) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return new RegExp(`(^|[^A-Za-z0-9_.-])${escaped}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`).test(
+    text,
+  )
+}
+
 function namesFor(path) {
   const parts = path.split("/")
   const names = [parts.at(-1)]
@@ -327,8 +339,8 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
       if (!member && (frontendPath(path) || path.endsWith(".md"))) {
         const names = namesFor(path)
         for (const candidate of graph.members) {
-          if (names.some((name) => candidate.text.includes(name))) {
-            if (names.some((name) => candidate.platformText.includes(name))) {
+          if (names.some((name) => mentions(candidate.text, name))) {
+            if (names.some((name) => mentions(candidate.platformText, name))) {
               platformTests = true
               reasons.push(`${path}: named by platform code in ${candidate.name}`)
             }

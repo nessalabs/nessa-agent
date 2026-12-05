@@ -10,13 +10,13 @@ mod compose {
     use crate::host_client::application::{
         host_status, install, list_hosts, open_host, remove_host, Bundles, Kind, Registry,
     };
-    use crate::host_client::domain::Cause;
     use crate::host_client::entrypoint::arguments::{BundleSource, HostAction};
     use crate::host_client::infrastructure::{
         ClockWaits, ConfigSshHosts, FileBundle, GatewayClaims, HostRunLock, LaptopRegistry,
         ProductReady, ReleaseBundle, SshHostLink, SystemBrowser, UnreachableRegistry,
     };
     use nessa_client_core::local_product::ProductCaller;
+    use nessa_host_core::client::Cause;
     use nessa_ssh_forward::domain::SshAlias;
     use nessa_ssh_forward::infrastructure::SshProgram;
     use std::cell::Cell;
@@ -27,31 +27,6 @@ mod compose {
     const LOCK_INTERVAL: Duration = Duration::from_secs(1);
     const LOCK_WAITS: u32 = 120;
 
-    fn private_directory(path: &Path) -> Result<(), String> {
-        use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(path)
-            .map_err(|error| format!("{} could not be made: {error}", path.display()))?;
-        let metadata = std::fs::symlink_metadata(path)
-            .map_err(|error| format!("{} could not be read: {error}", path.display()))?;
-        // SAFETY: getuid has no preconditions and cannot fail.
-        let uid = unsafe { libc::getuid() };
-        if !metadata.is_dir() || metadata.uid() != uid {
-            return Err(format!(
-                "{} is not a directory of this user",
-                path.display()
-            ));
-        }
-        if metadata.permissions().mode() & 0o077 != 0 {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).map_err(
-                |error| format!("{} could not be made private: {error}", path.display()),
-            )?;
-        }
-        Ok(())
-    }
-
     struct Places {
         home: PathBuf,
         sockets: PathBuf,
@@ -60,9 +35,7 @@ mod compose {
 
     fn places() -> Result<Places, String> {
         let home = crate::env::home_folder_from_system().ok_or("HOME is not set")?;
-        let sockets = home.join(".nessa/s");
-        private_directory(&home.join(".nessa"))?;
-        private_directory(&sockets)?;
+        let sockets = nessa_ssh_forward::infrastructure::socket_directory(&home)?;
         Ok(Places {
             cache: home.join(".nessa/host-bundles"),
             home,
@@ -294,7 +267,7 @@ mod compose {
 #[cfg(not(unix))]
 mod compose {
     use super::*;
-    use crate::host_client::domain::Cause;
+    use nessa_host_core::client::Cause;
 
     pub(super) fn receipt(invocation: &HostInvocation, _: &dyn Fn(&str)) -> Receipt {
         let _ = &invocation.action;

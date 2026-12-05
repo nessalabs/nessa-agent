@@ -3,6 +3,7 @@ use super::event_sequence::EventSequence;
 use super::passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT};
 use super::read_access::ReviewNoticeVisibility;
 use super::record_read::refusal_code;
+use super::session_journal::SocketJournal;
 use super::state::{note_limit, ProductRouteState};
 use super::subscription::{ConnectionSubscriptions, SubscriptionDeliveries, SubscriptionFrame};
 use super::wire::ready_frame;
@@ -34,6 +35,11 @@ use nessa_auth::application::ports::{
 use nessa_auth::application::session::{
     AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession, ScopedAppSession,
 };
+use nessa_auth::application::session::{
+    EnterGuestSession, GuestCallFacts, GuestEntry, GuestRefusal, SessionEnd, SessionKind,
+    GUEST_CREDENTIAL_PREFIX,
+};
+use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{Action, AudienceId, CredentialId};
 #[cfg(test)]
 use nessa_protocol::product::generated::wire_shape_product_session_ready;
@@ -78,11 +84,16 @@ pub trait SessionProof<S>: Send + Sync {
         socket: &'a S,
         state: &'a ProductRouteState,
     ) -> Box<dyn CredentialVerifier + 'a>;
+
+    /// The key this socket's transport proved, for a guest's statement.
+    fn proved_key(&self, _socket: &S) -> Option<DeviceKey> {
+        None
+    }
 }
 
 /// The browser socket's proof: the opaque bearer secret, checked by the
 /// composed `state.verifier`.
-struct BearerProof;
+pub(super) struct BearerProof;
 impl<S> SessionProof<S> for BearerProof {
     fn verifier<'a>(
         &'a self,
@@ -117,11 +128,70 @@ where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
     P: SessionProof<S>,
 {
+    match sign_in(&mut socket, &state, proof).await {
+        None => {}
+        Some(SignedIn::App {
+            app,
+            request_id,
+            client_id,
+            journal,
+        }) => {
+            super::app_session::serve(socket, state, *app, request_id, client_id, journal).await;
+        }
+        Some(SignedIn::Session(admitted)) => {
+            let SignedInSession {
+                request_id,
+                session,
+                standing,
+                journal,
+                handshake,
+            } = *admitted;
+            record_authenticated_surface(session.context().principal_id().as_str(), &handshake);
+            let ready = session_ready(&state, &session, &standing);
+            let response = match ResponseFrame::success(&request_id, &ready) {
+                Ok(frame) => OutgoingMessage::Response(frame),
+                Err(_) => return,
+            };
+            if send(state.settings.write_timeout(), &mut socket, response)
+                .await
+                .is_err()
+            {
+                return;
+            }
+            serve_authenticated(socket, state, session, handshake.client_id.into(), journal).await;
+        }
+    }
+}
+
+pub(super) enum SignedIn {
+    Session(Box<SignedInSession>),
+    App {
+        app: Box<ScopedAppSession>,
+        request_id: String,
+        client_id: String,
+        journal: Arc<SocketJournal>,
+    },
+}
+
+pub(super) struct SignedInSession {
+    pub(super) request_id: String,
+    pub(super) session: AuthenticatedSession,
+    pub(super) standing: Standing,
+    pub(super) journal: Arc<SocketJournal>,
+    pub(super) handshake: RecordedHandshake,
+}
+
+pub(super) async fn sign_in<S, P>(
+    socket: &mut S,
+    state: &ProductRouteState,
+    proof: &P,
+) -> Option<SignedIn>
+where
+    S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
+    P: SessionProof<S>,
+{
     let deadline = clock::now() + state.settings.handshake_timeout();
     let nonce = Uuid::new_v4().to_string();
-    // Wire timestamps use seconds. Round up from millisecond wall time so the
-    // advertisement never truncates the authentication window. Only the shared
-    // monotonic deadline below enforces it, including challenge delivery.
     let challenge_expires_at = state
         .clock
         .unix_milliseconds()
@@ -133,86 +203,93 @@ where
         nonce: nonce.clone(),
         expires_at: challenge_expires_at,
     };
-    let challenge =
-        match EventFrame::push("session.challenge", &challenge, CHALLENGE_EVENT_SEQUENCE, 0) {
-            Ok(frame) => OutgoingMessage::Event(frame),
-            Err(_) => return,
-        };
+    let challenge = OutgoingMessage::Event(
+        EventFrame::push("session.challenge", &challenge, CHALLENGE_EVENT_SEQUENCE, 0).ok()?,
+    );
     let authenticated = timeout_at(deadline, async {
-        send(state.settings.write_timeout(), &mut socket, challenge)
+        send(state.settings.write_timeout(), socket, challenge)
             .await
             .map_err(|_| (String::new(), "temporarily_unavailable"))?;
-        receive_authentication(&mut socket, &state, &nonce, deadline, proof).await
+        receive_authentication(socket, state, &nonce, deadline, proof).await
     })
     .await;
     let (request_id, entered, handshake) = match authenticated {
         Ok(Ok(value)) => value,
         Ok(Err((request_id, code))) => {
             if code != "handshake_timeout" {
-                let _ = send_error(
-                    state.settings.write_timeout(),
-                    &mut socket,
-                    &request_id,
-                    code,
-                )
-                .await;
+                let _ = send_error(state.settings.write_timeout(), socket, &request_id, code).await;
             }
             let reason = authentication_close_reason(code);
-            close_session(state.settings.write_timeout(), &mut socket, reason).await;
-            return;
+            close_session(state.settings.write_timeout(), socket, reason).await;
+            return None;
         }
         Err(_) => {
             close_session(
                 state.settings.write_timeout(),
-                &mut socket,
+                socket,
                 SessionCloseReason::HandshakeTimeout,
             )
             .await;
-            return;
+            return None;
         }
     };
-
-    let session = match entered {
-        Entered::Person(session) => session,
+    let (session, journal) = match entered {
+        Entered::Person(session) => {
+            match SocketJournal::enter(state, SessionKind::Person, session.clone()).await {
+                Ok(journal) => (session, journal),
+                Err(error) => {
+                    close_session(state.settings.write_timeout(), socket, close_reason(error))
+                        .await;
+                    return None;
+                }
+            }
+        }
+        Entered::Guest(session, journal) => (session, *journal),
         Entered::App(app) => {
-            super::app_session::serve(socket, state, *app, request_id, handshake.client_id).await;
-            return;
+            let journal =
+                match SocketJournal::enter(state, SessionKind::App, app.app_identity().clone())
+                    .await
+                {
+                    Ok(journal) => journal,
+                    Err(error) => {
+                        close_session(state.settings.write_timeout(), socket, close_reason(error))
+                            .await;
+                        return None;
+                    }
+                };
+            return Some(SignedIn::App {
+                app,
+                request_id,
+                client_id: handshake.client_id,
+                journal: Arc::new(journal),
+            });
         }
     };
-    let (session, snapshot) = match current_identity(&state, &session).await {
+    let journal = Arc::new(journal);
+    let (session, standing) = match current_identity(state, &session).await {
         Ok(current) => current,
         Err(error) => {
-            close_session(
-                state.settings.write_timeout(),
-                &mut socket,
-                close_reason(error),
-            )
-            .await;
-            return;
+            close_session(state.settings.write_timeout(), socket, close_reason(error)).await;
+            return None;
         }
     };
-    record_authenticated_surface(session.context().principal_id().as_str(), &handshake);
-    let ready = session_ready(&state, &session, &snapshot);
-    let response = match ResponseFrame::success(&request_id, &ready) {
-        Ok(frame) => OutgoingMessage::Response(frame),
-        Err(_) => return,
-    };
-    if send(state.settings.write_timeout(), &mut socket, response)
-        .await
-        .is_err()
-    {
-        return;
-    }
-
-    serve_authenticated(socket, state, session, handshake.client_id.into()).await;
+    Some(SignedIn::Session(Box::new(SignedInSession {
+        request_id,
+        session,
+        standing,
+        journal,
+        handshake,
+    })))
 }
 
 /// Surface and client id a successful handshake named. Neither grants
 /// permissions; the credential's principal is the identity.
-struct RecordedHandshake {
-    client_id: String,
+pub(super) struct RecordedHandshake {
+    pub(super) client_id: String,
     surface_kind: &'static str,
     surface_instance: String,
+    pub(super) client: serde_json::Value,
+    pub(super) surface: serde_json::Value,
 }
 
 /// Write the handshake's surface to the gateway log. The callsite is not
@@ -304,6 +381,8 @@ fn bounded_surface(params: &SessionAuthenticateParams) -> Result<RecordedHandsha
         client_id: params.client.id.clone(),
         surface_kind: params.surface.kind.as_str(),
         surface_instance: params.surface.instance.clone(),
+        client: serde_json::to_value(&params.client).map_err(|_| "unauthorized")?,
+        surface: serde_json::to_value(&params.surface).map_err(|_| "unauthorized")?,
     })
 }
 
@@ -379,6 +458,7 @@ where
         let verifier = BrowserSessionVerifier {
             store: store.as_ref(),
             expected_origin,
+            served: &state.browser.served,
             now: state.clock.unix_seconds(),
         };
         let identity = (ResumeSession {
@@ -410,6 +490,18 @@ where
         };
         return Ok((frame.id, Entered::Person(identity), handshake));
     }
+    let proved = proof.proved_key(socket);
+    if let Some(entered) = enter_guest(state, proved, &params.credential).await {
+        return match entered {
+            Ok((identity, journal)) => Ok((
+                frame.id,
+                Entered::Guest(identity, Box::new(journal)),
+                handshake,
+            )),
+            Err(AccessError::Unavailable) => Err((frame.id, "temporarily_unavailable")),
+            Err(_) => Err((frame.id, "unauthorized")),
+        };
+    }
     let evidence = CredentialEvidence::new(params.credential.into_bytes())
         .map_err(|_| (frame.id.clone(), "unauthorized"))?;
     let verifier = proof.verifier(socket, state);
@@ -419,19 +511,20 @@ where
         access: state.access.as_ref(),
         clock: state.clock.as_ref(),
     }
-    .execute(&evidence, &state.audience)
+    .execute_identified(&evidence, &state.audience)
     .await;
     let session = match session {
         Ok(session) => Entered::Person(session),
-        // The ordinary verifier never accepts an app's credential. Only
-        // when it refuses one is the same evidence asked as an app's.
-        Err(error) if !retryable_access_error(error) => {
+        Err(refused) if !retryable_access_error(refused.error) => {
             match super::app_session::authenticate(state, &evidence).await {
                 Some(Ok(app)) => Entered::App(Box::new(app)),
                 Some(Err(app_error)) if retryable_access_error(app_error) => {
                     return Err((frame.id, "temporarily_unavailable"));
                 }
-                _ => return Err((frame.id, "unauthorized")),
+                _ => {
+                    super::session_journal::refused_sign_in(state, &refused);
+                    return Err((frame.id, "unauthorized"));
+                }
             }
         }
         Err(_) => return Err((frame.id, "temporarily_unavailable")),
@@ -442,10 +535,184 @@ where
     Ok((frame.id, session, handshake))
 }
 
-/// Who a handshake signed in: a person's surface, or an installed app.
+/// Who a handshake signed in: a person's surface, an organization's guest,
+/// or an installed app.
 enum Entered {
     Person(AuthenticatedSession),
+    Guest(AuthenticatedSession, Box<SocketJournal>),
     App(Box<ScopedAppSession>),
+}
+
+/// What a session stands on now: the registry's credential, or a guest's
+/// live statement held by the guest roster.
+pub(super) enum Standing {
+    Registry(Box<AccessSnapshot>),
+    Guest { revision: u64 },
+}
+
+impl Standing {
+    fn revision(&self) -> u64 {
+        match self {
+            Self::Registry(snapshot) => snapshot.revision,
+            Self::Guest { revision } => *revision,
+        }
+    }
+}
+
+pub(super) fn is_guest(session: &AuthenticatedSession) -> bool {
+    session
+        .context()
+        .credential_id()
+        .as_str()
+        .starts_with(GUEST_CREDENTIAL_PREFIX)
+}
+
+pub(super) fn guest_admits(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    method: &str,
+) -> Result<bool, AccessError> {
+    let guests = state
+        .accounts
+        .guests
+        .as_ref()
+        .ok_or(AccessError::InvalidCredential)?;
+    let active = guests
+        .roster
+        .current_by_credential(session.context().credential_id())
+        .is_some();
+    guests.calls.admits(&GuestCallFacts {
+        guest: session.context().principal_id().as_str(),
+        method,
+        active,
+    })
+}
+
+fn guest_changes(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+) -> Option<tokio::sync::watch::Receiver<u64>> {
+    if !is_guest(session) {
+        return None;
+    }
+    state
+        .accounts
+        .guests
+        .as_ref()
+        .map(|guests| guests.roster.changes())
+}
+
+pub(super) async fn expired(state: &ProductRouteState, session: &AuthenticatedSession) {
+    while let Some(expires_at) = current_expiry(state, session) {
+        let remaining = expires_at.saturating_sub(state.clock.unix_seconds());
+        if remaining == 0 {
+            return;
+        }
+        clock::sleep(Duration::from_secs(remaining.min(3600))).await;
+    }
+    std::future::pending::<()>().await;
+}
+
+fn current_expiry(state: &ProductRouteState, session: &AuthenticatedSession) -> Option<u64> {
+    if !is_guest(session) {
+        return session.expires_at();
+    }
+    Some(
+        state
+            .accounts
+            .guests
+            .as_ref()
+            .and_then(|guests| {
+                guests
+                    .roster
+                    .current_by_credential(session.context().credential_id())
+            })
+            .and_then(|current| current.identity().expires_at())
+            .unwrap_or(0),
+    )
+}
+
+fn guest_current(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+) -> Result<(AuthenticatedSession, Standing), AccessError> {
+    let guests = state
+        .accounts
+        .guests
+        .as_ref()
+        .ok_or(AccessError::InvalidCredential)?;
+    let credential = session.context().credential_id();
+    let current = guests
+        .roster
+        .current_by_credential(credential)
+        .ok_or_else(|| match guests.roster.ended_by_credential(credential) {
+            Some(SessionEnd::Unlinked | SessionEnd::Replaced | SessionEnd::HungUp) => {
+                AccessError::InactiveMembership
+            }
+            Some(SessionEnd::Closed | SessionEnd::Expired | SessionEnd::RefreshRefused) | None => {
+                AccessError::CredentialExpired
+            }
+        })?;
+    if current.principal() != session.context().principal_id() {
+        return Err(AccessError::IdentityMismatch);
+    }
+    Ok((
+        current.identity().clone(),
+        Standing::Guest {
+            revision: current.facts().registry_revision(),
+        },
+    ))
+}
+
+async fn enter_guest(
+    state: &ProductRouteState,
+    proved: Option<DeviceKey>,
+    credential: &str,
+) -> Option<Result<(AuthenticatedSession, SocketJournal), AccessError>> {
+    let guests = Arc::clone(state.accounts.guests.as_ref()?);
+    let proved = proved?;
+    let statement = nessa_auth::adapters::org_statement::open(credential).ok()?;
+    state.conversation.service.as_ref()?;
+    let Some(journal) = state.accounts.sessions.clone() else {
+        return Some(Err(AccessError::Unavailable));
+    };
+    let state = state.clone();
+    let roster = Arc::clone(&guests.roster);
+    let entered = roster
+        .transact(move |transition| async move {
+            let service = state
+                .conversation
+                .service
+                .as_ref()
+                .ok_or(GuestRefusal::Unavailable)?;
+            let ticket = guests
+                .roster
+                .mint(&transition, &proved)
+                .ok_or(GuestRefusal::Unavailable)?;
+            let session = EnterGuestSession {
+                links: &super::org_link::ServiceLinks(service),
+                clock: state.clock.as_ref(),
+                this_gateway: &guests.this_gateway,
+                organization: &guests.organization,
+                audience: &state.audience,
+                journal: journal.as_ref(),
+                held: guests.roster.as_ref(),
+            }
+            .execute(&statement, &proved, GuestEntry::New(ticket.session()))
+            .await?;
+            let (slot, held) = guests.roster.hold(&transition, ticket, session);
+            let identity = held.identity().clone();
+            let journal = SocketJournal::guest(&state, guests, slot, identity.clone());
+            Ok((identity, journal))
+        })
+        .await;
+    Some(entered.map_err(|refusal| match refusal {
+        GuestRefusal::Unavailable => AccessError::Unavailable,
+        refusal => {
+            tracing::info!(?refusal, "guest session refused");
+            AccessError::InvalidCredential
+        }
+    }))
 }
 
 fn credential_admin_code(error: CredentialAdminError) -> &'static str {
@@ -455,6 +722,7 @@ fn credential_admin_code(error: CredentialAdminError) -> &'static str {
         CredentialAdminError::Capacity => "credential_capacity",
         CredentialAdminError::NotFound => "credential_not_found",
         CredentialAdminError::Unavailable => "credential_store_unavailable",
+        CredentialAdminError::NameRequired => "display_name_required",
     }
 }
 
@@ -613,6 +881,8 @@ struct Places<'a> {
     /// The client id its handshake named (`nessa-browser`, `nessa-cli`, …):
     /// claimed, never proof, and kept with each send it makes.
     client: Option<&'a str>,
+    /// Where this socket's denied calls are journaled.
+    journal: Option<&'a SocketJournal>,
 }
 
 enum WireResponse {
@@ -939,11 +1209,7 @@ enum AuthenticatedInput {
 
 type AuthorityCheck<'a> = Pin<Box<dyn Future<Output = Option<AccessError>> + Send + 'a>>;
 type RefreshCheck<'a> = Pin<
-    Box<
-        dyn Future<Output = Result<(AuthenticatedSession, AccessSnapshot), AccessError>>
-            + Send
-            + 'a,
-    >,
+    Box<dyn Future<Output = Result<(AuthenticatedSession, Standing), AccessError>> + Send + 'a>,
 >;
 
 /// An authenticated connection from a client its tests name `test-client`.
@@ -952,7 +1218,11 @@ async fn run_authenticated<S>(socket: S, state: ProductRouteState, session: Auth
 where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
-    serve_authenticated(socket, state, session, "test-client".into()).await;
+    let journal = SocketJournal::enter(&state, SessionKind::Person, session.clone())
+        .await
+        .map(Arc::new)
+        .expect("the test session is journaled");
+    serve_authenticated(socket, state, session, "test-client".into(), journal).await;
 }
 
 /// Serve an authenticated connection from `client`, the id its handshake
@@ -962,6 +1232,7 @@ async fn serve_authenticated<S>(
     mut state: ProductRouteState,
     session: AuthenticatedSession,
     client: Arc<str>,
+    journal: Arc<SocketJournal>,
 ) where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
@@ -1007,16 +1278,21 @@ async fn serve_authenticated<S>(
     // A waiting review is a snapshot on the ordinary lane. Abort this before
     // the lane's sender is dropped: the task holds one, and the writer
     // finishes only when every sender is gone.
-    let mut notice_task = state.conversation.permission_rules.clone().map(|board| {
-        tokio::spawn(forward_review_notices(
-            board,
-            ordinary_send.clone(),
-            Arc::clone(&ordinary_slots),
-            state.clone(),
-            session.clone(),
-            authority_updates,
-        ))
-    });
+    let mut notice_task = state
+        .conversation
+        .permission_rules
+        .clone()
+        .filter(|_| !is_guest(&session))
+        .map(|board| {
+            tokio::spawn(forward_review_notices(
+                board,
+                ordinary_send.clone(),
+                Arc::clone(&ordinary_slots),
+                state.clone(),
+                session.clone(),
+                authority_updates,
+            ))
+        });
     // This connection's place for its window (`workspace.publish`), withdrawn
     // when the socket goes and this is dropped.
     let (window, window_commands) = match state.conversation.service.as_ref() {
@@ -1084,20 +1360,9 @@ async fn serve_authenticated<S>(
     let mut current_state = interval(state.settings.current_state_interval());
     current_state.set_missed_tick_behavior(MissedTickBehavior::Delay);
     current_state.tick().await;
-    let expiry = async {
-        if let Some(expires_at) = session.expires_at() {
-            loop {
-                let remaining = expires_at.saturating_sub(state.clock.unix_seconds());
-                if remaining == 0 {
-                    break;
-                }
-                clock::sleep(Duration::from_secs(remaining.min(3600))).await;
-            }
-        } else {
-            std::future::pending::<()>().await;
-        }
-    };
+    let expiry = expired(&state, &session);
     tokio::pin!(expiry);
+    let mut guest_changes = guest_changes(&state, &session);
     // Admission retains a response slot through the physical write (a record's
     // until the writer takes it to send, row R64), so a stalled sink
     // does not stop this owner from receiving or dispatching controls.
@@ -1199,10 +1464,10 @@ async fn serve_authenticated<S>(
             current = async { refresh.as_mut().expect("refresh selected while pending").await }, if refresh.is_some() => {
                 refresh = None;
                 match current {
-                    Ok((_, snapshot)) => {
+                    Ok((_, standing)) => {
                         review_authority.send_if_modified(|revision| {
-                            if *revision != snapshot.revision {
-                                *revision = snapshot.revision;
+                            if *revision != standing.revision() {
+                                *revision = standing.revision();
                                 true
                             } else {
                                 false
@@ -1218,6 +1483,14 @@ async fn serve_authenticated<S>(
             }
             _ = current_state.tick(), if refresh.is_none() => {
                 refresh = Some(Box::pin(current_identity(&state, &session)));
+                None
+            }
+            changed = async { guest_changes.as_mut().expect("guest changes selected while present").changed().await }, if guest_changes.is_some() && refresh.is_none() => {
+                if changed.is_err() {
+                    guest_changes = None;
+                } else {
+                    refresh = Some(Box::pin(current_identity(&state, &session)));
+                }
                 None
             }
             permit = refusal_send.reserve(), if app_refusal.is_some() => {
@@ -1447,6 +1720,7 @@ async fn serve_authenticated<S>(
         let request_window = std::sync::Arc::downgrade(&window);
         let request_terminals = std::sync::Arc::downgrade(&terminals);
         let request_client = client.clone();
+        let request_journal = journal.clone();
         let task = tokio::spawn(async move {
             if matches!(class, ResponseClass::Record) {
                 let (request, permit) = admitted.into_parts();
@@ -1477,6 +1751,7 @@ async fn serve_authenticated<S>(
                         window: window.as_deref().and_then(Option::as_ref),
                         terminals: terminals.as_deref().and_then(Option::as_ref),
                         client: Some(&request_client),
+                        journal: Some(&request_journal),
                     },
                 )
                 .await;
@@ -1985,6 +2260,17 @@ fn passive_access_failure(request_id: &str, error: AccessError) -> WireResponse 
     WireResponse::ordinary(failure(request_id, code.as_str()))
 }
 
+fn refused_with(response: &OutgoingMessage, code: &str) -> bool {
+    matches!(
+        response,
+        OutgoingMessage::Response(ResponseFrame {
+            ok: false,
+            error: Some(error),
+            ..
+        }) if error.code == code
+    )
+}
+
 /// A request on a connection with no window to publish: the tests' way in.
 #[cfg(test)]
 pub(super) async fn dispatch(
@@ -2010,8 +2296,12 @@ async fn dispatch_on(
     places: Places<'_>,
 ) -> OutgoingMessage {
     let method = admitted.request().frame().method.clone();
+    let journal = places.journal;
     let response = answer_request(state, session, admitted, places).await;
     super::conversation::trace_refused_command(&method, &response);
+    if let Some(journal) = journal.filter(|_| refused_with(&response, "forbidden")) {
+        journal.denied(session, &method);
+    }
     response
 }
 
@@ -2026,7 +2316,8 @@ async fn answer_request(
 ) -> OutgoingMessage {
     let (request, _permit) = admitted.into_parts();
     let frame = request.frame();
-    let (session, snapshot) = match current_identity(state, session).await {
+    let session_of_socket = session;
+    let (session, standing) = match current_identity(state, session).await {
         Ok(current) => current,
         Err(_) => return failure(&frame.id, "unauthorized"),
     };
@@ -2049,7 +2340,10 @@ async fn answer_request(
         {
             return failure(&frame.id, "unauthorized");
         }
-        return success(&frame.id, &session_ready(state, &session, &snapshot));
+        return success(&frame.id, &session_ready(state, &session, &standing));
+    }
+    if frame.method == "session.refresh" {
+        return super::session_refresh::answer(state, session_of_socket, frame).await;
     }
     match super::read_access::admit_request(state, &session, frame).await {
         Ok(initiation) => {
@@ -2107,6 +2401,13 @@ pub(super) async fn admit_now(
     method: &str,
 ) -> Result<AuthenticatedSession, &'static str> {
     let current = current_session_now(state, session).await?;
+    if is_guest(&current) {
+        return match guest_admits(state, &current, method) {
+            Ok(true) => Ok(current),
+            Ok(false) => Err("forbidden"),
+            Err(_) => Err("temporarily_unavailable"),
+        };
+    }
     if !super::read_access::admit_paired_read(state, &current, method).await? {
         admit_action(state, &current, method).await?;
     }
@@ -2390,7 +2691,11 @@ async fn dispatch_authorized(
         | ProductMethod::ChannelSetHome
         | ProductMethod::ChannelFolderPack
         | ProductMethod::ChannelFolderRead
-        | ProductMethod::ChannelFolderSeed => super::channel::dispatch(state, session, frame).await,
+        | ProductMethod::ChannelFolderSeed
+        | ProductMethod::OwnerTransfer => super::channel::dispatch(state, session, frame).await,
+        ProductMethod::OwnerChoices | ProductMethod::OwnerPeople => {
+            super::owners::dispatch(state, session, method, frame).await
+        }
         ProductMethod::GroupList
         | ProductMethod::GroupMembers
         | ProductMethod::GroupCreate
@@ -2401,6 +2706,31 @@ async fn dispatch_authorized(
         | ProductMethod::GroupRemoveMember => {
             super::groups::dispatch(state, session, method, frame).await
         }
+        ProductMethod::PersonRename => super::people::dispatch(state, session, frame).await,
+        ProductMethod::ShareGrant
+        | ProductMethod::ShareRevoke
+        | ProductMethod::ShareList
+        | ProductMethod::ShareReceived
+        | ProductMethod::ShareCandidates
+        | ProductMethod::ShareChats => super::shares::dispatch(state, session, frame).await,
+        ProductMethod::OrgKeys
+        | ProductMethod::OrgAttestGateway
+        | ProductMethod::OrgAttestSession => {
+            super::org_attest::dispatch(state, session, method, frame).await
+        }
+        ProductMethod::ShareOffer
+        | ProductMethod::ShareOfferRevoke
+        | ProductMethod::ShareOffers => {
+            super::share_offers::dispatch(state, session, method, frame).await
+        }
+        ProductMethod::GuestRefresh => super::guest::refresh(state, session, &frame).await,
+        ProductMethod::GuestKey | ProductMethod::GuestDial | ProductMethod::GuestHangUp => {
+            super::guest_dial::dispatch(state, session, method, frame).await
+        }
+        ProductMethod::OrgLink
+        | ProductMethod::OrgUnlink
+        | ProductMethod::OrgLinkStatus
+        | ProductMethod::OrgGatewayProof => super::org_link::dispatch(state, session, frame).await,
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             super::trusted_apps::dispatch(state, session, frame).await
         }
@@ -2793,6 +3123,7 @@ async fn dispatch_authorized(
         // methods this stage serves.
         ProductMethod::SessionAuthenticate
         | ProductMethod::AuthSession
+        | ProductMethod::SessionRefresh
         | ProductMethod::AgentsSubscribe
         | ProductMethod::AgentsUnsubscribe
         | ProductMethod::GrantsSubscribe
@@ -2831,11 +3162,23 @@ fn correlatable_invalid_request(text: &str) -> Option<OutgoingMessage> {
     Some(failure(request_id, "invalid_request"))
 }
 
-fn session_ready(
+pub(super) fn session_ready(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-    snapshot: &AccessSnapshot,
+    standing: &Standing,
 ) -> ProductSessionReady {
+    let Standing::Registry(snapshot) = standing else {
+        return ready_frame(
+            state.gateway_id().as_str(),
+            session,
+            Vec::new(),
+            PRODUCT_READY_METHODS
+                .iter()
+                .filter(|method| guest_admits(state, session, method).unwrap_or(false))
+                .map(|method| (*method).to_owned())
+                .collect(),
+        );
+    };
     let grants = snapshot
         .credential
         .grants()
@@ -2864,15 +3207,16 @@ async fn current_snapshot(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
 ) -> Result<AccessSnapshot, AccessError> {
-    current_identity(state, session)
-        .await
-        .map(|(_, snapshot)| snapshot)
+    match current_identity(state, session).await? {
+        (_, Standing::Registry(snapshot)) => Ok(*snapshot),
+        (_, Standing::Guest { .. }) => Err(AccessError::InvalidCredential),
+    }
 }
 
-async fn current_identity(
+pub(super) async fn current_identity(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-) -> Result<(AuthenticatedSession, AccessSnapshot), AccessError> {
+) -> Result<(AuthenticatedSession, Standing), AccessError> {
     timeout(
         state.settings.handshake_timeout(),
         current_identity_inner(state, session),
@@ -2884,7 +3228,10 @@ async fn current_identity(
 async fn current_identity_inner(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-) -> Result<(AuthenticatedSession, AccessSnapshot), AccessError> {
+) -> Result<(AuthenticatedSession, Standing), AccessError> {
+    if is_guest(session) {
+        return guest_current(state, session);
+    }
     if let Some(id) = &state.browser.session_id {
         let store = state
             .browser
@@ -2918,6 +3265,7 @@ async fn current_identity_inner(
         let verifier = BrowserSessionVerifier {
             store: store.as_ref(),
             expected_origin,
+            served: &state.browser.served,
             now: state.clock.unix_seconds(),
         };
         match (ResumeSession {
@@ -2929,7 +3277,9 @@ async fn current_identity_inner(
         .execute(&evidence, &state.audience)
         .await
         {
-            Ok(current) => return Ok(current),
+            Ok((current, snapshot)) => {
+                return Ok((current, Standing::Registry(Box::new(snapshot))))
+            }
             Err(error) => {
                 if let Some(reason) = invalidation_reason(error) {
                     store
@@ -2946,7 +3296,7 @@ async fn current_identity_inner(
     }
     .execute(session)
     .await?;
-    Ok((session.clone(), snapshot))
+    Ok((session.clone(), Standing::Registry(Box::new(snapshot))))
 }
 
 async fn ensure_browser_session_present(
@@ -3217,6 +3567,7 @@ mod tests {
     use super::super::state::SessionSettings;
     use super::route_fixture::*;
     use super::*;
+    use crate::conversation::domain::Creation;
 
     /// A writer's close slot whose owner ended without a reason.
     fn no_close() -> oneshot::Receiver<SessionCloseReason> {
@@ -3428,6 +3779,10 @@ mod tests {
         include!("../../tests/product/socket/installed_apps.rs");
     }
 
+    mod session_journal_tests {
+        include!("../../tests/product/socket/session_journal.rs");
+    }
+
     mod voice_tests {
         include!("../../tests/product/socket/voice.rs");
     }
@@ -3459,7 +3814,7 @@ mod tests {
             .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(advertised, runtime);
         for method in PRODUCT_READY_METHODS {
-            if *method == "auth.session" {
+            if matches!(*method, "auth.session" | "session.refresh") {
                 continue;
             }
             assert!(
@@ -3628,18 +3983,21 @@ mod tests {
     fn owned_conversation(id: &str, owner: &str) -> Conversation {
         Conversation::new(
             ConversationId::new(id).unwrap(),
-            nessa_auth::domain::Owner::person(
-                OrganizationId::new("organization").unwrap(),
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("organization").unwrap(),
+                    PrincipalId::new(owner).unwrap(),
+                ),
                 PrincipalId::new(owner).unwrap(),
-            ),
-            "panel".into(),
-            "create".into(),
-            1,
+                "panel".into(),
+                "create".into(),
+                1,
+            )
+            .unwrap(),
             AgentId::Claude,
             ConversationModelId::new("model").unwrap(),
             ConversationApprovalMode::Ask,
         )
-        .unwrap()
     }
 
     fn repository_of(rows: Vec<Conversation>) -> Arc<MemoryRepository> {
@@ -4991,22 +5349,23 @@ mod tests {
         );
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         conversations
-            .create(
-                Conversation::new(
-                    id.clone(),
+            .create(Conversation::new(
+                id.clone(),
+                Creation::new(
                     nessa_auth::domain::Owner::person(
                         OrganizationId::new("organization").unwrap(),
                         PrincipalId::new("principal").unwrap(),
                     ),
+                    PrincipalId::new("principal").unwrap(),
                     "panel".into(),
                     "create".into(),
                     1,
-                    AgentId::Claude,
-                    ConversationModelId::new("model").unwrap(),
-                    ConversationApprovalMode::Ask,
                 )
                 .unwrap(),
-            )
+                AgentId::Claude,
+                ConversationModelId::new("model").unwrap(),
+                ConversationApprovalMode::Ask,
+            ))
             .await
             .unwrap();
         let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
@@ -6717,18 +7076,21 @@ mod tests {
                 id.clone(),
                 Conversation::new(
                     id.clone(),
-                    nessa_auth::domain::Owner::person(
-                        OrganizationId::new("organization").unwrap(),
+                    Creation::new(
+                        nessa_auth::domain::Owner::person(
+                            OrganizationId::new("organization").unwrap(),
+                            PrincipalId::new("principal").unwrap(),
+                        ),
                         PrincipalId::new("principal").unwrap(),
-                    ),
-                    "panel".into(),
-                    "create".into(),
-                    1,
+                        "panel".into(),
+                        "create".into(),
+                        1,
+                    )
+                    .unwrap(),
                     AgentId::Claude,
                     ConversationModelId::new("model").unwrap(),
                     ConversationApprovalMode::Ask,
-                )
-                .unwrap(),
+                ),
             );
             let source = Arc::new(RecordAdmissionSpy(AtomicU64::new(0)));
             let mut state = state
@@ -6975,7 +7337,12 @@ mod tests {
         let (state, _) = fixture(MembershipRole::Member);
         let session = authenticate(&state).await;
         let snapshot = current_snapshot(&state, &session).await.unwrap();
-        let value = serde_json::to_value(session_ready(&state, &session, &snapshot)).unwrap();
+        let value = serde_json::to_value(session_ready(
+            &state,
+            &session,
+            &Standing::Registry(Box::new(snapshot)),
+        ))
+        .unwrap();
         assert!(
             wire_shape_product_session_ready(&value),
             "producer readiness must satisfy its published schema: {} methods",
@@ -7910,6 +8277,7 @@ mod tests {
                 principal: PrincipalInputDto {
                     id: "principal".into(),
                     kind: PrincipalKindDto::Human,
+                    display_name: Some("Ada".to_owned()),
                 },
                 membership: MembershipInputDto {
                     id: "membership".into(),

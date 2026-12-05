@@ -1,5 +1,6 @@
 import { memo } from "react"
 import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
+import { KeptState } from "@nessa-ui/react/lib/kept-state"
 import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
 import { DesktopIcon } from "../../../ui/icons"
 import {
@@ -203,15 +204,16 @@ export const Message = memo(function Message({
         {groups.map((group, index) => {
           if (Array.isArray(group))
             return (
-              <ToolSteps
-                key={index}
-                steps={group}
-                settled={runSettled(
-                  group,
-                  index === groups.length - 1,
-                  message.working === true,
-                )}
-              />
+              <KeptState key={index} name={`tools-${index}`}>
+                <ToolSteps
+                  steps={group}
+                  settled={runSettled(
+                    group,
+                    index === groups.length - 1,
+                    message.working === true,
+                  )}
+                />
+              </KeptState>
             )
           // What the agent said is Markdown, whitespace and all: its line
           // breaks and blank lines are structure, so it is parsed, not set in

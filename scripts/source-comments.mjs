@@ -10,8 +10,17 @@ import { noProseComments } from "./eslint/no-prose-comments.mjs"
 
 export const cleanRust = [
   "crates/nessa-issues/",
+  "crates/nessa-deployment/",
+  "crates/nessa-agent-launch/",
+  "crates/nessa-sandbox/",
+  "crates/nessa-sandbox-runner/",
+  "crates/nessa-protocol/src/sandbox_runner.rs",
+  "crates/nessa-protocol/tests/sandbox_runner.rs",
+  "crates/nessa-postgres/",
+  "crates/nessa-server/src/composition/leader.rs",
   "crates/nessa-ssh-forward/",
   "crates/nessa-gateway/src/host_client/",
+  "crates/nessa-host-core/",
   "crates/nessa-gateway/src/remote_gateways/",
   "crates/nessa-gateway/tests/host_client/",
   "crates/nessa-conversation/src/application/service/host_notes.rs",
@@ -30,10 +39,15 @@ export const cleanRust = [
   "crates/nessa-server/tests/composition/issue_tools.rs",
 ]
 
-export const cleanCss = ["src/desktop/issues/"]
+export const cleanCss = ["src/desktop/issues/", "src/desktop/teams/"]
 
 export const cleanScripts = [
+  "verification/desktop/scripts/lib/replica-pair.mjs",
+  "verification/desktop/scripts/stress-steps/leaderKill.mjs",
+  "verification/desktop/scripts/stress-steps/leaderZombie.mjs",
+  "verification/desktop/scripts/two-replica.mjs",
   "src/desktop/issues/",
+  "src/desktop/teams/",
   "src/desktop/settings/model/settings-catalogue.ts",
   "src/desktop/settings/model/settings-catalogue.test.ts",
   "src/desktop/settings/ui/settings-view.test.tsx",
@@ -42,14 +56,87 @@ export const cleanScripts = [
   "packages/nessa-client/src/presentation/issue-api.ts",
   "packages/nessa-client/src/presentation/issue-feed.test.ts",
   "packages/nessa-client/src/protocol/issue-validate.ts",
+  "scripts/architecture/logical-gateway.mjs",
+  "scripts/architecture/phase-table.mjs",
+  "scripts/architecture/phase-table.test.mjs",
+  "scripts/architecture/teams-gateway-rules.mjs",
+  "scripts/architecture/teams-gateway-rules.test.mjs",
   "scripts/source-comments.mjs",
   "scripts/source-comments.test.mjs",
   "scripts/state-docs/probes/issues-core.mjs",
   "scripts/state-docs/probes/issues-desktop.mjs",
   "scripts/state-docs/probes/issues-github.mjs",
   "scripts/state-docs/probes/issues-source.mjs",
+  "scripts/state-docs/probes/model-egress.mjs",
+  "scripts/state-docs/probes/sandbox-turn.mjs",
+  "scripts/architecture/vendor-placement.mjs",
+  "scripts/architecture/vendor-placement.test.mjs",
+  "scripts/state-docs/model-copies.test.mjs",
+  "scripts/state-docs/probes/deployment-leader.mjs",
   "verification/desktop/scripts/issues-board.mjs",
   "verification/desktop/scripts/issues-github.mjs",
+  "verification/desktop/scripts/teams.mjs",
+  "scripts/architecture/fixtures/phase-table/built-step.mjs",
+  "scripts/architecture/fixtures/phase-table/placeholder-step.mjs",
+  "scripts/state-docs/adversary-actions.test.mjs",
+  "scripts/state-docs/probes/cell-routing.mjs",
+  "scripts/state-docs/probes/connector-refresh.mjs",
+  "scripts/state-docs/probes/cost-limits.mjs",
+  "scripts/state-docs/probes/hosted-restore.mjs",
+  "scripts/state-docs/probes/sandbox-lifecycle.mjs",
+  "scripts/state-docs/probes/sandbox-runner.mjs",
+  "scripts/state-docs/probes/team-profile.mjs",
+  "verification/desktop/scripts/enterprise-chaos.mjs",
+  "verification/desktop/scripts/stress-steps/attachmentGcVsHold.mjs",
+  "verification/desktop/scripts/stress-steps/connectorRefresh.mjs",
+  "verification/desktop/scripts/stress-steps/costLimitHard.mjs",
+  "verification/desktop/scripts/stress-steps/costLimitLateUsage.mjs",
+  "verification/desktop/scripts/stress-steps/costLimitLowered.mjs",
+  "verification/desktop/scripts/stress-steps/egressBudget.mjs",
+  "verification/desktop/scripts/stress-steps/egressFailover.mjs",
+  "verification/desktop/scripts/stress-steps/egressLedger.mjs",
+  "verification/desktop/scripts/stress-steps/egressTokenRefused.mjs",
+  "verification/desktop/scripts/stress-steps/hostedRestore.mjs",
+  "verification/desktop/scripts/stress-steps/nativeRouting.mjs",
+  "verification/desktop/scripts/stress-steps/orgRetire.mjs",
+  "verification/desktop/scripts/stress-steps/orgRouting.mjs",
+  "verification/desktop/scripts/stress-steps/ownerTransferVsCreate.mjs",
+  "verification/desktop/scripts/stress-steps/payerFixed.mjs",
+  "verification/desktop/scripts/stress-steps/publicOrigin.mjs",
+  "verification/desktop/scripts/stress-steps/replicaDrain.mjs",
+  "verification/desktop/scripts/stress-steps/routerStalePlacement.mjs",
+  "verification/desktop/scripts/stress-steps/sandboxAdopt.mjs",
+  "verification/desktop/scripts/stress-steps/sandboxCrash.mjs",
+  "verification/desktop/scripts/stress-steps/sandboxEgress.mjs",
+  "verification/desktop/scripts/stress-steps/sandboxLifecycle.mjs",
+  "verification/desktop/scripts/stress-steps/sandboxLostWake.mjs",
+  "verification/desktop/scripts/stress-steps/sandboxSleep.mjs",
+  "verification/desktop/scripts/stress-steps/sandboxTurn.mjs",
+  "verification/desktop/scripts/stress-steps/schemaRefusal.mjs",
+  "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
+  "verification/desktop/scripts/stress-steps/teamProfile.mjs",
+  "verification/desktop/scripts/stress-steps/teammatePlantsAgentConfig.mjs",
+  "verification/desktop/scripts/stress-steps/twoOrgAgents.mjs",
+  "verification/desktop/scripts/stress-steps/twoOrgIsolation.mjs",
+  "verification/desktop/scripts/stress-steps/twoOrgTelemetry.mjs",
+  "verification/desktop/scripts/stress-steps/usageReconcile.mjs",
+  "verification/desktop/scripts/stress-steps/usageSummary.mjs",
+  "scripts/mcp-test-server/scenarios/enterprise.mjs",
+  "scripts/mcp-test-server/scenarios/enterprise/",
+  "scripts/mcp-test-server/scripted-model.mjs",
+  "scripts/mcp-test-server/scripted-model.test.mjs",
+  "verification/desktop/scripts/chaos-actions/",
+  "verification/desktop/scripts/lib/enterprise-chaos-plan.mjs",
+  "verification/desktop/scripts/lib/enterprise-chaos-plan.test.mjs",
+  "verification/desktop/scripts/lib/enterprise-org.mjs",
+  "verification/desktop/scripts/lib/fake-model-provider.mjs",
+  "verification/desktop/scripts/lib/fake-model-provider.test.mjs",
+  "verification/desktop/scripts/lib/fake-oauth-rotating.mjs",
+  "verification/desktop/scripts/lib/fake-slack.mjs",
+  "verification/desktop/scripts/lib/stress-fixtures.mjs",
+  "verification/desktop/scripts/lib/stress-fixtures.test.mjs",
+  "verification/desktop/scripts/stress-fixtures/",
+  "verification/desktop/scripts/stress-steps/enterpriseSmoke.mjs",
 ]
 
 export const eslintFiles = cleanScripts.map((path) =>
@@ -262,10 +349,40 @@ export function isDoc(text, [start]) {
   return /^(?:\/\/\/|\/\/!|\/\*\*)/u.test(text.slice(start, start + 3))
 }
 
+export function addedProse(text, path, added) {
+  return commentRanges(text, path)
+    .filter((range) => !isDoc(text, range))
+    .map(([start]) => lineOf(text, start))
+    .filter((line) => added.has(line))
+}
+
+function changedSources(base) {
+  const fork = execFileSync("git", ["merge-base", base, "HEAD"], {
+    encoding: "utf8",
+  }).trim()
+  return execFileSync("git", ["diff", "--name-only", "--diff-filter=AM", fork], {
+    encoding: "utf8",
+  })
+    .split("\n")
+    .filter((path) =>
+      [".rs", ".css", ".ts", ".tsx", ".mjs", ".js"].includes(extname(path)),
+    )
+    .filter((path) => !path.includes("/generated/"))
+}
+
 function main(argv) {
   const [command, ...rest] = argv
   if (command === "check") {
     const failures = []
+    const baseAt = rest.indexOf("--base")
+    if (baseAt !== -1) {
+      const base = rest[baseAt + 1]
+      for (const path of changedSources(base)) {
+        const text = readFileSync(path, "utf8")
+        for (const line of addedProse(text, path, addedLines(base, path)))
+          failures.push(`${path}:${line}`)
+      }
+    }
     for (const path of cleanFiles()) {
       const text = readFileSync(path, "utf8")
       for (const [start] of commentRanges(text, path))
@@ -299,7 +416,9 @@ function main(argv) {
     }
     return
   }
-  console.error("usage: source-comments.mjs check | fix [--base <ref>] [paths...]")
+  console.error(
+    "usage: source-comments.mjs check [--base <ref>] | fix [--base <ref>] [paths...]",
+  )
   process.exitCode = 2
 }
 

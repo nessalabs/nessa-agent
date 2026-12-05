@@ -1,0 +1,37 @@
+{
+  "NessaGuest": {
+    "entityTypes": {
+      "Guest": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "active": { "type": "Boolean", "required": true }
+          },
+          "additionalAttributes": false
+        }
+      },
+      "Method": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "name": { "type": "String", "required": true }
+          },
+          "additionalAttributes": false
+        }
+      }
+    },
+    "actions": {
+      "call": {
+        "appliesTo": {
+          "principalTypes": ["Guest"],
+          "resourceTypes": ["Method"],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      }
+    }
+  }
+}

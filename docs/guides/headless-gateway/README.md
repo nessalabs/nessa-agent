@@ -80,9 +80,9 @@ Read the tunnel reachability address and create a device pairing invitation:
 
 ```bash
 NESSA_STAGE=prod NESSA_DATA_DIR=/var/lib/nessa nessa call server.reach \
-  --credential-file /var/lib/nessa/owner.token --params '{}'
+  --credential-file /var/lib/nessa/auth/surfaces/nessa-cli.token --params '{}'
 NESSA_STAGE=prod NESSA_DATA_DIR=/var/lib/nessa nessa call pairing.create \
-  --credential-file /var/lib/nessa/owner.token --params '{}'
+  --credential-file /var/lib/nessa/auth/surfaces/nessa-cli.token --params '{}'
 ```
 
 Use the reported `wss://` tunnel address and pairing code to pair Phone or

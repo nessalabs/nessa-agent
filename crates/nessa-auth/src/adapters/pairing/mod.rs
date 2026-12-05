@@ -23,9 +23,13 @@ pub use opaque::{
 };
 pub use opaque_ke::rand;
 pub use opaque_ke::rand::{CryptoRng, RngCore};
+#[cfg(test)]
+pub(crate) use tls::org_statement_message;
 pub use tls::{
-    relay_key, verify_relay_proof, verify_tunnel_origin, GatewayTrust, NativeIdentity,
-    NativeTransport, RELAY_PROOF_CONTEXT, TUNNEL_ORIGIN_CONTEXT,
+    relay_key, spki_of, verify_gateway_proof, verify_guest_relay_proof, verify_org_statement,
+    verify_relay_proof, verify_tunnel_origin, GatewayTrust, NativeIdentity, NativeTransport,
+    GATEWAY_PROOF_CONTEXT, GUEST_RELAY_CONTEXT, ORG_STATEMENT_CONTEXT, RELAY_PROOF_CONTEXT,
+    TUNNEL_ORIGIN_CONTEXT,
 };
 /// Maximum raw enrollment cryptographic message consumed by these adapters.
 /// Native framing independently validates the encoded envelope, including JSON

@@ -2,16 +2,70 @@
 //! original issuance permits entry. Callers still authorize each operation against
 //! fresh state and own invalidation/expiry handling for open connections.
 mod app;
+mod guest;
+mod journal;
 pub use app::{
     AdmitAppCall, AdmitAppUsage, AppCallAsk, AppUsage, AuthenticateAppSession,
     ReadCurrentAppSession, ScopedAppSession,
+};
+pub use guest::{
+    EnterGuestSession, GuestCallFacts, GuestCallPolicy, GuestEntry, GuestRefusal, GuestSession,
+    HeldGuests, GUEST_CREDENTIAL_PREFIX,
+};
+pub use journal::{
+    GuestRecordFacts, SessionEnd, SessionEvent, SessionJournal, SessionKind, SessionRecord,
 };
 
 use super::ports::{
     AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier,
     Decision, PolicyEvaluator, SessionEvidence, SessionVerifier,
 };
-use crate::domain::{Action, AudienceId, AuthContext, Resource, ResourceId};
+use crate::domain::{
+    Action, AudienceId, AuthContext, CredentialId, PrincipalId, Resource, ResourceId,
+};
+
+/// A session's exclusive deadline, shared by every copy of one session.
+///
+/// A socket holds its session across many concurrent reads; `session.refresh`
+/// moves the deadline for all of them at once. Only [`RefreshSession`] sets
+/// it, and only to the expiry of an identity token it just verified for the
+/// same credential, so nothing outside this module can extend a session.
+#[derive(Debug, Clone)]
+pub struct SessionDeadline(Option<std::sync::Arc<std::sync::atomic::AtomicU64>>);
+
+impl SessionDeadline {
+    fn new(expires_at: Option<u64>) -> Self {
+        Self(expires_at.map(|at| std::sync::Arc::new(std::sync::atomic::AtomicU64::new(at))))
+    }
+    fn get(&self) -> Option<u64> {
+        self.0
+            .as_ref()
+            .map(|at| at.load(std::sync::atomic::Ordering::Acquire))
+    }
+    /// Move the deadline to `expires_at` when that is later, and answer the
+    /// deadline now. It only moves later: an older token handed in after a
+    /// newer one cannot shorten a deadline the newer token set, and the
+    /// socket's expiry wait, asleep until that deadline, is never slept past.
+    fn extend(&self, expires_at: u64) -> Option<u64> {
+        self.0.as_ref().map(|at| {
+            at.fetch_max(expires_at, std::sync::atomic::Ordering::AcqRel)
+                .max(expires_at)
+        })
+    }
+}
+
+impl PartialEq for SessionDeadline {
+    fn eq(&self, other: &Self) -> bool {
+        self.get() == other.get()
+    }
+}
+impl Eq for SessionDeadline {}
+
+impl From<Option<u64>> for SessionDeadline {
+    fn from(expires_at: Option<u64>) -> Self {
+        Self::new(expires_at)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Verified session identity plus the lifetime and state revision checked at entry.
@@ -19,8 +73,8 @@ use crate::domain::{Action, AudienceId, AuthContext, Resource, ResourceId};
 pub struct AuthenticatedSession {
     /// Stable verified identity selectors; no cached role or permission.
     context: AuthContext,
-    /// Exclusive session expiration in Unix seconds.
-    expires_at: Option<u64>,
+    /// Exclusive session expiration in Unix seconds, shared by every copy.
+    expires_at: SessionDeadline,
     /// Committed revision checked during authentication, not a freshness guarantee.
     auth_revision: u64,
 }
@@ -32,8 +86,9 @@ impl AuthenticatedSession {
     }
 
     /// Exclusive session deadline in Unix seconds; callers cannot extend it.
+    /// Read it again after a wait: `session.refresh` can move it.
     pub fn expires_at(&self) -> Option<u64> {
-        self.expires_at
+        self.expires_at.get()
     }
 
     /// Committed revision at authentication, used to reject older snapshots.
@@ -159,7 +214,7 @@ impl ResumeSession<'_> {
                 credential.id().clone(),
                 credential.audience_id().clone(),
             ),
-            expires_at: credential.expires_at(),
+            expires_at: credential.expires_at().into(),
             auth_revision: snapshot.revision,
         };
         Ok((session, snapshot))
@@ -194,16 +249,52 @@ impl AuthenticateSession<'_> {
         evidence: &CredentialEvidence,
         audience: &AudienceId,
     ) -> Result<AuthenticatedSession, AccessError> {
-        let proof = self.verifier.verify(evidence, audience).await?;
+        self.execute_identified(evidence, audience)
+            .await
+            .map_err(|refused| refused.error)
+    }
+
+    /// [`Self::execute`], with a refusal naming the credential the proof
+    /// verified, and its principal once the access snapshot was read.
+    pub async fn execute_identified(
+        &self,
+        evidence: &CredentialEvidence,
+        audience: &AudienceId,
+    ) -> Result<AuthenticatedSession, RefusedSignIn> {
+        let proof = self
+            .verifier
+            .verify(evidence, audience)
+            .await
+            .map_err(RefusedSignIn::anonymous)?;
         let id = proof.credential_id;
-        let snapshot = self.access.read(&id).await?;
+        let snapshot = self.access.read(&id).await.map_err(|error| RefusedSignIn {
+            error,
+            credential: Some(id.clone()),
+            principal: None,
+        })?;
+        let refused = |error| RefusedSignIn {
+            error,
+            credential: Some(id.clone()),
+            principal: Some(snapshot.credential.principal_id().clone()),
+        };
+        self.entered(proof.expires_at, &id, &snapshot, audience)
+            .map_err(refused)
+    }
+
+    fn entered(
+        &self,
+        proof_expires_at: Option<u64>,
+        id: &CredentialId,
+        snapshot: &AccessSnapshot,
+        audience: &AudienceId,
+    ) -> Result<AuthenticatedSession, AccessError> {
         let credential = &snapshot.credential;
         let membership = &snapshot.membership;
-        if credential.id() != &id || credential.audience_id() != audience {
+        if credential.id() != id || credential.audience_id() != audience {
             return Err(AccessError::IdentityMismatch);
         }
         let now = self.clock.unix_seconds();
-        if proof.expires_at.is_some_and(|expiry| expiry <= now) || !credential.is_valid_at(now) {
+        if proof_expires_at.is_some_and(|expiry| expiry <= now) || !credential.is_valid_at(now) {
             return Err(AccessError::InvalidCredential);
         }
         if credential.principal_id() != membership.principal_id()
@@ -214,7 +305,7 @@ impl AuthenticateSession<'_> {
         if !membership.is_active() {
             return Err(AccessError::InactiveMembership);
         }
-        admit_session(self.policy, &snapshot)?;
+        admit_session(self.policy, snapshot)?;
         Ok(AuthenticatedSession {
             context: AuthContext::new(
                 credential.principal_id().clone(),
@@ -223,13 +314,82 @@ impl AuthenticateSession<'_> {
                 credential.id().clone(),
                 credential.audience_id().clone(),
             ),
-            expires_at: proof
-                .expires_at
+            expires_at: proof_expires_at
                 .into_iter()
                 .chain(credential.expires_at())
-                .min(),
+                .min()
+                .into(),
             auth_revision: snapshot.revision,
         })
+    }
+}
+
+/// Renew an open session with a newer identity token (`session.refresh`),
+/// without reconnecting. The token must verify to the same credential the
+/// session was opened with; the session's deadline, shared by every copy of
+/// it, becomes that token's expiry: never later than a token the provider
+/// issued (`TokenPathBound` in `docs/state/tla/services/auth/HostedSignIn.tla`).
+/// A session with no deadline (an operator's) has nothing to refresh.
+pub struct RefreshSession<'a> {
+    pub verifier: &'a dyn CredentialVerifier,
+    pub access: &'a dyn AccessReader,
+    pub clock: &'a dyn Clock,
+}
+
+impl RefreshSession<'_> {
+    pub async fn execute(
+        &self,
+        session: &AuthenticatedSession,
+        evidence: &CredentialEvidence,
+    ) -> Result<u64, AccessError> {
+        let context = session.context();
+        if session.expires_at().is_none() {
+            return Err(AccessError::InvalidCredential);
+        }
+        let proof = self
+            .verifier
+            .verify(evidence, context.audience_id())
+            .await?;
+        if &proof.credential_id != context.credential_id() {
+            return Err(AccessError::IdentityMismatch);
+        }
+        let token_expiry = proof.expires_at.ok_or(AccessError::InvalidCredential)?;
+        let snapshot = self.access.read(context.credential_id()).await?;
+        let deadline = snapshot
+            .credential
+            .expires_at()
+            .map_or(token_expiry, |own| own.min(token_expiry));
+        let renewed = AuthenticatedSession {
+            context: context.clone(),
+            expires_at: Some(deadline).into(),
+            auth_revision: session.auth_revision(),
+        };
+        validate_current(&renewed, &snapshot, self.clock)?;
+        session
+            .expires_at
+            .extend(deadline)
+            .ok_or(AccessError::InvalidCredential)
+    }
+}
+
+/// Why a sign-in was refused, and who the evidence was proven to name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RefusedSignIn {
+    /// The refusal.
+    pub error: AccessError,
+    /// The credential the proof verified; `None` when the proof itself failed.
+    pub credential: Option<CredentialId>,
+    /// The credential's principal, once the access snapshot was read.
+    pub principal: Option<PrincipalId>,
+}
+
+impl RefusedSignIn {
+    fn anonymous(error: AccessError) -> Self {
+        Self {
+            error,
+            credential: None,
+            principal: None,
+        }
     }
 }
 
@@ -417,6 +577,66 @@ mod tests {
             ),
         )
     }
+    struct Renewal(&'static str, Option<u64>);
+    impl CredentialVerifier for Renewal {
+        fn verify<'a>(
+            &'a self,
+            _: &'a CredentialEvidence,
+            _: &'a AudienceId,
+        ) -> PortFuture<'a, VerifiedCredential> {
+            Box::pin(async move {
+                Ok(VerifiedCredential {
+                    credential_id: CredentialId::new(self.0).unwrap(),
+                    expires_at: self.1,
+                })
+            })
+        }
+    }
+    fn refresh(
+        adapter: &Adapter,
+        session: &AuthenticatedSession,
+        renewal: Renewal,
+    ) -> Result<u64, AccessError> {
+        ready(
+            RefreshSession {
+                verifier: &renewal,
+                access: adapter,
+                clock: adapter,
+            }
+            .execute(session, &CredentialEvidence::new(b"next".to_vec()).unwrap()),
+        )
+    }
+    #[test]
+    fn a_refresh_moves_the_deadline_of_every_copy_to_the_new_tokens_expiry() {
+        let mut adapter = fixture("org", MembershipStatus::Active);
+        let session = authenticate(&adapter, "local", b"test").unwrap();
+        let held_by_a_read = session.clone();
+        assert_eq!(session.expires_at(), Some(18));
+        adapter.now = 15;
+        assert_eq!(
+            refresh(&adapter, &session, Renewal("credential", Some(19))),
+            Ok(19)
+        );
+        assert_eq!(held_by_a_read.expires_at(), Some(19));
+        assert_eq!(
+            refresh(&adapter, &session, Renewal("someone-else", Some(19))),
+            Err(AccessError::IdentityMismatch)
+        );
+        assert_eq!(
+            refresh(&adapter, &session, Renewal("credential", None)),
+            Err(AccessError::InvalidCredential)
+        );
+        assert_eq!(
+            refresh(&adapter, &session, Renewal("credential", Some(25))),
+            Ok(20)
+        );
+        assert_eq!(session.expires_at(), Some(20));
+        assert_eq!(
+            refresh(&adapter, &session, Renewal("credential", Some(19))),
+            Ok(20)
+        );
+        assert_eq!(held_by_a_read.expires_at(), Some(20));
+    }
     #[test]
     fn opaque_session_resolves_current_identity_revision_and_audience() {
         let adapter = fixture("org", MembershipStatus::Active);
@@ -522,7 +742,7 @@ mod tests {
         let good = fixture("org", MembershipStatus::Active);
         let other = fixture("other", MembershipStatus::Active);
         let authenticated = authenticate(&good, "local", b"test").unwrap();
-        assert_eq!(authenticated.expires_at, Some(18));
+        assert_eq!(authenticated.expires_at(), Some(18));
         assert_eq!(authenticated.auth_revision, 1);
         assert_eq!(
             authenticate(&good, "local", b"test")

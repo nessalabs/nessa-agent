@@ -157,7 +157,7 @@ mod tests {
         sessions::{ProviderContext, SessionChange, SessionSnapshot},
     };
     use crate::domain::agent_execution::executions::{
-        GrantInitiator, Initiator as DomainInitiator,
+        AgentSource, ExecutionId, GrantInitiator, Initiator as DomainInitiator, SharedInitiator,
     };
     use crate::infrastructure::session_storage::snapshot::{
         checkpoint::{history_fixture, Snapshot, SnapshotRef},
@@ -211,13 +211,38 @@ mod tests {
         .to_string()
     }
 
-    /// Row J16: a note keeps its author, owner or grant, through the stream.
+    /// One author of every kind. The match names each kind, so a new one
+    /// does not compile until it has an example here, and with it a round
+    /// trip through the stored shape's field list.
+    fn every_author() -> Vec<DomainInitiator> {
+        let kind = |author: &DomainInitiator| match author {
+            DomainInitiator::Owner => 0,
+            DomainInitiator::Grant(_) => 1,
+            DomainInitiator::Shared(_) => 2,
+            DomainInitiator::Agent(_) => 3,
+        };
+        let every = vec![
+            DomainInitiator::Owner,
+            grant(),
+            DomainInitiator::Shared(SharedInitiator::new("kai").unwrap()),
+            DomainInitiator::Agent(
+                AgentSource::new(
+                    "8b547a4b-6974-49a4-b878-d13a9c031f16",
+                    ExecutionId::new("turn").unwrap(),
+                )
+                .unwrap(),
+            ),
+        ];
+        let kinds: std::collections::BTreeSet<_> = every.iter().map(kind).collect();
+        assert_eq!(kinds.into_iter().collect::<Vec<_>>(), vec![0, 1, 2, 3]);
+        every
+    }
+
+    /// Row J16: a note keeps its author, of every kind, through the stream.
     #[test]
     fn a_note_round_trips_through_the_semantic_stream() {
-        for record in [
-            note("a", "one", DomainInitiator::Owner),
-            note("b", "two", grant()),
-        ] {
+        for (n, author) in every_author().into_iter().enumerate() {
+            let record = note(&format!("n{n}"), &format!("r{n}"), author);
             let encoded = encode_batch(&[SessionChange::Note(record.clone())]).unwrap();
             let decoded = decode_batch(&encoded, &ProviderContext::Absent).unwrap();
             assert_eq!(decoded, vec![SessionChange::Note(record)]);

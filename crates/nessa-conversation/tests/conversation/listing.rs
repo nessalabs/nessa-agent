@@ -5,6 +5,7 @@ use super::{
     ConversationService, ProviderSessionErasers, SubmissionMode, SubmittedFile, SubmittedMessage,
     MAX_LISTED_CONVERSATIONS,
 };
+use crate::domain::Creation;
 use crate::{
     conversation_test_support::{
         only, AcceptingCreationAudit, AcceptingDeletionAudit, MemoryListing, MemoryRepository,
@@ -21,6 +22,7 @@ use crate::{
         infrastructure::LocalConversationStore,
     },
 };
+use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::rusqlite::{params, Connection};
 use nessa_protocol::conversation::domain::{
@@ -136,6 +138,12 @@ struct Stored {
     _directory: tempfile::TempDir,
 }
 fn stored(limits: ConversationLimits) -> Stored {
+    stored_under(limits, crate::conversation_test_support::access_policy())
+}
+fn stored_under(
+    limits: ConversationLimits,
+    policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+) -> Stored {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
@@ -143,14 +151,14 @@ fn stored(limits: ConversationLimits) -> Stored {
     let store = Arc::new(
         LocalConversationStore::open(&path)
             .unwrap()
-            .with_access_policy(crate::conversation_test_support::access_policy()),
+            .with_access_policy(policy.clone()),
     );
     let provider = Arc::new(ProviderFactory::default());
     let storage = Arc::new(CountingStorage::default());
     let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
-            access_policy: crate::conversation_test_support::access_policy(),
+            access_policy: policy,
             agents: only(Arc::new(Provider::new(provider.clone()))),
             storage: storage.clone(),
             metadata: store.clone(),
@@ -195,26 +203,49 @@ fn stored_many(
     archived: bool,
     at: impl Fn(u64) -> u64,
 ) -> Vec<ConversationId> {
+    stored_owned(
+        stored,
+        organization,
+        ("person", principal),
+        count,
+        archived,
+        at,
+    )
+}
+/// [`stored_many`] for any owner `(kind, id)`. A group's are made by `person`.
+fn stored_owned(
+    stored: &Stored,
+    organization: &str,
+    (kind, principal): (&str, &str),
+    count: u64,
+    archived: bool,
+    at: impl Fn(u64) -> u64,
+) -> Vec<ConversationId> {
+    let maker = if kind == "person" {
+        principal
+    } else {
+        "person"
+    };
     let mut raw = Connection::open(&stored.path).unwrap();
     let transaction = raw.transaction().unwrap();
     let written = (0..count)
         .map(|n| {
             let conversation = id();
             transaction.execute(
-                "INSERT OR IGNORE INTO catalogue_owners (organization_id, owner_kind, owner_id, head) VALUES (?1, 'person', ?2, 0)",
-                params![organization, principal],
+                "INSERT OR IGNORE INTO catalogue_owners (organization_id, owner_kind, owner_id, head) VALUES (?1, ?3, ?2, 0)",
+                params![organization, principal, kind],
             ).unwrap();
             let revision: i64 = transaction.query_row(
-                "UPDATE catalogue_owners SET head = head + 1 WHERE organization_id = ?1 AND owner_kind = 'person' AND owner_id = ?2 RETURNING head",
-                params![organization, principal], |row| row.get(0),
+                "UPDATE catalogue_owners SET head = head + 1 WHERE organization_id = ?1 AND owner_kind = ?3 AND owner_id = ?2 RETURNING head",
+                params![organization, principal, kind], |row| row.get(0),
             ).unwrap();
             transaction
                 .execute(
-                    "INSERT INTO conversations (id, organization_id, owner_kind, owner_id, creator_surface, creation_action,
+                    "INSERT INTO conversations (id, organization_id, owner_kind, owner_id, creator_surface, creator_id, creation_action,
                         creation_requested_at_ms, agent, model, approval_mode, creation_revision,
-                        change_revision, app_namespace)
-                     VALUES (?1, ?2, 'person', ?3, 'panel', 'create', ?4, 'claude', 'test-model', 'ask', ?5, ?5, 'nessa')",
-                    params![conversation.to_string(), organization, principal, at(n) as i64, revision],
+                        change_revision, app_namespace, creation_owner_kind, creation_owner_id)
+                     VALUES (?1, ?2, ?6, ?3, 'panel', ?7, 'create', ?4, 'claude', 'test-model', 'ask', ?5, ?5, 'nessa', ?6, ?3)",
+                    params![conversation.to_string(), organization, principal, at(n) as i64, revision, kind, maker],
                 )
                 .unwrap();
             transaction
@@ -238,18 +269,21 @@ async fn stored_put(
 ) {
     let record = Conversation::new(
         id.clone(),
-        nessa_auth::domain::Owner::person(
-            OrganizationId::new(organization).unwrap(),
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new(organization).unwrap(),
+                PrincipalId::new(principal).unwrap(),
+            ),
             PrincipalId::new(principal).unwrap(),
-        ),
-        "panel".into(),
-        "create".into(),
-        at,
+            "panel".into(),
+            "create".into(),
+            at,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
-    )
-    .unwrap();
+    );
     ConversationRepository::create(stored.store.as_ref(), record)
         .await
         .unwrap();
@@ -279,6 +313,7 @@ fn caller(organization: &str, principal: &str) -> ConversationCaller {
         principal_id: PrincipalId::new(principal).unwrap(),
         surface_id: "panel".into(),
         action_id: "list".into(),
+        person: None,
     }
 }
 fn owner() -> ConversationCaller {
@@ -287,18 +322,21 @@ fn owner() -> ConversationCaller {
 fn put(listing: &Listing, id: &ConversationId, organization: &str, principal: &str, at: u64) {
     let record = Conversation::new(
         id.clone(),
-        nessa_auth::domain::Owner::person(
-            OrganizationId::new(organization).unwrap(),
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new(organization).unwrap(),
+                PrincipalId::new(principal).unwrap(),
+            ),
             PrincipalId::new(principal).unwrap(),
-        ),
-        "panel".into(),
-        "create".into(),
-        at,
+            "panel".into(),
+            "create".into(),
+            at,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
-    )
-    .unwrap();
+    );
     listing
         .repository
         .records
@@ -1504,6 +1542,25 @@ async fn a_list_the_store_cannot_answer_fails_rather_than_showing_nothing() {
 #[derive(Default)]
 struct AskedLimit(std::sync::Mutex<Vec<usize>>);
 impl ConversationListing for AskedLimit {
+    fn changes(
+        &self,
+        _: &nessa_auth::domain::Owner,
+        _: bool,
+        _: u64,
+        _: Option<crate::application::ChangeCursor>,
+        _: usize,
+        _: &Reader,
+    ) -> ConversationFuture<'_, crate::application::ChangedConversations> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
+    fn listed(
+        &self,
+        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: bool,
+        _: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
     fn list(
         &self,
         _: &nessa_auth::domain::Owner,
@@ -1519,6 +1576,7 @@ impl ConversationListing for AskedLimit {
         _: &nessa_auth::domain::Owner,
         _: bool,
         _: Option<ObservationCursor>,
+        _: usize,
         _: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations> {
         Box::pin(async {
@@ -1579,6 +1637,25 @@ async fn a_list_asks_for_one_row_past_its_bound_and_no_more() {
 /// A listing that answers with whatever it was given, whoever asks.
 struct Answering(Vec<ListedConversation>);
 impl ConversationListing for Answering {
+    fn changes(
+        &self,
+        _: &nessa_auth::domain::Owner,
+        _: bool,
+        _: u64,
+        _: Option<crate::application::ChangeCursor>,
+        _: usize,
+        _: &Reader,
+    ) -> ConversationFuture<'_, crate::application::ChangedConversations> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
+    fn listed(
+        &self,
+        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: bool,
+        _: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
     fn list(
         &self,
         _: &nessa_auth::domain::Owner,
@@ -1600,6 +1677,7 @@ impl ConversationListing for Answering {
         _: &nessa_auth::domain::Owner,
         _: bool,
         cursor: Option<ObservationCursor>,
+        _: usize,
         _: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations> {
         let conversations = if cursor.is_some() {
@@ -1625,18 +1703,21 @@ impl ConversationListing for Answering {
 fn listed_record(organization: &str, principal: &str, deleted: bool) -> Conversation {
     let record = Conversation::new(
         id(),
-        nessa_auth::domain::Owner::person(
-            OrganizationId::new(organization).unwrap(),
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new(organization).unwrap(),
+                PrincipalId::new(principal).unwrap(),
+            ),
             PrincipalId::new(principal).unwrap(),
-        ),
-        "panel".into(),
-        "create".into(),
-        1,
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
-    )
-    .unwrap();
+    );
     if !deleted {
         return record;
     }
@@ -1797,6 +1878,52 @@ async fn an_unreadable_row_inside_a_cut_window_costs_the_list_that_row() {
 }
 
 #[tokio::test]
+async fn a_page_asked_with_less_room_resumes_where_it_stopped() {
+    let count = 23;
+    let listing = stored(ConversationLimits::default());
+    let mine = stored_many(&listing, "org", "person", count as u64, false, |n| n + 1);
+    let person = PrincipalId::new("person").unwrap();
+    for room in [1usize, 2, 5, 22, 23, 0] {
+        let mut cursor = None;
+        let mut seen = Vec::new();
+        let mut pages = 0usize;
+        loop {
+            let page = listing
+                .service
+                .observe_for(
+                    owner(),
+                    false,
+                    crate::application::ObservationPage {
+                        cursor,
+                        max_entries: room,
+                    },
+                    &Reader::Owner,
+                    &person,
+                    None,
+                )
+                .await
+                .unwrap();
+            pages += 1;
+            assert!(page.conversations.len() <= room.max(1));
+            seen.extend(page.conversations);
+            if page.complete {
+                break;
+            }
+            cursor = Some(page.cursor.expect("a shorter page names where to resume"));
+            assert!(pages <= count, "room {room} did not finish");
+        }
+        assert_eq!(
+            seen.iter()
+                .map(|entry| entry.conversation_id.clone())
+                .collect::<Vec<_>>(),
+            mine.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            "room {room}"
+        );
+    }
+    listing.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn observing_every_stored_summary_opens_nothing() {
     let count = MAX_LISTED_CONVERSATIONS + MAX_CATALOGUE_ENTRIES + 1;
     let listing = stored(ConversationLimits::default());
@@ -1954,6 +2081,7 @@ async fn an_observation_cursor_from_another_catalogue_is_refused() {
                 boundary: 1,
                 creation: 1,
                 id: id().to_string(),
+                owner: None,
             }),
         )
         .await;
@@ -1972,6 +2100,7 @@ async fn an_observation_cursor_from_another_catalogue_is_refused() {
                 boundary: 1,
                 creation: 1,
                 id: id().to_string(),
+                owner: None,
             }),
         )
         .await;
@@ -2010,4 +2139,447 @@ async fn the_catalogue_names_every_owner() {
         ]
     );
     stored.service.shutdown().await.unwrap();
+}
+
+/// `person` is in the groups `root` and `team`, and in no other.
+struct InRootAndTeam;
+
+impl nessa_auth::application::group_admin::GroupClosureReader for InRootAndTeam {
+    fn closure(
+        &self,
+        _: &OrganizationId,
+        principal: &PrincipalId,
+    ) -> Result<
+        nessa_auth::application::group_admin::GroupClosure,
+        nessa_auth::application::ports::AccessError,
+    > {
+        use nessa_auth::domain::GroupId;
+        if principal.as_str() != "person" {
+            return Err(nessa_auth::application::ports::AccessError::Denied);
+        }
+        Ok(nessa_auth::application::group_admin::GroupClosure {
+            revision: 1,
+            groups: vec![GroupId::new("team").unwrap(), GroupId::new("root").unwrap()],
+        })
+    }
+}
+
+#[tokio::test]
+async fn an_observation_walks_the_callers_catalogue_then_each_group_they_are_in() {
+    use nessa_auth::domain::{GroupId, OwnerRef};
+    let closure = Arc::new(InRootAndTeam);
+    let policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
+        crate::infrastructure::CedarConversationAccessPolicy::new()
+            .unwrap()
+            .with_groups(closure.clone()),
+    );
+    let listing = stored_under(ConversationLimits::default(), policy);
+    listing.service.bind_group_closure(closure);
+    let mine = stored_many(&listing, "org", "person", 2, false, |n| n + 1);
+    let team = stored_owned(&listing, "org", ("group", "team"), 2, false, |n| n + 10);
+    let root = stored_owned(&listing, "org", ("group", "root"), 1, false, |n| n + 20);
+    stored_owned(&listing, "org", ("group", "other"), 1, false, |n| n + 30);
+    let mut seen = Vec::new();
+    let mut owners = Vec::new();
+    let mut cursor = None;
+    for _ in 0..10 {
+        let page = listing
+            .service
+            .observe(owner(), false, cursor.take())
+            .await
+            .unwrap();
+        seen.extend(
+            page.conversations
+                .into_iter()
+                .map(|row| row.conversation_id),
+        );
+        if page.complete {
+            assert!(page.cursor.is_none());
+            break;
+        }
+        let next = page
+            .cursor
+            .expect("an unfinished walk names where it goes on");
+        owners.push(next.owner.clone());
+        cursor = Some(next);
+    }
+    let expected = mine
+        .iter()
+        .chain(&root)
+        .chain(&team)
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+    assert_eq!(seen, expected);
+    assert_eq!(
+        owners,
+        vec![
+            Some(OwnerRef::Group(GroupId::new("root").unwrap())),
+            Some(OwnerRef::Group(GroupId::new("team").unwrap())),
+        ]
+    );
+    let forged = listing
+        .service
+        .observe(
+            owner(),
+            false,
+            Some(ConversationObservationCursor {
+                incarnation: "start".into(),
+                boundary: 0,
+                creation: 0,
+                id: "00000000-0000-0000-0000-000000000000".into(),
+                owner: Some(OwnerRef::Group(GroupId::new("other").unwrap())),
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        forged
+            .conversations
+            .into_iter()
+            .map(|row| row.conversation_id)
+            .collect::<Vec<_>>(),
+        root.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        "a cursor naming a group the caller is not in goes on with the next one they are in"
+    );
+    listing.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_pending_change_on_group_work_is_settled_for_a_member_and_not_for_a_stranger() {
+    let closure = Arc::new(InRootAndTeam);
+    let policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
+        crate::infrastructure::CedarConversationAccessPolicy::new()
+            .unwrap()
+            .with_groups(closure.clone()),
+    );
+    let listing = stored_under(ConversationLimits::default(), policy);
+    listing.service.bind_group_closure(closure);
+    let team = stored_owned(&listing, "org", ("group", "team"), 1, false, |n| n + 1);
+    let id = team[0].clone();
+    let pending = |initiator: &str| {
+        Connection::open(&listing.path).unwrap().execute(
+            "INSERT INTO model_requests(conversation_id,request_id,initiator,surface,prior_model,prior_mode,requested_model,state,requested_at_ms,prior_provider,prior_context,requested_provider,requested_context) VALUES(?1,?2,?2,'panel','test-model','ask','second-model','pending',1,'gateway-test','test-model','gateway-test','second-model')",
+            params![id.to_string(), initiator],
+        ).unwrap();
+    };
+    pending("person");
+    assert!(
+        !matches!(
+            listing.service.read(id.clone(), owner()).await,
+            Err(ConversationError::ModelChangeUncertain)
+        ),
+        "a member's change outlives the move to the group"
+    );
+    Connection::open(&listing.path)
+        .unwrap()
+        .execute(
+            "DELETE FROM model_requests WHERE conversation_id=?1",
+            [id.to_string()],
+        )
+        .unwrap();
+    pending("stranger");
+    assert!(matches!(
+        listing.service.read(id.clone(), owner()).await,
+        Err(ConversationError::ModelChangeUncertain)
+    ));
+    listing.service.shutdown().await.unwrap();
+}
+
+async fn changes_since(
+    stored: &Stored,
+    since: u64,
+    limit: usize,
+) -> (
+    crate::application::CatalogueHead,
+    Vec<crate::application::ListChange>,
+) {
+    let person = PrincipalId::new("person").unwrap();
+    let catalogue =
+        nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), person.clone());
+    let scope = crate::application::ListScope {
+        reader: &Reader::Owner,
+        owner: &person,
+        policy: None,
+    };
+    let mut after = None;
+    let mut taken = Vec::new();
+    loop {
+        let page = stored
+            .service
+            .list_changes(
+                owner(),
+                false,
+                &scope,
+                &catalogue,
+                crate::application::ChangePage {
+                    since,
+                    after,
+                    limit,
+                },
+            )
+            .await
+            .unwrap();
+        assert!(page.rows.len() <= limit);
+        assert!(!page.unreadable);
+        taken.extend(page.rows.into_iter().map(|(_, row)| row));
+        match page.next {
+            Some(next) => after = Some(next),
+            None => return (page.head, taken),
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_change_query_pages_the_callers_rows_in_revision_order_and_then_only_what_moved() {
+    let stored = stored(ConversationLimits::default());
+    let mine = stored_many(&stored, "org", "person", 5, false, |n| 100 + n);
+    stored_many(&stored, "org", "other", 3, false, |n| 200 + n);
+    stored_many(&stored, "elsewhere", "person", 2, false, |n| 300 + n);
+
+    let (head, every) = changes_since(&stored, 0, 2).await;
+    let listed: Vec<String> = every
+        .iter()
+        .map(|row| match row {
+            crate::application::ListChange::Listed(entry) => entry.conversation_id.clone(),
+            crate::application::ListChange::Removed(id) => panic!("removed {id} on a first pass"),
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        mine.iter().map(ToString::to_string).collect::<Vec<_>>()
+    );
+
+    let (_, nothing) = changes_since(&stored, head.revision, 2).await;
+    assert!(nothing.is_empty());
+
+    assert!(stored
+        .service
+        .archive(mine[1].clone(), owner(), true)
+        .await
+        .unwrap());
+    let (moved, archived) = changes_since(&stored, head.revision, 2).await;
+    assert!(moved.revision > head.revision);
+    assert_eq!(
+        archived,
+        [crate::application::ListChange::Removed(mine[1].to_string())]
+    );
+}
+
+#[tokio::test]
+async fn a_pass_reads_up_to_the_head_its_first_page_saw_and_the_next_pass_reads_the_rest() {
+    let stored = stored(ConversationLimits::default());
+    let mine = stored_many(&stored, "org", "person", 5, false, |n| 100 + n);
+    let person = PrincipalId::new("person").unwrap();
+    let catalogue =
+        nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), person.clone());
+    let scope = crate::application::ListScope {
+        reader: &Reader::Owner,
+        owner: &person,
+        policy: None,
+    };
+    let page = |after| {
+        stored.service.list_changes(
+            owner(),
+            false,
+            &scope,
+            &catalogue,
+            crate::application::ChangePage {
+                since: 0,
+                after,
+                limit: 2,
+            },
+        )
+    };
+    let first = page(None).await.unwrap();
+    let ids = |rows: &[(
+        Option<crate::application::ChangeCursor>,
+        crate::application::ListChange,
+    )]| {
+        rows.iter()
+            .map(|(_, row)| match row {
+                crate::application::ListChange::Listed(entry) => entry.conversation_id.clone(),
+                crate::application::ListChange::Removed(id) => format!("removed {id}"),
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&first.rows), [mine[0].to_string(), mine[1].to_string()]);
+
+    assert!(stored
+        .service
+        .archive(mine[0].clone(), owner(), true)
+        .await
+        .unwrap());
+    let group = nessa_auth::domain::Owner::new(
+        OrganizationId::new("org").unwrap(),
+        nessa_auth::domain::OwnerRef::Group(nessa_auth::domain::GroupId::new("team").unwrap()),
+    );
+    let moves = OwnerMoves::default();
+    let moving = moves.moving().await;
+    assert!(crate::application::ConversationRepository::transfer(
+        stored.store.as_ref(),
+        &mine[1],
+        &crate::application::OwnerTransfer {
+            from: catalogue.clone(),
+            to: group,
+            initiator: person.clone(),
+            surface: "test".to_owned(),
+            action: "move".to_owned(),
+            at_ms: 1,
+        },
+        &moving,
+    )
+    .await
+    .unwrap());
+
+    let mut rows = first.rows;
+    let mut after = first.next;
+    let head = loop {
+        let next = page(after).await.unwrap();
+        rows.extend(next.rows);
+        match next.next {
+            Some(next) => after = Some(next),
+            None => break next.head,
+        }
+    };
+    assert_eq!(head.revision, first.head.revision);
+    assert_eq!(
+        ids(&rows),
+        mine.iter().map(ToString::to_string).collect::<Vec<_>>()
+    );
+
+    let (_, rest) = changes_since(&stored, head.revision, 2).await;
+    let mut removed: Vec<_> = rest
+        .iter()
+        .map(|row| match row {
+            crate::application::ListChange::Removed(id) => id.clone(),
+            crate::application::ListChange::Listed(entry) => {
+                panic!("listed {} again", entry.conversation_id)
+            }
+        })
+        .collect();
+    removed.sort();
+    let mut expected = vec![mine[0].to_string(), mine[1].to_string()];
+    expected.sort();
+    assert_eq!(removed, expected);
+}
+
+#[tokio::test]
+async fn an_unreadable_row_counts_toward_its_page_so_the_rows_after_it_are_still_paged() {
+    let stored = stored(ConversationLimits::default());
+    let mine = stored_many(&stored, "org", "person", 6, false, |n| 100 + n);
+    Connection::open(&stored.path)
+        .unwrap()
+        .execute(
+            "UPDATE conversations SET creation_action = printf('%.*c', 100000, 'x') WHERE id = ?1",
+            [mine[0].to_string()],
+        )
+        .unwrap();
+    let person = PrincipalId::new("person").unwrap();
+    let catalogue =
+        nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), person.clone());
+    let scope = crate::application::ListScope {
+        reader: &Reader::Owner,
+        owner: &person,
+        policy: None,
+    };
+    let mut after = None;
+    let mut listed = Vec::new();
+    let mut unreadable = false;
+    loop {
+        let page = stored
+            .service
+            .list_changes(
+                owner(),
+                false,
+                &scope,
+                &catalogue,
+                crate::application::ChangePage {
+                    since: 0,
+                    after,
+                    limit: 2,
+                },
+            )
+            .await
+            .unwrap();
+        unreadable |= page.unreadable;
+        listed.extend(page.rows.into_iter().map(|(_, row)| match row {
+            crate::application::ListChange::Listed(entry) => entry.conversation_id,
+            crate::application::ListChange::Removed(id) => panic!("removed {id}"),
+        }));
+        match page.next {
+            Some(next) => after = Some(next),
+            None => break,
+        }
+    }
+    assert!(unreadable);
+    assert_eq!(
+        listed,
+        mine[1..]
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+    );
+}
+
+#[tokio::test]
+async fn a_pending_change_outlives_a_transfer_to_a_group_its_initiator_is_in() {
+    use crate::application::OwnerTransfer;
+    use nessa_auth::domain::{GroupId, Owner, OwnerRef};
+    let closure = Arc::new(InRootAndTeam);
+    let policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
+        crate::infrastructure::CedarConversationAccessPolicy::new()
+            .unwrap()
+            .with_groups(closure.clone()),
+    );
+    let listing = stored_under(ConversationLimits::default(), policy);
+    listing.service.bind_group_closure(closure);
+    let mine = stored_many(&listing, "org", "person", 2, false, |n| n + 1);
+    for id in &mine {
+        Connection::open(&listing.path).unwrap().execute(
+            "INSERT INTO model_requests(conversation_id,request_id,initiator,surface,prior_model,prior_mode,requested_model,state,requested_at_ms,prior_provider,prior_context,requested_provider,requested_context) VALUES(?1,'change','person','panel','test-model','ask','second-model','pending',1,'gateway-test','test-model','gateway-test','second-model')",
+            params![id.to_string()],
+        ).unwrap();
+    }
+    let organization = OrganizationId::new("org").unwrap();
+    let person = Owner::person(organization.clone(), PrincipalId::new("person").unwrap());
+    let moves = OwnerMoves::default();
+    for (id, group) in mine.iter().zip(["team", "other"]) {
+        let moving = moves.moving().await;
+        let moved = listing
+            .store
+            .transfer(
+                id,
+                &OwnerTransfer {
+                    from: person.clone(),
+                    to: Owner::new(
+                        organization.clone(),
+                        OwnerRef::Group(GroupId::new(group).unwrap()),
+                    ),
+                    initiator: PrincipalId::new("person").unwrap(),
+                    surface: "panel".into(),
+                    action: "give".into(),
+                    at_ms: 5,
+                },
+                &moving,
+            )
+            .await
+            .unwrap();
+        assert!(moved);
+    }
+    assert!(
+        !matches!(
+            listing.service.read(mine[0].clone(), owner()).await,
+            Err(ConversationError::ModelChangeUncertain)
+        ),
+        "the initiator is in the group it moved to, so their change is settled"
+    );
+    assert!(
+        listing
+            .service
+            .read(mine[1].clone(), owner())
+            .await
+            .is_err(),
+        "moved to a group the initiator is not in, it is not theirs to settle or read"
+    );
+    listing.service.shutdown().await.unwrap();
 }

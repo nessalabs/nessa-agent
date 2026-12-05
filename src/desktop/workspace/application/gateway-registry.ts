@@ -17,6 +17,7 @@ export type GatewayRegistryFailure =
   | "not-found"
   | "cannot-remove-local"
   | "offline"
+  | "cancelled"
 
 export class GatewayRegistryError extends Error {
   constructor(
@@ -33,6 +34,15 @@ export interface AddGatewayInput {
   readonly url: string
   readonly credential: string
   readonly cloudBox?: CloudBoxMetadata
+  readonly wanted?: () => boolean
+}
+
+export interface SshGatewayInput {
+  readonly gatewayId: string
+  readonly alias: string
+  readonly registrationId: string
+  readonly url: string
+  readonly credential: string
 }
 
 /** A cloud a Cloud Box can run in. */
@@ -53,6 +63,7 @@ export interface GatewayRegistryPort {
    */
   add(input: AddGatewayInput): Promise<GatewaySnapshot>
   /** Update the display label of a registered gateway. */
+  syncSshHosts?(hosts: readonly SshGatewayInput[]): void
   rename(gatewayId: string, label: string): void
   /**
    * Close and forget a remote gateway (G11). Refuses to remove the local host

@@ -1,0 +1,33 @@
+# Enterprise piece 2 (ADR 1705) is built in phases P2-0 to P2-H, each owning
+# the files listed in docs/design/logical-gateway/phases.json. A phase pull
+# request starts its title with its phase, such as "P2-3: ...", and may not
+# change a file owned by a later phase or by one that may run beside it. A
+# pull request without a phase may not change files only a phase creates. No
+# pull request may add a vendor allowlist entry, and none may add a prose
+# comment on a line it changes (CODING_STANDARDS.md, Source comments). A
+# title edit reruns it.
+name: Piece-2 phase lane
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+jobs:
+  lane:
+    name: Check the piece-2 phase lane
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check the piece-2 phase lane
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/architecture/phase-table.mjs --title "$TITLE" --base HEAD^1
+      - uses: ./.github/actions/pnpm-install
+      - name: Refuse prose comments on changed lines
+        run: node scripts/source-comments.mjs check --base HEAD^1

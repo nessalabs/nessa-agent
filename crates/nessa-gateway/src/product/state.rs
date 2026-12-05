@@ -23,10 +23,11 @@ use nessa_attachments::{
     application::{AttachmentService, HeldReads},
     entrypoint::socket::SocketUploads,
 };
+use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::{
     application::{
         credential_admin::CredentialAdmin,
-        group_admin::{GroupAdmin, GroupResources},
+        group_admin::{GroupAdmin, OwnerWorkStores},
         pairing::OwnerPhonePurposeSource,
         ports::{AccessReader, Clock, CredentialVerifier, PolicyEvaluator},
     },
@@ -134,6 +135,10 @@ pub struct BrowserRoutes {
     pub login_codes: Arc<crate::browser_session::application::LoginCodes>,
     pub session_id: Option<String>,
     pub session_origin: Option<String>,
+    /// On a hosted organization gateway, which identity provider signs
+    /// people in, as `GET /.well-known/nessa-identity` publishes it.
+    pub hosted_sign_in: Option<Arc<nessa_auth::application::identity_verifier::SignInDescriptor>>,
+    pub served: crate::core::served_origin::ServedOrigin,
 }
 
 /// How the owner's own phone is told apart and what it may reach.
@@ -270,14 +275,20 @@ pub struct MachineRoutes {
 /// the vault.
 #[derive(Clone, Default)]
 pub struct AccountRoutes {
+    /// The session journal: sign-ins, refusals, ends and denied calls of
+    /// every session. `None` journals nothing and admits no guest.
+    pub sessions: Option<Arc<dyn nessa_auth::application::session::SessionJournal>>,
     pub admin: Option<Arc<dyn CredentialAdmin>>,
     pub windows: Option<Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>>,
     /// The organization's groups (`group.*`). `None` answers
     /// `group_store_unavailable`.
     pub groups: Option<Arc<dyn GroupAdmin>>,
+    pub people: Option<Arc<dyn nessa_auth::application::people_admin::PersonAdmin>>,
     /// Every store that can own work, asked before a group is deleted.
-    /// None can hold a group owner yet.
-    pub group_resources: Vec<Arc<dyn GroupResources>>,
+    pub group_resources: Option<OwnerWorkStores>,
+    /// The registry's admission fence: held while work is given to a group,
+    /// so no membership change, disable or group delete lands in between.
+    pub group_admission: Option<Arc<dyn nessa_auth::application::ports::AccessAdmission>>,
     pub webhooks: Option<Arc<WebhookRuntime>>,
     /// The GitHub sign-in (`github.*`). `None` — no agents run here —
     /// answers `github_not_configured`.
@@ -294,6 +305,26 @@ pub struct AccountRoutes {
     /// Shared vault; each socket attaches a distinct non-owning lease.
     pub vault: Option<Arc<super::VaultRoutes>>,
     pub vault_lease: Option<nessa_vault::application::Lease>,
+    pub org: Option<Arc<crate::org_attest::application::OrgAttest>>,
+    pub guests: Option<Arc<GuestRoutes>>,
+    pub bridges: Option<Arc<crate::guest_bridge::application::GuestBridges>>,
+}
+
+pub trait GatewayProver: Send + Sync {
+    fn prove(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        person: &nessa_auth::domain::PrincipalId,
+        proved_at_ms: u64,
+    ) -> Option<[u8; 64]>;
+}
+
+pub struct GuestRoutes {
+    pub prover: Arc<dyn GatewayProver>,
+    pub roster: Arc<nessa_auth::adapters::guest_roster::GuestRoster>,
+    pub this_gateway: nessa_auth::domain::pairing::DeviceKey,
+    pub organization: nessa_auth::domain::OrganizationId,
+    pub calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy>,
 }
 
 /// The pre-authentication onboarding route is given one way to ask this machine
@@ -323,6 +354,12 @@ impl FromRef<ProductRouteState> for UploadRoute {
 impl FromRef<ProductRouteState> for ResourceRoute {
     fn from_ref(state: &ProductRouteState) -> Self {
         ResourceRoute::new(state.mcp.resource_tickets.clone())
+    }
+}
+
+impl FromRef<ProductRouteState> for crate::core::served_origin::ServedOrigin {
+    fn from_ref(state: &ProductRouteState) -> Self {
+        state.browser.served.clone()
     }
 }
 
@@ -458,6 +495,20 @@ impl ProductRouteState {
         self
     }
 
+    /// A hosted organization gateway: publish its identity provider.
+    pub fn with_hosted_sign_in(
+        mut self,
+        descriptor: nessa_auth::application::identity_verifier::SignInDescriptor,
+    ) -> Self {
+        self.browser.hosted_sign_in = Some(Arc::new(descriptor));
+        self
+    }
+
+    pub fn with_served_origin(mut self, served: crate::core::served_origin::ServedOrigin) -> Self {
+        self.browser.served = served;
+        self
+    }
+
     pub fn with_local_timings(
         mut self,
         store: Arc<dyn super::turn_timing::FirstTokenStore>,
@@ -500,9 +551,79 @@ impl ProductRouteState {
         self
     }
 
-    /// Register the organization's groups; without them `group.*` fails closed.
-    pub fn with_groups(mut self, groups: Arc<dyn GroupAdmin>) -> Self {
+    /// The registry's admission hold, taken while work is given to a group:
+    /// a group change waits for it, so the group the write checked is the
+    /// group it writes to. A person owner needs none.
+    ///
+    /// # Errors
+    /// `Unavailable` when no registry is bound or it cannot be held.
+    pub(super) async fn group_hold(
+        &self,
+        credential: &nessa_auth::domain::CredentialId,
+        owner: &nessa_auth::domain::Owner,
+    ) -> Result<
+        Option<nessa_auth::application::ports::AccessHold>,
+        nessa_auth::application::ports::AccessError,
+    > {
+        match owner.subject() {
+            nessa_auth::domain::OwnerRef::Person(_) => return Ok(None),
+            nessa_auth::domain::OwnerRef::Group(_) => {}
+        }
+        let admission = self
+            .accounts
+            .group_admission
+            .as_ref()
+            .ok_or(nessa_auth::application::ports::AccessError::Unavailable)?;
+        admission.hold(credential).await.map(Some)
+    }
+
+    pub(super) fn owner_moves(&self) -> OwnerMoves {
+        self.conversation
+            .service
+            .as_ref()
+            .map_or_else(Default::default, |service| service.owner_moves().clone())
+    }
+
+    /// The registry's admission, held for the whole of a change a
+    /// membership decides: a membership change, disable or group delete
+    /// waits until it is written. `None` on a gateway with no teams, where
+    /// no membership but the caller's own can decide anything.
+    ///
+    /// # Errors
+    /// `Unavailable` when the registry cannot be held.
+    pub(super) async fn admission_hold(
+        &self,
+        credential: &nessa_auth::domain::CredentialId,
+    ) -> Result<
+        Option<nessa_auth::application::ports::AccessHold>,
+        nessa_auth::application::ports::AccessError,
+    > {
+        match &self.accounts.group_admission {
+            Some(admission) => admission.hold(credential).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// Register the organization's groups, and every store that can own
+    /// work, asked before a group is deleted; without them `group.*` fails
+    /// closed.
+    pub fn with_groups(
+        mut self,
+        groups: Arc<dyn GroupAdmin>,
+        resources: OwnerWorkStores,
+        admission: Arc<dyn nessa_auth::application::ports::AccessAdmission>,
+    ) -> Self {
         self.accounts.groups = Some(groups);
+        self.accounts.group_resources = Some(resources);
+        self.accounts.group_admission = Some(admission);
+        self
+    }
+
+    pub fn with_people(
+        mut self,
+        people: Arc<dyn nessa_auth::application::people_admin::PersonAdmin>,
+    ) -> Self {
+        self.accounts.people = Some(people);
         self
     }
 
@@ -534,6 +655,12 @@ impl ProductRouteState {
     /// runtime. Without them the pairing methods answer `pairing_not_configured`.
     pub fn with_pairing(mut self, pairing: Arc<PairingOwnerCommands>) -> Self {
         self.linking.commands = Some(pairing);
+        self
+    }
+
+    /// Register the organization's `org.*` and `share.offer*` methods.
+    pub fn with_org(mut self, org: Arc<crate::org_attest::application::OrgAttest>) -> Self {
+        self.accounts.org = Some(org);
         self
     }
 
@@ -569,6 +696,27 @@ impl ProductRouteState {
         self
     }
     /// Register the reusable vault independently of provider configuration.
+    pub fn with_session_journal(
+        mut self,
+        journal: Arc<dyn nessa_auth::application::session::SessionJournal>,
+    ) -> Self {
+        self.accounts.sessions = Some(journal);
+        self
+    }
+
+    pub fn with_guests(mut self, guests: Arc<GuestRoutes>) -> Self {
+        self.accounts.guests = Some(guests);
+        self
+    }
+
+    pub fn with_guest_bridges(
+        mut self,
+        bridges: Arc<crate::guest_bridge::application::GuestBridges>,
+    ) -> Self {
+        self.accounts.bridges = Some(bridges);
+        self
+    }
+
     pub fn with_vault(mut self, vault: Arc<super::VaultRoutes>) -> Self {
         self.accounts.vault = Some(vault);
         self

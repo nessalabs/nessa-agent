@@ -1,6 +1,9 @@
 use super::*;
 use crate::browser_session::{
-    adapters::{MemorySessions, PersistentSessions},
+    adapters::{
+        journal_fixture::{journal, journal_text, private_directory, write_journal},
+        MemorySessions, PersistentSessions,
+    },
     entrypoint,
 };
 use crate::browser_session::{
@@ -12,6 +15,7 @@ use axum::{
     http::{header, HeaderMap, StatusCode},
     Json,
 };
+use crate::core::served_origin::{PublicOrigin, ServedOrigin};
 use nessa_auth::application::ports::{SessionEvidence, SessionVerifier};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{Notify, Semaphore};
@@ -36,7 +40,8 @@ fn with_cookie(value: &str) -> HeaderMap {
 }
 
 fn session_cookie(headers: &HeaderMap) -> Option<String> {
-    entrypoint::PageOrigin::of(headers)?
+    ServedOrigin::Loopback
+        .page_origin(headers)?
         .cookie(headers)
         .map(str::to_owned)
 }
@@ -74,6 +79,7 @@ async fn browser_session_verifier_rejects_forged_missing_foreign_and_expired_pro
     let verifier = BrowserSessionVerifier {
         store: &store,
         expected_origin: "https://127.0.0.1:1443",
+        served: &ServedOrigin::Loopback,
         now: 100,
     };
     assert_eq!(
@@ -120,11 +126,87 @@ async fn browser_session_verifier_rejects_forged_missing_foreign_and_expired_pro
 }
 
 #[tokio::test]
+async fn a_sweep_journals_a_hosted_session_past_its_token_end_as_credential_expiry() {
+    let directory = private_directory();
+    let path = directory.path().join("token-end.jsonl");
+    let store = PersistentSessions::open(journal(&path), 100).unwrap();
+    let ended = BrowserSessionState::new(
+        CredentialId::new("credential").unwrap(),
+        session_origin("https://127.0.0.1:1443"),
+        100,
+    )
+    .unwrap()
+    .ending_at(Some(200));
+    store.insert("e".repeat(64), ended, None, 100).await.unwrap();
+    let next = BrowserSessionState::new(
+        CredentialId::new("next").unwrap(),
+        session_origin("https://127.0.0.1:1443"),
+        300,
+    )
+    .unwrap();
+    store.insert("f".repeat(64), next, None, 300).await.unwrap();
+    drop(store);
+
+    let text = journal_text(&path).unwrap();
+    assert!(text.contains("\"CredentialExpired\""), "{text}");
+    assert!(!text.contains("\"IdleExpired\""), "{text}");
+    PersistentSessions::open(journal(&path), 300).unwrap();
+}
+
+#[tokio::test]
+async fn public_verifier_admits_only_sessions_bound_to_the_public_origin() {
+    let credential_id = CredentialId::new("credential").unwrap();
+    let store = MemorySessions::default();
+    let served = ServedOrigin::Public(PublicOrigin::parse("https://team.test").unwrap());
+    for (id, origin) in [
+        ("a".repeat(64), "https://team.test"),
+        ("b".repeat(64), "https://127.0.0.1:1443"),
+    ] {
+        store
+            .insert(
+                id,
+                BrowserSessionState::new(credential_id.clone(), session_origin(origin), 100)
+                    .unwrap(),
+                None,
+                100,
+            )
+            .await
+            .unwrap();
+    }
+    let audience = AudienceId::new("gateway").unwrap();
+    let public = BrowserSessionVerifier {
+        store: &store,
+        expected_origin: "https://team.test",
+        served: &served,
+        now: 100,
+    };
+    let own = SessionEvidence::new("a".repeat(64).into_bytes()).unwrap();
+    assert!(public.verify_session(&own, &audience).await.is_ok());
+    let loopback = BrowserSessionVerifier {
+        expected_origin: "https://127.0.0.1:1443",
+        ..public
+    };
+    let local = SessionEvidence::new("b".repeat(64).into_bytes()).unwrap();
+    assert!(matches!(
+        loopback.verify_session(&local, &audience).await,
+        Err(AccessError::InvalidCredential)
+    ));
+    let loopback_gateway = BrowserSessionVerifier {
+        served: &ServedOrigin::Loopback,
+        ..public
+    };
+    assert!(matches!(
+        loopback_gateway.verify_session(&own, &audience).await,
+        Err(AccessError::InvalidCredential)
+    ));
+}
+
+#[tokio::test]
 async fn current_verifier_cannot_reauthorize_replayed_untrusted_origin() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let path = directory.path().join("historical-origin.jsonl");
     let id = "d".repeat(64);
-    let store = PersistentSessions::open(&path, 100).unwrap();
+    let store = PersistentSessions::open(journal(&path), 100).unwrap();
     store
         .insert(
             id.clone(),
@@ -141,11 +223,12 @@ async fn current_verifier_cannot_reauthorize_replayed_untrusted_origin() {
         .unwrap();
     drop(store);
 
-    let store = PersistentSessions::open(&path, 100).unwrap();
+    let store = PersistentSessions::open(journal(&path), 100).unwrap();
     let evidence = SessionEvidence::new(id.as_bytes().to_vec()).unwrap();
     let verifier = BrowserSessionVerifier {
         store: &store,
         expected_origin: "https://historical.example",
+        served: &ServedOrigin::Loopback,
         now: 100,
     };
 
@@ -171,9 +254,9 @@ async fn browser_login_cookie_restore_origin_binding_logout_and_expiry() {
         "Secure",
         "SameSite=Strict",
         "Path=/",
-        "Max-Age=2592000",
+        "Max-Age=100",
     ] {
-        assert!(cookie.contains(flag));
+        assert!(cookie.contains(flag), "{cookie} lacks {flag}");
     }
     assert!(!cookie.contains("secret"));
     let mut h = headers();
@@ -277,6 +360,9 @@ async fn browser_session_reads_current_membership_role_grants_and_revision() {
     *authority.snapshot.lock().unwrap() = updated;
 
     let (current_identity, current) = current_identity(&socket_state, &identity).await.unwrap();
+    let Standing::Registry(current) = current else {
+        panic!("a registry standing expected")
+    };
     assert_eq!(current.revision, 7);
     assert_eq!(current.membership.role(), MembershipRole::Member);
     assert_eq!(
@@ -304,13 +390,13 @@ async fn browser_session_reads_current_membership_role_grants_and_revision() {
 
 #[tokio::test]
 async fn minimal_session_survives_restart_and_rejects_malformed_credential_ids() {
-    let directory = tempfile::tempdir().unwrap();
-    let sessions_path = directory.path().join("browser-sessions.jsonl");
+    let directory = private_directory();
+    let sessions_path = directory.path().join("browser-sessions.sqlite3");
     let (state, _) = fixture(MembershipRole::Admin);
     let credential_id = authenticate(&state).await.context().credential_id().clone();
     let id = "8".repeat(64);
     let store = PersistentSessions::open(
-        &sessions_path,
+        journal(&sessions_path),
         100 + 2 * crate::browser_session::domain::value_objects::IDLE_SECONDS,
     )
     .unwrap();
@@ -331,7 +417,7 @@ async fn minimal_session_survives_restart_and_rejects_malformed_credential_ids()
     drop(store);
 
     let store = PersistentSessions::open(
-        &sessions_path,
+        journal(&sessions_path),
         100 + 2 * crate::browser_session::domain::value_objects::IDLE_SECONDS,
     )
     .unwrap();
@@ -341,6 +427,7 @@ async fn minimal_session_survives_restart_and_rejects_malformed_credential_ids()
     let verifier = BrowserSessionVerifier {
         store: &store,
         expected_origin: restored.origin(),
+        served: &ServedOrigin::Loopback,
         now: 100,
     };
     assert!((ResumeSession {
@@ -355,7 +442,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
     drop(store);
 
     let mut record: serde_json::Value = serde_json::from_str(
-        std::fs::read_to_string(&sessions_path)
+        journal_text(&sessions_path)
             .unwrap()
             .lines()
             .next()
@@ -374,10 +461,10 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         assert!(stored.get(copied).is_none());
     }
     record["changes"][0]["after"]["credential_id"] = json!(" credential");
-    std::fs::write(&sessions_path, format!("{record}\n")).unwrap();
+    write_journal(&sessions_path, format!("{record}\n")).unwrap();
     assert!(matches!(
         PersistentSessions::open(
-            &sessions_path,
+            journal(&sessions_path),
             100 + 2 * crate::browser_session::domain::value_objects::IDLE_SECONDS
         ),
         Err(crate::browser_session::adapters::JournalOpenError::Unreadable { .. })

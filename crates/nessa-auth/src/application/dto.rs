@@ -26,6 +26,8 @@ pub struct PrincipalInputDto {
     pub id: String,
     /// Actor category; conveys no permission.
     pub kind: PrincipalKindDto,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -138,6 +140,7 @@ pub enum IssuanceCauseDto {
     SurfaceProvision,
     OwnerRecovery,
     WindowIssue,
+    ExternalSignIn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -327,6 +330,7 @@ mod tests {
         let principal = PrincipalInputDto {
             id: "principal-1".into(),
             kind: PrincipalKindDto::Human,
+            display_name: Some("Ada".to_owned()),
         };
         let organization = OrganizationInputDto {
             id: "organization-1".into(),

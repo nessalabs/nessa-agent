@@ -31,6 +31,7 @@ pub(in crate::application) fn caller(action: &str) -> ConversationCaller {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "phone".into(),
         action_id: action.into(),
+        person: None,
     }
 }
 impl Fixture {
@@ -242,6 +243,12 @@ async fn files_only_are_placed_before_dispatch_and_views_keep_original_reference
         assert_eq!(records[2].file, file);
         assert!(records[2].delivered);
     }
+    let ranges = fixture.attachments.ranges.lock().unwrap();
+    assert!(!ranges.is_empty());
+    assert!(
+        ranges.iter().all(|(principal, _)| principal == "person"),
+        "every file is read as the person whose turn sent it: {ranges:?}"
+    );
 }
 
 #[tokio::test]

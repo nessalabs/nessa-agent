@@ -18,17 +18,14 @@ import type {
   PairingApi,
 } from "@nessa/client"
 import { describe, expect, it, vi } from "vitest"
+import { sampleWorkspace } from "./sample-workspace"
 import { createDesktopDependencies } from "./dependencies"
 import { subagentsPluginId } from "./subagents"
-import {
-  appPluginId,
-  fixtureServer,
-  samplePlugin,
-  samplePluginId,
-  WidgetRegistryError,
-} from "./widgets"
+import { appPluginId, WidgetRegistryError } from "./widgets"
+import { fixtureServer, samplePlugin, samplePluginId } from "./widgets/sample"
 import { deferred, fakeGateway, view } from "./workspace/adapters/gateway/fake-gateway"
-import { defaultGatewayTiming, qualifyEntityId, sampleAppSession } from "./workspace"
+import { defaultGatewayTiming, qualifyEntityId } from "./workspace"
+import { sampleAppSession } from "./workspace/sample"
 import { fakeSource } from "./workspace/testing"
 
 /** What a fake client holds for Settings' servers: nothing these tests ask of it. */
@@ -45,16 +42,23 @@ const settingsParts = {
   boat: {} as import("@nessa/client").BoatApi,
   agent37: {} as import("@nessa/client").Agent37Api,
   cloud: {} as import("@nessa/client").CloudApi,
+  remote: {} as import("@nessa/client").RemoteApi,
   replyStyle: {} as import("@nessa/client").ReplyStyleApi,
   apps: {} as import("@nessa/client").AppsApi,
   // Read back only for a file a view names; none here does.
   attachments: {} as AttachmentApi,
   agents: {} as AgentsApi,
+  // Settings › Teams is not opened here.
+  groups: {} as import("@nessa/client").GroupApi,
+  people: {} as import("@nessa/client").PeopleApi,
+  shares: {} as import("@nessa/client").ShareApi,
+  org: {} as import("@nessa/client").OrgApi,
+  issues: {} as import("@nessa/client").IssueApi,
 }
 
 describe("the window's widget plugins", () => {
   it("are the sample plugin's while the sample workspace is in use", () => {
-    const { widgets, subagents } = createDesktopDependencies()
+    const { widgets, subagents } = createDesktopDependencies({ sample: sampleWorkspace })
     expect(widgets.natives().map((plugin) => plugin.id)).toEqual([
       samplePluginId,
       subagentsPluginId,
@@ -64,6 +68,10 @@ describe("the window's widget plugins", () => {
       subagents: [],
       unreadable: [],
     })
+  })
+
+  it("refuse a window with no workspace, gateway or sample", () => {
+    expect(() => createDesktopDependencies()).toThrow(/sample workspace/)
   })
 
   it("are none of the samples' on another source", () => {
@@ -88,8 +96,11 @@ describe("the window's widget plugins", () => {
 
   it("register the fixture MCP App beside the sample workspace, only where apps are drawn", () => {
     const fixtureApp = appPluginId(fixtureServer)
-    expect(createDesktopDependencies().widgets.plugin(fixtureApp)).toBeUndefined()
+    expect(
+      createDesktopDependencies({ sample: sampleWorkspace }).widgets.plugin(fixtureApp),
+    ).toBeUndefined()
     const { widgets } = createDesktopDependencies({
+      sample: sampleWorkspace,
       apps: { sandbox: undefined, platform: "web" },
     })
     expect(widgets.plugin(fixtureApp)).toMatchObject({
@@ -247,6 +258,7 @@ describe("the window's widget plugins", () => {
 
   it("D-J (#390): give the fixture app a conversation beside the sample workspace, where its message lands written by it", async () => {
     const { workspace, widgets } = createDesktopDependencies({
+      sample: sampleWorkspace,
       apps: { sandbox: undefined, platform: "web" },
     })
     const plugin = widgets.plugin(appPluginId(fixtureServer))
@@ -554,7 +566,9 @@ describe("the window's workspace", () => {
     })
     // The one client the workspace connected, not a second connection.
     expect(connects).toBe(1)
-    expect(createDesktopDependencies().mcpServers).toBeUndefined()
+    expect(
+      createDesktopDependencies({ sample: sampleWorkspace }).mcpServers,
+    ).toBeUndefined()
     expect(
       createDesktopDependencies({ workspace: fakeSource() }).mcpServers,
     ).toBeUndefined()

@@ -1,3 +1,5 @@
+import type { Viewer } from "./viewer"
+
 /**
  * How work is organised: sections hold channels, and channels hold sessions,
  * each a conversation with one agent on one model. These are what the
@@ -74,6 +76,14 @@ export interface Channel {
    * under that root and does not list it.
    */
   readonly twinOf?: { readonly gateway: string; readonly channel: string }
+  /** Who owns it, as its gateway says: a person or a team (group). */
+  readonly owner?: ChannelOwner
+}
+
+/** A person (their principal id) or a team (its group id), as the gateway names them. */
+export interface ChannelOwner {
+  readonly kind: "person" | "group"
+  readonly id: string
 }
 
 export interface ChannelPlace {
@@ -148,6 +158,11 @@ export interface OwnerAsk {
 
 export interface SessionSummary {
   readonly id: string
+  /**
+   * Set only on a chat someone shared with the person: what the share gives
+   * them (`model/viewer.ts`), or that it ended. Absent on the person's own.
+   */
+  readonly access?: Viewer | "ended"
   readonly channelId: string
   /** Owning gateway ID when populated by a multi-gateway registry. */
   readonly gatewayId?: string

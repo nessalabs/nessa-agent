@@ -18,6 +18,7 @@
 //! - `build_update`: the frames, never changed, that bring a paired environment its gateway's build.
 //! - `clock`: the monotonic clock port the pairing socket's deadlines read.
 //! - `relay`: the preamble a gateway and a reader speak to a relay before it joins them.
+//! - `sandbox_runner`: the frames an org sandbox's runner and the leader exchange.
 //!
 //! Admission rule: no process state and no runtime of its own. `pairing::socket`
 //! is the one deliberate exception, blocking std socket mechanics both ends
@@ -35,4 +36,6 @@ pub mod product;
 pub mod product_contract;
 pub mod protocol;
 pub mod relay;
+pub mod sandbox_runner;
+pub mod sandbox_runner_cli;
 pub mod tunnel;

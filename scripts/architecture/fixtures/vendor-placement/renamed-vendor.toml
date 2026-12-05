@@ -1,0 +1,7 @@
+[package]
+name = "nessa-x"
+
+[dependencies]
+db = { package = "rusqlite", version = "0.32" }
+store = { package = "aws-sdk-dynamodb", version = "1" }
+serde = { version = "1" }

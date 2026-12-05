@@ -196,7 +196,7 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
     const full = packageArguments(RUST_TEST_PACKAGES)
     assert.equal(
       full,
-      "-p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward",
+      "-p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -p nessa-host-core",
     )
     assert.equal(serverCommand[3], undefined)
     assert.equal(serverCommand[4], full)
@@ -413,7 +413,7 @@ test("a main run that a newer main commit replaced plans nothing and still repor
   )
   assert.match(
     workflow,
-    /newest=\$\(gh api "repos\/\$\{GITHUB_REPOSITORY\}\/commits\/\$\{GITHUB_REF_NAME\}" --jq \.sha\)\r?\n\s+if \[ "\$newest" != "\$GITHUB_SHA" \]; then[\s\S]*?EVENT=superseded node scripts\/ci-plan\.mjs --github-output\r?\n\s+exit 0/,
+    /plan=\$\(node scripts\/ci-main-run\.mjs\)\r?\n\s+if \[ "\$plan" = superseded \]; then\r?\n\s+: \| EVENT=superseded node scripts\/ci-plan\.mjs --github-output\r?\n\s+exit 0/,
   )
   const plan = planChange([], null, { event: "superseded" })
   const outputs = Object.fromEntries(

@@ -62,6 +62,13 @@ fn a_create_that_is_not_a_channel_is_refused_before_the_service() {
     .is_err());
 }
 
+fn person() -> nessa_auth::domain::Owner {
+    nessa_auth::domain::Owner::person(
+        OrganizationId::new("org").unwrap(),
+        PrincipalId::new("person").unwrap(),
+    )
+}
+
 fn stored(n: u8, notes: &str) -> Channel {
     Channel::new(
         ChannelId::from_random([n; 10]),
@@ -104,6 +111,7 @@ fn a_list_starts_with_the_default_channel_and_lists_notes_but_not_files() {
             places: Default::default(),
         },
         None,
+        &person(),
     );
     let wire = serde_json::to_value(&list).unwrap();
     // The default channel has its owner's coordinator, on until turned off.
@@ -116,7 +124,8 @@ fn a_list_starts_with_the_default_channel_and_lists_notes_but_not_files() {
             "coordinatorConversationId": coordinator.to_string(),
             "coordinatorOn": true,
             "place": { "version": 0, "homeBox": null, "twins": [] },
-            "twinOf": null
+            "twinOf": null,
+            "owner": { "kind": "person", "id": "person" }
         })
     );
     // With no channel store there is none to name.
@@ -131,6 +140,7 @@ fn a_list_starts_with_the_default_channel_and_lists_notes_but_not_files() {
             places: Default::default(),
         },
         None,
+        &person(),
     );
     let unkept = serde_json::to_value(&unkept).unwrap();
     assert_eq!(
@@ -154,6 +164,7 @@ fn a_list_starts_with_the_default_channel_and_lists_notes_but_not_files() {
             places: Default::default(),
         },
         None,
+        &person(),
     );
     assert!(without.channels.is_empty());
 }
@@ -234,7 +245,7 @@ fn a_list_longer_than_a_frame_is_paged_and_every_channel_is_listed_once() {
     let mut after: Option<ChannelId> = None;
     let mut pages = 0;
     loop {
-        let page = fitted(listed(listing(), after.as_ref()), "request");
+        let page = fitted(listed(listing(), after.as_ref(), &person()), "request");
         let wire = success("request", &page).to_wire_text().unwrap();
         assert!(wire.len() <= MAX_PAYLOAD_BYTES as usize);
         assert_eq!(page.complete, page.cursor.is_none());
@@ -259,7 +270,7 @@ fn a_list_longer_than_a_frame_is_paged_and_every_channel_is_listed_once() {
     assert_eq!(seen, expected);
     // After the last channel, nothing more.
     let last = channels.last().unwrap().id().clone();
-    let page = fitted(listed(listing(), Some(&last)), "request");
+    let page = fitted(listed(listing(), Some(&last), &person()), "request");
     assert!(page.channels.is_empty() && page.complete);
 }
 
@@ -297,6 +308,7 @@ fn each_refusal_has_its_own_code() {
         (ChannelError::Unavailable, "temporarily_unavailable"),
         (ChannelError::PlaceChanged, "place_changed"),
         (ChannelError::BoxNotFound, "box_not_found"),
+        (ChannelError::HoldsIssues, "channel_holds_issues"),
     ] {
         assert_eq!(code(refused("r", error)), expected);
     }
@@ -329,6 +341,7 @@ fn a_listed_channel_carries_its_place_and_its_root() {
             places: [(made.id().clone(), place)].into_iter().collect(),
         },
         None,
+        &person(),
     );
     let wire = serde_json::to_value(&list).unwrap();
     assert_eq!(

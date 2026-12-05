@@ -23,6 +23,7 @@
  * - Calls `source.dispose()` and closes sockets on `remove()`, re-pair
  *   `add()`, and `dispose()` (G11, B3).
  */
+import { hostedTokensOf } from "./hosted-credential"
 import {
   NessaClient,
   NessaGatewayIdentityError,
@@ -44,6 +45,7 @@ import {
   type AddGatewayInput,
   type CloudKind,
   type GatewayRegistryPort,
+  type SshGatewayInput,
 } from "../../application/gateway-registry"
 import type {
   ChannelSource,
@@ -99,6 +101,13 @@ export type RemoteClient = GatewayClient &
 export type RemoteClientConnector = (params: {
   readonly url: string
   readonly credential: string
+  /**
+   * Keep a credential the connection renewed (a hosted organization
+   * gateway's refreshed sign-in), or `null` when its sign-in ended.
+   */
+  readonly saveCredential?: (credential: string | null) => void
+  /** The credential as it is saved now (a hosted sign-in reads it each time it takes its tokens). */
+  readonly loadCredential?: () => string | undefined
 }) => Promise<RemoteClient>
 
 /** Process-boundary port for persistent Cloud Box VM lifecycle orchestration (#1420). */
@@ -179,18 +188,29 @@ interface ManagedRemoteEntry {
   flight: Flight | null
 }
 
-function defaultConnectRemote(params: {
-  readonly url: string
-  readonly credential: string
-}): Promise<RemoteClient> {
-  return NessaClient.connect({
-    url: params.url,
-    pinGatewayIdentity: true,
-    auth: { credential: params.credential },
-    role: "surface",
-    surface: { kind: "desktop", instance: crypto.randomUUID() },
-    client: { id: "nessa-desktop-remote", version: "0.1.0", platform: "browser" },
-  }) as unknown as Promise<RemoteClient>
+function defaultConnectRemote(now: () => number): RemoteClientConnector {
+  return (params) => {
+    const options = {
+      url: params.url,
+      pinGatewayIdentity: true,
+      role: "surface",
+      surface: { kind: "desktop", instance: crypto.randomUUID() },
+      client: { id: "nessa-desktop-remote", version: "0.1.0", platform: "browser" },
+    } as const
+    if (hostedTokensOf(params.credential))
+      return import("./hosted-connect").then(
+        ({ connectHosted }) =>
+          connectHosted(options, {
+            now,
+            load: params.loadCredential ?? (() => params.credential),
+            save: (credential) => params.saveCredential?.(credential),
+          }) as unknown as Promise<RemoteClient>,
+      )
+    return NessaClient.connect({
+      ...options,
+      auth: { credential: params.credential },
+    }) as unknown as Promise<RemoteClient>
+  }
 }
 
 /** How many times `ensureCloudBox` asks for the person's box before giving up. */
@@ -279,11 +299,14 @@ export type ManagedDesktopGateway = ManagedWorkspaceGateway &
   ManagedChannelGateway
 
 export interface DesktopGatewayRegistry extends GatewayRegistryPort {
+  syncSshHosts(hosts: readonly SshGatewayInput[]): void
   entries(): readonly ManagedDesktopGateway[]
   entry(gatewayId: string): ManagedDesktopGateway | undefined
   remoteAttachmentApi(gatewayId: string): Promise<AttachmentApi>
   /** The connected client of a remote gateway, for the vertical that calls it directly (Issues). */
   remoteClient(gatewayId: string): Promise<object>
+  /** The remote gateways the window signed in to as an organization (a hosted sign-in is their credential). */
+  organizations(): readonly GatewaySnapshot[]
   onTopologyChange(listener: () => void): () => void
   localIdentity(): Promise<string | undefined>
 }
@@ -294,7 +317,7 @@ export interface DesktopGatewayRegistry extends GatewayRegistryPort {
 export function createGatewayRegistry(
   options: GatewayRegistryOptions,
 ): DesktopGatewayRegistry {
-  const connectRemote = options.connectRemote ?? defaultConnectRemote
+  const connectRemote = options.connectRemote ?? defaultConnectRemote(options.now)
   const credentialStore = options.credentialStore ?? inMemoryGatewayCredentialStore()
   const newId = options.newId ?? (() => crypto.randomUUID())
   const listeners = new Set<(gateways: readonly GatewaySnapshot[]) => void>()
@@ -303,6 +326,41 @@ export function createGatewayRegistry(
   let registryDisposed = false
   let localLabel = options.local.label
   let persisted: readonly PersistedRemoteGateway[] = options.store.read()
+  const sshCredentials = new Map<string, string>()
+
+  function saveRecords(): void {
+    options.store.write(persisted.filter((record) => !record.sshHost))
+  }
+
+  function credentialOf(gatewayId: string): string | null {
+    return sshCredentials.get(gatewayId) ?? credentialStore.read(gatewayId)
+  }
+
+  /**
+   * `entry`'s saved credential, read and written only while `entry` is still
+   * the one the registry holds for its gateway. Once it is removed or
+   * replaced, a read finds nothing and a write lands nowhere, so a retired
+   * connection can neither spend nor overwrite its replacement's tokens. An
+   * SSH host's credential is the app's, which the window never saves.
+   */
+  function credentialSlotOf(entry: ManagedRemoteEntry):
+    | {
+        load: () => string | undefined
+        save: (next: string | null) => void
+      }
+    | undefined {
+    const gatewayId = entry.record.gatewayId
+    if (sshCredentials.has(gatewayId)) return undefined
+    return {
+      load: () =>
+        live(entry) ? (credentialStore.read(gatewayId) ?? undefined) : undefined,
+      save: (next) => {
+        if (!live(entry)) return
+        if (next === null) credentialStore.remove(gatewayId)
+        else credentialStore.write(gatewayId, next)
+      },
+    }
+  }
 
   const localEntry = (): ManagedDesktopGateway => ({
     gatewayId: LOCAL_GATEWAY_ID,
@@ -334,6 +392,7 @@ export function createGatewayRegistry(
       detail: view.detail,
       serverGatewayId: entry.record.gatewayId,
       ...(entry.record.cloudBox ? { cloudBox: entry.record.cloudBox } : {}),
+      ...(entry.record.sshHost ? { sshHost: entry.record.sshHost } : {}),
       updatedAtMs: entry.updatedAtMs,
     }
   }
@@ -584,7 +643,7 @@ export function createGatewayRegistry(
           // The registry is gone, but the box is: forget its record anyway.
           credentialStore.remove(gatewayId)
           persisted = removeRemoteGateway(persisted, gatewayId)
-          options.store.write(persisted)
+          saveRecords()
           return null
         }
         return { kind: "deleteAnswered" }
@@ -594,7 +653,7 @@ export function createGatewayRegistry(
   function saveUrl(entry: ManagedRemoteEntry, url: string): void {
     entry.record = { ...entry.record, url }
     persisted = upsertRemoteGateway(persisted, entry.record)
-    options.store.write(persisted)
+    saveRecords()
   }
 
   /** Dispose `entry` and forget it, its credential and its record. */
@@ -602,9 +661,10 @@ export function createGatewayRegistry(
     const gatewayId = entry.record.gatewayId
     disposeRemoteEntry(entry)
     if (remotes.get(gatewayId) === entry) remotes.delete(gatewayId)
+    sshCredentials.delete(gatewayId)
     credentialStore.remove(gatewayId)
     persisted = removeRemoteGateway(persisted, gatewayId)
-    options.store.write(persisted)
+    saveRecords()
     notifyTopology()
   }
 
@@ -612,7 +672,7 @@ export function createGatewayRegistry(
     record: PersistedRemoteGateway,
     preconnected?: RemoteClient,
   ): ManagedRemoteEntry {
-    const hasCredential = credentialStore.read(record.gatewayId) !== null
+    const hasCredential = credentialOf(record.gatewayId) !== null
     const entry: ManagedRemoteEntry = {
       record,
       machine: initialGatewayEntry({ hasCredential, connected: Boolean(preconnected) }),
@@ -686,14 +746,19 @@ export function createGatewayRegistry(
         initialClient = null
         return reused
       }
-      const credential = credentialStore.read(entry.record.gatewayId)
+      const credential = credentialOf(entry.record.gatewayId)
       if (!credential) {
         say({ kind: "authRefused", mount: version, detail: REPAIR_TO_RECONNECT })
         throw new GatewayRegistryError("auth-refused", REPAIR_TO_RECONNECT)
       }
       let client: RemoteClient
       try {
-        client = await connectRemote({ url: entry.record.url, credential })
+        const slot = credentialSlotOf(entry)
+        client = await connectRemote({
+          url: entry.record.url,
+          credential,
+          ...(slot && { saveCredential: slot.save, loadCredential: slot.load }),
+        })
       } catch (error) {
         if (error instanceof NessaGatewayIdentityError) {
           say({ kind: "wrongGateway", mount: version, detail: error.message })
@@ -761,6 +826,13 @@ export function createGatewayRegistry(
   const registry: DesktopGatewayRegistry = {
     list: listSnapshots,
 
+    organizations: () =>
+      listSnapshots().filter((snapshot) => {
+        if (snapshot.isLocal) return false
+        const credential = credentialOf(snapshot.gatewayId)
+        return credential !== null && hostedTokensOf(credential) !== undefined
+      }),
+
     subscribe(listener) {
       listeners.add(listener)
       listener(listSnapshots())
@@ -781,7 +853,8 @@ export function createGatewayRegistry(
           "Use wss:// for remote gateways (ws:// is allowed only for 127.0.0.1 or [::1]).",
         )
       }
-      const credential = input.credential.trim()
+      let credential = input.credential.trim()
+      let owner: ManagedRemoteEntry | null = null
       if (credential === "") {
         throw new GatewayRegistryError(
           "invalid-credential",
@@ -796,7 +869,24 @@ export function createGatewayRegistry(
       // G7: Verify connectivity and handshake before persisting anything.
       let client: RemoteClient
       try {
-        client = await connectRemote({ url, credential })
+        client = await connectRemote({
+          url,
+          credential,
+          loadCredential: () => {
+            if (owner === null) return credential
+            const slot = credentialSlotOf(owner)
+            return slot
+              ? slot.load()
+              : (credentialOf(owner.record.gatewayId) ?? undefined)
+          },
+          saveCredential: (next) => {
+            if (owner === null) {
+              if (next !== null) credential = next
+              return
+            }
+            credentialSlotOf(owner)?.save(next)
+          },
+        })
       } catch (error) {
         if (isAuthError(error)) {
           throw new GatewayRegistryError(
@@ -832,6 +922,13 @@ export function createGatewayRegistry(
         throw new GatewayRegistryError("offline", "Gateway registry was disposed.")
       }
 
+      if (input.wanted && !input.wanted()) {
+        void Promise.resolve()
+          .then(() => client.close())
+          .catch(() => undefined)
+        throw new GatewayRegistryError("cancelled", "Adding the gateway was cancelled.")
+      }
+
       const existing = remotes.get(verifiedGatewayId)
       // Pairing again makes a new entry, which would hold nothing: not while
       // the cloud is still carrying out this one's wake, sleep or delete.
@@ -857,11 +954,67 @@ export function createGatewayRegistry(
         addedAtMs: options.now(),
       }
       const mounted = createEntry(record, client)
+      owner = mounted
       remotes.set(verifiedGatewayId, mounted)
       persisted = upsertRemoteGateway(persisted, record)
-      options.store.write(persisted)
+      saveRecords()
       notifyTopology()
       return snapshotOf(mounted)
+    },
+
+    syncSshHosts(hosts: readonly SshGatewayInput[]): void {
+      if (registryDisposed) return
+      let changed = false
+      const wanted = new Set(hosts.map((host) => host.gatewayId))
+      for (const entry of Array.from(remotes.values())) {
+        if (entry.record.sshHost && !wanted.has(entry.record.gatewayId)) {
+          sshCredentials.delete(entry.record.gatewayId)
+          forget(entry)
+        }
+      }
+      for (const host of hosts) {
+        const url = normalizeGatewayUrl(host.url)
+        if (url === null || host.credential === "") continue
+        const sshHost = { alias: host.alias, registrationId: host.registrationId }
+        const existing = remotes.get(host.gatewayId)
+        if (
+          existing?.record.sshHost &&
+          existing.record.url === url &&
+          sshCredentials.get(host.gatewayId) === host.credential
+        ) {
+          if (
+            existing.record.label !== host.alias ||
+            existing.record.sshHost.registrationId !== host.registrationId
+          ) {
+            existing.record = { ...existing.record, label: host.alias, sshHost }
+            changed = true
+          }
+          continue
+        }
+        if (existing && gatewayEntryHeld(existing.machine)) continue
+        if (existing) {
+          disposeRemoteEntry(existing)
+          if (!existing.record.sshHost) {
+            credentialStore.remove(host.gatewayId)
+            persisted = removeRemoteGateway(persisted, host.gatewayId)
+          }
+        }
+        sshCredentials.set(host.gatewayId, host.credential)
+        const record: PersistedRemoteGateway = {
+          gatewayId: host.gatewayId,
+          label: host.alias,
+          url,
+          sshHost,
+          addedAtMs: existing?.record.addedAtMs ?? options.now(),
+        }
+        remotes.set(host.gatewayId, createEntry(record))
+        persisted = upsertRemoteGateway(persisted, record)
+        changed = true
+      }
+      if (changed) {
+        saveRecords()
+        notifyTopology()
+      }
     },
 
     rename(gatewayId: string, label: string): void {
@@ -877,7 +1030,7 @@ export function createGatewayRegistry(
       entry.record = { ...entry.record, label: trimmed }
       entry.updatedAtMs = options.now()
       persisted = upsertRemoteGateway(persisted, entry.record)
-      options.store.write(persisted)
+      saveRecords()
       notifyTopology()
     },
 

@@ -5,7 +5,7 @@ import { INSTANCE } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "groups",
   default: 1,
-  what: "an organization's groups changed by two admins at once: two edits made from the same revision save one and refuse the other revision_conflict; a group with children, the root, and an admin's own membership are refused; a member is put in and taken out; the groups made are deleted",
+  what: "an organization's groups changed by two admins at once: two edits made from the same revision save one and refuse the other revision_conflict; a group with children and the root are refused; the window puts its own person in a group and takes it out; a member is put in and taken out; the groups made are deleted",
   after: 310,
 }
 
@@ -14,8 +14,8 @@ export const plan = {
  * admins, make a group and a child under it. Both rename the child from the
  * same revision at once: one is saved and the other is refused
  * revision_conflict with the revision now. Deleting the parent (it has a
- * child) and the root are refused, and so is either admin putting the owner
- * in a group, through the window too. An issued member is put in the child,
+ * child) and the root are refused. The window puts its own person in the
+ * child and takes it out again. An issued member is put in the child,
  * listed there, and taken out; then both groups are deleted and the list is
  * back to what it was.
  */
@@ -71,11 +71,27 @@ export default async function groupsStep(run, step, failures) {
       "group_root_fixed",
     )
     const session = await panel.auth.session()
-    await expect(
-      "the window putting itself in a group",
+    const joined = await refusal(
       panel.groups.addMember(revision, child.groupId, session.membershipId),
-      "group_self_membership",
     )
+    if (joined !== "saved")
+      failures.push(`the window putting its own person in a group: ${joined}`)
+    else {
+      const listed = await owner.groups.members(child.groupId)
+      if (listed.members.length !== 1)
+        failures.push(
+          `the window's own person put in the child is listed as ${JSON.stringify(listed.members)}`,
+        )
+      else if (listed.members[0].membershipId === session.membershipId)
+        failures.push("the child holds the window itself, not the person it stands for")
+      const offered = (await panel.channels.ownerChoices()).owners
+      if (!offered.some((each) => each.owner.id === child.groupId))
+        failures.push("the window does not reach the child its person was put in")
+      revision = (await owner.groups.list()).revision
+      revision = (
+        await panel.groups.removeMember(revision, child.groupId, session.membershipId)
+      ).revision
+    }
 
     const { organizationId, gatewayId } = session
     const principalId = `${base}-member`

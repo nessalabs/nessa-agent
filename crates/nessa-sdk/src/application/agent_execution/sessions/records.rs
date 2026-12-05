@@ -389,13 +389,13 @@ impl continuation::Continuation {
         let units = applied.units.split_off(keep);
         applied.starts.truncate(keep);
         self.rollback(applied.undo.split_off(start));
-        let value = read(self);
+        let value = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| read(self)));
         for changes in units {
             // They applied to this same state before, so they apply again.
             self.apply_kept(changes, applied)
                 .map_err(|error| corrupt(format!("applied units no longer apply: {error}")))?;
         }
-        Ok(value)
+        value.map_err(|panic| std::panic::resume_unwind(panic))
     }
 
     /// Whether `units` apply in order to this state. It is left as it was.
@@ -580,9 +580,6 @@ impl continuation::Continuation {
                     .ok_or_else(|| corrupt("input precedes session open"))?;
                 let steering = SteeringPosition::saved(record)?;
                 validate_target_prefix(snapshot, positions, histories, steering, true)?;
-                if snapshot.invocations.len() >= SessionSnapshot::MAX_INVOCATIONS {
-                    return Err(corrupt("too many retained invocations"));
-                }
                 if positions.contains_key(&record.request.execution_id) {
                     return Err(corrupt("execution identity was accepted twice"));
                 }
@@ -1135,7 +1132,7 @@ impl continuation::Continuation {
                 let snapshot = candidate
                     .as_mut()
                     .ok_or_else(|| corrupt("plan record precedes session open"))?;
-                super::plans::admit_saved(snapshot, record)?;
+                super::plans::admit_saved(snapshot, |turn| positions.contains_key(turn), record)?;
                 undo.push(ChangeUndo::Plan(snapshot.plan.replace(record.clone())));
             }
         }
@@ -1414,5 +1411,39 @@ impl continuation::Continuation {
                     .saturating_sub(super::retained::handoff(&record));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::{continuation::Continuation, AppliedUnits, ProviderIdentity, SessionChange};
+    use crate::domain::agent_execution::sessions::{ProviderContext, SessionId};
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    #[test]
+    fn a_read_that_panics_before_the_applied_units_leaves_them_applied() {
+        let mut state = Continuation::restore(None).unwrap();
+        let mut applied = AppliedUnits::default();
+        state
+            .apply_kept(
+                vec![SessionChange::Opened {
+                    id: SessionId::new("conversation").unwrap(),
+                    provider: ProviderIdentity::new("fixture", "model", "workspace").unwrap(),
+                    context: ProviderContext::Absent,
+                }],
+                &mut applied,
+            )
+            .unwrap();
+        let read = catch_unwind(AssertUnwindSafe(|| {
+            state.before_applied(&mut applied, |_| -> () { panic!("the reader failed") })
+        }));
+        assert!(read.is_err());
+        assert_eq!(Continuation::applied_len(&applied), 1);
+        assert!(state.snapshot.is_some());
+        assert_eq!(
+            state.before_applied(&mut applied, |before| before.snapshot.is_none()),
+            Ok(true)
+        );
+        assert!(state.snapshot.is_some());
     }
 }

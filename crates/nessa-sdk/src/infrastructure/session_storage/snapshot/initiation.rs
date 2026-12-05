@@ -5,7 +5,7 @@
 use super::{agent_source::WireAgentSource, tools::corrupt};
 use crate::application::agent_execution::sessions::StorageError;
 use crate::domain::agent_execution::executions::{
-    GrantInitiator, Initiation as DomainInitiation, Initiator as DomainInitiator,
+    GrantInitiator, Initiation as DomainInitiation, Initiator as DomainInitiator, SharedInitiator,
     ToolChecking as DomainToolChecking,
 };
 use serde::{Deserialize, Serialize};
@@ -21,6 +21,7 @@ pub(super) struct Initiation {
 pub(super) enum Initiator {
     Owner,
     Grant { grant: String, policy_revision: u64 },
+    Shared { person: String },
     Agent(WireAgentSource),
 }
 #[derive(Serialize, Deserialize)]
@@ -54,6 +55,12 @@ impl Initiation {
             (DomainInitiator::Grant(grant), ToolChecking::Checked) => {
                 DomainInitiation::checked_grant(grant)
             }
+            (DomainInitiator::Shared(person), ToolChecking::Checked) => {
+                DomainInitiation::shared(person)
+            }
+            (DomainInitiator::Shared(_), ToolChecking::NotChecked) => {
+                return Err(corrupt("a shared person's turn saved as not tool-checked"))
+            }
             (DomainInitiator::Agent(source), ToolChecking::NotChecked) => {
                 DomainInitiation::agent(source)
             }
@@ -71,6 +78,9 @@ impl From<&DomainInitiator> for Initiator {
                 grant: grant.grant().into(),
                 policy_revision: grant.policy_revision(),
             },
+            DomainInitiator::Shared(person) => Self::Shared {
+                person: person.person().into(),
+            },
             DomainInitiator::Agent(source) => Self::Agent(source.into()),
         }
     }
@@ -85,7 +95,14 @@ impl Initiator {
             } => DomainInitiator::Grant(
                 GrantInitiator::new(grant, policy_revision).map_err(corrupt)?,
             ),
+            Self::Shared { person } => {
+                DomainInitiator::Shared(SharedInitiator::new(person).map_err(corrupt)?)
+            }
             Self::Agent(source) => DomainInitiator::Agent(source.decode()?),
         })
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/infrastructure/session_storage/shared_initiation.rs"]
+mod tests;

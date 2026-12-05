@@ -27,9 +27,11 @@ mod group;
 mod identifiers;
 mod models;
 mod namespace;
+pub mod org_statement;
 mod owner;
 /// One-use native device enrollment rules and replayed causal evidence.
 pub mod pairing;
+mod person_name;
 mod transition;
 
 pub use auth_context::AuthContext;
@@ -42,13 +44,14 @@ pub use identifiers::{
     Action, AudienceId, CredentialId, GroupId, MembershipId, OrganizationId, PrincipalId,
     ResourceId, MAX_IDENTIFIER_BYTES,
 };
-pub(crate) use models::{AppCall, AppCallUsage, GroupMemberFacts};
+pub(crate) use models::{AppCall, AppCallUsage};
 pub use models::{
     Credential, Grant, Membership, MembershipRole, MembershipStatus, Organization, Principal,
     PrincipalKind, Resource,
 };
 pub use namespace::AppNamespace;
 pub use owner::{Owner, OwnerRef};
+pub use person_name::{PersonName, MAX_PERSON_NAME_CHARS};
 pub use transition::{
     CredentialLifecycle, CredentialTransition, Initiator, IssuanceCause, RevocationCause,
     Supersession, TransitionCause,

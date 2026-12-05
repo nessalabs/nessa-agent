@@ -10,6 +10,7 @@ import {
 } from "../../../workspace/adapters/gateway/gateway-views"
 import { parseQualifiedId, qualifyEntityId } from "../../../workspace/model/gateway-id"
 import { IssuesNotOffered, type IssuesGateway } from "../../application/ports"
+import { sharedBoardOf, type BoardOwner } from "../../model/board-key"
 import { isEveryProject } from "../../model/feed-key"
 
 export interface IssueClient {
@@ -19,14 +20,17 @@ export interface IssueClient {
 }
 
 export function gatewayProjectId(project: string): string {
-  return gatewayChannelRef(parseQualifiedId(project).rawId)
+  const shared = sharedBoardOf(project)?.project
+  return gatewayChannelRef(shared ?? parseQualifiedId(project).rawId)
 }
 
 export function issueGateway(
   connected: () => Promise<IssueClient>,
   gatewayId: string,
+  owner?: BoardOwner,
 ): IssuesGateway {
   const issues = async () => (await connected()).issues
+  const whose = owner === undefined ? {} : { owner }
   return {
     bounds: issueBounds,
     projectOf: (projectId) => qualifyEntityId(gatewayId, channelIdFrom(projectId)),
@@ -34,17 +38,18 @@ export function issueGateway(
       (await connected()).subscriptions.issues(
         isEveryProject(project) ? null : gatewayProjectId(project),
         events,
-        options,
+        { ...options, ...whose },
       ),
     page: async (subscriptionId, options) =>
       (await issues()).page(subscriptionId, options),
-    read: async (issueId, options) => (await issues()).read(issueId, options),
-    readText: async (params) => (await issues()).readText(params),
+    read: async (issueId, options) =>
+      (await issues()).read(issueId, { ...options, ...whose }),
+    readText: async (params) => (await issues()).readText({ ...params, ...whose }),
     create: async ({ project, ...params }) =>
       (await issues()).create({ ...params, projectId: gatewayProjectId(project) }),
     setStatus: async (params) => (await issues()).setStatus(params),
     handOff: async (params) => (await issues()).handOff(params),
-    comment: async (params) => (await issues()).comment(params),
+    comment: async (params) => (await issues()).comment({ ...params, ...whose }),
     readSource: async (project) => (await issues()).readSource(gatewayProjectId(project)),
     setSource: async ({ project, ...params }) =>
       (await issues()).setSource({ ...params, projectId: gatewayProjectId(project) }),

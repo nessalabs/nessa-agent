@@ -13,6 +13,10 @@ impl AssetFiles for Assets {
         Box::pin(async move {
             match name {
                 "desktop-abc.js" => Ok(b"run()".to_vec()),
+                "desktop-abc.js.br" => Ok(b"brotli".to_vec()),
+                "desktop-abc.js.gz" => Ok(b"gzip".to_vec()),
+                "lost.js" => Ok(b"plain".to_vec()),
+                "archive.gz" => Ok(b"archive".to_vec()),
                 _ => Err(AccessError::Unavailable),
             }
         })
@@ -32,7 +36,18 @@ fn app() -> Router {
                 ("desktop.html".to_owned(), page),
                 ("output.html".to_owned(), output),
             ]),
-            HashSet::from(["desktop-abc.js".to_owned(), "gone.js".to_owned()]),
+            HashSet::from(
+                [
+                    "desktop-abc.js",
+                    "desktop-abc.js.br",
+                    "desktop-abc.js.gz",
+                    "gone.js",
+                    "lost.js",
+                    "lost.js.br",
+                    "archive.gz",
+                ]
+                .map(str::to_owned),
+            ),
             Box::new(Assets),
         )
         .unwrap(),
@@ -40,15 +55,34 @@ fn app() -> Router {
 }
 
 async fn get(path: &str, host: &str) -> Response {
+    get_accepting(path, host, None).await
+}
+
+async fn get_accepting(path: &str, host: &str, accept: Option<&str>) -> Response {
+    let mut request = Request::get(path).header(header::HOST, host);
+    if let Some(accept) = accept {
+        request = request.header(header::ACCEPT_ENCODING, accept);
+    }
     app()
-        .oneshot(
-            Request::get(path)
-                .header(header::HOST, host)
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(request.body(Body::empty()).unwrap())
         .await
         .unwrap()
+}
+
+async fn asset_as(path: &str, accept: Option<&str>) -> (Option<String>, Vec<u8>) {
+    let response = get_accepting(path, "127.0.0.1:51235", accept).await;
+    assert_eq!(response.status(), StatusCode::OK, "{path} with {accept:?}");
+    assert_eq!(response.headers()[header::VARY], "accept-encoding");
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "public, max-age=31536000, immutable"
+    );
+    let encoding = response
+        .headers()
+        .get(header::CONTENT_ENCODING)
+        .map(|value| value.to_str().unwrap().to_owned());
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (encoding, body.to_vec())
 }
 
 #[tokio::test]
@@ -57,6 +91,16 @@ async fn the_bare_address_sends_the_browser_to_the_gateway_window() {
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
     assert_eq!(response.headers()[header::LOCATION], "/?gateway");
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+}
+
+#[tokio::test]
+async fn an_identity_providers_answer_on_the_window_address_is_served_the_window() {
+    for path in ["/?gateway&code=c&state=s", "/?gateway=&code=c&state=s"] {
+        let response = get(path, "127.0.0.1:51235").await;
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+    }
+    let response = get("/?code=c&gateway", "127.0.0.1:51235").await;
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
 }
 
 #[tokio::test]
@@ -100,6 +144,9 @@ async fn only_names_the_bundle_listed_are_read() {
         "/assets/unknown.js",
         "/assets/..%2Fdesktop.html",
         "/assets/gone.js",
+        "/assets/desktop-abc.js.br",
+        "/assets/desktop-abc.js.gz",
+        "/assets/lost.js.br",
         "/..%2Fsecret.html",
         "/index.html",
     ] {
@@ -169,4 +216,46 @@ async fn every_page_the_build_made_is_served_under_its_own_policy() {
         StatusCode::FORBIDDEN
     );
     assert!(WebApp::new(HashMap::new(), HashSet::new(), Box::new(Assets)).is_none());
+}
+
+#[tokio::test]
+async fn an_asset_is_sent_in_the_smallest_coding_the_browser_accepts() {
+    let brotli = (Some("br".to_owned()), b"brotli".to_vec());
+    let gzip = (Some("gzip".to_owned()), b"gzip".to_vec());
+    let plain = (None, b"run()".to_vec());
+    for (accept, expected) in [
+        (Some("gzip, deflate, br, zstd"), &brotli),
+        (Some("BR;q=0.5, gzip;q=1.0"), &brotli),
+        (Some("*"), &brotli),
+        (Some("gzip"), &gzip),
+        (Some("br;q=0, gzip"), &gzip),
+        (Some("*;q=0.1, br;q=0"), &gzip),
+        (Some("br;q=0, gzip;q=0.000"), &plain),
+        (Some("identity"), &plain),
+        (Some("*;q=0"), &plain),
+        (Some(""), &plain),
+        (None, &plain),
+    ] {
+        assert_eq!(
+            &asset_as("/assets/desktop-abc.js", accept).await,
+            expected,
+            "{accept:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_copy_that_cannot_be_read_falls_back_to_the_plain_asset() {
+    assert_eq!(
+        asset_as("/assets/lost.js", Some("br, gzip")).await,
+        (None, b"plain".to_vec())
+    );
+}
+
+#[tokio::test]
+async fn a_name_ending_in_a_coding_suffix_without_its_base_is_an_asset_of_its_own() {
+    assert_eq!(
+        asset_as("/assets/archive.gz", Some("br, gzip")).await,
+        (None, b"archive".to_vec())
+    );
 }

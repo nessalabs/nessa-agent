@@ -250,7 +250,6 @@ Object.assign(window, {
         slowFrames,
         heldLists,
         heldReads,
-        observes: gateway.count("observe"),
         now: performance.now(),
         lastFastFrame,
       }

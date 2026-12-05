@@ -148,7 +148,10 @@ impl ConversationService {
             let _service_admission = service.admit().await.map_err(|_| unavailable())?;
             let selection = service
                 .select_stop(storage.clone(), &id, &access, &command, base)
-                .await?;
+                .await
+                .inspect_err(|error| {
+                    tracing::warn!(conversation_id = %id, execution_id = %execution, ?error, "a stop's selection was refused");
+                })?;
             drop(admission);
             let mut root_result = None;
             let mut failure = None;
@@ -175,12 +178,13 @@ impl ConversationService {
                     continue;
                 }
                 let result = service
-                    .execute_selected_stop(storage.clone(), binding, &access)
+                    .execute_selected_stop(storage.clone(), binding.clone(), &access)
                     .await;
                 match result {
                     Ok(receipt) if is_root => root_result = Some(receipt),
                     Ok(_) => {}
                     Err(error) => {
+                        tracing::warn!(conversation_id = %id, target = %binding.target().as_str(), execution_id = %binding.turn_id().as_str(), is_root, ?error, "a selected stop failed");
                         if failure.is_none() {
                             failure = Some(error);
                         }
@@ -283,23 +287,24 @@ impl ConversationService {
                             pending.push(child.lifetime);
                             let child_id = ConversationId::new(child.session.as_str())
                                 .map_err(|_| unavailable())?;
-                            if super::load_conversation(self.inner.metadata.as_ref(), &child_id)
-                                .await
-                                .map_err(MutationFailure::Target)?
-                                .is_some_and(|record| {
-                                    record.deletion().is_some_and(|deletion| deletion.erased())
-                                })
-                            {
+                            let Some(record) =
+                                super::load_conversation(self.inner.metadata.as_ref(), &child_id)
+                                    .await
+                                    .map_err(MutationFailure::Target)?
+                            else {
+                                continue;
+                            };
+                            if record.deletion().is_some_and(|deletion| deletion.erased()) {
                                 continue;
                             }
-                            ensure_live(self, &child_id, access)
-                                .await
-                                .map_err(MutationFailure::Target)?;
+                            self.access()
+                                .admit(&record, access)
+                                .map_err(|refusal| MutationFailure::Target(refusal.into()))?;
                             // Read committed identities without opening a provider or
                             // admitting automatic resumption during selection. Each
                             // physical target still receives its ordinary Cedar check.
-                            let (committed, _) = self
-                                .committed_with_order(&child_id)
+                            let committed = self
+                                .committed_if_present_with_order(&child_id)
                                 .await
                                 .map_err(MutationFailure::Target)?;
                             if let Some(live) = self
@@ -314,7 +319,10 @@ impl ConversationService {
                                     ));
                                 }
                             }
-                            if let Some(history) = committed.snapshot() {
+                            if let Some(history) = committed
+                                .as_ref()
+                                .and_then(|(committed, _)| committed.snapshot())
+                            {
                                 for execution in owed_turn_ids(&history.invocations) {
                                     targets.insert((
                                         child_id.to_string(),
@@ -659,9 +667,7 @@ impl ConversationService {
                     if let Some(record) =
                         super::load_conversation(self.inner.metadata.as_ref(), &id).await?
                     {
-                        if let Some(person) = record.owner_person() {
-                            owners.insert(person.as_str().to_owned());
-                        }
+                        owners.insert(record.creation().creator().as_str().to_owned());
                     }
                 }
                 let mut groups = Vec::new();
@@ -697,12 +703,17 @@ impl ConversationService {
                         .map_err(|_| ConversationError::Unavailable)?,
                     surface_id: binding.actor().surface_id().into(),
                     action_id: binding.actor().request_id().into(),
+                    person: None,
                 };
-                let Some(person) = record.owner_person() else {
+                let Ok(acting) = ConversationCaller::owner_of(
+                    &record,
+                    binding.actor().surface_id(),
+                    binding.actor().request_id(),
+                ) else {
                     continue;
                 };
                 let mut access = command.clone();
-                access.principal_id = person.clone();
+                access.principal_id = acting.principal_id;
                 let base = stop_binding(&id, &command, binding.turn_id().as_str())?;
                 if binding == &base {
                     continue;

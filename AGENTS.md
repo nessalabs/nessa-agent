@@ -41,6 +41,9 @@ examples.
   clock (TypeScript), and start a process only from a process adapter. See
   [what the lints refuse](CODING_STANDARDS.md#what-the-lints-refuse); never add
   an `#[allow]` or an `eslint.config.js` entry to get past them.
+- [Rules and their evidence](CODING_STANDARDS.md#rules-and-their-evidence)
+  — a new feature's plan is a feature file whose rules each name their check
+  (model, Kani proof, test). Write it before the code.
 - [One current contract](CODING_STANDARDS.md#one-current-contract) — no
   compatibility shims, aliases, or version bumps without an explicit request.
 - [Numbering a decision record](docs/adr/README.md#numbering-open-the-issue-first)
@@ -80,6 +83,10 @@ examples.
   — any change to what a person sees or does in a UI, and
   [gate 17](CODING_STANDARDS.md#gates). The `desktop-verification` skill is
   how to run it.
+- [Visual coherence review](CODING_STANDARDS.md#visual-coherence-review) —
+  before every push that changes what a person sees: a fresh reviewer shoots
+  the changed screens and holds them to the app's existing screens and the
+  mock. Claude Code runs it as the `visual-coherence-review` agent.
 - [Conversation stress](CODING_STANDARDS.md#conversation-stress) — every new
   or changed feature a person or an agent reaches through a conversation, and
   [gate 19](CODING_STANDARDS.md#gates): how to add its step to
@@ -103,6 +110,9 @@ review does not advance unrelated pages.
 
 ## Reviewing, locally and delegated
 
+- [Authority review](CODING_STANDARDS.md#authority-review) — before every push,
+  a fresh subagent asks who already owns each fact, stream, limit and decision
+  the diff touches, and whether the diff makes a second one. It runs first.
 - [Before handing off](CODING_STANDARDS.md#before-handing-off) — the gate run on
   your own diff before anyone else reviews it.
 - [The review loop](CODING_STANDARDS.md#the-review-loop) — how rounds repeat, in

@@ -107,7 +107,7 @@ pub struct ConversationInputFiles {
     audit: Arc<dyn ConversationFileLinkAudit>,
     clock: Arc<dyn Clock>,
     organization: OrganizationId,
-    principal: PrincipalId,
+    sessions: Arc<dyn nessa_sdk::application::agent_execution::sessions::SessionStorage>,
     conversation: ConversationId,
     lease: LeaseId,
     workspace: String,
@@ -123,7 +123,7 @@ impl ConversationInputFiles {
         audit: Arc<dyn ConversationFileLinkAudit>,
         clock: Arc<dyn Clock>,
         organization: OrganizationId,
-        principal: PrincipalId,
+        sessions: Arc<dyn nessa_sdk::application::agent_execution::sessions::SessionStorage>,
         conversation: ConversationId,
         lease: LeaseId,
         workspace: String,
@@ -137,7 +137,7 @@ impl ConversationInputFiles {
             audit,
             clock,
             organization,
-            principal,
+            sessions,
             conversation,
             lease,
             workspace,
@@ -146,6 +146,29 @@ impl ConversationInputFiles {
             slots,
             timer,
         }
+    }
+    /// The person whose turn `execution` is, from the session's record of
+    /// it: a file is read as the one who sent it, not whoever made the
+    /// conversation.
+    async fn initiator(&self, execution: &ExecutionId) -> Result<PrincipalId, AgentError> {
+        let unavailable = || AgentError::UserFile(UserFileError::Unavailable);
+        let committed = crate::timer::within(
+            self.timer.as_ref(),
+            self.timer.now() + std::time::Duration::from_secs(10),
+            self.sessions
+                .read_committed(super::conversation_session(&self.conversation)),
+        )
+        .await
+        .map_err(|_| unavailable())?
+        .map_err(|_| unavailable())?
+        .ok_or_else(unavailable)?;
+        let snapshot = committed.snapshot().ok_or_else(unavailable)?;
+        let actor = snapshot
+            .invocations
+            .iter()
+            .find(|invocation| &invocation.request.execution_id == execution)
+            .ok_or_else(unavailable)?;
+        PrincipalId::new(actor.actor.principal_id()).map_err(|_| unavailable())
     }
     async fn record(&self, record: InputFileAudit) -> Result<(), AgentError> {
         record_input(self.timer.as_ref(), self.audit.as_ref(), record)
@@ -173,12 +196,13 @@ impl ConversationInputFiles {
         {
             return Err(AgentError::UserFile(UserFileError::NotHeld));
         }
+        let principal = self.initiator(execution).await?;
         let published = PublishedFile::new(file.digest(), file.media_type().clone(), file.size())
             .map_err(|_| AgentError::UserFile(UserFileError::Mismatch))?;
         let source: Arc<dyn HeldSource> = Arc::new(InputSource {
             attachments: self.attachments.clone(),
             organization: self.organization.clone(),
-            principal: self.principal.as_str().into(),
+            principal: principal.as_str().into(),
             conversation: self.conversation.clone(),
             file: published.clone(),
             timer: self.timer.clone(),

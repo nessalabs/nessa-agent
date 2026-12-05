@@ -2,7 +2,13 @@ import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stre
 import { css, keys, selectorFor } from "../lib/selectors.mjs"
 import { join } from "node:path"
 import { waitFor } from "../lib/gateway-stack.mjs"
-import { codeBlocksShowTheirCode, prompt, send, settled } from "../lib/stress-shared.mjs"
+import {
+  codeBlocksShowTheirCode,
+  prompt,
+  returnToLatest,
+  send,
+  settled,
+} from "../lib/stress-shared.mjs"
 import replyStep from "./reply.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
@@ -304,6 +310,9 @@ async function sidewaysSwipes(run, step, message, port, code, failures) {
     await page.screenshot({ path: join(run.evidence, "swipe-all-open.png") })
   // The panel as the step found it, for the steps after.
   if (start.panel !== "open") await page.keyboard.press(keys.togglePanel)
+  // Back to the newest turn the swipes scrolled away from, for the reply
+  // and the steps after.
+  await returnToLatest(run, failures)
   // The conversation still takes a message.
   await replyStep(run, { ...step, extra: " after swiping" }, failures)
 }

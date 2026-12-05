@@ -29,10 +29,12 @@ mod codex;
 #[cfg(unix)]
 mod credentialed_claude;
 mod credentials;
+mod launched_credentials;
 mod local;
 mod native_hooks;
 pub use agent_credentials::LocalAgentCredentials;
 #[cfg(unix)]
 pub use credentialed_claude::CredentialedClaudeProvider;
+pub use launched_credentials::LaunchedAgentCredentials;
 pub use local::{AgentLaunchFiles, LocalAgentProbe};
 pub use native_hooks::NativeHooksPreferences;

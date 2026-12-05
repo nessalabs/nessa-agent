@@ -27,10 +27,12 @@
  * | waiting | an answer that is not a selection or a cancellation | the turn fails |
  * | running | question | ACP's form elicitation is sent, one field per thing asked, waiting |
  * | waiting, question | accepted, declined or cancelled | the result is kept under `save` when given, then the steps after |
+ * | running | model | `calls` upstream requests through the launch's provider endpoint (at once when `parallel`); with `say` each answer's text is a message chunk; with `save` the results are kept; a request still not 2xx after its retries, or one whose answer was cut off, fails the turn unless `keepErrors` |
  * | running | fail | the turn fails; chunks and calls already sent stay sent |
  * | running | usage-limit | the selected harness's terminal usage-limit RPC error; no successful completion |
  * | running | auth-required | ACP's `-32000` Authentication required, as a signed-out harness answers; no successful completion |
  * | running | sign-in-expired | the selected harness's own expired-login frame: Claude's `-32603` with `errorKind: "authentication_failed"`, Codex's `-32603` with `codexErrorInfo: "unauthorized"`; no successful completion |
+ * | running | edit | `newText` is written to `path` in the session's folder, then one completed `edit` tool call carrying that file's diff from `oldText` (null for a new file) |
  * | running | pause | waits `ms`, or until `session/cancel`, then the next step |
  * | running | wait-cancel | waiting for `session/cancel` |
  * | waiting for cancel | `session/cancel` | stop `cancelled` |
@@ -88,6 +90,7 @@
  * `node --version`. It has no caller-supplied command or MCP wrapper. The process
  * runs it only after an allow and completes the original call before its branch.
  */
+import { acpUsage } from "./scripted-model.mjs"
 import { closeSync, openSync, readSync } from "node:fs"
 import { mkdir, writeFile } from "node:fs/promises"
 import { dirname, isAbsolute, join } from "node:path"
@@ -113,6 +116,7 @@ const FIELDS = {
   "opencode-resource-review": ["do", "on"],
   tool: ["do", "tool", "arguments"],
   write: ["do", "path", "text"],
+  edit: ["do", "path", "oldText", "newText"],
   pause: ["do", "ms"],
   plan: ["do", "steps"],
   fail: ["do", "message"],
@@ -122,6 +126,7 @@ const FIELDS = {
   "wait-cancel": ["do"],
   end: ["do"],
   question: ["do", "message", "fields"],
+  model: ["do"],
 }
 
 /** What an ACP plan entry's status may say, and how long a scripted plan may be. */
@@ -134,7 +139,22 @@ const OPTIONAL = {
   tool: ["server", "save", "times", "title", "keepErrors"],
   question: ["save"],
   end: ["usage"],
+  model: [
+    "calls",
+    "parallel",
+    "tools",
+    "stream",
+    "retries",
+    "save",
+    "keepErrors",
+    "say",
+    "text",
+    "model",
+  ],
 }
+
+const MAX_MODEL_CALLS = 32
+const MODEL_TOOLS = ["web_search"]
 
 /** The token counts an ACP prompt result may carry, by the names agents send. */
 const USAGE_FIELDS = ["inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens"]
@@ -281,6 +301,22 @@ function parseStep(step, branch) {
       if (typeof step.text !== "string" || step.text.length > MAX_WRITE_CHARS)
         throw new Error(`a write's text is a string of at most ${MAX_WRITE_CHARS}`)
       return { do: "write", path: step.path, text: step.text }
+    case "edit":
+      if (
+        typeof step.path !== "string" ||
+        !/^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/.test(step.path) ||
+        step.path.split("/").some((part) => part === "." || part === "..")
+      )
+        throw new Error("an edit's path is relative, inside the session's folder")
+      if (
+        (step.oldText !== null && typeof step.oldText !== "string") ||
+        typeof step.newText !== "string" ||
+        (step.oldText?.length ?? 0) + step.newText.length > MAX_WRITE_CHARS
+      )
+        throw new Error(
+          `an edit's oldText is a string or null and its newText a string, at most ${MAX_WRITE_CHARS} together`,
+        )
+      return { do: "edit", path: step.path, oldText: step.oldText, newText: step.newText }
     case "pause":
       if (!Number.isInteger(step.ms) || step.ms < 0 || step.ms > MAX_PAUSE_MS)
         throw new Error(`a pause is a whole number of ms from 0 to ${MAX_PAUSE_MS}`)
@@ -313,6 +349,8 @@ function parseStep(step, branch) {
       return { do: step.do, on: answers(step.on) }
     case "question":
       return questionStep(step)
+    case "model":
+      return modelStep(step)
     case "end":
       return Object.hasOwn(step, "usage")
         ? { do: "end", usage: usageOf(step.usage) }
@@ -398,6 +436,106 @@ export function questionParams(step, sessionId) {
       ),
     },
   }
+}
+
+function modelStep(step) {
+  const calls = step.calls ?? 1
+  if (!Number.isInteger(calls) || calls < 1 || calls > MAX_MODEL_CALLS)
+    throw new Error(`a model step's calls is a whole number from 1 to ${MAX_MODEL_CALLS}`)
+  const retries = step.retries ?? 0
+  if (!Number.isInteger(retries) || retries < 0 || retries > 3)
+    throw new Error("a model step's retries is a whole number from 0 to 3")
+  const tools = step.tools ?? []
+  if (!Array.isArray(tools) || tools.some((tool) => !MODEL_TOOLS.includes(tool)))
+    throw new Error(`a model step's tools are some of: ${MODEL_TOOLS.join(", ")}`)
+  for (const flag of ["parallel", "stream", "say"])
+    if (Object.hasOwn(step, flag) && typeof step[flag] !== "boolean")
+      throw new Error(`a model step's ${flag} is true or false`)
+  if (
+    Object.hasOwn(step, "keepErrors") &&
+    (step.keepErrors !== true || !Object.hasOwn(step, "save"))
+  )
+    throw new Error("keepErrors is true, on a model step that saves its result")
+  for (const field of ["text", "model"])
+    if (
+      Object.hasOwn(step, field) &&
+      (typeof step[field] !== "string" || step[field] === "")
+    )
+      throw new Error(`a model step's ${field} is a non-empty string`)
+  return {
+    do: "model",
+    calls,
+    retries,
+    tools: [...tools],
+    parallel: step.parallel === true,
+    stream: step.stream === true,
+    say: step.say === true,
+    keepErrors: step.keepErrors === true,
+    text: step.text ?? "${prompt.text}",
+    ...(Object.hasOwn(step, "model") ? { model: step.model } : {}),
+    ...(Object.hasOwn(step, "save") ? { save: toolName(step.save) } : {}),
+  }
+}
+
+async function modelCalls(step, ctx) {
+  if (!ctx.model) return { fail: "this agent has no model endpoint in its launch" }
+  if (ctx.cancelled()) return { stopReason: "cancelled" }
+  const filledText = filled(step.text, ctx.saved)
+  const request = {
+    text: typeof filledText === "string" ? filledText : JSON.stringify(filledText),
+    model: step.model ?? ctx.saved.get("configuration")?.model,
+    tools: step.tools,
+    stream: step.stream,
+    retries: step.retries,
+  }
+  const abort = new AbortController()
+  ctx.untilCancelled?.().then(() => abort.abort())
+  const one = () => ctx.model(request, abort.signal)
+  let results
+  try {
+    if (step.parallel)
+      results = await Promise.all(
+        Array.from({ length: step.calls }, () =>
+          one().catch((error) => {
+            abort.abort()
+            throw error
+          }),
+        ),
+      )
+    else {
+      results = []
+      for (let at = 0; at < step.calls; at += 1) {
+        if (ctx.cancelled()) return { stopReason: "cancelled" }
+        results.push(await one())
+      }
+    }
+  } catch (error) {
+    if (ctx.cancelled()) return { stopReason: "cancelled" }
+    return { fail: `the model call failed: ${error.message}` }
+  }
+  if (ctx.cancelled()) return { stopReason: "cancelled" }
+  ctx.modelResults ??= []
+  ctx.modelResults.push(...results)
+  if (step.save) ctx.saved.set(step.save, step.calls === 1 ? results[0] : results)
+  const refused = results.find((result) => !result.complete)
+  if (refused && !step.keepErrors)
+    return {
+      fail: refused.cut
+        ? `the model's ${refused.status} answer was cut off`
+        : `the model answered ${refused.status}`,
+    }
+  if (step.say) {
+    const messageId = ctx.messageId()
+    ctx.lastMessageId = messageId
+    for (const result of results)
+      if (result.text)
+        ctx.update({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: result.text },
+          messageId,
+        })
+  }
+  return null
 }
 
 function keepErrorsOf(step) {
@@ -802,9 +940,15 @@ export async function runSteps(steps, ctx) {
   for (const step of steps) {
     if (ctx.cancelled()) return { stopReason: "cancelled" }
     const outcome = await runStep(step, ctx)
-    if (outcome) return outcome
+    if (outcome) return withModelUsage(outcome, ctx)
   }
-  return { stopReason: "end_turn" }
+  return withModelUsage({ stopReason: "end_turn" }, ctx)
+}
+
+function withModelUsage(outcome, ctx) {
+  if (outcome.stopReason !== "end_turn" || outcome.usage || !ctx.modelResults?.length)
+    return outcome
+  return { ...outcome, usage: acpUsage(ctx.modelResults) }
 }
 
 /** ACP protocol 1's reserved refusal, which a signed-out harness answers a prompt with. */
@@ -898,6 +1042,27 @@ async function runStep(step, ctx) {
       await writeFile(target, typeof text === "string" ? text : JSON.stringify(text))
       return null
     }
+    case "edit": {
+      if (ctx.cancelled()) return { stopReason: "cancelled" }
+      const cwd = ctx.saved.get("session")?.cwd
+      if (typeof cwd !== "string" || !isAbsolute(cwd))
+        return { fail: "an edit needs the folder the session was opened in" }
+      const target = join(cwd, step.path)
+      await mkdir(dirname(target), { recursive: true })
+      await writeFile(target, step.newText)
+      ctx.update({
+        sessionUpdate: "tool_call",
+        toolCallId: ctx.toolId(),
+        title: `Edit ${step.path}`,
+        kind: "edit",
+        status: "completed",
+        locations: [{ path: target }],
+        content: [
+          { type: "diff", path: target, oldText: step.oldText, newText: step.newText },
+        ],
+      })
+      return null
+    }
     case "pause": {
       // Sleep only after the gateway has queued the updates already written.
       // The receipt time of the previous call is that queue, so the sleep is
@@ -938,6 +1103,8 @@ async function runStep(step, ctx) {
     case "wait-cancel":
       await ctx.untilCancelled()
       return { stopReason: "cancelled" }
+    case "model":
+      return modelCalls(step, ctx)
     case "end":
       return step.usage
         ? { stopReason: "end_turn", usage: { ...step.usage } }

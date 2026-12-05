@@ -20,7 +20,11 @@ pub(super) fn path(metadata: &Path) -> PathBuf {
 /// The steps that bring an older grant file to [`schema`]'s version. Version 1
 /// is the grant rows without the log. The step adds the empty log tables and
 /// leaves every grant row where it was.
-static UPGRADES: [Upgrade; 1] = [Upgrade::new(1, include_str!("grants_from_1.sql"))];
+static UPGRADES: [Upgrade; 3] = [
+    Upgrade::new(1, include_str!("grants_from_1.sql")),
+    Upgrade::new(2, include_str!("grants_from_2.sql")),
+    Upgrade::new(3, include_str!("grants_from_3.sql")),
+];
 
 fn schema() -> Result<Schema, OpenError> {
     Ok(Schema::new(include_str!("grants.sql"))?
@@ -111,6 +115,10 @@ fn validate_shape(connection: &Connection, database: &str) -> Result<(), OpenErr
         ("person_link_changes","sequence, organization_id, gateway_principal, credential_id, invitation, person_before, person_after, cause, initiator_kind, initiator_id, observed_at_ms"),
         ("grant_streams","receiver_id, incarnation, head"),
         ("grant_log","receiver_id, position, conversation_id, capabilities, policy, policy_revision"),
+        ("resource_shares","organization_id, resource_kind, resource_id, subject_kind, subject_id, role, ends_at_ms, revision, shared_by, shared_at_ms"),
+        ("org_links","slot, organization_id, organization_name, keys, registration, registration_issued_at_ms, registered_until_ms, relay, linked_by, linked_at_ms"),
+        ("org_link_changes","sequence, organization_id, change, keys_before, keys_after, registration_issued_before_ms, registration_issued_after_ms, registered_until_after_ms, shares_removed, initiator, changed_at_ms"),
+        ("resource_share_changes","sequence, organization_id, resource_kind, resource_id, subject_kind, subject_id, role_before, role_after, ends_before, ends_after, applied, revision_after, initiator, request, changed_at_ms"),
     ] {
         connection.prepare(&format!("SELECT {columns} FROM {database}{table} LIMIT 0")).map_err(|cause| OpenError::Damaged(format!("grant table {table}: {cause}")))?;
     }

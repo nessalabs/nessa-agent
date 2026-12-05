@@ -1,0 +1,19 @@
+[
+  {
+    "id": "B13",
+    "item": "Peer poller, LAN announcer, tunnel ingress and relay client, native listener",
+    "sites": [
+      "crates/nessa-peer-gateways/src/infrastructure/poller.rs",
+      "crates/nessa-server/src/composition/native_pairing.rs",
+      "crates/nessa-server/src/composition/peer_discovery.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "disabled",
+        "phase": "P2-H"
+      }
+    ],
+    "text": "Disabled hosted, the native TLS listener included: P2-H (phones sign in through the identity provider, P2-4)",
+    "note": "Peer poller follows S13."
+  }
+]

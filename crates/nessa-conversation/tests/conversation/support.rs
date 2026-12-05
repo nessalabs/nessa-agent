@@ -16,6 +16,7 @@ use crate::application::{
 };
 use crate::domain::{Conversation, ConversationDeletion, ProviderSessionErasure};
 use crate::infrastructure::CedarConversationAccessPolicy;
+use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationApprovalMode;
@@ -301,6 +302,23 @@ impl crate::application::ConversationModeAudit for RecordingModeAudit {
     }
 }
 impl ConversationRepository for MemoryRepository {
+    fn transfer(
+        &self,
+        id: &ConversationId,
+        transfer: &crate::application::OwnerTransfer,
+        _moving: &OwnerMoving,
+    ) -> ConversationFuture<'_, bool> {
+        let mut records = self.records.lock().unwrap();
+        let moved = match records.get(id) {
+            Some(current) if current.owner() == &transfer.from && current.deletion().is_none() => {
+                let moved = current.clone().transferred_to(transfer.to.clone());
+                records.insert(id.clone(), moved);
+                true
+            }
+            _ => false,
+        };
+        Box::pin(async move { Ok(moved) })
+    }
     fn begin_agent_switch(
         &self,
         request: crate::application::ConversationAgentSwitch,
@@ -1026,6 +1044,117 @@ pub struct MemoryListing {
     pub summaries: Arc<MemorySummaries>,
 }
 impl ConversationListing for MemoryListing {
+    fn changes(
+        &self,
+        owner: &nessa_auth::domain::Owner,
+        archived: bool,
+        since: u64,
+        after: Option<crate::application::ChangeCursor>,
+        limit: usize,
+        _: &Reader,
+    ) -> ConversationFuture<'_, crate::application::ChangedConversations> {
+        let revisions = self.repository.change_revisions.lock().unwrap().clone();
+        let until = after.as_ref().map_or_else(
+            || revisions.values().copied().max().unwrap_or(0),
+            |cursor| cursor.until,
+        );
+        let mut records: Vec<(u64, Conversation)> = self
+            .repository
+            .records
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|record| record.allows(owner))
+            .map(|record| {
+                (
+                    revisions.get(record.id()).copied().unwrap_or(0),
+                    record.clone(),
+                )
+            })
+            .filter(|(revision, record)| match &after {
+                Some(cursor) => {
+                    (*revision, record.id().to_string()) > (cursor.revision, cursor.id.to_string())
+                }
+                None => *revision > since,
+            })
+            .filter(|(revision, _)| *revision <= until)
+            .collect();
+        records.sort_by_key(|(revision, record)| (*revision, record.id().to_string()));
+        Box::pin(async move {
+            let mut changed = crate::application::ChangedConversations {
+                head: crate::application::CatalogueHead {
+                    incarnation: "memory".to_owned(),
+                    revision: until,
+                },
+                rows: Vec::new(),
+                unreadable: 0,
+                next: None,
+            };
+            let mut last = None;
+            for (seen, (revision, conversation)) in records.into_iter().enumerate() {
+                let cursor = crate::application::ChangeCursor {
+                    revision,
+                    id: conversation.id().clone(),
+                    until,
+                };
+                if seen == limit {
+                    changed.next = last;
+                    break;
+                }
+                last = Some(cursor.clone());
+                let row = if conversation.deletion().is_some() {
+                    crate::application::Changed::Removed(conversation.id().clone())
+                } else {
+                    match self.summaries.load(conversation.id()).await {
+                        Ok(Some(summary)) if summary.archived() == archived => {
+                            crate::application::Changed::Listed(Box::new(ListedConversation {
+                                held: None,
+                                conversation,
+                                summary,
+                            }))
+                        }
+                        Ok(_) => crate::application::Changed::Removed(conversation.id().clone()),
+                        Err(_) => {
+                            changed.unreadable += 1;
+                            continue;
+                        }
+                    }
+                };
+                changed.rows.push((Some(cursor), row));
+            }
+            Ok(changed)
+        })
+    }
+    fn listed(
+        &self,
+        ids: &[ConversationId],
+        archived: bool,
+        _: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>> {
+        let records: Vec<Conversation> = {
+            let held = self.repository.records.lock().unwrap();
+            ids.iter()
+                .filter_map(|id| held.get(id))
+                .filter(|record| record.deletion().is_none())
+                .cloned()
+                .collect()
+        };
+        Box::pin(async move {
+            let mut listed = Vec::new();
+            for conversation in records {
+                if let Ok(Some(summary)) = self.summaries.load(conversation.id()).await {
+                    if summary.archived() == archived {
+                        listed.push(ListedConversation {
+                            held: None,
+                            conversation,
+                            summary,
+                        });
+                    }
+                }
+            }
+            Ok(listed)
+        })
+    }
     fn list(
         &self,
         owner: &nessa_auth::domain::Owner,
@@ -1092,6 +1221,7 @@ impl ConversationListing for MemoryListing {
         owner: &nessa_auth::domain::Owner,
         archived: bool,
         _: Option<ObservationCursor>,
+        _: usize,
         _: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations> {
         let records: Vec<Conversation> = self
@@ -1124,8 +1254,9 @@ impl ConversationListing for MemoryListing {
             }
             observed.conversations.sort_by(|left, right| {
                 left.conversation
-                    .creation_requested_at_ms()
-                    .cmp(&right.conversation.creation_requested_at_ms())
+                    .creation()
+                    .requested_at_ms()
+                    .cmp(&right.conversation.creation().requested_at_ms())
                     .then_with(|| {
                         left.conversation
                             .id()
@@ -1142,6 +1273,25 @@ impl ConversationListing for MemoryListing {
 /// wiring a listing fails rather than seeing nothing.
 pub struct Unlisted;
 impl ConversationListing for Unlisted {
+    fn changes(
+        &self,
+        _: &nessa_auth::domain::Owner,
+        _: bool,
+        _: u64,
+        _: Option<crate::application::ChangeCursor>,
+        _: usize,
+        _: &Reader,
+    ) -> ConversationFuture<'_, crate::application::ChangedConversations> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
+    fn listed(
+        &self,
+        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: bool,
+        _: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
     fn list(
         &self,
         _: &nessa_auth::domain::Owner,
@@ -1156,6 +1306,7 @@ impl ConversationListing for Unlisted {
         _: &nessa_auth::domain::Owner,
         _: bool,
         _: Option<ObservationCursor>,
+        _: usize,
         _: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations> {
         Box::pin(async { Err(ConversationError::Metadata) })
@@ -1273,6 +1424,28 @@ impl ConversationSummaries for MemorySummaries {
             .map(|kept| kept.iter().rev().cloned().collect())
             .unwrap_or_default();
         Box::pin(async move { Ok(kept) })
+    }
+    fn asks_waiting(
+        &self,
+    ) -> ConversationFuture<'_, Vec<(ConversationId, nessa_auth::domain::PrincipalId)>> {
+        let waiting = self
+            .decisions
+            .lock()
+            .unwrap()
+            .iter()
+            .flat_map(|(id, kept)| {
+                kept.iter()
+                    .filter(|decision| decision.outcome.is_none())
+                    .filter_map(|decision| {
+                        let person = decision.ask.asked_of.as_deref()?;
+                        Some((
+                            id.clone(),
+                            nessa_auth::domain::PrincipalId::new(person).ok()?,
+                        ))
+                    })
+            })
+            .collect();
+        Box::pin(async move { Ok(waiting) })
     }
     /// The memory store keeps no owners, so it never offers a pick: auto-pick
     /// is tested against the file store.
@@ -2080,7 +2253,53 @@ pub fn fixture_with_listing(
     .0
 }
 
+/// [`fixture`], deciding access with `access_policy`.
+pub fn fixture_with_policy(
+    access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+) -> (ConversationService, Arc<ProviderFactory>) {
+    let summaries = Arc::new(MemorySummaries::default());
+    let repository = Arc::new(MemoryRepository::default());
+    let (service, provider, _, _) = assemble_with(
+        access_policy,
+        ConversationLimits::default(),
+        crate::infrastructure::in_process_environment().into(),
+        Arc::new(MemoryListing {
+            repository: repository.clone(),
+            summaries: summaries.clone(),
+        }),
+        repository,
+        Arc::new(InMemoryStorage::new()),
+        summaries,
+    );
+    (service, provider)
+}
+
 fn assemble(
+    limits: ConversationLimits,
+    environment: crate::application::Environments,
+    listing: Arc<dyn crate::application::ConversationListing>,
+    repository: Arc<MemoryRepository>,
+    storage: Arc<InMemoryStorage>,
+    summaries: Arc<MemorySummaries>,
+) -> (
+    ConversationService,
+    Arc<ProviderFactory>,
+    Arc<MemoryRepository>,
+    Arc<InMemoryStorage>,
+) {
+    assemble_with(
+        crate::conversation_test_support::access_policy(),
+        limits,
+        environment,
+        listing,
+        repository,
+        storage,
+        summaries,
+    )
+}
+
+fn assemble_with(
+    access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
     limits: ConversationLimits,
     environment: crate::application::Environments,
     listing: Arc<dyn crate::application::ConversationListing>,
@@ -2097,7 +2316,7 @@ fn assemble(
     let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
-            access_policy: crate::conversation_test_support::access_policy(),
+            access_policy,
             agents: only(Arc::new(Provider::new(provider.clone()))),
             storage: storage.clone(),
             metadata: repository.clone(),
@@ -2964,9 +3183,10 @@ pub async fn grant_as(
             expected_policy_revision: None,
             initiator: crate::application::ConversationCaller {
                 organization_id: conversation.organization().clone(),
-                principal_id: conversation.owner_person().unwrap().clone(),
+                principal_id: conversation.creation().creator().clone(),
                 surface_id: "test".into(),
                 action_id: uuid::Uuid::new_v4().to_string(),
+                person: None,
             },
             at_ms: 1,
         },

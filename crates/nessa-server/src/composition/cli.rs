@@ -3,13 +3,17 @@ use super::local_auth::SystemClock;
 use crate::{
     cli::{
         application::{invoke, issue_token, refusal_body, web_link, Gateway},
-        infrastructure::{serve_mcp, LocalGateway},
+        infrastructure::{
+            hosted::{token_store, LoopbackReturn},
+            serve_mcp, LocalGateway,
+        },
     },
     core::{local_timings, RunError},
     env::Environment,
 };
 use nessa_auth::application::ports::Clock;
-use nessa_client_core::local_product::ProductCaller;
+use nessa_client_core::hosted::{self, HostedError};
+use nessa_client_core::local_product::{HostedAddress, ProductCaller};
 use nessa_gateway_endpoint::{
     application::DiscoverGatewayEndpoint, infrastructure::FileEndpointDiscovery,
 };
@@ -20,6 +24,7 @@ use std::{
     path::PathBuf,
 };
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 /// Send one catalog method and print the handler's JSON.
 pub(super) fn call(
@@ -31,6 +36,64 @@ pub(super) fn call(
         .map_err(|_| failure("call --params must be one JSON value"))?;
     let mut gateway = connect(credential_file, ProductCaller::CLI)?;
     finish(invoke(&mut gateway, method, params))
+}
+
+/// Send one catalog method to the hosted organization gateway at `gateway`,
+/// signed in with the tokens `login` kept for it.
+pub(super) fn hosted_call(method: &str, params: &str, gateway: &str) -> Result<(), RunError> {
+    let params = serde_json::from_str(params)
+        .map_err(|_| failure("call --params must be one JSON value"))?;
+    let (origin, store) = hosted_store(gateway)?;
+    let address = HostedAddress::parse(&origin)
+        .ok_or_else(|| failure(HostedError::InvalidAddress.to_string()))?;
+    let http = nessa_client_core::hosted::http::ReqwestHttp::new().map_err(hosted_failure)?;
+    let now = SystemClock.unix_milliseconds() / 1000;
+    let id_token =
+        Zeroizing::new(hosted::current_token(&http, &store, &origin, now).map_err(hosted_failure)?);
+    let mut gateway = LocalGateway::hosted(address, id_token, ProductCaller::CLI)
+        .map_err(|error| failure(error.to_string()))?;
+    finish(invoke(&mut gateway, method, params))
+}
+
+/// Sign in to the hosted organization gateway at `gateway` in a browser on
+/// this computer, and keep the provider's tokens for that gateway only.
+pub(super) fn login(gateway: &str) -> Result<(), RunError> {
+    let (origin, store) = hosted_store(gateway)?;
+    let http = nessa_client_core::hosted::http::ReqwestHttp::new().map_err(hosted_failure)?;
+    let mut back = LoopbackReturn::open(LOGIN_WAIT).map_err(hosted_failure)?;
+    let mut entropy = Zeroizing::new([0u8; 72]);
+    getrandom::fill(entropy.as_mut()).map_err(|_| failure("no randomness for the sign-in"))?;
+    hosted::sign_in(&http, &store, &mut back, &origin, &entropy, &mut |url| {
+        Stderr.show(&format!("Open this address to sign in to {origin}:\n{url}"));
+    })
+    .map_err(hosted_failure)?;
+    Stderr.show(&format!("Signed in to {origin}."));
+    Ok(())
+}
+
+/// Forget the sign-in kept for the hosted organization gateway at `gateway`.
+pub(super) fn logout(gateway: &str) -> Result<(), RunError> {
+    let (origin, store) = hosted_store(gateway)?;
+    hosted::sign_out(&store, &origin).map_err(hosted_failure)
+}
+
+/// How long `login` waits for the person to finish in the browser.
+const LOGIN_WAIT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+fn hosted_store(
+    gateway: &str,
+) -> Result<(String, nessa_client_core::hosted::kept::SlotTokenStore), RunError> {
+    let origin = hosted::gateway_origin(gateway).map_err(hosted_failure)?;
+    let config = Environment::from_system()?;
+    let root = config
+        .auth_directory
+        .as_ref()
+        .ok_or_else(|| failure("local credential directory unavailable"))?;
+    Ok((origin, token_store(root)))
+}
+
+fn hosted_failure(error: HostedError) -> RunError {
+    failure(error.to_string())
 }
 
 pub(super) fn print_web_link(credential_file: Option<PathBuf>) -> Result<(), RunError> {
@@ -213,6 +276,12 @@ pub(super) fn connect(
 }
 
 fn gateway_address(config: &Environment) -> Result<SocketAddr, RunError> {
+    if let Some(origin) = config.public_origin() {
+        return Err(failure(format!(
+            "this gateway answers only {origin}: open {origin}/ and sign in there, or use `nessa call --gateway {origin}`",
+            origin = origin.as_str()
+        )));
+    }
     let address: SocketAddr = config
         .listen_addr()
         .parse()
@@ -268,6 +337,20 @@ mod tests {
         fn show(&self, text: &str) {
             self.shown.borrow_mut().push(text.to_owned());
         }
+    }
+
+    #[test]
+    fn a_public_gateway_is_never_dialled_on_its_loopback_address() {
+        let config = Environment::load(
+            &crate::env::MockEnv::new()
+                .set(crate::env::HOST, "0.0.0.0")
+                .set("NESSA_PUBLIC_ORIGIN", "https://team.example.com"),
+        )
+        .unwrap();
+        let refusal = gateway_address(&config).unwrap_err().to_string();
+        assert!(refusal.contains("https://team.example.com/"), "{refusal}");
+        assert!(refusal.contains("nessa call --gateway https://team.example.com"));
+        assert!(gateway_address(&Environment::load(&crate::env::MockEnv::new()).unwrap()).is_ok());
     }
 
     #[test]

@@ -23,6 +23,7 @@
 //! where the conversation process stack can run. Configuration parsing and
 //! desktop defaults remain portable; non-Unix composition refuses conversations.
 
+mod account_name;
 mod backup_output;
 mod backup_verification;
 mod restore_command;
@@ -70,6 +71,7 @@ mod issue_tools;
 mod issues;
 #[cfg(unix)]
 mod keyed_profile;
+mod leader;
 mod local_auth;
 #[cfg(unix)]
 mod managed_adapter;
@@ -83,7 +85,13 @@ mod remote_gateways;
 mod tunnel;
 mod voice;
 
+mod egress;
+mod hosted;
+mod identity;
+mod profiles;
 mod runtime_config;
+mod sandboxes;
+mod stores;
 // Which sinks telemetry sends to, from config.json; flushed at exit.
 pub(crate) mod telemetry;
 

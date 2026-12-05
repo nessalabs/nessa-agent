@@ -101,6 +101,11 @@ const dependencies = createDesktopDependencies({
         vault: {} as import("@nessa/client").VaultApi,
         // The Devices page is not opened here.
         devices: {} as import("@nessa/client").DevicesApi,
+        groups: {} as import("@nessa/client").GroupApi,
+        people: {} as import("@nessa/client").PeopleApi,
+        shares: {} as import("@nessa/client").ShareApi,
+        org: {} as import("@nessa/client").OrgApi,
+        issues: {} as import("@nessa/client").IssueApi,
         attachments: {} as AttachmentApi,
         agents: {} as AgentsApi,
       }),

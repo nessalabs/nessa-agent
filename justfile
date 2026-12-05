@@ -141,6 +141,11 @@ start stage="":
     app_pid=$!
     wait "${app_pid}"
 
+# Demo gateway on scripted agents with seeded projects and chats: `just demo --size large`.
+[positional-arguments]
+demo *args:
+    pnpm demo "$@"
+
 # UI in a browser only; window controls no-op.
 web:
     pnpm dev

@@ -615,6 +615,62 @@ fn outbox_states(store: &LocalIssueStore) -> Vec<(String, i64)> {
 }
 
 #[tokio::test]
+async fn a_comment_through_a_share_is_written_and_owes_the_lead_nothing() {
+    let (_directory, store) = store();
+    let mut new = draft("Shared");
+    new.issue.status = Status::Working;
+    new.issue.lead = Some(crate::domain::Assignment {
+        id: None,
+        thread: thread("lead"),
+        role: crate::domain::Role::Lead,
+        started_at: 10,
+    });
+    new.opened.kind = EntryKind::Event(IssueEvent::Opened(Box::new(new.issue.opened())));
+    let issue = store.create(owner("a"), new).await.unwrap().unwrap();
+    let entry = Entry {
+        id: EntryId::mint(),
+        issue: issue.id.clone(),
+        at: 20,
+        author: Actor::Person(PrincipalId::new("b").unwrap()),
+        kind: EntryKind::Comment {
+            body: crate::domain::CommentBody::new("seen from outside").unwrap(),
+            intent: crate::domain::Intent::Note,
+            decision: None,
+        },
+    };
+    store
+        .append(
+            owner("a"),
+            entry.clone(),
+            crate::application::Appender::Shared,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(outbox_states(&store).is_empty());
+    let (_, entries) = store
+        .page(owner("a"), issue.id.clone(), None, 8)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(entries.iter().any(|written| written.id == entry.id));
+    assert_eq!(
+        store
+            .owner_of(OrganizationId::new("org").unwrap(), issue.id.clone())
+            .await
+            .unwrap(),
+        Some(owner("a"))
+    );
+    assert_eq!(
+        store
+            .owner_of(OrganizationId::new("other").unwrap(), issue.id)
+            .await
+            .unwrap(),
+        None
+    );
+}
+
+#[tokio::test]
 async fn a_persons_comment_is_owed_to_the_open_lead_and_recalled_when_the_lead_ends() {
     let (_directory, store) = store();
     let mut new = draft("Led");
@@ -1347,4 +1403,18 @@ async fn every_new_lead_is_owed_one_brief_and_an_ended_lead_drops_an_unsent_one(
         store.brief_state(second).await.unwrap(),
         Some(BriefState::Sent)
     );
+}
+
+#[tokio::test]
+async fn a_project_holds_work_only_under_the_owner_that_keeps_its_issues() {
+    let (_directory, store) = store();
+    assert!(!store.holds_project(&owner("a"), "default").unwrap());
+    store
+        .create(owner("a"), draft("One"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(store.holds_project(&owner("a"), "default").unwrap());
+    assert!(!store.holds_project(&owner("b"), "default").unwrap());
+    assert!(!store.holds_project(&owner("a"), "ch_elsewhere").unwrap());
 }

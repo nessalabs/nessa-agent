@@ -1,15 +1,9 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  readlinkSync,
-  writeFileSync,
-} from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { connectClient, scriptedLaunch } from "../lib/gateway-stack.mjs"
 import { metadataFile, schemaVersion } from "../lib/stress-upgrade.mjs"
+import { fdTargetsAsRoot, readFdTargets } from "../lib/fd-targets.mjs"
 import { explain } from "../lib/stress-shared.mjs"
 import { log } from "../lib/cli.mjs"
 import { freePort } from "../lib/server.mjs"
@@ -62,9 +56,10 @@ export default async function storeResetStep(run, step, failures) {
       database.exec(`INSERT INTO catalogue_owners VALUES ('org', 'person', 'older', 1);
         INSERT INTO conversations (id, organization_id, owner_kind, owner_id,
           creator_surface, creation_action, creation_requested_at_ms, agent, model,
-          approval_mode, creation_revision, change_revision)
+          approval_mode, creation_revision, change_revision, creator_id,
+          creation_owner_kind, creation_owner_id)
         VALUES ('older-chat', 'org', 'person', 'older', 'panel', 'create', 1,
-          'claude', 'm', 'ask', 1, 1);
+          'claude', 'm', 'ask', 1, 1, 'older', 'person', 'older');
         PRAGMA user_version = ${CURRENT - 1};`)
       database.close()
       mkdirSync(sessions, { recursive: true, mode: 0o700 })
@@ -98,9 +93,10 @@ export default async function storeResetStep(run, step, failures) {
         database.exec(`INSERT INTO catalogue_owners VALUES ('org', 'person', 'newer', 1);
           INSERT INTO conversations (id, organization_id, owner_kind, owner_id,
             creator_surface, creation_action, creation_requested_at_ms, agent, model,
-            approval_mode, creation_revision, change_revision)
+            approval_mode, creation_revision, change_revision, creator_id,
+          creation_owner_kind, creation_owner_id)
           VALUES ('newer-chat', 'org', 'person', 'newer', 'panel', 'create', 1,
-            'claude', 'm', 'ask', 1, 1);
+            'claude', 'm', 'ask', 1, 1, 'newer', 'person', 'newer');
           PRAGMA user_version = ${CURRENT + 1};`)
         database.close()
       })
@@ -119,6 +115,8 @@ export default async function storeResetStep(run, step, failures) {
 
 const INSTANCE = "store-reset"
 
+const OWNER_KINDS = new Set(["person", "group"])
+
 /** The metadata version this build writes (`schema.sql`'s last line). */
 const CURRENT = Number(
   /PRAGMA user_version = (\d+);\s*$/.exec(
@@ -136,17 +134,25 @@ const CURRENT = Number(
 function removedFilesHeld(pid) {
   const fds = `/proc/${pid}/fd`
   if (!existsSync(fds)) return []
-  return readdirSync(fds)
-    .map((fd) => {
-      try {
-        return readlinkSync(join(fds, fd))
-      } catch {
-        return ""
-      }
-    })
-    .filter(
-      (target) => target.includes("/conversations") && target.endsWith(" (deleted)"),
-    )
+  return openTargets(fds).filter(
+    (target) => target.includes("/conversations") && target.endsWith(" (deleted)"),
+  )
+}
+
+/** The fd targets, read through sudo when the non-dumpable gateway closes them to this user. */
+function openTargets(fds) {
+  try {
+    return readFdTargets(fds)
+  } catch (error) {
+    if (error?.code !== "EACCES") throw error
+    const read = fdTargetsAsRoot(fds)
+    if (read.error !== undefined)
+      throw new Error(
+        `${fds} is closed to this user and sudo could not read it: ${read.error.code} ${read.error.message}`,
+        { cause: error },
+      )
+    return read.targets
+  }
 }
 
 function rows(path) {
@@ -160,8 +166,8 @@ function rows(path) {
 
 /**
  * What is wrong with the owners the run's own gateway keeps: every
- * conversation and every channel names a person, in an organization, and
- * no group (no person is in one yet).
+ * conversation and every channel names a person or a group, in an
+ * organization.
  */
 function ownersArePeople(run) {
   const failures = []
@@ -180,7 +186,7 @@ function ownersArePeople(run) {
   )
   if (owners.length === 0) failures.push("the run's gateway holds no conversation")
   for (const owner of owners)
-    if (owner.owner_kind !== "person" || !owner.organization_id || !owner.owner_id)
+    if (!OWNER_KINDS.has(owner.owner_kind) || !owner.organization_id || !owner.owner_id)
       failures.push(`a conversation is owned by ${JSON.stringify(owner)}`)
   const channels = join(path, "..", "channels.sqlite3")
   if (existsSync(channels))
@@ -188,7 +194,7 @@ function ownersArePeople(run) {
       channels,
       "SELECT DISTINCT organization_id, owner_kind, owner_id FROM channels",
     ))
-      if (owner.owner_kind !== "person")
+      if (!OWNER_KINDS.has(owner.owner_kind) || !owner.organization_id || !owner.owner_id)
         failures.push(`a channel is owned by ${JSON.stringify(owner)}`)
   return failures
 }

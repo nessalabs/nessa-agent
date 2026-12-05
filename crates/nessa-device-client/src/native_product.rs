@@ -41,6 +41,12 @@ pub enum NativeProductCloseReason {
     ServerShutdown,
     /// Same-named protocol reason.
     TransportInterrupted,
+    /// Same-named protocol reason.
+    GuestAway,
+    /// Same-named protocol reason.
+    GuestRetry,
+    /// Same-named protocol reason.
+    GuestEnded,
 }
 /// Client class of a close, projected from [`ConnectionOutcome`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
@@ -78,6 +84,9 @@ impl From<SessionCloseReason> for NativeProductCloseReason {
             SessionCloseReason::GatewayOverloaded => Self::GatewayOverloaded,
             SessionCloseReason::ServerShutdown => Self::ServerShutdown,
             SessionCloseReason::TransportInterrupted => Self::TransportInterrupted,
+            SessionCloseReason::GuestAway => Self::GuestAway,
+            SessionCloseReason::GuestRetry => Self::GuestRetry,
+            SessionCloseReason::GuestEnded => Self::GuestEnded,
         }
     }
 }

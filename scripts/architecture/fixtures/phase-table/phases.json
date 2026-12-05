@@ -1,0 +1,101 @@
+{
+  "phases": {
+    "P2-0": {
+      "title": "Contracts",
+      "repository": "nessalabs/nessa-agent",
+      "owns": [
+        "crates/nessa-deployment/Cargo.toml",
+        "crates/nessa-deployment/src/lib.rs",
+        "crates/nessa-deployment/src/domain/"
+      ],
+      "creates": [],
+      "stubs": ["crates/nessa-deployment/src/application/mod.rs"],
+      "consumes": [],
+      "provides": ["Epoch"],
+      "stress": ["models"],
+      "done": false
+    },
+    "P2-1": {
+      "title": "Event-stream",
+      "repository": "nessalabs/event-stream",
+      "owns": ["src/application/ports.rs"],
+      "creates": [],
+      "stubs": [],
+      "consumes": [],
+      "provides": ["EventStore"],
+      "stress": ["es-contract-suite"],
+      "done": false
+    },
+    "P2-2": {
+      "title": "Leader",
+      "repository": "nessalabs/nessa-agent",
+      "owns": ["crates/nessa-sdk/src/infrastructure/session_storage/record.rs"],
+      "creates": ["crates/nessa-deployment/src/application/", "crates/nessa-postgres/"],
+      "stubs": ["crates/nessa-server/src/composition/stores/issues.rs"],
+      "consumes": ["P2-0", "P2-1"],
+      "provides": ["DeploymentLease", "AuditSink"],
+      "stress": ["leaderKill"],
+      "done": false
+    },
+    "P2-3": {
+      "title": "Stores",
+      "repository": "nessalabs/nessa-agent",
+      "owns": [
+        "crates/nessa-issues/src/infrastructure/store.rs",
+        "crates/nessa-conversation/src/application/"
+      ],
+      "creates": ["crates/nessa-server/src/composition/stores/issues.rs"],
+      "stubs": [],
+      "consumes": ["P2-2"],
+      "provides": ["IssueStore"],
+      "stress": ["issue"],
+      "done": false
+    },
+    "P2-5": {
+      "title": "Egress",
+      "repository": "nessalabs/nessa-agent",
+      "owns": [],
+      "creates": [
+        "crates/nessa-conversation/src/application/ports/usage.rs",
+        "crates/nessa-model-egress/"
+      ],
+      "stubs": [],
+      "consumes": ["P2-3"],
+      "provides": ["UsageLedger"],
+      "stress": ["egressLedger"],
+      "done": false
+    }
+  },
+  "outcomes": [
+    {
+      "id": "S10",
+      "item": "Issue store",
+      "sites": ["crates/nessa-issues/src/infrastructure/store.rs"],
+      "parts": [
+        {
+          "outcome": "port",
+          "ports": ["IssueStore"],
+          "phase": "P2-3"
+        }
+      ],
+      "text": "Port `IssueStore`, P2-3",
+      "note": "",
+      "home": "P2-3"
+    },
+    {
+      "id": "S4",
+      "item": "Session records",
+      "sites": ["crates/nessa-sdk/src/infrastructure/session_storage/record.rs"],
+      "parts": [
+        {
+          "outcome": "port",
+          "ports": ["EventStore"],
+          "phase": "P2-2"
+        }
+      ],
+      "text": "Port `EventStore`, wired P2-2",
+      "note": "",
+      "home": "P2-2"
+    }
+  ]
+}

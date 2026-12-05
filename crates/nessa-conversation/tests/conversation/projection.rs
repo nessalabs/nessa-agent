@@ -294,6 +294,7 @@ fn caller(action: &str) -> ConversationCaller {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "panel".into(),
         action_id: action.into(),
+        person: None,
     }
 }
 
@@ -326,6 +327,7 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
             },
             actor: ActionContext::new("person", "panel", "send").unwrap(),
             initiation: Initiation::owner(),
+            host_facts: None,
             notes: Vec::new(),
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Acknowledged,

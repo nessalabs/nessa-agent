@@ -13,6 +13,19 @@ import {
   type ReplyStyleGateway,
 } from "./settings/adapters/reply-style-gateway"
 import {
+  teamsGateway,
+  type TeamsClient,
+  type TeamsGateway,
+} from "./settings/adapters/teams-gateway"
+import { sharesGateway, type SharesClient, type SharesGateway } from "./shares"
+import {
+  linkedOrganization,
+  offerKeeper,
+  type OrganizationClient,
+  type OrgLink,
+  type OrgLinkPorts,
+} from "./org-link"
+import {
   installedAppsGateway,
   type InstalledAppsGateway,
 } from "./installed-apps/adapters/installed-apps-gateway"
@@ -25,6 +38,7 @@ import { gatewayVault, type VaultSource } from "../vault"
 import type {
   Agent37Api,
   CloudApi,
+  RemoteApi,
   VaultApi,
   BoatApi,
   ReplyStyleApi,
@@ -63,7 +77,7 @@ import type {
  */
 import { gatewayAgentInstallations } from "../onboarding/adapters/agent-installations"
 import type { AgentInstallations } from "../onboarding/application/agent-installations"
-import type { AgentsApi, AttachmentApi, McpAppsApi } from "@nessa/client"
+import type { AgentsApi, AttachmentApi, McpAppsApi, OrgApi } from "@nessa/client"
 import {
   bindWaitingReviewNotices,
   browserReviewNotifier,
@@ -113,45 +127,30 @@ import {
 } from "./settings"
 import {
   createWidgetRegistry,
-  fixtureAppPlugin,
-  fixtureConversation,
   gatewayApps,
   platformFor,
   readPageContext,
-  samplePlugin,
   type DesktopWidgetRegistry,
   type NativeWidgetPlugin,
   type SandboxOrigin,
   type Timers,
   type WidgetPlugin,
 } from "./widgets"
-import {
-  joinSubagentSources,
-  sampleSubagentKey,
-  sampleSubagentSource,
-  subagentsPlugin,
-  unreadSubagentSource,
-  type SubagentSource,
-} from "./subagents"
+import { unreadSubagentSource, type SubagentSource } from "./subagents"
 import type { IssuesSource, IssuesTimers } from "./issues/application/ports"
 import { asIssueClient, issueGateway } from "./issues/adapters/gateway/issue-gateway"
-import { sampleIssues } from "./issues/adapters/in-memory/sample-issues"
+import type { SampleParts, SampleWorkspace } from "./sample-workspace"
 import {
   createQuestionFlights,
   defaultGatewayTiming,
   gatewaySource,
-  inMemorySource,
   measureWorkspace,
   paintedRoom,
-  type InMemorySource,
   rememberedFilter,
   rememberedPins,
   outputsGateway,
-  inMemorySharing,
   sharingGateway,
   decisionsGateway,
-  sampleDecisions,
-  sampleChanges,
   changesGateway,
   asChangesClient,
   type DecisionSource,
@@ -161,6 +160,7 @@ import {
   terminalGateway,
   type TerminalClient,
   createGatewayRegistry,
+  type DesktopGatewayRegistry,
   LOCAL_GATEWAY_ID,
   parseQualifiedId,
   multiGatewaySource,
@@ -169,13 +169,10 @@ import {
   remoteGatewayStore,
   type RemoteClientConnector,
   type RemoteGatewayStore,
-  inMemoryChannels,
   windowPublisher,
   windowCommandInbox,
   clientsSeen,
   type WindowCommandClient,
-  sampleAppSession,
-  sampleWidgetSession,
   type GatewayClient,
   type GatewaySource,
   type ImageBytes,
@@ -183,6 +180,9 @@ import {
   type WindowPublishClient,
   type WorkspaceDependencies,
   type WorkspaceSource,
+  createSshHosts,
+  type SshHostsController,
+  type SshHostsPorts,
 } from "./workspace"
 
 export interface DesktopDependencies extends WorkspaceDependencies {
@@ -209,6 +209,12 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly replyStyle: ReplyStyleGateway | undefined
   /** The apps installed on this computer, for Settings › Apps; absent without a gateway. Provided by `main.tsx`. */
   readonly installedApps: InstalledAppsGateway | undefined
+  /** The organization's teams, for Settings › Teams (Advanced); absent without a gateway. */
+  readonly teams: TeamsGateway | undefined
+  /** Sharing work with people and teams, and what others shared; absent without a gateway. */
+  readonly shares: SharesGateway | undefined
+  /** The Mac's link to an organization the window is signed in to, and its offers there; absent without a gateway. */
+  readonly orgLink: OrgLink | undefined
   /** Keys for programs outside Nessa, for Settings › Apps; absent without a gateway. */
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly agent37: Agent37Gateway | undefined
@@ -249,6 +255,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly issues: IssuesSource | undefined
   /** The Issues layout's clock and timers: the window's own. */
   readonly issueTimers: IssuesTimers
+  readonly sshHosts: SshHostsController | undefined
 }
 
 export function createDesktopDependencies(
@@ -261,6 +268,8 @@ export function createDesktopDependencies(
      * servers' apps it draws where `apps` are; ignored beside `workspace`.
      */
     vault?: VaultSource
+    /** The sample workspace's parts, which a window with neither `workspace` nor `gateway` runs on; loaded only then (`main.tsx`). */
+    sample?: SampleWorkspace
     /** Issues for a seeded window, which has no gateway to read them from. */
     issues?: IssuesSource
     gateway?: () => Promise<WindowGatewayClient>
@@ -307,6 +316,7 @@ export function createDesktopDependencies(
     gatewayStore?: RemoteGatewayStore
     /** Injectable connector for remote gateways (tests). */
     connectRemote?: RemoteClientConnector
+    sshHostOps?: Pick<SshHostsPorts, "forwards" | "run" | "open">
   } = {},
 ): DesktopDependencies {
   // The real clock and timers; tests pass their own. The clock is a steady
@@ -317,20 +327,14 @@ export function createDesktopDependencies(
     return () => window.clearTimeout(timer)
   }
   // With no source given and no gateway, the window runs on the sample workspace.
-  const sample = options.workspace === undefined && options.gateway === undefined
   const newId = options.newId ?? (() => crypto.randomUUID())
   const { apps, gateway } = options
-  // The sample workspace, which the fixture app speaks to (#390).
-  const samples = sample ? inMemorySource({ now, after }) : undefined
-  // The fixture app only beside the sample workspace, never beside a gateway,
-  // whose servers' apps it could otherwise stand in for.
-  const subagents = sample
-    ? joinSubagentSources(
-        [{ key: sampleSubagentKey, source: sampleSubagentSource({ now, after }) }],
-        { warn: (message) => console.warn(message) },
-      )
-    : unreadSubagentSource()
-  const widgets = widgetRegistry(options.widgets, samples, apps, after)
+  const samples =
+    options.workspace === undefined && gateway === undefined
+      ? sampleParts(options.sample, { now, after })
+      : undefined
+  const subagents = samples?.subagents ?? unreadSubagentSource()
+  const widgets = widgetRegistry(options.widgets, samples, apps)
   // The servers are managed on the gateway's own source's client, beside
   // its conversations; a source composition names has no client to give.
   const source =
@@ -400,12 +404,31 @@ export function createDesktopDependencies(
           },
         })
       : undefined
+  const sshHosts =
+    source && gatewayRegistry && options.sshHostOps
+      ? createSshHosts({
+          ...options.sshHostOps,
+          registrations: async () =>
+            (await (await source.connected()).remote.list()).items,
+          credential: async (id) => (await source.connected()).remote.credential(id),
+          appVersion: async () => (await source.connected()).productSession?.buildVersion,
+          registry: {
+            syncSshHosts: (hosts) => gatewayRegistry.syncSshHosts?.(hosts),
+            subscribe: (listener) => gatewayRegistry.subscribe(listener),
+          },
+          warn: (message) => console.warn(message),
+        })
+      : undefined
+  const orgLink: OrgLink | undefined =
+    source && gatewayRegistry
+      ? windowOrgLink(source, gatewayRegistry, now, newId)
+      : undefined
   const workspace =
     options.workspace ??
     (gatewayRegistry ? multiGatewaySource(gatewayRegistry) : undefined) ??
     source ??
-    samples ??
-    inMemorySource({ now, after })
+    samples?.source ??
+    unreachable("a window with no workspace, gateway or sample")
   // The clients the window publishes on: the changes asked of it arrive there.
   const windowClients = source ? clientsSeen(() => source.connected()) : undefined
   const publisher = windowClients
@@ -478,6 +501,16 @@ export function createDesktopDependencies(
           })
         : undefined,
     installedApps: source ? installedAppsGateway(() => source.connected()) : undefined,
+    teams: source ? teamsGateway({ connected: () => source.connected() }) : undefined,
+    shares: source
+      ? sharesGateway({
+          connected: () => source.connected(),
+          chats: source,
+          ...(orgLink && { linked: () => linkedOrganization(orgLink.ports) }),
+          changed: () => orgLink?.keeper.ask(),
+        })
+      : undefined,
+    orgLink,
     outsideKeys: source ? outsideKeysGateway(() => source.connected()) : undefined,
     agent37: source ? agent37Gateway(() => source.connected()) : undefined,
     github: source ? githubGateway({ connected: () => source.connected() }) : undefined,
@@ -489,16 +522,12 @@ export function createDesktopDependencies(
     // window with neither offers no Share.
     sharing: source
       ? sharingGateway({ connected: () => source.connected() })
-      : samples
-        ? inMemorySharing({ now })
-        : options.sharing,
+      : (samples?.sharing ?? options.sharing),
     // Channels are made on the gateway's own client; the sample makes them in
     // memory, and a window with neither offers no add button.
     channels: gatewayRegistry
       ? multiChannelGateway(gatewayRegistry)
-      : samples
-        ? inMemoryChannels({ add: (channel) => samples.addChannel(channel) })
-        : options.channels,
+      : (samples?.channels ?? options.channels),
     paths: options.paths,
     // Terminals are the gateway's own; the sample has none.
     terminals: gatewayRegistry ? multiTerminalGateway(gatewayRegistry) : undefined,
@@ -521,32 +550,31 @@ export function createDesktopDependencies(
     widgets,
     subagents,
     issueTimers: { now, after },
+    sshHosts,
     issues:
       options.issues ??
       (source
         ? {
-            gateway: (gatewayId) =>
+            gateway: (gatewayId, owner) =>
               gatewayId === LOCAL_GATEWAY_ID
                 ? issueGateway(
                     async () => asIssueClient(await source.connected()),
                     gatewayId,
+                    owner,
                   )
                 : gatewayRegistry
                   ? issueGateway(
                       async () =>
                         asIssueClient(await gatewayRegistry.remoteClient(gatewayId)),
                       gatewayId,
+                      owner,
                     )
                   : undefined,
           }
-        : samples
-          ? sampleIssues(now)
-          : undefined),
+        : samples?.issues),
     decisions: source
       ? decisionsGateway({ connected: () => source.connected() })
-      : samples
-        ? sampleDecisions({ now, live: samples?.ownerDecisions })
-        : undefined,
+      : samples?.decisions,
     outputs:
       options.outputs ??
       (source
@@ -564,9 +592,7 @@ export function createDesktopDependencies(
           if (!gatewayRegistry) throw new Error("This chat's gateway is not connected.")
           return asChangesClient(await gatewayRegistry.remoteClient(gatewayId))
         })
-      : samples
-        ? sampleChanges()
-        : undefined,
+      : samples?.changes,
     heldFiles: source
       ? (sessionId, file, signal) => {
           const { gatewayId, rawId } = parseQualifiedId(sessionId)
@@ -585,10 +611,38 @@ export function createDesktopDependencies(
   }
 }
 
+/**
+ * The Mac's link to an organization: the Mac is the window's own gateway,
+ * and each organization is a remote gateway the window signed in to.
+ */
+function windowOrgLink(
+  source: GatewaySource<WindowGatewayClient>,
+  registry: DesktopGatewayRegistry,
+  now: () => number,
+  newId: () => string,
+): OrgLink {
+  const ports: OrgLinkPorts = {
+    mac: () => source.connected(),
+    organizations: () =>
+      registry
+        .organizations()
+        .filter((each) => each.status === "connected")
+        .map(({ gatewayId, label }) => ({ gatewayId, label })),
+    organization: async (gatewayId) =>
+      (await registry.remoteClient(gatewayId)) as OrganizationClient,
+    onOrganizations: (listener) => registry.subscribe(() => listener()),
+    macName: async () =>
+      (await (await source.connected()).devices.list()).hub?.hostname ?? "",
+    now,
+    newId,
+  }
+  return { ports, keeper: offerKeeper(ports) }
+}
+
 /** A gateway client the window can show conversations, draw apps, read held files and decisions, manage MCP servers, pair devices, set native hooks, sign in to GitHub, share sessions and start voice calls through. */
 type WindowGatewayClient = {
   readonly sessionUrl?: string
-  readonly productSession?: { readonly gatewayId: string }
+  readonly productSession?: { readonly gatewayId: string; readonly buildVersion?: string }
 } & GatewayClient &
   DevicesClient &
   VoiceClient &
@@ -597,6 +651,7 @@ type WindowGatewayClient = {
     readonly boat: BoatApi
     readonly agent37: Agent37Api
     readonly cloud: CloudApi
+    readonly remote: RemoteApi
     readonly replyStyle: ReplyStyleApi
     readonly apps: AppsApi
   } & McpServersClient &
@@ -608,7 +663,11 @@ type WindowGatewayClient = {
   DecisionsClient &
   WindowPublishClient &
   WindowCommandClient &
-  TerminalClient & {
+  TerminalClient &
+  TeamsClient &
+  SharesClient & {
+    readonly org: OrgApi
+  } & {
     readonly agents: AgentsApi
     readonly mcpApps: McpAppsApi
     readonly attachments: AttachmentApi
@@ -715,28 +774,34 @@ function appPorts(apps: AppsOptions, after: Timers["after"]) {
 
 function widgetRegistry(
   natives: readonly NativeWidgetPlugin[] | undefined,
-  samples: InMemorySource | undefined,
+  samples: SampleParts | undefined,
   apps: AppsOptions | undefined,
-  after: Timers["after"],
 ): DesktopWidgetRegistry {
-  const sample = samples !== undefined
   // The sample plugin only beside the sample workspace, whose session its widgets belong to.
-  const registry = createWidgetRegistry<WidgetPlugin>(
-    natives ?? (sample ? [samplePlugin(sampleWidgetSession), subagentsPlugin()] : []),
-  )
+  const registry = createWidgetRegistry<WidgetPlugin>(natives ?? samples?.widgets ?? [])
   // And the fixture MCP App beside it; real servers' apps come through the
   // gateway (`gatewayApps`).
   if (samples && apps)
     registry.register(
-      fixtureAppPlugin({
-        sessionId: sampleAppSession,
+      samples.fixtureApp({
         sandbox: apps.sandbox,
-        timers: { after },
-        newId: () => crypto.randomUUID(),
         page: () => readPageContext(document, apps.platform),
-        // Its messages land in the sample workspace, written by the app.
-        conversation: fixtureConversation(samples.appMessage),
       }),
     )
   return registry
+}
+
+function sampleParts(
+  sample: SampleWorkspace | undefined,
+  timers: { now: () => number; after: (ms: number, run: () => void) => () => void },
+): SampleParts {
+  if (!sample)
+    throw new Error(
+      "A window with neither a workspace nor a gateway runs on the sample workspace: pass `sample`.",
+    )
+  return sample(timers)
+}
+
+function unreachable(what: string): never {
+  throw new Error(`Unreachable: ${what}`)
 }

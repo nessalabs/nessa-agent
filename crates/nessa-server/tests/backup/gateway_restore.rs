@@ -5,6 +5,7 @@
 //! source that is gone is a refusal that leaves every other session file as
 //! it was. Historical outbox names are not executed.
 
+use crate::conversation::domain::Creation;
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
@@ -176,6 +177,11 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
         "{refused}"
     );
 
+    let before = "0f1e2d3c-4b5a-4978-8796-a5b4c3d2e1f0";
+    fs::write(gateway.join("deployment.incarnation"), before).unwrap();
+    let ledger = gateway.join("egress/ledger.sqlite");
+    nessa_local_storage::create_directory(ledger.parent().unwrap()).unwrap();
+    fs::write(&ledger, b"rows of the old incarnation").unwrap();
     let (code, text) = run(&[
         arg("accept"),
         arg("--destination"),
@@ -185,6 +191,14 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
     ]);
     assert_eq!(code, 0, "{text}");
     assert_eq!(lines(&text)[0]["status"], "accepted");
+    let after = fs::read_to_string(gateway.join("deployment.incarnation")).unwrap();
+    nessa_deployment::StoreIncarnation::parse(&after).unwrap();
+    assert_ne!(
+        after, before,
+        "accepting a restore makes a new store incarnation"
+    );
+    assert_eq!(fs::read(&ledger).unwrap(), b"rows of the old incarnation");
+    assert!(!destination.join("live/egress").exists());
     let (code, text) = run(&[
         arg("accept"),
         arg("--destination"),
@@ -194,6 +208,38 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
     ]);
     assert_eq!(code, 0, "{text}");
     assert_eq!(lines(&text)[0]["status"], "accepted");
+    assert_eq!(
+        fs::read_to_string(gateway.join("deployment.incarnation")).unwrap(),
+        after,
+        "accepting the same restore again keeps its incarnation"
+    );
+    let held = nessa_gateway::env::NamespaceLock::acquire(
+        &gateway,
+        nessa_gateway::env::MissingNamespace::Refuse,
+    )
+    .unwrap();
+    fs::remove_file(gateway.join("backup/accepted-restore.txt")).unwrap();
+    let (code, text) = run(&[
+        arg("accept"),
+        arg("--destination"),
+        destination.as_os_str().to_os_string(),
+        arg("--namespace"),
+        gateway.as_os_str().to_os_string(),
+    ]);
+    assert_ne!(code, 0, "a serving gateway's namespace is refused: {text}");
+    assert_eq!(
+        fs::read_to_string(gateway.join("deployment.incarnation")).unwrap(),
+        after
+    );
+    drop(held);
+    let (code, text) = run(&[
+        arg("accept"),
+        arg("--destination"),
+        destination.as_os_str().to_os_string(),
+        arg("--namespace"),
+        gateway.as_os_str().to_os_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
     let live = destination.join("live");
     assert_eq!(
         fs::read(live.join("identity.txt")).unwrap(),
@@ -348,6 +394,7 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
     assert_eq!(code, 1, "{text}");
     assert_eq!(lines(&text)[0]["reason"], "namespace-occupied");
     assert!(!occupied.join("backup/accepted-restore.txt").exists());
+    assert!(!occupied.join("deployment.incarnation").exists());
     assert_eq!(fs::read(&existing).unwrap(), b"not-this-restore");
 }
 
@@ -431,6 +478,7 @@ async fn a_restored_catalogue_lists_for_the_new_local_owner() {
             principal: nessa_auth::application::dto::PrincipalInputDto {
                 id: "person-new".into(),
                 kind: nessa_auth::application::dto::PrincipalKindDto::Human,
+                display_name: Some("New owner".to_owned()),
             },
             membership: nessa_auth::application::dto::MembershipInputDto {
                 id: "member".into(),
@@ -535,6 +583,7 @@ async fn a_missing_restored_source_does_not_open_a_fresh_session() {
                 principal_id: PrincipalId::new("person").unwrap(),
                 surface_id: "panel".into(),
                 action_id: "create".into(),
+                person: None,
             },
             RequestedConversation::default(),
         )
@@ -579,6 +628,7 @@ async fn a_read_only_view_fetches_deferred_history_and_a_deleted_one_does_not() 
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "panel".into(),
         action_id: "create".into(),
+        person: None,
     };
     service
         .create(id.clone(), caller.clone(), RequestedConversation::default())
@@ -624,6 +674,7 @@ async fn an_unauthorized_open_does_not_fetch_deferred_history() {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "panel".into(),
         action_id: "create".into(),
+        person: None,
     };
     service
         .create(id.clone(), owner.clone(), RequestedConversation::default())
@@ -637,6 +688,7 @@ async fn an_unauthorized_open_does_not_fetch_deferred_history() {
         principal_id: PrincipalId::new("stranger").unwrap(),
         surface_id: "panel".into(),
         action_id: "read".into(),
+        person: None,
     };
     let error = service
         .read_at(id, stranger, ReadOpening::Open)
@@ -1065,22 +1117,23 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
     let loaded = store.load(&deleted_id).await.unwrap().unwrap();
     assert!(loaded.deletion().is_some_and(|deletion| deletion.erased()));
     let again = store
-        .create(
-            Conversation::new(
-                deleted_id.clone(),
+        .create(Conversation::new(
+            deleted_id.clone(),
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("restored").unwrap(),
                     PrincipalId::new("restored").unwrap(),
                 ),
+                PrincipalId::new("restored").unwrap(),
                 "panel".into(),
                 "conversation.create".into(),
                 1,
-                AgentId::parse("claude").unwrap(),
-                ConversationModelId::new("opus").unwrap(),
-                ConversationApprovalMode::Ask,
             )
             .unwrap(),
-        )
+            AgentId::parse("claude").unwrap(),
+            ConversationModelId::new("opus").unwrap(),
+            ConversationApprovalMode::Ask,
+        ))
         .await
         .unwrap();
     assert_eq!(again.disposition, ConversationCreationDisposition::Existing);
@@ -1092,22 +1145,23 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
     assert_eq!(bound.owner().subject().id(), "person-new");
     assert!(bound.deletion().is_some_and(|deletion| deletion.erased()));
     let created = store
-        .create(
-            Conversation::new(
-                ConversationId::new("00000000-0000-4000-8000-0000000000ee").unwrap(),
+        .create(Conversation::new(
+            ConversationId::new("00000000-0000-4000-8000-0000000000ee").unwrap(),
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org-other").unwrap(),
                     PrincipalId::new("person-other").unwrap(),
                 ),
+                PrincipalId::new("person-other").unwrap(),
                 "panel".into(),
                 "conversation.create".into(),
                 1,
-                AgentId::parse("claude").unwrap(),
-                ConversationModelId::new("opus").unwrap(),
-                ConversationApprovalMode::Ask,
             )
             .unwrap(),
-        )
+            AgentId::parse("claude").unwrap(),
+            ConversationModelId::new("opus").unwrap(),
+            ConversationApprovalMode::Ask,
+        ))
         .await
         .unwrap();
     assert_eq!(

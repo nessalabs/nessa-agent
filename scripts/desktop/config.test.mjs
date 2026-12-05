@@ -43,10 +43,10 @@ test("packaged desktop content policy permits required local capabilities", () =
       "blob:",
       "ipc:",
       "http://ipc.localhost",
-      "ws://127.0.0.1:7420",
-      "http://127.0.0.1:7420",
-      "ws://127.0.0.1:7421",
-      "http://127.0.0.1:7421",
+      // Every loopback port: the gateway's stage ports and the ports the app
+      // holds for SSH hosts (src-tauri/src/ssh_hosts/), kept per host.
+      "ws://127.0.0.1:*",
+      "http://127.0.0.1:*",
       "https:",
     ],
     "object-src": ["'none'"],
@@ -462,7 +462,8 @@ test("the content policy reaches every port a stage can listen on", () => {
   for (const [stage, port] of Object.entries(table.stages)) {
     for (const scheme of ["ws", "http"]) {
       assert.ok(
-        connect.includes(`${scheme}://127.0.0.1:${port}`),
+        connect.includes(`${scheme}://127.0.0.1:${port}`) ||
+          connect.split(/\s+/).includes(`${scheme}://127.0.0.1:*`),
         `connect-src does not allow ${scheme}://127.0.0.1:${port}, the ${stage} stage's port`,
       )
     }

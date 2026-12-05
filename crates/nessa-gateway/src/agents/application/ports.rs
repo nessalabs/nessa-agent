@@ -19,6 +19,28 @@ pub enum AgentCredentialFailure {
 pub trait AgentCredentialSource: Send + Sync {
     /// Read the current credential for `agent`, or `None` when Nessa stores none.
     fn read(&self, agent: AgentId) -> Result<Option<AgentCredential>, AgentCredentialFailure>;
+    /// A process for `session` was just started with a credential of `kind`
+    /// (`None`: none of Nessa's, so the agent's own sign-in). A source that
+    /// keeps what each running agent started with records it and returns the
+    /// record's lease: the record lasts while the lease is held, and the
+    /// launcher holds it as long as the process runs. The rest return none.
+    fn launched(&self, _session: &str, _kind: Option<AgentCredentialKind>) -> Option<LaunchLease> {
+        None
+    }
+}
+
+/// What keeps a launch record: dropped when the process it was recorded
+/// for ends, which retires the record unless a later start replaced it.
+pub struct LaunchLease {
+    _retire: Box<dyn Send + Sync>,
+}
+
+impl LaunchLease {
+    pub fn new(retire: impl Send + Sync + 'static) -> Self {
+        Self {
+            _retire: Box::new(retire),
+        }
+    }
 }
 
 /// Why this machine could not answer a question about an agent.

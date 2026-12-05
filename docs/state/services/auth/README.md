@@ -13,6 +13,14 @@ diagramLinks:
   Owner2: "auth-registry-refusal"
   Owner3: "auth-group-registry"
   Owner4: "auth-group-access"
+  Owner5: "auth-resource-shares"
+  Owner6: "auth-shared-use-credential"
+  Owner7: "auth-hosted-sign-in"
+  Owner8: "auth-directory-feed"
+  Owner9: "auth-guest-session"
+  Owner10: "auth-guest-settle"
+  Owner11: "auth-org-attest"
+  Owner12: "auth-guest-bridge"
 ---
 
 # Identity and access
@@ -32,6 +40,14 @@ flowchart TB
     Owner2["Registry refusal evidence"]
     Owner3["Change an organization's groups"]
     Owner4["Reach work owned by a group"]
+    Owner5["Share work with a person or another team"]
+    Owner6["What a shared chat's agent runs on"]
+    Owner7["Sign in to a hosted org gateway"]
+    Owner8["Follow the identity provider's directory"]
+    Owner9["Reach a teammate's personal chat as a guest"]
+    Owner10["Stop a guest's turn on a personal chat"]
+    Owner11["Vouch for a guest and admit them at the org relay"]
+    Owner12["Bridge a teammate's window to a personal chat"]
 ```
 
 ## Browse this area
@@ -41,6 +57,14 @@ flowchart TB
 - [Registry refusal evidence](auth-registry-refusal.md)
 - [Change an organization's groups](auth-group-registry.md) (proposed)
 - [Reach work owned by a group](auth-group-access.md) (proposed)
+- [Share work with a person or another team](auth-resource-shares.md) (proposed)
+- [What a shared chat's agent runs on](auth-shared-use-credential.md)
+- [Sign in to a hosted org gateway](auth-hosted-sign-in.md) (proposed)
+- [Follow the identity provider's directory on the leader](auth-directory-feed.md) (proposed)
+- [Reach a teammate's personal chat as a guest](auth-guest-session.md) (proposed)
+- [Stop a guest's turn on a personal chat](auth-guest-settle.md) (proposed)
+- [Vouch for a guest and admit them at the org relay](auth-org-attest.md) (proposed)
+- [Bridge a teammate's window to a personal chat](auth-guest-bridge.md) (proposed)
 
 ## Model coverage
 

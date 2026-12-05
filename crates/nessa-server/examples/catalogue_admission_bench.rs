@@ -40,6 +40,7 @@ use nessa_server::conversation::application::{
     ConversationListing, ConversationRepository, ConversationSummaries, OwnerAccess, Reader,
     RequestShape, ShareGrantChange, ShareGrantTransition, ShareGrants, MAX_LISTED_CONVERSATIONS,
 };
+use nessa_server::conversation::domain::Creation;
 use nessa_server::conversation::domain::{
     Capabilities, Conversation, ConversationDeletion, ShareAccess,
 };
@@ -132,6 +133,7 @@ fn caller() -> ConversationCaller {
         principal_id: owner(),
         surface_id: "bench".into(),
         action_id: "bench".into(),
+        person: None,
     }
 }
 
@@ -255,15 +257,18 @@ async fn seed(store: &Arc<LocalConversationStore>, size: usize) -> Result<String
         let at = 1_700_000_000_000 + index as u64;
         let conversation = Conversation::new(
             id.clone(),
-            nessa_auth::domain::Owner::person(organization(), owner()),
-            "bench".into(),
-            format!("create-{index}"),
-            at,
+            Creation::new(
+                nessa_auth::domain::Owner::person(organization(), owner()),
+                owner(),
+                "bench".into(),
+                format!("create-{index}"),
+                at,
+            )
+            .map_err(|error| format!("{error:?}"))?,
             AgentId::Claude,
             ConversationModelId::new("bench-model")?,
             ConversationApprovalMode::Ask,
-        )
-        .map_err(|error| format!("{error:?}"))?;
+        );
         store.create(conversation).await?;
         store
             .record(
@@ -402,10 +407,13 @@ fn bench_evaluations(count: usize, cedar: &CedarConversationAccessPolicy) {
         },
         action: AccessAction::CatalogueEntry,
         resource: AccessResource::Conversation {
+            id: None,
             owner: &content_owner,
             app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             deleted: false,
             created_by: None,
+            asked_of: None,
+            agent: None,
         },
         held: Some(Capabilities::read()),
         request: RequestShape::default(),

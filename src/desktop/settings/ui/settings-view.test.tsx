@@ -213,6 +213,8 @@ describe("Advanced", () => {
       expect(features()).toEqual([
         ["simplified-composer", "false"],
         ["terminal-settings", "true"],
+        ["ssh-hosts", "true"],
+        ["teams", "true"],
       ])
       expect(navItem("Terminal")).toBeDefined()
       const pick = panel()?.querySelector<HTMLButtonElement>(

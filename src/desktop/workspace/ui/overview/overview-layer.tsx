@@ -1,5 +1,6 @@
 import {
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -16,7 +17,8 @@ import { useAtLeastWide } from "../../adapters/dom/width"
 import { showContent, showOverviewGroup } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectOverviewGroup, selectOverviewOpen } from "../../adapters/store/selectors"
-import { AgentsOverview, splitWidth } from "./overview"
+import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
+import { splitWidth } from "./split-width"
 import { overviewKeys } from "./overview-keys"
 
 /**
@@ -187,13 +189,19 @@ export const OverviewLayer = memo(function OverviewLayer({
       data-flip-id="overview"
     >
       {mount ? (
-        <AgentsOverview
-          split={split}
-          listWidth={listWidth}
-          onListWidth={setListWidth}
-          onLeave={leave}
-        />
+        <SurfaceBoundary place="inline">
+          <Suspense fallback={null}>
+            <agentsOverview.Surface
+              split={split}
+              listWidth={listWidth}
+              onListWidth={setListWidth}
+              onLeave={leave}
+            />
+          </Suspense>
+        </SurfaceBoundary>
       ) : null}
     </div>
   )
 })
+
+export const agentsOverview = lazySurface("Agents overview", () => import("./overview"))

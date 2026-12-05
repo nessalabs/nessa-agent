@@ -37,6 +37,7 @@ import { Transcript } from "./transcript"
 
 class Observer {
   observe() {}
+  unobserve() {}
   disconnect() {}
 }
 
@@ -1735,6 +1736,114 @@ it("observes heading visibility without forcing the mounting layout", async () =
   }
 })
 
+it("watches no box holding the turns, so WebKit reports no ResizeObserver loop", async () => {
+  const callbacks: ResizeObserverCallback[] = []
+  const watched: Element[] = []
+  const observers: Element[][] = []
+  const boxOptions = new Map<Element[], Map<Element, string | undefined>>()
+  class LayoutObserver {
+    boxes: Element[] = []
+    constructor(callback: ResizeObserverCallback) {
+      callbacks.push(callback)
+      observers.push(this.boxes)
+    }
+    observe(element: Element, options?: ResizeObserverOptions) {
+      watched.push(element)
+      this.boxes.push(element)
+      const byBox = boxOptions.get(this.boxes) ?? new Map<Element, string | undefined>()
+      byBox.set(element, options?.box)
+      boxOptions.set(this.boxes, byBox)
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+  const previous = globalThis.ResizeObserver
+  Object.assign(globalThis, { ResizeObserver: LayoutObserver })
+  const geometry = vi
+    .spyOn(HTMLElement.prototype, "scrollHeight", "get")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("workspace-transcript") ? 1000 : 0
+    })
+  try {
+    await shown()
+    const scroller = host.querySelector<HTMLElement>(".workspace-transcript")
+    const turns = host.querySelector('[data-slot="virtual-stack"]')
+    if (!scroller || !turns) throw new Error("no transcript")
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 200 })
+    const heading = scroller.firstElementChild?.firstElementChild
+    const siblings = observers.find((boxes) => heading && boxes.includes(heading))
+    expect(siblings).toContain(scroller)
+    expect(siblings && boxOptions.get(siblings)?.get(scroller)).toBe("border-box")
+    const holding = watched.filter((box) => box !== scroller && box.contains(turns))
+    expect(holding.map((box) => box.className)).toEqual([])
+    await act(async () => {
+      for (const callback of callbacks) callback([], {} as ResizeObserver)
+    })
+    await act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+    expect(scroller.scrollTop).toBe(800)
+  } finally {
+    geometry.mockRestore()
+    Object.assign(globalThis, { ResizeObserver: previous })
+  }
+})
+
+it("offers the way back when the last reply grows past half a screen with no scroll and no resize report", async () => {
+  class LayoutObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  const previous = globalThis.ResizeObserver
+  Object.assign(globalThis, { ResizeObserver: LayoutObserver })
+  let height = 1000
+  const geometry = vi
+    .spyOn(HTMLElement.prototype, "scrollHeight", "get")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("workspace-transcript") ? height : 0
+    })
+  const source = fakeSource()
+  try {
+    const { store } = await shown(source)
+    store.dispatch(followWorkspace())
+    const scroller = host.querySelector<HTMLElement>(".workspace-transcript")
+    const jump = host.querySelector<HTMLButtonElement>(".workspace-jump")
+    if (!scroller || !jump) throw new Error("no transcript")
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 200 })
+    scroller.scrollTop = 800
+    await act(async () => scroller.dispatchEvent(new Event("scroll")))
+    scroller.scrollTop = 700
+    await act(async () => scroller.dispatchEvent(new Event("scroll")))
+    await act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+    expect(jump.hasAttribute("data-hidden")).toBe(true)
+    height = 1600
+    await act(async () => {
+      source.emit({
+        kind: "transcript",
+        transcript: {
+          ...conversation,
+          revision: 5,
+          messages: [
+            ...conversation.messages,
+            {
+              id: "m3",
+              role: "agent",
+              at: 3,
+              parts: [{ kind: "text", text: "Much more." }],
+            },
+          ],
+        },
+      })
+      await settle()
+    })
+    await act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+    expect(scroller.scrollTop).toBe(700)
+    expect(jump.hasAttribute("data-hidden")).toBe(false)
+  } finally {
+    geometry.mockRestore()
+    Object.assign(globalThis, { ResizeObserver: previous })
+  }
+})
+
 it("pins after observed layout, respects scrolling away, and rejects late deliveries", async () => {
   let notify: ResizeObserverCallback | null = null
   class LayoutObserver {
@@ -1742,6 +1851,7 @@ it("pins after observed layout, respects scrolling away, and rejects late delive
       notify = callback
     }
     observe() {}
+    unobserve() {}
     disconnect() {}
   }
   const previous = globalThis.ResizeObserver
@@ -1765,34 +1875,99 @@ it("pins after observed layout, respects scrolling away, and rejects late delive
     expect(scroller).not.toBeNull()
     if (!scroller) return
     Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 100 })
-    const deliver = notify as ResizeObserverCallback | null
-    expect(deliver).not.toBeNull()
+    const observed = notify as ResizeObserverCallback | null
+    expect(observed).not.toBeNull()
+    // The stack runs its pass in the frame after the observer delivers.
+    const deliver = async () => {
+      observed?.([], {} as ResizeObserver)
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
     laidOut = true
-    await act(async () => deliver?.([], {} as ResizeObserver))
-    expect(scroller.scrollTop).toBe(500)
+    await act(deliver)
+    expect(scroller.scrollTop).toBe(400)
     scroller.scrollTop = 0
     scroller.dispatchEvent(new Event("scroll"))
     height = 700
-    await act(async () => deliver?.([], {} as ResizeObserver))
+    await act(deliver)
     expect(scroller.scrollTop).toBe(0)
     scroller.scrollTop = 600
     scroller.dispatchEvent(new Event("scroll"))
     height = 900
-    await act(async () => deliver?.([], {} as ResizeObserver))
-    expect(scroller.scrollTop).toBe(900)
+    await act(deliver)
+    expect(scroller.scrollTop).toBe(800)
     // The scroll position moves before its listener. Growth in that gap stays
     // where the reader went.
     scroller.scrollTop = 0
     height = 1100
-    await act(async () => deliver?.([], {} as ResizeObserver))
+    await act(deliver)
     expect(scroller.scrollTop).toBe(0)
     await act(async () => root.unmount())
     removed = true
     scroller.scrollTop = 10
-    await act(async () => deliver?.([], {} as ResizeObserver))
+    await act(deliver)
     expect(scroller.scrollTop).toBe(10)
   } finally {
     if (!removed) await act(async () => root.unmount())
+    geometry.mockRestore()
+    Object.assign(globalThis, { ResizeObserver: previous })
+  }
+})
+
+it("brings the chat back to its newest turn when the person sends, and only then", async () => {
+  let notify: ResizeObserverCallback | null = null
+  class LayoutObserver {
+    constructor(callback: ResizeObserverCallback) {
+      notify = callback
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  const previous = globalThis.ResizeObserver
+  Object.assign(globalThis, { ResizeObserver: LayoutObserver })
+  const geometry = vi
+    .spyOn(HTMLElement.prototype, "scrollHeight", "get")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("workspace-transcript") ? 1000 : 0
+    })
+  const source = fakeSource()
+  source.hold("send")
+  try {
+    const { store } = await shown(source)
+    const scroller = host.querySelector<HTMLElement>(".workspace-transcript")
+    if (!scroller) throw new Error("no transcript")
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 200 })
+    const deliver = async () => {
+      ;(notify as ResizeObserverCallback | null)?.([], {} as ResizeObserver)
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+    await act(deliver)
+    expect(scroller.scrollTop).toBe(800)
+    // Read back up the chat, away from the end.
+    scroller.scrollTop = 100
+    await act(async () => scroller.dispatchEvent(new Event("scroll")))
+    await act(deliver)
+    expect(scroller.scrollTop).toBe(100)
+    await act(async () => {
+      void store.dispatch(
+        sendMessage({ initiator: "person", sessionId: "b", text: "next" }),
+      )
+      await settle()
+    })
+    await act(deliver)
+    expect(scroller.scrollTop).toBe(800)
+    await act(async () => scroller.dispatchEvent(new Event("scroll")))
+    expect(host.querySelector(".workspace-jump")?.hasAttribute("data-hidden")).toBe(true)
+    // The message leaving the outbox is no new send: a reader who went back up stays.
+    scroller.scrollTop = 100
+    await act(async () => scroller.dispatchEvent(new Event("scroll")))
+    await act(async () => {
+      await source.release("send")
+      await settle()
+    })
+    await act(deliver)
+    expect(scroller.scrollTop).toBe(100)
+  } finally {
     geometry.mockRestore()
     Object.assign(globalThis, { ResizeObserver: previous })
   }
@@ -1805,6 +1980,7 @@ it("offers the way back to the latest only half a screen from the end, and retur
       notify = callback
     }
     observe() {}
+    unobserve() {}
     disconnect() {}
   }
   const previous = globalThis.ResizeObserver
@@ -1841,7 +2017,8 @@ it("offers the way back to the latest only half a screen from the end, and retur
     await act(async () =>
       (notify as ResizeObserverCallback | null)?.([], {} as ResizeObserver),
     )
-    expect(scroller.scrollTop).toBe(1000)
+    await turn(0)
+    expect(scroller.scrollTop).toBe(800)
     expect(jump.hasAttribute("data-hidden")).toBe(true)
     expect(jump.tabIndex).toBe(-1)
 
@@ -1900,6 +2077,7 @@ it("keeps a clicked tool header's top and still follows a later growth at the en
       notify = callback
     }
     observe() {}
+    unobserve() {}
     disconnect() {}
   }
   const previous = globalThis.ResizeObserver
@@ -1943,10 +2121,12 @@ it("keeps a clicked tool header's top and still follows a later growth at the en
       for (const frame of due) frame(0)
     })
   }
+  // The stack runs its pass in the frame after the observer delivers.
   const deliver = async () => {
     await act(async () =>
       (notify as ResizeObserverCallback | null)?.([], {} as ResizeObserver),
     )
+    await flush()
   }
   try {
     await shown()
@@ -1990,7 +2170,7 @@ it("keeps a clicked tool header's top and still follows a later growth at the en
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     height = 1100
     await deliver()
-    expect(scroller.scrollTop).toBe(1100)
+    expect(scroller.scrollTop).toBe(700)
   } finally {
     await act(async () => root.unmount())
     root = createRoot(host)

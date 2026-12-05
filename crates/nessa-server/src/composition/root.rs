@@ -92,7 +92,17 @@ impl CompositionRoot {
                         ],
                     );
                 }
-                super::auth_command::execute(&args)
+                let config = Environment::from_system()?;
+                if config.shared_deployment().is_none() {
+                    return super::auth_command::execute(
+                        &args,
+                        &super::credential_registry::RegistrySource::File,
+                    );
+                }
+                let leader = super::leader::lead_now(&config).await?;
+                let done = super::auth_command::execute(&args, &leader.registry_source());
+                leader.release().await?;
+                done
             }
             Command::Token {
                 credential_file,
@@ -104,7 +114,16 @@ impl CompositionRoot {
                 method,
                 params,
                 credential_file,
+                gateway: None,
             } => super::cli::call(&method, &params, credential_file),
+            Command::Call {
+                method,
+                params,
+                gateway: Some(gateway),
+                ..
+            } => blocking(move || super::cli::hosted_call(&method, &params, &gateway)).await,
+            Command::Login { gateway } => blocking(move || super::cli::login(&gateway)).await,
+            Command::Logout { gateway } => blocking(move || super::cli::logout(&gateway)).await,
             Command::Mcp { credential_file } => super::cli::mcp(credential_file),
             Command::WebLink { credential_file } => super::cli::print_web_link(credential_file),
             Command::InstallAgent { agent } => super::install_command::execute(&agent).await,
@@ -148,7 +167,9 @@ impl CompositionRoot {
             Command::McpRelay { .. } => {
                 Err(RunError::Agent("MCP stand-ins require Unix sockets".into()))
             }
-            Command::RelayServe { listen } => super::relay_command::execute(&listen).await,
+            Command::RelayServe { listen, org } => {
+                super::relay_command::execute(&listen, org).await
+            }
             Command::Service(invocation) => {
                 tokio::task::spawn_blocking(move || super::host_service::execute(invocation))
                     .await
@@ -202,16 +223,10 @@ impl CompositionRoot {
         // can be holding this generation while this one starts.
         launch.forget_startup_failure();
         let config = Environment::from_system()?;
-        let _namespace_lock = config
-            .namespace()
-            .map(|namespace| {
-                crate::env::NamespaceLock::acquire(namespace, crate::env::MissingNamespace::Create)
-            })
-            .transpose()
-            .map_err(|error| match error {
-                crate::env::NamespaceLockError::InUse(lock) => RunError::NamespaceInUse(lock),
-                other => RunError::Serve(std::io::Error::other(other.to_string())),
-            })?;
+        // The namespace lock on one machine, or a shared deployment's lease:
+        // this process leads from here on, at a new epoch (ADR 1705).
+        let leader = super::leader::lead(&config).await?;
+        leader.stop_when_deposed();
         let namespace = config
             .auth_directory
             .as_ref()
@@ -235,11 +250,12 @@ impl CompositionRoot {
             _ => None,
         };
         if options.provisioning == LocalProvisioning::Automatic {
-            super::provisioning::ensure_local_credentials(&config)?;
+            super::provisioning::ensure_local_credentials(&config, leader.registry_source())?;
         }
         let dependencies = runtime_dependencies(&config);
         let composed =
-            super::local_auth::product_state(&config, dependencies.clock.clone(), bundle).await?;
+            super::local_auth::product_state(&config, dependencies.clock.clone(), bundle, &leader)
+                .await?;
         if let Some(opener) = deferred_open {
             if let Some(service) = &composed.routes.conversation.service {
                 service.set_open_preparation(super::preparation_for(opener));
@@ -332,12 +348,15 @@ impl CompositionRoot {
         // still waits for and handles the stop request.
         let shutdown = shutdown_signal().map_err(RunError::Serve)?;
         let listen_addr = config.listen_addr();
-        let listener = tokio::net::TcpListener::bind(&listen_addr)
-            .await
-            .map_err(|source| RunError::Bind {
-                addr: listen_addr.clone(),
-                source,
-            })?;
+        let listener = match leader.take_listener() {
+            Some(listener) => listener,
+            None => tokio::net::TcpListener::bind(&listen_addr)
+                .await
+                .map_err(|source| RunError::Bind {
+                    addr: listen_addr.clone(),
+                    source,
+                })?,
+        };
         let bound_address = listener.local_addr().map_err(|error| {
             tracing::error!(
                 operation = "read bound listener address",
@@ -385,33 +404,38 @@ impl CompositionRoot {
             std::process::id(),
         )
         .map_err(|error| RunError::Runtime(error.into()))?;
-        let endpoint =
-            GatewayEndpoint::new(format!("ws://{bound_address}"), endpoint_identity.clone())
+        let served = product.browser.served.clone();
+        let loopback_window = served == crate::core::served_origin::ServedOrigin::Loopback;
+        if loopback_window {
+            let endpoint =
+                GatewayEndpoint::new(format!("ws://{bound_address}"), endpoint_identity.clone())
+                    .map_err(|error| RunError::Runtime(error.into()))?;
+            let managed = desktop_identity
+                .as_ref()
+                .map(|identity| {
+                    ManagedRuntimeIdentity::new(
+                        identity.fingerprint().as_str().to_owned(),
+                        identity.generation().as_str().to_owned(),
+                        identity.instance().as_str().to_owned(),
+                        identity.process_id(),
+                    )
+                })
+                .transpose()
                 .map_err(|error| RunError::Runtime(error.into()))?;
-        let managed = desktop_identity
-            .as_ref()
-            .map(|identity| {
-                ManagedRuntimeIdentity::new(
-                    identity.fingerprint().as_str().to_owned(),
-                    identity.generation().as_str().to_owned(),
-                    identity.instance().as_str().to_owned(),
-                    identity.process_id(),
-                )
+            let (endpoint_root, endpoint_directory) =
+                config.gateway_endpoint_storage().ok_or_else(|| {
+                    RunError::Runtime("missing endpoint publication namespace".into())
+                })?;
+            let publication = FileEndpointPublication::new(endpoint_root, endpoint_directory);
+            let advertisement = GatewayEndpointAdvertisement::new(endpoint.clone(), managed)
+                .map_err(|error| RunError::Runtime(error.into()))?;
+            tokio::task::spawn_blocking(move || {
+                PublishGatewayEndpoint::new(&publication).execute(&advertisement)
             })
-            .transpose()
-            .map_err(|error| RunError::Runtime(error.into()))?;
-        let (endpoint_root, endpoint_directory) = config
-            .gateway_endpoint_storage()
-            .ok_or_else(|| RunError::Runtime("missing endpoint publication namespace".into()))?;
-        let publication = FileEndpointPublication::new(endpoint_root, endpoint_directory);
-        let advertisement = GatewayEndpointAdvertisement::new(endpoint.clone(), managed)
-            .map_err(|error| RunError::Runtime(error.into()))?;
-        tokio::task::spawn_blocking(move || {
-            PublishGatewayEndpoint::new(&publication).execute(&advertisement)
-        })
-        .await
-        .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
-        .map_err(RunError::Serve)?;
+            .await
+            .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
+            .map_err(RunError::Serve)?;
+        }
         let listen_record = config.namespace().map(crate::env::listen_record);
         if let Some(path) = &listen_record {
             let record = crate::server::listen_record::ListenRecord {
@@ -462,7 +486,15 @@ impl CompositionRoot {
                 .filter(|web| web.is_dir())
         }) {
             match crate::web_app::infrastructure::open_web_app(&web) {
-                Ok(app) => {
+                Ok(mut app) => {
+                    if let Some(origin) = config
+                        .hosted_identity()
+                        .and_then(|hosted| reqwest::Url::parse(&hosted.issuer).ok())
+                        .map(|issuer| issuer.origin().ascii_serialization())
+                    {
+                        app = app.with_identity_provider(origin);
+                    }
+                    app = app.with_served(served.clone());
                     tracing::info!(bundle = %web.display(), "serving the desktop window to browsers");
                     router =
                         router.merge(crate::web_app::entrypoint::router(std::sync::Arc::new(app)));
@@ -473,17 +505,23 @@ impl CompositionRoot {
                 }
             }
         }
-        let mut router = router.layer(Extension(endpoint_identity));
+        let mut router = router
+            .layer(axum::middleware::from_fn_with_state(
+                served,
+                crate::server::entrypoint::origin::pin_host,
+            ))
+            .layer(Extension(endpoint_identity));
         if let Some(identity) = &desktop_identity {
             router = router.layer(Extension(identity.clone()));
         }
+        leader.serve_relayed(router.clone());
 
         tracing::info!(
             listen_addr = %bound_address,
             stage = config.stage.as_str(),
             "nessa server listening",
         );
-        if serves_window {
+        if serves_window && loopback_window {
             tokio::task::spawn_blocking(|| {
                 super::cli::announce_sign_in(&super::cli::Stderr, || super::cli::sign_in_link(None))
             });
@@ -518,18 +556,20 @@ impl CompositionRoot {
         // wait for the warm-up just above; it spends its own launch budget.
         // Thread reports the last run saved are looked at again: delivered
         // when their turn finished, reported interrupted when it did not.
+        // Only the leader runs these, and each ends with its term.
+        let scheduler = leader.scheduler();
         if let Some(service) = conversations.clone() {
-            tokio::spawn(async move {
+            scheduler.spawn("resume", Box::pin(async move {
                 if let Err(error) = service.resume_background_tasks().await {
                     tracing::error!(?error, "saved background tasks could not be recovered");
                 }
                 if let Err(error) = service.resume_thread_reports().await {
                     tracing::error!(%error, "saved thread reports could not be read to resume them");
                 }
-            });
+            }));
         }
         if let Some(service) = conversations.clone() {
-            tokio::spawn(async move {
+            scheduler.spawn("finish_deletions", Box::pin(async move {
                 match service.finish_deletions().await {
                     Ok(left) if left.unfinished.is_empty() && left.unreadable == 0 => {}
                     // A tombstone that could not be read is a deletion that
@@ -544,7 +584,7 @@ impl CompositionRoot {
                         "deleted conversations could not be listed to finish their erasure"
                     ),
                 }
-            });
+            }));
         }
         // Turns the last run left unfinished — cut off by a crash, or
         // suspended by its shutdown — are carried on now, in the background,
@@ -553,29 +593,44 @@ impl CompositionRoot {
         // backoff, by the retry loop, for as long as the gateway runs.
         if let Some(service) = conversations.clone() {
             let retries = service.clone();
-            tokio::spawn(async move { retries.run_failure_retries().await });
+            scheduler.spawn(
+                "failure_retries",
+                Box::pin(async move { retries.run_failure_retries().await }),
+            );
             let continuations = service.clone();
-            tokio::spawn(async move { continuations.run_scheduled_messages().await });
+            scheduler.spawn(
+                "scheduled_messages",
+                Box::pin(async move { continuations.run_scheduled_messages().await }),
+            );
             // Idle agents nobody watches are stopped after
             // `limits.agentIdleSeconds`; their conversations stay open (#998).
             let parking = service.clone();
-            tokio::spawn(async move { parking.run_parking().await });
+            scheduler.spawn(
+                "parking",
+                Box::pin(async move { parking.run_parking().await }),
+            );
             // Asks nobody answered in time are answered with their
             // recommended choice, where the agent allowed it.
             let picks = service.clone();
-            tokio::spawn(async move { picks.run_auto_picks().await });
-            tokio::spawn(async move {
-                match service.resume_unfinished().await {
-                    Ok(0) => {}
-                    Ok(marked) => {
-                        tracing::info!(marked, "resumed conversations with unfinished turns")
+            scheduler.spawn(
+                "auto_picks",
+                Box::pin(async move { picks.run_auto_picks().await }),
+            );
+            scheduler.spawn(
+                "resume_unfinished",
+                Box::pin(async move {
+                    match service.resume_unfinished().await {
+                        Ok(0) => {}
+                        Ok(marked) => {
+                            tracing::info!(marked, "resumed conversations with unfinished turns")
+                        }
+                        Err(error) => tracing::error!(
+                            %error,
+                            "conversations with unfinished turns could not be listed to resume them"
+                        ),
                     }
-                    Err(error) => tracing::error!(
-                        %error,
-                        "conversations with unfinished turns could not be listed to resume them"
-                    ),
-                }
-            });
+                }),
+            );
         }
 
         #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -2419,3 +2474,11 @@ mod mcp_shutdown_tests;
 #[cfg(test)]
 #[path = "../../tests/composition/review_notice_shutdown.rs"]
 mod review_notice_shutdown_tests;
+
+async fn blocking(
+    work: impl FnOnce() -> Result<(), RunError> + Send + 'static,
+) -> Result<(), RunError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| RunError::Runtime(error.to_string()))?
+}

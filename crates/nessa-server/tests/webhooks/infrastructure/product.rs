@@ -1,5 +1,6 @@
 //! Actual product credential/share contracts with synthetic private authorities.
 use crate::agents::application::{AgentProbe, AgentProbeEvidence};
+use crate::conversation::domain::Creation;
 use crate::conversation::{
     application::{
         error_code, ConversationCaller, ConversationError, ConversationRepository,
@@ -358,6 +359,7 @@ impl Harness {
                 principal: PrincipalInputDto {
                     id: "owner".into(),
                     kind: PrincipalKindDto::Human,
+                    display_name: Some("Ada".to_owned()),
                 },
                 membership: MembershipInputDto {
                     id: "owner-member".into(),
@@ -388,22 +390,23 @@ impl Harness {
         let b = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         for id in [&a, &b] {
             let _ = grants
-                .create(
-                    Conversation::new(
-                        id.clone(),
+                .create(Conversation::new(
+                    id.clone(),
+                    Creation::new(
                         nessa_auth::domain::Owner::person(
                             OrganizationId::new("org").unwrap(),
                             PrincipalId::new("owner").unwrap(),
                         ),
+                        PrincipalId::new("owner").unwrap(),
                         "synthetic".into(),
                         format!("create-{id}"),
                         1,
-                        AgentId::Claude,
-                        ConversationModelId::new("synthetic").unwrap(),
-                        ConversationApprovalMode::Ask,
                     )
                     .unwrap(),
-                )
+                    AgentId::Claude,
+                    ConversationModelId::new("synthetic").unwrap(),
+                    ConversationApprovalMode::Ask,
+                ))
                 .await
                 .unwrap();
         }
@@ -1018,6 +1021,7 @@ async fn ordinary_unpaired_targets_stay_unpaired_and_a_nonowner_cannot_share_the
     assert_eq!(hook["ok"], true);
     let mut params = ordinary_params();
     params["principal"]["kind"] = json!("human");
+    params["principal"]["displayName"] = json!("Ordinary person");
     let ordinary = owner.call("credential.issue", params).await;
     assert_eq!(ordinary["ok"], true);
     let target = ordinary["payload"]["credential"]["id"].as_str().unwrap();
@@ -1088,6 +1092,7 @@ async fn deleted_conversation_unshare_preserves_webhook_and_departed_receiver_cl
                         principal_id: PrincipalId::new("owner").unwrap(),
                         surface_id: "synthetic".into(),
                         action_id: "canonical-legacy-grant".into(),
+                        person: None,
                     },
                     at_ms: 2_000,
                 })

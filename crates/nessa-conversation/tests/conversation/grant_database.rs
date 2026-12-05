@@ -28,7 +28,7 @@ fn a_foreign_grant_version_refuses_before_opening_or_creating_metadata() {
             Err(crate::infrastructure::ConversationStoreOpenError::Grants {
                 cause: nessa_local_database::OpenError::Version {
                     found: 99,
-                    expected: 2
+                    expected: 4
                 },
                 ..
             })
@@ -42,7 +42,7 @@ fn a_foreign_grant_version_refuses_before_opening_or_creating_metadata() {
 }
 
 #[tokio::test]
-async fn a_version_one_grant_file_keeps_its_rows_and_gains_the_log() {
+async fn a_version_one_grant_file_keeps_its_rows_and_gains_the_log_and_the_share_tables() {
     let opened = opened();
     let id = new_id();
     opened.store.create(owned(&id)).await.unwrap();
@@ -55,7 +55,11 @@ async fn a_version_one_grant_file_keeps_its_rows_and_gains_the_log() {
         .unwrap();
     assert!(before >= 1);
     connection
-        .execute_batch("DROP TABLE grant_log; DROP TABLE grant_streams; PRAGMA user_version = 1;")
+        .execute_batch(
+            "DROP TABLE grant_log; DROP TABLE grant_streams; DROP TABLE resource_shares; \
+             DROP TABLE resource_share_changes; DROP TABLE org_links; DROP TABLE org_link_changes; \
+             PRAGMA user_version = 1;",
+        )
         .unwrap();
     drop(connection);
     let store = LocalConversationStore::open(&opened.path).unwrap();
@@ -64,7 +68,11 @@ async fn a_version_one_grant_file_keeps_its_rows_and_gains_the_log() {
     let version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 2);
+    assert_eq!(version, 4);
+    let shares: i64 = connection
+        .query_row("SELECT count(*) FROM resource_shares", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(shares, 0);
     let after: i64 = connection
         .query_row("SELECT count(*) FROM share_grants", [], |row| row.get(0))
         .unwrap();

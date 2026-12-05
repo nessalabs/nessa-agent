@@ -1,0 +1,83 @@
+# Enterprise P2-6a: the org sandbox runner as root and as an image.
+# The root job runs tests/root_sandbox.rs (contract case 8: a task uid's plain
+# curl reaches an allowed host through the runner's proxy, nothing else does)
+# in its own network namespace. The image job builds deploy/sandbox-image and
+# checks the runner boots in it with nftables and reaches its serving line.
+name: Sandbox runner
+on:
+  pull_request:
+    paths:
+      - .github/workflows/sandbox-image.yml
+      - deploy/sandbox-image/**
+      - crates/nessa-sandbox-runner/**
+      - crates/nessa-agent-launch/**
+      - crates/nessa-protocol/src/sandbox_runner.rs
+      - crates/nessa-protocol/src/sandbox_runner_cli.rs
+      - crates/nessa-sdk/harnesses/**
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  root:
+    name: Runner as root (case 8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: sandbox-runner
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+      - name: Install nftables
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables
+      - name: Build the root test
+        run: cargo test -p nessa-sandbox-runner --test root_sandbox --test firewall --no-run
+      - name: Run it as root
+        run: |
+          for test in root_sandbox firewall; do
+            binary=$(ls -t target/debug/deps/${test}-* | grep -v '\.d$' | head -1)
+            sudo -E "$binary"
+          done
+
+  image:
+    name: Sandbox image boots
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -f deploy/sandbox-image/Dockerfile -t nessa-sandbox:ci .
+      - name: Agents and helpers are where the launch spec looks
+        run: |
+          docker run --rm --entrypoint sh nessa-sandbox:ci -c '
+            set -e
+            for path in /opt/nessa/agents/claude/claude-agent-acp /opt/nessa/agents/codex/codex-acp \
+                        /opt/nessa/bin/nessa-token-helper /opt/nessa/bin/nessa-git-credential /opt/nessa/bin/nessa-mcp-stand-in; do
+              test -x "$path" || { echo "missing $path"; exit 1; }
+            done
+            mkdir -p /tmp/r/workspace /tmp/r/var/lib/nessa-runner/native
+            nessa-sandbox-runner digest --root /tmp/r'
+      - name: The runner boots, applies nftables and serves
+        run: |
+          token="nsb1.$(printf '%s' '{"deployment":"d","cell":"c","sandbox":"sbx-ci","storeIncarnation":"i","generation":1,"exp":4102444800}' | base64 -w0 | tr '+/' '-_' | tr -d '=').AA"
+          docker run -d --name runner --cap-add NET_ADMIN \
+            -e NESSA_RUNNER_URL=ws://127.0.0.1:9 -e NESSA_BOOTSTRAP_TOKEN="$token" -e 'NESSA_RUNNER_EGRESS=[]' \
+            nessa-sandbox:ci
+          for _ in $(seq 1 30); do
+            docker logs runner 2>&1 | grep -q 'nessa-sandbox-runner: serving' && break
+            sleep 1
+          done
+          docker logs runner
+          docker logs runner 2>&1 | grep -q 'nessa-sandbox-runner: serving'
+          docker exec runner nft list table inet nessa_runner | grep -q 'meta skuid 20000-20999'
+          docker rm -f runner

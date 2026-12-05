@@ -1,6 +1,6 @@
 use super::*;
 use crate::host_client::application::{HostReading, Receipt, RemoteRow};
-use crate::host_client::domain::Platform;
+use nessa_host_core::client::Platform;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::net::SocketAddr;
@@ -421,7 +421,7 @@ fn activate_refusals_end_the_run_with_their_cause() {
         (Cause::Busy, "busy"),
         (Cause::HealthFailedRolledBack, "health_failed_rolled_back"),
         (
-            Cause::Host(crate::host_install::domain::Refusal::LingerDisabled),
+            Cause::Host(nessa_host_core::install::Refusal::LingerDisabled),
             "linger_disabled",
         ),
     ] {

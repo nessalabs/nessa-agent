@@ -8,6 +8,7 @@ use crate::application::{
     RecordReadResponse, RecordReadSource, RecordReadValue,
 };
 use crate::domain::Conversation;
+use crate::domain::Creation;
 use crate::infrastructure::LocalConversationStore;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::authorization::AuthorizeAction;
@@ -88,22 +89,23 @@ async fn record_use_case_admits_before_metadata_and_rechecks_each_request() {
         .with_access_policy(crate::conversation_test_support::access_policy());
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     conversations
-        .create(
-            Conversation::new(
-                id.clone(),
+        .create(Conversation::new(
+            id.clone(),
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("owner").unwrap(),
                 ),
+                PrincipalId::new("owner").unwrap(),
                 "panel".into(),
                 "create".into(),
                 1,
-                AgentId::Claude,
-                ConversationModelId::new("model").unwrap(),
-                ConversationApprovalMode::Ask,
             )
             .unwrap(),
-        )
+            AgentId::Claude,
+            ConversationModelId::new("model").unwrap(),
+            ConversationApprovalMode::Ask,
+        ))
         .await
         .unwrap();
     let access = access();
@@ -493,22 +495,23 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
         .with_access_policy(crate::conversation_test_support::access_policy());
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     conversations
-        .create(
-            Conversation::new(
-                id.clone(),
+        .create(Conversation::new(
+            id.clone(),
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("owner").unwrap(),
                 ),
+                PrincipalId::new("owner").unwrap(),
                 "panel".into(),
                 "create".into(),
                 1,
-                AgentId::Claude,
-                ConversationModelId::new("model").unwrap(),
-                ConversationApprovalMode::Ask,
             )
             .unwrap(),
-        )
+            AgentId::Claude,
+            ConversationModelId::new("model").unwrap(),
+            ConversationApprovalMode::Ask,
+        ))
         .await
         .unwrap();
     let access = access();
@@ -654,22 +657,23 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
     }
     let other = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     conversations
-        .create(
-            Conversation::new(
-                other.clone(),
+        .create(Conversation::new(
+            other.clone(),
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("another-owner").unwrap(),
                 ),
+                PrincipalId::new("another-owner").unwrap(),
                 "panel".into(),
                 "create".into(),
                 1,
-                AgentId::Claude,
-                ConversationModelId::new("model").unwrap(),
-                ConversationApprovalMode::Ask,
             )
             .unwrap(),
-        )
+            AgentId::Claude,
+            ConversationModelId::new("model").unwrap(),
+            ConversationApprovalMode::Ask,
+        ))
         .await
         .unwrap();
     assert_eq!(
@@ -738,9 +742,8 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
             .await
             .unwrap()
             .owner
-            .subject()
-            .as_person(),
-        Some(&PrincipalId::new("other-owner").unwrap())
+            .subject(),
+        &nessa_auth::domain::OwnerRef::Person(PrincipalId::new("other-owner").unwrap())
     );
     *bindings.0.lock().unwrap() = Err(ReadRefusal::Unverifiable);
     assert_eq!(
@@ -1301,22 +1304,23 @@ impl GrantFixture {
             .with_access_policy(crate::conversation_test_support::access_policy());
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         store
-            .create(
-                Conversation::new(
-                    id.clone(),
+            .create(Conversation::new(
+                id.clone(),
+                Creation::new(
                     nessa_auth::domain::Owner::person(
                         OrganizationId::new("org").unwrap(),
                         PrincipalId::new("owner").unwrap(),
                     ),
+                    PrincipalId::new("owner").unwrap(),
                     "panel".into(),
                     "create".into(),
                     1,
-                    AgentId::Claude,
-                    ConversationModelId::new("model").unwrap(),
-                    ConversationApprovalMode::Ask,
                 )
                 .unwrap(),
-            )
+                AgentId::Claude,
+                ConversationModelId::new("model").unwrap(),
+                ConversationApprovalMode::Ask,
+            ))
             .await
             .unwrap();
         Self {
@@ -1341,6 +1345,7 @@ impl GrantFixture {
                         principal_id: PrincipalId::new("owner").unwrap(),
                         surface_id: "desktop".into(),
                         action_id: uuid::Uuid::new_v4().to_string(),
+                        person: None,
                     },
                     at_ms: 1,
                 })
@@ -1570,18 +1575,21 @@ async fn metadata_query_target_fences_passive_admission_and_shares() {
     let foreign = || {
         Conversation::new(
             ConversationId::new(&Uuid::from_u128(2).to_string()).unwrap(),
-            nessa_auth::domain::Owner::person(
-                OrganizationId::new("org").unwrap(),
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("owner").unwrap(),
+                ),
                 PrincipalId::new("owner").unwrap(),
-            ),
-            "historical-window".into(),
-            "foreign-create".into(),
-            1,
+                "historical-window".into(),
+                "foreign-create".into(),
+                1,
+            )
+            .unwrap(),
             AgentId::Claude,
             ConversationModelId::new("foreign-model").unwrap(),
             ConversationApprovalMode::Auto,
         )
-        .unwrap()
     };
     let access = access();
     let policy = CedarPolicyEvaluator::new().unwrap();
@@ -1639,6 +1647,7 @@ async fn metadata_query_target_fences_passive_admission_and_shares() {
         principal_id: PrincipalId::new("owner").unwrap(),
         surface_id: "desktop".into(),
         action_id: Uuid::new_v4().to_string(),
+        person: None,
     };
     *repository.mode_loaded_reply.lock().unwrap() = Some(foreign());
     assert!(matches!(

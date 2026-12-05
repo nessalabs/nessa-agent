@@ -1,0 +1,20 @@
+[package]
+name = "nessa-agent-launch"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "How an agent is launched for a team chat with no credential of its own, and the turn-token frames between the agent's helper, the runner and the leader (ADR 1705 contract 20)."
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[dev-dependencies]
+nessa-deployment = { path = "../nessa-deployment" }
+jsonschema = { version = "0.60.2", default-features = false }
+toml = "0.8"
+
+[lints]
+workspace = true

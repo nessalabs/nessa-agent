@@ -3,6 +3,7 @@ use super::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState, Reader,
 };
 use crate::domain::{Capabilities, Conversation, ConversationDeletion, ProviderSessionErasure};
+use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationSummary,
@@ -305,6 +306,17 @@ pub trait ConversationRepository: Send + Sync {
     /// before records named their agent; [`ConversationError::Metadata`] for
     /// one that cannot be read.
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<Conversation>>;
+    /// Move `id` from `transfer.from` to `transfer.to`, recording the move in
+    /// the same write: it enters the new owner's catalogue as new and both
+    /// owners' heads move. `false`, and nothing written, when it is not
+    /// `transfer.from`'s now or is deleted. Only an owner move, holding
+    /// `moving`, writes one.
+    fn transfer(
+        &self,
+        id: &ConversationId,
+        transfer: &OwnerTransfer,
+        moving: &OwnerMoving,
+    ) -> ConversationFuture<'_, bool>;
     /// The conversation and its admission token from one read.
     ///
     /// Custom stores must take catalogue incarnation, conversation identity
@@ -522,6 +534,18 @@ pub trait UsageLedger: Send + Sync {
     fn record(&self, turns: Vec<TurnUsage>) -> ConversationFuture<'_, ()>;
 }
 
+/// One move of work to another owner, recorded with the move: who it went
+/// from and to, who asked, through which surface and request, and when.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnerTransfer {
+    pub from: Owner,
+    pub to: Owner,
+    pub initiator: PrincipalId,
+    pub surface: String,
+    pub action: String,
+    pub at_ms: u64,
+}
+
 /// What [`ConversationRepository::unfinished_deletions`] found.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UnfinishedDeletions {
@@ -572,15 +596,30 @@ pub trait ConversationListing: Send + Sync {
     /// (`an_unreadable_summary_leaves_the_page_unfinished_and_keeps_the_others`).
     /// [`ObservedConversations::complete`] is true only when the pass has
     /// returned every matching summary up to the captured head. This does not
-    /// open a provider. The page size is the catalogue's. It is not the
     /// newest-first list bound.
     fn observe(
         &self,
         owner: &Owner,
         archived: bool,
         cursor: Option<ObservationCursor>,
+        max_entries: usize,
         reader: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations>;
+    fn changes(
+        &self,
+        owner: &Owner,
+        archived: bool,
+        since: u64,
+        after: Option<ChangeCursor>,
+        limit: usize,
+        reader: &Reader,
+    ) -> ConversationFuture<'_, ChangedConversations>;
+    fn listed(
+        &self,
+        ids: &[ConversationId],
+        archived: bool,
+        reader: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>>;
     /// Every catalogue owner. The usage-limit preference scans these, not the
     /// caller who changed it. An owner id that cannot be read is an error:
     /// skipping it would report the walk finished.
@@ -610,6 +649,27 @@ pub struct ObservedConversations {
     pub complete: bool,
     /// Present when [`Self::complete`] is false and another page can be asked.
     pub cursor: Option<ObservationCursor>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangeCursor {
+    pub revision: u64,
+    pub id: ConversationId,
+    pub until: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Changed {
+    Listed(Box<ListedConversation>),
+    Removed(ConversationId),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangedConversations {
+    pub head: CatalogueHead,
+    pub rows: Vec<(Option<ChangeCursor>, Changed)>,
+    pub unreadable: usize,
+    pub next: Option<ChangeCursor>,
 }
 
 /// What [`ConversationListing::list`] read.
@@ -664,6 +724,9 @@ pub trait ConversationSummaries: Send + Sync {
     /// Every decision still waiting whose auto-pick nobody paused, with its
     /// conversation's owner and their settings: what auto-pick looks at.
     fn auto_picks_waiting(&self) -> ConversationFuture<'_, Vec<WaitingAutoPick>>;
+    /// Every conversation with a decision still waiting, paused or not, with
+    /// the person it is asked of: what the share settle pass looks at.
+    fn asks_waiting(&self) -> ConversationFuture<'_, Vec<(ConversationId, PrincipalId)>>;
     /// Pause auto-pick on ask `ask_id`, at `paused_at_ms`, or resume it with
     /// `None`. False when it is not waiting there.
     fn pause_auto_pick(

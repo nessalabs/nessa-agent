@@ -1,0 +1,130 @@
+import { useState } from "react"
+import { createRoot } from "react-dom/client"
+import { NessaRpcError, type GroupView } from "@nessa/client"
+
+import "@fontsource-variable/geist"
+import "@fontsource-variable/geist-mono"
+import "../styles.css"
+
+import {
+  OwnerChoices,
+  ProjectAccess,
+  TeamPage,
+  TeamsList,
+  teamTree,
+  type OwnedWork,
+  type OwnerChoice,
+  type TeamOwner,
+  type TeamPerson,
+} from "./index"
+
+const groups: GroupView[] = [
+  { id: "org", parentId: null, name: "Nessa Labs", memberCount: 14 },
+  { id: "design", parentId: "org", name: "Design", memberCount: 7 },
+  { id: "product-design", parentId: "design", name: "Product design", memberCount: 4 },
+  { id: "brand", parentId: "design", name: "Brand", memberCount: 3 },
+  { id: "motion", parentId: "brand", name: "Motion", memberCount: 2 },
+  { id: "eng", parentId: "org", name: "Engineering", memberCount: 9 },
+  { id: "platform", parentId: "eng", name: "Platform", memberCount: 4 },
+  { id: "gateway", parentId: "platform", name: "Gateway", memberCount: 2 },
+  { id: "desktop", parentId: "eng", name: "Desktop", memberCount: 3 },
+  { id: "ops", parentId: "org", name: "Operations", memberCount: 2 },
+]
+
+const names = ["Saurav", "Arjun", "Mira", "Lena", "Jonas", "Priya", "Tomás"]
+
+const people: TeamPerson[] = names.map((name, at) => ({
+  principalId: `person-${at}`,
+  membershipId: `membership-${at}`,
+  name,
+  displayName: name,
+  revision: 1,
+  admin: at < 2,
+  you: at === 0,
+}))
+
+const extra: TeamPerson[] = ["Kofi", "Ines"].map((name, at) => ({
+  principalId: `person-${names.length + at}`,
+  membershipId: `membership-${names.length + at}`,
+  name,
+}))
+
+const owned: OwnedWork[] = [
+  { id: "atlas", name: "Atlas site", chats: 12, issues: 4 },
+  { id: "icons", name: "Icon set", chats: 3, issues: 0 },
+]
+
+const choices: OwnerChoice[] = [
+  { owner: { kind: "person", id: "person-0" }, name: "Just you" },
+  { owner: { kind: "group", id: "design" }, name: "Design", people: 7, current: true },
+  { owner: { kind: "group", id: "product-design" }, name: "Product design", people: 4 },
+  { owner: { kind: "group", id: "ops" }, name: "Operations", people: 2, outside: true },
+]
+
+const tree = teamTree(groups)
+
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 600))
+
+function Preview() {
+  const view = new URLSearchParams(location.search).get("view") ?? "list"
+  const [teamId, setTeamId] = useState(
+    new URLSearchParams(location.search).get("team") ?? "design",
+  )
+  const [owner, setOwner] = useState<TeamOwner | undefined>(undefined)
+  if (!tree) return null
+  return (
+    <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+      <div style={{ maxWidth: 640, margin: "0 auto", padding: "56px 28px 40px" }}>
+        {view === "list" ? (
+          <TeamsList
+            tree={tree}
+            ownedCounts={
+              new Map([
+                ["design", 2],
+                ["eng", 5],
+              ])
+            }
+            onOpen={() => {}}
+            onNewTeam={() => {}}
+          />
+        ) : null}
+        {view === "team" ? (
+          <TeamPage
+            tree={tree}
+            teamId={teamId}
+            people={{ kind: "read", value: { people, complete: true } }}
+            owned={teamId === "design" ? owned : []}
+            onOpenTeam={(id) => setTeamId(id ?? "org")}
+            everyone={{ kind: "read", value: [...people, ...extra] }}
+            onChange={(change) =>
+              change.kind === "delete" && teamId === "design"
+                ? settle().then(() => {
+                    throw new NessaRpcError("group_owns_resources", "owns work")
+                  })
+                : settle()
+            }
+          />
+        ) : null}
+        {view === "access" ? (
+          <ProjectAccess
+            projectName="Atlas site"
+            choices={choices}
+            people={{ kind: "read", value: { people, complete: true } }}
+            onMove={settle}
+          />
+        ) : null}
+        {view === "owner" ? (
+          <OwnerChoices
+            label="Who should own it?"
+            choices={choices}
+            picked={owner}
+            onPick={setOwner}
+          />
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+const root = document.getElementById("root")
+if (root) createRoot(root).render(<Preview />)

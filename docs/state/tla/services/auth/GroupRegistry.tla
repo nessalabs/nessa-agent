@@ -91,12 +91,10 @@ DeleteGroup(e, g) ==
 
 AddMember(e, x, g) ==
   /\ g \in Live /\ x \in active /\ x \notin members[g]
-  /\ x # Admin
   /\ Commit(e, parent, status, [members EXCEPT ![g] = @ \cup {x}])
 
 RemoveMember(e, x, g) ==
   /\ g \in Live /\ x \in members[g]
-  /\ x # Admin
   /\ Commit(e, parent, status, [members EXCEPT ![g] = @ \ {x}])
 
 \* The edit was refused (conflict or a broken rule): nothing changes.
@@ -138,7 +136,6 @@ Acyclic == \A g \in Live : Rooted(parent, g)
 DepthCapped == \A g \in Live : Shallow(parent, g)
 ParentLive == \A g \in Live \ {"root"} : parent[g] \in Live
 OwnedByLiveOwner == Owned \in Live
-NoSelfMembership == \A g \in Groups : Admin \notin members[g]
 MembersOnlyInLiveGroups == \A g \in Groups : status[g] # "live" => members[g] = {}
 ClosureHoldsAncestors ==
   \A x \in People : \A g \in Closure(x) : parent[g] = None \/ parent[g] \in Closure(x)

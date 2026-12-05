@@ -1,7 +1,7 @@
 use crate::application::agent_execution::agents::AgentError;
 use crate::application::agent_execution::permissions::ActionContext;
 use crate::application::agent_execution::providers::ApprovalMode;
-use crate::domain::agent_execution::executions::Initiation;
+use crate::domain::agent_execution::executions::{HostTurnFacts, Initiation};
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
@@ -32,6 +32,10 @@ pub struct Submitter {
     /// Whether the owner or a share grant started the turn, and whether its
     /// tools were checked. Saved only on the turn's own record.
     pub initiation: Initiation,
+    /// What the host fixed about the turn at admission, saved on the turn's
+    /// record and compared on retry like the initiation. `None` unless set
+    /// with [`Self::with_host_facts`].
+    pub host_facts: Option<HostTurnFacts>,
     /// Host check run by [`Agent::steer`](crate::application::agent_execution::agents::Agent::steer)
     /// after the save and before injection. Absent for a turn the host does
     /// not re-check. Not compared on retry.
@@ -113,6 +117,7 @@ impl Submitter {
         Self {
             context,
             initiation,
+            host_facts: None,
             after_save: None,
             approval_mode: None,
             admission: None,
@@ -123,6 +128,14 @@ impl Submitter {
     /// are not checked.
     pub fn owner(context: ActionContext) -> Self {
         Self::new(context, Initiation::owner())
+    }
+
+    /// Save `facts` with the turn. A successor turn of it carries the same
+    /// facts; a retry with other facts is a different submission
+    /// ([`AgentError::SubmissionConflict`]).
+    pub fn with_host_facts(mut self, facts: Option<HostTurnFacts>) -> Self {
+        self.host_facts = facts;
+        self
     }
 
     /// Re-check `check` after this steer is saved and before it is injected.

@@ -61,12 +61,18 @@ impl ConversationService {
     /// summary is, under the summary lock a delete erases it under: the list
     /// shows it from the next read, at the top and out of the archive, and
     /// the summary write that records the owner's answer takes it down.
+    ///
+    /// In a group's conversation the question is for `initiator`, the
+    /// person who started the turn that asked it, not for every member.
     pub async fn ask_owner(
         &self,
         conversation: &ConversationId,
+        initiator: &PrincipalId,
         ask: OwnerAsk,
     ) -> Result<(), ConversationError> {
-        self.keep_ask(conversation, ask, None).await.map(|_| ())
+        self.keep_ask(conversation, initiator, ask, None)
+            .await
+            .map(|_| ())
     }
 
     /// Ask the owner, as [`Self::ask_owner`] does, to raise the chat to
@@ -79,17 +85,24 @@ impl ConversationService {
     pub async fn request_access(
         &self,
         conversation: &ConversationId,
+        initiator: &PrincipalId,
         access: RaisedAccess,
         ask_id: String,
         reason: String,
     ) -> Result<AccessRequestOutcome, ConversationError> {
-        self.keep_ask(conversation, access.ask(ask_id, reason), Some(access))
-            .await
+        self.keep_ask(
+            conversation,
+            initiator,
+            access.ask(ask_id, reason),
+            Some(access),
+        )
+        .await
     }
 
     async fn keep_ask(
         &self,
         conversation: &ConversationId,
+        asked_of: &PrincipalId,
         mut ask: OwnerAsk,
         raising: Option<RaisedAccess>,
     ) -> Result<AccessRequestOutcome, ConversationError> {
@@ -106,21 +119,19 @@ impl ConversationService {
             Some(_) => return Err(ConversationError::Deleted),
             None => return Err(ConversationError::NotFound),
         };
+        ask.asked_of = Some(asked_of.as_str().to_owned());
         let previous = self.inner.summaries.load(conversation).await?;
         let next = ConversationSummary::after_asking(previous.as_ref(), ask.clone());
         let replaced = next.settled().cloned();
         self.inner.summaries.record(conversation, next).await?;
         self.inner.live_changes.publish(conversation);
         // Measured only: settings that cannot be read leave them off the trace.
-        let settings = match record.owner_person() {
-            Some(person) => self
-                .inner
-                .summaries
-                .decision_settings(record.organization(), person)
-                .await
-                .ok(),
-            None => None,
-        };
+        let settings = self
+            .inner
+            .summaries
+            .decision_settings(record.organization(), asked_of)
+            .await
+            .ok();
         if let Some(replaced) = replaced {
             self.inner
                 .decision_traces
@@ -151,12 +162,23 @@ impl ConversationService {
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, &caller)?;
-        let mut decisions = self.inner.summaries.decisions(&conversation).await?;
+        let decisions = self.inner.summaries.decisions(&conversation).await?;
+        let access = self.access();
+        let mut mine = Vec::with_capacity(decisions.len());
+        for decision in decisions {
+            if access
+                .asked_of(&record, decision.ask.asked_of.as_deref(), &caller)?
+                .is_some()
+            {
+                mine.push(decision);
+            }
+        }
+        let mut decisions = mine;
         if decisions.iter().any(|decision| decision.outcome.is_none()) {
             let settings = self
                 .inner
                 .summaries
-                .decision_settings(&caller.organization_id, &caller.principal_id)
+                .decision_settings(&caller.organization_id, caller.answerer())
                 .await?;
             for decision in &mut decisions {
                 decision.auto_pick_due_at_ms = decision.auto_pick_due(settings);
@@ -212,6 +234,7 @@ impl ConversationService {
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, &caller)?;
+        let _shared = self.shared_effect(&conversation, &caller).await?;
         // Read and written under the summary lock auto-pick records its
         // answer under: a pause either lands first and holds the pick, or
         // finds the ask answered and says it did not apply.
@@ -231,6 +254,13 @@ impl ConversationService {
         let Some(waiting) = waiting else {
             return Ok(false);
         };
+        if self
+            .access()
+            .asked_of(&record, waiting.ask.asked_of.as_deref(), &caller)?
+            .is_none()
+        {
+            return Ok(false);
+        }
         if waiting.auto_pick_paused == paused {
             return Ok(false);
         }
@@ -339,6 +369,29 @@ impl ConversationService {
         let principal =
             PrincipalId::new(actor.principal_id()).map_err(|_| ConversationError::InvalidInput)?;
         let owner_initiated = matches!(initiation.initiator(), Initiator::Owner);
+        let shared = match initiation.initiator() {
+            Initiator::Shared(person) => Some(
+                PrincipalId::new(person.person()).map_err(|_| ConversationError::InvalidInput)?,
+            ),
+            Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => None,
+        };
+        // A shared person's turn calls a tool only while a share still lets
+        // them use the chat, asked as each of the agent's own calls is.
+        let share_holds = match &shared {
+            Some(person) => {
+                self.shared_call(
+                    &source,
+                    person.as_str(),
+                    super::shared_use::SharedToolCall {
+                        turn: Some(execution.as_str()),
+                        call: &call,
+                        tool: &tool,
+                    },
+                )
+                .await?
+            }
+            None => true,
+        };
         // The snapshot fixes provenance; current metadata fixes resource
         // authority. In particular, a fence may have landed during live()
         // or snapshot(). Read it last, directly before synchronous Cedar.
@@ -356,9 +409,13 @@ impl ConversationService {
             _ => None,
         };
         let conversation = source.to_string();
+        // A turn a share started is asked about as the person who started
+        // it, whose share decides it (`share.turn_tools`), never as the name
+        // the chat was opened in, which may no longer act on it.
+        let asked_as = shared.as_ref().unwrap_or(&principal);
         let subject = AccessSubject::AgentTurn {
             organization: record.organization(),
-            principal: &principal,
+            principal: asked_as,
             owner_initiated,
             conversation: &conversation,
         };
@@ -403,6 +460,9 @@ impl ConversationService {
             (decision, _) => decision,
         };
         let (allowed, policies, reason) = match decision {
+            AccessDecision::Allow { .. } if !share_holds => {
+                (false, Vec::new(), Some("share_ended".into()))
+            }
             AccessDecision::Allow { policies } => (true, policies, None),
             AccessDecision::Deny(AccessDenial::Forbidden { policies }) => {
                 (false, policies, Some("forbidden".into()))
@@ -448,13 +508,18 @@ impl ConversationService {
             principal_id: principal,
             surface_id: actor.surface_id().into(),
             action_id: request.command,
+            // A tool of a turn a share started opens the chat on that share,
+            // as every command a share admitted does.
+            person: shared.clone(),
         };
         caller.actor()?;
+        let asked_of = shared.unwrap_or_else(|| caller.principal_id.clone());
         Ok(AgentToolSource {
             caller,
             source,
             execution,
             lease,
+            asked_of,
         })
     }
 }

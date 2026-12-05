@@ -97,7 +97,10 @@ const PROCESS_ADAPTERS = [
   "crates/nessa-sdk/src/infrastructure/kiro_acp/sessions/binding.rs",
   "crates/nessa-sdk/src/infrastructure/mcp/process.rs",
   "crates/nessa-sdk/src/infrastructure/opencode_acp/sessions/binding.rs",
+  "crates/nessa-sandbox-runner/src/infrastructure/firewall.rs",
+  "crates/nessa-sandbox-runner/src/infrastructure/processes.rs",
   "crates/nessa-sdk/src/infrastructure/process.rs",
+  "crates/nessa-sandbox/src/infrastructure/local_process/process.rs",
   "crates/nessa-ssh-forward/src/infrastructure/master.rs",
   "src-tauri/src/gateway/infrastructure/login_shell.rs",
   "src-tauri/src/gateway/infrastructure/macos.rs",
@@ -105,6 +108,7 @@ const PROCESS_ADAPTERS = [
   "src-tauri/src/platform/linux/mod.rs",
   "src-tauri/src/platform/macos/mod.rs",
   "src-tauri/src/platform/macos/provider_login.rs",
+  "src-tauri/src/ssh_hosts/infrastructure/process.rs",
   "src-tauri/src/vault/infrastructure/process.rs",
 ]
 

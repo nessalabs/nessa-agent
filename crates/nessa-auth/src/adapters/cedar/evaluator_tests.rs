@@ -1,6 +1,5 @@
 use super::*;
 use crate::application::ports::IssuePath;
-use crate::domain::GroupMemberFacts;
 use crate::domain::{
     AudienceId, Credential, CredentialId, Grant, Membership, MembershipId, MembershipRole,
     MembershipStatus, OrganizationId, PrincipalId, PrincipalKind, ResourceId,
@@ -235,7 +234,8 @@ fn which_grants_each_kind_may_hold() {
     }
 }
 
-const PATHS: [IssuePath; 7] = [
+const PATHS: [IssuePath; 8] = [
+    IssuePath::ExternalSignIn,
     IssuePath::Bootstrap,
     IssuePath::ProductIssue,
     IssuePath::WebhookIssue,
@@ -375,6 +375,7 @@ fn who_may_be_issued_a_credential_on_each_path() {
                     | IssuePath::SurfaceProvision
                     | IssuePath::OwnerRecovery
                     | IssuePath::Window
+                    | IssuePath::ExternalSignIn
             ) {
                 Decision::Allow
             } else {
@@ -567,9 +568,25 @@ fn session_entry_uses_original_issuance_and_current_identity() {
 
 #[test]
 fn only_an_active_admin_who_manages_credentials_manages_groups() {
+    only_an_active_credential_admin("group.manage");
+}
+
+#[test]
+fn only_an_active_admin_who_manages_credentials_names_people() {
+    only_an_active_credential_admin("person.manage");
+}
+
+#[test]
+fn only_an_active_admin_who_manages_credentials_reads_usage_and_sets_limits() {
+    for action in ["usage.read", "budget.manage"] {
+        only_an_active_credential_admin(action);
+    }
+}
+
+fn only_an_active_credential_admin(action: &str) {
     let (context, _, resource, mut snapshot) = request_values();
     let evaluator = CedarPolicyEvaluator::new().unwrap();
-    let groups = Action::new("group.manage").unwrap();
+    let groups = Action::new(action).unwrap();
     let holding = |grants: Vec<Grant>| {
         Credential::new(
             context.credential_id().clone(),
@@ -596,7 +613,7 @@ fn only_an_active_admin_who_manages_credentials_manages_groups() {
     assert_eq!(
         evaluator.evaluate(&context, &groups, &resource, &snapshot),
         Ok(Decision::Deny),
-        "a member holding credential.manage"
+        "{action}: a member holding credential.manage"
     );
     snapshot.membership = membership(MembershipRole::Admin, MembershipStatus::Active);
     assert_eq!(
@@ -607,7 +624,7 @@ fn only_an_active_admin_who_manages_credentials_manages_groups() {
     assert_eq!(
         evaluator.evaluate(&context, &groups, &resource, &snapshot),
         Ok(Decision::Deny),
-        "a disabled admin"
+        "{action}: a disabled admin"
     );
     snapshot.membership = membership(MembershipRole::Admin, MembershipStatus::Active);
     snapshot.credential = holding(vec![Grant::new(
@@ -617,7 +634,7 @@ fn only_an_active_admin_who_manages_credentials_manages_groups() {
     assert_eq!(
         evaluator.evaluate(&context, &groups, &resource, &snapshot),
         Ok(Decision::Deny),
-        "an admin whose credential does not manage the gateway"
+        "{action}: an admin whose credential does not manage the gateway"
     );
     let elsewhere = Resource::new(
         OrganizationId::new("organization-2").unwrap(),
@@ -627,55 +644,6 @@ fn only_an_active_admin_who_manages_credentials_manages_groups() {
     assert_eq!(
         evaluator.evaluate(&context, &groups, &elsewhere, &snapshot),
         Ok(Decision::Deny),
-        "another organization's gateway"
-    );
-}
-
-/// A membership change is allowed only with the people it is about, and
-/// never about the admin's own person.
-#[test]
-fn an_admin_changes_other_peoples_group_membership_and_never_their_own() {
-    let (context, _, resource, mut snapshot) = request_values();
-    let evaluator = CedarPolicyEvaluator::new().unwrap();
-    let change = Action::new("group.changeMember").unwrap();
-    snapshot.membership = Membership::new(
-        context.membership_id().clone(),
-        context.principal_id().clone(),
-        context.organization_id().clone(),
-        MembershipRole::Admin,
-        MembershipStatus::Active,
-    );
-    snapshot.credential = Credential::new(
-        context.credential_id().clone(),
-        context.principal_id().clone(),
-        context.organization_id().clone(),
-        context.audience_id().clone(),
-        100,
-        200,
-        vec![Grant::new(
-            Action::new("credential.manage").unwrap(),
-            resource.clone(),
-        )],
-    )
-    .unwrap();
-    let about = |caller: &str, member: &str| {
-        resource.clone().with_group_member(GroupMemberFacts {
-            caller_person: MembershipId::new(caller).unwrap(),
-            member_person: MembershipId::new(member).unwrap(),
-        })
-    };
-    assert_eq!(
-        evaluator.evaluate(&context, &change, &about("owner", "reader"), &snapshot),
-        Ok(Decision::Allow)
-    );
-    assert_eq!(
-        evaluator.evaluate(&context, &change, &about("owner", "owner"), &snapshot),
-        Ok(Decision::Deny),
-        "the admin's own person"
-    );
-    assert_eq!(
-        evaluator.evaluate(&context, &change, &resource, &snapshot),
-        Ok(Decision::Deny),
-        "a change asked without the people it is about"
+        "{action}: another organization's gateway"
     );
 }

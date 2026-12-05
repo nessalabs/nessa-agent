@@ -2,6 +2,7 @@
 // a real conversation service (`docs/design/record-subscriptions.md`). Each
 // test is one row of that design's state table.
 
+use crate::conversation::domain::Creation;
 use nessa_projection::IntoView;
 use super::*;
 use crate::conversation::application::{
@@ -40,6 +41,9 @@ mod paired_lists;
 
 #[path = "subscriptions/issues.rs"]
 mod issues;
+
+#[path = "subscriptions/guests.rs"]
+mod guests;
 
 /// A socket whose writes the test can hold: while the gate is shut, a flush
 /// does not finish, so the connection's one writer is stuck on that frame.
@@ -309,9 +313,11 @@ fn conversation_service_with_repository(
         mode_audit,
         metadata.clone(),
         storage.clone(),
+        crate::conversation_test_support::access_policy(),
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn conversation_service_with_summaries(
     storage: &Arc<RecordStorage>,
     metadata: &Arc<LocalConversationStore>,
@@ -320,11 +326,12 @@ fn conversation_service_with_summaries(
     mode_audit: Arc<dyn ConversationModeAudit>,
     summaries: Arc<dyn crate::conversation::application::ConversationSummaries>,
     commands: Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorage>,
+    access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
 ) -> Arc<ConversationService> {
     let service = ConversationService::new(
         ConversationDependencies {
  input_files: None,
-            access_policy: crate::conversation_test_support::access_policy(),
+            access_policy,
             // Agents that can change approval mode (row S20).
             agents: mode_agents(
                 provider.clone(),
@@ -447,13 +454,30 @@ impl SubscriptionFixture {
             &Arc<RecordStorage>,
         ) -> Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorage>,
     ) -> Self {
+        Self::open_with(summaries, commands, |_| {
+            crate::conversation_test_support::access_policy()
+        })
+        .await
+    }
+
+    async fn open_with(
+        summaries: impl FnOnce(
+            &Arc<LocalConversationStore>,
+        )
+            -> Arc<dyn crate::conversation::application::ConversationSummaries>,
+        commands: impl FnOnce(
+            &Arc<RecordStorage>,
+        ) -> Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorage>,
+        policy: impl FnOnce(&std::path::Path) -> Arc<dyn ConversationAccessPolicyEvaluator>,
+    ) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let private = directory.path().join("conversations");
         nessa_local_storage::create_directory(&private).unwrap();
+        let access_policy = policy(&private);
         let metadata = Arc::new(
             LocalConversationStore::open(&private.join("metadata.sqlite3"))
                 .unwrap()
-                .with_access_policy(crate::conversation_test_support::access_policy()),
+                .with_access_policy(access_policy.clone()),
         );
         let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
         storage.initialize().await.unwrap();
@@ -466,6 +490,7 @@ impl SubscriptionFixture {
             Arc::new(AcceptingModeAudit),
             summaries(&metadata),
             commands(&storage),
+            access_policy,
         );
         let (state, authority) = fixture(MembershipRole::Member);
         grants(&authority, &["conversation.write", "server.read"]);
@@ -660,17 +685,8 @@ impl SubscriptionFixture {
         drop(writer);
         self.metadata
             .create(
-                Conversation::new(
-                    id.clone(),
-                    nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()),
-                    "panel".into(),
-                    format!("create-{id}"),
-                    1,
-                    AgentId::Claude,
-                    ConversationModelId::new("test").unwrap(),
-                    ConversationApprovalMode::Ask,
-                )
-                .unwrap(),
+                Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), format!("create-{id}"), 1)
+.unwrap(), AgentId::Claude, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
             )
             .await
             .unwrap();
@@ -1030,7 +1046,7 @@ async fn a_wake_that_changes_nothing_sends_nothing() {
     fixture.turn("turn-1").await;
     client
         .until(&id, |frame| {
-            frame["payload"]["list"]["conversations"]
+            frame["payload"]["conversations"]
                 .as_array()
                 .is_some_and(|rows| rows.len() == 1)
         })
@@ -1743,7 +1759,7 @@ async fn a_list_subscription_follows_the_catalogue() {
         .to_owned();
     let first = client.next().await;
     assert_eq!(first["event"], "conversation.listed");
-    let rows = first["payload"]["list"]["conversations"]
+    let rows = first["payload"]["conversations"]
         .as_array()
         .unwrap();
     assert_eq!(rows.len(), 1);
@@ -1755,13 +1771,14 @@ async fn a_list_subscription_follows_the_catalogue() {
         )
         .await;
     assert_eq!(archived["ok"], true, "{archived}");
-    client
+    let removed = client
         .until(&id, |frame| {
-            frame["payload"]["list"]["conversations"]
+            frame["payload"]["removed"]
                 .as_array()
-                .is_some_and(Vec::is_empty)
+                .is_some_and(|ids| ids.iter().any(|removed| *removed == fixture.id.to_string()))
         })
         .await;
+    assert_eq!(removed.last().unwrap()["payload"]["replace"], false);
     client.close().await;
 }
 
@@ -1783,7 +1800,7 @@ async fn a_rename_reaches_the_list_and_the_view_subscriptions() {
     let first = client.next().await;
     assert_eq!(first["event"], "conversation.listed");
     assert_ne!(
-        first["payload"]["list"]["conversations"][0]["title"],
+        first["payload"]["conversations"][0]["title"],
         "Lisbon in May"
     );
     let view = client.subscribe("view", &fixture.id).await;
@@ -1806,7 +1823,7 @@ async fn a_rename_reaches_the_list_and_the_view_subscriptions() {
         let frame = client.next().await;
         let subscription = &frame["payload"]["subscriptionId"];
         if *subscription == list.as_str() {
-            listed |= frame["payload"]["list"]["conversations"][0]["title"] == "Lisbon in May";
+            listed |= frame["payload"]["conversations"][0]["title"] == "Lisbon in May";
         } else if *subscription == view.as_str() {
             viewed |= frame["payload"]["view"]["title"] == "Lisbon in May";
         }
@@ -1829,30 +1846,30 @@ async fn a_turn_without_a_summary_change_updates_the_list() {
         .to_owned();
     let first = client.next().await;
     assert_eq!(
-        first["payload"]["list"]["conversations"][0]["running"],
+        first["payload"]["conversations"][0]["running"],
         false
     );
     let (release, gate) = tokio::sync::oneshot::channel();
     *fixture.provider.execution_gate.lock().unwrap() = Some(gate);
-    assert!(first["payload"]["list"]["conversations"][0]
+    assert!(first["payload"]["conversations"][0]
         .get("runningSinceMs")
         .is_none());
     fixture.turn("turn-2").await;
     let running = client
         .until(&id, |frame| {
-            frame["payload"]["list"]["conversations"][0]["running"] == true
+            frame["payload"]["conversations"][0]["running"] == true
         })
         .await;
-    let list = &running.last().unwrap()["payload"]["list"];
+    let list = &running.last().unwrap()["payload"];
     let since = list["conversations"][0]["runningSinceMs"].as_u64().unwrap();
     assert!(since <= list["serverNowMs"].as_u64().unwrap());
     release.send(()).unwrap();
     let settled = client
         .until(&id, |frame| {
-            frame["payload"]["list"]["conversations"][0]["running"] == false
+            frame["payload"]["conversations"][0]["running"] == false
         })
         .await;
-    assert!(settled.last().unwrap()["payload"]["list"]["conversations"][0]
+    assert!(settled.last().unwrap()["payload"]["conversations"][0]
         .get("runningSinceMs")
         .is_none());
     client.close().await;
@@ -1880,14 +1897,14 @@ async fn list_frames_come_no_closer_than_the_reread_floor() {
     let mut arrivals = Vec::new();
     let started = client.until(&id, |frame| {
         arrivals.push(Instant::now());
-        frame["payload"]["list"]["conversations"][0]["running"] == true
+        frame["payload"]["conversations"][0]["running"] == true
     });
     tokio::join!(fixture.turn("turn-2"), started);
     release.send(()).unwrap();
     client
         .until(&id, |frame| {
             arrivals.push(Instant::now());
-            frame["payload"]["list"]["conversations"][0]["running"] == false
+            frame["payload"]["conversations"][0]["running"] == false
         })
         .await;
     assert!(arrivals.len() >= 2, "{arrivals:?}");
@@ -1897,11 +1914,8 @@ async fn list_frames_come_no_closer_than_the_reread_floor() {
     client.close().await;
 }
 
-/// Row L5: a catalogue larger than one list leaves rows out of the frame.
-/// A change to one of those rows changes nothing the frame carries, and is
-/// sent all the same, so the client walks the catalogue for it.
 #[tokio::test]
-async fn a_change_the_incomplete_list_leaves_out_is_still_sent() {
+async fn a_long_list_replays_in_frames_then_sends_only_what_changed() {
     use crate::conversation::application::{ConversationSummaries, MAX_LISTED_CONVERSATIONS};
     use nessa_protocol::conversation::domain::ConversationSummary;
     let fixture = SubscriptionFixture::new().await;
@@ -1912,17 +1926,8 @@ async fn a_change_the_incomplete_list_leaves_out_is_still_sent() {
         fixture
             .metadata
             .create(
-                Conversation::new(
-                    id.clone(),
-                    nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()),
-                    "panel".into(),
-                    format!("create-{id}"),
-                    created as u64,
-                    AgentId::Claude,
-                    ConversationModelId::new("test").unwrap(),
-                    ConversationApprovalMode::Ask,
-                )
-                .unwrap(),
+                Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), format!("create-{id}"), created as u64)
+.unwrap(), AgentId::Claude, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
             )
             .await
             .unwrap();
@@ -1938,16 +1943,22 @@ async fn a_change_the_incomplete_list_leaves_out_is_still_sent() {
         .as_str()
         .unwrap()
         .to_owned();
-    let first = client.next().await;
-    assert_eq!(first["payload"]["list"]["complete"], false);
-    let rows = first["payload"]["list"]["conversations"]
-        .as_array()
-        .unwrap();
-    assert!(
-        rows.iter()
-            .all(|row| row["conversationId"] != oldest.to_string()),
-        "the oldest is left out"
-    );
+    let mut replay = vec![client.next().await];
+    while replay.last().unwrap()["payload"]["complete"] != true {
+        replay.push(client.next().await);
+    }
+    assert_eq!(replay[0]["payload"]["replace"], true);
+    assert!(replay[1..]
+        .iter()
+        .all(|frame| frame["payload"]["replace"] == false));
+    let named: Vec<&Value> = replay
+        .iter()
+        .flat_map(|frame| frame["payload"]["conversations"].as_array().unwrap())
+        .collect();
+    assert_eq!(named.len(), MAX_LISTED_CONVERSATIONS + 1);
+    assert!(named
+        .iter()
+        .any(|row| row["conversationId"] == oldest.to_string()));
     let archived = fixture
         .call(
             "conversation.archive",
@@ -1956,17 +1967,15 @@ async fn a_change_the_incomplete_list_leaves_out_is_still_sent() {
         .await;
     assert_eq!(archived["ok"], true, "{archived}");
     let next = client.until(&id, |_| true).await;
-    assert_eq!(
-        without_clock(&next[0]["payload"]["list"]),
-        without_clock(&first["payload"]["list"]),
-        "the same rows"
-    );
+    assert_eq!(next[0]["payload"]["replace"], false);
+    assert_eq!(next[0]["payload"]["conversations"], json!([]));
+    assert_eq!(next[0]["payload"]["removed"], json!([oldest.to_string()]));
     client.close().await;
 }
 
 /// Not a row: the gate's measurement (ADR 0009, "Expected-workload
-/// performance"). The largest realistic fixture: a conversation as long as a
-/// session may grow, of the two-kilobyte messages
+/// performance"). A large realistic fixture: a conversation of a thousand
+/// turns, of the two-kilobyte messages
 /// `docs/design/bounded-terminal-discovery.md` calls realistic. Then a
 /// subscriber follows it while `LIVE_TURNS` more turns run, and each turn's
 /// latency is the time from its last commit (seen on a record watch of the
@@ -1977,8 +1986,6 @@ async fn a_change_the_incomplete_list_leaves_out_is_still_sent() {
 async fn measure_commit_to_frame_latency_on_the_largest_realistic_fixture() {
     use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
     use nessa_sdk::domain::agent_execution::executions::MessageChunk;
-    // A session holds at most 1,024 turns (`SessionSnapshot::MAX_INVOCATIONS`):
-    // this history and the live turns after it come to 1,020 of them.
     const HISTORY_TURNS: usize = 990;
     const LIVE_TURNS: usize = 30;
     let answer = "an answer of about two kilobytes ".repeat(62);
@@ -2850,6 +2857,7 @@ async fn grant_gateway(
                 principal_id: PrincipalId::new("principal").unwrap(),
                 surface_id: "owner".into(),
                 action_id: uuid::Uuid::new_v4().to_string(),
+                person: None,
             },
             at_ms: 1,
         })

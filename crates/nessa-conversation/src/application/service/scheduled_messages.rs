@@ -1619,10 +1619,10 @@ impl ConversationService {
         let Some(record) = super::load_conversation(self.inner.metadata.as_ref(), id).await? else {
             return Ok(None);
         };
-        // A continuation is sent as the owner, so only a person's is planned.
-        let Some(person) = record.owner_person() else {
+        let Ok(acting) = ConversationCaller::owner_of(&record, "", "") else {
             return Ok(None);
         };
+        let person = &acting.principal_id;
         let Some(agent) = record.agent() else {
             return Ok(Some(UsageLimitFacts {
                 conversation: id.to_string(),
@@ -1687,7 +1687,13 @@ impl ConversationService {
             principal,
             prompt,
         ) = if let Some(invocation) = observed_invocation {
-            let agent_authored = matches!(invocation.initiation.initiator(), Initiator::Agent(_));
+            // An agent's turn, and a turn a share started, are not continued:
+            // a share is asked again at every turn, and nobody is there to
+            // ask when the limit resets.
+            let agent_authored = matches!(
+                invocation.initiation.initiator(),
+                Initiator::Agent(_) | Initiator::Shared(_)
+            );
             let (initiation, grant_id, policy_revision, tools_checked) =
                 initiation_fields(&invocation.initiation);
             (
@@ -1755,7 +1761,13 @@ impl ConversationService {
                 let page = self
                     .inner
                     .listing
-                    .observe(&owner, false, cursor.clone(), &Reader::Owner)
+                    .observe(
+                        &owner,
+                        false,
+                        cursor.clone(),
+                        nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES,
+                        &Reader::Owner,
+                    )
                     .await?;
                 let complete = page.complete;
                 let next = page.cursor;
@@ -2783,6 +2795,7 @@ fn schedule_caller(row: &ScheduledMessage) -> Result<ConversationCaller, Convers
             .map_err(|_| ConversationError::InvalidInput)?,
         surface_id: row.surface_id.clone(),
         action_id: row.execution_id.clone(),
+        person: None,
     })
 }
 
@@ -2820,6 +2833,12 @@ pub fn initiation_fields(initiation: &Initiation) -> (String, Option<String>, Op
             Some(grant.grant().to_owned()),
             Some(grant.policy_revision()),
             initiation.tools() == ToolChecking::Checked,
+        ),
+        Initiator::Shared(person) => (
+            "shared".into(),
+            Some(person.person().to_owned()),
+            None,
+            true,
         ),
         Initiator::Agent(_) => ("agent".into(), None, None, false),
     }

@@ -74,6 +74,9 @@ export {
   hostStartup,
   copyNessaToApplications,
   observeNessaInstall,
+  hostedSignInCancel,
+  hostedSignInListen,
+  hostedSignInWait,
   lingerAccept,
   lingerStatus,
   restartNessa,
@@ -137,4 +140,13 @@ export {
   receiveOutputFile,
   toBase64,
   type OutputWindowFile,
+} from "./window"
+export {
+  canHoldSshForwards,
+  holdSshForwards,
+  onSshForwardChanged,
+  openSshHost,
+  retrySshForward,
+  runSshHost,
+  type SshForward,
 } from "./window"

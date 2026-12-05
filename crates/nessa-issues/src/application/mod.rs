@@ -14,14 +14,14 @@ pub use linked_work::{
 };
 pub use outbox::{NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed};
 pub use ports::{
-    Appender, CommitRefusal, Decided, DecisionRecord, GithubReadFacts, GithubReader, IssueCursor,
-    IssueFilter, IssueFuture, IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage,
-    Opening, PolicyAnswer, PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts,
-    WallClock,
+    Appender, BoardFacts, CommitRefusal, Decided, DecisionRecord, GithubReadFacts, GithubReader,
+    IssueCursor, IssueFilter, IssueFuture, IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue,
+    NumberPage, Opening, PolicyAnswer, PolicyUnavailable, ProjectCount, SharedAction, SharedFacts,
+    StoreError, ThreadAction, ThreadFacts, WallClock,
 };
 pub use service::{
-    CreateIssue, GithubReadRefused, IssueError, IssueRead, IssueRef, IssuesService, PersonChange,
-    TextField, MAX_ENTRIES, MAX_LIST,
+    CommentFrom, CreateIssue, GithubReadRefused, IssueError, IssueRead, IssueRef, IssuesService,
+    PersonChange, TextField, MAX_ENTRIES, MAX_LIST,
 };
 pub use source_ports::{
     ChangedPage, ExternalIssues, Fenced, GithubSource, Look, MirrorLink, OutsideIssue,

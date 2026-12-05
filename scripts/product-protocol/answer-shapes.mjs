@@ -40,6 +40,8 @@ const annotations = new Set([
   "x-maxTotalBytes",
   "x-maxGrants",
   "x-rust-type",
+  "x-whole",
+  "x-continues",
   "x-pairing-byte-array",
   "x-pairing-manual-code",
   "x-close-policy",
@@ -169,7 +171,7 @@ export function answerShapes(definitions, methods, events) {
 export function answerShapesTypescript({ methodResults, eventPayloads, shapes }) {
   return `/* eslint-disable */
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
-/** The name of a schema definition in productShapes. */
+/** The name of a schema definition in productShapeSources. */
 export type ProductShapeName = ${Object.keys(shapes)
     .map((name) => JSON.stringify(name))
     .join(" | ")}
@@ -179,16 +181,16 @@ export type ProductShapeKeyword = ${shapeKeywords.map((keyword) => JSON.stringif
 export const productMethodResults: Readonly<Record<string, readonly string[] | null>> = ${JSON.stringify(methodResults)}
 /** The schema definition each product event carries. */
 export const productEventPayloads: Readonly<Record<string, readonly string[] | null>> = ${JSON.stringify(eventPayloads)}
-/** Every schema definition, annotations left out; references name a definition. */
-export const productShapes: Readonly<Record<ProductShapeName, ProductShapeNode>> = {
+/** Every schema definition as its JSON text, annotations left out; references name a definition. Parsed on first use (protocol/product-shape.ts). */
+export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
 ${Object.entries(shapes)
   .map(
     ([name, shape]) =>
-      `  ${JSON.stringify(name)}: JSON.parse(${JSON.stringify(JSON.stringify(shape))}),`,
+      `  ${JSON.stringify(name)}: ${JSON.stringify(JSON.stringify(shape))},`,
   )
   .join("\n")}
 }
-/** One schema node in productShapes. */
+/** One schema node of a definition in productShapeSources. */
 export type ProductShapeNode = {
   readonly $ref?: string
   readonly type?: readonly ("object" | "array" | "string" | "integer" | "boolean" | "null")[]

@@ -29,7 +29,8 @@
 //! - Otherwise the surface is the credential the person signed in with, and
 //!   the credential registry says what it was issued to: their phone, a token
 //!   on a computer, or another device.
-use super::{ConversationCaller, ConversationError, ConversationService};
+use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
+use crate::application::AskedOf;
 use nessa_auth::{
     application::pairing::{CredentialDevice, CredentialDeviceSource},
     domain::CredentialId,
@@ -140,6 +141,17 @@ pub enum ChainEnd {
     Unreadable,
 }
 
+pub(super) struct AnsweredAsk {
+    ask_id: String,
+    _asked: AskedOf,
+}
+
+impl AnsweredAsk {
+    pub(super) fn ask_id(&self) -> &str {
+        &self.ask_id
+    }
+}
+
 impl ConversationService {
     /// The id of the question waiting in `thread` that this message answers:
     /// the one waiting now, when the message is the owner's own, as its
@@ -154,17 +166,39 @@ impl ConversationService {
         &self,
         thread: &ConversationId,
         origin: Option<&TurnOrigin>,
-    ) -> Option<String> {
+        sender: &ConversationCaller,
+    ) -> Option<AnsweredAsk> {
         if !matches!(origin, Some(TurnOrigin::Person { .. })) {
             return None;
         }
-        match self.inner.summaries.load(thread).await {
-            Ok(summary) => Some(summary?.ask()?.ask_id.clone()),
+        let ask = match self.inner.summaries.load(thread).await {
+            Ok(summary) => summary?.ask()?.clone(),
             Err(error) => {
                 tracing::warn!(%thread, ?error, "the waiting ask could not be read");
-                None
+                return None;
             }
-        }
+        };
+        let record = match load_conversation(self.inner.metadata.as_ref(), thread).await {
+            Ok(record) => record?,
+            Err(error) => {
+                tracing::warn!(%thread, ?error, "the waiting ask's conversation could not be read");
+                return None;
+            }
+        };
+        let asked = match self
+            .access()
+            .asked_of(&record, ask.asked_of.as_deref(), sender)
+        {
+            Ok(asked) => asked?,
+            Err(error) => {
+                tracing::warn!(%thread, ?error, "who the waiting ask is for could not be decided");
+                return None;
+            }
+        };
+        Some(AnsweredAsk {
+            ask_id: ask.ask_id,
+            _asked: asked,
+        })
     }
 
     /// How a submission about to be saved arrived, read as `read_turn` will

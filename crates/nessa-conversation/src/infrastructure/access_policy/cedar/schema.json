@@ -47,6 +47,42 @@
           "receiptOperation": {
             "type": "String",
             "required": false
+          },
+          "grantee": {
+            "type": "Record",
+            "attributes": {
+              "kind": {
+                "type": "String",
+                "required": true
+              },
+              "id": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "required": false
+          }
+        },
+        "additionalAttributes": false
+      },
+      "ShareFact": {
+        "type": "Record",
+        "attributes": {
+          "subject": {
+            "type": "Entity",
+            "name": "Owner",
+            "required": true
+          },
+          "capabilities": {
+            "type": "Set",
+            "element": {
+              "type": "String"
+            },
+            "required": true
+          },
+          "endsAtMs": {
+            "type": "Long",
+            "required": false
           }
         },
         "additionalAttributes": false
@@ -92,6 +128,22 @@
           },
           "target": {
             "type": "ShareTarget",
+            "required": false
+          },
+          "share": {
+            "type": "ShareFact",
+            "required": false
+          },
+          "nowMs": {
+            "type": "Long",
+            "required": false
+          },
+          "agentCredential": {
+            "type": "String",
+            "required": false
+          },
+          "memberNow": {
+            "type": "Boolean",
             "required": false
           }
         },
@@ -203,6 +255,10 @@
               "name": "Owner",
               "required": true
             },
+            "ownerKind": {
+              "type": "String",
+              "required": true
+            },
             "appNamespace": {
               "type": "String",
               "required": true
@@ -212,6 +268,10 @@
               "required": true
             },
             "createdBy": {
+              "type": "String",
+              "required": false
+            },
+            "askedOf": {
               "type": "String",
               "required": false
             }
@@ -230,6 +290,10 @@
             "owner": {
               "type": "Entity",
               "name": "Owner",
+              "required": true
+            },
+            "ownerKind": {
+              "type": "String",
               "required": true
             },
             "appNamespace": {
@@ -310,6 +374,10 @@
               "type": "Entity",
               "name": "Owner",
               "required": true
+            },
+            "ownerKind": {
+              "type": "String",
+              "required": true
             }
           },
           "additionalAttributes": false
@@ -328,6 +396,30 @@
               "required": true
             },
             "level": {
+              "type": "String",
+              "required": true
+            }
+          },
+          "additionalAttributes": false
+        }
+      },
+      "EgressHost": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "organization": {
+              "type": "String",
+              "required": true
+            },
+            "host": {
+              "type": "String",
+              "required": true
+            },
+            "port": {
+              "type": "Long",
+              "required": true
+            },
+            "origin": {
               "type": "String",
               "required": true
             }
@@ -373,6 +465,24 @@
           }
         }
       },
+      "share.grant": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation", "Channel"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "share.manage": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation", "Channel"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "conversation.read": {
         "appliesTo": {
           "principalTypes": ["Person", "Reader", "WebhookReader"],
@@ -393,7 +503,7 @@
       },
       "conversation.comment": {
         "appliesTo": {
-          "principalTypes": ["Reader", "WebhookReader"],
+          "principalTypes": ["Person", "Reader", "WebhookReader"],
           "resourceTypes": ["Conversation"],
           "context": {
             "type": "Ask"
@@ -402,7 +512,7 @@
       },
       "conversation.drive": {
         "appliesTo": {
-          "principalTypes": ["Reader", "WebhookReader"],
+          "principalTypes": ["Person", "Reader", "WebhookReader"],
           "resourceTypes": ["Conversation"],
           "context": {
             "type": "Ask"
@@ -508,6 +618,15 @@
           }
         }
       },
+      "ask.answer": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "conversation.publish_file": {
         "appliesTo": {
           "principalTypes": ["AgentTurn", "WebhookReader"],
@@ -580,6 +699,15 @@
           }
         }
       },
+      "owner.transfer": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation", "Channel", "Catalogue"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "channel.settings": {
         "appliesTo": {
           "principalTypes": ["Person"],
@@ -632,6 +760,12 @@
           "context": {
             "type": "Ask"
           }
+        }
+      },
+      "sandbox.egress": {
+        "appliesTo": {
+          "principalTypes": ["Conversation"],
+          "resourceTypes": ["EgressHost"]
         }
       }
     }

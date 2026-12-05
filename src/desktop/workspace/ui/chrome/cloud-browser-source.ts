@@ -1,7 +1,7 @@
 import { useMemo } from "react"
 import { acquireForward } from "../../../../host/browser-forward"
 import type { BrowserForwardSource } from "../../../browser/browser-forwards"
-import { useGatewayRegistry } from "../../../settings/ui/gateways-tab"
+import { useGatewayRegistry } from "../../../settings/ui/settings-wiring"
 import { parseRemoteQualifiedId } from "../../model/gateway-id"
 
 /** Bind the portable browser to this conversation's authenticated gateway. */

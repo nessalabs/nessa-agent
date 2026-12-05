@@ -1,0 +1,226 @@
+import type { ReactNode } from "react"
+import { createContext, useContext, useEffect, useState } from "react"
+import { ContactAvatar } from "@nessa-ui/react/message-actions/contact-avatar"
+import type { GatewayRegistryPort, SshHostsController } from "../../workspace"
+import type { VoiceKeyGateway } from "../../voice/adapters/voice-gateway"
+import type { DecisionSettingsGateway } from "../adapters/decision-settings-gateway"
+import type { GithubGateway } from "../adapters/github-gateway"
+import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
+import type { McpServersGateway } from "../adapters/mcp-servers-gateway"
+import type { NativeHooksGateway } from "../adapters/native-hooks-gateway"
+import type { PermissionRulesGateway } from "../adapters/permission-rules-gateway"
+import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
+import { autoPickWords } from "../model/decision-wait"
+
+export interface McpServersWiring {
+  readonly gateway: McpServersGateway | undefined
+  readonly openConfig: (() => Promise<void>) | undefined
+}
+
+export const McpServersContext = createContext<McpServersWiring>({
+  gateway: undefined,
+  openConfig: undefined,
+})
+
+export function McpServersProvider({
+  gateway,
+  openConfig,
+  children,
+}: {
+  gateway: McpServersGateway | undefined
+  openConfig?: () => Promise<void>
+  children: ReactNode
+}) {
+  return (
+    <McpServersContext.Provider value={{ gateway, openConfig }}>
+      {children}
+    </McpServersContext.Provider>
+  )
+}
+
+export const LinkedDevicesContext = createContext<LinkedDevicesGateway | undefined>(
+  undefined,
+)
+
+export function LinkedDevicesProvider({
+  gateway,
+  children,
+}: {
+  gateway: LinkedDevicesGateway | undefined
+  children: ReactNode
+}) {
+  return (
+    <LinkedDevicesContext.Provider value={gateway}>
+      {children}
+    </LinkedDevicesContext.Provider>
+  )
+}
+
+export const GatewayRegistryContext = createContext<GatewayRegistryPort | undefined>(
+  undefined,
+)
+
+export function GatewayRegistryProvider({
+  registry,
+  sshHosts,
+  children,
+}: {
+  registry: GatewayRegistryPort | undefined
+  sshHosts?: SshHostsController
+  children: ReactNode
+}) {
+  return (
+    <GatewayRegistryContext.Provider value={registry}>
+      <SshHostsProvider hosts={sshHosts}>{children}</SshHostsProvider>
+    </GatewayRegistryContext.Provider>
+  )
+}
+
+export function useGatewayRegistry() {
+  return useContext(GatewayRegistryContext)
+}
+
+/** Draws a GitHub account's picture, or `login`'s initial when there is none or it fails to load. */
+export type GithubAvatar = (props: { id: number; login: string }) => ReactNode
+
+/** The account's initial, and no request: the row without a composed picture. */
+const initialOnly: GithubAvatar = ({ login }) => (
+  <ContactAvatar name={login} className="settings-github-avatar" />
+)
+
+export const GithubContext = createContext<{
+  gateway: GithubGateway | undefined
+  avatar: GithubAvatar
+}>({ gateway: undefined, avatar: initialOnly })
+
+export function GithubProvider({
+  gateway,
+  avatar = initialOnly,
+  children,
+}: {
+  gateway: GithubGateway | undefined
+  avatar?: GithubAvatar
+  children: ReactNode
+}) {
+  return (
+    <GithubContext.Provider value={{ gateway, avatar }}>
+      {children}
+    </GithubContext.Provider>
+  )
+}
+
+export const VoiceKeyContext = createContext<VoiceKeyGateway | undefined>(undefined)
+
+export function VoiceKeyProvider({
+  gateway,
+  children,
+}: {
+  gateway: VoiceKeyGateway | undefined
+  children: ReactNode
+}) {
+  return <VoiceKeyContext.Provider value={gateway}>{children}</VoiceKeyContext.Provider>
+}
+
+export const NativeHooksContext = createContext<NativeHooksGateway | undefined>(undefined)
+
+export function NativeHooksProvider({
+  gateway,
+  children,
+}: {
+  gateway: NativeHooksGateway | undefined
+  children: ReactNode
+}) {
+  return (
+    <NativeHooksContext.Provider value={gateway}>{children}</NativeHooksContext.Provider>
+  )
+}
+
+export const DecisionSettingsContext = createContext<DecisionSettingsGateway | undefined>(
+  undefined,
+)
+
+export function DecisionSettingsProvider({
+  gateway,
+  children,
+}: {
+  gateway: DecisionSettingsGateway | undefined
+  children: ReactNode
+}) {
+  return (
+    <DecisionSettingsContext.Provider value={gateway}>
+      {children}
+    </DecisionSettingsContext.Provider>
+  )
+}
+
+export const PermissionRulesContext = createContext<PermissionRulesGateway | undefined>(
+  undefined,
+)
+
+export function PermissionRulesProvider({
+  gateway,
+  children,
+}: {
+  gateway: PermissionRulesGateway | undefined
+  children: ReactNode
+}) {
+  return (
+    <PermissionRulesContext.Provider value={gateway}>
+      {children}
+    </PermissionRulesContext.Provider>
+  )
+}
+
+export const TerminalResumeContext = createContext<TerminalResumeGateway | undefined>(
+  undefined,
+)
+
+export function TerminalResumeProvider({
+  gateway,
+  children,
+}: {
+  gateway: TerminalResumeGateway | undefined
+  children: ReactNode
+}) {
+  return (
+    <TerminalResumeContext.Provider value={gateway}>
+      {children}
+    </TerminalResumeContext.Provider>
+  )
+}
+
+export const SshHostsContext = createContext<SshHostsController | undefined>(undefined)
+
+export function SshHostsProvider({
+  hosts,
+  children,
+}: {
+  hosts: SshHostsController | undefined
+  children: ReactNode
+}) {
+  return <SshHostsContext.Provider value={hosts}>{children}</SshHostsContext.Provider>
+}
+
+/**
+ * Auto-pick in a few words, for the decisions dialog's foot: "Auto-pick
+ * after 5 minutes", or "Auto-pick off"; undefined until read, or with no
+ * gateway. Read once each time the dialog opens.
+ */
+export function useAutoPickWords(): string | undefined {
+  const gateway = useContext(DecisionSettingsContext)
+  const [words, setWords] = useState<string>()
+  useEffect(() => {
+    if (!gateway) return
+    let live = true
+    gateway.read().then(
+      (settings) => {
+        if (live) setWords(autoPickWords(settings))
+      },
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [gateway])
+  return words
+}

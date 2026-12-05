@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use nessa_agent_install::domain::AgentName;
 
-pub const HELP: &str = "Nessa\n\n  nessa server [--provision-local] [--vault-passphrase-file PATH] [--runtime DIR] [--web DIR]\n  nessa auth init --local [--owner-token-file PATH]\n  nessa auth token [--local] [--ttl 12h|7d|30m|60s | --no-expiry] [--credential-file PATH]\n  nessa doctor [--local] [--credential-file PATH]\n  nessa call METHOD --params JSON [--credential-file PATH]\n  nessa mcp [--credential-file PATH]\n  nessa web link [--credential-file PATH]\n  nessa install-agent NAME\n  nessa github connect OWNER/REPO --passphrase-stdin [--accept-gap]\n  nessa github events OWNER/REPO --passphrase-stdin\n  nessa github disconnect OWNER/REPO --passphrase-stdin\n  nessa limits [--json]\n  nessa relay serve --listen HOST:PORT\n  nessa host list|add|update|status|remove|open [ALIAS] [--bundle PATH | --version V] [--uninstall [--purge]] [--json]\n  nessa service status|stage|activate|repair|drain|reopen|credential|identity|login-code|revoke|prune|uninstall --nonce N\n  nessa auth provision-surface --local --surface-id NAME [--grants ACTIONS]\n  nessa auth recover-owner --local --owner-token-file PATH\n\ninstall-agent downloads the release of an agent's own runtime that Nessa has\ntested, verifies it against a compiled-in digest, and reports what it installed\nas JSON on stdout. Installing one already present downloads nothing.\n\n`relay serve` runs a relay at HOST:PORT that a gateway and its paired readers\nboth connect out to, so a reader that cannot reach the gateway directly is\njoined to it there. The relay copies their bytes and cannot read them: what\ncrosses is the same TLS a direct connection carries. It keeps nothing and runs\nuntil stopped.\n\n`limits` and `limits --json` print the effective operational limits as JSON\non stdout. A missing config file prints the defaults. An unusable config\nfile prints nothing and fails.\n\n`host add ALIAS` installs Nessa on a Linux machine this computer reaches with `ssh ALIAS`,\nas a user service there, and registers it with this computer's gateway; `host update` moves\nit to this build's release (or `--version V`, or the bundle `--bundle PATH` names), rolling\nback when the new one does not answer. `host list` names the hosts in ~/.ssh/config,\n`host status` checks one, `host open` signs this computer's browser in to it until stopped,\nand `host remove` forgets one (`--uninstall` also removes Nessa there, `--purge` its data).\nssh must sign in without asking: run `ssh ALIAS` once yourself first.\n\nLocal is the current backend. Cloud auth is not implemented.\n`server --provision-local` creates the owner, panel, and nessa-mcp credentials of the selected\nnamespace when they are absent, then serves; it never replaces existing ones.\nWithout it, `nessa server` only serves what the offline auth commands provisioned.\n`server --vault-passphrase-file PATH` unlocks (or initializes on first boot) the\nnamespace's encrypted vault from an absolute, non-symlink file before listening,\nfor headless Linux servers and containers.\n`server --runtime DIR` runs the agents a prepared desktop runtime at DIR carries\n(its Node, agent adapters and model catalog), as the desktop app does, and serves\nthe desktop window in its `web/` to a browser at http://127.0.0.1:PORT/.\n`server --web DIR` serves the window bundle at DIR instead. When it serves the window it prints a\nsign-in link; `web link` prints a fresh one. Opening the link signs that browser in as the desktop\nwindow; each link works once, within two minutes.\n`call` sends one manifest method on the signed-in gateway session and prints the\nhandler's JSON on stdout. `mcp` serves those same methods as MCP tools, using the\nnessa-mcp credential and only the grants that credential holds. Cedar on the gateway\ndecides both. A method the surface catalog excludes is not a call and not a tool.\nNESSA_HOST, NESSA_PORT, NESSA_STAGE, NESSA_DATA_DIR and NESSA_INSTANCE select the local gateway.\nToken defaults to no expiry (capped by issuer expiry) and prints only the secret to stdout; pipe it to pbcopy.\n";
+pub const HELP: &str = "Nessa\n\n  nessa server [--provision-local] [--vault-passphrase-file PATH] [--runtime DIR] [--web DIR]\n  nessa auth init --local [--owner-token-file PATH]\n  nessa auth token [--local] [--ttl 12h|7d|30m|60s | --no-expiry] [--credential-file PATH]\n  nessa doctor [--local] [--credential-file PATH]\n  nessa call METHOD --params JSON [--credential-file PATH | --gateway URL]\n  nessa login URL\n  nessa logout URL\n  nessa mcp [--credential-file PATH]\n  nessa web link [--credential-file PATH]\n  nessa install-agent NAME\n  nessa github connect OWNER/REPO --passphrase-stdin [--accept-gap]\n  nessa github events OWNER/REPO --passphrase-stdin\n  nessa github disconnect OWNER/REPO --passphrase-stdin\n  nessa limits [--json]\n  nessa relay serve --listen HOST:PORT [--org ORG --org-keys HEX[,HEX]]\n  nessa host list|add|update|status|remove|open [ALIAS] [--bundle PATH | --version V] [--uninstall [--purge]] [--json]\n  nessa service status|stage|activate|repair|drain|reopen|credential|identity|login-code|revoke|prune|uninstall --nonce N\n  nessa auth provision-surface --local --surface-id NAME [--grants ACTIONS]\n  nessa auth recover-owner --local --owner-token-file PATH\n\ninstall-agent downloads the release of an agent's own runtime that Nessa has\ntested, verifies it against a compiled-in digest, and reports what it installed\nas JSON on stdout. Installing one already present downloads nothing.\n\n`relay serve` runs a relay at HOST:PORT that a gateway and its paired readers\nboth connect out to, so a reader that cannot reach the gateway directly is\njoined to it there. The relay copies their bytes and cannot read them: what\ncrosses is the same TLS a direct connection carries. It keeps nothing and runs\nuntil stopped. With `--org` it is an organization's relay: a gateway serves there\nonly with a registration the organization's keys signed, and a reader joins only\nwith a guest session statement they signed for its own key.\n\n`limits` and `limits --json` print the effective operational limits as JSON\non stdout. A missing config file prints the defaults. An unusable config\nfile prints nothing and fails.\n\n`host add ALIAS` installs Nessa on a Linux machine this computer reaches with `ssh ALIAS`,\nas a user service there, and registers it with this computer's gateway; `host update` moves\nit to this build's release (or `--version V`, or the bundle `--bundle PATH` names), rolling\nback when the new one does not answer. `host list` names the hosts in ~/.ssh/config,\n`host status` checks one, `host open` signs this computer's browser in to it until stopped,\nand `host remove` forgets one (`--uninstall` also removes Nessa there, `--purge` its data).\nssh must sign in without asking: run `ssh ALIAS` once yourself first.\n\nLocal is the current backend. Cloud auth is not implemented.\n`server --provision-local` creates the owner, panel, and nessa-mcp credentials of the selected\nnamespace when they are absent, then serves; it never replaces existing ones.\nWithout it, `nessa server` only serves what the offline auth commands provisioned.\n`server --vault-passphrase-file PATH` unlocks (or initializes on first boot) the\nnamespace's encrypted vault from an absolute, non-symlink file before listening,\nfor headless Linux servers and containers.\n`server --runtime DIR` runs the agents a prepared desktop runtime at DIR carries\n(its Node, agent adapters and model catalog), as the desktop app does, and serves\nthe desktop window in its `web/` to a browser at http://127.0.0.1:PORT/.\n`server --web DIR` serves the window bundle at DIR instead. When it serves the window it prints a\nsign-in link; `web link` prints a fresh one. Opening the link signs that browser in as the desktop\nwindow; each link works once, within two minutes.\n`call` sends one manifest method on the signed-in gateway session and prints the\nhandler's JSON on stdout; with `--gateway URL` it calls the hosted organization gateway there.\n`login URL` signs in to a hosted organization gateway with the identity provider it names:\nit prints the provider's address, waits for you to sign in in a browser on this computer, and\nkeeps the provider's tokens in a private file for that gateway only. `logout URL` forgets them. `mcp` serves those same methods as MCP tools, using the\nnessa-mcp credential and only the grants that credential holds. Cedar on the gateway\ndecides both. A method the surface catalog excludes is not a call and not a tool.\nNESSA_HOST, NESSA_PORT, NESSA_STAGE, NESSA_DATA_DIR and NESSA_INSTANCE select the local gateway.\nToken defaults to no expiry (capped by issuer expiry) and prints only the secret to stdout; pipe it to pbcopy.\n";
 
 /// Whether a serving process may create the local credentials it needs.
 ///
@@ -45,6 +45,12 @@ impl ServerOptions {
             web: None,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelayOrg {
+    pub organization: String,
+    pub keys: Vec<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -104,6 +110,8 @@ pub enum Command {
     RelayServe {
         /// The address to listen on, `host:port`.
         listen: String,
+        /// The organization whose statements admit, when an org relay.
+        org: Option<RelayOrg>,
     },
     /// Send one manifest method on the signed-in gateway session.
     Call {
@@ -111,6 +119,16 @@ pub enum Command {
         /// JSON text of the method's params.
         params: String,
         credential_file: Option<PathBuf>,
+        /// A hosted organization gateway's address, signed in with `login`.
+        gateway: Option<String>,
+    },
+    /// Sign in to the hosted organization gateway at `gateway`.
+    Login {
+        gateway: String,
+    },
+    /// Forget the sign-in to the hosted organization gateway at `gateway`.
+    Logout {
+        gateway: String,
     },
     /// Serve the manifest methods as an MCP server, on this process's stdio.
     Mcp {
@@ -173,13 +191,31 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     }
     if let [relay, serve, rest @ ..] = args {
         if relay == "relay" && serve == "serve" {
+            let value = |text: &String| !text.starts_with('-') && !text.is_empty();
             return match rest {
-                [flag, listen] if flag == "--listen" && !listen.starts_with('-') => {
+                [flag, listen] if flag == "--listen" && value(listen) => Ok(Command::RelayServe {
+                    listen: listen.clone(),
+                    org: None,
+                }),
+                [flag, listen, org_flag, organization, keys_flag, keys]
+                    if flag == "--listen"
+                        && org_flag == "--org"
+                        && keys_flag == "--org-keys"
+                        && value(listen)
+                        && value(organization)
+                        && value(keys) =>
+                {
                     Ok(Command::RelayServe {
                         listen: listen.clone(),
+                        org: Some(RelayOrg {
+                            organization: organization.clone(),
+                            keys: keys.split(',').map(str::to_owned).collect(),
+                        }),
                     })
                 }
-                _ => Err("relay serve takes --listen HOST:PORT".into()),
+                _ => Err(
+                    "relay serve takes --listen HOST:PORT [--org ORG --org-keys HEX[,HEX]]".into(),
+                ),
             };
         }
     }
@@ -229,6 +265,24 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         }
         if command == "mcp" {
             return parse_mcp(rest);
+        }
+        if command == "login" || command == "logout" {
+            let [gateway] = rest else {
+                return Err(format!(
+                    "{command} takes one gateway address, such as team.example.com"
+                ));
+            };
+            if gateway.starts_with('-') || gateway.trim().is_empty() {
+                return Err(format!(
+                    "{command} takes one gateway address, such as team.example.com"
+                ));
+            }
+            let gateway = gateway.clone();
+            return Ok(if command == "login" {
+                Command::Login { gateway }
+            } else {
+                Command::Logout { gateway }
+            });
         }
         if command == "web" {
             return match rest {
@@ -307,7 +361,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
 }
 
 fn parse_call(rest: &[String]) -> Result<Command, String> {
-    const USAGE: &str = "call takes METHOD --params JSON [--credential-file PATH]";
+    const USAGE: &str = "call takes METHOD --params JSON [--credential-file PATH | --gateway URL]";
     let [method, flags @ ..] = rest else {
         return Err(USAGE.into());
     };
@@ -316,6 +370,7 @@ fn parse_call(rest: &[String]) -> Result<Command, String> {
     }
     let mut params = None;
     let mut credential_file = None;
+    let mut gateway = None;
     for pair in flags.chunks(2) {
         match (pair[0].as_str(), pair[1].as_str()) {
             ("--params", value) if params.is_none() && !value.starts_with('-') => {
@@ -328,16 +383,23 @@ fn parse_call(rest: &[String]) -> Result<Command, String> {
                 }
                 credential_file = Some(path);
             }
+            ("--gateway", url) if gateway.is_none() && !url.starts_with('-') => {
+                gateway = Some(url.to_owned());
+            }
             _ => return Err(USAGE.into()),
         }
     }
     let Some(params) = params else {
         return Err(USAGE.into());
     };
+    if gateway.is_some() && credential_file.is_some() {
+        return Err("call takes --credential-file or --gateway, not both".into());
+    }
     Ok(Command::Call {
         method: method.clone(),
         params,
         credential_file,
+        gateway,
     })
 }
 

@@ -156,6 +156,7 @@ export function channelFrom(wire: WireChannel): Channel {
   if (wire.channelId === defaultChannelId)
     return {
       ...gatewayChannel,
+      owner: wire.owner,
       folder: wire.folder,
       access: wire.approvalMode,
       ...(wire.coordinatorConversationId ? coordinator : {}),
@@ -169,6 +170,7 @@ export function channelFrom(wire: WireChannel): Channel {
     sectionId: gatewaySection.id,
     private: false,
     topic: "",
+    owner: wire.owner,
     folder: wire.folder,
     ...coordinator,
     access: wire.approvalMode,
@@ -266,6 +268,7 @@ const sameField: {
   readonly [K in keyof Required<Said>]: (a: Said[K], b: Said[K]) => boolean
 } = {
   id: Object.is,
+  access: Object.is,
   channelId: Object.is,
   gatewayId: Object.is,
   title: Object.is,

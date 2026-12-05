@@ -1,9 +1,10 @@
 //! A native acknowledgement and a correlated metadata commit select one model.
 use super::{
-    agent_question_entries, agent_review_entries, contain_mode_terminal, lifecycle_view,
-    load_conversation, provider_approval_mode, supervised, ActionContext, AgentError,
-    AttachmentPhase, Conversation, ConversationCaller, ConversationError, ConversationId,
-    ConversationModelId, ConversationService, LiveConversation, ModelBudget, SessionSnapshot,
+    agent_question_entries, agent_review_entries, contain_mode_terminal, initiator_may_act,
+    lifecycle_view, load_conversation, provider_approval_mode, supervised, ActionContext,
+    AgentError, AttachmentPhase, Conversation, ConversationCaller, ConversationError,
+    ConversationId, ConversationModelId, ConversationService, LiveConversation, ModelBudget,
+    OwnerAccess, SessionSnapshot,
 };
 use crate::application::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
@@ -382,7 +383,7 @@ impl ConversationService {
         let Some(request) = self.inner.metadata.pending_model_change(id).await? else {
             return self.retry_applied_model_plan(id).await;
         };
-        pending_model_for(id, &record, &request)?;
+        pending_model_for(self.access(), id, &record, &request)?;
         self.finish_stopped_selection(id)
             .await
             .map_err(|_| ConversationError::ModelChangeUncertain)?;
@@ -587,11 +588,11 @@ impl ConversationService {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        self.access().admit(&record, caller)?;
+        self.access().admit_reader(&record, caller)?;
         let Some(request) = self.inner.metadata.pending_model_change(id).await? else {
             return Ok(None);
         };
-        pending_model_for(id, &record, &request)?;
+        pending_model_for(self.access(), id, &record, &request)?;
         let change = ConversationModelChangeView {
             request_id: request.request_id,
             requested_model: request.requested_model.as_str().into(),
@@ -684,7 +685,9 @@ impl ConversationService {
                 view,
                 agent_review_entries(&live.agent, snapshot),
                 live.app_reviews.entries(),
-                agent_question_entries(&live.agent, snapshot),
+                agent_question_entries(&live.agent, snapshot, &|initiator| {
+                    self.ask_is_for(record, initiator, caller)
+                }),
             )
         } else {
             bound_view(view)
@@ -774,13 +777,13 @@ fn saved_selection(
 /// Correlate adapter-returned pending intent before it authorizes retirement
 /// or is joined into a publication. Ownership is the loaded record's.
 fn pending_model_for(
+    access: OwnerAccess<'_>,
     id: &ConversationId,
     record: &Conversation,
     request: &ConversationModelRequest,
 ) -> Result<(), ConversationError> {
     if request.conversation_id != *id
         || request.organization_id != *record.organization()
-        || record.owner_person() != Some(&request.initiator_principal_id)
         || request.prior_model != *record.model()
         || request.prior_approval_mode != record.approval_mode()
         || request.prior_identity.model_id() != request.prior_model.as_str()
@@ -797,5 +800,10 @@ fn pending_model_for(
         request.request_id.as_str(),
     )
     .map_err(|_| ConversationError::ModelChangeUncertain)?;
-    Ok(())
+    initiator_may_act(
+        access,
+        record,
+        &request.initiator_principal_id,
+        ConversationError::ModelChangeUncertain,
+    )
 }

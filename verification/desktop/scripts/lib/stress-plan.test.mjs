@@ -3,6 +3,7 @@ import { test } from "node:test"
 
 import { random } from "./seeded-random.mjs"
 import { KNOBS, describe, knobsFrom, plan, selectedPlan } from "./stress-plan.mjs"
+import { stepPlans } from "./stress-steps.mjs"
 
 test("the same numbers and seed give the same plan, and another seed another", () => {
   const knobs = knobsFrom({}, {})
@@ -273,6 +274,11 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         apps: "0",
         appCredentials: "0",
         groups: "0",
+        groupChannels: "0",
+        groupRemovals: "0",
+        groupDeletes: "0",
+        groupStoresOffline: "0",
+        groupAsks: "0",
         largeApps: "0",
         zooms: "0",
         dynamicApps: "0",
@@ -285,6 +291,8 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         githubs: "0",
         boatSignIns: "0",
         webLogins: "0",
+        hostedSignIns: "0",
+        revocationDelays: "0",
         cloudBoxes: "0",
         voices: "0",
         passphrases: "0",
@@ -303,6 +311,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         awaits: "0",
         closes: "0",
         tokenUsages: "0",
+        withdrawals: "0",
         provenances: "0",
         namespaceLocks: "0",
         fresh: "0",
@@ -322,6 +331,18 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         issueAnswers: "0",
         issueOwners: "0",
         remoteHosts: "0",
+        longChats: "0",
+        teams: "0",
+        resourceShares: "0",
+        issueShares: "0",
+        resourceShareUses: "0",
+        wideIndexes: "0",
+        orgOffers: "0",
+        sandboxLifecycles: "0",
+        projectShares: "0",
+        guestShares: "0",
+        publicOrigins: "0",
+        orgLinks: "0",
       },
       {},
     ),
@@ -498,4 +519,100 @@ test("a raise runs from Ask to Full, a switch to Ask first where Full or Auto is
       }
     }
   }
+})
+
+test("the CI stress job's timeout grows with the plan it runs", async () => {
+  const { readFile } = await import("node:fs/promises")
+  const workflow = await readFile(
+    new URL("../../../../.github/workflows/local-auth.yml", import.meta.url),
+    "utf8",
+  )
+  const job = workflow.match(
+    /- name: Run the conversation stress check\n[\s\S]*?timeout-minutes: (\d+)/,
+  )
+  assert.ok(job, "the stress step in local-auth.yml")
+  const steps = plan(knobsFrom({ inputFiles: "0" }, {})).length
+  const needed = Math.ceil(10 + (steps * 15) / 60)
+  assert.ok(
+    Number(job[1]) >= needed,
+    `${steps} steps need at least ${needed} minutes, the job allows ${job[1]}`,
+  )
+})
+
+test("a new step is placed after the seeded shuffle, so recorded seeds replay", () => {
+  const shuffled = Object.entries(stepPlans)
+    .filter(([, each]) => each && Number.isFinite(each.shuffled))
+    .map(([kind]) => kind)
+    .sort()
+  assert.deepEqual(shuffled, [
+    "aside",
+    "attach",
+    "await",
+    "background",
+    "boatSignIn",
+    "channel",
+    "close",
+    "cloudbox",
+    "composer",
+    "control",
+    "delegate",
+    "delete",
+    "drift",
+    "fail",
+    "failedControl",
+    "fresh",
+    "gatewayPairing",
+    "github",
+    "handoff",
+    "huddle",
+    "inputFiles",
+    "issueAnswer",
+    "issueBoard",
+    "issueSidebar",
+    "large",
+    "launch",
+    "linking",
+    "long",
+    "mcp",
+    "menu",
+    "menuPanel",
+    "model",
+    "needsYou",
+    "notice",
+    "onboarding",
+    "panel",
+    "parent-stop",
+    "park",
+    "passphrase",
+    "paste",
+    "picker",
+    "projectChats",
+    "projectPlace",
+    "projectTabs",
+    "rename",
+    "restart",
+    "retryRow",
+    "reviews",
+    "run",
+    "sidebarView",
+    "signIn",
+    "stop",
+    "stream",
+    "switch",
+    "table",
+    "terminal",
+    "trace",
+    "transcriptView",
+    "tunnel",
+    "turnProgress",
+    "unsigned",
+    "upgrade",
+    "usageLimit",
+    "voice",
+    "waitingRow",
+    "watch",
+    "webLogin",
+    "webhook",
+    "window",
+  ])
 })

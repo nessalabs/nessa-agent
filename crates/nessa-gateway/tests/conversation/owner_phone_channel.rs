@@ -117,6 +117,7 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
         principal_id: context.principal_id().clone(),
         surface_id: "desktop".into(),
         action_id: "make".into(),
+        person: None,
     };
     let agent = nessa_protocol::agents::AgentId::Claude;
     let channel = |mode| ChannelRequest {
@@ -134,11 +135,11 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
     };
     use nessa_protocol::conversation::domain::ConversationApprovalMode::{Ask, Auto};
     let auto = service
-        .create_channel(owner.clone(), "auto".into(), channel(Auto))
+        .create_channel(owner.clone(), owner.owner(), "auto".into(), channel(Auto))
         .await
         .unwrap();
     let ask = service
-        .create_channel(owner, "ask".into(), channel(Ask))
+        .create_channel(owner.clone(), owner.owner(), "ask".into(), channel(Ask))
         .await
         .unwrap();
     let clock = Arc::new(FixedClock);

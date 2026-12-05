@@ -35,6 +35,7 @@
  *   pnpm test:e2e:stress -- --rounds 60 --parallel 12 --seed 7
  *   NESSA_STRESS_ROUNDS=60 pnpm test:e2e:stress # the same, from the environment
  */
+import { css } from "./lib/selectors.mjs"
 import { CannotRun, closeAfterFailure, log } from "./lib/cli.mjs"
 import { FAKE_VOICE_KEY, startFakeRealtime } from "./lib/fake-realtime.mjs"
 import { Follower } from "./lib/stress-followers.mjs"
@@ -78,7 +79,10 @@ import {
 } from "./lib/stress-review-answers.mjs"
 import { observeGatewayRestarts } from "./lib/stress-restart.mjs"
 import { openPage, withCleanup, withEngines } from "./lib/browser.mjs"
-import { openStressConversation } from "./lib/stress-conversation.mjs"
+import {
+  openStressConversation,
+  selectedStressConversation,
+} from "./lib/stress-conversation.mjs"
 import { phoneFilesVerifier } from "./lib/stress-input-files.mjs"
 import { preparePairedCatalogue } from "./lib/stress-paired-catalogue.mjs"
 import { randomUUID } from "node:crypto"
@@ -114,7 +118,8 @@ import {
   untilTurn,
   watched,
 } from "./lib/stress-shared.mjs"
-import { steps } from "./lib/stress-steps.mjs"
+import { stepPlans, steps } from "./lib/stress-steps.mjs"
+import { neededBy, startFixtures } from "./lib/stress-fixtures.mjs"
 
 const meta = {
   name: "conversation-stress",
@@ -191,6 +196,21 @@ async function noDialogLeftOpen(page, failures) {
     )
     .catch(() => "unnamed")
   failures.push(`the step left a dialog open: ${named}`)
+}
+
+/**
+ * The transcript draws only the turns near the screen, so the main chat left
+ * scrolled up hides the turns later steps send it: they read as never shown,
+ * in a step that did nothing wrong. A step that scrolls the main chat away
+ * returns it to its newest turn before it ends.
+ */
+async function mainNotLeftAway(run, failures) {
+  if ((await selectedStressConversation(run.page, run.main.title)) !== run.main.id) return
+  const away = run.page
+    .locator(css.focusedPane)
+    .getByRole("button", { name: "Jump to Latest" })
+  if (await away.isVisible().catch(() => false))
+    failures.push("the step left the main chat scrolled away from its newest turn")
 }
 
 /**
@@ -336,6 +356,10 @@ async function startStack(options) {
   const nativeAddress = `127.0.0.1:${nativePort}`
   const nativeListen = `0.0.0.0:${nativePort}`
   const directory = mkdtempSync(join(tmpdir(), "nessa-stress-"))
+  const sockets =
+    process.platform === "win32"
+      ? join(directory, "sockets")
+      : mkdtempSync("/tmp/nessa-sock-")
   const nativeContext =
     knobs.drifts > 0
       ? (() => {
@@ -385,6 +409,7 @@ async function startStack(options) {
       })
   } catch (error) {
     rmSync(directory, { recursive: true, force: true })
+    rmSync(sockets, { recursive: true, force: true })
     throw error
   }
   const github =
@@ -411,6 +436,7 @@ async function startStack(options) {
   const collector = knobs.telemetries > 0 ? await startFakeOtlp() : null
   const closeFixtures = async () => {
     const outcomes = await Promise.allSettled([
+      fixtureSet?.close(),
       github?.close(),
       boat?.close(),
       realtime?.close(),
@@ -418,13 +444,30 @@ async function startStack(options) {
     ])
     if (cloudBoxHost) endBoxes(cloudBoxHost)
     rmSync(directory, { recursive: true, force: true })
+    rmSync(sockets, { recursive: true, force: true })
     const failures = outcomes
       .filter((entry) => entry.status === "rejected")
       .map((entry) => entry.reason)
     if (failures.length)
       throw new AggregateError(failures, "stress fixture cleanup failed")
   }
+  let fixtureSet
+  try {
+    fixtureSet = await startFixtures(
+      neededBy(selected.map((step) => ({ plan: stepPlans[step.kind] }))),
+      {
+        directory,
+        postgres: process.env.NESSA_STRESS_POSTGRES_URL,
+        harness: "single",
+        knobs,
+        agent: profile.agent,
+      },
+    )
+  } catch (error) {
+    return closeAfterFailure(error, closeFixtures)
+  }
   const environment = {
+    ...fixtureSet.environment,
     ...(profile.agent === "opencode"
       ? { OPENCODE_API_KEY: "stress-fixture-placeholder" }
       : {}),
@@ -445,7 +488,7 @@ async function startStack(options) {
     // The `tunnel` step's cloudflared (debug builds only).
     NESSA_TUNNEL_PROGRAM: fakeCloudflared(directory),
     // The `namespaceLock` step's unix socket, beside the TCP port.
-    NESSA_SOCKET_DIR: join(directory, "sockets"),
+    NESSA_SOCKET_DIR: sockets,
     // The `cloudbox` step's cloud, on this machine (debug builds only).
     ...(cloudBoxHost ? { NESSA_CLOUD_BOX_HOST: cloudBoxHost } : {}),
   }
@@ -457,7 +500,7 @@ async function startStack(options) {
     stack = await startGatewayStack(options, INSTANCE, {
       vault: true,
       // The `webLogin` step opens the window the gateway itself serves.
-      web: selected.some((step) => step.kind === "webLogin"),
+      web: selected.some((step) => ["webLogin", "publicOrigin"].includes(step.kind)),
       beforeListen:
         knobs.restores > 0
           ? async ({ directory, stage, instance }) => {
@@ -569,6 +612,7 @@ async function startStack(options) {
     cloudBoxHost,
     realtime,
     collector,
+    fixtures: fixtureSet.handles,
     scenario,
     nativeContext,
     // Removed when the stack closes.
@@ -652,6 +696,26 @@ await main(
       // The probe's own refusal is the console line it is expected to leave.
       opened.noteHarmless(new RegExp(escapeRegExp(POLICY_PROBE)))
       const run = new Run(stack, opened, knobs, restartConsole, waitFor)
+      run.windowAs = (credential) =>
+        openPage(browser, {
+          contentPolicy,
+          preparePage: (page) => stack.vault.install(page),
+          url: `${origin}/desktop.html`,
+          layout,
+          lines: { engine, layout, person: "other" },
+          initScripts: [
+            [
+              gatewayHost,
+              {
+                endpoint: stack.endpoint,
+                credential,
+                notices: true,
+                starting: STARTING,
+                zoomSteps: windowZoom.steps,
+              },
+            ],
+          ],
+        })
       run.reviewAnswers = reviewAnswers
       run.reviewAnswerEvidence = []
       run.accessRefusals = accessRefusals
@@ -727,6 +791,7 @@ await main(
                 : action())
               if (run.restarts !== restarts) await unlockAfterRestart(run)
               await noDialogLeftOpen(run.page, failures)
+              await mainNotLeftAway(run, failures)
             },
           )
           if (!entry.ok) {

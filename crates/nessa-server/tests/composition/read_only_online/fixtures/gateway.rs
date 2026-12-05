@@ -10,6 +10,7 @@ use crate::conversation::application::{
     RecordReadOperation, RecordReadResponse, RecordReadSource,
 };
 use crate::conversation::domain::Conversation;
+use crate::conversation::domain::Creation;
 use crate::conversation::infrastructure::{
     LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
     NessaRecordReadSource, NessaRecordWatches,
@@ -311,6 +312,7 @@ async fn gateway_child() {
                 principal: PrincipalInputDto {
                     id: owner.clone(),
                     kind: PrincipalKindDto::Human,
+                    display_name: Some("Ada".to_owned()),
                 },
                 membership: MembershipInputDto {
                     id: uuid(),
@@ -388,6 +390,7 @@ async fn gateway_child() {
                 ResourceId::new(gateway.clone()).unwrap(),
             ),
             audience: AudienceId::new(gateway.clone()).unwrap(),
+            org_relay: None,
         },
     )
     .await
@@ -596,22 +599,23 @@ async fn gateway_child() {
         let id = ConversationId::new(target).unwrap();
         if metadata.load(&id).await.unwrap().is_none() {
             metadata
-                .create(
-                    Conversation::new(
-                        id,
+                .create(Conversation::new(
+                    id,
+                    Creation::new(
                         nessa_auth::domain::Owner::person(
                             OrganizationId::new(setup.organization.clone()).unwrap(),
                             PrincipalId::new(setup.owner.clone()).unwrap(),
                         ),
+                        PrincipalId::new(setup.owner.clone()).unwrap(),
                         "setup".into(),
                         uuid(),
                         SystemClock.unix_milliseconds(),
-                        AgentId::Claude,
-                        ConversationModelId::new("model").unwrap(),
-                        ConversationApprovalMode::Ask,
                     )
                     .unwrap(),
-                )
+                    AgentId::Claude,
+                    ConversationModelId::new("model").unwrap(),
+                    ConversationApprovalMode::Ask,
+                ))
                 .await
                 .unwrap();
             share_with_devices(
@@ -1004,6 +1008,7 @@ pub(super) async fn share_with_devices(
                     principal_id: PrincipalId::new(setup.owner.clone()).unwrap(),
                     surface_id: "setup".into(),
                     action_id: uuid(),
+                    person: None,
                 },
                 at_ms: SystemClock.unix_milliseconds(),
             },
@@ -1049,6 +1054,7 @@ fn stored_phone_file(owner: &str) -> SessionChange {
         },
         actor: ActionContext::new(owner, "native-fixture", "phone-file").unwrap(),
         initiation: Initiation::owner(),
+        host_facts: None,
         notes: vec![],
         handoff: None,
         acknowledgement: SubmissionAcknowledgement::Pending,

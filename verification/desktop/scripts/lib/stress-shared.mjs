@@ -207,6 +207,33 @@ export const MAIN_CHANNEL = "Conversations"
  * project of its own leaves the window where later steps expect it, or a
  * later step's session list shows that project instead.
  */
+/**
+ * Back to the focused chat's newest turn, as the person would with Jump to
+ * Latest, and wait until it lands: a later step reads the turns it sends there.
+ */
+export async function returnToLatest(run, failures) {
+  const jump = run.page
+    .locator(css.focusedPane)
+    .getByRole("button", { name: "Jump to Latest" })
+  if (!(await jump.isVisible().catch(() => false))) return
+  await jump.click()
+  const landed = await waitFor(
+    () =>
+      run.page
+        .locator(css.focusedPane)
+        .locator(css.transcript)
+        .first()
+        .evaluate(
+          (element) =>
+            element.scrollHeight - element.scrollTop - element.clientHeight < 2,
+        )
+        .catch(() => false),
+    15_000,
+  )
+  if (!landed)
+    failures.push("Jump to Latest did not bring the chat back to its newest turn")
+}
+
 export async function backToMain(run) {
   await run.page
     .locator(`${css.sidebar} nav`)
@@ -707,7 +734,18 @@ export async function pickModel(page, picker, model) {
 export async function makeChannel(
   run,
   failures,
-  { name, folder, refusedFolder, notes, resource, dropped, model, coordinator = true },
+  {
+    name,
+    folder,
+    refusedFolder,
+    notes,
+    resource,
+    dropped,
+    model,
+    coordinator = true,
+    owner,
+    ownerShot,
+  },
 ) {
   const { page } = run
   const pick = (kind, value) =>
@@ -754,6 +792,28 @@ export async function makeChannel(
   await page.locator(`${css.newChannelField}[data-step="name"]`).fill(name)
   await photograph(`${name}-1-name`)
   await page.keyboard.press(keys.enter)
+  // Advanced asks who owns it whenever the gateway lists a team the person
+  // reaches (the organization itself counts): `owner` names the team, and
+  // without one it stays the person's own.
+  const ownerAsked = page.locator(`${css.newChannelAsked}[data-step="owner"]`)
+  const folderAsked = page.locator(`${css.newChannelAsked}[data-step="folder"]`)
+  await waitFor(
+    async () => (await ownerAsked.count()) + (await folderAsked.count()) > 0,
+    10_000,
+  )
+  if (await ownerAsked.count()) {
+    const choice = flow.getByRole("radio", {
+      name: new RegExp(
+        `^${(owner ?? "Just you").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+      ),
+    })
+    await photograph(`${name}-1b-owner`)
+    await ownerShot?.()
+    await choice.click({ timeout: 5_000 })
+  } else if (owner) {
+    failures.push(`the new channel flow never asked who owns it, to give it to ${owner}`)
+    return null
+  }
   if (!(await asking("folder"))) return null
   const folderChoice = refusedFolder ?? folder
   if (folderChoice) {
@@ -1806,4 +1866,43 @@ export async function atRest(run, ids) {
 /** `text` as a pattern that matches only itself. */
 export function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+/**
+ * Turn this window's gateway linking on or off, and reconnect the client.
+ * The restart is owned by the window: the browser's next conversation read
+ * is what says it came back, and that read is what keeps the connection
+ * refusal off the console check. Background turns are held for it, as for
+ * every other restart, and `run.restarts` counts it.
+ */
+export async function setWindowLinking(run, enabled) {
+  await run.exclusive(() => linkingRestart(run, enabled))
+}
+
+async function linkingRestart(run, enabled) {
+  let held = false
+  await run.restartConsole.during(run.opened, async () => {
+    let result
+    for (let tries = 0; tries < 20; tries += 1) {
+      try {
+        result = await run.client.pairing.setLinking(enabled)
+        break
+      } catch (error) {
+        if (!String(error).includes("pairing_busy") || tries === 19) throw error
+        await sleep(500)
+      }
+    }
+    if (result.applies !== "restarting") {
+      held = true
+      return true
+    }
+    run.restarts += 1
+    run.client.close()
+    if (!(await run.restartConsole.readable(60_000))) return false
+    run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
+    held = true
+    return true
+  })
+  if (!held)
+    throw new Error(`the window did not come back with linking ${enabled ? "on" : "off"}`)
 }

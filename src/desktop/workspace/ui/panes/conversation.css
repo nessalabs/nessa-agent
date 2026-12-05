@@ -463,3 +463,11 @@
   color: var(--muted-foreground);
   white-space: nowrap;
 }
+
+.workspace-guest-note {
+  margin: 0;
+  padding: 12px 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  text-align: center;
+}

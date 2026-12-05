@@ -794,6 +794,7 @@ mod tests {
             },
             actor: ActionContext::new("user", "phone", "send").unwrap(),
             initiation: Initiation::owner(),
+            host_facts: None,
             notes: Vec::new(),
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Pending,
@@ -974,6 +975,7 @@ mod tests {
             },
             actor: ActionContext::new("user", "phone", "send").unwrap(),
             initiation: Initiation::owner(),
+            host_facts: None,
             notes: Vec::new(),
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Pending,
@@ -1041,6 +1043,7 @@ mod tests {
             },
             actor: ActionContext::new("user", "phone", "send").unwrap(),
             initiation: Initiation::owner(),
+            host_facts: None,
             notes: vec![],
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Pending,
@@ -1112,6 +1115,7 @@ mod tests {
             },
             actor: ActionContext::new("user", "phone", "send").unwrap(),
             initiation,
+            host_facts: None,
             notes: Vec::new(),
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Pending,
@@ -1154,6 +1158,16 @@ mod tests {
             checked["changes"][0]["InputAccepted"]["metadata"]["initiation"],
             serde_json::json!({
                 "initiator": {"Grant": {"grant": "grant-1", "policy_revision": 4}},
+                "tools": "Checked"
+            })
+        );
+        let shared = saved(&record(Initiation::shared(
+            crate::domain::agent_execution::executions::SharedInitiator::new("kai").unwrap(),
+        )));
+        assert_eq!(
+            shared["changes"][0]["InputAccepted"]["metadata"]["initiation"],
+            serde_json::json!({
+                "initiator": {"Shared": {"person": "kai"}},
                 "tools": "Checked"
             })
         );
@@ -1261,6 +1275,7 @@ mod tests {
             },
             actor: ActionContext::new("user", "phone", "send").unwrap(),
             initiation: Initiation::owner(),
+            host_facts: None,
             notes: Vec::new(),
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Pending,

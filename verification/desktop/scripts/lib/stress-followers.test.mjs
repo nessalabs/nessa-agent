@@ -307,24 +307,28 @@ function streams(kind, timing = "after-open-answer") {
 
 for (const kind of ["view", "list", "events"]) {
   for (const timing of ["before-open-answer", "after-open-answer"]) {
-    for (const reason of [
-      "source_closed",
-      "disconnected",
-      "lagging",
-      "invalid_frame",
-      "too_large",
+    for (const [reason, code] of [
+      ["source_closed"],
+      ["disconnected"],
+      ["lagging"],
+      ["invalid_frame"],
+      ["too_large"],
+      ["refused", "conversation_closed"],
+      ["refused", "forbidden"],
     ]) {
-      test(`${kind}: ${reason} ${timing} retires, classifies reopening and rejects stale callbacks`, async () => {
+      test(`${kind}: ${reason}${code ? ` (${code})` : ""} ${timing} retires, classifies reopening and rejects stale callbacks`, async () => {
         const f = streams(kind, timing)
         const pending = f.open()
         await f.opening
         if (timing === "after-open-answer") await pending
         f.deliver(0)
-        f.calls[0].handlers.ended({ reason })
+        f.calls[0].handlers.ended({ reason, code })
         f.release()
         await pending
         assert.equal(f.held().subscription, null)
-        const resumable = ["source_closed", "disconnected", "lagging"].includes(reason)
+        const resumable =
+          ["source_closed", "disconnected", "lagging"].includes(reason) ||
+          code === "conversation_closed"
         assert.equal(f.held().lost, resumable)
         assert.equal(f.subject.held(), 0)
         assert.deepEqual(f.closed, timing === "before-open-answer" ? [0] : [])
@@ -482,8 +486,8 @@ test("settlement reopens the list as well as the view and events, then agrees wi
       async read() {
         return { messages: [] }
       },
-      async list() {
-        return { conversations: [{ conversationId: "main" }] }
+      async observe() {
+        return { conversations: [{ conversationId: "main" }], complete: true }
       },
     },
   })
@@ -883,8 +887,8 @@ function replaying(histories) {
       async read() {
         return { messages: [] }
       },
-      async list() {
-        return { conversations: [{ conversationId: "main" }] }
+      async observe() {
+        return { conversations: [{ conversationId: "main" }], complete: true }
       },
     },
   }

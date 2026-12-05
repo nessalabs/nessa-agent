@@ -2,13 +2,14 @@
 //! folder is checked before agents may work in it.
 use crate::application::{
     ChannelFolders, ChannelStore, ConversationError, ConversationFuture, FolderRefusal,
-    PinnedStart, PlaceWrite, ReplyStyleStore,
+    OwnerTransfer, PinnedStart, PlaceWrite, ReplyStyleStore,
 };
 use crate::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
     ChannelPath, ChannelPlace, ChannelResources, ChannelTwin, DefaultCoordinator, PlaceBox,
     ReplyStyle, RoleStyles, StyleRole, StyleText, TwinOf,
 };
+use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_local_database::{
     rusqlite::{params, Connection, OptionalExtension, Row},
@@ -64,6 +65,35 @@ impl LocalChannelStore {
             .await
             .map_err(|_| ConversationError::Metadata)?
         })
+    }
+}
+
+/// A group that owns a channel is not deleted: the channel must move first.
+impl nessa_auth::application::group_admin::GroupResources for LocalChannelStore {
+    fn keeps(
+        &self,
+        owner: &Owner,
+    ) -> Result<Option<nessa_auth::domain::GroupRefusal>, nessa_auth::application::ports::AccessError>
+    {
+        let connection = self
+            .connection
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        connection
+            .query_row(
+                &format!("SELECT EXISTS (SELECT 1 FROM channels WHERE {OWNED_BY})"),
+                params![
+                    owner.organization().as_str(),
+                    owner.subject().kind(),
+                    owner.subject().id()
+                ],
+                |row| row.get::<_, bool>(0),
+            )
+            .map(|owns| owns.then_some(nessa_auth::domain::GroupRefusal::OwnsResources))
+            .map_err(|error| {
+                failed(error);
+                nessa_auth::application::ports::AccessError::Unavailable
+            })
     }
 }
 
@@ -749,6 +779,107 @@ impl ChannelStore for LocalChannelStore {
                     |row| row.get::<_, bool>(0),
                 )
                 .map_err(failed)
+        })
+    }
+
+    fn transfer(
+        &self,
+        channel: &ChannelId,
+        transfer: &OwnerTransfer,
+        _moving: &OwnerMoving,
+    ) -> ConversationFuture<'_, bool> {
+        let channel = channel.as_str().to_owned();
+        let transfer = transfer.clone();
+        let (from, to) = (transfer.from.clone(), transfer.to.clone());
+        self.run(move |connection| {
+            let transaction = connection.transaction().map_err(failed)?;
+            let (organization, kind, id) = (
+                from.organization().as_str(),
+                from.subject().kind(),
+                from.subject().id(),
+            );
+            let moved = transaction
+                .execute(
+                    &format!(
+                        "UPDATE channels SET organization_id = ?5, owner_kind = ?6, owner_id = ?7
+                         WHERE {OWNED_BY} AND channel = ?4"
+                    ),
+                    params![
+                        organization,
+                        kind,
+                        id,
+                        channel,
+                        to.organization().as_str(),
+                        to.subject().kind(),
+                        to.subject().id()
+                    ],
+                )
+                .map_err(|error| match error {
+                    nessa_local_database::rusqlite::Error::SqliteFailure(failure, _)
+                        if failure.code == nessa_local_database::rusqlite::ErrorCode::ConstraintViolation =>
+                    {
+                        ConversationError::RequestConflict
+                    }
+                    error => failed(error),
+                })?;
+            if moved == 0 {
+                return Ok(false);
+            }
+            transaction
+                .execute(
+                    &format!(
+                        "UPDATE channel_places SET organization_id = ?5, owner_kind = ?6, owner_id = ?7
+                         WHERE {OWNED_BY} AND channel = ?4"
+                    ),
+                    params![
+                        organization,
+                        kind,
+                        id,
+                        channel,
+                        to.organization().as_str(),
+                        to.subject().kind(),
+                        to.subject().id()
+                    ],
+                )
+                .map_err(failed)?;
+            transaction
+                .execute(
+                    "INSERT INTO channel_transfers (channel, organization_id, from_kind, from_id,
+                         to_kind, to_id, initiator_id, surface, action, at_ms)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    params![
+                        channel,
+                        organization,
+                        kind,
+                        id,
+                        to.subject().kind(),
+                        to.subject().id(),
+                        transfer.initiator.as_str(),
+                        transfer.surface,
+                        transfer.action,
+                        i64::try_from(transfer.at_ms).map_err(|_| ConversationError::InvalidInput)?,
+                    ],
+                )
+                .map_err(failed)?;
+            transaction.commit().map_err(failed)?;
+            Ok(true)
+        })
+    }
+
+    fn conversations_in(&self, channel: &ChannelId) -> ConversationFuture<'_, Vec<ConversationId>> {
+        let channel = channel.as_str().to_owned();
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare("SELECT conversation FROM channel_conversations WHERE channel = ?1")
+                .map_err(failed)?;
+            let ids = statement
+                .query_map([channel], |row| row.get::<_, String>(0))
+                .map_err(failed)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(failed)?;
+            ids.iter()
+                .map(|id| ConversationId::new(id).map_err(|_| ConversationError::Metadata))
+                .collect()
         })
     }
 }

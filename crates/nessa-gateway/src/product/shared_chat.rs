@@ -25,7 +25,9 @@ use nessa_protocol::conversation::view::{
     ConversationCapabilities, ConversationEarlier, ConversationPoint, ConversationSelectionView,
     ConversationTranscriptState, ConversationView,
 };
-use nessa_protocol::product::generated::{ConversationObserveCursor, ConversationSummary};
+use nessa_protocol::product::generated::{
+    ConversationObserveCursor, ConversationSummary, WorkOwner,
+};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sync::replication::catalogue::{EntryKey, MAX_CATALOGUE_ENTRIES};
 use tokio::task::spawn_blocking;
@@ -455,6 +457,12 @@ pub(super) fn shared_page_cursor(
         boundary,
         creation,
         id: format!("{fingerprint:08x}-ffff-ffff-ffff-{offset:012x}"),
+        owner: base
+            .and_then(|base| base.owner.as_ref())
+            .map(|owner| WorkOwner {
+                kind: owner.kind.clone(),
+                id: owner.id.clone(),
+            }),
     }
 }
 
@@ -1169,6 +1177,7 @@ fn placeholder(id: &ConversationId) -> OpenedReplica {
 
 #[cfg(test)]
 mod tests {
+    use crate::conversation::domain::Creation;
     use std::sync::Arc;
 
     use super::include_retained;
@@ -1470,6 +1479,7 @@ mod tests {
                 principal: PrincipalInputDto {
                     id: "owner".into(),
                     kind: PrincipalKindDto::Human,
+                    display_name: Some("Ada".to_owned()),
                 },
                 membership: MembershipInputDto {
                     id: "member".into(),
@@ -1952,8 +1962,16 @@ mod tests {
             boundary: "4".into(),
             creation: "9".into(),
             id: "00000000-0000-4000-8000-000000000001".into(),
+            owner: Some(super::WorkOwner {
+                kind: "group".into(),
+                id: "team".into(),
+            }),
         };
         let next = super::shared_page_cursor(Some(&local), 0, 0xab);
+        assert_eq!(
+            next.owner.as_ref().map(|owner| owner.id.as_str()),
+            Some("team")
+        );
         assert_eq!(next.incarnation, local.incarnation);
         assert_eq!(next.boundary, local.boundary);
         assert_eq!(next.creation, "10");
@@ -1984,6 +2002,33 @@ mod tests {
     struct FullPage;
 
     impl crate::conversation::application::ConversationListing for FullPage {
+        fn changes(
+            &self,
+            _: &nessa_auth::domain::Owner,
+            _: bool,
+            _: u64,
+            _: Option<crate::conversation::application::ChangeCursor>,
+            _: usize,
+            _: &crate::conversation::application::Reader,
+        ) -> crate::conversation::application::ConversationFuture<
+            '_,
+            crate::conversation::application::ChangedConversations,
+        > {
+            Box::pin(async { Err(crate::conversation::application::ConversationError::Metadata) })
+        }
+
+        fn listed(
+            &self,
+            _: &[ConversationId],
+            _: bool,
+            _: &crate::conversation::application::Reader,
+        ) -> crate::conversation::application::ConversationFuture<
+            '_,
+            Vec<crate::conversation::application::ListedConversation>,
+        > {
+            Box::pin(async { Err(crate::conversation::application::ConversationError::Metadata) })
+        }
+
         fn list(
             &self,
             _: &nessa_auth::domain::Owner,
@@ -2002,6 +2047,7 @@ mod tests {
             _: &nessa_auth::domain::Owner,
             _: bool,
             _: Option<crate::conversation::application::ObservationCursor>,
+            _: usize,
             _: &crate::conversation::application::Reader,
         ) -> crate::conversation::application::ConversationFuture<
             '_,
@@ -2014,19 +2060,22 @@ mod tests {
                     crate::conversation::application::ListedConversation {
                         conversation: crate::conversation::domain::Conversation::new(
                             id,
-                            nessa_auth::domain::Owner::person(
-                                OrganizationId::new("org").unwrap(),
+                            Creation::new(
+                                nessa_auth::domain::Owner::person(
+                                    OrganizationId::new("org").unwrap(),
+                                    nessa_auth::domain::PrincipalId::new("owner").unwrap(),
+                                ),
                                 nessa_auth::domain::PrincipalId::new("owner").unwrap(),
-                            ),
-                            "credential".into(),
-                            "create".into(),
-                            1,
+                                "credential".into(),
+                                "create".into(),
+                                1,
+                            )
+                            .unwrap(),
                             nessa_protocol::agents::AgentId::Claude,
                             nessa_protocol::conversation::domain::ConversationModelId::new("model")
                                 .unwrap(),
                             nessa_protocol::conversation::domain::ConversationApprovalMode::Ask,
-                        )
-                        .unwrap(),
+                        ),
                         summary: nessa_protocol::conversation::domain::ConversationSummary::new(
                             None, None, 1, false,
                         )

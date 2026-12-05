@@ -3,10 +3,15 @@ use super::error::EnvironmentError;
 use super::source::EnvSource;
 use super::stage::Stage;
 use super::stage_port::stage_port;
+use crate::core::served_origin::{PublicOrigin, ServedOrigin};
 use std::path::PathBuf;
 
+/// The longest unix socket path this platform binds: `sun_path` less its
+/// closing NUL (108 bytes on Linux, 104 on macOS and the BSDs).
+const MAX_SOCKET_PATH: usize = if cfg!(target_os = "linux") { 107 } else { 103 };
+const MAX_SOCKET_DIRECTORY: usize = MAX_SOCKET_PATH - "/0123456789abcdef/gateway.sock".len();
+
 /// Fully parsed runtime configuration for this process.
-const MAX_SOCKET_DIRECTORY: usize = 107 - "/0123456789abcdef/gateway.sock".len();
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Environment {
@@ -24,6 +29,71 @@ pub struct Environment {
     endpoint_storage: Option<(PathBuf, PathBuf)>,
     namespace: Option<PathBuf>,
     socket_directory: Option<PathBuf>,
+    shared_deployment: Option<SharedDeployment>,
+    hosted_identity: Option<HostedIdentity>,
+    public_origin: Option<PublicOrigin>,
+}
+
+/// A hosted organization gateway's identity provider (ADR 1705, contract
+/// 11): who signs people in and, for WorkOS, where its directory is read.
+#[derive(Clone, PartialEq, Eq)]
+pub struct HostedIdentity {
+    pub provider: IdentityProvider,
+    /// Exact issuer URL, as every token's `iss`.
+    pub issuer: String,
+    /// The OAuth client id clients sign in with.
+    pub client_id: String,
+    /// The provider's id of this deployment's organization.
+    pub organization: String,
+    /// The role value that means admin.
+    pub admin_role: String,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum IdentityProvider {
+    /// Plain OpenID Connect: organization and role are named by claims.
+    Oidc {
+        organization_claim: String,
+        role_claim: Option<String>,
+    },
+    /// WorkOS AuthKit, with its Events API as the directory feed.
+    Workos {
+        api_url: String,
+        api_key: String,
+        token_audience: String,
+    },
+}
+
+impl std::fmt::Debug for HostedIdentity {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("HostedIdentity")
+            .field("issuer", &self.issuer)
+            .field("organization", &self.organization)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct SharedDeployment {
+    pub database_url: String,
+    pub deployment: nessa_deployment::DeploymentId,
+    pub slot: nessa_deployment::SlotId,
+    pub lease_ttl: std::time::Duration,
+    pub relay_listen: String,
+    pub relay_address: Option<nessa_deployment::RelayAddress>,
+    pub identity_directory: PathBuf,
+}
+
+impl std::fmt::Debug for SharedDeployment {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SharedDeployment")
+            .field("deployment", &self.deployment)
+            .field("slot", &self.slot)
+            .field("lease_ttl", &self.lease_ttl)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Environment {
@@ -42,7 +112,13 @@ impl Environment {
                 variable: key::HOST,
             });
         }
-        validate_bind_host(stage, &bind_host, source)?;
+        let public_origin = read_optional(source, key::PUBLIC_ORIGIN)?
+            .map(|value| {
+                PublicOrigin::parse(&value)
+                    .map_err(|reason| EnvironmentError::InvalidPublicOrigin { value, reason })
+            })
+            .transpose()?;
+        validate_bind_host(stage, &bind_host, public_origin.is_some())?;
 
         // An explicit NESSA_PORT always wins; otherwise the stage decides, so a
         // dev server and an installed product gateway do not want one port.
@@ -80,6 +156,9 @@ impl Environment {
             None => None,
         };
 
+        let shared_deployment = load_shared_deployment(source)?;
+        let hosted_identity = load_hosted_identity(source)?;
+
         Ok(Self {
             stage,
             bind_host,
@@ -91,6 +170,9 @@ impl Environment {
             endpoint_storage,
             namespace,
             socket_directory,
+            shared_deployment,
+            hosted_identity,
+            public_origin,
         })
     }
 
@@ -158,10 +240,149 @@ impl Environment {
         ))
     }
 
+    pub fn shared_deployment(&self) -> Option<&SharedDeployment> {
+        self.shared_deployment.as_ref()
+    }
+
+    pub fn public_origin(&self) -> Option<&PublicOrigin> {
+        self.public_origin.as_ref()
+    }
+
+    pub fn served_origin(&self) -> ServedOrigin {
+        ServedOrigin::from(self.public_origin.clone())
+    }
+
+    pub fn hosted_identity(&self) -> Option<&HostedIdentity> {
+        self.hosted_identity.as_ref()
+    }
+
     /// The already-resolved instance shared by service-owned adapters.
     pub fn instance(&self) -> Option<&str> {
         self.instance.as_deref()
     }
+}
+
+fn load_hosted_identity(
+    source: &impl EnvSource,
+) -> Result<Option<HostedIdentity>, EnvironmentError> {
+    let Some(issuer) = read_optional(source, key::IDENTITY_ISSUER)? else {
+        for variable in [
+            key::IDENTITY_PROVIDER,
+            key::IDENTITY_CLIENT_ID,
+            key::IDENTITY_ORGANIZATION,
+            key::IDENTITY_API_KEY,
+            key::IDENTITY_TOKEN_AUDIENCE,
+        ] {
+            if read_optional(source, variable)?.is_some() {
+                return Err(EnvironmentError::Backend(
+                    "an identity setting is set without NESSA_IDENTITY_ISSUER",
+                ));
+            }
+        }
+        return Ok(None);
+    };
+    let required = |variable: &'static str| -> Result<String, EnvironmentError> {
+        read_optional(source, variable)?.ok_or(EnvironmentError::Backend(
+            "NESSA_IDENTITY_ISSUER needs NESSA_IDENTITY_CLIENT_ID and NESSA_IDENTITY_ORGANIZATION",
+        ))
+    };
+    let client_id = required(key::IDENTITY_CLIENT_ID)?;
+    let organization = required(key::IDENTITY_ORGANIZATION)?;
+    let admin_role =
+        read_optional(source, key::IDENTITY_ADMIN_ROLE)?.unwrap_or_else(|| "admin".into());
+    let provider = match read_optional(source, key::IDENTITY_PROVIDER)?.as_deref() {
+        None | Some("oidc") => IdentityProvider::Oidc {
+            organization_claim: read_optional(source, key::IDENTITY_ORGANIZATION_CLAIM)?
+                .unwrap_or_else(|| "org_id".into()),
+            role_claim: Some(
+                read_optional(source, key::IDENTITY_ROLE_CLAIM)?.unwrap_or_else(|| "role".into()),
+            ),
+        },
+        Some("workos") => IdentityProvider::Workos {
+            api_url: read_optional(source, key::IDENTITY_API_URL)?
+                .unwrap_or_else(|| "https://api.workos.com".into()),
+            api_key: read_optional(source, key::IDENTITY_API_KEY)?.ok_or(
+                EnvironmentError::Backend(
+                    "NESSA_IDENTITY_PROVIDER=workos needs NESSA_IDENTITY_API_KEY",
+                ),
+            )?,
+            token_audience: read_optional(source, key::IDENTITY_TOKEN_AUDIENCE)?.ok_or(
+                EnvironmentError::Backend(
+                    "NESSA_IDENTITY_PROVIDER=workos needs NESSA_IDENTITY_TOKEN_AUDIENCE",
+                ),
+            )?,
+        },
+        Some(_) => {
+            return Err(EnvironmentError::Backend(
+                "NESSA_IDENTITY_PROVIDER must be oidc or workos",
+            ))
+        }
+    };
+    Ok(Some(HostedIdentity {
+        provider,
+        issuer,
+        client_id,
+        organization,
+        admin_role,
+    }))
+}
+
+fn load_shared_deployment(
+    source: &impl EnvSource,
+) -> Result<Option<SharedDeployment>, EnvironmentError> {
+    let Some(database_url) = read_optional(source, key::DEPLOYMENT_DATABASE_URL)? else {
+        for variable in [
+            key::DEPLOYMENT_ID,
+            key::REPLICA_SLOT,
+            key::LEASE_TTL_MS,
+            key::RELAY_LISTEN,
+            key::RELAY_ADDRESS,
+            key::WORKLOAD_IDENTITY_DIR,
+        ] {
+            if read_optional(source, variable)?.is_some() {
+                return Err(EnvironmentError::Backend(
+                    "a deployment setting is set without NESSA_DEPLOYMENT_DATABASE_URL",
+                ));
+            }
+        }
+        return Ok(None);
+    };
+    let required = |variable: &'static str| -> Result<String, EnvironmentError> {
+        read_optional(source, variable)?.ok_or(EnvironmentError::Backend(
+            "NESSA_DEPLOYMENT_DATABASE_URL needs NESSA_DEPLOYMENT_ID, NESSA_REPLICA_SLOT and NESSA_WORKLOAD_IDENTITY_DIR",
+        ))
+    };
+    let deployment = nessa_deployment::DeploymentId::new(required(key::DEPLOYMENT_ID)?)
+        .map_err(|_| EnvironmentError::Backend("NESSA_DEPLOYMENT_ID is not a valid id"))?;
+    let slot = nessa_deployment::SlotId::new(required(key::REPLICA_SLOT)?)
+        .map_err(|_| EnvironmentError::Backend("NESSA_REPLICA_SLOT is not a valid id"))?;
+    let lease_ttl = match read_optional(source, key::LEASE_TTL_MS)? {
+        None => nessa_deployment::application::DEFAULT_LEASE_TTL,
+        Some(value) => match value.parse::<u64>() {
+            Ok(millis) if (100..=600_000).contains(&millis) => {
+                std::time::Duration::from_millis(millis)
+            }
+            _ => {
+                return Err(EnvironmentError::Backend(
+                    "NESSA_LEASE_TTL_MS must be between 100 and 600000",
+                ))
+            }
+        },
+    };
+    let relay_address = read_optional(source, key::RELAY_ADDRESS)?
+        .map(nessa_deployment::RelayAddress::new)
+        .transpose()
+        .map_err(|_| EnvironmentError::Backend("NESSA_RELAY_ADDRESS must be host:port"))?;
+    Ok(Some(SharedDeployment {
+        database_url,
+        deployment,
+        slot,
+        lease_ttl,
+        relay_listen: read_optional(source, key::RELAY_LISTEN)?
+            .unwrap_or_else(|| "127.0.0.1:0".to_owned()),
+        relay_address,
+        identity_directory: PathBuf::from(required(key::WORKLOAD_IDENTITY_DIR)?),
+    }))
 }
 
 fn load_endpoint_storage(
@@ -256,9 +477,9 @@ fn parse_port(variable: &'static str, value: &str) -> Result<u16, EnvironmentErr
 fn validate_bind_host(
     stage: Stage,
     bind_host: &str,
-    _source: &impl EnvSource,
+    public_origin: bool,
 ) -> Result<(), EnvironmentError> {
-    if is_loopback(bind_host) {
+    if public_origin || is_loopback(bind_host) {
         return Ok(());
     }
 
@@ -390,7 +611,7 @@ mod tests {
                 .set("NESSA_SOCKET_DIR", &fits),
         )
         .unwrap();
-        assert!(config.gateway_socket().unwrap().as_os_str().len() <= 107);
+        assert!(config.gateway_socket().unwrap().as_os_str().len() <= MAX_SOCKET_PATH);
     }
 
     #[test]

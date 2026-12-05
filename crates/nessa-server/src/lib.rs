@@ -13,9 +13,9 @@ pub use nessa_conversation as conversation;
 pub use nessa_gateway::workspaces;
 pub use nessa_gateway::{
     agent_warm_up, agents, app, attachments, backup, browser_session, cli, core, desktop_runtime,
-    device_pairing, devices, env, external_events, github, github_relay, health, host_client,
-    host_install, installed_apps, limits, mcp_servers, product, relay, remote_gateways, secrets,
-    server, terminal, timer, vault, voice, web_app, webhooks,
+    device_pairing, devices, env, external_events, github, github_relay, guest_bridge, health,
+    host_client, host_install, installed_apps, limits, mcp_servers, product, relay,
+    remote_gateways, secrets, server, terminal, timer, vault, voice, web_app, webhooks,
 };
 
 pub use bootstrap::run;
@@ -39,8 +39,15 @@ mod logging_tests {
             .split(',')
             .map(|directive| directive.split('=').next().unwrap_or_default())
             .collect();
+        let mut section = "";
         let mut crates: Vec<String> = manifest
             .lines()
+            .filter(|line| {
+                if line.starts_with('[') {
+                    section = line;
+                }
+                section.ends_with("dependencies]") && !section.contains("dev-dependencies")
+            })
             .filter(|line| line.starts_with("nessa-") && line.contains("path = \"../"))
             .filter_map(|line| line.split_whitespace().next())
             .map(|name| name.replace('-', "_"))

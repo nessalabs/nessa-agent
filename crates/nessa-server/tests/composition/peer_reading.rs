@@ -16,6 +16,7 @@ use crate::composition::runtime_config::{NativeConfig, RelayAddress};
 use crate::conversation::application::{
     ConversationCaller, ConversationRepository, ShareGrantChange, ShareGrantTransition, ShareGrants,
 };
+use crate::conversation::domain::Creation;
 use crate::conversation::domain::{Conversation, ConversationDeletion, ShareAccess};
 use crate::conversation::infrastructure::{
     LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
@@ -127,6 +128,7 @@ pub(super) async fn owned(
             principal: PrincipalInputDto {
                 id: owner.clone(),
                 kind: PrincipalKindDto::Human,
+                display_name: Some("Ada".to_owned()),
             },
             membership: MembershipInputDto {
                 id: uuid(),
@@ -179,6 +181,7 @@ pub(super) fn inputs(
             ResourceId::new(gateway).unwrap(),
         ),
         audience: AudienceId::new(gateway).unwrap(),
+        org_relay: None,
     }
 }
 
@@ -318,22 +321,23 @@ impl Peer {
     async fn conversation_for(&self, agent: AgentId) -> ConversationId {
         let id = ConversationId::new(&uuid()).unwrap();
         self.metadata
-            .create(
-                Conversation::new(
-                    id.clone(),
+            .create(Conversation::new(
+                id.clone(),
+                Creation::new(
                     nessa_auth::domain::Owner::person(
                         OrganizationId::new(self.organization.clone()).unwrap(),
                         PrincipalId::new(self.owner.clone()).unwrap(),
                     ),
+                    PrincipalId::new(self.owner.clone()).unwrap(),
                     "peer".into(),
                     uuid(),
                     SystemClock.unix_milliseconds(),
-                    agent,
-                    ConversationModelId::new("model").unwrap(),
-                    ConversationApprovalMode::Ask,
                 )
                 .unwrap(),
-            )
+                agent,
+                ConversationModelId::new("model").unwrap(),
+                ConversationApprovalMode::Ask,
+            ))
             .await
             .unwrap();
         let session =
@@ -362,6 +366,7 @@ impl Peer {
                     principal_id: PrincipalId::new(self.owner.clone()).unwrap(),
                     surface_id: "peer".into(),
                     action_id: uuid(),
+                    person: None,
                 },
                 at_ms: SystemClock.unix_milliseconds(),
             },

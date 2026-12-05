@@ -145,6 +145,8 @@
 //! No surface, product method or view names the port; only composition picks
 //! the adapter.
 mod app_reviews;
+mod team_turn;
+pub use team_turn::{FactsError, TeamTurnFacts};
 mod audit_records;
 mod change_watch;
 /// The room an app's review takes of a view, which the schema states too.
@@ -210,6 +212,7 @@ pub use settings_audit::{
 mod session_key;
 mod source_permits;
 pub use source_permits::{SourcePermit, SourcePermits};
+mod resource_shares;
 mod share_grants;
 mod tool_policy;
 mod usage_limit_policy;
@@ -221,8 +224,9 @@ mod workspace_windows;
 pub use crate::domain::ReceiverBinding;
 pub use access_policy::{
     setting_change, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
-    AccessSubject, ConversationAccessPolicyEvaluator, OwnerAccess, PairedAccess, PairedParty,
-    PairedRefusal, RequestShape, ShareTarget,
+    AccessSubject, AskedOf, ConversationAccessPolicyEvaluator, EgressAsk, OwnerAccess,
+    PairedAccess, PairedParty, PairedRefusal, RequestShape, SandboxEgressPolicyEvaluator,
+    ShareTarget,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
@@ -245,7 +249,9 @@ pub use workspace_windows::{
 // Input resolution holds a lease on every host, independently of composition.
 pub use environment::LeaseHold;
 #[cfg(any(unix, test, feature = "test-support"))]
-pub use environment::{EnvironmentDeclaration, EnvironmentLease, GrantedTerms, LeaseRelease};
+pub use environment::{
+    EnvironmentDeclaration, EnvironmentLease, GrantedTerms, LeaseRelease, LeaseScope,
+};
 pub use error::{ConversationError, DeletionFailures, StopFailure};
 pub use error_code::error_code;
 pub use live_changes::{LiveChangePublisher, LiveChanges};
@@ -271,7 +277,7 @@ pub use placement::{ConversationPlaces, PlacementError};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
 pub use agent_switches::{ConversationAgentSwitch, ConversationAgentSwitchState};
 pub use drive_tools::MAX_ADMITTED_POLICIES;
-pub use drive_tools::{DriveToolAudit, DriveToolAuditRecord, DriveTools};
+pub use drive_tools::{DriveAuthority, DriveToolAudit, DriveToolAuditRecord, DriveTools};
 pub use model_changes::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
     ConversationModelSelection,
@@ -282,16 +288,17 @@ pub use permission_rules::{
     StoredPermissionRule,
 };
 pub use ports::{
-    AttachmentRelease, AttachmentReleaseCause, ConversationAttachments, ConversationCreation,
-    ConversationCreationAudit, ConversationCreationAuditRecord, ConversationCreationCause,
-    ConversationCreationDisposition, ConversationDeletionAudit, ConversationDeletionAuditRecord,
-    ConversationDeletionCause, ConversationFileLinkAudit, ConversationFileLinkAuditRecord,
-    ConversationFileLinkCause, ConversationFileLinkState, ConversationFuture, ConversationListing,
+    AttachmentRelease, AttachmentReleaseCause, ChangeCursor, Changed, ChangedConversations,
+    ConversationAttachments, ConversationCreation, ConversationCreationAudit,
+    ConversationCreationAuditRecord, ConversationCreationCause, ConversationCreationDisposition,
+    ConversationDeletionAudit, ConversationDeletionAuditRecord, ConversationDeletionCause,
+    ConversationFileLinkAudit, ConversationFileLinkAuditRecord, ConversationFileLinkCause,
+    ConversationFileLinkState, ConversationFuture, ConversationListing,
     ConversationModeApplication, ConversationModeAudit, ConversationModeAuditPhase,
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
     ConversationRepository, ConversationSummaries, HeldRange, HeldRangeError, ListedConversation,
-    ListedConversations, ObservationCursor, ObservedConversations, RuntimeReadiness, SentFrom,
-    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, TurnUsage,
+    ListedConversations, ObservationCursor, ObservedConversations, OwnerTransfer, RuntimeReadiness,
+    SentFrom, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, TurnUsage,
     UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, UsageLedger, WaitingAutoPick,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
@@ -303,6 +310,13 @@ pub use record_read::{
     RecordReadFuture, RecordReadLease, RecordReadOperation, RecordReadResponse, RecordReadSource,
     RecordReadValue,
 };
+pub use resource_shares::{
+    AgentBilling, AgentBillings, HeldOrgLink, IssueShareAdmission, OrgLinkShares, OrgLinkStore,
+    ReceivedCursor, ResourceShare, ResourceShareChange, ResourceShareReceipt,
+    ResourceShareTransition, ResourceShares, ShareAnswer, ShareAsk, SharedTarget,
+    MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
+};
+pub use service::ObservationPage;
 pub use service::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,
@@ -314,21 +328,24 @@ pub use service::{
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
-    ChannelStore, ConversationAgent, ConversationAgentFuture, ConversationAgentSource,
-    ConversationAgents, ConversationCaller, ConversationDeletionBudgets, ConversationDependencies,
-    ConversationLimits, ConversationService, CopyRefusal, DefaultChannel, DeletionsLeft, Drain,
-    FailureBackoff, FailureRetry, FolderPack, FolderRefusal, GatewayActivity, HistoryGeneration,
-    HomeBoxHold, HomeBoxes, HostNoteError, HostNoteGate, HostNoteVerdicts, McpAppCall,
-    McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppResource, PendingReport, PinnedStart,
-    PlaceWrite, PlacedChannel, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
-    PreferenceReading, PreferenceUpdate, QuestionChoiceInput, ReadOpening, ReconcileRetry,
-    RecordedPreference, ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation,
-    ScheduleActor, ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
+    ChannelStore, ChannelWork, ChannelWorkStore, ChannelWorkStores, ConversationAgent,
+    ConversationAgentFuture, ConversationAgentSource, ConversationAgents, ConversationCaller,
+    ConversationDeletionBudgets, ConversationDependencies, ConversationLimits, ConversationService,
+    CopyRefusal, DefaultChannel, DeletionsLeft, Drain, FailureBackoff, FailureRetry, FolderPack,
+    FolderRefusal, GatewayActivity, HistoryGeneration, HomeBoxHold, HomeBoxes, HostNoteError,
+    HostNoteGate, HostNoteVerdicts, McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead,
+    McpAppResource, OwnerTransferred, PendingReport, PinnedStart, PlaceWrite, PlacedChannel,
+    PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt, PreferenceReading,
+    PreferenceUpdate, QuestionChoiceInput, ReadOpening, ReconcileRetry, RecordedPreference,
+    ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation, ScheduleActor,
+    ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
     ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest, SubmissionMode,
-    ThreadReport, ThreadReportStore, ThreadTurn, UnsettledEnable, UsageLimitSnapshot,
-    MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
+    ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork, UnsettledEnable,
+    UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
 };
+pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
 pub use service::{ChangesFailure, ConversationChanges};
+pub use service::{CommandStanding, LinkOrgError, SharedRefusal, SharedUse, SharedWork};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use service::{
     DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
@@ -341,6 +358,7 @@ pub use service::{
 };
 pub use service::{PlanWriteError, PublishFileError, PublishedFileAnswer};
 pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
+pub use service::{SharedChats, MAX_SHARED_CHATS};
 pub use session_key::conversation_session;
 pub use share_grants::{
     binding_of, note_candidates, paired_facts, GrantLogEntry, GrantSnapshotEntry, GrantStream,

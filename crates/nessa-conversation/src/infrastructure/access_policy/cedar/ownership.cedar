@@ -66,6 +66,28 @@ when {
     !resource.deleted
 };
 
+// A question an agent asked (`ask_owner`, a turn's questions) is seen and
+// answered by the person it is for: the person whose turn asked it. On a
+// person's own conversation a question that names no one is its owner's; on
+// a group's every question names the member it is for. A question a shared
+// turn asked names the person it is shared with, never the owner
+// (`share.ask_answer`).
+@id("owner.ask_answer")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"ask.answer",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted &&
+    (if resource has askedOf
+     then resource.askedOf == principal.id
+     else resource.ownerKind == "person")
+};
+
 // An unpaired person's own conversations supply their waiting reviews.
 @id("review.owner")
 permit (
@@ -344,9 +366,50 @@ when {
     resource.level == "agent_changes"
 };
 
+// Work moves to another owner only by someone in both: in the owner it
+// leaves, asked on the conversation or channel, and in the owner it goes to,
+// asked on that owner's catalogue. A deleted conversation does not move.
+@id("owner.transfer_from")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"owner.transfer",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("owner.transfer_channel")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"owner.transfer",
+    resource is NessaConversation::Channel
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization
+};
+
+@id("owner.transfer_to")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"owner.transfer",
+    resource is NessaConversation::Catalogue
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace
+};
+
 // The owner opens and types into terminals on their own machine, in their
 // own channels' folders (docs/design/terminals.md). A person only: an agent
-// turn never opens, reads or types into a terminal.
+// turn never opens, reads or types into a terminal. A terminal, like the
+// disk its changes are read from, is the person's machine: work a group owns
+// never reaches it, so these permits need an owner that is a person.
 @id("owner.terminal_use")
 permit (
     principal is NessaConversation::Person,
@@ -354,6 +417,7 @@ permit (
     resource is NessaConversation::Catalogue
 )
 when {
+    resource.ownerKind == "person" &&
     principal in resource.owner &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace
@@ -368,6 +432,7 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    resource.ownerKind == "person" &&
     principal in resource.owner &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace &&
@@ -384,6 +449,7 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    resource.ownerKind == "person" &&
     principal in resource.owner &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace &&
@@ -398,6 +464,7 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    resource.ownerKind == "person" &&
     principal in resource.owner &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace &&
@@ -413,6 +480,7 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    resource.ownerKind == "person" &&
     principal in resource.owner &&
     principal.organization == resource.organization &&
     !resource.deleted
@@ -427,6 +495,7 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    resource.ownerKind == "person" &&
     principal in resource.owner &&
     principal.organization == resource.organization &&
     !resource.deleted

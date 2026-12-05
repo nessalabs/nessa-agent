@@ -1,0 +1,231 @@
+/**
+ * Sharing over the window's gateway client: `client.shares` read into the
+ * shares model's words, and the chats shared with the person handed to the
+ * window's one conversation owner as guest chats, which open in the same
+ * chat view as the person's own. Every change names the revision the window
+ * read; every refusal is passed on as the client raised it, so the window
+ * shows the gateway's reason and reads again. Nothing here decides who may
+ * share or what a share allows.
+ */
+import type { ConversationSummary, ShareApi, ShareView } from "@nessa/client"
+import { NessaRpcError } from "@nessa/client"
+import type { GuestChat } from "../../workspace"
+import { personName } from "../../../conversation"
+import {
+  hasEnded,
+  type CandidateOrganization,
+  type Candidates,
+  type Share,
+  type ShareAccess,
+  type SharedWork,
+  type SharesRead,
+  type ShareSubject,
+} from "../model/shares"
+
+/** One chat of a shared project, as `share.chats` answers it on the wire. */
+export type SharedChatSummary = ConversationSummary
+
+const lostCodes = new Set([
+  "forbidden",
+  "unauthorized",
+  "conversation_not_found",
+  "conversation_deleted",
+  "issue_not_found",
+  "issue_not_permitted",
+  "project_not_found",
+])
+
+/** A call the gateway refused for one of the codes that say access is gone. */
+export function lostAccess(error: unknown): boolean {
+  for (let each: unknown = error; each instanceof Error; each = each.cause)
+    if (each instanceof NessaRpcError) return lostCodes.has(each.code)
+  return false
+}
+
+/** What sharing asks of the window's gateway client. */
+export interface SharesClient {
+  readonly shares: ShareApi
+}
+
+/** The window's one owner of conversations (`GatewaySource`), which holds the guest chats. */
+export interface GuestChats {
+  guests(chats: readonly GuestChat[]): void
+  onGuestRefused(listener: (conversationId: string, refusal: unknown) => void): () => void
+}
+
+/** The most pages of `share.received` one read walks (32 shares each). */
+export const RECEIVED_PAGES = 8
+
+export interface ShareChange {
+  readonly work: SharedWork
+  readonly subject: ShareSubject
+  /** `null` stops the share. */
+  readonly access: ShareAccess | null
+  readonly endsAtMs?: number
+  /** The revision the window read the share at; absent for a new one. */
+  readonly expectedRevision?: number
+}
+
+export interface SharesGateway {
+  list(work: SharedWork): Promise<SharesRead>
+  /** What is shared with the person, reading at most `pages` pages. */
+  received(pages?: number): Promise<SharesRead>
+  /** The organization's people and teams; with `query`, only those it matches. */
+  candidates(query?: string): Promise<Candidates>
+  change(change: ShareChange): Promise<void>
+  /** The chats of a project shared with the person that a share reaches now (`share.chats`). */
+  chats(
+    channelId: string,
+  ): Promise<{ rows: readonly SharedChatSummary[]; complete: boolean }>
+  /** The chats shared with the person, as guest chats of the window's own conversations. */
+  guests(chats: readonly GuestChat[]): void
+  /** Hears each refusal of a guest chat: a read of its subscription, a note or a message. */
+  onGuestRefused(listener: (conversationId: string, refusal: unknown) => void): () => void
+}
+
+function shareFrom(view: ShareView, nowMs: number): Share {
+  return {
+    work: { kind: view.resource.kind, id: view.resource.id },
+    subject: {
+      kind: view.subject.kind,
+      id: view.subject.id,
+      ...(view.subject.organizationId === undefined
+        ? {}
+        : { organizationId: view.subject.organizationId }),
+    },
+    access: view.access,
+    ...(view.endsAtMs === undefined ? {} : { endsAtMs: view.endsAtMs }),
+    ended: hasEnded(view.endsAtMs, nowMs),
+    revision: view.revision,
+    ...(view.title === undefined ? {} : { title: view.title }),
+    ...(view.owner === undefined
+      ? {}
+      : {
+          owner: {
+            kind: view.owner.kind === "group" ? "group" : "person",
+            id: view.owner.id,
+          },
+        }),
+    ...(view.lead === undefined ? {} : { lead: view.lead }),
+  }
+}
+
+/** The organization the Mac is linked to, as the window reaches it: who is in it. */
+export interface LinkedOrganization {
+  readonly organizationId: string
+  readonly name: string
+  readonly candidates: ShareApi["candidates"]
+}
+
+type CandidatesResult = Awaited<ReturnType<ShareApi["candidates"]>>
+
+function candidatesFrom(
+  read: CandidatesResult,
+  organization?: CandidateOrganization,
+): Candidates {
+  const where = organization ? { organization } : {}
+  return {
+    people: read.people.map((person) => ({
+      id: person.principalId,
+      name: personName(person),
+      you: person.you,
+      ...where,
+    })),
+    teams: read.teams.map((team) => ({
+      id: team.id,
+      name: team.name,
+      people: team.people,
+      ...where,
+    })),
+    complete: read.complete,
+  }
+}
+
+export function sharesGateway({
+  connected,
+  chats,
+  linked = async () => undefined,
+  changed = () => {},
+  newId = () => crypto.randomUUID(),
+}: {
+  connected: () => Promise<SharesClient>
+  chats: GuestChats
+  /** The organization the Mac is linked to and the window is signed in to, if any. */
+  linked?: () => Promise<LinkedOrganization | undefined>
+  /** Told after each change the gateway answered, applied or not. */
+  changed?: () => void
+  newId?: () => string
+}): SharesGateway {
+  return {
+    async list(work) {
+      const { shares } = await connected()
+      const read = await shares.list(work)
+      return {
+        shares: read.shares.map((view) => shareFrom(view, read.serverNowMs)),
+        nowMs: read.serverNowMs,
+      }
+    },
+    async received(pages = RECEIVED_PAGES) {
+      const { shares } = await connected()
+      const all: Share[] = []
+      let nowMs = 0
+      let cursor: Parameters<ShareApi["received"]>[0]
+      for (let page = 0; page < pages; page += 1) {
+        const read = await shares.received(cursor)
+        nowMs = Math.max(nowMs, read.serverNowMs)
+        all.push(...read.shares.map((view) => shareFrom(view, read.serverNowMs)))
+        cursor = read.next
+        if (!cursor) break
+      }
+      return { shares: all, nowMs, ...(cursor ? { more: true } : {}) }
+    },
+    async candidates(query) {
+      const { shares } = await connected()
+      const [read, organization] = await Promise.all([
+        shares.candidates(query),
+        (async () => {
+          const found = await linked()
+          return found && { found, read: await found.candidates(query) }
+        })().catch((error: unknown) => {
+          console.warn("The linked organization's people were not read", error)
+          return undefined
+        }),
+      ])
+      const own = candidatesFrom(read)
+      if (!organization) return own
+      const { found } = organization
+      const theirs = candidatesFrom(organization.read, {
+        organizationId: found.organizationId,
+        name: found.name,
+      })
+      return {
+        people: [...own.people, ...theirs.people],
+        teams: [...own.teams, ...theirs.teams],
+        complete: own.complete && theirs.complete,
+      }
+    },
+    async change({ work, subject, access, endsAtMs, expectedRevision }) {
+      const { shares } = await connected()
+      const revision = expectedRevision === undefined ? {} : { expectedRevision }
+      const asked =
+        access === null
+          ? shares.revoke({ requestId: newId(), resource: work, subject, ...revision })
+          : shares.grant({
+              requestId: newId(),
+              resource: work,
+              subject,
+              access,
+              ...(endsAtMs === undefined ? {} : { endsAtMs }),
+              ...revision,
+            })
+      await asked.finally(changed)
+    },
+    async chats(channelId) {
+      const { shares } = await connected()
+      const read = await shares.chats(channelId)
+      return { rows: read.chats, complete: read.complete }
+    },
+    guests: (held) => chats.guests(held),
+    onGuestRefused: (listener) => chats.onGuestRefused(listener),
+  }
+}

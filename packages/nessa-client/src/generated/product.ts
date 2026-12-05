@@ -1,5 +1,152 @@
 /* eslint-disable */
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
+/** Something a share is on: a channel (a project, with its lead, every chat in it and its issues), one conversation or one issue. */
+export interface SharedResourceRef {
+  /** What kind of work it is. */
+  kind: "channel" | "conversation" | "issue"
+  /** The channel, conversation or issue id. */
+  id: string
+}
+/** Who a share reaches: one person of the organization, or one team (and everyone in it and in the teams under it). */
+export interface ShareSubjectRef {
+  /** A person, or a team (group). */
+  kind: "person" | "group"
+  /** The person's principal id or the group's id. */
+  id: string
+  /** For a person or team of the organization this gateway is linked to (org.link): that organization's id. Absent for this gateway's own people and teams. */
+  organizationId?: string
+}
+/** What the share allows. read: read it. comment: read it and leave comments. use: read, comment and drive it (start, steer and answer turns). */
+export const ShareAccessLevel = { Read: "read", Comment: "comment", Use: "use" } as const
+export type ShareAccessLevel = (typeof ShareAccessLevel)[keyof typeof ShareAccessLevel]
+/** Share work with a person or a team, or change the access or end time of the share they already hold. Only someone in the work's owner may. A share never lets its holder share on, move, delete or change the work. */
+export interface ShareGrantParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  resource: SharedResourceRef
+  subject: ShareSubjectRef
+  access: ShareAccessLevel
+  /** When the share ends, in Unix milliseconds; after now. Absent for a share with no end. */
+  endsAtMs?: number
+  /** The revision the caller read the share at. The change is made only while the share is still at it (share_changed otherwise). */
+  expectedRevision?: number
+}
+/** Stop sharing work with a person or a team. Only someone in the work's owner may; their next step is refused. */
+export interface ShareRevokeParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  resource: SharedResourceRef
+  subject: ShareSubjectRef
+  /** The revision the caller read the share at. */
+  expectedRevision?: number
+}
+/** Result of share.grant or share.revoke. */
+export interface ShareChangeResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Whether anything changed. */
+  applied: boolean
+  /** The share's revision once the change was made; absent after a revoke. */
+  revision?: number
+}
+/** One share, live or ended. */
+export interface ShareView {
+  /** The project, chat or issue the share is on. */
+  resource: SharedResourceRef
+  /** Who owns it now, read at this answer: where the person it is shared with reaches it. For an issue, the board it is on: pass it as `owner` to issue.read, issue.readText, issue.comment, issue.list and issue.subscribe. Absent when it is gone, and in share.received when the share has ended. */
+  owner?: WorkOwner
+  /** What the work is called now, read at this answer: a chat's title, a project's name or an issue's title. Absent when it is gone, and in share.received when the share has ended. */
+  title?: string
+  /** A shared project's lead chat, read at this answer. Absent for a chat or an issue, and for a project with no lead. */
+  lead?: string
+  /** The person or team the work is shared with. */
+  subject: ShareSubjectRef
+  /** What the share lets them do: read, comment or use. */
+  access: ShareAccessLevel
+  /** When it ends or ended; absent for no end. */
+  endsAtMs?: number
+  /** The principal who last set it. */
+  sharedBy: string
+  /** When it was last set. */
+  sharedAtMs: number
+  /** Its revision, which share.grant and share.revoke name as expectedRevision. */
+  revision: number
+}
+/** The shares on one piece of work, for someone in its owner. */
+export interface ShareListParams {
+  resource: SharedResourceRef
+}
+/** Every share on the work, live and ended, oldest first. */
+export interface ShareListResult {
+  /** At most 64. */
+  shares: ShareView[]
+  /** The gateway's clock when it read these shares: a share whose endsAtMs is at or before it has ended. */
+  serverNowMs: number
+}
+/** Where the next page of share.received starts. */
+export interface ShareReceivedCursor {
+  resource: SharedResourceRef
+  subject: ShareSubjectRef
+}
+/** What is shared with the caller or a team they are in now, a page at a time. The first page names no cursor. */
+export interface ShareReceivedParams {
+  /** Absent on the first page. */
+  cursor?: ShareReceivedCursor
+}
+/** One page of the shares that reach the caller. A share that has ended is listed so the caller can be told it ended. */
+export interface ShareReceivedResult {
+  /** At most 32. */
+  shares: ShareView[]
+  /** The gateway's clock when it read these shares: a share whose endsAtMs is at or before it has ended. */
+  serverNowMs: number
+  /** Present when there may be more. */
+  next?: ShareReceivedCursor
+}
+/** The chats of one project, as a share of it, or of a chat in it, lets the caller read them. */
+export interface ShareChatsParams {
+  /** The shared project's channel id, as share.received names it. */
+  channelId: string
+}
+/** The unarchived chats in that project the caller may read now, newest first, each admitted by the same conversation.read decision every read takes. A project that reaches the caller no chat, or is not there, answers none. */
+export interface ShareChatsResult {
+  /** At most 200. */
+  chats: ConversationSummary[]
+  /** False when more chats than these were left out. */
+  complete: boolean
+}
+/** Who in the caller's organization work can be shared with. */
+export interface ShareCandidatesParams {
+  /** Only the people whose principal id, and the teams whose name or id, contain this text, ignoring case: how a picker reaches someone a full answer left out. */
+  query?: string
+}
+/** The people of the caller's organization, the caller first, and its teams, the root first. Nobody outside the organization is listed. Whether a share is given is still share.grant's to decide. */
+export interface ShareCandidatesResult {
+  /** At most 128. */
+  people: OwnerPerson[]
+  /** At most 256. */
+  teams: ShareCandidateTeam[]
+  /** False when the organization has more people or teams than one answer lists. */
+  complete: boolean
+}
+/** A team of the caller's organization. */
+export interface ShareCandidateTeam {
+  /** The team id, as a share subject. */
+  id: string
+  /** The team name. */
+  name: string
+  /** How many people reach it. */
+  people: number
+}
+/** Why the gateway refused a share method; nothing changed. invalid_request: a malformed resource, subject, access or end time, or an end time not after now. share_not_found: the work does not exist or the caller is not in its owner. share_subject_not_found: no active person or live team of the organization has that id. share_changed: the share is no longer at expectedRevision. share_capacity: the work already holds 64 shares. share_store_unavailable: the shares could not be read or saved. */
+export const ShareErrorCode = {
+  InvalidRequest: "invalid_request",
+  ShareNotFound: "share_not_found",
+  ShareSubjectNotFound: "share_subject_not_found",
+  ShareChanged: "share_changed",
+  ShareCapacity: "share_capacity",
+  ShareStoreUnavailable: "share_store_unavailable",
+} as const
+export type ShareErrorCode = (typeof ShareErrorCode)[keyof typeof ShareErrorCode]
 /** Server challenge received before authentication. The SDK checks version overlap, then returns the nonce with credential evidence; callers normally use NessaClient.connect instead of building this payload. */
 export interface SessionChallenge {
   /** Lowest protocol version accepted by the gateway. */
@@ -78,7 +225,11 @@ export interface ProductPrincipal {
   id: string
   /** Category of actor; this alone does not grant access. */
   kind: PrincipalKind
+  /** Required when a human is registered; absent for any other kind. */
+  displayName?: PersonName
 }
+/** A person's display name, 1 to 64 characters with no surrounding whitespace or control characters. An organization admin gives it when registering a human principal, which then requires it, and changes it with person.rename. */
+export type PersonName = string
 /** Relationship between a principal and an organization. The role participates in authorization and disabled membership prevents access. */
 export interface ProductMembership {
   /** Stable identifier of this membership. */
@@ -190,7 +341,7 @@ export interface GroupView {
   parentId: string | null
   /** The group's name: 1 to 80 characters, no surrounding whitespace or control characters. */
   name: string
-  /** How many memberships are put directly in this group; group.members lists them. */
+  /** How many people are in this group: those put directly in it, and for the organization's root every person in the organization. group.members lists them. */
   memberCount: number
 }
 /** A membership in a group, and the principal it belongs to. */
@@ -199,13 +350,15 @@ export interface GroupMemberView {
   membershipId: string
   /** The principal the membership belongs to. */
   principalId: string
+  /** Absent for a person registered before people had names, until an admin names them. */
+  displayName?: PersonName
 }
 /** List the memberships put directly in one group. */
 export interface GroupMembersParams {
   /** A live group of the caller's organization. */
   groupId: string
 }
-/** One group's direct members at one registry revision. */
+/** One group's members at one registry revision: those put directly in it, and for the root every person in the organization. */
 export interface GroupMembersResult {
   /** The registry revision the members were read at. */
   revision: number
@@ -232,6 +385,19 @@ export interface GroupRenameParams {
   /** The group's name: 1 to 80 characters, no surrounding whitespace or control characters. */
   name: string
 }
+/** An organization admin gives a person a new display name. Only admins name people, their own name included. */
+export interface PersonRenameParams {
+  /** The registry revision the rename was made from, as the people answer last read it. Any other revision is refused revision_conflict and nothing changes. */
+  revision: number
+  /** A person in the caller's organization, the caller included. */
+  principalId: string
+  displayName: PersonName
+}
+/** A saved rename, recorded with who made it. */
+export interface PersonRenameResult {
+  /** The registry revision that saved the rename. */
+  revision: number
+}
 /** Put a group, with everything under it, under another live group. Refused group_cycle when the new parent sits under the group, group_too_deep past the depth cap, and group_root_fixed for the root. */
 export interface GroupMoveParams {
   /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
@@ -241,14 +407,14 @@ export interface GroupMoveParams {
   /** The live group to put it under. */
   parentId: string
 }
-/** Delete a group and its memberships. Refused while it has child groups (group_has_children) or still owns channels, conversations or issues (group_owns_resources), and always for the root. Its id is never used again. */
+/** Delete a group and its memberships. Refused while it has child groups (group_has_children) or still owns channels, conversations or issues (group_owns_resources), or is shared with (group_has_shares), and always for the root. Its id is never used again. */
 export interface GroupDeleteParams {
   /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
   revision: number
   /** The group to delete. */
   groupId: string
 }
-/** Put a membership of the caller's organization in a group (group.addMember, active memberships only) or take it out (group.removeMember). An admin never changes their own membership, through their own window either: that is refused group_self_membership. A disabled membership leaves every group at once without a change here. */
+/** Put a membership of the caller's organization in a group (group.addMember, active memberships only) or take it out (group.removeMember). An admin may change any membership, their own included. A disabled membership leaves every group at once without a change here. */
 export interface GroupMemberParams {
   /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
   revision: number
@@ -269,7 +435,7 @@ export interface GroupRevisionConflictDetails {
   /** The registry revision now. List again before making the change again. */
   revision: number
 }
-/** Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_self_membership: an admin never changes their own membership. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved. */
+/** Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted, and holds every person, so no one is added to or removed from it. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved. */
 export const GroupErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -280,7 +446,7 @@ export const GroupErrorCode = {
   GroupTooDeep: "group_too_deep",
   GroupHasChildren: "group_has_children",
   GroupOwnsResources: "group_owns_resources",
-  GroupSelfMembership: "group_self_membership",
+  GroupHasShares: "group_has_shares",
   GroupMemberNotFound: "group_member_not_found",
   GroupAlreadyMember: "group_already_member",
   GroupNotMember: "group_not_member",
@@ -288,7 +454,16 @@ export const GroupErrorCode = {
   GroupStoreUnavailable: "group_store_unavailable",
 } as const
 export type GroupErrorCode = (typeof GroupErrorCode)[keyof typeof GroupErrorCode]
-/** Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. */
+/** Why the gateway refused person.rename; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, or the id is not a principal id. revision_conflict: the registry moved past the revision the rename named (details: GroupRevisionConflictDetails). person_not_found: no active human of the caller's organization has that id. person_capacity: the registry keeps no more renames. person_store_unavailable: the registry could not be read or the rename saved. */
+export const PersonErrorCode = {
+  InvalidRequest: "invalid_request",
+  RevisionConflict: "revision_conflict",
+  PersonNotFound: "person_not_found",
+  PersonCapacity: "person_capacity",
+  PersonStoreUnavailable: "person_store_unavailable",
+} as const
+export type PersonErrorCode = (typeof PersonErrorCode)[keyof typeof PersonErrorCode]
+/** Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader. A session bridged to a teammate's personal gateway (/guest/<key>/session) closes with the bridge's own reasons for anything the personal gateway or the relay decided: guest_away (the relay says the gateway is not connected to it), guest_retry (ask for a fresh statement and open again), guest_ended (the personal gateway refused or ended the guest, or another window of the person took the bridge); the bridged client does not reconnect by itself. */
 export const SessionCloseReason = {
   AuthenticationFailed: "authentication_failed",
   CredentialRevoked: "credential_revoked",
@@ -301,6 +476,9 @@ export const SessionCloseReason = {
   GatewayOverloaded: "gateway_overloaded",
   ServerShutdown: "server_shutdown",
   TransportInterrupted: "transport_interrupted",
+  GuestAway: "guest_away",
+  GuestRetry: "guest_retry",
+  GuestEnded: "guest_ended",
 } as const
 export type SessionCloseReason =
   (typeof SessionCloseReason)[keyof typeof SessionCloseReason]
@@ -316,6 +494,9 @@ export const sessionClosePolicy = {
   gateway_overloaded: { webSocketCode: 1013, retryable: true },
   server_shutdown: { webSocketCode: 1000, retryable: false },
   transport_interrupted: { webSocketCode: 1006, retryable: true },
+  guest_away: { webSocketCode: 4011, retryable: true },
+  guest_retry: { webSocketCode: 4012, retryable: true },
+  guest_ended: { webSocketCode: 4013, retryable: false },
 } as const
 /** Supported categories of authenticated actors: human users, integrations, agents, and paired peer gateways. Only device pairing creates a gateway principal; credential.issue refuses one. */
 export const PrincipalKind = {
@@ -1340,6 +1521,8 @@ export interface OwnerAsk {
   background?: string
   /** What the agent did to get to the question, one line each, in order. */
   steps?: string[]
+  /** In a group's conversation, the person the ask is for: who started the turn that asked it. Only that person is shown it. Absent in a person's own conversation. */
+  askedOf?: string
 }
 /** The access an agent asked to raise a chat to, and what approving allows. */
 export interface OwnerAskAccess {
@@ -1374,13 +1557,17 @@ export interface OwnerDecision {
   /** While it waits: when auto-pick sends the recommended choice for the owner, in Unix milliseconds. Absent when it will not: the agent did not allow it, the owner turned auto-pick off, or paused it. */
   autoPickDueAtMs?: number
 }
-/** How an ask stopped waiting: decided by the owner's message, or replaced by a newer ask before anyone answered. */
-export const OwnerDecisionState = { Decided: "decided", Replaced: "replaced" } as const
+/** How an ask stopped waiting: decided by the owner's message, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation. */
+export const OwnerDecisionState = {
+  Decided: "decided",
+  Replaced: "replaced",
+  Withdrawn: "withdrawn",
+} as const
 export type OwnerDecisionState =
   (typeof OwnerDecisionState)[keyof typeof OwnerDecisionState]
-/** How an ask stopped waiting. A decided one carries the owner's message as text, and choice when that message names one; a replaced one carries by. */
+/** How an ask stopped waiting. A decided one carries the owner's message as text, and choice when that message names one; a replaced one carries by; a withdrawn one carries neither. */
 export interface OwnerDecisionOutcome {
-  /** Decided or replaced. */
+  /** Decided, replaced or withdrawn. */
   state: OwnerDecisionState
   /** Decided: the owner's message, trimmed and cut on a character boundary to 1024 bytes. The whole message is in the conversation. */
   text?: string
@@ -1450,6 +1637,8 @@ export interface ConversationObserveCursor {
   creation: string
   /** Conversation identity of that last descriptor. Compared only when the creation revision is the same. */
   id: string
+  /** Whose catalogue this pass is in. Absent is the caller's own. A pass walks the caller's own catalogue, then each group the caller is in, in id order. A cursor naming an owner with boundary 0 starts that owner's catalogue. */
+  owner?: WorkOwner
 }
 /** One page of the caller's conversation catalogue. Opens no provider. Does not raise the 500-row list. */
 export interface ConversationObserveParams {
@@ -1873,8 +2062,8 @@ export interface ConversationLease {
   state: "live" | "ending" | "ended" | "interrupted" | "refused" | "unreadable"
   /** Which issuance of this conversation's leases this is, counting refused ones; absent when not known. */
   revision?: number
-  /** Where the agent runs. here: the gateway's own machine, the only place this build grants a lease (ADR 1417). ssh and peer are leases an older build granted on another computer, an SSH host or a paired machine, and are read only in a lease's history. */
-  environment?: "here" | "ssh" | "peer" | "boat"
+  /** Where the agent runs. here: the gateway's own machine, the only place this build grants a lease (ADR 1417). ssh and peer are leases an older build granted on another computer, an SSH host or a paired machine, and are read only in a lease's history. org_sandbox: the team chat's own sandbox in its organization's cloud (ADR 1705); one lease is one turn there. */
+  environment?: "here" | "ssh" | "peer" | "boat" | "org_sandbox"
   /** The machine the agent runs on: for ssh, the OpenSSH destination as config.json names it; for peer, `peer:` and the paired environment's device key in lowercase hex. Present exactly when environment is ssh or peer. */
   host?: string
   /** The sandbox granted, or for a refused lease the one asked for. harness_default: whatever the agent's harness encloses by default, configured by nothing Nessa sets, and nothing more. none: nothing encloses what runs beyond the account the environment runs as. */
@@ -3758,11 +3947,19 @@ export interface ConversationViewed {
   /** The same bounded replacement conversation.read returns. */
   view: ConversationView
 }
-/** The caller's current conversation list, read after a change. Replace what was held with it. */
+/** A change to the caller's conversation list. A replay comes first, its first frame marked replace; after it, each frame carries only the rows that changed and the ids that left. Apply frames in order. */
 export interface ConversationListed {
   subscriptionId: ConversationSubscriptionId
-  /** The same list conversation.list returns, cut newest first and marked incomplete when it would not fit one frame. */
-  list: ConversationListResult
+  /** True on the first frame of a replay: drop every row held before applying this frame. A subscription replays when it opens, and again when the gateway can no longer say what changed: its store was reset, the caller's groups changed, or the caller is a paired device. False on every other frame. */
+  replace: boolean
+  /** Rows to put in place by conversationId: new ones, and ones whose summary, running turn, plan, ask or questions changed. After the replay only changed rows are sent. */
+  conversations: ConversationSummary[]
+  /** Conversations to take out of the list: deleted, archived the other way, moved to an owner the caller does not reach, or no longer shared with the caller. An id not held is ignored. */
+  removed: string[]
+  /** True on the last frame of a pass: once it is applied, the rows held are the caller's list under this filter, so a client shows the rows from here. False on the frames before it when a pass is too large for one frame. */
+  complete: boolean
+  /** The gateway's clock when the frame was read, in Unix milliseconds. Pair it with when the frame arrived to move `runningSinceMs` onto the reader's clock. */
+  serverNowMs: number
 }
 /** Why a subscription ended. lagging: a frame waited longer than x-subscriptionLimits.deliveryTimeoutMs to be written; subscribe again from lastDelivered. refused: a read or its access check was refused, with code. source_closed: the change source closed; subscribe again. too_large: a frame would not fit the frame bound. */
 export const ConversationSubscriptionEndReason = {
@@ -3814,7 +4011,7 @@ export interface GrantFrameEntry {
   /** True when this commit removed the grant. A tombstone. The stored capabilities are absent. */
   absent: boolean
   /** The capabilities that commit stored. Absent on a tombstone. */
-  capabilities?: "read" | "read+comment" | "read+comment+drive"
+  capabilities?: "read" | "comment" | "use"
   /** The grant epoch that commit stored. */
   policyRevision?: string
 }
@@ -3928,6 +4125,12 @@ export interface ConversationNoteAuthor {
   kind: ConversationNoteAuthorKind
   /** The verified surface it was left from. */
   surface: string
+  /** The person who left it through a share of the conversation, by principal id. Absent for every other note. */
+  person?: string
+  /** That person's display name, read from the reader's organization registry as the view was read. Absent when the registry holds no name for them. */
+  personName?: string
+  /** True when that person is the one reading this view, so a client names them as itself. Absent otherwise. */
+  you?: boolean
   /** The verified source turn when kind is agent. */
   agent?: ConversationAgentSource
 }
@@ -4262,7 +4465,7 @@ export interface WorkspaceWindow {
   /** The panes' columns, left to right. */
   columns: WorkspaceColumn[]
 }
-/** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. place_changed: channel.setHome named an expectedVersion that is not the channel's place version now; nothing changed, read the channel again. box_not_found: channel.setHome named a box this gateway's Cloud Box store does not hold, or holds refused or deleted; nothing changed. channel_folder_too_large: channel.folderPack packed the folder past x-channelRules.maxCopyBytes, even without its .git, or channel.folderSeed found the copy would unpack past sixteen times that; nothing was kept or written. channel_copy_gone: channel.folderRead named a digest that is not the channel's last pack; pack it again. channel_copy_mismatch: the bytes channel.folderSeed staged do not have the digest named; they were let go, send the copy again from offset 0. */
+/** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. place_changed: channel.setHome named an expectedVersion that is not the channel's place version now; nothing changed, read the channel again. box_not_found: channel.setHome named a box this gateway's Cloud Box store does not hold, or holds refused or deleted; nothing changed. channel_folder_too_large: channel.folderPack packed the folder past x-channelRules.maxCopyBytes, even without its .git, or channel.folderSeed found the copy would unpack past sixteen times that; nothing was kept or written. channel_copy_gone: channel.folderRead named a digest that is not the channel's last pack; pack it again. channel_copy_mismatch: the bytes channel.folderSeed staged do not have the digest named; they were let go, send the copy again from offset 0. channel_holds_issues: owner.transfer named a channel whose project still has issues or an issue source under its owner; issues do not move with a channel yet, so nothing moved. */
 export const ChannelErrorCode = {
   InvalidRequest: "invalid_request",
   Forbidden: "forbidden",
@@ -4284,10 +4487,13 @@ export const ChannelErrorCode = {
   ChannelFolderTooLarge: "channel_folder_too_large",
   ChannelCopyGone: "channel_copy_gone",
   ChannelCopyMismatch: "channel_copy_mismatch",
+  ChannelHoldsIssues: "channel_holds_issues",
 } as const
 export type ChannelErrorCode = (typeof ChannelErrorCode)[keyof typeof ChannelErrorCode]
 /** One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes are listed so a twin can carry them; its resources are paths on this gateway, told to its agents and not listed. */
 export interface Channel {
+  /** Who owns the channel and every conversation in it: a person or a group. The default channel is the caller's own. */
+  owner: WorkOwner
   /** The channel's id: default for the default channel, else ch_ and ten base32 characters the gateway chose. */
   channelId: string
   /** What the channel is called. */
@@ -4364,6 +4570,62 @@ export interface ChannelCreateParams {
   issues?: IssueSource
   /** The root channel this one is made as a twin of; omitted is none. A retry of the same requestId must name the same root. */
   twinOf?: ChannelTwinOf
+  /** Who owns the channel and every conversation in it: the caller or a group they are in. Omitted is the caller. Everyone in a group's closure reaches a channel it owns. */
+  owner?: WorkOwner
+}
+/** Who owns a piece of work: a person (their principal id) or a group (its id), in the caller's organization. */
+export interface WorkOwner {
+  kind: "person" | "group"
+  id: string
+}
+/** Give a channel, with every conversation in it, or a conversation in the default channel, to another owner (owner.transfer). Name exactly one of channelId and conversationId. The caller must be in the owner the work leaves and in the one it goes to. Usage already spent stays with the owner it was spent under. Repeating a transfer finishes one that was cut short. */
+export interface OwnerTransferParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The stored channel to give away. The default channel cannot be given. */
+  channelId?: string
+  /** A conversation in the default channel to give away; it goes to the new owner's default channel. One in a stored channel is invalid_request: give its channel. */
+  conversationId?: string
+  to: WorkOwner
+}
+/** What owner.transfer moved: the owner the work left, the one it went to, and how many conversations moved with it in this call. */
+export interface OwnerTransferResult {
+  from: WorkOwner
+  to: WorkOwner
+  conversations: number
+}
+/** The owners the caller may give work to, by channel.create or owner.transfer, read at one group registry revision: the caller first, then every group the caller reaches (the groups they are in, those above them, and the root), deepest first. The gateway reads these from the same closure its access policy reads, so a group not listed is refused. */
+export interface OwnerChoicesResult {
+  /** The group registry revision the owners were read at. */
+  revision: number
+  /** The caller, then each group they reach. */
+  owners: OwnerChoice[]
+}
+/** One owner the caller may give work to, and how many people reach work it owns. */
+export interface OwnerChoice {
+  owner: WorkOwner
+  /** The group's name; null for the caller themself. */
+  name: string | null
+  /** How many people reach work this owner owns: 1 for the caller; for a group, each active person whose groups, or the groups above them, include it. */
+  people: number
+}
+/** Who reaches work one owner owns (owner.people). The owner must be one owner.choices lists for the caller now; any other is refused forbidden. */
+export interface OwnerPeopleParams {
+  owner: WorkOwner
+}
+/** The people who reach work the owner owns, the caller first. */
+export interface OwnerPeopleResult {
+  people: OwnerPerson[]
+  /** False when more people reach it than one answer lists. */
+  complete: boolean
+}
+/** A person who reaches an owner's work. */
+export interface OwnerPerson {
+  principalId: string
+  /** Whether this is the caller. */
+  you: boolean
+  /** Absent for a person registered before people had names, until an admin names them. */
+  displayName?: PersonName
 }
 /** The channel channel.create made, or made earlier under the same requestId. */
 export interface ChannelCreateResult {
@@ -5254,7 +5516,7 @@ export const IssueIntent = {
 export type IssueIntent = (typeof IssueIntent)[keyof typeof IssueIntent]
 /** Who did something to an issue. */
 export interface IssueActor {
-  /** person: the issue's owner. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github). */
+  /** person: someone in the issue's owner, or someone it is shared with to comment. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github). */
   kind: "person" | "thread" | "tracker"
   /** The principal id, the conversation id, or the tracker's source. */
   id: string
@@ -5438,6 +5700,8 @@ export const IssueErrorCode = {
 export type IssueErrorCode = (typeof IssueErrorCode)[keyof typeof IssueErrorCode]
 /** Open an issue (issue.create). */
 export interface IssueCreateParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
   /** The project (channel) the issue is in: default for the default channel. */
   projectId: string
   /** What the issue is called. Trimmed; may not be empty. */
@@ -5464,6 +5728,8 @@ export interface IssueCreateResult {
 }
 /** Which of the caller's issues to list (issue.list), most recently changed first, a page at a time. */
 export interface IssueListParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
   /** Only this project's issues. */
   projectId?: string
   /** Only issues in this status. */
@@ -5488,6 +5754,8 @@ export interface IssueListResult {
 }
 /** Read one issue and a page of its timeline (issue.read). */
 export interface IssueReadParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** Read the entries older than this one: the oldest entry of the page before. */
@@ -5504,6 +5772,8 @@ export interface IssueReadResult {
 }
 /** Edit an issue's fields (issue.update). Fields left out stay as they are. */
 export interface IssueUpdateParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
@@ -5526,6 +5796,8 @@ export interface IssueUpdateResult {
 }
 /** Move an issue's status as its owner (issue.setStatus). */
 export interface IssueSetStatusParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
@@ -5540,6 +5812,8 @@ export interface IssueSetStatusResult {
 }
 /** Hand an issue's lead to a thread, or take it back (issue.handOff). */
 export interface IssueHandOffParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
@@ -5556,6 +5830,8 @@ export interface IssueHandOffResult {
 }
 /** Add or remove a helper thread (issue.setHelper). */
 export interface IssueSetHelperParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
@@ -5572,6 +5848,8 @@ export interface IssueSetHelperResult {
 }
 /** Comment on an issue as its owner (issue.comment). A comment does not move the version. */
 export interface IssueCommentParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** What the comment says, in Markdown. */
@@ -5590,6 +5868,8 @@ export interface IssueCommentResult {
 }
 /** Link or unlink an outside issue (issue.linkExternal). */
 export interface IssueLinkExternalParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
@@ -5647,11 +5927,15 @@ export interface IssueSyncStatus {
 }
 /** Where a project takes its issues from (issue.readSource). */
 export interface IssueReadSourceParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
   /** The project (channel): default for the default channel. */
   projectId: string
 }
 /** Choose where a project takes its issues from (issue.setSource). */
 export interface IssueSetSourceParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
   /** The project (channel): default for the default channel. */
   projectId: string
   /** The new source. A repository is resolved to GitHub's numeric id first. A new setting starts unread; issues already in the project stay, and mirrors of an earlier repository are no longer followed. */
@@ -5670,6 +5954,8 @@ export interface IssueSourceResult {
 }
 /** Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; the sync's end comes as issue.sourceChanged. Only reads GitHub. */
 export interface IssueSyncParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
   /** The project (channel): default for the default channel. */
   projectId: string
 }
@@ -5767,6 +6053,8 @@ export interface IssueEntryAck {
 }
 /** One whole text of an issue that a page cut (issue.readText). */
 export interface IssueReadTextParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** One of the issue's entries; without it, the issue's description. */
@@ -5783,6 +6071,8 @@ export interface IssueReadTextResult {
 }
 /** Follow one project's issues, or every project's (issue.subscribe). The reply comes after the first read, then issue.changed until issue.subscriptionEnded or issue.unsubscribe. */
 export interface IssueSubscribeParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
   /** The project (channel): default for the default channel. Without it the feed follows every project the person may read, and also sends issue.counts. */
   projectId?: string
   /** The cursor of the last issue.changed (or of the head) this client applied. Without it, or when it no longer resumes, the reply says resumed false. */
@@ -5861,6 +6151,8 @@ export type IssueGithubRefresh =
   (typeof IssueGithubRefresh)[keyof typeof IssueGithubRefresh]
 /** Read an issue's linked GitHub work: its pull requests, their checks and reviews, and its linked GitHub issues (issue.readGithub). Only the person who holds the gateway's GitHub sign-in may; agents may not. The gateway keeps what it read in memory only. */
 export interface IssueReadGithubParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** How old a held read may be. */
@@ -6047,6 +6339,831 @@ export interface RemoteCredentialResult {
   /** The bearer credential the remote gateway accepts from this laptop. */
   credential: string
 }
+/** Wire request for session.refresh on a hosted organization gateway: renew the signed-in session with a new identity token before the current one expires, without reconnecting. The answer is ProductSessionReady with the new expiresAt. A refused token closes the session as credential_expired or authorization_lost. */
+export interface SessionRefreshParams {
+  /** A fresh OpenID Connect ID token from the identity provider named by IdentityProviderDiscovery, issued for this gateway's audience. Send it only to the host it was issued for; do not log it. */
+  identityToken: string
+}
+/** One extra authorization-request parameter an identity provider needs. */
+export interface AuthorizeParameter {
+  /** The query parameter's name on the authorization URL, such as organization_id. */
+  name: string
+  /** The query parameter's value, added to the authorization URL as it is. */
+  value: string
+}
+/** What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the token named by presentedToken to session.authenticate or session.refresh on this host only. */
+export interface IdentityProviderDiscovery {
+  /** The OpenID Connect issuer URL. The client reads the provider's own /.well-known/openid-configuration from it; nothing here names a vendor. */
+  issuer: string
+  /** The OAuth client id this gateway registered with the issuer for its sign-in clients. */
+  clientId: string
+  /** The organization deployment's id. A client keys the tokens it holds for this gateway by it together with the gateway's origin. */
+  audience: string
+  /** Scopes the client asks for; always includes openid. */
+  scopes: string[]
+  /** Extra parameters the provider needs on the authorization request, such as the organization to sign in to. Clients add them to the authorization URL as they are and read nothing else from them. */
+  authorizeParameters?: AuthorizeParameter[]
+  /** Which token from the provider's token answer the client sends to this gateway: the ID token for plain OpenID Connect, the access token for a provider that names the organization only there (WorkOS). The client keeps and refreshes that token. */
+  presentedToken: "id_token" | "access_token"
+}
+/** The caller's organization and the keys its gateway signs statements with. */
+export interface OrgKeysResult {
+  /** The organization's id. */
+  organizationId: string
+  /** What the organization is called; its id when no name is set. */
+  organizationName: string
+  /** Every key a statement may be signed by. At most 4. */
+  keys: string[]
+  /** The organization's relay, when it runs one: where linked gateways serve and guests connect. */
+  relay?: string
+}
+/** Register a gateway to the caller so its owner can link it to the organization. */
+export interface OrgAttestGatewayParams {
+  /** The gateway's Ed25519 public key, lowercase hex. */
+  gatewayKey: string
+  /** The gateway's signature, lowercase hex, that the caller may register it with this organization, made at provedAtMs (org.gatewayProof on that gateway). */
+  proof: string
+  /** When the gateway made the proof, in Unix milliseconds. It must be at most five minutes old and newer than the proof the key is registered with. */
+  provedAtMs: number
+}
+/** A sealed statement and when it lapses. */
+export interface OrgStatementResult {
+  /** A statement the organization's gateway sealed: base64url JSON, a dot, base64url Ed25519 signature. */
+  statement: string
+  /** When the statement lapses, in Unix milliseconds. */
+  untilMs: number
+  /** The organization gateway's clock when it answered: untilMs minus this is how long the statement holds, whatever the caller's clock says. */
+  serverNowMs: number
+}
+/** Vouch for the caller on one gateway: a guest-session statement naming the caller, their teams and the guest key their own gateway holds. */
+export interface OrgAttestSessionParams {
+  /** The gateway the statement is for. */
+  gatewayKey: string
+  /** The guest key the caller's own gateway holds. */
+  guestKey: string
+}
+/** Who an offer reaches: one person of the organization, or one team and everyone in it and the teams under it. */
+export interface OfferSubject {
+  /** A person, or a team (group). */
+  kind: "person" | "group"
+  /** The person's principal id or the group's id. */
+  id: string
+}
+/** Tell a person or a team that work on the caller's own gateway is shared with them. The offer is only a pointer; the gateway decides every read. */
+export interface ShareOfferParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The gateway holding the work. The caller must hold its live registration. */
+  gatewayKey: string
+  /** A relay's host:port. */
+  relay?: string
+  subject: OfferSubject
+  /** What the sender calls the work. */
+  title?: string
+}
+/** The offer kept. */
+export interface ShareOfferResult {
+  /** The offer's id. */
+  offerId: string
+}
+/** Withdraw one of the caller's offers. */
+export interface ShareOfferRevokeParams {
+  /** The offer's id. */
+  offerId: string
+}
+/** Which offers to read. */
+export interface ShareOffersParams {
+  /** true: every offer the caller posted and has not withdrawn, whether or not its gateway's registration is live, instead of the live offers reaching them. */
+  sent?: boolean
+}
+/** One offer reaching the caller. */
+export interface ShareOfferView {
+  /** The offer's id. */
+  offerId: string
+  /** The gateway holding the work. */
+  gatewayKey: string
+  /** A relay's host:port. */
+  relay?: string
+  /** The sender's principal id. */
+  from: string
+  subject: OfferSubject
+  /** What the sender calls the work. */
+  title?: string
+  /** When it was posted, in Unix milliseconds. */
+  offeredAtMs: number
+}
+/** Every live offer reaching the caller or a team they are in, or with sent every offer the caller posted. */
+export interface ShareOffersResult {
+  /** At most 1024. */
+  offers: ShareOfferView[]
+}
+/** Why the gateway refused an org or offer method; nothing changed. invalid_request: malformed keys, proof, title or relay. not_a_member: the caller is no active person of the organization. gateway_proof_invalid: the proof is not that gateway's for this organization and the caller. no_offer: no live offer for that gateway reaches the caller. not_registered: the caller holds no live registration of that gateway. subject_not_found: no active person or live team has that id. offer_not_found: no offer of the caller has that id. offer_capacity: the caller or the organization keeps the most offers it may. org_unavailable: the registry or signing key could not be used. */
+export const OrgErrorCode = {
+  InvalidRequest: "invalid_request",
+  NotAMember: "not_a_member",
+  GatewayProofInvalid: "gateway_proof_invalid",
+  NoOffer: "no_offer",
+  NotRegistered: "not_registered",
+  SubjectNotFound: "subject_not_found",
+  OfferNotFound: "offer_not_found",
+  OfferCapacity: "offer_capacity",
+  OrgUnavailable: "org_unavailable",
+} as const
+export type OrgErrorCode = (typeof OrgErrorCode)[keyof typeof OrgErrorCode]
+/** Link this personal gateway to an organization, so its people and teams can be shared with. The registration is the organization's signed statement that this gateway is the caller's. Linking again with a newer registration of the same organization renews it. */
+export interface OrgLinkParams {
+  /** The organization's id at its org gateway. */
+  organizationId: string
+  /** The organization's name, as its org gateway gives it. */
+  organizationName: string
+  /** The organization's signing keys, as org.keys gives them. */
+  keys: string[]
+  /** The sealed gateway registration org.attestGateway answered. */
+  registration: string
+  /** The organization's relay, where teammates reach this gateway. Absent when it has none. */
+  relay?: string
+  /** The registeredUntilMs of the link this one renews. When given, the link is taken only while that exact link is still held, so a renewal never brings back a link that was removed or replaced (org_link_changed). */
+  renews?: number
+}
+/** The organization this gateway is linked to. */
+export interface OrgLinkView {
+  /** The organization's id at its org gateway. */
+  organizationId: string
+  /** The organization's name. */
+  organizationName: string
+  /** The signing keys guest sessions are checked against. */
+  keys: string[]
+  /** When the registration ends, in Unix milliseconds. Link again before it does. */
+  registeredUntilMs: number
+  /** From when the registration is due for renewal, in Unix milliseconds: half its life gone. */
+  renewFromMs: number
+  /** The organization's relay, if it has one. */
+  relay?: string
+}
+/** Result of org.link and org.linkStatus. */
+export interface OrgLinkStatusResult {
+  link?: OrgLinkView
+  /** org.linkStatus only: this gateway's Ed25519 public key, the one its offers name, linked or not. */
+  gatewayKey?: string
+  /** org.linkStatus only, with a link: the linked organization's people and teams that hold a live share on this gateway, at most 128, each once. */
+  sharedWith?: OfferSubject[]
+  /** org.linkStatus only, with a link: whether sharedWith names every one of them. When false, more hold a live share than it lists, so it must not be read as who does not. */
+  sharedWithComplete?: boolean
+}
+/** Result of org.unlink: the link is gone, every share with that organization's people and teams is removed, and their open sessions end. */
+export interface OrgUnlinkResult {
+  /** How many shares were removed. */
+  removedShares: number
+}
+/** Have this gateway prove, now, that the named person of an organization may register it there (org.attestGateway at the organization's gateway). */
+export interface OrgGatewayProofParams {
+  /** The organization's id at its org gateway. */
+  organizationId: string
+  /** The caller's own principal id at the organization's gateway. */
+  person: string
+}
+/** This gateway's possession proof, to pass to org.attestGateway unchanged. */
+export interface OrgGatewayProofResult {
+  /** This gateway's Ed25519 public key, lowercase hex. */
+  gatewayKey: string
+  /** The gateway's signature, lowercase hex. */
+  proof: string
+  /** When the gateway signed it, in Unix milliseconds. */
+  provedAtMs: number
+}
+/** Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. person_mismatch: this gateway is linked for another person of the organization; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one). org_link_changed: the renewal named a link that is no longer held. */
+export const OrgLinkErrorCode = {
+  InvalidRequest: "invalid_request",
+  OrgMismatch: "org_mismatch",
+  PersonMismatch: "person_mismatch",
+  OrgLinkUnavailable: "org_link_unavailable",
+  StatementMalformed: "statement_malformed",
+  StatementBadSignature: "statement_bad_signature",
+  StatementWrongKind: "statement_wrong_kind",
+  StatementUnknownSigner: "statement_unknown_signer",
+  StatementOtherOrganization: "statement_other_organization",
+  StatementOtherGateway: "statement_other_gateway",
+  StatementOtherKey: "statement_other_key",
+  StatementNotYetValid: "statement_not_yet_valid",
+  StatementExpired: "statement_expired",
+  StatementTooLong: "statement_too_long",
+  StatementOlder: "statement_older",
+  OrgLinkChanged: "org_link_changed",
+} as const
+export type OrgLinkErrorCode = (typeof OrgLinkErrorCode)[keyof typeof OrgLinkErrorCode]
+/** A guest of a linked organization presents a newer signed guest session statement for this gateway and the same key, before the held one ends. Its groups and end time replace the held ones at once. */
+export interface GuestRefreshParams {
+  /** The sealed guest session statement org.attestSession answered. */
+  statement: string
+}
+/** Result of guest.refresh. */
+export interface GuestRefreshResult {
+  /** When the session ends unless refreshed again, in Unix milliseconds. */
+  untilMs: number
+}
+/** This gateway's dedicated guest key, made once when native pairing first starts. It is never the gateway's native or peer key. */
+export interface GuestKeyResult {
+  /** The guest key's Ed25519 public half, hex. */
+  guestKey: string
+}
+/** Keep the caller's dial to a teammate's personal gateway with a guest session statement the organization signed for this gateway's guest key. The dial belongs to the person behind the caller; their windows share it. An older statement than the held one is kept out, not refused. */
+export interface GuestDialParams {
+  /** The personal gateway's key, hex. */
+  gatewayKey: string
+  /** The sealed guest session statement org.attestSession answered for this gateway's guest key. */
+  statement: string
+}
+/** Where the caller's window opens the bridged session. */
+export interface GuestDialResult {
+  /** The bridged session's path on this gateway; the window authenticates there with its own credential for this gateway. */
+  path: string
+}
+/** End the caller's person's dial to a gateway and close its bridge. */
+export interface GuestHangUpParams {
+  /** The personal gateway's key, hex. */
+  gatewayKey: string
+}
+/** Why the gateway refused guest.key, guest.dial or guest.hangUp; nothing changed. org_not_linked: this gateway is not linked to an organization. guest_capacity: it holds the most dials it keeps. guest_unavailable: the guest key could not be read or made. statement_*: the statement failed that check against this gateway's org link (statement_other_key: for another guest key or person; statement_other_gateway: for another gateway than gatewayKey). */
+export const GuestDialErrorCode = {
+  InvalidRequest: "invalid_request",
+  OrgNotLinked: "org_not_linked",
+  GuestCapacity: "guest_capacity",
+  GuestUnavailable: "guest_unavailable",
+  StatementMalformed: "statement_malformed",
+  StatementBadSignature: "statement_bad_signature",
+  StatementWrongKind: "statement_wrong_kind",
+  StatementUnknownSigner: "statement_unknown_signer",
+  StatementOtherOrganization: "statement_other_organization",
+  StatementOtherGateway: "statement_other_gateway",
+  StatementOtherKey: "statement_other_key",
+  StatementNotYetValid: "statement_not_yet_valid",
+  StatementExpired: "statement_expired",
+  StatementTooLong: "statement_too_long",
+} as const
+export type GuestDialErrorCode =
+  (typeof GuestDialErrorCode)[keyof typeof GuestDialErrorCode]
+/** Why the gateway refused guest.refresh; the held session is unchanged. not_a_guest: the caller is not a guest session. guest_session_ended: the held session was replaced, released or has ended. statement_*: the statement failed that check (statement_older: not newer than the held one; statement_other_key: for another key or person). */
+export const GuestErrorCode = {
+  InvalidRequest: "invalid_request",
+  NotAGuest: "not_a_guest",
+  GuestSessionEnded: "guest_session_ended",
+  StatementMalformed: "statement_malformed",
+  StatementBadSignature: "statement_bad_signature",
+  StatementWrongKind: "statement_wrong_kind",
+  StatementUnknownSigner: "statement_unknown_signer",
+  StatementOtherOrganization: "statement_other_organization",
+  StatementOtherGateway: "statement_other_gateway",
+  StatementOtherKey: "statement_other_key",
+  StatementNotYetValid: "statement_not_yet_valid",
+  StatementExpired: "statement_expired",
+  StatementTooLong: "statement_too_long",
+  StatementOlder: "statement_older",
+} as const
+export type GuestErrorCode = (typeof GuestErrorCode)[keyof typeof GuestErrorCode]
+/** One agent profile: which agent and model a team chat runs, and the team or org connectors attached. Who pays is not here: it is the owning team's model account, or the organization's when the team has no key. */
+export interface AgentProfile {
+  /** A profile id. */
+  profileId: string
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  ownerId: string
+  /** 1 to 80 characters, no surrounding whitespace or control characters. */
+  name: string
+  /** The agent team chats on this profile run. */
+  agent: "claude" | "codex"
+  /** Catalogue model identifier for that agent; applied from the next turn after a change. */
+  model: string
+  approvalMode: ApprovalMode
+  /** Connectors attached. A detach stops the next connector call, even in a running turn; an attach is offered from the next agent start. */
+  connectorIds: string[]
+  /** How many conversations are bound to this profile. */
+  boundConversations: number
+}
+export interface BudgetChangeResult {
+  revision: number
+}
+/** Why the gateway refused a budget or usage method; nothing changed. invalid_request: malformed scope, period, amount or date. revision_conflict: limits moved past the revision the change named (details: BudgetRevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_capacity: the organization already has 1024 limits. budget_store_unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from. */
+export const BudgetErrorCode = {
+  InvalidRequest: "invalid_request",
+  RevisionConflict: "revision_conflict",
+  BudgetSubjectNotFound: "budget_subject_not_found",
+  BudgetCapacity: "budget_capacity",
+  BudgetStoreUnavailable: "budget_store_unavailable",
+  UsageWindowTooLong: "usage_window_too_long",
+} as const
+export type BudgetErrorCode = (typeof BudgetErrorCode)[keyof typeof BudgetErrorCode]
+export interface BudgetLimitView {
+  scope: BudgetScopeRef
+  period: BudgetPeriod
+  limitMicros: CostMicros
+  spentMicros: CostMicros
+  /** Worst case of requests in flight now. */
+  reservedMicros: CostMicros
+  periodEndMs: number
+  setBy?: string
+  setAtMs?: number
+  /** The limits' revision when this limit was last set. */
+  revision: number
+}
+export interface BudgetListResult {
+  /** The limits' revision; every change names it. */
+  revision: number
+  limits: BudgetLimitView[]
+}
+/** A UTC calendar day or month, by the ledger store's clock. */
+export const BudgetPeriod = { Day: "day", Month: "month" } as const
+export type BudgetPeriod = (typeof BudgetPeriod)[keyof typeof BudgetPeriod]
+export interface BudgetRemoveParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The revision budget.list last read; any other is refused revision_conflict. */
+  revision: number
+  scope: BudgetScopeRef
+  period: BudgetPeriod
+}
+export interface BudgetRevisionConflictDetails {
+  revision: number
+}
+/** Whose spend a limit caps. organization: every model request of the organization, whoever pays. team: requests of turns in chats the team owned directly when the turn started, whichever key pays. person: requests of turns the person started, whichever team pays. */
+export interface BudgetScopeRef {
+  kind: "organization" | "team" | "person"
+  /** The team's group id or the person's principal id; absent for organization. */
+  id?: string
+}
+export interface BudgetSetParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The revision budget.list last read; any other is refused revision_conflict. */
+  revision: number
+  scope: BudgetScopeRef
+  period: BudgetPeriod
+  limitMicros: CostMicros
+}
+/** Result of connector.authorize. pending_consent carries the consent URL, whose redirect is the cell's one callback host and whose state is <deployment>.<attempt nonce>: the nonce is 128 random bits held only by this attempt on the leader, with the attempt's PKCE verifier. The callback stores nothing: the admin who started the attempt confirms the account the provider returned, in the browser session that started it, before the token is kept. An attempt the leader holds when it loses the lease is gone: authorize again. */
+export interface ConnectorAuthorizeResult {
+  /** What authorize settled to. */
+  status: "not_required" | "pending_consent" | "ready"
+  /** Present for pending_consent. */
+  attemptId?: string
+  /** Present for pending_consent. */
+  consentUrl?: string
+  /** When the attempt expires. Present for pending_consent. */
+  deadlineMs?: number
+  /** Present for ready. */
+  generation?: number
+}
+/** A saved connector change. */
+export interface ConnectorChangeResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Whether anything changed. */
+  applied: boolean
+  /** The connectors revision that saved it. */
+  revision: number
+  /** A team or org connector id. */
+  connectorId: string
+}
+/** Create a team or org connector. Name url for remote_mcp and installationId for github_app. */
+export interface ConnectorCreateParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** As connector.list. */
+  revision: number
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  ownerId: string
+  kind: ConnectorKind
+  /** Display name. */
+  name: string
+  /** remote_mcp: the server's https URL. */
+  url?: string
+  /** github_app: the installation id. */
+  installationId?: number
+}
+/** Why the gateway refused a connector method; nothing changed. connector_in_use: a profile still attaches it (remove). connector_busy: a refresh or revoke of it is in flight. Others as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). */
+export const ConnectorErrorCode = {
+  InvalidRequest: "invalid_request",
+  RevisionConflict: "revision_conflict",
+  ConnectorNotFound: "connector_not_found",
+  ConnectorOwnerNotFound: "connector_owner_not_found",
+  ConnectorInUse: "connector_in_use",
+  ConnectorUrlInvalid: "connector_url_invalid",
+  ConnectorRegistrationUnsupported: "connector_registration_unsupported",
+  ConnectorDiscoveryFailed: "connector_discovery_failed",
+  ConnectorBusy: "connector_busy",
+  ConnectorCapacity: "connector_capacity",
+  ConnectorStoreUnavailable: "connector_store_unavailable",
+  AuditUnavailable: "audit_unavailable",
+} as const
+export type ConnectorErrorCode =
+  (typeof ConnectorErrorCode)[keyof typeof ConnectorErrorCode]
+/** remote_mcp: a remote MCP server authorized with OAuth (Slack and other services through their MCP servers). github_app: a GitHub App installation; the gateway mints installation tokens. */
+export const ConnectorKind = { RemoteMcp: "remote_mcp", GithubApp: "github_app" } as const
+export type ConnectorKind = (typeof ConnectorKind)[keyof typeof ConnectorKind]
+/** List the team and org connectors the caller may see. */
+export interface ConnectorListParams {
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  ownerId?: string
+}
+/** Result of connector.list. */
+export interface ConnectorListResult {
+  /** The connectors revision this list was read at. */
+  revision: number
+  connectors: TeamConnector[]
+}
+/** Name one connector at a revision. */
+export interface ConnectorRefParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** As connector.list. */
+  revision: number
+  /** A team or org connector id. */
+  connectorId: string
+}
+/** Attached to a refusal coded revision_conflict. */
+export interface ConnectorRevisionConflictDetails {
+  /** The revision now. Call connector.list again before making the change again. */
+  revision: number
+}
+/** ready: a token is usable. needs_consent: never authorized, revoked, or a refresh could not complete (a leader change inside a refresh ends here, by design). consent_pending: an attempt is open. not_required: the server accepted a probe with no credentials. unavailable: the store could not be read. */
+export const ConnectorStatus = {
+  Ready: "ready",
+  NeedsConsent: "needs_consent",
+  ConsentPending: "consent_pending",
+  NotRequired: "not_required",
+  Unavailable: "unavailable",
+} as const
+export type ConnectorStatus = (typeof ConnectorStatus)[keyof typeof ConnectorStatus]
+/** The turn ended because a cost limit had no room for its next model request; the egress refused it (403 nessa_budget_exhausted) and the leader read the refusal row. Never auto-continued. Amounts are shown only to admins (budget.list). An admin raising the limit lets the turn be resumed; otherwise it can resume after periodEndMs. */
+export interface ConversationBudgetExhausted {
+  scope: "organization" | "team" | "person"
+  period: BudgetPeriod
+  periodEndMs: number
+}
+/** Destroy every generation of the conversation's org sandbox and its snapshot; the next turn starts from a fresh clone. Refused turn_running while a run or background task is live, and sandbox_reset_denied when Cedar sandbox.reset denies the caller. */
+export interface ConversationResetSandboxParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Identity of this deliberate control action; an uncertain acknowledgement requires a fresh read, not replay. */
+  requestId: string
+  /** The conversation view revision the caller read. The reset is made only while the conversation is still at it (conversation_configuration_changed otherwise). */
+  expectedRevision?: string
+}
+/** The reset was recorded. The sandbox is asleep with no snapshot; the old generations are stopped and deleted after the record is written. */
+export interface ConversationResetSandboxResult {
+  /** The requestId of the reset. */
+  requestId: string
+  sandbox: ConversationSandbox
+}
+/** The org sandbox this conversation's turns run in, projected from the leader's sandbox record; never set by a client. Present only for a conversation that runs in an org sandbox. waking: a message is held until the sandbox answers, within wakeBudgetMs. sleeping: a snapshot is committed and the instance is being stopped; the next message wakes a new generation from it. unavailable: the last wake failed; the next message tries again. */
+export interface ConversationSandbox {
+  /** The record's state. */
+  state: "asleep" | "waking" | "awake" | "sleeping" | "unavailable"
+  /** The record's generation; every wake starts a new one. 0 before the first wake. Compare for equality only. */
+  generation: number
+  /** When the record entered this state, in Unix milliseconds on the gateway's clock; measure against the view's serverNowMs. */
+  sinceMs: number
+  /** Present exactly while state is waking: how long after sinceMs the controller waits for the runner before it gives the wake up. */
+  wakeBudgetMs?: number
+  /** When the last committed snapshot was taken, on the gateway's clock. Absent before the first snapshot. A wake restores this snapshot. */
+  snapshotAtMs?: number
+}
+/** Bind a team-owned conversation to a profile its owning group may use (owned by that group or by the organization). Applies from the next turn; a running turn keeps the agent, model and payer it started with. A conversation owned by a person cannot be bound: personal chats keep their own agent and subscription. */
+export interface ConversationSetProfileParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** A profile id. */
+  profileId: string
+}
+/** Who a turn ran for and who paid, fixed in the turn record when the turn started; a successor turn after a leader change carries its predecessor's facts unchanged. Present on the turn's messages in a group-owned conversation. */
+export interface ConversationTurnFacts {
+  /** The person the turn is attributed to. */
+  initiatorId: string
+  /** The group that owned the conversation when the turn started. */
+  owningGroupId: string
+  /** Whose key pays this turn. */
+  payerKind: "team" | "organization"
+  /** The paying group's id; the root group for the organization. */
+  payerId: string
+  /** True when the owning team had no key and the organization pays. */
+  payerFallback: boolean
+  /** The profile the turn ran on. */
+  profileId: string
+  /** The profile set's revision read at turn start. */
+  profileRevision: number
+  /** The leader epoch of the turn's current run. */
+  runEpoch: number
+}
+/** US dollars times 1,000,000, from the gateway's price table. */
+export type CostMicros = number
+/** A saved model account change. */
+export interface ModelAccountChangeResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Whether anything changed. */
+  applied: boolean
+  /** The model accounts revision that saved it. */
+  revision: number
+}
+/** Remove a group's provider key. A running turn whose payer is this account fails its next model request with model_account_key_removed; it never moves to another payer. */
+export interface ModelAccountClearKeyParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** As modelAccount.get. */
+  revision: number
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  groupId: string
+  provider: ModelProviderName
+}
+/** Why the gateway refused a model account method; nothing changed. model_key_rejected: the provider refused the key on the probe. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails). */
+export const ModelAccountErrorCode = {
+  InvalidRequest: "invalid_request",
+  RevisionConflict: "revision_conflict",
+  GroupNotFound: "group_not_found",
+  ModelKeyRejected: "model_key_rejected",
+  ModelAccountStoreUnavailable: "model_account_store_unavailable",
+} as const
+export type ModelAccountErrorCode =
+  (typeof ModelAccountErrorCode)[keyof typeof ModelAccountErrorCode]
+/** Name one group's model account; the root group is the organization's. Organization admins only. */
+export interface ModelAccountParams {
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  groupId: string
+}
+/** Attached to a refusal coded revision_conflict. */
+export interface ModelAccountRevisionConflictDetails {
+  /** The revision now. Call modelAccount.get again before making the change again. */
+  revision: number
+}
+/** Set or replace a group's provider key. The gateway probes the provider once with it before saving. Running turns keep their payer; a replaced key is used from the next request. */
+export interface ModelAccountSetKeyParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** As modelAccount.get. */
+  revision: number
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  groupId: string
+  provider: ModelProviderName
+  /** The provider API key. Never echoed, logged or returned. */
+  apiKey: string
+}
+/** One group's model account: which providers it holds a key for. A key is never returned. A team chat is billed to its owning group's account when that account has a key for the agent's provider, otherwise to the organization's; which one is fixed in the turn record when the turn starts. Cost limits are budget.* (organization admins). */
+export interface ModelAccountView {
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  groupId: string
+  /** The model accounts revision this was read at. */
+  revision: number
+  /** Providers this account holds a key for. */
+  keys: ModelProviderName[]
+  /** True when this is a team account with no key for some provider. */
+  fallsBackToOrganization: boolean
+}
+/** The provider wire the key is for: Anthropic Messages (Claude) or OpenAI Responses (Codex). */
+export const ModelProviderName = { Anthropic: "anthropic", Openai: "openai" } as const
+export type ModelProviderName = (typeof ModelProviderName)[keyof typeof ModelProviderName]
+/** Page through the organization's model usage ledger, oldest admission first. Organization admins only (grant usage.read). */
+export interface ModelUsageListParams {
+  /** Rows written at or after this instant. */
+  sinceMs?: number
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  groupId?: string
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId?: string
+  /** The cursor the previous page returned. */
+  cursor?: string
+  /** At most this many rows; default 100. */
+  limit?: number
+}
+/** Result of modelUsage.list. */
+export interface ModelUsageListResult {
+  rows: ModelUsageRow[]
+  /** Absent on the last page. */
+  cursor?: string
+}
+/** settled: the provider reported usage; costMicros is the price of it. forfeit: the request was forwarded and no usage arrived (stream cut, proxy crash); costMicros is the reservation, an upper bound. refused_budget: a cost limit had no room; not forwarded, cost 0. refused_key_removed: the payer's key was removed after the turn started; not forwarded, cost 0. provider_refused: the provider answered 4xx or 5xx before any stream; cost 0. */
+export const ModelUsageOutcome = {
+  Settled: "settled",
+  Forfeit: "forfeit",
+  RefusedBudget: "refused_budget",
+  RefusedKeyRemoved: "refused_key_removed",
+  ProviderRefused: "provider_refused",
+} as const
+export type ModelUsageOutcome = (typeof ModelUsageOutcome)[keyof typeof ModelUsageOutcome]
+/** One model request that reached the egress with a valid turn token: the egress ledger row, written only by the egress, once per upstream request (key: requestId), and kept when usage arrives after the turn ended, the leader changed or the deployment was restored. Every attribution field was fixed when the turn started. */
+export interface ModelUsageRow {
+  /** The egress's own UUIDv7 for this upstream request; never the agent's. */
+  requestId: string
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** The turn (execution) the token was minted for. */
+  executionId: string
+  /** The leader epoch of the run the token was minted for. */
+  runEpoch: number
+  /** The deployment store incarnation the token was minted under. */
+  storeIncarnation: string
+  /** The provider's own id for the request (Anthropic request-id, OpenAI x-request-id). Absent when the provider sent none (refused before forwarding). */
+  providerRequestId?: string
+  /** The group that owned the conversation when the turn started. Hosted gateways refuse person-owned conversations (owner_required), so every row has one. */
+  owningGroupId: string
+  /** The person the turn is attributed to (plan contract 19). */
+  initiatorId: string
+  /** TurnOrigin::kind() of the turn (nessa-conversation turn_origins.rs). A successor turn is resumed and keeps its predecessor's attribution. */
+  originKind:
+    | "person"
+    | "grant"
+    | "agent"
+    | "resumed"
+    | "continued"
+    | "event"
+    | "autoPick"
+    | "app"
+    | "internal"
+  /** Whose key paid: the owning team's, or the organization's. */
+  payerKind: "team" | "organization"
+  /** The paying group's id; the root group for the organization. */
+  payerId: string
+  /** True when the owning team had no key for this provider and the organization paid. */
+  payerFallback: boolean
+  provider: ModelProviderName
+  /** The model the request named. */
+  model: string
+  /** Absent unless outcome is settled. */
+  usage?: ModelUsageTokens
+  /** Cost in millionths of a US dollar from the price table named by priceVersion. */
+  costMicros: number
+  /** The reservation W the request was admitted with (0 when refused). */
+  reservedMicros: number
+  /** The protocol/defaults/model-prices.json version the cost was computed with. */
+  priceVersion: string
+  outcome: ModelUsageOutcome
+  /** When the egress store admitted the request, on the store's clock. The request counts in the cost-limit period this instant falls in. */
+  admittedAtMs: number
+  /** When the row was settled, on the store's clock. Absent while the request is in flight. */
+  settledAtMs?: number
+}
+/** Provider-reported usage of one request, as the provider counted it. */
+export interface ModelUsageTokens {
+  /** Input tokens billed at the uncached input rate. Disjoint from every cache bucket. */
+  uncachedInput: number
+  /** Output tokens, reasoning included. */
+  output: number
+  /** Reasoning tokens (a part of output). */
+  reasoning: number
+  /** Input tokens read from the prompt cache. */
+  cacheRead: number
+  /** Input tokens written to the cache with a 5-minute lifetime. */
+  cacheWrite5m: number
+  /** Input tokens written to the cache with a 30-minute lifetime. */
+  cacheWrite30m: number
+  /** Input tokens written to the cache with a 1-hour lifetime. */
+  cacheWrite1h: number
+  /** Input tokens written to the cache with a 12-hour lifetime. */
+  cacheWrite12h: number
+  /** Input tokens whose bucket the provider did not report, priced at the unsplitCeiling rate. */
+  unsplitInput: number
+  /** The costliest bucket the unsplit tokens could be in. Present exactly when unsplitInput is above 0. */
+  unsplitCeiling?:
+    "uncached" | "cacheWrite5m" | "cacheWrite30m" | "cacheWrite1h" | "cacheWrite12h"
+  /** Provider-side tool uses billed per use, such as web search. */
+  serverToolUses: number
+}
+/** A saved profile change. */
+export interface ProfileChangeResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Whether anything changed. */
+  applied: boolean
+  /** The profiles revision that saved it. */
+  revision: number
+  /** A profile id. */
+  profileId: string
+}
+/** Attach or detach one team or org connector. Cedar connector.attach decides: only a connector owned by the profile's group or by the organization can be attached; a person's own sign-in never can. */
+export interface ProfileConnectorParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** As profile.save. */
+  revision: number
+  /** A profile id. */
+  profileId: string
+  /** A team or org connector id. */
+  connectorId: string
+}
+/** Why the gateway refused a profile method; nothing changed. invalid_request: a malformed id, name or field. revision_conflict: the organization's profiles moved past the revision the change named (details: ProfileRevisionConflictDetails). profile_not_found: no profile has that id in the caller's organization, or the caller may not see it. profile_owner_not_found: the owner is not a live group of the organization. profile_agent_unsupported: the agent cannot run a team chat on an API key (OpenCode and Kiro until their egress path exists). profile_model_unknown: the model is not in the catalogue for that agent. connector_not_found: no team or org connector has that id. connector_not_attachable: the connector is owned by a person, or by a team other than the profile's owner, and only the profile's team or the organization may own a connector it uses. profile_in_use: conversations are still bound to the profile. profile_capacity: the organization already holds 256 profiles, or the profile 32 connectors. profile_store_unavailable: profiles could not be read or saved. */
+export const ProfileErrorCode = {
+  InvalidRequest: "invalid_request",
+  RevisionConflict: "revision_conflict",
+  ProfileNotFound: "profile_not_found",
+  ProfileOwnerNotFound: "profile_owner_not_found",
+  ProfileAgentUnsupported: "profile_agent_unsupported",
+  ProfileModelUnknown: "profile_model_unknown",
+  ConnectorNotFound: "connector_not_found",
+  ConnectorNotAttachable: "connector_not_attachable",
+  ProfileInUse: "profile_in_use",
+  ProfileCapacity: "profile_capacity",
+  ProfileStoreUnavailable: "profile_store_unavailable",
+} as const
+export type ProfileErrorCode = (typeof ProfileErrorCode)[keyof typeof ProfileErrorCode]
+/** List the profiles the caller may see: those of the groups they are in and the organization's, at one revision. */
+export interface ProfileListParams {
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  ownerId?: string
+}
+/** Result of profile.list. */
+export interface ProfileListResult {
+  /** The organization's profiles revision this list was read at. The next change names it. */
+  revision: number
+  profiles: AgentProfile[]
+}
+/** Remove a profile no conversation is bound to. */
+export interface ProfileRemoveParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** As profile.save. */
+  revision: number
+  /** A profile id. */
+  profileId: string
+}
+/** Attached to a refusal coded revision_conflict. */
+export interface ProfileRevisionConflictDetails {
+  /** The revision now. Call profile.list again before making the change again. */
+  revision: number
+}
+/** Create a profile (profileId absent) or replace one's name, agent, model and approval mode. Connectors are attached separately. The caller must be in the owning group, or an organization admin; for an organization-owned profile, an admin. */
+export interface ProfileSaveParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The revision profile.list last read; any other is refused revision_conflict. */
+  revision: number
+  /** A profile id. */
+  profileId?: string
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  ownerId: string
+  /** 1 to 80 characters, no surrounding whitespace or control characters. */
+  name: string
+  /** The agent team chats on this profile run. */
+  agent: "claude" | "codex"
+  /** Catalogue model identifier for that agent; applied from the next turn after a change. */
+  model: string
+  approvalMode?: ApprovalMode
+}
+/** One team- or org-owned connector. Its credential never leaves the leader and is used only for turns of chats whose profile attaches it. */
+export interface TeamConnector {
+  /** A team or org connector id. */
+  connectorId: string
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  ownerId: string
+  kind: ConnectorKind
+  /** Display name. */
+  name: string
+  /** remote_mcp: the server's https URL. */
+  url?: string
+  /** github_app: the installation id. */
+  installationId?: number
+  status: ConnectorStatus
+  /** The token generation now; absent before the first consent. */
+  generation?: number
+  /** Profiles it is attached to. */
+  attachedTo: string[]
+}
+/** One subject's spend and work in the window. A person's cost is what turns they started cost, though their team paid; a team's is what its chats cost; issues an agent opened count under the owning team, not a person. */
+export interface UsageRow {
+  subject: BudgetScopeRef
+  costMicros: CostMicros
+  requests: number
+  /** Turns with at least one model request. */
+  turns: number
+  /** Chats with at least one model request in the window. */
+  chatsActive: number
+  chatsCreated: number
+  issuesCreated: number
+  /** Moves to done or canceled in the window. */
+  issuesClosed: number
+}
+export interface UsageSummaryParams {
+  from: string
+  /** Exclusive. At most 366 days after from. */
+  to: string
+  by: "organization" | "team" | "person"
+  /** With by=person: only turns of chats this team owns. */
+  teamId?: string
+  /** The next value of the previous page; absent for the first page. */
+  cursor?: string
+}
+export interface UsageSummaryResult {
+  from: string
+  to: string
+  /** Every request settled by this instant is counted; requests still in flight are not. */
+  asOfMs: number
+  /** The last UTC day checked against the provider's own usage report, or null. */
+  reconciledThrough: string | null
+  /** Provider-reported spend no ledger row explains, organization level only. */
+  unattributedMicros?: CostMicros
+  rows: UsageRow[]
+  total: UsageRow
+  /** Present when more rows follow: pass it as cursor to read them. Absent on the last page. */
+  next?: string
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const subscriptionLimits = {
@@ -6119,7 +7236,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 210,
+  maxReadyMethods: 235,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6135,6 +7252,9 @@ export const bounds = {
   maxToolPolicyPatterns: 16,
   maxToolPatternBytes: 48,
   maxShareGrants: 64,
+  maxOfferTitleBytes: 200,
+  maxOfferRelayBytes: 255,
+  maxOrgNameCharacters: 120,
   maxSharePage: 8,
   maxAgentInstallVersionBytes: 128,
   maxImageBytes: 5242880,
@@ -6342,6 +7462,7 @@ export const conversationEventMetadataRules = [
 export const ProductMethod = {
   SessionAuthenticate: "session.authenticate",
   AuthSession: "auth.session",
+  SessionRefresh: "session.refresh",
   ServerHealth: "server.health",
   ServerReach: "server.reach",
   ServerActivity: "server.activity",
@@ -6353,6 +7474,7 @@ export const ProductMethod = {
   GroupList: "group.list",
   GroupMembers: "group.members",
   GroupCreate: "group.create",
+  PersonRename: "person.rename",
   GroupRename: "group.rename",
   GroupMove: "group.move",
   GroupDelete: "group.delete",
@@ -6474,6 +7596,9 @@ export const ProductMethod = {
   WorkspaceArrange: "workspace.arrange",
   WorkspaceClosePane: "workspace.closePane",
   ChannelCreate: "channel.create",
+  OwnerTransfer: "owner.transfer",
+  OwnerChoices: "owner.choices",
+  OwnerPeople: "owner.people",
   ChannelList: "channel.list",
   ChannelSetCoordinator: "channel.setCoordinator",
   ChannelSetHome: "channel.setHome",
@@ -6551,6 +7676,26 @@ export const ProductMethod = {
   IssueSubscribe: "issue.subscribe",
   IssuePage: "issue.page",
   IssueUnsubscribe: "issue.unsubscribe",
+  ShareGrant: "share.grant",
+  ShareRevoke: "share.revoke",
+  ShareList: "share.list",
+  ShareReceived: "share.received",
+  ShareChats: "share.chats",
+  ShareCandidates: "share.candidates",
+  OrgKeys: "org.keys",
+  OrgAttestGateway: "org.attestGateway",
+  OrgAttestSession: "org.attestSession",
+  ShareOffer: "share.offer",
+  ShareOfferRevoke: "share.offerRevoke",
+  ShareOffers: "share.offers",
+  OrgLink: "org.link",
+  OrgGatewayProof: "org.gatewayProof",
+  OrgUnlink: "org.unlink",
+  OrgLinkStatus: "org.linkStatus",
+  GuestRefresh: "guest.refresh",
+  GuestKey: "guest.key",
+  GuestDial: "guest.dial",
+  GuestHangUp: "guest.hangUp",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -6575,6 +7720,7 @@ export const ProductEvent = {
 export const ProductHandshakeMethod = "session.authenticate" as const
 export const productReadyMethods = [
   "auth.session",
+  "session.refresh",
   "server.health",
   "server.reach",
   "server.activity",
@@ -6586,6 +7732,7 @@ export const productReadyMethods = [
   "group.list",
   "group.members",
   "group.create",
+  "person.rename",
   "group.rename",
   "group.move",
   "group.delete",
@@ -6707,6 +7854,9 @@ export const productReadyMethods = [
   "workspace.arrange",
   "workspace.closePane",
   "channel.create",
+  "owner.transfer",
+  "owner.choices",
+  "owner.people",
   "channel.list",
   "channel.setCoordinator",
   "channel.setHome",
@@ -6784,11 +7934,32 @@ export const productReadyMethods = [
   "issue.subscribe",
   "issue.page",
   "issue.unsubscribe",
+  "share.grant",
+  "share.revoke",
+  "share.list",
+  "share.received",
+  "share.chats",
+  "share.candidates",
+  "org.keys",
+  "org.attestGateway",
+  "org.attestSession",
+  "share.offer",
+  "share.offerRevoke",
+  "share.offers",
+  "org.link",
+  "org.gatewayProof",
+  "org.unlink",
+  "org.linkStatus",
+  "guest.refresh",
+  "guest.key",
+  "guest.dial",
+  "guest.hangUp",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
   "session.authenticate": null,
   "auth.session": null,
+  "session.refresh": null,
   "server.health": "server.read",
   "server.reach": "server.read",
   "server.activity": "credential.manage",
@@ -6800,6 +7971,7 @@ export const productMethodGrants = {
   "group.list": "group.manage",
   "group.members": "group.manage",
   "group.create": "group.manage",
+  "person.rename": "person.manage",
   "group.rename": "group.manage",
   "group.move": "group.manage",
   "group.delete": "group.manage",
@@ -6921,6 +8093,9 @@ export const productMethodGrants = {
   "workspace.arrange": "conversation.write",
   "workspace.closePane": "conversation.write",
   "channel.create": "conversation.write",
+  "owner.transfer": "conversation.write",
+  "owner.choices": "conversation.write",
+  "owner.people": "conversation.write",
   "channel.list": "conversation.write",
   "channel.setCoordinator": "conversation.write",
   "channel.setHome": "conversation.write",
@@ -6998,4 +8173,24 @@ export const productMethodGrants = {
   "issue.subscribe": "conversation.write",
   "issue.page": "conversation.write",
   "issue.unsubscribe": "conversation.write",
+  "share.grant": "conversation.write",
+  "share.revoke": "conversation.write",
+  "share.list": "conversation.write",
+  "share.received": "conversation.write",
+  "share.chats": "conversation.write",
+  "share.candidates": "conversation.write",
+  "org.keys": "conversation.write",
+  "org.attestGateway": "conversation.write",
+  "org.attestSession": "conversation.write",
+  "share.offer": "conversation.write",
+  "share.offerRevoke": "conversation.write",
+  "share.offers": "conversation.write",
+  "org.link": "credential.manage",
+  "org.gatewayProof": "credential.manage",
+  "org.unlink": "credential.manage",
+  "org.linkStatus": "conversation.write",
+  "guest.refresh": "conversation.write",
+  "guest.key": "credential.manage",
+  "guest.dial": "credential.manage",
+  "guest.hangUp": "credential.manage",
 } as const

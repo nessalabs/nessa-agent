@@ -8,6 +8,7 @@ use crate::domain::{
     ExternalSource, GithubRepo, Issue, IssueEvent, IssueId, IssueNumber, Labels, PersonMove,
     Priority, ProjectId, Seen, Status, Tally,
 };
+use nessa_auth::application::owner_moves::OwnersSteady;
 use nessa_auth::domain::Owner;
 use std::{
     collections::HashMap,
@@ -291,6 +292,7 @@ impl IssueSources {
         project: ProjectId,
         repository: Option<GithubRepo>,
         expected: Option<u64>,
+        _steady: &OwnersSteady,
     ) -> Result<SourceView, SourceRefused> {
         let kind = match &repository {
             None => SourceKind::Nessa,

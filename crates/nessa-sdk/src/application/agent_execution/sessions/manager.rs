@@ -364,6 +364,10 @@ impl Evidence {
     fn observed(&self) -> Option<&SessionSnapshot> {
         self.observed.snapshot.as_ref()
     }
+    /// The observed invocation `id` and its index ([`Continuation::invocation`]).
+    fn invocation(&self, id: &ExecutionId) -> Option<(usize, &InvocationRecord)> {
+        self.observed.invocation(id)
+    }
     /// Apply one decision boundary to the observed conversation and retain it
     /// for the next save. A unit that does not apply changes nothing.
     fn record(&mut self, changes: Vec<SessionChange>) -> Result<(), StorageError> {
@@ -388,8 +392,11 @@ impl Evidence {
     /// units. Its cost is a copy of it plus the pending units, never a
     /// comparison or a second retained copy.
     fn committed(&mut self) -> Option<SessionSnapshot> {
+        self.read_committed(SessionSnapshot::clone)
+    }
+    fn read_committed<T>(&mut self, read: impl FnOnce(&SessionSnapshot) -> T) -> Option<T> {
         self.observed
-            .before_applied(&mut self.applied, |state| state.snapshot.clone())
+            .before_applied(&mut self.applied, |state| state.snapshot.as_ref().map(read))
             .expect("pending units apply again to the state they applied to")
     }
 }
@@ -479,6 +486,32 @@ impl SessionManager {
     pub async fn snapshot(&self) -> Option<SessionSnapshot> {
         let waiter = CallerWaiter::CommittedSnapshot(self.id.clone());
         contain_caller_wake(waiter, async { self.evidence.lock().await.committed() }).await
+    }
+    /// Reads the last snapshot acknowledged by storage in place, without
+    /// cloning it, and returns what `read` makes of it. None until evidence
+    /// preparation, as with [`Self::snapshot`]: an unsaved change is never
+    /// what `read` sees.
+    ///
+    /// `read` runs while this session's evidence lock is held, so it must
+    /// not call back into this manager: a save or another read of the same
+    /// session waits until it returns. Keep it to copying the few fields
+    /// the caller needs. Applied changes that are not yet saved are taken
+    /// off for the read and put back after it, also when `read` panics;
+    /// the panic then continues in the caller. Dropping the returned future
+    /// before `read` runs cancels the read and changes nothing.
+    ///
+    /// ```no_run
+    /// # use nessa_sdk::application::agent_execution::sessions::SessionManager;
+    /// # async fn count(manager: &SessionManager) -> Option<usize> {
+    /// manager.read_snapshot(|snapshot| snapshot.invocations.len()).await
+    /// # }
+    /// ```
+    pub async fn read_snapshot<T>(&self, read: impl FnOnce(&SessionSnapshot) -> T) -> Option<T> {
+        let waiter = CallerWaiter::CommittedSnapshot(self.id.clone());
+        contain_caller_wake(waiter, async {
+            self.evidence.lock().await.read_committed(read)
+        })
+        .await
     }
     #[cfg(test)]
     pub(crate) async fn pending_message_deadline(
@@ -1215,6 +1248,7 @@ impl SessionManager {
         let Submitter {
             context: actor,
             initiation,
+            host_facts,
             ..
         } = submitter;
         super::authorship::validate_message_author(&initiation, &request.user_message)
@@ -1246,27 +1280,15 @@ impl SessionManager {
         let now_ms = self.message_commit_clock.unix_milliseconds();
         tokio::spawn(async move {
             let snapshot = evidence.observed().expect("initialized agent session");
-            if snapshot
-                .invocations
-                .iter()
-                .any(|record| record.request.execution_id == request.execution_id)
-            {
+            if evidence.invocation(&request.execution_id).is_some() {
                 return Err(AgentError::InvalidInput(
                     "execution ID already belongs to a saved invocation".into(),
-                ));
-            }
-            if snapshot.invocations.len() >= SessionSnapshot::MAX_INVOCATIONS {
-                return Err(AgentError::InvalidInput(
-                    "session retained invocation limit reached".into(),
                 ));
             }
             // Asked of the turns saved so far, under the lock that admits
             // the next: an app it names was drawn before it.
             app_sources::validate_against(&request.user_message, |execution| {
-                snapshot
-                    .invocations
-                    .iter()
-                    .find(|record| &record.request.execution_id == execution)
+                evidence.invocation(execution).map(|(_, record)| record)
             })
             .map_err(AgentError::UnknownApp)?;
             // A steered message's offset is its target's saved event count.
@@ -1280,13 +1302,13 @@ impl SessionManager {
                 .first()
                 .and_then(|edge| edge.target.as_ref())
                 .map(|target| {
-                    SteeringPosition::at_admission(target, &snapshot.invocations)
-                        .map(SteeringPosition::offset)
-                        .ok_or_else(|| {
-                            AgentError::InvalidInput(
-                                "steering target is not a saved invocation".into(),
-                            )
-                        })
+                    SteeringPosition::at_admission(target, |target| {
+                        evidence.invocation(target).map(|(_, record)| record)
+                    })
+                    .map(SteeringPosition::offset)
+                    .ok_or_else(|| {
+                        AgentError::InvalidInput("steering target is not a saved invocation".into())
+                    })
                 })
                 .transpose()?;
             let NoteSelection { retired, taken } =
@@ -1300,6 +1322,7 @@ impl SessionManager {
                 request,
                 actor,
                 initiation,
+                host_facts,
                 notes: taken,
                 // The first turn saved after a fork or a switch takes it,
                 // whatever its kind: it is the first to run in that session.
@@ -1414,11 +1437,8 @@ impl SessionManager {
         self.evidence
             .lock()
             .await
-            .observed()?
-            .invocations
-            .iter()
-            .find(|record| &record.request.execution_id == id)
-            .cloned()
+            .invocation(id)
+            .map(|(_, record)| record.clone())
     }
     /// Whether current observed evidence names a provider context, including a
     /// publication write whose acknowledgement failed.
@@ -1439,14 +1459,8 @@ impl SessionManager {
     ) -> Result<(), AgentError> {
         let evidence = self.evidence.lock().await;
         let review = evidence
-            .observed()
-            .and_then(|snapshot| {
-                snapshot
-                    .invocations
-                    .iter()
-                    .find(|record| &record.request.execution_id == request.execution_id())
-            })
-            .and_then(|record| {
+            .invocation(request.execution_id())
+            .and_then(|(_, record)| {
                 record.events.iter().find_map(|event| match event.update() {
                     ExecutionUpdate::PermissionRequested {
                         id,
@@ -1530,17 +1544,15 @@ impl SessionManager {
         mutation: QueueMutation,
         actor: Option<ActionContext>,
     ) -> Result<QueueHistoryRecord, StorageError> {
-        let snapshot = evidence
+        evidence
             .observed()
             .ok_or_else(|| StorageError::Corrupt("queue has no session".into()))?;
         let scheduling_length = mutation
             .id()
             .map(|id| {
-                snapshot
-                    .invocations
-                    .iter()
-                    .find(|record| &record.request.execution_id == id)
-                    .map(|record| record.scheduling.len())
+                evidence
+                    .invocation(id)
+                    .map(|(_, record)| record.scheduling.len())
                     .ok_or_else(|| StorageError::Corrupt("queue mutation has no invocation".into()))
             })
             .transpose()?;
@@ -1678,13 +1690,7 @@ impl SessionManager {
     /// otherwise). `false` before it is loaded. Once accepted, a turn stays
     /// accepted.
     pub async fn accepts_turn(&self, turn: &ExecutionId) -> bool {
-        let evidence = self.evidence.lock().await;
-        evidence.observed().is_some_and(|snapshot| {
-            snapshot
-                .invocations
-                .iter()
-                .any(|invocation| &invocation.request.execution_id == turn)
-        })
+        self.evidence.lock().await.invocation(turn).is_some()
     }
     /// Whether the conversation has room to record `record`: room for one
     /// more, or the same record already recorded
@@ -1735,11 +1741,9 @@ impl SessionManager {
         }
         let snapshot = evidence.observed().ok_or(ArtifactRecordError::NotLoaded)?;
         let accepted = |turn: &ExecutionId| {
-            snapshot
-                .invocations
-                .iter()
-                .find(|invocation| &invocation.request.execution_id == turn)
-                .map(|invocation| invocation.actor.clone())
+            evidence
+                .invocation(turn)
+                .map(|(_, invocation)| invocation.actor.clone())
         };
         // The same record again, by the same person in the same turn under
         // any request, while it is still its name's newest, is already
@@ -1973,7 +1977,12 @@ impl SessionManager {
         let snapshot = evidence
             .observed()
             .ok_or(super::PlanRecordError::NotLoaded)?;
-        let record = super::plans::next(snapshot, turn, steps)?;
+        let record = super::plans::next(
+            snapshot,
+            |turn| evidence.invocation(turn).is_some(),
+            turn,
+            steps,
+        )?;
         evidence
             .record(vec![SessionChange::Plan(record.clone())])
             .map_err(super::PlanRecordError::Storage)?;
@@ -2598,17 +2607,9 @@ impl SessionManager {
         let usage = if let Some(usage) = evidence.event_usage.get(event.execution_id()) {
             *usage
         } else {
-            let record = evidence
-                .observed()
-                .and_then(|snapshot| {
-                    snapshot
-                        .invocations
-                        .iter()
-                        .find(|record| &record.request.execution_id == event.execution_id())
-                })
-                .ok_or_else(|| {
-                    AgentError::Protocol("provider observation has no submitted invocation".into())
-                })?;
+            let (_, record) = evidence.invocation(event.execution_id()).ok_or_else(|| {
+                AgentError::Protocol("provider observation has no submitted invocation".into())
+            })?;
             let usage = ObservationUsage::from_events(&record.events)?;
             evidence
                 .event_usage
@@ -2785,11 +2786,8 @@ impl SessionManager {
     pub(crate) async fn initiation_of(&self, id: &ExecutionId) -> Option<Initiation> {
         let evidence = self.evidence.lock().await;
         evidence
-            .observed()?
-            .invocations
-            .iter()
-            .find(|record| &record.request.execution_id == id)
-            .map(|record| record.initiation.clone())
+            .invocation(id)
+            .map(|(_, record)| record.initiation.clone())
     }
 
     /// Narrow observed scheduling lookup for supervisor recovery.
@@ -2798,12 +2796,7 @@ impl SessionManager {
         id: &ExecutionId,
     ) -> Option<(usize, InvocationSchedulingEvent)> {
         let evidence = self.evidence.lock().await;
-        let (index, record) = evidence
-            .observed()?
-            .invocations
-            .iter()
-            .enumerate()
-            .find(|(_, record)| &record.request.execution_id == id)?;
+        let (index, record) = evidence.invocation(id)?;
         Some((index, record.scheduling.last()?.clone()))
     }
 
@@ -2838,12 +2831,7 @@ impl SessionManager {
     ) -> Result<ExecutionOutcome, AgentError> {
         let error = error.bounded();
         let mut evidence = self.evidence.lock().await;
-        let Some(index) = evidence.observed().and_then(|snapshot| {
-            snapshot
-                .invocations
-                .iter()
-                .position(|record| &record.request.execution_id == id)
-        }) else {
+        let Some((index, _)) = evidence.invocation(id) else {
             return Err(error);
         };
         let prior = evidence.observed().expect("matched invocation").invocations[index]

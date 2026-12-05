@@ -17,6 +17,7 @@ import type {
   ChannelDraft,
   ChannelFailure,
   ChannelStep,
+  OwnerOption,
   ResourceKind,
 } from "../../model/channel-draft"
 import * as channelCreation from "../../application/usecases/channel-creation"
@@ -463,6 +464,10 @@ const workspaceSlice = createSlice({
       sessions.sessionRead(state, payload),
     setComposerText: (state, { payload }: Payload<{ sessionId: string; text: string }>) =>
       sessions.composerTextChanged(state, payload),
+    composerDraftKept: (
+      state,
+      { payload }: Payload<{ sessionId: string; revision: number }>,
+    ) => sessions.composerDraftKept(state, payload),
     composerImagesAdded: (
       state,
       { payload }: Payload<{ sessionId: string; images: readonly DraftImage[] }>,
@@ -528,6 +533,10 @@ const workspaceSlice = createSlice({
     ) => channelCreation.channelCreationOpened(state, payload),
     channelCreationClosed: (state, { payload }: Payload<{ opening: string }>) =>
       channelCreation.channelCreationClosed(state, payload),
+    channelOwnersRead: (
+      state,
+      { payload }: Payload<{ opening: string; owners: readonly OwnerOption[] }>,
+    ) => channelCreation.channelOwnersRead(state, payload),
     channelDrafted: (
       state,
       {

@@ -14,14 +14,7 @@ import { Button } from "@nessa-ui/react/button"
 import { DeviceFigure, type DeviceFigureKind } from "@nessa-ui/react/device-figure"
 import { LoadingText } from "@nessa-ui/react/loading-text"
 import { Meter } from "@nessa-ui/react/meter"
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useId,
-  useState,
-  type ReactNode,
-} from "react"
+import { useContext, useEffect, useId, useState, type ReactNode } from "react"
 import { linkedOn, type LinkedDevice } from "../../model/linked-device"
 import { LinkedDevicesTab } from "../../settings/ui/linked-devices-tab"
 import { PageHeader } from "@nessa-ui/react/page-header"
@@ -39,19 +32,21 @@ import {
   type Usage,
 } from "../model/devices"
 import { AddGateway, listeningPort } from "./add-gateway"
+import { AddOrganization } from "./add-organization"
+import { MacOrganization } from "../../org-link"
+import { useGatewayRegistry } from "../../settings/ui/settings-wiring"
+import { openInBrowser } from "../../settings/adapters/boat-gateway"
+import { hasNativeHost } from "../../../host"
+import { browserHostedReturn, nativeHostedReturn } from "../adapters/hosted-return"
+
+/** Where a hosted organization's sign-in returns, in this host. */
+const hostedReturn = hasNativeHost()
+  ? nativeHostedReturn()
+  : browserHostedReturn(window.location.origin)
+const openOrganizationSignIn = openInBrowser(hasNativeHost())
 import "./devices.css"
-
-const Gateway = createContext<DevicesGateway | undefined>(undefined)
-
-export function DevicesProvider({
-  gateway,
-  children,
-}: {
-  gateway: DevicesGateway | undefined
-  children: ReactNode
-}) {
-  return <Gateway.Provider value={gateway}>{children}</Gateway.Provider>
-}
+import { BackButton } from "./back-button"
+import { DevicesGatewayContext as Gateway } from "./devices-context"
 
 /** What the page last read. `undefined`: not answered yet. */
 interface Read {
@@ -105,11 +100,13 @@ type Page =
   | { readonly kind: "add-cloud" }
   | { readonly kind: "add-phone" }
   | { readonly kind: "add-gateway" }
+  | { readonly kind: "add-organization" }
 
-export function DevicesView() {
+export default function DevicesView() {
   const gateway = useContext(Gateway)
   const devices = useDevices(gateway)
   const [page, setPage] = useState<Page>({ kind: "list" })
+  const registry = useGatewayRegistry()
   if (!gateway)
     return (
       <div className="devices-page" data-devices-page="none">
@@ -119,6 +116,16 @@ export function DevicesView() {
       </div>
     )
   const list = () => setPage({ kind: "list" })
+  if (page.kind === "add-organization")
+    return (
+      <AddOrganization
+        registry={registry}
+        hostedReturn={hostedReturn}
+        openInBrowser={openOrganizationSignIn}
+        onBack={() => setPage({ kind: "add" })}
+        onDone={list}
+      />
+    )
   if (page.kind === "add-gateway" && gateway.gatewayPairing)
     return (
       <AddGateway
@@ -132,14 +139,17 @@ export function DevicesView() {
       <AddDevice
         onBack={list}
         gateways={gateway.gatewayPairing !== undefined}
+        organizations={registry !== undefined}
         onPick={(kind) =>
           setPage({
             kind:
               kind === "gateway"
                 ? "add-gateway"
-                : kind === "phone"
-                  ? "add-phone"
-                  : "add-cloud",
+                : kind === "organization"
+                  ? "add-organization"
+                  : kind === "phone"
+                    ? "add-phone"
+                    : "add-cloud",
           })
         }
       />
@@ -234,6 +244,7 @@ function DevicesList({
       ) : (
         <>
           <HubSection hub={read.hub ?? null} />
+          <MacOrganization />
           <section className="devices-section" aria-label="Your devices">
             <div className="devices-grid" data-devices-list>
               <CloudTiles boat={read.cloud} seen={read} onOpen={onCloud} />
@@ -438,7 +449,7 @@ function LinkedTiles({ linked }: { linked: readonly LinkedDevice[] | null | unde
   ))
 }
 
-type AddKind = "gateway" | "phone" | "cloud"
+type AddKind = "gateway" | "organization" | "phone" | "cloud"
 
 const addKinds: readonly {
   kind: AddKind
@@ -452,6 +463,12 @@ const addKinds: readonly {
     name: "Gateway",
     detail: "Reads only conversations you share",
   },
+  {
+    kind: "organization",
+    art: "laptop",
+    name: "Organization",
+    detail: "Sign in to your team's gateway",
+  },
   { kind: "phone", art: "phone", name: "Phone", detail: "Talk to the hub from anywhere" },
   {
     kind: "cloud",
@@ -464,12 +481,14 @@ const addKinds: readonly {
 /** "Add device": which kind, then that kind's own way in. */
 function AddDevice({
   gateways,
+  organizations,
   onBack,
   onPick,
 }: {
   onBack: () => void
   onPick: (kind: AddKind) => void
   gateways: boolean
+  organizations: boolean
 }) {
   return (
     <div className="devices-page" data-devices-page="add-device">
@@ -481,6 +500,7 @@ function AddDevice({
       <div className="devices-grid">
         {addKinds
           .filter((each) => each.kind !== "gateway" || gateways)
+          .filter((each) => each.kind !== "organization" || organizations)
           .map((each) => (
             <button
               key={each.kind}
@@ -641,33 +661,3 @@ function CloudPage({
     </div>
   )
 }
-
-function BackButton({ onBack }: { onBack: () => void }) {
-  return (
-    <button
-      type="button"
-      className="devices-back"
-      onClick={onBack}
-      data-devices-action="back"
-    >
-      {back}
-      Devices
-    </button>
-  )
-}
-
-const back = (
-  <svg
-    viewBox="0 0 16 16"
-    width="14"
-    height="14"
-    aria-hidden="true"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d="M10 3 5 8l5 5" />
-  </svg>
-)

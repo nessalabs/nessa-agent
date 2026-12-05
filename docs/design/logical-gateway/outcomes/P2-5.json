@@ -1,0 +1,34 @@
+[
+  {
+    "id": "S1b",
+    "item": "`token_usage` / `UsageLedger` inside S1",
+    "sites": [
+      "crates/nessa-conversation/src/application/ports.rs",
+      "crates/nessa-conversation/src/infrastructure/store/usage_ledger.rs",
+      "crates/nessa-conversation/src/application/service/usage_ledger.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["EgressStore"],
+        "phase": "P2-5"
+      }
+    ],
+    "text": "Being retired: replaced by the egress ledger (`EgressStore`), P2-5",
+    "note": "Contracts 3, 12, 19; enterprise-contracts.md section 3. The agent's self-reported `token_usage` table is deleted by the first P2-5 egress pull request (thread 5a), which removes this row and adds N-P5-1. The authority for usage is the egress ledger row in `u_<deployment>`, one per upstream request, keyed by `(store_incarnation, request_id)`."
+  },
+  {
+    "id": "A26",
+    "item": "MCP authorization refresh `slots` / `flights` (single flight) **[new]**",
+    "sites": ["crates/nessa-mcp-authorization/src/application/owner.rs"],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["SecretStore"],
+        "phase": "P2-5"
+      }
+    ],
+    "text": "Port `SecretStore` CAS refresh, P2-5",
+    "note": "Contract 13. Profile / org scope: team/org-owned connectors only in team chats."
+  }
+]

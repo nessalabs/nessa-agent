@@ -1,11 +1,21 @@
 namespace NessaIssues {
     // Who owns an issue: `person:<id>` or `group:<id>`, inside one
-    // organization. A person is a member of their own owner.
+    // organization. A person is a member of their own owner and of every
+    // group in their closure.
     entity Owner;
     entity Person in [Owner] {
         organization: String
     };
     entity Thread;
+    type Grantee = {
+        owner: Owner,
+        kind: String
+    };
+    type Share = {
+        subject: Owner,
+        capabilities: Set<String>,
+        endsAtMs?: Long
+    };
     entity Issue {
         owner: Owner,
         organization: String
@@ -17,6 +27,26 @@ namespace NessaIssues {
             onIssue: Bool,
             role: String,
             closed: Bool
+        }
+    };
+    action "use" appliesTo {
+        principal: Person,
+        resource: Issue,
+        context: {}
+    };
+    action "readShared", "commentShared" appliesTo {
+        principal: Person,
+        resource: Issue,
+        context: {
+            share: Share,
+            nowMs: Long
+        }
+    };
+    action "share" appliesTo {
+        principal: Person,
+        resource: Issue,
+        context: {
+            grantee?: Grantee
         }
     };
     action "readGithub" appliesTo {

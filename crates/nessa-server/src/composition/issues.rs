@@ -15,6 +15,7 @@ use std::{
 #[derive(Clone)]
 pub(super) struct ComposedIssues {
     pub(super) service: Arc<IssuesService>,
+    pub(super) store: Arc<LocalIssueStore>,
     #[cfg(unix)]
     pub(super) outbox: Arc<dyn nessa_issues::application::NoteOutbox>,
     #[cfg(unix)]
@@ -44,6 +45,8 @@ pub(super) fn compose(
     namespace: &Path,
     external: Option<Arc<dyn ExternalIssues>>,
     linked: Option<Arc<dyn LinkedWorkSource>>,
+    groups: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>,
+    shares: Arc<dyn nessa_auth::application::resource_shares::ShareRows>,
 ) -> Option<ComposedIssues> {
     let root = super::local_auth::conversation_root(namespace);
     let path = root.join("issues.sqlite3");
@@ -63,7 +66,7 @@ pub(super) fn compose(
         }
     };
     let policy = match CedarIssuePolicyEvaluator::new() {
-        Ok(policy) => policy,
+        Ok(policy) => policy.with_groups(groups).with_shares(shares),
         Err(_) => {
             tracing::error!("issues unavailable: the issue policies did not load");
             return None;
@@ -89,6 +92,7 @@ pub(super) fn compose(
     }
     Some(ComposedIssues {
         service: Arc::new(service),
+        store: store.clone(),
         #[cfg(unix)]
         outbox: store.clone(),
         #[cfg(unix)]
@@ -421,5 +425,64 @@ mod tests {
             identity(&json!({"id": 0, "full_name": "a/b"})),
             Err(SourceError::Unreachable)
         );
+    }
+}
+
+pub(super) struct IssueChannelWork(pub(super) Arc<LocalIssueStore>);
+
+impl crate::conversation::application::ChannelWork for IssueChannelWork {
+    fn holds(
+        &self,
+        owner: &Owner,
+        channel: &crate::conversation::domain::ChannelId,
+    ) -> Result<bool, crate::conversation::application::ConversationError> {
+        self.0
+            .holds_project(owner, channel.as_str())
+            .map_err(|_| crate::conversation::application::ConversationError::Unavailable)
+    }
+}
+
+pub(super) struct IssueShares(pub(super) Arc<IssuesService>);
+
+impl crate::conversation::application::IssueShareAdmission for IssueShares {
+    fn admit_issue_share<'a>(
+        &'a self,
+        organization: &'a nessa_auth::domain::OrganizationId,
+        principal: &'a nessa_auth::domain::PrincipalId,
+        issue: &'a str,
+        grantee: Option<&'a nessa_auth::domain::OwnerRef>,
+    ) -> crate::conversation::application::ConversationFuture<'a, ()> {
+        use crate::conversation::application::ConversationError;
+        Box::pin(async move {
+            let id = nessa_issues::domain::IssueId::new(issue)
+                .map_err(|_| ConversationError::NotFound)?;
+            match self
+                .0
+                .sharing_owner(organization, principal, id, grantee)
+                .await
+            {
+                Ok(_) => Ok(()),
+                Err(nessa_issues::application::IssueError::NotFound) => {
+                    Err(ConversationError::NotFound)
+                }
+                Err(_) => Err(ConversationError::Unavailable),
+            }
+        })
+    }
+
+    fn shared_issue<'a>(
+        &'a self,
+        organization: &'a nessa_auth::domain::OrganizationId,
+        issue: &'a str,
+    ) -> crate::conversation::application::ConversationFuture<'a, Option<(Owner, String)>> {
+        Box::pin(async move {
+            let Ok(id) = nessa_issues::domain::IssueId::new(issue) else {
+                return Ok(None);
+            };
+            self.0
+                .shared_issue(organization, id)
+                .await
+                .map_err(|_| crate::conversation::application::ConversationError::Unavailable)
+        })
     }
 }

@@ -1,5 +1,3 @@
-//! SQLite-backed semantic conversation records with one writer per identity.
-
 #![deny(missing_docs)]
 
 #[cfg(test)]
@@ -10,7 +8,7 @@ use super::{
     record_lifecycle::{join, shutdown_result, StorageOwner},
     record_source::CachedCommittedRead,
     record_writer::RecordWriter,
-    save_batch::{RecordRuntime, RecordStoreOptions, SaveCommits},
+    save_batch::{RecordLocation, RecordRuntime, RecordStoreOptions, SaveCommits},
     terminal_discovery::TerminalCache,
 };
 use crate::application::agent_execution::caller_wake::contain_caller_wake;
@@ -48,16 +46,16 @@ use tokio::sync::{Mutex as AsyncMutex, OnceCell};
 /// The count includes payload and the event store envelope, not disk I/O.
 pub const MAX_STORED_RECORD_BYTES: usize = 1024 * 1024;
 
-/// Shared SQLite record storage for all conversations in one server process.
 /// An `Arc` of this adapter shares one runtime and excludes concurrent managers for the same ID.
 pub struct RecordStorage {
     root: PathBuf,
-    options: SqliteOptions,
+    location: RecordLocation,
     saves: Arc<SaveCommits>,
     runtime: Arc<OnceCell<RecordRuntime>>,
     pub(super) owner: Arc<StorageOwner>,
     changes: RecordChanges,
     pub(super) committed_views: Arc<Mutex<HashMap<Scope, Arc<CachedCommittedRead>>>>,
+    pub(super) admissions: Arc<tokio::sync::Mutex<()>>,
     pub(super) terminal_cache: Arc<TerminalCache>,
     #[cfg(test)]
     lose_reset_reply: Arc<AtomicBool>,
@@ -65,23 +63,24 @@ pub struct RecordStorage {
     pub(super) committed_read_gate: Mutex<Option<CommittedReadGate>>,
 }
 
+const RECORDS_FILE: &str = "records.sqlite3";
+
 impl RecordStorage {
-    pub(super) fn command_path(&self) -> PathBuf {
-        self.options.path.clone()
-    }
     /// Verifies the private records directory. Composition calls
     /// [`Self::initialize`] before accepting conversations.
     pub fn new(root: impl Into<PathBuf>) -> Result<Self, StorageError> {
         let root = root.into();
         nessa_local_storage::create_directory(&root)
             .map_err(|error| StorageError::Io(error.to_string()))?;
-        let options = SqliteOptions::new(root.join("records.sqlite3"));
+        let location =
+            RecordLocation::Sqlite(Box::new(SqliteOptions::new(root.join(RECORDS_FILE))));
         Ok(Self {
             root,
-            options,
+            location,
             saves: Arc::new(SaveCommits::new()),
             runtime: Arc::new(OnceCell::new()),
             owner: Arc::default(),
+            admissions: Arc::default(),
             changes: RecordChanges::default(),
             committed_views: Arc::new(Mutex::new(HashMap::new())),
             terminal_cache: Arc::default(),
@@ -90,6 +89,46 @@ impl RecordStorage {
             #[cfg(test)]
             committed_read_gate: Mutex::new(None),
         })
+    }
+
+    /// Keep the records in the deployment's shared Postgres store.
+    #[cfg(feature = "postgres")]
+    pub fn shared(
+        root: impl Into<PathBuf>,
+        options: event_stream::infrastructure::PostgresOptions,
+    ) -> Result<Self, StorageError> {
+        let mut storage = Self::new(root)?;
+        storage.location = RecordLocation::Postgres(Box::new(options));
+        Ok(storage)
+    }
+
+    /// The fence the record store under `root` already holds; 0 when there is none.
+    pub async fn stored_fence(root: &std::path::Path) -> Result<u64, StorageError> {
+        let path = root.join(RECORDS_FILE);
+        if !path.exists() {
+            return Ok(0);
+        }
+        let mut probe = SqliteOptions::new(path);
+        probe.fence = event_stream::FenceEpoch::UNFENCED;
+        match <event_stream::infrastructure::SqliteStore as event_stream::EventStore>::open(probe)
+            .await
+        {
+            Ok(store) => {
+                event_stream::EventStore::close(&store)
+                    .await
+                    .map_err(store_error)?;
+                Ok(0)
+            }
+            Err(event_stream::Error::Deposed { fence }) => Ok(fence.0),
+            Err(error) => Err(store_error(error)),
+        }
+    }
+
+    /// Write under the leader's `epoch`.
+    #[must_use]
+    pub fn fenced(mut self, epoch: u64) -> Self {
+        self.location = self.location.fenced(event_stream::FenceEpoch(epoch));
+        self
     }
 
     /// Register local payloadless interest in `id` without opening a writer,
@@ -181,7 +220,7 @@ impl RecordStorage {
         self.owner.initialize()?;
         contain_caller_wake(
             "record storage runtime",
-            initialize_runtime(&self.runtime, &self.options, &self.saves),
+            initialize_runtime(&self.runtime, &self.location, &self.saves),
         )
         .await
     }
@@ -208,9 +247,8 @@ impl RecordStorage {
         }
         let runtime = self.runtime().await?.clone();
         let batch = self
-            .options
-            .failure_injection
-            .is_none()
+            .location
+            .groups_saves()
             .then(|| Arc::clone(&self.saves));
         let stream_id =
             StreamId::new(id.as_str()).map_err(|error| StorageError::Io(error.to_string()))?;
@@ -229,9 +267,7 @@ impl RecordStorage {
         #[cfg(test)]
         let lose_reset_reply = self.lose_reset_reply.clone();
         tokio::spawn(async move {
-            let writer = RecordWriter::replay(&runtime, id, stream)
-                .await?
-                .with_changes(changes.clone());
+            let writer = RecordWriter::replay(&runtime, id, stream, Some(changes.clone())).await?;
             Ok(Some(Box::new(RecordLease {
                 inner: Arc::new(LeaseInner {
                     _reservation: reservation,
@@ -264,7 +300,7 @@ impl RecordStorage {
         let journal = SessionPaths::new(&self.root, &id).journal;
         let owner = self.owner.clone();
         let cell = self.runtime.clone();
-        let options = self.options.clone();
+        let location = self.location.clone();
         let saves = self.saves.clone();
         let changes = self.changes.clone();
         tokio::spawn(async move {
@@ -277,7 +313,7 @@ impl RecordStorage {
             .await
             .map_err(|error| StorageError::Io(error.to_string()))??;
             owner.initialize()?;
-            let runtime = initialize_runtime(&cell, &options, &saves).await?;
+            let runtime = initialize_runtime(&cell, &location, &saves).await?;
             let stream_id = StreamId::new(id.as_str())
                 .map_err(|error| StorageError::Corrupt(error.to_string()))?;
             let Some(stream) = runtime.find_stream(&stream_id).await.map_err(store_error)? else {
@@ -404,7 +440,7 @@ impl SessionStorage for RecordStorage {
             let (completion, work) = self.owner.close()?;
             if let Some(work) = work {
                 let runtime = self.runtime.clone();
-                let options = self.options.clone();
+                let location = self.location.clone();
                 let saves = Arc::clone(&self.saves);
                 tokio::spawn(async move {
                     let read = tokio::task::spawn_blocking(move || {
@@ -419,7 +455,7 @@ impl SessionStorage for RecordStorage {
                     .await
                     .unwrap_or_else(|error| Err(StorageError::Io(error.to_string())));
                     let cleanup = if work.initialized {
-                        match initialize_runtime(&runtime, &options, &saves).await {
+                        match initialize_runtime(&runtime, &location, &saves).await {
                             Ok(runtime) => match runtime
                                 .shutdown(Duration::from_secs(10))
                                 .await
@@ -517,7 +553,7 @@ fn scaled_config() -> RuntimeConfig {
 
 async fn initialize_runtime<'a>(
     cell: &'a OnceCell<RecordRuntime>,
-    options: &SqliteOptions,
+    location: &RecordLocation,
     saves: &Arc<SaveCommits>,
 ) -> Result<&'a RecordRuntime, StorageError> {
     let saves = Arc::clone(saves);
@@ -525,7 +561,7 @@ async fn initialize_runtime<'a>(
         let config = scaled_config();
         event_stream::Runtime::open(
             RecordStoreOptions {
-                sqlite: options.clone(),
+                location: location.clone(),
                 saves,
             },
             config,
@@ -608,9 +644,13 @@ impl LeaseState {
         let replacement = receipt
             .replacement
             .ok_or_else(|| StorageError::Corrupt("reset returned no replacement stream".into()))?;
-        self.writer = RecordWriter::replay(&inner.runtime, self.writer.id().clone(), replacement)
-            .await?
-            .with_changes(inner.changes.clone());
+        self.writer = RecordWriter::replay(
+            &inner.runtime,
+            self.writer.id().clone(),
+            replacement,
+            Some(inner.changes.clone()),
+        )
+        .await?;
         self.reset_pending = None;
         Ok(())
     }
@@ -689,12 +729,24 @@ pub(super) fn store_error(error: event_stream::Error) -> StorageError {
         // retry it. `StoreInUse` is the database lock, answered as [`Busy`].
         event_stream::Error::StoreCorrupt(detail) => StorageError::Store(detail),
         event_stream::Error::StoreInUse => StorageError::Busy,
+        event_stream::Error::Deposed { .. } => StorageError::Store(error.to_string()),
         event_stream::Error::StreamUnavailable { .. }
         | event_stream::Error::StaleIncarnation { .. }
         | event_stream::Error::StreamNotFound => StorageError::Store(error.to_string()),
         other => StorageError::Io(other.to_string()),
     }
     .bounded()
+}
+
+#[cfg(test)]
+impl RecordStorage {
+    fn sqlite_options(&mut self) -> &mut SqliteOptions {
+        match &mut self.location {
+            RecordLocation::Sqlite(options) => options,
+            #[cfg(feature = "postgres")]
+            RecordLocation::Postgres(_) => panic!("these tests drive the SQLite store"),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -852,6 +904,7 @@ mod tests {
             },
             actor: ActionContext::new("user", "phone", "send").unwrap(),
             initiation: Initiation::owner(),
+            host_facts: None,
             notes: Vec::new(),
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Pending,
@@ -1086,7 +1139,7 @@ mod tests {
     async fn record_watch_backend_lost_ack_is_reconciled_before_publication() {
         let directory = tempfile::tempdir().unwrap();
         let mut storage = RecordStorage::new(directory.path().join("sessions")).unwrap();
-        storage.options.failure_injection =
+        storage.sqlite_options().failure_injection =
             Some(SqliteFailureInjection::AfterCommitAcknowledgementLost);
         let id = SessionId::new("lost-commit-watched").unwrap();
         let mut watch = storage.watch_committed(&id).unwrap();
@@ -1128,7 +1181,7 @@ mod tests {
     async fn rolled_back_record_write_leaves_watch_clean_until_actual_retry_commit() {
         let directory = tempfile::tempdir().unwrap();
         let mut storage = RecordStorage::new(directory.path().join("sessions")).unwrap();
-        storage.options.failure_injection = Some(SqliteFailureInjection::BeforeCommit);
+        storage.sqlite_options().failure_injection = Some(SqliteFailureInjection::BeforeCommit);
         let id = SessionId::new("refused-watched").unwrap();
         let mut watch = storage.watch_committed(&id).unwrap();
         let lease = storage.open(id.clone()).await.unwrap();
@@ -1161,7 +1214,8 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("sessions");
         let mut storage = RecordStorage::new(&root).unwrap();
-        storage.options.failure_injection = Some(SqliteFailureInjection::BeforeCleanupCommit);
+        storage.sqlite_options().failure_injection =
+            Some(SqliteFailureInjection::BeforeCleanupCommit);
         let id = SessionId::new("erase-private").unwrap();
         let mut watch = storage.watch_committed(&id).unwrap();
         let lease = storage.open(id.clone()).await.unwrap();
@@ -1188,6 +1242,7 @@ mod tests {
             },
             actor: ActionContext::new("user", "panel", "send").unwrap(),
             initiation: Initiation::owner(),
+            host_facts: None,
             notes: Vec::new(),
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Pending,
@@ -1359,6 +1414,97 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_next_writer_completes_the_sealed_units_of_a_save_left_open() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().join("sessions");
+        let storage = RecordStorage::new(&root).unwrap();
+        let id = SessionId::new("taken-over").unwrap();
+        let lease = storage.open(id.clone()).await.unwrap();
+        let (opened, prior) = opening(&id);
+        let original = lease
+            .save_changes(
+                lease.load().await.unwrap().binding().clone(),
+                vec![SessionSaveUnit::new(vec![opened]).unwrap()],
+            )
+            .await
+            .unwrap()
+            .next()
+            .clone();
+        let a_context =
+            ProviderContext::recorded_after(ExecutionSessionId::new("ctx-A").unwrap(), 0);
+        let b_context =
+            ProviderContext::recorded_after(ExecutionSessionId::new("ctx-B").unwrap(), 0);
+        let a = SessionChange::ProviderContext {
+            before: prior.provider_context.clone(),
+            after: a_context.clone(),
+        };
+        let b = SessionChange::ProviderContext {
+            before: a_context,
+            after: b_context,
+        };
+        let sealed = records::fold_changes(Some(&prior), std::slice::from_ref(&a)).unwrap();
+        let both = records::fold_changes(Some(&sealed), std::slice::from_ref(&b)).unwrap();
+        let a = SessionSaveUnit::new(vec![a]).unwrap();
+        let b = SessionSaveUnit::new(vec![b]).unwrap();
+        sql(
+            &root,
+            "CREATE TRIGGER reject_test BEFORE INSERT ON event_records WHEN instr(NEW.payload, CAST('ctx-B' AS BLOB)) > 0 BEGIN SELECT RAISE(ABORT, 'injected failure B'); END",
+        );
+        assert!(matches!(
+            lease
+                .save_changes(original.clone(), vec![a.clone(), b.clone()])
+                .await,
+            Err(StorageError::Io(_))
+        ));
+        assert_eq!(
+            lease.load().await.unwrap().state(),
+            SessionLoadState::Unfinished
+        );
+        assert_eq!(rows(&root), 3);
+        sql(&root, "DROP TRIGGER reject_test");
+        drop(lease);
+
+        let lease = storage.open_existing(id.clone()).await.unwrap().unwrap();
+        let loaded = lease.load().await.unwrap();
+        assert_eq!(loaded.state(), SessionLoadState::Published);
+        assert_eq!(loaded.snapshot(), Some(&sealed));
+        assert_eq!(loaded.binding().base(), 4);
+        assert_eq!(loaded.binding().generation(), original.generation() + 1);
+        assert_eq!(rows(&root), 4, "the sealed unit and its new completion");
+        drop(lease);
+        let lease = storage.open_existing(id.clone()).await.unwrap().unwrap();
+        assert_eq!(lease.load().await.unwrap().snapshot(), Some(&sealed));
+        assert_eq!(rows(&root), 4, "a second opening finds nothing open");
+        lease.save_changes(original, vec![a, b]).await.unwrap();
+        assert_eq!(lease.load().await.unwrap().snapshot(), Some(&both));
+        assert_eq!(
+            rows(&root),
+            6,
+            "the exact retry extends the completed prefix"
+        );
+        drop(lease);
+
+        let mut watch = storage.watch_committed(&id).unwrap();
+        let lease = storage.open_existing(id).await.unwrap().unwrap();
+        let mut wait = Box::pin(watch.changed());
+        assert!(
+            matches!(
+                wait.as_mut()
+                    .poll(&mut std::task::Context::from_waker(std::task::Waker::noop())),
+                std::task::Poll::Pending
+            ),
+            "replaying published saves tells no watcher"
+        );
+        drop(wait);
+        let reopened = lease.load().await.unwrap();
+        assert_eq!(reopened.state(), SessionLoadState::Published);
+        assert_eq!(reopened.snapshot(), Some(&both));
+        assert_eq!(rows(&root), 6);
+        drop(lease);
+        storage.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
     async fn completed_generation_retries_and_extends_without_duplicate_rows() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("sessions");
@@ -1462,7 +1608,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("sessions");
         let mut storage = RecordStorage::new(&root).unwrap();
-        storage.options.failure_injection = Some(SqliteFailureInjection::BeforeCommit);
+        storage.sqlite_options().failure_injection = Some(SqliteFailureInjection::BeforeCommit);
         let id = SessionId::new("erase-unresolved").unwrap();
         let lease = storage.open(id.clone()).await.unwrap();
         let (opened, _) = opening(&id);
@@ -1532,6 +1678,7 @@ mod tests {
             },
             actor: ActionContext::new("user", "phone", "send").unwrap(),
             initiation: Initiation::owner(),
+            host_facts: None,
             notes: Vec::new(),
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Pending,
@@ -2494,6 +2641,7 @@ mod tests {
                 },
                 actor: ActionContext::new("user", "phone", "send").unwrap(),
                 initiation: Initiation::owner(),
+                host_facts: None,
                 notes: Vec::new(),
                 handoff: None,
                 acknowledgement: SubmissionAcknowledgement::Pending,
@@ -2838,7 +2986,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("sessions");
         let mut storage = RecordStorage::new(&root).unwrap();
-        storage.options.failure_injection =
+        storage.sqlite_options().failure_injection =
             Some(SqliteFailureInjection::AfterLifecycleCommitAcknowledgementLost);
         let id = SessionId::new("conversation").unwrap();
         let lease = storage.open(id.clone()).await.unwrap();
@@ -2868,7 +3016,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("sessions");
         let mut storage = RecordStorage::new(&root).unwrap();
-        storage.options.failure_injection = Some(SqliteFailureInjection::BeforeCommit);
+        storage.sqlite_options().failure_injection = Some(SqliteFailureInjection::BeforeCommit);
         let id = SessionId::new("conversation").unwrap();
         let lease = storage.open(id.clone()).await.unwrap();
         let (change, snapshot) = opening(&id);
@@ -3056,9 +3204,9 @@ mod tests {
         drop(storage);
 
         let mut recovered = RecordStorage::new(&root).unwrap();
-        recovered.options.failure_injection = Some(SqliteFailureInjection::PauseBeforeCommit(
-            Duration::from_millis(700),
-        ));
+        recovered.sqlite_options().failure_injection = Some(
+            SqliteFailureInjection::PauseBeforeCommit(Duration::from_millis(700)),
+        );
         let recovered = Arc::new(recovered);
         let opening = tokio::spawn({
             let storage = recovered.clone();
@@ -3090,7 +3238,7 @@ mod tests {
         .unwrap();
         let loaded = lease.load().await.unwrap();
         assert_eq!(loaded.snapshot(), Some(&snapshot));
-        assert_eq!(loaded.state(), SessionLoadState::Unfinished);
+        assert_eq!(loaded.state(), SessionLoadState::Published);
         assert_eq!(loaded.binding(), &original);
         drop(lease);
         recovered.shutdown().await.unwrap();
@@ -3125,13 +3273,13 @@ mod tests {
         drop(storage);
 
         let mut recovered = RecordStorage::new(&root).unwrap();
-        recovered.options.failure_injection =
+        recovered.sqlite_options().failure_injection =
             Some(SqliteFailureInjection::AfterCommitAcknowledgementLost);
         let first = recovered.open_existing(id.clone()).await;
         if let Ok(Some(lease)) = first {
             let loaded = lease.load().await.unwrap();
             assert_eq!(loaded.snapshot(), Some(&snapshot));
-            assert_eq!(loaded.state(), SessionLoadState::Unfinished);
+            assert_eq!(loaded.state(), SessionLoadState::Published);
             assert_eq!(loaded.binding(), &original);
             drop(lease);
         }
@@ -3142,7 +3290,7 @@ mod tests {
         let lease = reopened.open_existing(id.clone()).await.unwrap().unwrap();
         let loaded = lease.load().await.unwrap();
         assert_eq!(loaded.snapshot(), Some(&snapshot));
-        assert_eq!(loaded.state(), SessionLoadState::Unfinished);
+        assert_eq!(loaded.state(), SessionLoadState::Published);
         assert_eq!(loaded.binding(), &original);
         drop(lease);
         let stream = reopened
@@ -3209,6 +3357,7 @@ mod tests {
             },
             actor: ActionContext::new("user", "phone", "send").unwrap(),
             initiation: Initiation::owner(),
+            host_facts: None,
             notes: Vec::new(),
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Pending,
@@ -3267,7 +3416,7 @@ mod tests {
         let id = SessionId::new("aborted-output").unwrap();
         let lease = storage.open_existing(id).await.unwrap().unwrap();
         let loaded = lease.load().await.unwrap();
-        assert_eq!(loaded.state(), SessionLoadState::Unfinished);
+        assert_eq!(loaded.state(), SessionLoadState::Published);
         let snapshot = loaded.snapshot().unwrap();
         assert_eq!(snapshot.invocations.len(), 1);
         assert_eq!(
@@ -3291,7 +3440,7 @@ mod tests {
             let (_, expected) = opening(&id);
             assert_eq!(lease.load().await.unwrap().snapshot(), Some(&expected));
             let loaded = lease.load().await.unwrap();
-            assert_eq!(loaded.state(), SessionLoadState::Unfinished);
+            assert_eq!(loaded.state(), SessionLoadState::Published);
             let change = partial_input(4 * 1024 * 1024);
             let published =
                 records::fold_changes(Some(&expected), std::slice::from_ref(&change)).unwrap();

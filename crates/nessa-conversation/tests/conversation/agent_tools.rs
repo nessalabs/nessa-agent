@@ -2122,8 +2122,18 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
         auto_pick: Some(AutoPick::Allowed),
         background: None,
         steps: Vec::new(),
+        asked_of: Some("person".into()),
     };
     record_ask(&service, metadata.as_ref(), &source, &ask).await;
+    let waiting = || async {
+        ConversationSummaries::asks_waiting(metadata.as_ref())
+            .await
+            .unwrap()
+            .into_iter()
+            .any(|(id, person)| id == source && person.as_str() == "person")
+    };
+    // The settle pass reads every waiting question, paused ones too.
+    assert!(waiting().await);
     let decision = |service: ConversationService| {
         let source = source.clone();
         async move {
@@ -2146,6 +2156,7 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
         .unwrap());
     let paused = decision(service.clone()).await;
     assert!(paused.auto_pick_paused);
+    assert!(waiting().await);
     assert_eq!(paused.auto_pick_due_at_ms, None);
     service.pick_due().await;
     assert_eq!(decision(service.clone()).await.outcome, None);
@@ -2167,6 +2178,7 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
         picked.outcome
     );
     assert_eq!(picked.auto_pick_due_at_ms, None);
+    assert!(!waiting().await);
     // And the agent was sent it, under the ask's own action.
     ran(&provider, "auto-pick-0123456789abcdef0123456789abcdef").await;
     // Settled, it is not paused or picked again.
@@ -2427,6 +2439,7 @@ async fn an_access_request_is_nessas_card_with_the_agents_reason() {
         service
             .request_access(
                 &asking,
+                &PrincipalId::new("person").unwrap(),
                 RaisedAccess::Auto,
                 "b".repeat(32),
                 "Needs it.".into()
@@ -3267,6 +3280,7 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         auto_pick: Some(AutoPick::Allowed),
         background: None,
         steps: Vec::new(),
+        asked_of: None,
     };
     let busy = |service: ConversationService| async move {
         service

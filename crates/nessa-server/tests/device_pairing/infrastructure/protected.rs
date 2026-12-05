@@ -39,6 +39,7 @@ use nessa_protocol::pairing::{
     },
     EnrollmentChannel, FrameReader, MAX_PROTECTED_REQUEST_BYTES, MAX_PROTECTED_RESPONSE_BYTES,
 };
+use nessa_server::conversation::domain::Creation;
 use nessa_server::{
     agents::application::{AgentProbe, AgentProbeEvidence},
     app::dependencies::RuntimeDependencies,
@@ -457,18 +458,21 @@ async fn a_phone_paired_by_code_reads_every_owned_conversation() {
     let device = pair(&fixture, address, "device").await;
     let conversation = Conversation::new(
         ConversationId::new(&Uuid::new_v4().to_string()).unwrap(),
-        nessa_auth::domain::Owner::person(
-            fixture.session.context().organization_id().clone(),
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                fixture.session.context().organization_id().clone(),
+                fixture.session.context().principal_id().clone(),
+            ),
             fixture.session.context().principal_id().clone(),
-        ),
-        "panel".into(),
-        "create".into(),
-        1,
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("model").unwrap(),
         ConversationApprovalMode::Ask,
-    )
-    .unwrap();
+    );
     let id = conversation.id().to_string();
     metadata.create(conversation).await.unwrap();
     let reads = |paired: &Paired| {
@@ -746,18 +750,21 @@ async fn an_environment_is_paired_but_never_shared_with() {
     );
     let conversation = Conversation::new(
         ConversationId::new(&Uuid::new_v4().to_string()).unwrap(),
-        nessa_auth::domain::Owner::person(
-            fixture.session.context().organization_id().clone(),
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                fixture.session.context().organization_id().clone(),
+                fixture.session.context().principal_id().clone(),
+            ),
             fixture.session.context().principal_id().clone(),
-        ),
-        "panel".into(),
-        "create".into(),
-        1,
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("model").unwrap(),
         ConversationApprovalMode::Ask,
-    )
-    .unwrap();
+    );
     let id = conversation.id().clone();
     metadata.create(conversation).await.unwrap();
     let policy = access_policy();
@@ -775,6 +782,7 @@ async fn an_environment_is_paired_but_never_shared_with() {
         principal_id: fixture.session.context().principal_id().clone(),
         surface_id: "panel".into(),
         action_id: "share-environment".into(),
+        person: None,
     };
     assert!(matches!(
         shares
@@ -819,18 +827,21 @@ async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
     let device = pair(&fixture, address, "device").await;
     let conversation = Conversation::new(
         ConversationId::new(&Uuid::new_v4().to_string()).unwrap(),
-        nessa_auth::domain::Owner::person(
-            fixture.session.context().organization_id().clone(),
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                fixture.session.context().organization_id().clone(),
+                fixture.session.context().principal_id().clone(),
+            ),
             fixture.session.context().principal_id().clone(),
-        ),
-        "panel".into(),
-        "create".into(),
-        1,
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("model").unwrap(),
         ConversationApprovalMode::Ask,
-    )
-    .unwrap();
+    );
     let id = conversation.id().clone();
     metadata.create(conversation).await.unwrap();
     let policy = access_policy();
@@ -848,6 +859,7 @@ async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
         principal_id: fixture.session.context().principal_id().clone(),
         surface_id: "panel".into(),
         action_id: "share-device".into(),
+        person: None,
     };
     assert!(
         shares
@@ -945,18 +957,21 @@ async fn a_peer_reads_only_what_it_was_granted() {
     let owned = || {
         Conversation::new(
             ConversationId::new(&Uuid::new_v4().to_string()).unwrap(),
-            nessa_auth::domain::Owner::person(
-                fixture.session.context().organization_id().clone(),
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    fixture.session.context().organization_id().clone(),
+                    fixture.session.context().principal_id().clone(),
+                ),
                 fixture.session.context().principal_id().clone(),
-            ),
-            "panel".into(),
-            "create".into(),
-            1,
+                "panel".into(),
+                "create".into(),
+                1,
+            )
+            .unwrap(),
             AgentId::Claude,
             ConversationModelId::new("model").unwrap(),
             ConversationApprovalMode::Ask,
         )
-        .unwrap()
     };
     let (granted, other) = (owned(), owned());
     let (id, ungranted) = (granted.id().clone(), other.id().clone());
@@ -967,6 +982,7 @@ async fn a_peer_reads_only_what_it_was_granted() {
         principal_id: fixture.session.context().principal_id().clone(),
         surface_id: "panel".into(),
         action_id: request.into(),
+        person: None,
     };
     let peer_credential = CredentialId::new(peer.credential.clone()).unwrap();
     // An access reader that answers about another credential (here, always
@@ -1543,18 +1559,21 @@ async fn an_idle_record_carrier_uses_product_wake_while_status_and_product_keep_
     .await;
     let conversation = Conversation::new(
         ConversationId::new(&Uuid::new_v4().to_string()).unwrap(),
-        nessa_auth::domain::Owner::person(
-            fixture.session.context().organization_id().clone(),
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                fixture.session.context().organization_id().clone(),
+                fixture.session.context().principal_id().clone(),
+            ),
             fixture.session.context().principal_id().clone(),
-        ),
-        "panel".into(),
-        "create".into(),
-        1,
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("model").unwrap(),
         ConversationApprovalMode::Ask,
-    )
-    .unwrap();
+    );
     let stream = Id::new(conversation.id().to_string()).unwrap();
     metadata.create(conversation).await.unwrap();
     let scope = Scope::new(

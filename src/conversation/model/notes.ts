@@ -35,6 +35,12 @@ export type NoteAuthor = {
   kind: "owner" | "grant" | "agent"
   /** The surface the gateway verified it was left from, a name for people. */
   surface: string
+  /** The person who left it through a share of the conversation. */
+  person?: string
+  /** That person's name as the gateway's registry held it when the view was read. */
+  personName?: string
+  /** True when that person is the one reading the view. */
+  you?: boolean
   /** The source turn for an agent note. */
   agent?: AgentSource
 }

@@ -46,6 +46,7 @@ impl ForwardNames {
         dir: &Path,
         owner: OwnerKind,
         pid: u32,
+        forward: u64,
         gateway: &str,
         generation: u64,
     ) -> Result<Self, NamesTooLong> {
@@ -53,6 +54,7 @@ impl ForwardNames {
         for part in [
             owner.label(),
             &pid.to_string(),
+            &forward.to_string(),
             gateway,
             &generation.to_string(),
         ] {
@@ -80,28 +82,29 @@ mod tests {
     #[test]
     fn names_differ_by_each_part_and_stay_short() {
         let dir = Path::new("/Users/someone/.nessa/s");
-        let base = ForwardNames::new(dir, OwnerKind::Cli, 10, "g1", 1).unwrap();
+        let base = ForwardNames::new(dir, OwnerKind::Cli, 10, 0, "g1", 1).unwrap();
         for other in [
-            ForwardNames::new(dir, OwnerKind::App, 10, "g1", 1).unwrap(),
-            ForwardNames::new(dir, OwnerKind::Cli, 11, "g1", 1).unwrap(),
-            ForwardNames::new(dir, OwnerKind::Cli, 10, "g2", 1).unwrap(),
-            ForwardNames::new(dir, OwnerKind::Cli, 10, "g1", 2).unwrap(),
+            ForwardNames::new(dir, OwnerKind::App, 10, 0, "g1", 1).unwrap(),
+            ForwardNames::new(dir, OwnerKind::Cli, 11, 0, "g1", 1).unwrap(),
+            ForwardNames::new(dir, OwnerKind::Cli, 10, 0, "g2", 1).unwrap(),
+            ForwardNames::new(dir, OwnerKind::Cli, 10, 0, "g1", 2).unwrap(),
+            ForwardNames::new(dir, OwnerKind::Cli, 10, 1, "g1", 1).unwrap(),
         ] {
             assert_ne!(other.control, base.control);
             assert_ne!(other.local, base.local);
         }
         assert_ne!(base.control, base.local);
         assert_eq!(
-            ForwardNames::new(dir, OwnerKind::Cli, 10, "g1", 1).unwrap(),
+            ForwardNames::new(dir, OwnerKind::Cli, 10, 0, "g1", 1).unwrap(),
             base
         );
-        let long = ForwardNames::new(dir, OwnerKind::Cli, 10, &"g".repeat(500), 1).unwrap();
+        let long = ForwardNames::new(dir, OwnerKind::Cli, 10, 0, &"g".repeat(500), 1).unwrap();
         assert!(long.local.as_os_str().len() < 60);
     }
 
     #[test]
     fn a_directory_too_deep_for_a_socket_is_refused() {
         let deep = PathBuf::from(format!("/{}", "d".repeat(100)));
-        assert!(ForwardNames::new(&deep, OwnerKind::Cli, 1, "g", 1).is_err());
+        assert!(ForwardNames::new(&deep, OwnerKind::Cli, 1, 0, "g", 1).is_err());
     }
 }

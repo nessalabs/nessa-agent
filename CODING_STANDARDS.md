@@ -26,9 +26,9 @@ must apply these merge gates together with [AGENTS.md](AGENTS.md),
    typed cases.
 6. **Checks that touch the change pass.** Formatters, linters, and the relevant
    `cargo` / `pnpm` suites for what you edited. `pnpm install` turns on a
-   pre-push hook ([scripts/pre-push.mjs](scripts/pre-push.mjs)) that runs what
-   `pnpm check:changed --plan --push --git` selects and refuses the push when one
-   fails. A Rust rule every crate holds goes in the `[workspace.lints]` table of
+   pre-push hook ([scripts/pre-push.mjs](scripts/pre-push.mjs)) that runs the
+   quick checks [scripts/push-plan.mjs](scripts/push-plan.mjs) selects for the
+   changed paths and refuses the push when one fails; CI runs the suites. A Rust rule every crate holds goes in the `[workspace.lints]` table of
    the root [Cargo.toml](Cargo.toml), with one line on why.
 7. **Degrade honestly.** Survivable edge failures stay survivable (log and
    continue). Apply [feature failure isolation](#feature-failure-isolation) at the owning boundary. Missing capabilities stay explicit no-ops — no fake success.
@@ -79,6 +79,19 @@ must apply these merge gates together with [AGENTS.md](AGENTS.md),
     shared schema. Published, never retyped. Where the owner cannot be reached
     in time, publish the rule as data and derive both sides from it.
 
+    A feature kept in its own folder is no exception. Isolation means its code
+    lives there and reaches owners through what they publish; it never means
+    rebuilding an owner inside the folder — its own client for a gateway
+    method family the window already reads, its own retry, its own copy of a
+    limit. When the owner lacks what the feature needs, the change adds it to
+    the owner. The [authority review](#authority-review) asks this before every
+    push, and `pnpm architecture` refuses the shapes it can see: a second
+    window module opening a gateway stream, or the subscriptions API, that
+    another module owns (`scripts/architecture/stream-owners.mjs`), and an
+    answer list with no way to say there is more and no cap that keeps it whole
+    (`scripts/architecture/answer-lists.mjs`; it confirms the named cap exists
+    and fits `maxItems`, and review confirms writes enforce it).
+
     The test, and it is not optional: change the rule where it is owned and see
     what fails. If nothing does, the copies are already lying. #122's review
     caught a path bound counted in code points by the schema, UTF-8 bytes by the
@@ -96,7 +109,12 @@ must apply these merge gates together with [AGENTS.md](AGENTS.md),
 15. **Design the order before the code.** Anything with retries, lost answers,
     or more than one action in flight on the same thing is designed before it
     is built: its states, the events that move between them, and the orderings
-    that can arrive, written as a table in the ADR or design document. Tests
+    that can arrive, written as a table in the ADR or design document. Before
+    drawing a new machine, list the machines that already own the same record
+    or lifecycle (a chat's loading, live and access-ended states are the chat
+    view's; a shared state name alone is not the same owner): the design adds
+    events to those rather than a second machine,
+    since a model of a copy proves only that the copy agrees with itself. Tests
     are written from that table, one row at least one test. A new state or
     ordering found later goes back into the table before it goes into code;
     patching the code alone grows a machine nobody wrote down.
@@ -184,6 +202,7 @@ member package's minimum version. Verify a claimed mismatch at the reviewed head
 The implementer runs this gate on their own diff before asking anyone else to
 review it, and hands over the result with the change:
 
+- The [authority review](#authority-review), first, before every push.
 - Every applicable dimension below, the agreement check, and gates 15, 16 and 17.
 - **Break it on purpose.** Change each rule the diff adds or touches — one at a
   time — and confirm a test fails, as a revert probe under
@@ -194,9 +213,134 @@ review it, and hands over the result with the change:
   board, not by a test.
 - The checks from gate 6, run on the tree being handed over.
 - For a UI change, the [browser verification](#browser-verification-for-ui)
-  scripts that cover it, extended to cover what the change adds.
+  scripts that cover it, extended to cover what the change adds, and the
+  [visual coherence review](#visual-coherence-review).
 
 A reviewer is the second pair of eyes, not the first.
+
+### Authority review
+
+Most review findings are symptoms of one fact with two owners: a second client
+for something the window already reads, a limit retyped, a yes/no decided in
+code where Cedar decides, a new concept that the sites built on the old one
+never heard about. Each copy breaks in its own way, so a reviewer finds them
+one round at a time. This review looks for the copy itself, before any other
+review, because removing it removes its bugs.
+
+Before every push, a fresh subagent runs it. Give it the base and head, what
+the change is for, and this section, but not your reasoning: you wrote the copy
+because you did not see the owner, so you are the wrong one to look. It
+answers, with a path for every claim:
+
+1. **What does the diff read, keep, decide, or follow?** Every fact, stream,
+   client, limit, policy question, and state the diff adds or touches.
+2. **Who already owns each one?** Search the whole repository — the gateway
+   method family, the store slice, the schema field, the Cedar action, the
+   state page — not only the folder the change sits in. "No owner" needs the
+   search that showed it.
+3. **Does the diff make a second one?** A second module that reads or
+   follows the same record, with its own snapshot, retry or access-ended
+   handling; a copy of a bound; a local permit or refusal where Cedar decides
+   (gate 18); a second state machine over a record or lifecycle another one owns (gate 15).
+   Each is a blocker, fixed by using or extending the owner, never by keeping
+   the two in step.
+4. **Did the diff change an assumption others build on?** A new kind of owner,
+   a new way to reach a record (a share, a group), a new page of something
+   once whole: list every site that decided on the old assumption, decide each,
+   and prefer one type the compiler makes every site handle.
+5. **Does every list it answers or reads say whether it is whole?** A summary
+   or count is made from the whole source, never from the part that fit.
+6. **When each await in the diff resumes, is it still acting for the owner
+   it started for?** A request, a connection, a sign-in attempt, a registry
+   entry, a lock holder: name the exact owner each continuation was started
+   for (its attempt, its entry, its `state`, its lock) and show where it
+   checks that owner before it reads or writes anything shared. A match on a
+   coarser key (the gateway id, an origin, a shared channel) is not that
+   check. Every owner that can be replaced while the await is out is a
+   variable in the state model, with a negative control for the unchecked
+   resume.
+7. **Does every answer from outside mean one thing everywhere?** For each
+   external answer the diff interprets (a provider's status and body, a
+   token's claims, a file another program wrote), the meanings live in one
+   table, and every reader in every language is tested against that table,
+   including the answers that are not success. A key repeated in a
+   policy-bearing object is refused, never resolved by whichever copy the
+   decoder kept.
+8. **What fails if a second owner appears tomorrow?** For each owner the diff
+   relies on or creates: a row in `scripts/architecture/stream-owners.mjs`, an
+   `x-whole` cap, a type, or a test. Where nothing can, say why.
+
+The result is the pull request's **Who owns what** table: each fact, its owner,
+and whether the change used it, extended it, or is the new owner and why. A
+push waits until the review reports no second owner. When the external review
+then finds one, the fix adds the check from question 8 in the same change, so
+the next agent meets the check before the reviewer.
+
+### Visual coherence review
+
+A screen can pass every behaviour check and still look like it came from
+another app: text in one card starts 4 px left of the card above it, an icon
+floats between the two lines of its row, Rename and Remove sit on every row
+while the rest of the app keeps them behind ⋯. Nobody is the owner of "looks
+like the rest" unless a review is, so a reviewer finds these one screenshot at
+a time, after the person does. This review looks at the screens before they
+are pushed.
+
+Before every push that changes a file
+[`scripts/visual-review/ui-sources.mjs`](scripts/visual-review/ui-sources.mjs)
+counts as UI, a fresh subagent runs it: `.claude/agents/visual-coherence-review.md`
+for Claude Code, the same brief for any other agent. Give it the base and
+head, what the change is for, the agreed mock if there is one, and this
+section, but not your view of how it looks.
+
+1. **Shoot the screens.** `node verification/desktop/scripts/coherence.mjs
+   --shots <dir>` shoots every screen the branch changes, in dark and light,
+   with a row hovered, and measures their rows. Each finding it prints is a
+   blocker: near-miss edges (text or icons of rows in one column that start
+   1-6 px apart), an icon off the first line of a two-line row, and a row
+   showing more than one action. A screen owns only the files whose view it
+   actually opens (its `open` step clicks through to a sheet or dialog), never
+   a whole folder. A changed file no screen shows is not run: add the screen to
+   `lib/coherence-screens.mjs` in the same change.
+2. **Shoot what it should look like.** For each changed screen, the nearest
+   screens the app already has with the same parts (a list of rows, a page
+   header, a picker, a dialog), and the mock's shots when there is a mock.
+3. **Compare, part by part,** and answer with a screenshot crop or a measured
+   number for every claim:
+   - **Same part, same component.** Is each row, button, menu, field, header
+     and empty state the one the app already draws (Nessa UI or
+     `src/desktop/ui/`), or a local copy? A local copy is a blocker, fixed by
+     using the owner, the visual form of the [authority review](#authority-review).
+   - **Same pattern.** Row actions live in the row's ⋯ menu, as session rows
+     have them; an add action is an icon button where the app's other lists
+     use one; a destructive action asks the way the app already asks.
+   - **One grid.** Rows in one column share their icon and text edges; icons
+     share a size; nested rows indent by the step the app's trees use; a
+     two-line row keeps its icon on the first line.
+   - **Tokens.** Spacing, type, colour and corner radius come from the
+     window's tokens, never fixed values; light and dark both read.
+   - **Emil's eye.** The [emil-design-eng](.claude/skills/emil-design-eng/SKILL.md)
+     skill's questions on hierarchy, density, alignment and states.
+   - **The mock.** Every gap between a screen and its mock shot.
+4. **Report.** A table of findings (screen, crop, what differs, the screen it
+   should match, blocker/major/minor), then a verdict: `clean`, or the open
+   findings. A push waits until the verdict is clean; a finding is fixed or
+   written down as a decision the person made, never left open.
+
+The result is the pull request's **Looks like the app** section: each changed
+screen beside the screen or mock it matches, the review's table, the line
+`**Verdict:** clean`, and the line `**Reviewed head:**` with the commit the
+review looked at. A change to such a file that alters nothing on screen (a
+renamed prop) says `**Verdict:** no visible change:` and why, instead, with the
+same reviewed head. The `Visual coherence review` workflow fails a pull request
+that changes UI sources without one of the two verdicts, without a screenshot
+for the first, or whose reviewed head is not the pull request's head: every
+push after the review needs the review again, so a green check never carries
+over to code nobody looked at. When a person or a later review still finds a
+visual inconsistency, the fix adds a probe to
+`verification/desktop/scripts/lib/coherence.mjs` or a screen to
+`coherence-screens.mjs` in the same change, so the next branch meets the check
+before the person.
 
 ### The review loop
 
@@ -218,7 +362,9 @@ A reviewer is the second pair of eyes, not the first.
   A separate agent, given every finding so far (fixed and open) and the code
   but not the patcher's view of it, writes down what is mostly producing them
   (an ownership in the wrong place, a missing type, one rule in two places, a
-  design that fights the codebase) and the simpler design that removes them.
+  design that fights the codebase), starting from the
+  [authority review](#authority-review)'s questions, and the simpler design
+  that removes them.
   Make that structural change, and review again — at most two more rounds.
   Still open after those, the work stops: push what is done to its branch —
   never `main` — and hand it off in a draft pull request and on its issue —
@@ -1170,6 +1316,40 @@ did not ask to, every follower caught up.
 - **Pull requests run a few short seeds** after the stress check in its job;
   the nightly load workflow runs many long ones.
 
+## Rules and their evidence
+
+A plan is checkable when each thing the person asked for is a rule, and each
+rule names the check that proves it. A new feature's plan is a feature file,
+`design/features/<area>/<feature>.md`, written before the code with the
+[spec-test skill](https://github.com/nessalabs/skills/blob/wip/skills/engineering/spec-test/SKILL.md)
+(its [rules and evidence](https://github.com/nessalabs/skills/blob/wip/skills/engineering/spec-test/references/rules-and-evidence.md)
+reference says which check fits which risk). `spec-test verify` fails a rule
+that has no passing check of its kind; a skipped, retried or vacuous check does
+not count. [design/features/host/update-run.md](design/features/host/update-run.md)
+is the worked example.
+
+- **Interleavings** are `[model]` rules. `Model rules:` names the state page's
+  TLA+ invariants as `page-id#Invariant`, and each one needs a negative control
+  in `scripts/state-docs/probes/` that breaks it. The state page still owns the
+  chart and the model; the feature links to it.
+- **Decisions** live in a pure step, in a crate with no I/O dependencies
+  (`nessa-host-core` is the example). Check the step once from every state
+  that holds its invariant, which covers every run length. When its values are
+  numbers and enums, prove it with Kani as a `[provable]` rule: a harness named
+  `proof_<prefix>_<number>` in a `#[cfg(kani)]` `*_proofs.rs` module, with a
+  `kani::cover!` for each case it is written for. When it carries text (ids,
+  versions), Kani is too slow; enumerate a small finite domain in a test named
+  `prop_<prefix>_<number>` as a `[property]` rule instead.
+- **Behavior** is a plain rule with `Required scenarios:`. Name a Rust test
+  `spec_<prefix>_<number>_<scenario>` and a TypeScript or Playwright test
+  `[ID|test|scenario] title`. App behavior still needs its
+  [conversation stress](#conversation-stress) step.
+
+The `state-models` job runs `scripts/spec-evidence.sh` when a feature file, a
+`*_proofs.rs` file or a state page changes. While rule evidence is new, that
+step is advisory: it reports a red result without failing the job. A feature
+that existed before its file needs one only when it changes.
+
 ## Adding a check to CI
 
 `.github/workflows/local-auth.yml` is the gate every pull request waits on, and
@@ -1180,7 +1360,10 @@ paid on every push, and on three runners if it lands in the matrix.
   again — runner, checkout, toolchain, a cold dependency graph — to do work that
   is often seconds long. `gateway-contract` is where a Linux-only or
   platform-independent check belongs; the `local-auth` matrix is for checks whose
-  answer genuinely differs by platform.
+  answer genuinely differs by platform. A check that reads the pull request's
+  title or description is the exception: it must run again when that text is
+  edited, which `local-auth.yml` does not do, so it is a small workflow of its
+  own on `edited` (`phase-lane.yml`, `visual-review.yml`).
 - Do not run the same check in more than one place; this is [gate 13](#gates) for
   CI. `cargo fmt --all` in `gateway-contract` covers every crate on every
   platform, because rustfmt does not read the platform. Before adding a per-crate

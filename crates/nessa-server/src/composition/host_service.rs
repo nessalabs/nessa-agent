@@ -1,5 +1,4 @@
 use crate::core::RunError;
-use crate::host_install::domain::Refusal;
 use crate::host_install::entrypoint::arguments::ServiceInvocation;
 use crate::host_install::entrypoint::receipt::Receipt;
 #[cfg(target_os = "linux")]
@@ -8,6 +7,7 @@ use crate::host_install::{
     entrypoint::arguments::ServiceAction,
     infrastructure::{FileHostDisk, HostPaths, LocalRunningGateway, SleepPause, SystemdUserUnit},
 };
+use nessa_host_core::install::Refusal;
 #[cfg(target_os = "linux")]
 use std::time::Duration;
 

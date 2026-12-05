@@ -147,6 +147,7 @@ impl LocalCredentialStore {
                 principal: PrincipalInputDto {
                     id: principal.clone(),
                     kind: PrincipalKindDto::Integration,
+                    display_name: None,
                 },
                 membership: MembershipInputDto {
                     id: principal.clone(),
@@ -181,6 +182,7 @@ impl LocalCredentialStore {
                 },
                 observed_revision: snapshot.revision,
             }),
+            self.waited_slot().await?,
         )
     }
 
@@ -1204,6 +1206,7 @@ mod tests {
                 principal: PrincipalInputDto {
                     id: collision.clone(),
                     kind: PrincipalKindDto::Integration,
+                    display_name: None,
                 },
                 membership: MembershipInputDto {
                     id: collision.clone(),

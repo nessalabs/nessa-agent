@@ -28,6 +28,9 @@
  * has already released the slot, the next probe is accepted past the limit.
  */
 const RESUMED = new Set(["disconnected", "lagging", "source_closed"])
+const resumes = (end) =>
+  RESUMED.has(end.reason) ||
+  (end.reason === "refused" && end.code === "conversation_closed")
 /** Refusals that say this follower asked for something it should not have. */
 const REFUSED = new Set(["subscription_capacity", "subscription_duplicate"])
 /**
@@ -237,9 +240,8 @@ export class Follower {
   ended(what, end) {
     if (this.stopping && end.reason === "disconnected") return
     if (end.reason === "lagging") this.counts.lagging += 1
-    if (end.reason === "disconnected" || end.reason === "source_closed")
-      this.counts.resumed += 1
-    if (!RESUMED.has(end.reason))
+    if (end.reason !== "lagging" && resumes(end)) this.counts.resumed += 1
+    if (!resumes(end))
       this.fail(`${what} ended ${end.reason}${end.code ? ` (${end.code})` : ""}`)
   }
 
@@ -256,7 +258,7 @@ export class Follower {
           if (!current()) return
           held.token = null
           held.subscription = null
-          held.lost = RESUMED.has(end.reason)
+          held.lost = resumes(end)
           if (this.gone(conversationId)) {
             held.lost = false
             return
@@ -576,13 +578,22 @@ export class Follower {
       this.fail(
         `its view of the main conversation is not the one a read gives (read ${read?.transcriptState ?? "failed"} ${turns(read)}; view ${turns(this.view.frame?.view)})`,
       )
-    // The list is judged against a list read now, not against the main
-    // conversation being in it: the run may have archived that one.
     const ids = (conversations) => JSON.stringify([...conversations].sort())
-    const listed = async () =>
-      (await reader.conversation.list().catch(() => null))?.conversations.map(
-        (each) => each.conversationId,
-      )
+    const listed = async () => {
+      try {
+        const ids = []
+        let cursor
+        for (;;) {
+          const page = await reader.conversation.observe(cursor ? { cursor } : {})
+          ids.push(...page.conversations.map((each) => each.conversationId))
+          if (page.complete) return ids
+          if (!page.cursor) return null
+          cursor = page.cursor
+        }
+      } catch {
+        return null
+      }
+    }
     const listDeadline = Date.now() + 30_000
     let current
     do {
@@ -591,7 +602,7 @@ export class Follower {
       await sleep(250)
     } while (Date.now() < listDeadline)
     if (!current || ids(current) !== ids(this.list.conversations))
-      this.fail("its list is not the one a list read gives")
+      this.fail("its list is not the catalogue an observe pass gives")
     return this.failures
   }
 

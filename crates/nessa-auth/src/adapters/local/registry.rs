@@ -37,6 +37,7 @@ use crate::{
         revocation::CredentialRevocation,
     },
     domain::{
+        org_statement::ORG_SUBJECT_PREFIX,
         pairing::{validate_pairing_collection, InvitationId, PairingError, PEER_PRINCIPAL_PREFIX},
         AudienceId, Credential, CredentialId, CredentialTransition, DomainError, Initiator,
         IssuanceCause, Membership, MembershipRole, OrganizationId, Principal, PrincipalId,
@@ -45,6 +46,10 @@ use crate::{
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use fs2::FileExt;
+use nessa_deployment::{
+    application::{Applied, RegistryError, RegistryScope, RegistryStore, Revision},
+    Epoch,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -63,7 +68,10 @@ use subtle::ConstantTimeEq;
 use tokio::sync::{OwnedRwLockWriteGuard, RwLock as AdmissionRwLock};
 
 mod app_credentials;
+mod external;
 mod groups;
+mod offers;
+mod people;
 mod windows;
 use windows::{catalogue_membership, check_window, window_credential_ids, WindowCommit};
 #[cfg(test)]
@@ -138,9 +146,11 @@ pub enum LocalStoreError {
     },
     Capacity,
     Conflict,
+    Deposed,
     NotFound,
     /// A matching webhook receipt retains an older ambiguous issuance origin.
     OriginRecoveryRequired,
+    NameRequired,
     Io(io::Error),
 }
 
@@ -185,8 +195,12 @@ impl fmt::Display for LocalStoreError {
                 formatter.write_str("credential commit succeeded; person attribution remains owed")
             }
             Self::Capacity => formatter.write_str("credential registry capacity reached"),
+            Self::Deposed => {
+                formatter.write_str("a newer leader holds the shared credential registry")
+            }
             Self::Conflict => formatter.write_str("credential command conflicts with stored state"),
             Self::NotFound => formatter.write_str("credential was not found"),
+            Self::NameRequired => formatter.write_str("a new person needs a display name"),
             Self::OriginRecoveryRequired => formatter
                 .write_str("credential origin requires explicit revoke and reissue recovery"),
             Self::Io(error) => write!(formatter, "credential registry I/O failed: {error}"),
@@ -252,6 +266,7 @@ enum StoredProof {
     Bearer(String),
     App(AppProof),
     Device(DeviceProofBinding),
+    External(external::ExternalProof),
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -305,6 +320,21 @@ struct Registry {
     /// The newest group changes, oldest first.
     #[serde(default)]
     group_transitions: Vec<groups::StoredGroupTransition>,
+    /// Hosted people and the directory feed's position (hosted gateways).
+    #[serde(default, skip_serializing_if = "external::ExternalState::is_empty")]
+    external: external::ExternalState,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    gateway_registrations: Vec<offers::StoredRegistration>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    share_offers: Vec<offers::StoredOffer>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    offer_transitions: Vec<offers::StoredOfferTransition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    withdrawn_offers: Vec<offers::StoredWithdrawn>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    guest_admissions: Vec<offers::StoredGuestAdmission>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    person_renames: Vec<people::StoredPersonRename>,
 }
 
 /// One-process owner of a local registry. Opening never bootstraps credentials.
@@ -317,15 +347,26 @@ struct Registry {
 /// child that has no interest in it. Since this lock is what refuses a second
 /// gateway for a stage, leaving it held by an exec'ing child refuses one that
 /// should have been allowed to start.
-struct RegistryLock(File);
+struct RegistryLock(Option<File>);
 impl Drop for RegistryLock {
     fn drop(&mut self) {
         // Nothing here can be reported: the store is going away. A failed
         // unlock still closes, which releases it once no forked child holds
         // the description either.
-        let _ = self.0.unlock();
+        if let Some(file) = &self.0 {
+            let _ = file.unlock();
+        }
     }
 }
+
+struct SharedRegistry {
+    store: Arc<dyn RegistryStore>,
+    epoch: Epoch,
+    scope: RegistryScope,
+    revision: Mutex<Option<Revision>>,
+}
+
+pub const CREDENTIAL_REGISTRY_SCOPE: &str = "credentials";
 /// The id prefix only offline surface provisioning mints, for the principal
 /// and the membership alike. A surface is the owner's own window, so this
 /// prefix is the registry's binding from a membership to the owner.
@@ -347,6 +388,7 @@ pub struct LocalCredentialStore {
     root: PathBuf,
     path: PathBuf,
     _lock: Arc<RegistryLock>,
+    shared: Option<SharedRegistry>,
     registry: Mutex<Option<Registry>>,
     admission: Arc<AdmissionRwLock<()>>,
     published: RwLock<Option<Registry>>,
@@ -361,6 +403,9 @@ pub struct LocalCredentialStore {
     #[cfg(test)]
     fail_before_replace: AtomicBool,
 }
+
+const WRITE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+const WRITE_POLL: std::time::Duration = std::time::Duration::from_millis(1);
 
 struct RegistrySlot<'a> {
     // Release the effect fence before handing the canonical mutex to the next
@@ -388,6 +433,15 @@ impl AccessAdmission for LocalCredentialStore {
             let fence = Arc::clone(&self.admission).read_owned().await;
             let snapshot = self.read(credential).await?;
             Ok(AccessHold::held(snapshot, (fence, Arc::clone(&self._lock))))
+        })
+    }
+}
+
+impl crate::application::ports::RegistryFence for LocalCredentialStore {
+    fn steady(&self) -> PortFuture<'_, Box<dyn Send>> {
+        Box::pin(async move {
+            let fence = Arc::clone(&self.admission).read_owned().await;
+            Ok(Box::new((fence, Arc::clone(&self._lock))) as Box<dyn Send>)
         })
     }
 }
@@ -462,37 +516,85 @@ impl LocalCredentialStore {
                         },
                     ));
                 }
-                let mut registry: Registry = serde_json::from_slice(&bytes).map_err(|error| {
-                    let fault = unsupported_schema(&bytes).unwrap_or_else(|| {
-                        CredentialRegistryFault::MalformedJson {
-                            line: error.line(),
-                            column: error.column(),
-                            category: match error.classify() {
-                                serde_json::error::Category::Io => JsonFaultCategory::Io,
-                                serde_json::error::Category::Syntax => JsonFaultCategory::Syntax,
-                                serde_json::error::Category::Data => JsonFaultCategory::Data,
-                                serde_json::error::Category::Eof => JsonFaultCategory::Eof,
-                            },
-                        }
-                    });
-                    invalid_registry(&root, &path, fault)
-                })?;
-                let converted = registry.schema_version == GROUPLESS_SCHEMA_VERSION;
-                if converted {
-                    registry.schema_version = SCHEMA_VERSION;
-                    registry.groups = registry
-                        .organizations
-                        .iter()
-                        .map(|organization| groups::root_group(&organization.id))
-                        .collect::<Result<_, _>>()?;
-                }
-                validate_registry(&registry, &config, grants.as_ref())
-                    .map_err(|fault| invalid_registry(&root, &path, fault))?;
-                Some((registry, converted))
+                Some(decode_registry(
+                    &bytes,
+                    &config,
+                    grants.as_ref(),
+                    &root,
+                    &path,
+                )?)
             }
             Err(LocalStoreError::Io(error)) if error.kind() == io::ErrorKind::NotFound => None,
             Err(error) => return Err(error),
         };
+        Self::assemble(
+            config,
+            grants,
+            root,
+            path,
+            RegistryLock(Some(lock)),
+            None,
+            registry,
+        )
+    }
+
+    pub fn open_shared(
+        root: impl AsRef<Path>,
+        store: Arc<dyn RegistryStore>,
+        epoch: Epoch,
+        config: LocalStoreConfig,
+        grants: Arc<dyn GrantPolicyEvaluator>,
+    ) -> Result<Self, LocalStoreError> {
+        config.validate()?;
+        let root = root.as_ref().to_path_buf();
+        set_private_directory(&root)?;
+        let scope = RegistryScope::new(CREDENTIAL_REGISTRY_SCOPE);
+        store.raise(epoch).map_err(shared_error)?;
+        let stored = store.load(&scope).map_err(shared_error)?;
+        let path = PathBuf::from(format!("shared:{CREDENTIAL_REGISTRY_SCOPE}"));
+        let (registry, revision) = match stored {
+            Some(document) => {
+                if document.body.len() as u64 > config.max_registry_bytes {
+                    return Err(invalid_registry(
+                        &root,
+                        &path,
+                        CredentialRegistryFault::TooLarge {
+                            observed_bytes: document.body.len() as u64,
+                            maximum_bytes: config.max_registry_bytes,
+                        },
+                    ));
+                }
+                let decoded =
+                    decode_registry(&document.body, &config, grants.as_ref(), &root, &path)?;
+                (Some(decoded), Some(document.revision))
+            }
+            None => (None, None),
+        };
+        Self::assemble(
+            config,
+            grants,
+            root,
+            path,
+            RegistryLock(None),
+            Some(SharedRegistry {
+                store,
+                epoch,
+                scope,
+                revision: Mutex::new(revision),
+            }),
+            registry,
+        )
+    }
+
+    fn assemble(
+        config: LocalStoreConfig,
+        grants: Arc<dyn GrantPolicyEvaluator>,
+        root: PathBuf,
+        path: PathBuf,
+        lock: RegistryLock,
+        shared: Option<SharedRegistry>,
+        registry: Option<(Registry, bool)>,
+    ) -> Result<Self, LocalStoreError> {
         let (registry, converted) = registry.map_or((None, false), |(registry, converted)| {
             (Some(registry), converted)
         });
@@ -501,7 +603,8 @@ impl LocalCredentialStore {
             grants,
             root,
             path,
-            _lock: Arc::new(RegistryLock(lock)),
+            _lock: Arc::new(lock),
+            shared,
             registry: Mutex::new(registry.clone()),
             admission: Arc::new(AdmissionRwLock::new(())),
             published: RwLock::new(registry),
@@ -635,6 +738,7 @@ impl LocalCredentialStore {
         };
         let credential = domain_credential(&metadata)?;
         let kind = principal_kind(&request.principal)?;
+        people::check_new(&request.principal)?;
         validate_recipient(
             self.grants.as_ref(),
             kind,
@@ -669,6 +773,13 @@ impl LocalCredentialStore {
             groups: vec![],
             group_members: vec![],
             group_transitions: vec![],
+            external: external::ExternalState::default(),
+            person_renames: vec![],
+            gateway_registrations: vec![],
+            share_offers: vec![],
+            offer_transitions: vec![],
+            withdrawn_offers: vec![],
+            guest_admissions: vec![],
         };
         registry.groups = registry
             .organizations
@@ -711,7 +822,7 @@ impl LocalCredentialStore {
         request: IssueCredentialRequest,
         path: IssuePath,
     ) -> Result<IssueCredentialOutcome, LocalStoreError> {
-        self.commit_issue(request, path, IssueAdmission::Plain)
+        self.commit_issue(request, path, IssueAdmission::Plain, self.slot()?)
     }
 
     /// Provisioning rotates; the other issuing paths only add. Cedar is the
@@ -721,6 +832,7 @@ impl LocalCredentialStore {
         mut request: IssueCredentialRequest,
         path: IssuePath,
         admission: IssueAdmission<'_>,
+        mut slot: RegistrySlot<'_>,
     ) -> Result<IssueCredentialOutcome, LocalStoreError> {
         let (app, window) = match admission {
             IssueAdmission::Plain => (None, None),
@@ -734,7 +846,6 @@ impl LocalCredentialStore {
         }
         let provisioning = path == IssuePath::SurfaceProvision;
         let fingerprint = issue_fingerprint(&request, app.as_ref().map(|app| &app.scope))?;
-        let mut slot = self.slot()?;
         let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
         if let Some(window) = &window {
             let now = window.clock.unix_seconds();
@@ -893,7 +1004,10 @@ impl LocalCredentialStore {
             IssuePath::AppIssue => IssuanceCause::AppIssue,
             IssuePath::ProductIssue => IssuanceCause::AdminIssue,
             IssuePath::Window => IssuanceCause::WindowIssue,
-            IssuePath::Bootstrap | IssuePath::OwnerRecovery | IssuePath::StoredOnLoad => {
+            IssuePath::Bootstrap
+            | IssuePath::OwnerRecovery
+            | IssuePath::StoredOnLoad
+            | IssuePath::ExternalSignIn => {
                 return Err(LocalStoreError::Corrupt);
             }
         };
@@ -904,9 +1018,7 @@ impl LocalCredentialStore {
                 .map_err(|_| LocalStoreError::Corrupt)?,
             Some(&request.request_id),
         )?;
-        if !next.principals.iter().any(|p| p.id == request.principal.id) {
-            next.principals.push(request.principal);
-        }
+        people::admit_principal(&mut next, request.principal)?;
         if let Some(membership) = next
             .memberships
             .iter_mut()
@@ -983,6 +1095,7 @@ impl LocalCredentialStore {
         let issuer_principal_id = principal.id.clone();
         principal.id = format!("{SURFACE_PREFIX}{surface_id}");
         principal.kind = PrincipalKindDto::Integration;
+        principal.display_name = None;
         membership.role = if actions.iter().any(|action| action == "credential.manage") {
             MembershipRoleDto::Admin
         } else {
@@ -1197,13 +1310,14 @@ impl LocalCredentialStore {
         self.revoke_in_slot(request, &mut slot)
     }
 
-    fn revoke_fenced(
-        &self,
-        request: RevokeCredentialRequest,
-        fence: OwnedRwLockWriteGuard<()>,
-    ) -> Result<RevokeCredentialOutcome, LocalStoreError> {
-        let mut slot = self.fenced_slot(fence)?;
-        self.revoke_in_slot(request, &mut slot)
+    async fn waited_slot(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
+        let fence = match Arc::clone(&self.admission).try_write_owned() {
+            Ok(fence) => fence,
+            Err(_) => tokio::time::timeout(WRITE_WAIT, Arc::clone(&self.admission).write_owned())
+                .await
+                .map_err(|_| LocalStoreError::Locked)?,
+        };
+        self.fenced_slot(fence)
     }
 
     /// The registry for a writer that already holds the admission write fence.
@@ -1300,17 +1414,17 @@ impl LocalCredentialStore {
     }
 
     fn slot(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
-        // Ordinary writers retain the existing mutex serialization. Only try
-        // the effect fence while holding it: a current read hold still refuses
-        // without waiting, including when an async revoke has queued behind it.
-        let guard = self.unfenced_slot()?;
-        let fence = Arc::clone(&self.admission)
-            .try_write_owned()
-            .map_err(|_| LocalStoreError::Locked)?;
-        Ok(RegistrySlot {
-            _fence: fence,
-            guard,
-        })
+        let started = nessa_timer::clock::os::now();
+        let fence = loop {
+            match Arc::clone(&self.admission).try_write_owned() {
+                Ok(fence) => break fence,
+                Err(_) if nessa_timer::clock::os::now() - started >= WRITE_WAIT => {
+                    return Err(LocalStoreError::Locked);
+                }
+                Err(_) => nessa_timer::clock::os::sleep(WRITE_POLL),
+            }
+        };
+        self.fenced_slot(fence)
     }
 
     fn unfenced_slot(&self) -> Result<MutexGuard<'_, Option<Registry>>, LocalStoreError> {
@@ -1325,11 +1439,18 @@ impl LocalCredentialStore {
     }
 
     fn mutation_registry(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
-        let guard = self.slot()?;
-        if guard.is_none() {
+        Self::initialized(self.slot()?)
+    }
+
+    async fn waited_mutation_registry(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
+        Self::initialized(self.waited_slot().await?)
+    }
+
+    fn initialized(slot: RegistrySlot<'_>) -> Result<RegistrySlot<'_>, LocalStoreError> {
+        if slot.is_none() {
             return Err(LocalStoreError::NotInitialized);
         }
-        Ok(guard)
+        Ok(slot)
     }
 
     fn registry(&self) -> Result<MutexGuard<'_, Option<Registry>>, LocalStoreError> {
@@ -1360,6 +1481,9 @@ impl LocalCredentialStore {
     fn persist(&self, registry: &Registry) -> Result<(), LocalStoreError> {
         validate_registry(registry, &self.config, self.grants.as_ref())
             .map_err(|_| LocalStoreError::Corrupt)?;
+        if let Some(shared) = &self.shared {
+            return self.persist_shared(shared, registry);
+        }
         let parent = self.path.parent().ok_or(LocalStoreError::Corrupt)?;
         let mut temporary = nessa_local_storage::PrivateTempFile::new_beneath(&self.root, parent)?;
         let bytes = serde_json::to_vec(registry).map_err(|_| LocalStoreError::Corrupt)?;
@@ -1387,6 +1511,38 @@ impl LocalCredentialStore {
             }
         }
         Ok(())
+    }
+
+    fn persist_shared(
+        &self,
+        shared: &SharedRegistry,
+        registry: &Registry,
+    ) -> Result<(), LocalStoreError> {
+        let bytes = serde_json::to_vec(registry).map_err(|_| LocalStoreError::Corrupt)?;
+        if bytes.len() as u64 > self.config.max_registry_bytes {
+            return Err(LocalStoreError::Capacity);
+        }
+        let mut revision = shared
+            .revision
+            .lock()
+            .map_err(|_| LocalStoreError::Corrupt)?;
+        match shared
+            .store
+            .apply(shared.epoch, &shared.scope, *revision, &bytes)
+        {
+            Ok(Applied::Committed(next)) => {
+                *revision = Some(next);
+                Ok(())
+            }
+            Ok(Applied::Conflict | Applied::Deposed) | Err(RegistryError::Deposed) => {
+                self.healthy.store(false, Ordering::Release);
+                Err(LocalStoreError::Deposed)
+            }
+            Err(RegistryError::Unavailable(detail)) => {
+                self.healthy.store(false, Ordering::Release);
+                Err(LocalStoreError::Io(io::Error::other(detail)))
+            }
+        }
     }
 
     fn sync_registry_directory(&self, parent: &Path) -> Result<(), LocalStoreError> {
@@ -1525,7 +1681,15 @@ impl CredentialAdmin for LocalCredentialStore {
         &'a self,
         request: IssueCredentialRequest,
     ) -> PortFuture<'a, IssueCredentialOutcome, CredentialAdminError> {
-        Box::pin(async move { self.issue_sync(request).map_err(CredentialAdminError::from) })
+        Box::pin(async move {
+            let path = match request.purpose {
+                CredentialIssuePurpose::Product => IssuePath::ProductIssue,
+                CredentialIssuePurpose::Webhook => IssuePath::WebhookIssue,
+            };
+            let slot = self.waited_slot().await?;
+            self.commit_issue(request, path, IssueAdmission::Plain, slot)
+                .map_err(CredentialAdminError::from)
+        })
     }
     fn list<'a>(
         &'a self,
@@ -1538,8 +1702,8 @@ impl CredentialAdmin for LocalCredentialStore {
         request: RevokeCredentialRequest,
     ) -> PortFuture<'a, RevokeCredentialOutcome, CredentialAdminError> {
         Box::pin(async move {
-            let _fence = Arc::clone(&self.admission).write_owned().await;
-            self.revoke_fenced(request, _fence)
+            let mut slot = self.waited_slot().await?;
+            self.revoke_in_slot(request, &mut slot)
                 .map_err(CredentialAdminError::from)
         })
     }
@@ -1596,8 +1760,10 @@ impl From<LocalStoreError> for CredentialAdminError {
             LocalStoreError::Capacity => Self::Capacity,
             LocalStoreError::NotFound => Self::NotFound,
             LocalStoreError::OriginRecoveryRequired => Self::OriginRecoveryRequired,
+            LocalStoreError::NameRequired => Self::NameRequired,
             LocalStoreError::PersonLinksUnavailable
             | LocalStoreError::Locked
+            | LocalStoreError::Deposed
             | LocalStoreError::NotInitialized
             | LocalStoreError::AlreadyInitialized
             | LocalStoreError::Corrupt
@@ -1811,6 +1977,48 @@ fn unsupported_schema(bytes: &[u8]) -> Option<CredentialRegistryFault> {
     })
 }
 
+fn shared_error(error: RegistryError) -> LocalStoreError {
+    match error {
+        RegistryError::Deposed => LocalStoreError::Deposed,
+        RegistryError::Unavailable(detail) => LocalStoreError::Io(io::Error::other(detail)),
+    }
+}
+
+fn decode_registry(
+    bytes: &[u8],
+    config: &LocalStoreConfig,
+    grants: &dyn GrantPolicyEvaluator,
+    root: &Path,
+    path: &Path,
+) -> Result<(Registry, bool), LocalStoreError> {
+    let mut registry: Registry = serde_json::from_slice(bytes).map_err(|error| {
+        let fault =
+            unsupported_schema(bytes).unwrap_or_else(|| CredentialRegistryFault::MalformedJson {
+                line: error.line(),
+                column: error.column(),
+                category: match error.classify() {
+                    serde_json::error::Category::Io => JsonFaultCategory::Io,
+                    serde_json::error::Category::Syntax => JsonFaultCategory::Syntax,
+                    serde_json::error::Category::Data => JsonFaultCategory::Data,
+                    serde_json::error::Category::Eof => JsonFaultCategory::Eof,
+                },
+            });
+        invalid_registry(root, path, fault)
+    })?;
+    let converted = registry.schema_version == GROUPLESS_SCHEMA_VERSION;
+    if converted {
+        registry.schema_version = SCHEMA_VERSION;
+        registry.groups = registry
+            .organizations
+            .iter()
+            .map(|organization| groups::root_group(&organization.id))
+            .collect::<Result<_, _>>()?;
+    }
+    validate_registry(&registry, config, grants)
+        .map_err(|fault| invalid_registry(root, path, fault))?;
+    Ok((registry, converted))
+}
+
 fn invalid_registry(root: &Path, path: &Path, fault: CredentialRegistryFault) -> LocalStoreError {
     LocalStoreError::InvalidRegistry {
         path: root.join(path),
@@ -1924,9 +2132,15 @@ fn validate_registry(
         || config
             .validate_pairing_count(registry.pairings.len())
             .is_err()
+        || !offers::within_bounds(registry)
     {
         return Err(CredentialRegistryFault::InvalidState(
             RegistryInvariant::Capacity,
+        ));
+    }
+    if !offers::history_holds(registry) {
+        return Err(CredentialRegistryFault::InvalidState(
+            RegistryInvariant::TransitionHistory,
         ));
     }
     if registry.gateway_id.is_empty() {
@@ -1951,6 +2165,7 @@ fn validate_registry(
     let principals: HashSet<_> = registry.principals.iter().map(|value| &value.id).collect();
     validate_transitions(registry, config, &principals)?;
     groups::validate_groups(registry)?;
+    people::validate_people(registry)?;
     let original_issuance: HashMap<_, _> = registry
         .transitions
         .iter()
@@ -2128,6 +2343,9 @@ fn validate_registry(
                 Some(TransitionCauseDto::Issued {
                     cause: IssuanceCauseDto::AppIssue,
                 }) => IssuePath::AppIssue,
+                Some(TransitionCauseDto::Issued {
+                    cause: IssuanceCauseDto::ExternalSignIn,
+                }) => IssuePath::ExternalSignIn,
                 Some(TransitionCauseDto::Issued { .. }) => IssuePath::StoredOnLoad,
                 _ => return Err(LocalStoreError::Corrupt),
             };
@@ -2171,6 +2389,17 @@ fn validate_registry(
             StoredProof::Bearer(verifier) => URL_SAFE_NO_PAD
                 .decode(verifier)
                 .is_ok_and(|bytes| bytes.len() == 32),
+            StoredProof::External(proof) => {
+                registry.external.binds(proof, &credential.metadata.id)
+                    && matches!(
+                        original_issuance
+                            .get(credential.metadata.id.as_str())
+                            .map(|record| &record.cause),
+                        Some(TransitionCauseDto::Issued {
+                            cause: IssuanceCauseDto::ExternalSignIn
+                        })
+                    )
+            }
             StoredProof::Device(DeviceProofBinding::DevicePairing {
                 invitation,
                 generation,
@@ -2242,7 +2471,9 @@ fn validate_registry(
 /// a gateway's, and a gateway's id has it. A principal of another kind can
 /// then never be mistaken for a peer by its id, or a peer for anything else.
 fn principal_id_matches_kind(principal: &PrincipalInputDto) -> bool {
-    principal.id.starts_with(PEER_PRINCIPAL_PREFIX) == (principal.kind == PrincipalKindDto::Gateway)
+    !principal.id.starts_with(ORG_SUBJECT_PREFIX)
+        && principal.id.starts_with(PEER_PRINCIPAL_PREFIX)
+            == (principal.kind == PrincipalKindDto::Gateway)
 }
 
 /// What a credential's principal kind allows, held for every credential the
@@ -2306,15 +2537,20 @@ fn validate_principal_kind(
 
 /// The retained registry histories own the one credential identity namespace.
 /// A terminal Stage keeps its identity until an explicit history-removal contract exists.
+fn reserved_credential_id(credential: &str) -> bool {
+    credential.starts_with(crate::application::session::GUEST_CREDENTIAL_PREFIX)
+}
+
 fn credential_identity_available(
     registry: &Registry,
     credential: &str,
     own_pairing: Option<InvitationId>,
 ) -> Result<bool, PairingError> {
-    if registry
-        .credentials
-        .iter()
-        .any(|entry| entry.metadata.id == credential)
+    if reserved_credential_id(credential)
+        || registry
+            .credentials
+            .iter()
+            .any(|entry| entry.metadata.id == credential)
     {
         return Ok(false);
     }
@@ -2345,6 +2581,7 @@ fn validate_issue(
     // the kind itself is refused by the policy.
     if request.audience_id != registry.gateway_id
         || request.principal.id.starts_with(PEER_PRINCIPAL_PREFIX)
+        || request.principal.id.starts_with(ORG_SUBJECT_PREFIX)
         || (!matches!(path, IssuePath::SurfaceProvision | IssuePath::Window)
             && (request.principal.id.starts_with(SURFACE_PREFIX)
                 || request.membership.id.starts_with(SURFACE_PREFIX)))
@@ -2375,7 +2612,7 @@ fn validate_issue(
         .iter()
         .find(|p| p.id == request.principal.id)
     {
-        if principal != &request.principal {
+        if !people::same_principal(principal, &request.principal) {
             return Err(LocalStoreError::Conflict);
         }
     }
@@ -2554,6 +2791,33 @@ fn sync_directory_beneath(root: &Path, path: &Path) -> Result<(), LocalStoreErro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_org_qualified_id_is_never_a_registry_principal() {
+        for kind in [
+            PrincipalKindDto::Human,
+            PrincipalKindDto::Integration,
+            PrincipalKindDto::Agent,
+            PrincipalKindDto::Gateway,
+        ] {
+            assert!(!principal_id_matches_kind(&PrincipalInputDto {
+                id: "org:acme/kai".to_owned(),
+                kind,
+                display_name: None,
+            }));
+        }
+        assert!(principal_id_matches_kind(&PrincipalInputDto {
+            id: "kai".to_owned(),
+            kind: PrincipalKindDto::Human,
+            display_name: None,
+        }));
+    }
+
+    #[test]
+    fn a_guest_credential_id_is_never_issued() {
+        assert!(reserved_credential_id("guest:abcd"));
+        assert!(!reserved_credential_id("phone"));
+    }
     use crate::{
         adapters::cedar::CedarPolicyEvaluator,
         application::{
@@ -2590,8 +2854,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn effect_hold_fences_revocation_and_reads_the_committed_replacement() {
+    #[tokio::test]
+    async fn effect_hold_fences_revocation_and_reads_the_committed_replacement() {
         let root = tempfile::tempdir().unwrap();
         let store = open_store(root.path().join("auth/credentials.v1.json")).unwrap();
         store.bootstrap(bootstrap()).unwrap();
@@ -2637,6 +2901,128 @@ mod tests {
                 .credential
                 .revoked_at(),
             Some(120)
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn every_write_waits_for_a_held_registry_instead_of_refusing() {
+        let root = tempfile::tempdir().unwrap();
+        let store = Arc::new(open_store(root.path().join("auth/credentials.v1.json")).unwrap());
+        store.bootstrap(bootstrap()).unwrap();
+        let steady = ready(crate::application::ports::RegistryFence::steady(&*store)).unwrap();
+        let blocking = {
+            let store = Arc::clone(&store);
+            std::thread::spawn(move || store.issue_sync(member_issue("issue-held", "held-sync")))
+        };
+        let waiting = {
+            let store = Arc::clone(&store);
+            tokio::spawn(async move {
+                CredentialAdmin::issue(&*store, member_issue("issue-held-port", "held-port")).await
+            })
+        };
+        tokio::task::yield_now().await;
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(!blocking.is_finished(), "a blocking write did not wait");
+        assert!(!waiting.is_finished(), "an async write did not wait");
+        drop(steady);
+        assert!(matches!(
+            blocking.join().unwrap(),
+            Ok(IssueCredentialOutcome::Issued { .. })
+        ));
+        assert!(matches!(
+            waiting.await.unwrap(),
+            Ok(IssueCredentialOutcome::Issued { .. })
+        ));
+    }
+
+    #[test]
+    fn only_the_slot_takes_the_registry_for_writing() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/adapters/local");
+        let mut files = vec![root.join("registry.rs")];
+        let mut directories = vec![root.join("registry")];
+        while let Some(directory) = directories.pop() {
+            for entry in std::fs::read_dir(directory).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    directories.push(path);
+                } else if path.extension().is_some_and(|extension| extension == "rs") {
+                    files.push(path);
+                }
+            }
+        }
+        let mut takes = Vec::new();
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            for (number, line) in text.lines().enumerate() {
+                if line.contains(concat!(".admission).", "write_owned"))
+                    || line.contains(concat!(".admission).", "try_write_owned"))
+                    || (line.contains(concat!("fenced", "_slot(")) && !line.contains("unfenced"))
+                {
+                    takes.push(format!("{}:{}", file.display(), number + 1));
+                }
+            }
+        }
+        assert_eq!(
+            takes.len(),
+            6,
+            "the registry is taken for writing at {takes:#?}"
+        );
+    }
+
+    #[test]
+    fn async_ports_take_the_registry_by_waiting() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/adapters/local");
+        let mut files = vec![root.join("registry.rs")];
+        let mut directories = vec![root.join("registry")];
+        while let Some(directory) = directories.pop() {
+            for entry in std::fs::read_dir(directory).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    directories.push(path);
+                } else if path.extension().is_some_and(|extension| extension == "rs") {
+                    files.push(path);
+                }
+            }
+        }
+        let blocking = [
+            ".slot()",
+            ".mutation_registry()",
+            "issue_sync(",
+            "revoke_sync(",
+            "issue_internal(",
+            "commit_pairing(",
+            "commit_authorized_pairing(",
+        ];
+        let mut blocked = Vec::new();
+        for file in files {
+            if file.to_string_lossy().ends_with("tests.rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).unwrap();
+            let source = text.split("#[cfg(test)]").next().unwrap();
+            let mut depth: Option<i64> = None;
+            for (number, line) in source.lines().enumerate() {
+                if depth.is_none()
+                    && (line.contains("async fn ")
+                        || line.contains("async move")
+                        || line.contains("async {"))
+                {
+                    depth = Some(0);
+                }
+                if let Some(open) = depth.as_mut() {
+                    if blocking.iter().any(|call| line.contains(call)) {
+                        blocked.push(format!("{}:{}", file.display(), number + 1));
+                    }
+                    *open += line.matches('{').count() as i64 - line.matches('}').count() as i64;
+                    if *open <= 0 && line.contains('}') {
+                        depth = None;
+                    }
+                }
+            }
+        }
+        assert!(
+            blocked.is_empty(),
+            "an async port blocks on the registry at {blocked:#?}"
         );
     }
 
@@ -2726,6 +3112,7 @@ mod tests {
             principal: PrincipalInputDto {
                 id: "owner".into(),
                 kind: PrincipalKindDto::Human,
+                display_name: Some("Ada".to_owned()),
             },
             membership: MembershipInputDto {
                 id: "owner-membership".into(),
@@ -2892,6 +3279,71 @@ mod tests {
         }
     }
 
+    fn open_shared(
+        root: &Path,
+        store: &std::sync::Arc<nessa_deployment::infrastructure::MemoryRegistry>,
+        epoch: u64,
+    ) -> Result<LocalCredentialStore, LocalStoreError> {
+        LocalCredentialStore::open_shared(
+            root,
+            store.clone(),
+            Epoch::new(epoch).unwrap(),
+            LocalStoreConfig::default(),
+            std::sync::Arc::new(crate::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+        )
+    }
+
+    #[test]
+    fn a_shared_registry_is_read_by_the_next_leader_and_closed_to_the_last() {
+        let directory = tempfile::tempdir().unwrap();
+        let namespace = directory.path().join("namespace");
+        let marker = namespace.join("registry");
+        let (root, _) = trusted_root(&marker);
+        let shared = std::sync::Arc::new(nessa_deployment::infrastructure::MemoryRegistry::new());
+        let first = open_shared(root, &shared, 1).unwrap();
+        assert!(!first.is_initialized());
+        let outcome = first.bootstrap(bootstrap()).unwrap();
+        let token = outcome.evidence.expose_bytes().to_vec();
+        assert!(
+            std::fs::read_dir(root).unwrap().next().is_none(),
+            "a shared registry writes nothing to disk"
+        );
+
+        let next = open_shared(root, &shared, 2).unwrap();
+        assert_eq!(next.gateway_id().unwrap(), first.gateway_id().unwrap());
+        let audience = AudienceId::new("gateway-1").unwrap();
+        assert!(
+            ready(next.verify(&CredentialEvidence::new(token.clone()).unwrap(), &audience)).is_ok()
+        );
+
+        let late = first.revoke_sync(RevokeCredentialRequest {
+            request_id: "revoke-late".into(),
+            issuer_principal_id: "owner".into(),
+            credential_id: "owner-credential".into(),
+            revoked_at: 150,
+        });
+        assert!(matches!(late, Err(LocalStoreError::Deposed)), "{late:?}");
+        assert!(
+            ready(next.verify(&CredentialEvidence::new(token).unwrap(), &audience)).is_ok(),
+            "the deposed leader's revoke did not land"
+        );
+        assert!(
+            first
+                .revoke_sync(RevokeCredentialRequest {
+                    request_id: "revoke-again".into(),
+                    issuer_principal_id: "owner".into(),
+                    credential_id: "owner-credential".into(),
+                    revoked_at: 151,
+                })
+                .is_err(),
+            "a deposed store stays closed"
+        );
+        assert!(matches!(
+            open_shared(root, &shared, 1),
+            Err(LocalStoreError::Deposed)
+        ));
+    }
+
     #[test]
     fn verification_and_revocation_survive_restart() {
         let root = tempfile::tempdir().unwrap();
@@ -2949,6 +3401,7 @@ mod tests {
             principal: PrincipalInputDto {
                 id: "reader".into(),
                 kind: PrincipalKindDto::Agent,
+                display_name: None,
             },
             membership: MembershipInputDto {
                 id: "reader-membership".into(),
@@ -3718,6 +4171,7 @@ mod tests {
             principal: PrincipalInputDto {
                 id: "reader".into(),
                 kind: PrincipalKindDto::Integration,
+                display_name: None,
             },
             membership: MembershipInputDto {
                 id: "reader-membership".into(),

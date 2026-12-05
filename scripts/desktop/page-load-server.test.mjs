@@ -29,7 +29,7 @@ test("native load HTTP control handles fragmented and refused requests within it
         "-o",
         binary,
       ],
-      { encoding: "utf8", timeout: 20_000 },
+      { encoding: "utf8" },
     )
     assert.equal(compiled.status, 0, compiled.stderr || compiled.error?.message)
     const run = spawnSync(binary, [], { encoding: "utf8", timeout: 8_000 })

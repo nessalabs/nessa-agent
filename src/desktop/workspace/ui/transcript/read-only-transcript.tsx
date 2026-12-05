@@ -9,9 +9,12 @@ import { Message } from "./message"
 import "./transcript.css"
 
 export function ReadOnlyTranscript({
+  sessionId = "",
   messages,
   activity,
 }: {
+  /** The chat's id in this window, so its images and files are read from where it lives; none reads none. */
+  sessionId?: string
   messages: readonly MessageValue[]
   activity: Activity | null
 }) {
@@ -19,7 +22,12 @@ export function ReadOnlyTranscript({
     <div className="workspace-transcript" data-read-only>
       <div className="workspace-transcript-inner">
         {messages.map((message) => (
-          <Message key={message.id} sessionId="" message={message} isNew={false} />
+          <Message
+            key={message.id}
+            sessionId={sessionId}
+            message={message}
+            isNew={false}
+          />
         ))}
         <LiveRow activity={activity} after={messages} />
       </div>

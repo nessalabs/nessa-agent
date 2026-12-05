@@ -293,6 +293,27 @@ fn relay_serve_names_the_address_it_listens_on() {
         parse(&args(&["relay", "serve", "--listen", "0.0.0.0:7444"])).unwrap(),
         Command::RelayServe {
             listen: "0.0.0.0:7444".into(),
+            org: None,
+        }
+    );
+    assert_eq!(
+        parse(&args(&[
+            "relay",
+            "serve",
+            "--listen",
+            "0.0.0.0:7444",
+            "--org",
+            "org-1",
+            "--org-keys",
+            "aa,bb",
+        ]))
+        .unwrap(),
+        Command::RelayServe {
+            listen: "0.0.0.0:7444".into(),
+            org: Some(crate::cli::entrypoint::RelayOrg {
+                organization: "org-1".into(),
+                keys: vec!["aa".into(), "bb".into()],
+            }),
         }
     );
     for refused in [
@@ -302,6 +323,27 @@ fn relay_serve_names_the_address_it_listens_on() {
         vec!["relay", "serve", "--listen"],
         vec!["relay", "serve", "--listen", "--help"],
         vec!["relay", "serve", "--listen", "a:1", "extra"],
+        vec!["relay", "serve", "--listen", "a:1", "--org", "org-1"],
+        vec![
+            "relay",
+            "serve",
+            "--listen",
+            "a:1",
+            "--org",
+            "org-1",
+            "--org-keys",
+            "--x",
+        ],
+        vec![
+            "relay",
+            "serve",
+            "--listen",
+            "a:1",
+            "--org-keys",
+            "aa",
+            "--org",
+            "o",
+        ],
     ] {
         assert!(parse(&args(&refused)).is_err(), "{refused:?}");
     }
@@ -364,8 +406,51 @@ fn call_and_mcp_take_a_method_or_only_a_credential_file() {
             method: "conversation.list".into(),
             params: "{}".into(),
             credential_file: Some(credential.into()),
+            gateway: None,
         }
     );
+    assert_eq!(
+        parse(&args(&[
+            "call",
+            "server.health",
+            "--params",
+            "{}",
+            "--gateway",
+            "team.example.com"
+        ]))
+        .unwrap(),
+        Command::Call {
+            method: "server.health".into(),
+            params: "{}".into(),
+            credential_file: None,
+            gateway: Some("team.example.com".into()),
+        }
+    );
+    assert!(parse(&args(&[
+        "call",
+        "server.health",
+        "--params",
+        "{}",
+        "--gateway",
+        "team.example.com",
+        "--credential-file",
+        credential
+    ]))
+    .is_err());
+    assert_eq!(
+        parse(&args(&["login", "team.example.com"])).unwrap(),
+        Command::Login {
+            gateway: "team.example.com".into()
+        }
+    );
+    assert_eq!(
+        parse(&args(&["logout", "https://team.example.com"])).unwrap(),
+        Command::Logout {
+            gateway: "https://team.example.com".into()
+        }
+    );
+    assert!(parse(&args(&["login"])).is_err());
+    assert!(parse(&args(&["login", "--gateway"])).is_err());
     assert_eq!(
         parse(&args(&["web", "link", "--credential-file", credential])).unwrap(),
         Command::WebLink {

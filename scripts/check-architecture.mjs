@@ -12,6 +12,7 @@ import {
   hasNoImmediateCfg,
 } from "./architecture/platform-boundaries.mjs"
 import { overlayPlacementViolations } from "./architecture/overlay-placement.mjs"
+import { relayLegViolations } from "./architecture/relay-legs.mjs"
 import { setupGatePlacementViolations } from "./architecture/setup-gate-placement.mjs"
 import { standDownPlacementViolations } from "./architecture/stand-down-placement.mjs"
 import { environmentPortViolations } from "./architecture/environment-port.mjs"
@@ -26,7 +27,12 @@ import { conversationImportAllowed } from "./architecture/conversation-boundary.
 import { importedPaths } from "./architecture/imported-paths.mjs"
 import { splitPanesBoundaryViolations } from "./architecture/split-panes-boundary.mjs"
 import { desktopVerticalViolations } from "./architecture/desktop-verticals.mjs"
+import { sampleBoundaryViolations } from "./architecture/sample-boundary.mjs"
 import { workspaceShellSplitViolations } from "./architecture/workspace-shell-split.mjs"
+import { teamsGatewayRuleViolations } from "./architecture/teams-gateway-rules.mjs"
+import { personNameViolations } from "./architecture/person-names.mjs"
+import { streamOwnerViolations } from "./architecture/stream-owners.mjs"
+import { answerListViolations } from "./architecture/answer-lists.mjs"
 import {
   normalizedPath,
   rustBoundaryViolations,
@@ -34,6 +40,8 @@ import {
 } from "./architecture/rust-boundaries.mjs"
 import { withoutComments } from "./architecture/without-comments.mjs"
 import { tsconfigTextViolations } from "./nessa-ui-paths.mjs"
+import { logicalGatewayFailures } from "./architecture/logical-gateway.mjs"
+import { storeOwnerFailures } from "./architecture/store-owners.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const src = join(root, "src")
@@ -98,6 +106,13 @@ for (const rustRoot of workspaceRustSourceRoots(root, metadata)) {
       fail(file, violation)
     }
     for (const violation of overlayPlacementViolations(rel(file), text)) {
+      fail(file, violation)
+    }
+    for (const violation of relayLegViolations(
+      rel(file),
+      text,
+      rustTests.has(rel(file)),
+    )) {
       fail(file, violation)
     }
     for (const violation of policyEngineViolations(
@@ -269,7 +284,23 @@ for (const file of walk(src)) {
     fail(file, violation)
   }
 
+  for (const violation of sampleBoundaryViolations(path, imports)) {
+    fail(file, violation)
+  }
+
   for (const violation of workspaceShellSplitViolations(path, imports)) {
+    fail(file, violation)
+  }
+
+  for (const violation of teamsGatewayRuleViolations(path, withoutComments(text))) {
+    fail(file, violation)
+  }
+
+  for (const violation of personNameViolations(path, withoutComments(text))) {
+    fail(file, violation)
+  }
+
+  for (const violation of streamOwnerViolations(path, withoutComments(text))) {
     fail(file, violation)
   }
 
@@ -516,6 +547,20 @@ for (const crate of readdirSync(join(root, "crates"))) {
   for (const violation of standDownPlacementViolations(rel(file), text)) {
     fail(file, violation)
   }
+}
+
+for (const failure of logicalGatewayFailures(root, rustSources)) failures.push(failure)
+for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
+
+{
+  const product = (name) =>
+    JSON.parse(readFileSync(join(root, "protocol/product", name), "utf8"))
+  for (const violation of answerListViolations(
+    root,
+    product("v1.json"),
+    product("manifest.json"),
+  ))
+    failures.push(`protocol/product/v1.json: ${violation}`)
 }
 
 if (failures.length > 0) {

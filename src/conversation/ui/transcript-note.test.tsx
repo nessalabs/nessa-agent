@@ -246,6 +246,73 @@ it("labels each note with who left it, from where, and where it stands", async (
   expect(row("recorded")?.getAttribute("role")).toBe("note")
 })
 
+it("shows a comment through a share as one line: who commented by name, then what they said", async () => {
+  await render(
+    conversation(
+      [
+        note("comment", {
+          text: "the gateway side sends no close frame either",
+          author: {
+            kind: "grant",
+            surface: "credential-1",
+            person: "principal-kai",
+            personName: "Kai Moreno",
+          },
+        }),
+      ],
+      [],
+    ),
+  )
+  const comment = row("comment")
+  expect(comment?.hasAttribute("data-note-comment")).toBe(true)
+  expect(comment?.getAttribute("role")).toBe("note")
+  expect(comment?.querySelector("[data-note-label]")?.textContent).toBe("Kai Moreno")
+  expect(comment?.textContent).toContain(
+    "Kai Moreno commented: the gateway side sends no close frame either",
+  )
+  expect(comment?.textContent).not.toContain("principal-kai")
+  expect(comment?.textContent).not.toContain("credential-1")
+  expect(comment?.querySelector("[data-note-status]")).toBeNull()
+})
+
+it("shows the one fallback, never the id, for a commenter the registry holds no name for", async () => {
+  await render(
+    conversation(
+      [
+        note("comment", {
+          text: "left before names",
+          author: { kind: "grant", surface: "credential-1", person: "principal-kai" },
+        }),
+      ],
+      [],
+    ),
+  )
+  const comment = row("comment")
+  expect(comment?.querySelector("[data-note-label]")?.textContent).toBe("Unnamed person")
+  expect(comment?.textContent).not.toContain("principal-kai")
+})
+
+it("names the reader's own comment You, as the rest of the app does", async () => {
+  await render(
+    conversation(
+      [
+        note("comment", {
+          text: "mine",
+          author: {
+            kind: "grant",
+            surface: "credential-1",
+            person: "principal-kai",
+            personName: "Kai Moreno",
+            you: true,
+          },
+        }),
+      ],
+      [],
+    ),
+  )
+  expect(row("comment")?.querySelector("[data-note-label]")?.textContent).toBe("You")
+})
+
 it("shows what a note says as plain text, never as markdown or markup", async () => {
   const text = "**not bold** <b>not markup</b>\n[not a link](https://example.com)"
   await render(conversation([note("plain", { text })], []))

@@ -7,8 +7,11 @@ import { useDriftInEffect } from "../adapters/window-preferences"
 import { useWindowZoomInEffect } from "../adapters/window-zoom"
 import { useWorkspaceLayoutPreference } from "../adapters/workspace-layout-preference"
 import { SettingsHost, useSettingsOpening } from "../settings"
-import { DevicesView } from "../devices"
-import { IssuesLayout, useNeedsYouLink } from "../issues"
+import { Suspense, useEffect, type ReactNode } from "react"
+import { loadDevicesView } from "../devices"
+import { loadIssuesLayout, useNeedsYouLink } from "../issues"
+import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
+import { everySurface, preloadInTurn } from "../lazy/surface-registry"
 import {
   DecisionAnswersProvider,
   DecisionsHost,
@@ -20,11 +23,48 @@ import {
 import { useWorkspaceSelector } from "../workspace/adapters/store/hooks"
 import { selectFailure } from "../workspace/adapters/store/selectors"
 import { startupFailureCode } from "../workspace/ui/startup-failure"
+import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
 import { StartupFallback } from "./startup-fallback"
 
+export const devicesView = lazySurface("Devices", loadDevicesView)
+export const issuesLayout = lazySurface("Issues", loadIssuesLayout)
+
+const preloadAfterMs = 1500
+
+function usePreloadedSurfaces() {
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => void preloadInTurn(everySurface()),
+      preloadAfterMs,
+    )
+    return () => window.clearTimeout(timer)
+  }, [])
+}
+
 /** What each of the sidebar's places shows (`workspace/ui/chrome/sidebar-view.tsx`). */
-const placeViews = { devices: <DevicesView /> }
+const placeViews = {
+  devices: (
+    <SurfaceBoundary place="inline">
+      <Suspense fallback={null}>
+        <devicesView.Surface />
+      </Suspense>
+    </SurfaceBoundary>
+  ),
+  shared: <SharedWithYouPage />,
+}
+
+/** What the whole window reads: answers to decisions, and what is shared. */
+function WindowProviders({ children }: { children: ReactNode }) {
+  return (
+    <DecisionAnswersProvider>
+      <ShareHost>{children}</ShareHost>
+    </DecisionAnswersProvider>
+  )
+}
+
+/** The rows features add to the top of the Tasks sidebar. */
+const sidebarRows = <SharedWithYouRow />
 
 /**
  * The window: the workspace in the layout chosen in Settings › Workspace ›
@@ -43,6 +83,7 @@ export function DesktopWindow({
   inspectable: boolean
 }) {
   const [layout] = useWorkspaceLayoutPreference()
+  usePreloadedSurfaces()
   // One tooltip for the whole window, in its own glass.
   useWindowTooltips()
   // Right-clicks open the window's menus or none: the webview's only on text.
@@ -61,7 +102,7 @@ export function DesktopWindow({
   const needsYouLink = useNeedsYouLink()
   const issues = layout === "issues"
   return (
-    <DecisionAnswersProvider>
+    <WindowProviders>
       {/* Settings and Decisions are modal: the window under them takes no focus or pointer while one is open.
           A startup screen, or the splash while the gateway connects, covers
           both and takes the pointer itself. */}
@@ -71,11 +112,15 @@ export function DesktopWindow({
           settings.open || decisions.open || startup !== null || connecting || undefined
         }
       >
-        <PlaceContentProvider views={placeViews}>
+        <PlaceContentProvider views={placeViews} rows={sidebarRows}>
           {layout === "sidebar" ? (
             <SessionsInSidebar {...props} />
           ) : layout === "issues" ? (
-            <IssuesLayout {...props} />
+            <SurfaceBoundary place="inline">
+              <Suspense fallback={null}>
+                <issuesLayout.Surface {...props} />
+              </Suspense>
+            </SurfaceBoundary>
           ) : (
             <ThreeColumns {...props} />
           )}
@@ -96,6 +141,6 @@ export function DesktopWindow({
       />
       <ConnectingSplash connecting={connecting} />
       <StartupFallback />
-    </DecisionAnswersProvider>
+    </WindowProviders>
   )
 }

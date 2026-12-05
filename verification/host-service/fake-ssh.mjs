@@ -117,12 +117,24 @@ if (options.includes("-M")) {
   const alive = await ask(control, { op: "check" })
   if (!alive.ok) fail(alive.said)
   const env = { ...environment.env }
-  const child = spawn("sh", ["-c", words.join(" ")], {
-    cwd: env.HOME,
-    env,
-    stdio: ["pipe", "inherit", "inherit"],
-  })
-  process.stdin.pipe(child.stdin)
-  child.stdin.on("error", () => {})
-  child.on("exit", (code, signal) => process.exit(signal ? 255 : (code ?? 255)))
+  const child =
+    environment.refuse === "hang"
+      ? null
+      : spawn("sh", ["-c", words.join(" ")], {
+          cwd: env.HOME,
+          env,
+          stdio: ["pipe", "inherit", "inherit"],
+        })
+  if (child) {
+    process.stdin.pipe(child.stdin)
+    child.stdin.on("error", () => {})
+    child.on("exit", (code, signal) => process.exit(signal ? 255 : (code ?? 255)))
+  }
+  const watch = setInterval(async () => {
+    const master = await ask(control, { op: "check" })
+    if (master.ok) return
+    clearInterval(watch)
+    child?.kill("SIGKILL")
+    fail("mux_client_read_packet: read header failed: Broken pipe")
+  }, 250)
 }

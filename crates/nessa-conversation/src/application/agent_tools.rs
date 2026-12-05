@@ -1,5 +1,6 @@
 //! Attribution and durable admission evidence for source-bound agent tools.
 use super::{ConversationCaller, ConversationFuture};
+use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::executions::{AgentSource, ExecutionId};
 use nessa_sdk::domain::agent_execution::leases::LeaseId;
@@ -18,6 +19,7 @@ pub struct AgentToolSource {
     pub(super) source: ConversationId,
     pub(super) execution: ExecutionId,
     pub(super) lease: LeaseId,
+    pub(super) asked_of: PrincipalId,
 }
 impl AgentToolSource {
     pub fn conversation(&self) -> &ConversationId {
@@ -33,6 +35,11 @@ impl AgentToolSource {
     }
     pub fn caller(&self) -> ConversationCaller {
         self.caller.clone()
+    }
+    /// Who this turn's questions are for: the person a share let start it,
+    /// or the principal the turn acts as.
+    pub fn asked_of(&self) -> &PrincipalId {
+        &self.asked_of
     }
 }
 

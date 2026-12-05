@@ -14,6 +14,12 @@
       "lane": "requests",
       "result": "ProductSessionReady"
     },
+    "session.refresh": {
+      "params": "SessionRefreshParams",
+      "grant": null,
+      "lane": "requests",
+      "result": "ProductSessionReady"
+    },
     "server.health": {
       "params": null,
       "grant": "server.read",
@@ -79,6 +85,12 @@
       "grant": "group.manage",
       "lane": "requests",
       "result": "GroupChangeResult"
+    },
+    "person.rename": {
+      "params": "PersonRenameParams",
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonRenameResult"
     },
     "group.rename": {
       "params": "GroupRenameParams",
@@ -806,6 +818,24 @@
       "lane": "requests",
       "result": "ChannelCreateResult"
     },
+    "owner.transfer": {
+      "params": "OwnerTransferParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OwnerTransferResult"
+    },
+    "owner.choices": {
+      "params": null,
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OwnerChoicesResult"
+    },
+    "owner.people": {
+      "params": "OwnerPeopleParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OwnerPeopleResult"
+    },
     "channel.list": {
       "params": "ChannelListParams",
       "grant": "conversation.write",
@@ -1267,6 +1297,126 @@
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ConversationSubscribeResult"
+    },
+    "share.grant": {
+      "params": "ShareGrantParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareChangeResult"
+    },
+    "share.revoke": {
+      "params": "ShareRevokeParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareChangeResult"
+    },
+    "share.list": {
+      "params": "ShareListParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareListResult"
+    },
+    "share.received": {
+      "params": "ShareReceivedParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareReceivedResult"
+    },
+    "share.chats": {
+      "params": "ShareChatsParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareChatsResult"
+    },
+    "share.candidates": {
+      "params": "ShareCandidatesParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareCandidatesResult"
+    },
+    "org.keys": {
+      "params": null,
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OrgKeysResult"
+    },
+    "org.attestGateway": {
+      "params": "OrgAttestGatewayParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OrgStatementResult"
+    },
+    "org.attestSession": {
+      "params": "OrgAttestSessionParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OrgStatementResult"
+    },
+    "share.offer": {
+      "params": "ShareOfferParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareOfferResult"
+    },
+    "share.offerRevoke": {
+      "params": "ShareOfferRevokeParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "share.offers": {
+      "params": "ShareOffersParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareOffersResult"
+    },
+    "org.link": {
+      "params": "OrgLinkParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "OrgLinkStatusResult"
+    },
+    "org.gatewayProof": {
+      "params": "OrgGatewayProofParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "OrgGatewayProofResult"
+    },
+    "org.unlink": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "OrgUnlinkResult"
+    },
+    "org.linkStatus": {
+      "params": null,
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OrgLinkStatusResult"
+    },
+    "guest.refresh": {
+      "params": "GuestRefreshParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "GuestRefreshResult"
+    },
+    "guest.key": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "GuestKeyResult"
+    },
+    "guest.dial": {
+      "params": "GuestDialParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "GuestDialResult"
+    },
+    "guest.hangUp": {
+      "params": "GuestHangUpParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
     }
   },
   "events": {
