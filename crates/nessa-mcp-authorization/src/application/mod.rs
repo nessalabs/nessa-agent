@@ -14,6 +14,7 @@
 mod discovery;
 mod owner;
 mod ports;
+pub mod team_connectors;
 
 pub use discovery::{challenge_scope, discover, https_url, resource_metadata, s256};
 pub use owner::AuthorizationOwner;

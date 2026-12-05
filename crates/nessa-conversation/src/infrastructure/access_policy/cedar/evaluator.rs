@@ -23,10 +23,11 @@ use std::{
 
 const SCHEMA: &str = include_str!("schema.json");
 /// The bundle, one file per kind of party: owners, sharing, paired readers.
-const POLICIES: [&str; 3] = [
+const POLICIES: [&str; 4] = [
     include_str!("ownership.cedar"),
     include_str!("shares.cedar"),
     include_str!("readers.cedar"),
+    include_str!("profiles.cedar"),
 ];
 
 /// The checked-in conversation access policy, strictly validated.
@@ -37,6 +38,7 @@ pub struct CedarConversationAccessPolicy {
     groups: Option<Arc<dyn GroupClosureReader>>,
     shares: Option<Arc<dyn ShareRows>>,
     billings: Option<Arc<dyn AgentBillings>>,
+    hosted: bool,
 }
 
 /// A step of building a request or its entities, or of evaluating it, that
@@ -54,8 +56,8 @@ impl CedarConversationAccessPolicy {
     /// Immutable inputs to the composed receiver read-policy fingerprint.
     /// The receiver profile owner hashes these exact enforcing sources; no
     /// caller copies this bundle or derives authorization from the digest.
-    pub fn profile_sources() -> [&'static str; 4] {
-        [SCHEMA, POLICIES[0], POLICIES[1], POLICIES[2]]
+    pub fn profile_sources() -> [&'static str; 5] {
+        [SCHEMA, POLICIES[0], POLICIES[1], POLICIES[2], POLICIES[3]]
     }
 
     /// Load and strictly validate the checked-in bundle.
@@ -109,6 +111,7 @@ impl CedarConversationAccessPolicy {
             groups: None,
             shares: None,
             billings: None,
+            hosted: false,
         })
     }
 
@@ -132,6 +135,12 @@ impl CedarConversationAccessPolicy {
     #[must_use]
     pub fn with_billings(mut self, billings: Arc<dyn AgentBillings>) -> Self {
         self.billings = Some(billings);
+        self
+    }
+
+    #[must_use]
+    pub fn hosted(mut self) -> Self {
+        self.hosted = true;
         self
     }
 
@@ -165,16 +174,27 @@ impl CedarConversationAccessPolicy {
         resource: &AccessResource<'_>,
         rows: &[ShareRow],
     ) -> Result<Vec<EntityUid>, Unavailable> {
-        let owner = match *resource {
+        let owned_by_group = match *resource {
             AccessResource::Conversation { owner, .. }
             | AccessResource::Catalogue { owner, .. }
-            | AccessResource::Channel { owner, .. } => owner,
+            | AccessResource::Channel { owner, .. } => {
+                matches!(owner.subject(), OwnerRef::Group(_))
+                    && owner.organization() == organization
+            }
+            AccessResource::Profile {
+                organization: held,
+                owner,
+                ..
+            }
+            | AccessResource::Connector {
+                organization: held,
+                owner,
+                ..
+            } => matches!(owner, OwnerRef::Group(_)) && held == organization,
             AccessResource::Workspace { .. } | AccessResource::Setting { .. } => {
                 return Ok(Vec::new())
             }
         };
-        let owned_by_group =
-            matches!(owner.subject(), OwnerRef::Group(_)) && owner.organization() == organization;
         let shared_with_group = rows
             .iter()
             .any(|row| matches!(row.subject, OwnerRef::Group(_)));
@@ -286,7 +306,7 @@ impl CedarConversationAccessPolicy {
         let principal = subject(&ask.subject, groups)?;
         let resource = resource(&ask.resource)?;
         let action = uid("NessaConversation::Action", ask.action.name())?;
-        let context = Context::from_pairs(context(ask, share)?)
+        let context = Context::from_pairs(context(ask, share, self.hosted)?)
             .map_err(|error| Unavailable::at("the context", error))?;
         let request = Request::new(
             principal.uid(),
@@ -560,6 +580,37 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
                 ("level", string(setting.level().as_str())),
             ],
         ),
+        AccessResource::Profile {
+            organization,
+            owner,
+            owner_is_root,
+        } => entity(
+            "NessaConversation::Profile",
+            "profile",
+            [
+                ("organization", string(organization.as_str())),
+                ("owner", reference(owner_uid(owner)?)),
+                ("ownerIsRoot", RestrictedExpression::new_bool(owner_is_root)),
+            ],
+        ),
+        AccessResource::Connector {
+            organization,
+            id,
+            owner,
+            owner_is_root,
+            kind,
+        } => entity(
+            "NessaConversation::Connector",
+            id,
+            [
+                ("organization", string(organization.as_str())),
+                ("connectorId", string(id)),
+                ("owner", reference(owner_uid(owner)?)),
+                ("ownerKind", string(owner.kind())),
+                ("ownerIsRoot", RestrictedExpression::new_bool(owner_is_root)),
+                ("kind", string(kind)),
+            ],
+        ),
     }
 }
 
@@ -648,8 +699,49 @@ struct ShareFacts {
 fn context(
     ask: &AccessAsk<'_>,
     share: Option<(&ShareRow, ShareFacts)>,
+    hosted: bool,
 ) -> Result<Vec<(String, RestrictedExpression)>, Unavailable> {
     let mut pairs = vec![("request".to_owned(), request_shape(&ask.request)?)];
+    if hosted {
+        pairs.push(("hosted".to_owned(), RestrictedExpression::new_bool(true)));
+    }
+    if let Some(role) = ask.request.actor_role {
+        let role = match role {
+            MembershipRole::Admin => "admin",
+            MembershipRole::Member => "member",
+        };
+        pairs.push(("actorRole".to_owned(), string(role)));
+    }
+    if let Some(profile) = ask.request.profile {
+        pairs.push((
+            "profile".to_owned(),
+            record([
+                ("owner", reference(owner_uid(profile.owner)?)),
+                (
+                    "ownerIsRoot",
+                    RestrictedExpression::new_bool(profile.owner_is_root),
+                ),
+                (
+                    "connectors",
+                    RestrictedExpression::new_set(profile.connectors.iter().copied().map(string)),
+                ),
+            ])?,
+        ));
+    }
+    if let Some(connector) = ask.request.connector {
+        pairs.push((
+            "connector".to_owned(),
+            record([
+                ("connectorId", string(connector.id)),
+                ("ownerKind", string(connector.owner.kind())),
+                ("owner", reference(owner_uid(connector.owner)?)),
+                (
+                    "ownerIsRoot",
+                    RestrictedExpression::new_bool(connector.owner_is_root),
+                ),
+            ])?,
+        ));
+    }
     if let Some((row, facts)) = share {
         pairs.push(("share".to_owned(), share_fact(row)?));
         pairs.push((

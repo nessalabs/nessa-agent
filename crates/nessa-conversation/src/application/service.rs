@@ -4833,6 +4833,7 @@ impl ConversationService {
                                 files: !message.files().is_empty() || !message.uploads().is_empty(),
                                 receipt_operation: None,
                                 grantee: None,
+                                ..Default::default()
                             },
                         )
                         .await?;

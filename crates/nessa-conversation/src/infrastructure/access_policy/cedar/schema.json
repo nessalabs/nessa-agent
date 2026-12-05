@@ -145,6 +145,61 @@
           "memberNow": {
             "type": "Boolean",
             "required": false
+          },
+          "actorRole": {
+            "type": "String",
+            "required": false
+          },
+          "profile": {
+            "type": "Record",
+            "required": false,
+            "attributes": {
+              "owner": {
+                "type": "Entity",
+                "name": "Owner",
+                "required": true
+              },
+              "ownerIsRoot": {
+                "type": "Boolean",
+                "required": true
+              },
+              "connectors": {
+                "type": "Set",
+                "element": {
+                  "type": "String"
+                },
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          },
+          "connector": {
+            "type": "Record",
+            "required": false,
+            "attributes": {
+              "connectorId": {
+                "type": "String",
+                "required": true
+              },
+              "ownerKind": {
+                "type": "String",
+                "required": true
+              },
+              "owner": {
+                "type": "Entity",
+                "name": "Owner",
+                "required": true
+              },
+              "ownerIsRoot": {
+                "type": "Boolean",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          },
+          "hosted": {
+            "type": "Boolean",
+            "required": false
           }
         },
         "additionalAttributes": false
@@ -159,7 +214,9 @@
         }
       },
       "Person": {
-        "memberOfTypes": ["Owner"],
+        "memberOfTypes": [
+          "Owner"
+        ],
         "shape": {
           "type": "Record",
           "attributes": {
@@ -180,7 +237,9 @@
         }
       },
       "ReviewRecipient": {
-        "memberOfTypes": ["Owner"],
+        "memberOfTypes": [
+          "Owner"
+        ],
         "shape": {
           "type": "Record",
           "attributes": {
@@ -305,7 +364,9 @@
         }
       },
       "AgentTurn": {
-        "memberOfTypes": ["Owner"],
+        "memberOfTypes": [
+          "Owner"
+        ],
         "shape": {
           "type": "Record",
           "attributes": {
@@ -402,13 +463,73 @@
           },
           "additionalAttributes": false
         }
+      },
+      "Profile": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "organization": {
+              "type": "String",
+              "required": true
+            },
+            "owner": {
+              "type": "Entity",
+              "name": "Owner",
+              "required": true
+            },
+            "ownerIsRoot": {
+              "type": "Boolean",
+              "required": true
+            }
+          },
+          "additionalAttributes": false
+        }
+      },
+      "Connector": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "organization": {
+              "type": "String",
+              "required": true
+            },
+            "connectorId": {
+              "type": "String",
+              "required": true
+            },
+            "owner": {
+              "type": "Entity",
+              "name": "Owner",
+              "required": true
+            },
+            "ownerKind": {
+              "type": "String",
+              "required": true
+            },
+            "ownerIsRoot": {
+              "type": "Boolean",
+              "required": true
+            },
+            "kind": {
+              "type": "String",
+              "required": true
+            }
+          },
+          "additionalAttributes": false
+        }
       }
     },
     "actions": {
       "conversation.locate": {
         "appliesTo": {
-          "principalTypes": ["Person", "Reader", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "Person",
+            "Reader",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -416,8 +537,14 @@
       },
       "conversation.act": {
         "appliesTo": {
-          "principalTypes": ["Person", "Reader", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "Person",
+            "Reader",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -425,8 +552,14 @@
       },
       "conversation.erase": {
         "appliesTo": {
-          "principalTypes": ["Person", "Reader", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "Person",
+            "Reader",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -434,8 +567,14 @@
       },
       "conversation.list": {
         "appliesTo": {
-          "principalTypes": ["Person", "Reader", "WebhookReader"],
-          "resourceTypes": ["Catalogue"],
+          "principalTypes": [
+            "Person",
+            "Reader",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Catalogue"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -443,8 +582,13 @@
       },
       "share.grant": {
         "appliesTo": {
-          "principalTypes": ["Person"],
-          "resourceTypes": ["Conversation", "Channel"],
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Conversation",
+            "Channel"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -452,8 +596,13 @@
       },
       "share.manage": {
         "appliesTo": {
-          "principalTypes": ["Person"],
-          "resourceTypes": ["Conversation", "Channel"],
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Conversation",
+            "Channel"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -461,8 +610,14 @@
       },
       "conversation.read": {
         "appliesTo": {
-          "principalTypes": ["Person", "Reader", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "Person",
+            "Reader",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -470,8 +625,13 @@
       },
       "catalogue.entry": {
         "appliesTo": {
-          "principalTypes": ["Reader", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "Reader",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -479,8 +639,14 @@
       },
       "conversation.comment": {
         "appliesTo": {
-          "principalTypes": ["Person", "Reader", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "Person",
+            "Reader",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -488,8 +654,14 @@
       },
       "conversation.drive": {
         "appliesTo": {
-          "principalTypes": ["Person", "Reader", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "Person",
+            "Reader",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -497,8 +669,13 @@
       },
       "conversation.write": {
         "appliesTo": {
-          "principalTypes": ["Reader", "WebhookReader"],
-          "resourceTypes": ["Catalogue"],
+          "principalTypes": [
+            "Reader",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Catalogue"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -506,8 +683,14 @@
       },
       "conversation.share": {
         "appliesTo": {
-          "principalTypes": ["Person", "Reader", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "Person",
+            "Reader",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -515,8 +698,14 @@
       },
       "conversation.unshare": {
         "appliesTo": {
-          "principalTypes": ["Person", "Reader", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "Person",
+            "Reader",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -524,8 +713,14 @@
       },
       "conversation.shares": {
         "appliesTo": {
-          "principalTypes": ["Person", "Reader", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "Person",
+            "Reader",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -533,8 +728,14 @@
       },
       "artifact.read": {
         "appliesTo": {
-          "principalTypes": ["Person", "Reader", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "Person",
+            "Reader",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -542,8 +743,14 @@
       },
       "artifact.unpublish": {
         "appliesTo": {
-          "principalTypes": ["Person", "Reader", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "Person",
+            "Reader",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -551,8 +758,13 @@
       },
       "note.deliver": {
         "appliesTo": {
-          "principalTypes": ["GrantHolder", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "GrantHolder",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -560,8 +772,13 @@
       },
       "review.notice": {
         "appliesTo": {
-          "principalTypes": ["ReviewRecipient", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "ReviewRecipient",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -569,8 +786,13 @@
       },
       "conversation.agent_tools": {
         "appliesTo": {
-          "principalTypes": ["AgentTurn", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "AgentTurn",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -578,8 +800,13 @@
       },
       "conversation.read_turns": {
         "appliesTo": {
-          "principalTypes": ["AgentTurn", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "AgentTurn",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -587,8 +814,13 @@
       },
       "conversation.ask_owner": {
         "appliesTo": {
-          "principalTypes": ["AgentTurn", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "AgentTurn",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -596,8 +828,12 @@
       },
       "ask.answer": {
         "appliesTo": {
-          "principalTypes": ["Person"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -605,8 +841,13 @@
       },
       "conversation.publish_file": {
         "appliesTo": {
-          "principalTypes": ["AgentTurn", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "AgentTurn",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -614,8 +855,13 @@
       },
       "conversation.request_access": {
         "appliesTo": {
-          "principalTypes": ["AgentTurn", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "AgentTurn",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -623,8 +869,13 @@
       },
       "conversation.close_created": {
         "appliesTo": {
-          "principalTypes": ["AgentTurn", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "AgentTurn",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -632,8 +883,13 @@
       },
       "workspace.read": {
         "appliesTo": {
-          "principalTypes": ["Person", "WebhookReader"],
-          "resourceTypes": ["Workspace"],
+          "principalTypes": [
+            "Person",
+            "WebhookReader"
+          ],
+          "resourceTypes": [
+            "Workspace"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -641,8 +897,12 @@
       },
       "workspace.control": {
         "appliesTo": {
-          "principalTypes": ["Person"],
-          "resourceTypes": ["Workspace"],
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Workspace"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -650,8 +910,12 @@
       },
       "channel.create": {
         "appliesTo": {
-          "principalTypes": ["Person"],
-          "resourceTypes": ["Catalogue"],
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Catalogue"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -659,8 +923,12 @@
       },
       "channel.list": {
         "appliesTo": {
-          "principalTypes": ["Person"],
-          "resourceTypes": ["Catalogue"],
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Catalogue"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -668,8 +936,12 @@
       },
       "channel.use": {
         "appliesTo": {
-          "principalTypes": ["Person"],
-          "resourceTypes": ["Channel"],
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Channel"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -677,8 +949,14 @@
       },
       "owner.transfer": {
         "appliesTo": {
-          "principalTypes": ["Person"],
-          "resourceTypes": ["Conversation", "Channel", "Catalogue"],
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Conversation",
+            "Channel",
+            "Catalogue"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -686,8 +964,12 @@
       },
       "channel.settings": {
         "appliesTo": {
-          "principalTypes": ["Person"],
-          "resourceTypes": ["Channel"],
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Channel"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -695,8 +977,13 @@
       },
       "setting.change": {
         "appliesTo": {
-          "principalTypes": ["Person", "AgentTurn"],
-          "resourceTypes": ["Setting"],
+          "principalTypes": [
+            "Person",
+            "AgentTurn"
+          ],
+          "resourceTypes": [
+            "Setting"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -704,8 +991,13 @@
       },
       "terminal.use": {
         "appliesTo": {
-          "principalTypes": ["Person"],
-          "resourceTypes": ["Catalogue", "Conversation"],
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Catalogue",
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -713,8 +1005,13 @@
       },
       "changes.read": {
         "appliesTo": {
-          "principalTypes": ["Person", "AgentTurn"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "Person",
+            "AgentTurn"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -722,8 +1019,13 @@
       },
       "changes.guide_write": {
         "appliesTo": {
-          "principalTypes": ["Person", "AgentTurn"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "Person",
+            "AgentTurn"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
           "context": {
             "type": "Ask"
           }
@@ -731,8 +1033,116 @@
       },
       "plan.write": {
         "appliesTo": {
-          "principalTypes": ["AgentTurn"],
-          "resourceTypes": ["Conversation"],
+          "principalTypes": [
+            "AgentTurn"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "profile.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Profile"
+          ],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "profile.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Profile"
+          ],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "connector.attach": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Profile"
+          ],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "connector.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Connector"
+          ],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "connector.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Connector"
+          ],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "conversation.set_profile": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "conversation.steer": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Conversation"
+          ],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "connector.use": {
+        "appliesTo": {
+          "principalTypes": [
+            "AgentTurn"
+          ],
+          "resourceTypes": [
+            "Connector"
+          ],
           "context": {
             "type": "Ask"
           }

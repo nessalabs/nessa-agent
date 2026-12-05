@@ -1,0 +1,382 @@
+use super::*;
+use crate::application::{ConnectorFact, ProfileFact};
+use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
+
+const PERMITS_EVERYTHING: &str = r#"
+@id("widened")
+permit (principal, action, resource);
+"#;
+
+fn grouped() -> CedarConversationAccessPolicy {
+    policy().with_groups(std::sync::Arc::new(Closures))
+}
+
+fn widened() -> CedarConversationAccessPolicy {
+    let policies = [POLICIES.join("\n"), PERMITS_EVERYTHING.to_owned()].join("\n");
+    CedarConversationAccessPolicy::from_sources(SCHEMA, &policies)
+        .unwrap()
+        .with_groups(std::sync::Arc::new(Closures))
+}
+
+fn group(name: &str) -> OwnerRef {
+    OwnerRef::Group(GroupId::new(name).unwrap())
+}
+
+fn person_ref(name: &str) -> OwnerRef {
+    OwnerRef::Person(principal(name))
+}
+
+fn as_person<'a>(
+    org: &'a OrganizationId,
+    who: &'a PrincipalId,
+    action: AccessAction,
+    resource: AccessResource<'a>,
+    request: RequestShape<'a>,
+) -> AccessAsk<'a> {
+    AccessAsk {
+        subject: AccessSubject::Person {
+            organization: org,
+            principal: who,
+            app_namespace: &AppNamespace::DEFAULT,
+        },
+        action,
+        resource,
+        held: None,
+        request,
+        target: None,
+    }
+}
+
+fn profile_resource<'a>(
+    org: &'a OrganizationId,
+    owner: &'a OwnerRef,
+    owner_is_root: bool,
+) -> AccessResource<'a> {
+    AccessResource::Profile {
+        organization: org,
+        owner,
+        owner_is_root,
+    }
+}
+
+fn decision_policies(decision: &AccessDecision) -> Vec<String> {
+    match decision {
+        AccessDecision::Allow { policies } => policies.clone(),
+        AccessDecision::Deny(AccessDenial::Forbidden { policies }) => policies.clone(),
+        AccessDecision::Deny(_) => Vec::new(),
+    }
+}
+
+#[test]
+fn a_team_profile_is_read_by_its_team_and_an_org_profile_by_everyone() {
+    let policy = grouped();
+    let org = organization("org");
+    let (team, other, root) = (group("team"), group("other"), group("root"));
+    for (who, owner, is_root, expected) in [
+        ("owner", &team, false, true),
+        ("owner", &other, false, false),
+        ("kai", &team, false, false),
+        ("kai", &root, true, true),
+    ] {
+        let who = principal(who);
+        let decision = policy.evaluate(&as_person(
+            &org,
+            &who,
+            AccessAction::ProfileRead,
+            profile_resource(&org, owner, is_root),
+            RequestShape::default(),
+        ));
+        assert_eq!(allowed(&decision), expected, "{who:?} {owner:?}");
+    }
+    let foreign = organization("elsewhere");
+    let who = principal("owner");
+    assert!(!allowed(&policy.evaluate(&as_person(
+        &foreign,
+        &who,
+        AccessAction::ProfileRead,
+        profile_resource(&org, &team, false),
+        RequestShape::default(),
+    ))));
+}
+
+#[test]
+fn a_team_member_manages_their_team_profile_and_only_an_admin_the_orgs() {
+    let policy = grouped();
+    let org = organization("org");
+    let (team, root) = (group("team"), group("root"));
+    for (who, owner, is_root, role, expected) in [
+        ("owner", &team, false, None, true),
+        ("owner", &root, true, None, false),
+        ("owner", &root, true, Some(MembershipRole::Member), false),
+        ("kai", &root, true, Some(MembershipRole::Admin), true),
+        ("kai", &team, false, None, false),
+    ] {
+        let who = principal(who);
+        for action in [AccessAction::ProfileManage, AccessAction::ConnectorManage] {
+            let resource = match action {
+                AccessAction::ProfileManage => profile_resource(&org, owner, is_root),
+                _ => AccessResource::Connector {
+                    organization: &org,
+                    id: "cn_aaaaaaaaaa",
+                    owner,
+                    owner_is_root: is_root,
+                    kind: "remote_mcp",
+                },
+            };
+            let decision = policy.evaluate(&as_person(
+                &org,
+                &who,
+                action,
+                resource,
+                RequestShape {
+                    actor_role: role,
+                    ..RequestShape::default()
+                },
+            ));
+            assert_eq!(allowed(&decision), expected, "{action:?} {who:?} {owner:?}");
+        }
+    }
+}
+
+#[test]
+fn only_a_connector_of_the_profiles_team_or_the_org_is_attached() {
+    let org = organization("org");
+    let (team, other, root, own) = (
+        group("team"),
+        group("other"),
+        group("root"),
+        person_ref("owner"),
+    );
+    let who = principal("owner");
+    for (connector_owner, connector_root, expected) in [
+        (&team, false, true),
+        (&root, true, true),
+        (&other, false, false),
+        (&own, false, false),
+    ] {
+        let fact = ConnectorFact {
+            id: "cn_aaaaaaaaaa",
+            owner: connector_owner,
+            owner_is_root: connector_root,
+        };
+        let ask = as_person(
+            &org,
+            &who,
+            AccessAction::ConnectorAttach,
+            profile_resource(&org, &team, false),
+            RequestShape {
+                connector: Some(fact),
+                ..RequestShape::default()
+            },
+        );
+        assert_eq!(
+            allowed(&grouped().evaluate(&ask)),
+            expected,
+            "{connector_owner:?}"
+        );
+    }
+    let fact = ConnectorFact {
+        id: "cn_aaaaaaaaaa",
+        owner: &own,
+        owner_is_root: false,
+    };
+    let ask = as_person(
+        &org,
+        &who,
+        AccessAction::ConnectorAttach,
+        profile_resource(&org, &team, false),
+        RequestShape {
+            connector: Some(fact),
+            ..RequestShape::default()
+        },
+    );
+    let decision = widened().evaluate(&ask);
+    assert!(!allowed(&decision));
+    assert_eq!(
+        decision_policies(&decision),
+        ["profile.no_person_connector"]
+    );
+}
+
+fn chat_resource(owner: &Owner, deleted: bool) -> AccessResource<'_> {
+    AccessResource::Conversation {
+        id: None,
+        owner,
+        app_namespace: &AppNamespace::DEFAULT,
+        deleted,
+        created_by: None,
+        asked_of: None,
+        agent: None,
+    }
+}
+
+#[test]
+fn a_team_chat_is_bound_only_to_a_profile_its_team_may_use() {
+    let policy = grouped();
+    let org = organization("org");
+    let who = principal("owner");
+    let (team, other, root) = (group("team"), group("other"), group("root"));
+    let chat = Owner::new(org.clone(), team.clone());
+    let personal = Owner::person(org.clone(), who.clone());
+    for (owner, deleted, profile_owner, profile_root, expected) in [
+        (&chat, false, &team, false, true),
+        (&chat, false, &root, true, true),
+        (&chat, false, &other, false, false),
+        (&personal, false, &team, false, false),
+        (&chat, true, &team, false, false),
+    ] {
+        let fact = ProfileFact {
+            owner: profile_owner,
+            owner_is_root: profile_root,
+            connectors: &[],
+        };
+        let ask = as_person(
+            &org,
+            &who,
+            AccessAction::SetProfile,
+            chat_resource(owner, deleted),
+            RequestShape {
+                profile: Some(fact),
+                ..RequestShape::default()
+            },
+        );
+        assert_eq!(
+            allowed(&policy.evaluate(&ask)),
+            expected,
+            "{profile_owner:?}"
+        );
+    }
+    let outsider = principal("kai");
+    let fact = ProfileFact {
+        owner: &team,
+        owner_is_root: false,
+        connectors: &[],
+    };
+    let ask = as_person(
+        &org,
+        &outsider,
+        AccessAction::SetProfile,
+        chat_resource(&chat, false),
+        RequestShape {
+            profile: Some(fact),
+            ..RequestShape::default()
+        },
+    );
+    assert!(!allowed(&policy.evaluate(&ask)));
+    let steer = |owner| {
+        policy.evaluate(&as_person(
+            &org,
+            &who,
+            AccessAction::Steer,
+            chat_resource(owner, false),
+            RequestShape::default(),
+        ))
+    };
+    assert!(allowed(&steer(&chat)));
+    assert!(!allowed(&steer(&personal)));
+}
+
+#[test]
+fn a_turn_uses_a_connector_only_while_its_profile_attaches_it_and_never_a_persons() {
+    let org = organization("org");
+    let who = principal("owner");
+    let (team, other, own) = (group("team"), group("other"), person_ref("owner"));
+    let attached = ["cn_aaaaaaaaaa"];
+    let use_ask =
+        |owner: &'_ OwnerRef, connectors: &'_ [&'_ str], policy: &CedarConversationAccessPolicy| {
+            let fact = ProfileFact {
+                owner: &team,
+                owner_is_root: false,
+                connectors,
+            };
+            policy.evaluate(&AccessAsk {
+                subject: AccessSubject::AgentTurn {
+                    organization: &org,
+                    principal: &who,
+                    owner_initiated: true,
+                    conversation: "00000000-0000-4000-8000-000000000001",
+                },
+                action: AccessAction::ConnectorUse,
+                resource: AccessResource::Connector {
+                    organization: &org,
+                    id: "cn_aaaaaaaaaa",
+                    owner,
+                    owner_is_root: false,
+                    kind: "remote_mcp",
+                },
+                held: None,
+                request: RequestShape {
+                    profile: Some(fact),
+                    ..RequestShape::default()
+                },
+                target: None,
+            })
+        };
+    let policy = grouped();
+    assert!(allowed(&use_ask(&team, &attached, &policy)));
+    assert!(!allowed(&use_ask(&team, &[], &policy)));
+    assert!(!allowed(&use_ask(&other, &attached, &policy)));
+    assert!(!allowed(&use_ask(&own, &attached, &policy)));
+    let decision = use_ask(&own, &attached, &widened());
+    assert!(!allowed(&decision));
+    assert_eq!(
+        decision_policies(&decision),
+        ["team_chat.no_person_connector"]
+    );
+}
+
+#[test]
+fn a_hosted_gateway_refuses_every_way_work_would_come_to_a_person() {
+    let org = organization("org");
+    let who = principal("owner");
+    let person = Owner::person(org.clone(), who.clone());
+    let team = Owner::new(org.clone(), group("team"));
+    for hosted in [false, true] {
+        for permissive in [false, true] {
+            let base = if permissive { widened() } else { grouped() };
+            let policy = if hosted { base.hosted() } else { base };
+            for (action, owner, person_owned) in [
+                (AccessAction::ChannelCreate, &person, true),
+                (AccessAction::OwnerTransfer, &person, true),
+                (AccessAction::ChannelCreate, &team, false),
+                (AccessAction::OwnerTransfer, &team, false),
+            ] {
+                let decision = policy.evaluate(&as_person(
+                    &org,
+                    &who,
+                    action,
+                    AccessResource::Catalogue {
+                        owner,
+                        app_namespace: &AppNamespace::DEFAULT,
+                    },
+                    RequestShape::default(),
+                ));
+                if hosted && person_owned {
+                    assert_eq!(decision_policies(&decision), ["hosted.no_person_owner"]);
+                    assert!(!allowed(&decision));
+                } else {
+                    assert!(allowed(&decision), "{action:?} {owner:?} hosted {hosted}");
+                }
+            }
+            let act = |owner| {
+                policy.evaluate(&as_person(
+                    &org,
+                    &who,
+                    AccessAction::Act,
+                    chat_resource(owner, false),
+                    RequestShape::default(),
+                ))
+            };
+            let decision = act(&person);
+            if hosted {
+                assert_eq!(
+                    decision_policies(&decision),
+                    ["hosted.no_person_conversation"]
+                );
+            } else {
+                assert!(allowed(&decision));
+            }
+            assert!(allowed(&act(&team)));
+        }
+    }
+}
