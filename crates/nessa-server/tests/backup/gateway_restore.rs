@@ -177,6 +177,11 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
         "{refused}"
     );
 
+    let before = "0f1e2d3c-4b5a-4978-8796-a5b4c3d2e1f0";
+    fs::write(gateway.join("deployment.incarnation"), before).unwrap();
+    let ledger = gateway.join("egress/ledger.sqlite");
+    nessa_local_storage::create_directory(ledger.parent().unwrap()).unwrap();
+    fs::write(&ledger, b"rows of the old incarnation").unwrap();
     let (code, text) = run(&[
         arg("accept"),
         arg("--destination"),
@@ -186,6 +191,14 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
     ]);
     assert_eq!(code, 0, "{text}");
     assert_eq!(lines(&text)[0]["status"], "accepted");
+    let after = fs::read_to_string(gateway.join("deployment.incarnation")).unwrap();
+    nessa_deployment::StoreIncarnation::parse(&after).unwrap();
+    assert_ne!(
+        after, before,
+        "accepting a restore makes a new store incarnation"
+    );
+    assert_eq!(fs::read(&ledger).unwrap(), b"rows of the old incarnation");
+    assert!(!destination.join("live/egress").exists());
     let (code, text) = run(&[
         arg("accept"),
         arg("--destination"),
@@ -195,6 +208,38 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
     ]);
     assert_eq!(code, 0, "{text}");
     assert_eq!(lines(&text)[0]["status"], "accepted");
+    assert_eq!(
+        fs::read_to_string(gateway.join("deployment.incarnation")).unwrap(),
+        after,
+        "accepting the same restore again keeps its incarnation"
+    );
+    let held = nessa_gateway::env::NamespaceLock::acquire(
+        &gateway,
+        nessa_gateway::env::MissingNamespace::Refuse,
+    )
+    .unwrap();
+    fs::remove_file(gateway.join("backup/accepted-restore.txt")).unwrap();
+    let (code, text) = run(&[
+        arg("accept"),
+        arg("--destination"),
+        destination.as_os_str().to_os_string(),
+        arg("--namespace"),
+        gateway.as_os_str().to_os_string(),
+    ]);
+    assert_ne!(code, 0, "a serving gateway's namespace is refused: {text}");
+    assert_eq!(
+        fs::read_to_string(gateway.join("deployment.incarnation")).unwrap(),
+        after
+    );
+    drop(held);
+    let (code, text) = run(&[
+        arg("accept"),
+        arg("--destination"),
+        destination.as_os_str().to_os_string(),
+        arg("--namespace"),
+        gateway.as_os_str().to_os_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
     let live = destination.join("live");
     assert_eq!(
         fs::read(live.join("identity.txt")).unwrap(),
@@ -349,6 +394,7 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
     assert_eq!(code, 1, "{text}");
     assert_eq!(lines(&text)[0]["reason"], "namespace-occupied");
     assert!(!occupied.join("backup/accepted-restore.txt").exists());
+    assert!(!occupied.join("deployment.incarnation").exists());
     assert_eq!(fs::read(&existing).unwrap(), b"not-this-restore");
 }
 

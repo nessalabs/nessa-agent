@@ -117,6 +117,15 @@ impl OrgOffers for Offers {
         Box::pin(async move { answer })
     }
 
+    fn sent<'a>(
+        &'a self,
+        _: &'a OrganizationId,
+        _: &'a PrincipalId,
+        _: &'a dyn OfferPolicyEvaluator,
+    ) -> PortFuture<'a, Vec<ShareOffer>, OfferRefusal> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
     fn admit_guest<'a>(
         &'a self,
         organization: &'a OrganizationId,

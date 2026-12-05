@@ -178,3 +178,30 @@ describe("a renewed gateway credential (hosted sign-in)", () => {
     expect(hostedTokensOf("nessa-hosted:{}")).toBeUndefined()
   })
 })
+
+describe("organizations", () => {
+  it("are the remote gateways the window signed in to with a hosted sign-in, for as long as it holds one", async () => {
+    let renew: ((next: string | null) => void) | undefined
+    const connectRemote = vi.fn<RemoteClientConnector>(async (params) => {
+      if (params.url.includes("team")) renew = params.saveCredential
+      return client(params.url.includes("team") ? "gw-team" : "gw-box")
+    })
+    const { registry } = registryWith(connectRemote)
+    const team = await registry.add({
+      label: "team",
+      url: "wss://team.example.com/",
+      credential: first,
+    })
+    await registry.add({
+      label: "box",
+      url: "wss://box.example.com/",
+      credential: "plain",
+    })
+    expect(registry.organizations().map((each) => each.gatewayId)).toEqual([
+      team.gatewayId,
+    ])
+    renew?.(null)
+    expect(registry.organizations()).toEqual([])
+    registry.dispose()
+  })
+})

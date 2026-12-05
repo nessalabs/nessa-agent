@@ -110,6 +110,7 @@ flowchart TB
 
 - [Pair, approve and revoke a linked device](linked-devices.md)
 - [Share a conversation and revoke its grant](conversation-sharing.md)
+- [Link the Mac to an organization and keep its offers](org-offer-keeper.md)
 
 - [Finish or retire a settings action](settings-action-owners.md)
 

@@ -1,0 +1,114 @@
+/**
+ * The calls the window makes to link its Mac to an organization and to keep
+ * the organization's offers in step with the Mac: the Mac's own client for
+ * `org.*` on the Mac, and the client of each organization the window signed
+ * in to (Add device › Organization) for `org.*` and `share.offer*` there.
+ * Nothing here decides who may link, offer or read: each gateway does.
+ */
+import { productBounds, type OrgApi, type ShareApi } from "@nessa/client"
+
+export interface MacClient {
+  readonly org: Pick<OrgApi, "linkStatus" | "link" | "unlink" | "gatewayProof">
+}
+
+export interface OrganizationClient {
+  readonly org: Pick<OrgApi, "keys" | "attestGateway">
+  readonly shares: Pick<ShareApi, "sentOffers" | "offer" | "offerRevoke" | "candidates">
+  readonly productSession: { readonly principalId: string }
+}
+
+/** One organization the window is signed in to. */
+export interface SignedInOrganization {
+  readonly gatewayId: string
+  /** What the window calls its gateway: its address. */
+  readonly label: string
+}
+
+export interface OrgLinkPorts {
+  readonly mac: () => Promise<MacClient>
+  /** The organizations the window is signed in to now. */
+  readonly organizations: () => readonly SignedInOrganization[]
+  readonly organization: (gatewayId: string) => Promise<OrganizationClient>
+  /** Hears each change of which organizations the window is signed in to. */
+  readonly onOrganizations: (listener: () => void) => () => void
+  /** What offers call the Mac: its name, as the Mac gives it. */
+  readonly macName: () => Promise<string>
+  readonly now: () => number
+  readonly newId: () => string
+}
+
+/** `name`, cut to what a link keeps. */
+export function linkedName(name: string): string {
+  const characters = [...name]
+  return characters.length <= productBounds.maxOrgNameCharacters
+    ? name
+    : characters.slice(0, productBounds.maxOrgNameCharacters).join("")
+}
+
+/**
+ * Link the Mac to the organization at `gatewayId`: the Mac proves it holds
+ * its key for the person the window is there, the organization registers it
+ * to them, and the Mac keeps the registration. A fresh proof every time,
+ * also when it renews a link it holds. A renewal names the link it renews
+ * (`renews`, its registeredUntilMs), so it never brings back a link that was
+ * removed while the renewal was on its way.
+ */
+export async function linkMac(
+  ports: OrgLinkPorts,
+  gatewayId: string,
+  renews?: number,
+): Promise<void> {
+  const [mac, organization] = await Promise.all([
+    ports.mac(),
+    ports.organization(gatewayId),
+  ])
+  const keys = await organization.org.keys()
+  const proof = await mac.org.gatewayProof({
+    organizationId: keys.organizationId,
+    person: organization.productSession.principalId,
+  })
+  const registration = await organization.org.attestGateway({
+    gatewayKey: proof.gatewayKey,
+    proof: proof.proof,
+    provedAtMs: proof.provedAtMs,
+  })
+  await mac.org.link({
+    organizationId: keys.organizationId,
+    organizationName: linkedName(keys.organizationName),
+    keys: keys.keys,
+    registration: registration.statement,
+    ...(keys.relay === undefined ? {} : { relay: keys.relay }),
+    ...(renews === undefined ? {} : { renews }),
+  })
+}
+
+/**
+ * The organization the Mac is linked to, when the window is signed in to it:
+ * the Mac names the organization, and its own gateway answers who is in it.
+ */
+export async function linkedOrganization(ports: OrgLinkPorts): Promise<
+  | {
+      readonly organizationId: string
+      readonly name: string
+      readonly candidates: OrganizationClient["shares"]["candidates"]
+    }
+  | undefined
+> {
+  const { link } = await (await ports.mac()).org.linkStatus()
+  if (!link) return undefined
+  for (const { gatewayId } of ports.organizations()) {
+    try {
+      const organization = await ports.organization(gatewayId)
+      const keys = await organization.org.keys()
+      if (keys.organizationId !== link.organizationId) continue
+      return {
+        organizationId: link.organizationId,
+        name: link.organizationName,
+        candidates: (query) => organization.shares.candidates(query),
+      }
+    } catch {
+      continue
+    }
+  }
+  return undefined
+}

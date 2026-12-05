@@ -6,13 +6,14 @@ use nessa_auth::adapters::org_statement::open;
 use nessa_auth::application::org_link::{
     may_hold, HeldLink, LinkOrg, LinkRefusal, OrgLink, OrgLinks,
 };
+use nessa_auth::application::org_offers::MAX_OFFERS_PER_SENDER;
 use nessa_auth::application::ports::{AccessError, PortFuture};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{
     org_statement::StatementRefusal, pairing::DeviceKey, OrganizationId, PrincipalId,
 };
 use nessa_protocol::product::generated::{
-    OrgGatewayProofParams, OrgGatewayProofResult, OrgLinkErrorCode, OrgLinkParams,
+    OfferSubject, OrgGatewayProofParams, OrgGatewayProofResult, OrgLinkErrorCode, OrgLinkParams,
     OrgLinkStatusResult, OrgLinkView, OrgUnlinkResult,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -119,6 +120,7 @@ fn view(link: &OrgLink) -> OrgLinkView {
         organization_name: link.organization_name().to_owned(),
         keys: link.keys().iter().map(DeviceKey::hex).collect(),
         registered_until_ms: link.registered_until_ms(),
+        renew_from_ms: link.renew_from_ms(),
         relay: link.relay().map(str::to_owned),
     }
 }
@@ -148,6 +150,7 @@ fn link_refusal(refusal: LinkRefusal) -> OrgLinkErrorCode {
         LinkRefusal::Malformed => OrgLinkErrorCode::InvalidRequest,
         LinkRefusal::OtherOrganization => OrgLinkErrorCode::OrgMismatch,
         LinkRefusal::OtherPerson => OrgLinkErrorCode::PersonMismatch,
+        LinkRefusal::Changed => OrgLinkErrorCode::OrgLinkChanged,
         LinkRefusal::Statement(refusal) => statement_code(refusal),
     }
 }
@@ -206,6 +209,7 @@ async fn link(
                 LinkOrg {
                     this_gateway: &guests.this_gateway,
                     now_ms: now,
+                    renews: params.renews,
                 }
                 .execute(
                     organization,
@@ -238,6 +242,9 @@ async fn link(
         &frame.id,
         &OrgLinkStatusResult {
             link: Some(view(&link)),
+            gateway_key: None,
+            shared_with: None,
+            shared_with_complete: None,
         },
     ))
 }
@@ -286,11 +293,30 @@ async fn status(state: &ProductRouteState, frame: &RequestFrame) -> Answer {
         .service
         .as_ref()
         .ok_or(OrgLinkErrorCode::OrgLinkUnavailable)?;
-    let link = service.org_link().await.map_err(unavailable)?;
+    let this_gateway = state
+        .accounts
+        .guests
+        .as_ref()
+        .map(|guests| guests.this_gateway.hex());
+    let held = service
+        .org_link_shares(state.clock.unix_milliseconds(), MAX_OFFERS_PER_SENDER)
+        .await
+        .map_err(unavailable)?;
     Ok(success(
         &frame.id,
         &OrgLinkStatusResult {
-            link: link.as_ref().map(view),
+            gateway_key: this_gateway,
+            link: held.as_ref().map(|held| view(&held.link)),
+            shared_with_complete: held.as_ref().map(|held| held.complete),
+            shared_with: held.map(|held| {
+                held.shared_with
+                    .iter()
+                    .map(|subject| OfferSubject {
+                        kind: subject.kind().to_owned(),
+                        id: subject.id().to_owned(),
+                    })
+                    .collect()
+            }),
         },
     ))
 }

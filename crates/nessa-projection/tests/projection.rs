@@ -406,6 +406,7 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
             },
             actor: ActionContext::new("person", "panel", "send").unwrap(),
             initiation: Initiation::owner(),
+            host_facts: None,
             notes: Vec::new(),
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Acknowledged,

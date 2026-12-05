@@ -258,6 +258,17 @@ impl OrgAttest {
             .await?)
     }
 
+    pub async fn sent(
+        &self,
+        organization: &OrganizationId,
+        caller: &PrincipalId,
+    ) -> Result<Vec<ShareOffer>, OrgRefusal> {
+        Ok(self
+            .offers
+            .sent(organization, caller, self.policy.as_ref())
+            .await?)
+    }
+
     pub async fn offers(
         &self,
         organization: &OrganizationId,

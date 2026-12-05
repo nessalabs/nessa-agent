@@ -19,6 +19,13 @@ import {
 } from "./settings/adapters/teams-gateway"
 import { sharesGateway, type SharesClient, type SharesGateway } from "./shares"
 import {
+  linkedOrganization,
+  offerKeeper,
+  type OrganizationClient,
+  type OrgLink,
+  type OrgLinkPorts,
+} from "./org-link"
+import {
   installedAppsGateway,
   type InstalledAppsGateway,
 } from "./installed-apps/adapters/installed-apps-gateway"
@@ -70,7 +77,7 @@ import type {
  */
 import { gatewayAgentInstallations } from "../onboarding/adapters/agent-installations"
 import type { AgentInstallations } from "../onboarding/application/agent-installations"
-import type { AgentsApi, AttachmentApi, McpAppsApi } from "@nessa/client"
+import type { AgentsApi, AttachmentApi, McpAppsApi, OrgApi } from "@nessa/client"
 import {
   bindWaitingReviewNotices,
   browserReviewNotifier,
@@ -153,6 +160,7 @@ import {
   terminalGateway,
   type TerminalClient,
   createGatewayRegistry,
+  type DesktopGatewayRegistry,
   LOCAL_GATEWAY_ID,
   parseQualifiedId,
   multiGatewaySource,
@@ -205,6 +213,8 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly teams: TeamsGateway | undefined
   /** Sharing work with people and teams, and what others shared; absent without a gateway. */
   readonly shares: SharesGateway | undefined
+  /** The Mac's link to an organization the window is signed in to, and its offers there; absent without a gateway. */
+  readonly orgLink: OrgLink | undefined
   /** Keys for programs outside Nessa, for Settings › Apps; absent without a gateway. */
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly agent37: Agent37Gateway | undefined
@@ -409,6 +419,10 @@ export function createDesktopDependencies(
           warn: (message) => console.warn(message),
         })
       : undefined
+  const orgLink: OrgLink | undefined =
+    source && gatewayRegistry
+      ? windowOrgLink(source, gatewayRegistry, now, newId)
+      : undefined
   const workspace =
     options.workspace ??
     (gatewayRegistry ? multiGatewaySource(gatewayRegistry) : undefined) ??
@@ -489,8 +503,14 @@ export function createDesktopDependencies(
     installedApps: source ? installedAppsGateway(() => source.connected()) : undefined,
     teams: source ? teamsGateway({ connected: () => source.connected() }) : undefined,
     shares: source
-      ? sharesGateway({ connected: () => source.connected(), chats: source })
+      ? sharesGateway({
+          connected: () => source.connected(),
+          chats: source,
+          ...(orgLink && { linked: () => linkedOrganization(orgLink.ports) }),
+          changed: () => orgLink?.keeper.ask(),
+        })
       : undefined,
+    orgLink,
     outsideKeys: source ? outsideKeysGateway(() => source.connected()) : undefined,
     agent37: source ? agent37Gateway(() => source.connected()) : undefined,
     github: source ? githubGateway({ connected: () => source.connected() }) : undefined,
@@ -591,6 +611,34 @@ export function createDesktopDependencies(
   }
 }
 
+/**
+ * The Mac's link to an organization: the Mac is the window's own gateway,
+ * and each organization is a remote gateway the window signed in to.
+ */
+function windowOrgLink(
+  source: GatewaySource<WindowGatewayClient>,
+  registry: DesktopGatewayRegistry,
+  now: () => number,
+  newId: () => string,
+): OrgLink {
+  const ports: OrgLinkPorts = {
+    mac: () => source.connected(),
+    organizations: () =>
+      registry
+        .organizations()
+        .filter((each) => each.status === "connected")
+        .map(({ gatewayId, label }) => ({ gatewayId, label })),
+    organization: async (gatewayId) =>
+      (await registry.remoteClient(gatewayId)) as OrganizationClient,
+    onOrganizations: (listener) => registry.subscribe(() => listener()),
+    macName: async () =>
+      (await (await source.connected()).devices.list()).hub?.hostname ?? "",
+    now,
+    newId,
+  }
+  return { ports, keeper: offerKeeper(ports) }
+}
+
 /** A gateway client the window can show conversations, draw apps, read held files and decisions, manage MCP servers, pair devices, set native hooks, sign in to GitHub, share sessions and start voice calls through. */
 type WindowGatewayClient = {
   readonly sessionUrl?: string
@@ -618,6 +666,8 @@ type WindowGatewayClient = {
   TerminalClient &
   TeamsClient &
   SharesClient & {
+    readonly org: OrgApi
+  } & {
     readonly agents: AgentsApi
     readonly mcpApps: McpAppsApi
     readonly attachments: AttachmentApi

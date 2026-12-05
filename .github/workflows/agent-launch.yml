@@ -1,0 +1,47 @@
+# Enterprise P2-5.0 (enterprise-contracts.md §7): the pinned Claude ACP and
+# Codex ACP agents run one turn each from the launch spec, against the fake
+# model provider behind a dead egress proxy, with ok, 401 and 403 answers.
+name: Pinned agent launch
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pinned-agents:
+    name: Pinned agents from the launch spec
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: agent-launch
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install the pinned agents
+        run: |
+          npm ci --prefix crates/nessa-sdk/harnesses/claude-acp
+          npm ci --prefix crates/nessa-sdk/harnesses/codex-acp
+      - name: Launch spec tests
+        run: cargo test -p nessa-agent-launch
+      - name: Build the launch example
+        run: cargo build -p nessa-agent-launch --example launch
+      - name: Run the pinned agents
+        env:
+          NESSA_AGENT_LAUNCH_EXAMPLE: ${{ github.workspace }}/target/debug/examples/launch
+        run: node --test --test-concurrency=1 scripts/agent-launch/pinned-agents.test.mjs
+        timeout-minutes: 10

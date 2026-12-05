@@ -1248,6 +1248,7 @@ impl SessionManager {
         let Submitter {
             context: actor,
             initiation,
+            host_facts,
             ..
         } = submitter;
         super::authorship::validate_message_author(&initiation, &request.user_message)
@@ -1321,6 +1322,7 @@ impl SessionManager {
                 request,
                 actor,
                 initiation,
+                host_facts,
                 notes: taken,
                 // The first turn saved after a fork or a switch takes it,
                 // whatever its kind: it is the first to run in that session.

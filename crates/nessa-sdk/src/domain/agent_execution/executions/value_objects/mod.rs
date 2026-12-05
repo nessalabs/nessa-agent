@@ -47,5 +47,8 @@ pub use queue_history::{QueueMutation, QueueRemovalCause};
 mod resumption;
 pub use resumption::Resumption;
 
+mod host_turn_facts;
+pub use host_turn_facts::HostTurnFacts;
+
 #[cfg(test)]
 pub(crate) use message::MESSAGE_CLONES;

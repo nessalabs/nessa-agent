@@ -145,6 +145,8 @@
 //! No surface, product method or view names the port; only composition picks
 //! the adapter.
 mod app_reviews;
+mod team_turn;
+pub use team_turn::{FactsError, TeamTurnFacts};
 mod audit_records;
 mod change_watch;
 /// The room an app's review takes of a view, which the schema states too.
@@ -308,9 +310,10 @@ pub use record_read::{
     RecordReadValue,
 };
 pub use resource_shares::{
-    AgentBilling, AgentBillings, HeldOrgLink, IssueShareAdmission, OrgLinkStore, ReceivedCursor,
-    ResourceShare, ResourceShareChange, ResourceShareReceipt, ResourceShareTransition,
-    ResourceShares, ShareAnswer, ShareAsk, SharedTarget, MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
+    AgentBilling, AgentBillings, HeldOrgLink, IssueShareAdmission, OrgLinkShares, OrgLinkStore,
+    ReceivedCursor, ResourceShare, ResourceShareChange, ResourceShareReceipt,
+    ResourceShareTransition, ResourceShares, ShareAnswer, ShareAsk, SharedTarget,
+    MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
 };
 pub use service::ObservationPage;
 pub use service::{

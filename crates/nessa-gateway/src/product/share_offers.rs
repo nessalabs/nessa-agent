@@ -5,7 +5,7 @@ use nessa_auth::application::{org_offers::OfferRequest, session::AuthenticatedSe
 use nessa_auth::domain::{pairing::DeviceKey, OwnerRef};
 use nessa_protocol::product::generated::{
     EmptyResult, OfferSubject, OrgErrorCode, ProductMethod, ShareOfferParams, ShareOfferResult,
-    ShareOfferRevokeParams, ShareOfferView, ShareOffersResult,
+    ShareOfferRevokeParams, ShareOfferView, ShareOffersParams, ShareOffersResult,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
@@ -47,7 +47,14 @@ pub(super) async fn dispatch(
                 Ok(success(&frame.id, &EmptyResult {}))
             }
             ProductMethod::ShareOffers => {
-                let offers = org.offers(organization, caller).await.map_err(code)?;
+                let params: ShareOffersParams = serde_json::from_value(frame.params.clone())
+                    .map_err(|_| OrgErrorCode::InvalidRequest)?;
+                let offers = if params.sent == Some(true) {
+                    org.sent(organization, caller).await
+                } else {
+                    org.offers(organization, caller).await
+                }
+                .map_err(code)?;
                 Ok(success(
                     &frame.id,
                     &ShareOffersResult {

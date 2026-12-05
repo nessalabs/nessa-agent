@@ -240,6 +240,7 @@ pub(crate) fn history_fixture(count: usize) -> SessionSnapshot {
             },
             actor: ActionContext::new("user", "fixture", "send").unwrap(),
             initiation: Initiation::owner(),
+            host_facts: None,
             notes: Vec::new(),
             handoff: None,
             acknowledgement: SubmissionAcknowledgement::Pending,

@@ -504,20 +504,22 @@ fn inherited_environment(
 /// ambient credentials from widening packaged policy.
 #[cfg(unix)]
 fn credential_environment(agent: AgentId) -> BTreeMap<OsString, OsString> {
-    let keys: &[&str] = match agent {
-        AgentId::Claude => &["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
-        AgentId::Codex => &["CODEX_API_KEY", "OPENAI_API_KEY"],
-        // Keyed agents' credentials have one owner: the injected stage-scoped
-        // source used by the current-agent resolver.
-        AgentId::Opencode | AgentId::Kiro => &[],
-    };
     let mut environment = BTreeMap::new();
-    for key in keys {
+    for key in credential_names(agent) {
         if let Some(value) = std::env::var_os(key) {
             environment.insert((*key).into(), value);
         }
     }
     environment
+}
+
+#[cfg(unix)]
+fn credential_names(agent: AgentId) -> &'static [&'static str] {
+    match agent {
+        AgentId::Claude => &["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
+        AgentId::Codex => &["CODEX_API_KEY", "OPENAI_API_KEY"],
+        AgentId::Opencode | AgentId::Kiro => &[],
+    }
 }
 
 /// Exactly what a launched agent's environment is, for anything that has to

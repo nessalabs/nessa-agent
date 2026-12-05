@@ -165,8 +165,22 @@ pub struct HeldOrgLink {
     pub linked_by: PrincipalId,
 }
 
+/// The link and, read with it, the linked organization's people and teams
+/// that hold a live share here, each once, at most `most`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OrgLinkShares {
+    pub link: OrgLink,
+    pub shared_with: Vec<nessa_auth::domain::OwnerRef>,
+    pub complete: bool,
+}
+
 pub trait OrgLinkStore: Send + Sync {
     fn held_org_link(&self) -> ConversationFuture<'_, Option<HeldOrgLink>>;
+    fn org_link_shares(
+        &self,
+        at_ms: u64,
+        most: usize,
+    ) -> ConversationFuture<'_, Option<OrgLinkShares>>;
     fn org_link(&self) -> ConversationFuture<'_, Option<OrgLink>> {
         Box::pin(async move { Ok(self.held_org_link().await?.map(|held| held.link)) })
     }
