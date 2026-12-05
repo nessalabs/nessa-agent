@@ -7236,7 +7236,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 235,
+  maxReadyMethods: 239,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7696,6 +7696,10 @@ export const ProductMethod = {
   GuestKey: "guest.key",
   GuestDial: "guest.dial",
   GuestHangUp: "guest.hangUp",
+  BudgetList: "budget.list",
+  BudgetSet: "budget.set",
+  BudgetRemove: "budget.remove",
+  ModelUsageList: "modelUsage.list",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -7954,6 +7958,10 @@ export const productReadyMethods = [
   "guest.key",
   "guest.dial",
   "guest.hangUp",
+  "budget.list",
+  "budget.set",
+  "budget.remove",
+  "modelUsage.list",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -8193,4 +8201,8 @@ export const productMethodGrants = {
   "guest.key": "credential.manage",
   "guest.dial": "credential.manage",
   "guest.hangUp": "credential.manage",
+  "budget.list": "budget.manage",
+  "budget.set": "budget.manage",
+  "budget.remove": "budget.manage",
+  "modelUsage.list": "usage.read",
 } as const

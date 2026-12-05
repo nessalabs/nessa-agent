@@ -607,7 +607,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 235,
+          "maxItems": 239,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -16588,7 +16588,13 @@
           "description": "The organization's relay, if it has one."
         }
       },
-      "required": ["organizationId", "organizationName", "keys", "registeredUntilMs", "renewFromMs"]
+      "required": [
+        "organizationId",
+        "organizationName",
+        "keys",
+        "registeredUntilMs",
+        "renewFromMs"
+      ]
     },
     "OrgLinkStatusResult": {
       "type": "object",
@@ -16967,6 +16973,7 @@
           "maximum": 9007199254740991
         },
         "limits": {
+          "x-whole": "crates/nessa-model-egress/src/domain/budget.rs#MAX_COST_LIMITS",
           "type": "array",
           "maxItems": 1024,
           "items": { "$ref": "#/$defs/BudgetLimitView" }

@@ -26,6 +26,7 @@ INSERT INTO ledger_sequence(singleton, seq) VALUES (true, 0);
 CREATE TABLE cost_limits(
   scope_kind text NOT NULL, scope_id text NOT NULL, period_kind text NOT NULL,
   limit_micros bigint NOT NULL CHECK (limit_micros >= 0), set_by text NOT NULL, set_at_ms bigint NOT NULL,
+  revision bigint NOT NULL,
   PRIMARY KEY (scope_kind, scope_id, period_kind));
 CREATE TABLE limits_revision(singleton boolean PRIMARY KEY CHECK (singleton), revision bigint NOT NULL);
 INSERT INTO limits_revision(singleton, revision) VALUES (true, 0);

@@ -748,5 +748,9 @@
   "issue.readGithub": {
     "readOnly": true,
     "destructive": false
-  }
+  },
+  "budget.list": { "readOnly": true, "destructive": false },
+  "budget.set": { "readOnly": false, "destructive": false },
+  "budget.remove": { "readOnly": false, "destructive": true },
+  "modelUsage.list": { "readOnly": true, "destructive": false }
 }

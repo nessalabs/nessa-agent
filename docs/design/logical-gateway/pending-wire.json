@@ -3,24 +3,6 @@
   "phases": {
     "P2-5": {
       "methods": {
-        "budget.list": {
-          "params": null,
-          "grant": "budget.manage",
-          "lane": "requests",
-          "result": "BudgetListResult"
-        },
-        "budget.remove": {
-          "params": "BudgetRemoveParams",
-          "grant": "budget.manage",
-          "lane": "requests",
-          "result": "BudgetChangeResult"
-        },
-        "budget.set": {
-          "params": "BudgetSetParams",
-          "grant": "budget.manage",
-          "lane": "requests",
-          "result": "BudgetChangeResult"
-        },
         "connector.authorize": {
           "params": "ConnectorRefParams",
           "grant": "conversation.write",
@@ -75,12 +57,6 @@
           "lane": "requests",
           "result": "ModelAccountChangeResult"
         },
-        "modelUsage.list": {
-          "params": "ModelUsageListParams",
-          "grant": "usage.read",
-          "lane": "requests",
-          "result": "ModelUsageListResult"
-        },
         "profile.attachConnector": {
           "params": "ProfileConnectorParams",
           "grant": "conversation.write",
@@ -113,18 +89,6 @@
         }
       },
       "surfaceHints": {
-        "budget.list": {
-          "readOnly": true,
-          "destructive": false
-        },
-        "budget.remove": {
-          "readOnly": false,
-          "destructive": true
-        },
-        "budget.set": {
-          "readOnly": false,
-          "destructive": false
-        },
         "connector.authorize": {
           "readOnly": false,
           "destructive": false
@@ -159,10 +123,6 @@
         },
         "modelAccount.setKey": {
           "readOnly": false,
-          "destructive": false
-        },
-        "modelUsage.list": {
-          "readOnly": true,
           "destructive": false
         },
         "profile.attachConnector": {
@@ -216,12 +176,6 @@
             "maxLength": 13,
             "description": "For work moving to a group: the profile its conversations run on there (owned by that group or by the organization). Required when a moving conversation is bound to a profile the new owner may not use; refused profile_not_usable otherwise."
           }
-        },
-        {
-          "def": "BudgetListResult",
-          "op": "setListWhole",
-          "list": "limits",
-          "whole": "crates/nessa-model-egress/src/domain/budget.rs#MAX_COST_LIMITS"
         },
         {
           "def": "ProfileListResult",

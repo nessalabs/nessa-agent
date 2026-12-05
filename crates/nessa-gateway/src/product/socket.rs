@@ -2707,6 +2707,12 @@ async fn dispatch_authorized(
             super::groups::dispatch(state, session, method, frame).await
         }
         ProductMethod::PersonRename => super::people::dispatch(state, session, frame).await,
+        ProductMethod::BudgetList
+        | ProductMethod::BudgetSet
+        | ProductMethod::BudgetRemove
+        | ProductMethod::ModelUsageList => {
+            super::budgets::dispatch(state, session, method, frame).await
+        }
         ProductMethod::ShareGrant
         | ProductMethod::ShareRevoke
         | ProductMethod::ShareList

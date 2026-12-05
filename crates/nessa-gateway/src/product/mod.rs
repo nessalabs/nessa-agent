@@ -71,6 +71,7 @@ pub use state::{
 
 mod agent37;
 mod boat;
+mod budgets;
 mod changes;
 mod channel;
 mod cloud;
@@ -83,6 +84,7 @@ mod installed_apps;
 mod issue_github;
 mod issue_source;
 mod issues;
+pub use budgets::BudgetRoutes;
 mod people;
 mod remote;
 pub use issues::{

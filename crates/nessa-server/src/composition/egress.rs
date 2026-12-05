@@ -6,6 +6,7 @@ use std::time::Duration;
 use nessa_deployment::{DeploymentId, Epoch};
 use nessa_gateway::cli::entrypoint::EGRESS_HELP;
 use nessa_gateway::env::{self as gateway_env, Environment};
+use nessa_gateway::product::BudgetRoutes;
 use nessa_model_egress::application::{
     Egress, EgressParts, EgressStore, EpochView, Held, ModelGateway, TokenVerifier,
 };
@@ -286,6 +287,26 @@ impl Place {
         Arc::new(CachedTerm::local(move || {
             gateway_env::read_local_term(&namespace)
         }))
+    }
+}
+
+pub(super) async fn budget_routes(config: &Environment) -> Option<Arc<BudgetRoutes>> {
+    if config.shared_deployment().is_some() {
+        return None;
+    }
+    let place = Place::of(config).ok()?;
+    match place.ledger().await {
+        Ok(ledger) => {
+            let ledger = Arc::new(ledger);
+            Some(Arc::new(BudgetRoutes {
+                limits: ledger.clone(),
+                usage: ledger,
+            }))
+        }
+        Err(error) => {
+            tracing::warn!(%error, "the egress ledger did not open; budget and usage methods answer budget_store_unavailable");
+            None
+        }
     }
 }
 

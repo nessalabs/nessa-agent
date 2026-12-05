@@ -143,6 +143,7 @@ pub struct CostLimit {
     pub limit: CostMicros,
     pub set_by: String,
     pub set_at_ms: u64,
+    pub revision: u64,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]

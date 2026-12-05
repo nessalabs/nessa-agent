@@ -105,6 +105,7 @@ fn limit(scope: BudgetScope, period: LimitPeriod, micros: i64) -> CostLimit {
         limit: CostMicros::new(micros).unwrap(),
         set_by: "user_ada".into(),
         set_at_ms: 0,
+        revision: 0,
     }
 }
 
@@ -114,6 +115,7 @@ async fn all_rows(store: &dyn EgressStore) -> Vec<LedgerRow> {
     loop {
         let page = store
             .rows(&RowQuery {
+                owning_group: None,
                 from_ms: 0,
                 to_ms: u64::MAX >> 2,
                 conversation: None,
@@ -185,6 +187,9 @@ pub async fn ledger_suite(fresh: impl Fn() -> LedgerUnderTest) {
     a_restart_forfeits_the_permits_it_did_not_admit(held(fresh()).await).await;
     a_second_process_waits_for_the_hold(fresh()).await;
     concurrent_limit_writes_apply_once_per_revision(held(fresh()).await).await;
+    a_limit_carries_the_revision_that_set_it(held(fresh()).await).await;
+    spend_reads_only_the_current_periods(held(fresh()).await).await;
+    rows_filter_by_owning_group(held(fresh()).await).await;
 }
 
 async fn a_second_process_waits_for_the_hold(ledger: LedgerUnderTest) {
@@ -611,6 +616,7 @@ async fn pages_stay_stable_under_concurrent_settles(ledger: LedgerUnderTest) {
             loop {
                 let page = store
                     .rows(&RowQuery {
+                        owning_group: None,
                         from_ms: 0,
                         to_ms: u64::MAX >> 2,
                         conversation: Some("conv_1".into()),
@@ -750,4 +756,93 @@ async fn the_limit_after_the_last_is_full(ledger: LedgerUnderTest) {
             .unwrap(),
         LimitApplied::Applied { .. }
     ));
+}
+
+async fn a_limit_carries_the_revision_that_set_it(ledger: LedgerUnderTest) {
+    (ledger.set_clock)(Some(NOW));
+    let org = limit(BudgetScope::Organization, LimitPeriod::Month, 5000);
+    let team = limit(BudgetScope::Team("grp_red".into()), LimitPeriod::Day, 700);
+    assert_eq!(set_limit(&*ledger.limits, "a", org.clone()).await, 1);
+    assert_eq!(set_limit(&*ledger.limits, "b", team).await, 2);
+    let listed = ledger.limits.list().await.unwrap();
+    assert_eq!(listed.revision, 2);
+    let revisions: Vec<(String, u64, u64)> = listed
+        .limits
+        .iter()
+        .map(|each| (each.scope.kind().to_owned(), each.revision, each.set_at_ms))
+        .collect();
+    assert_eq!(
+        revisions,
+        vec![("organization".into(), 1, NOW), ("team".into(), 2, NOW)]
+    );
+}
+
+async fn spend_reads_only_the_current_periods(ledger: LedgerUnderTest) {
+    (ledger.set_clock)(Some(NOW));
+    let first = run(1, "turn_1", 1);
+    ledger
+        .store
+        .admit(&admit_request(1, &first, 100))
+        .await
+        .unwrap();
+    ledger
+        .store
+        .settle(&settled_row(1, &first, 60, 100))
+        .await
+        .unwrap();
+    (ledger.set_clock)(Some(NOW + 40 * DAY));
+    let second = run(1, "turn_2", 1);
+    ledger
+        .store
+        .admit(&admit_request(2, &second, 50))
+        .await
+        .unwrap();
+    let spend = ledger.store.spend().await.unwrap();
+    assert_eq!(spend.now_ms, NOW + 40 * DAY);
+    let current = [
+        LimitPeriod::Day.key(NOW + 40 * DAY),
+        LimitPeriod::Month.key(NOW + 40 * DAY),
+    ];
+    assert_eq!(spend.accounts.len(), 6);
+    assert!(spend
+        .accounts
+        .iter()
+        .all(|account| current.contains(&account.period)
+            && account.settled == CostMicros::ZERO
+            && account.reserved.get() == 50));
+    assert_eq!(ledger.store.accounts().await.unwrap().accounts.len(), 12);
+}
+
+async fn rows_filter_by_owning_group(ledger: LedgerUnderTest) {
+    (ledger.set_clock)(Some(NOW));
+    let red = run(1, "turn_1", 1);
+    ledger
+        .store
+        .admit(&admit_request(1, &red, 10))
+        .await
+        .unwrap();
+    ledger
+        .store
+        .settle(&settled_row(1, &red, 5, 10))
+        .await
+        .unwrap();
+    let blue = run(1, "turn_2", 1);
+    let mut request = admit_request(2, &blue, 10);
+    request.attribution.owning_group = "grp_blue".into();
+    ledger.store.admit(&request).await.unwrap();
+    let mut row = settled_row(2, &blue, 5, 10);
+    row.owning_group = "grp_blue".into();
+    ledger.store.settle(&row).await.unwrap();
+    let query = |group: Option<&str>| RowQuery {
+        from_ms: 0,
+        to_ms: u64::MAX >> 2,
+        conversation: None,
+        owning_group: group.map(str::to_owned),
+        cursor: None,
+        limit: 500,
+    };
+    let only_blue = ledger.store.rows(&query(Some("grp_blue"))).await.unwrap();
+    assert_eq!(only_blue.rows.len(), 1);
+    assert_eq!(only_blue.rows[0].owning_group, "grp_blue");
+    assert_eq!(ledger.store.rows(&query(None)).await.unwrap().rows.len(), 2);
 }

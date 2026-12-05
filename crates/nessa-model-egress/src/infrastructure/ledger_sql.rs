@@ -9,6 +9,7 @@ use nessa_sql::{params, Dialect, Row, SqlError, SqlSchema, SqlStore, Tx};
 use crate::application::{
     AccountSpend, AccountsAt, AdmitRequest, Attribution, BudgetRefusal, CostLimitStore,
     EgressStore, EgressStoreError, Held, LimitApplied, RowEnd, RowPage, RowQuery, TurnRevocations,
+    UsageRead,
 };
 use crate::domain::{
     Admission, BudgetScope, CacheTtl, CostLimit, CostMicros, InputBucket, LedgerOutcome, LedgerRow,
@@ -17,7 +18,7 @@ use crate::domain::{
 
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "model_egress_ledger",
-    sqlite: concat!("PRAGMA user_version = 1;\n", include_str!("ledger.sql")),
+    sqlite: concat!("PRAGMA user_version = 2;\n", include_str!("ledger.sql")),
     postgres: include_str!("ledger.sql"),
 };
 
@@ -655,9 +656,17 @@ impl SqlLedger {
             let found = tx.query(
                 &format!(
                     "SELECT {COLUMNS} FROM model_usage WHERE seq > ?1 AND admitted_at_ms >= ?2 AND admitted_at_ms < ?3
-                       AND (CAST(?4 AS TEXT) IS NULL OR conversation_id = CAST(?4 AS TEXT)) ORDER BY seq LIMIT ?5"
+                       AND (CAST(?4 AS TEXT) IS NULL OR conversation_id = CAST(?4 AS TEXT))
+                       AND (CAST(?6 AS TEXT) IS NULL OR owning_group_id = CAST(?6 AS TEXT)) ORDER BY seq LIMIT ?5"
                 ),
-                params![after, as_i64(query.from_ms)?, as_i64(query.to_ms)?, query.conversation, limit + 1],
+                params![
+                    after,
+                    as_i64(query.from_ms)?,
+                    as_i64(query.to_ms)?,
+                    query.conversation,
+                    limit + 1,
+                    query.owning_group
+                ],
             )?;
             let more = found.len() as i64 > limit;
             let mut rows = Vec::new();
@@ -673,14 +682,24 @@ impl SqlLedger {
         })
     }
 
-    fn accounts_now(&self) -> Result<AccountsAt, EgressStoreError> {
+    fn accounts_now(&self, current: bool) -> Result<AccountsAt, EgressStoreError> {
         self.store.read(|tx| {
             let now = self.now(tx)?;
             let mut accounts = Vec::new();
+            let (day, month) = if current {
+                (
+                    as_i64(LimitPeriod::Day.key(now).start_ms)?,
+                    as_i64(LimitPeriod::Month.key(now).start_ms)?,
+                )
+            } else {
+                (-1, -1)
+            };
             for found in tx.query(
                 "SELECT scope_kind, scope_id, period_kind, period_start, settled_micros, reserved_micros
-                 FROM budget_accounts ORDER BY scope_kind, scope_id, period_kind, period_start",
-                params![],
+                 FROM budget_accounts
+                 WHERE CAST(?1 AS BIGINT) < 0 OR (period_kind = 'day' AND period_start = CAST(?1 AS BIGINT)) OR (period_kind = 'month' AND period_start = CAST(?2 AS BIGINT))
+                 ORDER BY scope_kind, scope_id, period_kind, period_start",
+                params![day, month],
             )? {
                 let kind: String = found.get(0)?;
                 let period = LimitPeriod::parse(&found.get::<String>(2)?).ok_or_else(|| corrupt("a period"))?;
@@ -724,6 +743,7 @@ impl SqlLedger {
         change: impl FnOnce(
             &mut dyn Tx,
             u64,
+            u64,
         ) -> Result<Option<(BudgetScope, LimitPeriod)>, EgressStoreError>,
     ) -> Result<LimitApplied, EgressStoreError> {
         self.store.write(|tx| {
@@ -740,10 +760,10 @@ impl SqlLedger {
                 return Ok(LimitApplied::Stale { revision });
             }
             let now = self.now(tx)?;
-            let Some((scope, period)) = change(tx, now)? else {
+            let next = revision + 1;
+            let Some((scope, period)) = change(tx, now, next)? else {
                 return Ok(LimitApplied::Full);
             };
-            let next = revision + 1;
             tx.execute(
                 "UPDATE limits_revision SET revision = ?1 WHERE singleton",
                 params![as_i64(next)?],
@@ -767,6 +787,22 @@ impl SqlLedger {
 }
 
 #[async_trait]
+impl UsageRead for Ledger {
+    async fn rows(&self, query: &RowQuery) -> Result<RowPage, EgressStoreError> {
+        let query = query.clone();
+        self.0.blocking(move |ledger| ledger.rows_now(&query)).await
+    }
+
+    async fn accounts(&self) -> Result<AccountsAt, EgressStoreError> {
+        self.0.blocking(|ledger| ledger.accounts_now(false)).await
+    }
+
+    async fn spend(&self) -> Result<AccountsAt, EgressStoreError> {
+        self.0.blocking(|ledger| ledger.accounts_now(true)).await
+    }
+}
+
+#[async_trait]
 impl EgressStore for Ledger {
     async fn admit(&self, request: &AdmitRequest) -> Result<Admission, EgressStoreError> {
         let request = request.clone();
@@ -778,15 +814,6 @@ impl EgressStore for Ledger {
     async fn settle(&self, row: &LedgerRow) -> Result<(), EgressStoreError> {
         let row = row.clone();
         self.0.blocking(move |ledger| ledger.settle_now(&row)).await
-    }
-
-    async fn rows(&self, query: &RowQuery) -> Result<RowPage, EgressStoreError> {
-        let query = query.clone();
-        self.0.blocking(move |ledger| ledger.rows_now(&query)).await
-    }
-
-    async fn accounts(&self) -> Result<AccountsAt, EgressStoreError> {
-        self.0.blocking(|ledger| ledger.accounts_now()).await
     }
 
     async fn hold(&self, ttl_ms: u64) -> Result<Held, EgressStoreError> {
@@ -885,7 +912,7 @@ impl CostLimitStore for Ledger {
                     let revision = SqlLedger::revision(tx)?;
                     let mut limits = Vec::new();
                     for found in tx.query(
-                        "SELECT scope_kind, scope_id, period_kind, limit_micros, set_by, set_at_ms FROM cost_limits
+                        "SELECT scope_kind, scope_id, period_kind, limit_micros, set_by, set_at_ms, revision FROM cost_limits
                          ORDER BY scope_kind, scope_id, period_kind",
                         params![],
                     )? {
@@ -896,6 +923,7 @@ impl CostLimitStore for Ledger {
                             limit: micros(found.get(3)?)?,
                             set_by: found.get(4)?,
                             set_at_ms: u64::try_from(found.get::<i64>(5)?).map_err(|_| corrupt("a time"))?,
+                            revision: u64::try_from(found.get::<i64>(6)?).map_err(|_| corrupt("a limit revision"))?,
                         });
                     }
                     Ok(LimitsAt { revision, limits })
@@ -913,7 +941,7 @@ impl CostLimitStore for Ledger {
         let (request, limit) = (request.to_owned(), limit.clone());
         self.0
             .blocking(move |ledger| {
-                ledger.change_limit(&request, expected, |tx, now| {
+                ledger.change_limit(&request, expected, |tx, now, next| {
                     let key = params![limit.scope.kind(), limit_id(&limit.scope), limit.period.as_str()];
                     let exists = tx
                         .query_opt(
@@ -928,10 +956,11 @@ impl CostLimitStore for Ledger {
                         }
                     }
                     tx.execute(
-                        "INSERT INTO cost_limits(scope_kind, scope_id, period_kind, limit_micros, set_by, set_at_ms)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                        "INSERT INTO cost_limits(scope_kind, scope_id, period_kind, limit_micros, set_by, set_at_ms, revision)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
                          ON CONFLICT (scope_kind, scope_id, period_kind) DO UPDATE SET
-                           limit_micros = excluded.limit_micros, set_by = excluded.set_by, set_at_ms = excluded.set_at_ms",
+                           limit_micros = excluded.limit_micros, set_by = excluded.set_by, set_at_ms = excluded.set_at_ms,
+                           revision = excluded.revision",
                         params![
                             limit.scope.kind(),
                             limit_id(&limit.scope),
@@ -939,6 +968,7 @@ impl CostLimitStore for Ledger {
                             limit.limit.get(),
                             limit.set_by,
                             as_i64(now)?,
+                            as_i64(next)?,
                         ],
                     )?;
                     Ok(Some((limit.scope.clone(), limit.period)))
@@ -957,7 +987,7 @@ impl CostLimitStore for Ledger {
         let (request, scope) = (request.to_owned(), scope.clone());
         self.0
             .blocking(move |ledger| {
-                ledger.change_limit(&request, expected, |tx, _| {
+                ledger.change_limit(&request, expected, |tx, _, _| {
                     tx.execute(
                         "DELETE FROM cost_limits WHERE scope_kind = ?1 AND scope_id = ?2 AND period_kind = ?3",
                         params![scope.kind(), limit_id(&scope), period.as_str()],
