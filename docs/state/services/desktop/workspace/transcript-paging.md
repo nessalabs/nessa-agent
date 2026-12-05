@@ -2,12 +2,13 @@
 id: desktop-transcript-paging
 title: Lay out the whole chat and read its turns where the reader is
 kind: statechart
-status: proposed
+status: implemented
 summary: The transcript lays out every turn of a chat from the first read,
   stands in for turns not read yet at an estimated height, reads the turns the
   screen reaches in any order, and keeps the reader's place as stand-ins turn
   into turns.
 parent: desktop-workspace
+sourceRevision: "c37d1cc2f8270fd5e6aa6eda2663fcc6d7053280"
 sources:
   - src/desktop/workspace/ui/transcript/transcript.tsx
   - src/desktop/workspace/adapters/gateway/earlier-turns.ts
@@ -18,6 +19,7 @@ model:
   spec: tla/services/desktop/workspace/transcript-paging.tla
   config: tla/services/desktop/workspace/transcript-paging.cfg
 modelCheck:
+  sourceRevision: "c37d1cc2f8270fd5e6aa6eda2663fcc6d7053280"
   checker: tlc-1.7.4
   date: 2026-12-05T08:06:08.884Z
   config: tla/services/desktop/workspace/transcript-paging.cfg
