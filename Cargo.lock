@@ -4177,6 +4177,7 @@ dependencies = [
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-mcp-authorization",
+ "nessa-model-egress",
  "nessa-peer-gateways",
  "nessa-projection",
  "nessa-protocol",

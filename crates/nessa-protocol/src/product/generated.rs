@@ -7827,7 +7827,8 @@ pub struct ModelUsageRow {
     pub payer_id: String,
     pub payer_fallback: bool,
     pub provider: ModelProviderName,
-    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<ModelUsageTokens>,
     pub cost_micros: u64,
@@ -8332,6 +8333,10 @@ pub mod product_method {
     pub const GUEST_KEY: &str = "guest.key";
     pub const GUEST_DIAL: &str = "guest.dial";
     pub const GUEST_HANG_UP: &str = "guest.hangUp";
+    pub const BUDGET_LIST: &str = "budget.list";
+    pub const BUDGET_SET: &str = "budget.set";
+    pub const BUDGET_REMOVE: &str = "budget.remove";
+    pub const MODEL_USAGE_LIST: &str = "modelUsage.list";
     pub const PROFILE_LIST: &str = "profile.list";
     pub const PROFILE_SAVE: &str = "profile.save";
     pub const PROFILE_REMOVE: &str = "profile.remove";
@@ -8546,7 +8551,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 245
+                items.len() <= 249
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -8808,6 +8813,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "guest.key",
     "guest.dial",
     "guest.hangUp",
+    "budget.list",
+    "budget.set",
+    "budget.remove",
+    "modelUsage.list",
     "profile.list",
     "profile.save",
     "profile.remove",
@@ -9358,6 +9367,14 @@ pub enum ProductMethod {
     GuestDial,
     /// `guest.hangUp`
     GuestHangUp,
+    /// `budget.list`
+    BudgetList,
+    /// `budget.set`
+    BudgetSet,
+    /// `budget.remove`
+    BudgetRemove,
+    /// `modelUsage.list`
+    ModelUsageList,
     /// `profile.list`
     ProfileList,
     /// `profile.save`
@@ -9618,6 +9635,10 @@ impl ProductMethod {
         ProductMethod::GuestKey,
         ProductMethod::GuestDial,
         ProductMethod::GuestHangUp,
+        ProductMethod::BudgetList,
+        ProductMethod::BudgetSet,
+        ProductMethod::BudgetRemove,
+        ProductMethod::ModelUsageList,
         ProductMethod::ProfileList,
         ProductMethod::ProfileSave,
         ProductMethod::ProfileRemove,
@@ -9876,6 +9897,10 @@ impl ProductMethod {
             "guest.key" => Some(ProductMethod::GuestKey),
             "guest.dial" => Some(ProductMethod::GuestDial),
             "guest.hangUp" => Some(ProductMethod::GuestHangUp),
+            "budget.list" => Some(ProductMethod::BudgetList),
+            "budget.set" => Some(ProductMethod::BudgetSet),
+            "budget.remove" => Some(ProductMethod::BudgetRemove),
+            "modelUsage.list" => Some(ProductMethod::ModelUsageList),
             "profile.list" => Some(ProductMethod::ProfileList),
             "profile.save" => Some(ProductMethod::ProfileSave),
             "profile.remove" => Some(ProductMethod::ProfileRemove),
@@ -10131,6 +10156,10 @@ impl ProductMethod {
             ProductMethod::GuestKey => "guest.key",
             ProductMethod::GuestDial => "guest.dial",
             ProductMethod::GuestHangUp => "guest.hangUp",
+            ProductMethod::BudgetList => "budget.list",
+            ProductMethod::BudgetSet => "budget.set",
+            ProductMethod::BudgetRemove => "budget.remove",
+            ProductMethod::ModelUsageList => "modelUsage.list",
             ProductMethod::ProfileList => "profile.list",
             ProductMethod::ProfileSave => "profile.save",
             ProductMethod::ProfileRemove => "profile.remove",
@@ -10384,6 +10413,10 @@ impl ProductMethod {
             ProductMethod::GuestKey => Some("credential.manage"),
             ProductMethod::GuestDial => Some("credential.manage"),
             ProductMethod::GuestHangUp => Some("credential.manage"),
+            ProductMethod::BudgetList => Some("budget.manage"),
+            ProductMethod::BudgetSet => Some("budget.manage"),
+            ProductMethod::BudgetRemove => Some("budget.manage"),
+            ProductMethod::ModelUsageList => Some("usage.read"),
             ProductMethod::ProfileList => Some("conversation.write"),
             ProductMethod::ProfileSave => Some("conversation.write"),
             ProductMethod::ProfileRemove => Some("conversation.write"),
@@ -10638,6 +10671,10 @@ impl ProductMethod {
             ProductMethod::GuestKey => false,
             ProductMethod::GuestDial => false,
             ProductMethod::GuestHangUp => false,
+            ProductMethod::BudgetList => false,
+            ProductMethod::BudgetSet => false,
+            ProductMethod::BudgetRemove => false,
+            ProductMethod::ModelUsageList => false,
             ProductMethod::ProfileList => false,
             ProductMethod::ProfileSave => false,
             ProductMethod::ProfileRemove => false,
@@ -10890,6 +10927,10 @@ impl ProductMethod {
             ProductMethod::GuestKey => ProductLane::Requests,
             ProductMethod::GuestDial => ProductLane::Requests,
             ProductMethod::GuestHangUp => ProductLane::Requests,
+            ProductMethod::BudgetList => ProductLane::Requests,
+            ProductMethod::BudgetSet => ProductLane::Requests,
+            ProductMethod::BudgetRemove => ProductLane::Requests,
+            ProductMethod::ModelUsageList => ProductLane::Requests,
             ProductMethod::ProfileList => ProductLane::Requests,
             ProductMethod::ProfileSave => ProductLane::Requests,
             ProductMethod::ProfileRemove => ProductLane::Requests,
@@ -11161,6 +11202,10 @@ impl ProductMethod {
             ProductMethod::GuestKey => Some(&["GuestKeyResult"]),
             ProductMethod::GuestDial => Some(&["GuestDialResult"]),
             ProductMethod::GuestHangUp => Some(&["EmptyResult"]),
+            ProductMethod::BudgetList => Some(&["BudgetListResult"]),
+            ProductMethod::BudgetSet => Some(&["BudgetChangeResult"]),
+            ProductMethod::BudgetRemove => Some(&["BudgetChangeResult"]),
+            ProductMethod::ModelUsageList => Some(&["ModelUsageListResult"]),
             ProductMethod::ProfileList => Some(&["ProfileListResult"]),
             ProductMethod::ProfileSave => Some(&["ProfileChangeResult"]),
             ProductMethod::ProfileRemove => Some(&["ProfileChangeResult"]),
@@ -11953,6 +11998,19 @@ impl ProductMethod {
             ProductMethod::GuestHangUp => ProductParams::GuestHangUp(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::BudgetList => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::BudgetList,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::BudgetSet => {
+                ProductParams::BudgetSet(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::BudgetRemove => ProductParams::BudgetRemove(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ModelUsageList => ProductParams::ModelUsageList(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ProfileList => ProductParams::ProfileList(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -12227,6 +12285,10 @@ pub enum ProductParams {
     GuestKey,
     GuestDial(GuestDialParams),
     GuestHangUp(GuestHangUpParams),
+    BudgetList,
+    BudgetSet(BudgetSetParams),
+    BudgetRemove(BudgetRemoveParams),
+    ModelUsageList(ModelUsageListParams),
     ProfileList(ProfileListParams),
     ProfileSave(ProfileSaveParams),
     ProfileRemove(ProfileRemoveParams),
@@ -12503,6 +12565,10 @@ impl ProductParams {
             ProductParams::GuestKey => ProductMethod::GuestKey,
             ProductParams::GuestDial(_) => ProductMethod::GuestDial,
             ProductParams::GuestHangUp(_) => ProductMethod::GuestHangUp,
+            ProductParams::BudgetList => ProductMethod::BudgetList,
+            ProductParams::BudgetSet(_) => ProductMethod::BudgetSet,
+            ProductParams::BudgetRemove(_) => ProductMethod::BudgetRemove,
+            ProductParams::ModelUsageList(_) => ProductMethod::ModelUsageList,
             ProductParams::ProfileList(_) => ProductMethod::ProfileList,
             ProductParams::ProfileSave(_) => ProductMethod::ProfileSave,
             ProductParams::ProfileRemove(_) => ProductMethod::ProfileRemove,

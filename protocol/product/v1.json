@@ -607,7 +607,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 245,
+          "maxItems": 249,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -17008,6 +17008,7 @@
           "maximum": 9007199254740991
         },
         "limits": {
+          "x-whole": "crates/nessa-model-egress/src/domain/budget.rs#MAX_COST_LIMITS",
           "type": "array",
           "maxItems": 1024,
           "items": { "$ref": "#/$defs/BudgetLimitView" }
@@ -17831,7 +17832,7 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The model the request named."
+          "description": "The model the request named, cut to 256 bytes. Absent when the request named none (a body the egress could not read, refused before forwarding)."
         },
         "usage": {
           "$ref": "#/$defs/ModelUsageTokens",
@@ -17883,7 +17884,7 @@
         "payerId",
         "payerFallback",
         "provider",
-        "model",
+        
         "costMicros",
         "reservedMicros",
         "priceVersion",

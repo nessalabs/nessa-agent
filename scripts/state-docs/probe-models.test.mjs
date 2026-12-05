@@ -7,7 +7,9 @@ const script = fileURLToPath(new URL("./probe-models.mjs", import.meta.url))
 test("probe command fails clearly on bare Node when its renderer is absent", () => {
   for (const [args, error] of [
     [[], "renderer-required"],
-    [["--install"], "invalid-arguments"],
+    [["--install"], "renderer-required"],
+    [["--install", "--page=../fixture"], "invalid-arguments"],
+    [["--install", "--registered"], "renderer-required"],
     [["--page=../fixture"], "invalid-arguments"],
     [["--page=one", "--page=one"], "invalid-arguments"],
     [["--page=known-page"], "renderer-required"],

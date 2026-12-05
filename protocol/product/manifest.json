@@ -1453,6 +1453,30 @@
       "lane": "requests",
       "result": "EmptyResult"
     },
+    "budget.list": {
+      "params": null,
+      "grant": "budget.manage",
+      "lane": "requests",
+      "result": "BudgetListResult"
+    },
+    "budget.set": {
+      "params": "BudgetSetParams",
+      "grant": "budget.manage",
+      "lane": "requests",
+      "result": "BudgetChangeResult"
+    },
+    "budget.remove": {
+      "params": "BudgetRemoveParams",
+      "grant": "budget.manage",
+      "lane": "requests",
+      "result": "BudgetChangeResult"
+    },
+    "modelUsage.list": {
+      "params": "ModelUsageListParams",
+      "grant": "usage.read",
+      "lane": "requests",
+      "result": "ModelUsageListResult"
+    },
     "profile.list": {
       "params": "ProfileListParams",
       "grant": "conversation.write",

@@ -397,10 +397,10 @@ impl Egress {
         let request_id = fresh_request_id();
         let prices = Arc::clone(&self.parts.prices);
         let shape = read_request(provider, &incoming.body, &prices);
-        let model = match &shape {
-            Ok(shape) => shape.model.clone(),
-            Err(error) => error.model().to_owned(),
-        };
+        let model = recorded_model(match &shape {
+            Ok(shape) => &shape.model,
+            Err(error) => error.model(),
+        });
         let attribution = Attribution {
             organization: claims.org.clone(),
             owning_group: claims.owning_group.clone(),
@@ -760,4 +760,14 @@ fn tokio_stream_of(
         receiver.poll_recv(context)
     })
     .boxed()
+}
+
+pub const MAX_RECORDED_MODEL_BYTES: usize = 256;
+
+fn recorded_model(named: &str) -> String {
+    let mut end = named.len().min(MAX_RECORDED_MODEL_BYTES);
+    while !named.is_char_boundary(end) {
+        end -= 1;
+    }
+    named[..end].to_owned()
 }
