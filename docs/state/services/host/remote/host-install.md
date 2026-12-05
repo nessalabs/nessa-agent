@@ -9,7 +9,7 @@ summary: nessa service on a remote Linux host stages a version, copies the data
   directory holds the namespace flock. status only reads; repair recognizes
   every point a crash can leave and converges. One writer per namespace.
 parent: host-remote
-sourceRevision: "602f682685b71eb5d1a989d7431705c0a6b82c73"
+sourceRevision: "ab964204686557dd3df41676e1fe45e08c6927dd"
 sources:
   - crates/nessa-gateway/src/host_install/application/service.rs
   - crates/nessa-host-core/src/install/plan.rs

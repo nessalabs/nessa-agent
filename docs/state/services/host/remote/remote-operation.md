@@ -9,7 +9,7 @@ summary: One nessa host add or update run over ssh probes, waits for a call
   reply, and registers the gateway under its id. A dropped connection ends the
   run; running it again starts over and converges.
 parent: host-remote
-sourceRevision: "fd9499461240f7ab3282027fa209dec0275f3b58"
+sourceRevision: "ab964204686557dd3df41676e1fe45e08c6927dd"
 sources:
   - crates/nessa-host-core/src/client/operation.rs
   - crates/nessa-gateway/src/host_client/application/run.rs
