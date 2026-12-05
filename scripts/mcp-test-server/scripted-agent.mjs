@@ -157,18 +157,26 @@ if (
   )
   process.exit(2)
 }
-let processModel = null
-try {
-  processModel =
-    agent === "codex"
-      ? modelEndpoint("codex", process.env, {
-          config: codexConfigFile(process.env),
-        })
-      : null
-} catch (error) {
-  process.stderr.write(`scripted-agent: ${error.message}\n`)
-  process.exit(2)
+function once(make) {
+  let made = null
+  return () => {
+    made ??= (() => {
+      try {
+        return { value: make() }
+      } catch (error) {
+        return { error }
+      }
+    })()
+    if (made.error) throw made.error
+    return made.value
+  }
 }
+
+const processModel = once(() =>
+  agent === "codex"
+    ? modelEndpoint("codex", process.env, { config: codexConfigFile(process.env) })
+    : null,
+)
 // The focused mode supplies native-existence evidence only. It never chooses
 // whether the SDK may replace a context; the SDK's admission boundary does that.
 let nativeContext = null
@@ -484,9 +492,11 @@ async function openSession(params, sessionId, opening) {
 
 function sessionModel(params) {
   if (agent === "claude")
-    return modelEndpoint("claude", process.env, {
-      settings: params?._meta?.claudeCode?.options?.settings,
-    })
+    return once(() =>
+      modelEndpoint("claude", process.env, {
+        settings: params?._meta?.claudeCode?.options?.settings,
+      }),
+    )
   return processModel
 }
 
@@ -855,9 +865,11 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
       openCall: (name) => calls.get(name),
       rememberCall: (name, id) => calls.set(name, id),
       clearCall: (name) => calls.delete(name),
-      model: session.model
-        ? (request, signal) => callModel(session.model, request, { signal })
-        : null,
+      model: (request, signal) => {
+        const endpoint = session.model()
+        if (!endpoint) throw new Error("this agent has no model endpoint in its launch")
+        return callModel(endpoint, request, { signal })
+      },
     })
     if (outcome.fail) throw new Error(outcome.fail)
     return outcome.usage

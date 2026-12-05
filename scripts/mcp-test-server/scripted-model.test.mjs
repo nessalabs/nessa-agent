@@ -276,6 +276,17 @@ test("parseToml reads the launcher's config.toml shapes", () => {
   assert.deepEqual(codexConfigFile({}), {})
 })
 
+test("parseToml reads a whole config.toml as tomllib does: multi-line arrays and strings, escapes, arrays of tables", () => {
+  const read = (name) => readFileSync(join(here, "fixtures", name), "utf8")
+  assert.deepEqual(
+    plain(parseToml(read("codex-config.toml"))),
+    JSON.parse(read("codex-config.expected.json")),
+  )
+  assert.equal(parseToml('a = "\\x41\\e"\n').a, "A\x1b")
+  for (const bad of ["a = 1\na = 2\n", 'a = "x\ny"\n', "a = [1,\n", 'a = "\\q"\n'])
+    assert.throws(() => parseToml(bad), /config\.toml/)
+})
+
 test("parseToml makes only own, prototype-free tables", () => {
   const config = parseToml(
     '[model_providers.__proto__]\nbase_url = "http://localhost:1"\n[t]\na.__proto__.b = 1\n',
@@ -493,6 +504,27 @@ test("a scripted codex turn reads $CODEX_HOME/config.toml, and a refused call fa
   })
   assert.ok(refused.error)
   assert.match(refused.error.message, /403/)
+  agent.child.kill()
+})
+
+test("codex reads config.toml only when a model step runs: a file it cannot read fails that step, not the agent", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "scripted-model-bad-home-"))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  writeFileSync(join(home, "config.toml"), "this is not toml\n")
+  const { root, path } = scenarioFile(t, [{ do: "model" }])
+  const agent = startAgent("codex", path, {
+    CODEX_CONFIG: JSON.stringify({ model: FAKE_MODELS.responses }),
+    CODEX_HOME: home,
+  })
+  await agent.request("initialize", { protocolVersion: 1, clientCapabilities: {} })
+  const { sessionId } = (
+    await agent.request("session/new", { cwd: root, mcpServers: [] })
+  ).result
+  const answer = await agent.request("session/prompt", {
+    sessionId,
+    prompt: [{ type: "text", text: "x" }],
+  })
+  assert.match(answer.error.message, /config\.toml/)
   agent.child.kill()
 })
 
