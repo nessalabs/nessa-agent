@@ -49,6 +49,18 @@ pub fn gateway_lock(namespace: &Path) -> PathBuf {
     namespace.join("gateway.lock")
 }
 
+pub fn egress_ledger(namespace: &Path) -> PathBuf {
+    namespace.join("egress").join("ledger.sqlite")
+}
+
+pub fn egress_model_keys(namespace: &Path) -> PathBuf {
+    namespace.join("egress").join("model-keys.json")
+}
+
+pub fn turn_signer(namespace: &Path) -> PathBuf {
+    namespace.join("turn-signer")
+}
+
 pub fn listen_record(namespace: &Path) -> PathBuf {
     namespace.join("run").join("listen.json")
 }
