@@ -9,7 +9,11 @@ import {
 } from "react"
 import { useFeature } from "../../app-mode"
 import { useTeamRead, type Shown } from "../../teams"
-import { RECEIVED_PAGES, type SharesGateway } from "../adapters/shares-gateway"
+import {
+  RECEIVED_PAGES,
+  type SharedChatSummary,
+  type SharesGateway,
+} from "../adapters/shares-gateway"
 import {
   guestChats,
   projectChatsKept,
@@ -51,7 +55,7 @@ interface CandidatesRead {
   readonly reread: () => void
 }
 
-const ProjectChatsContext = createContext<ProjectChats>(new Map())
+const ProjectChatsContext = createContext<ProjectChats<SharedChatSummary>>(new Map())
 
 const CandidatesContext = createContext<CandidatesRead>({
   read: { kind: "reading" },
@@ -98,9 +102,11 @@ export function SharesProvider({
     gateway ? () => gateway.candidates() : undefined,
     "candidates",
   )
-  const guests = useRef<readonly GuestChatEntry[]>([])
+  const guests = useRef<readonly GuestChatEntry<SharedChatSummary>[]>([])
   const value = read.kind === "read" ? read.value : undefined
-  const [projects, setProjects] = useState<ProjectChats>(() => new Map())
+  const [projects, setProjects] = useState<ProjectChats<SharedChatSummary>>(
+    () => new Map(),
+  )
   const chatsAsked = useRef(0)
   const newest = useRef<SharesRead | undefined>(undefined)
   useEffect(() => {
@@ -110,7 +116,7 @@ export function SharesProvider({
     setProjects((held) => projectChatsKept(held, value))
     const settle = (
       channelId: string,
-      settled: Parameters<typeof projectChatsSettled>[3],
+      settled: Parameters<typeof projectChatsSettled<SharedChatSummary>>[3],
     ) =>
       setProjects((held) =>
         projectChatsSettled(held, newest.current ?? value, channelId, settled),
@@ -169,7 +175,9 @@ export function useReceivedShares(): Received {
 }
 
 /** A shared project's chats as the window holds them: the newest list, and whether the newest read failed. */
-export function useSharedProjectChats(channelId: string): ProjectChatsEntry {
+export function useSharedProjectChats(
+  channelId: string,
+): ProjectChatsEntry<SharedChatSummary> {
   return useContext(ProjectChatsContext).get(channelId) ?? {}
 }
 

@@ -1243,7 +1243,7 @@ export const teamsPreview = {
   refusal: ".teams-refusal",
 }
 
-/** The dev-only shares preview (src/desktop/shares/preview.tsx): Shared with you and a shared project. */
+/** The dev-only shares preview (src/desktop/shares/fixture/preview.tsx): Shared with you and a shared project. */
 export const sharesPreview = {
   page: "/shares-preview.html",
   ready: "[data-shared-with-you] .shared-row, [data-shared-project] .project-chats-row",
