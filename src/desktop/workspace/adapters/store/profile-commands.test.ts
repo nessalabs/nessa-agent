@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest"
+import type { ChatProfiles } from "../../model/team-chat-profile"
+import { fakeSource, ready, settle, summary, testIndex } from "../../testing"
+import { openSession, pickProfile, readChatProfiles, sendMessage } from "./commands"
+
+const reviewer = { id: "pf_one", name: "Reviewer", agent: "claude", model: "opus" } as const
+const builder = { id: "pf_two", name: "Builder", agent: "codex", model: "gpt-5" } as const
+
+function teamSource(answers: (() => Promise<ChatProfiles>)[]) {
+  const index = testIndex()
+  index.channels.push({
+    id: "team",
+    name: "team",
+    sectionId: "labs",
+    private: false,
+    topic: "",
+    owner: { kind: "group", id: "g_team" },
+  })
+  index.sessions.push(summary("t", "team", 500))
+  const source = fakeSource(index)
+  const asked: unknown[][] = []
+  return Object.assign(source, {
+    asked,
+    profiles: (sessionId: string, channelId?: string) => {
+      asked.push([sessionId, channelId])
+      const next = answers.shift()
+      return next ? next() : Promise.reject(new Error("no answer"))
+    },
+  })
+}
+
+const sentWith = (source: ReturnType<typeof teamSource>) =>
+  source.calls
+    .filter((call) => call[0] === "send")
+    .map((call) => (call[1] as { profileId?: string }).profileId)
+
+describe("team chat profiles in the store", () => {
+  it("sends a team chat's only profile with its turn", async () => {
+    const source = teamSource([async () => ({ profiles: [reviewer] })])
+    const { store } = await ready(source)
+    store.dispatch(openSession("t"))
+    await store.dispatch(readChatProfiles("t"))
+    await store.dispatch(sendMessage({ initiator: "person", sessionId: "t", text: "Go" }))
+    await settle()
+    expect(sentWith(source)).toEqual(["pf_one"])
+  })
+
+  it("sends the picked profile over the bound one", async () => {
+    const source = teamSource([
+      async () => ({ profiles: [reviewer, builder], bound: "pf_one" }),
+    ])
+    const { store } = await ready(source)
+    store.dispatch(openSession("t"))
+    await store.dispatch(readChatProfiles("t"))
+    store.dispatch(pickProfile({ sessionId: "t", profileId: "pf_two" }))
+    await store.dispatch(sendMessage({ initiator: "person", sessionId: "t", text: "Go" }))
+    await settle()
+    expect(sentWith(source)).toEqual(["pf_two"])
+  })
+
+  it("keeps the newer read when an older one answers last", async () => {
+    let answerOld: (value: ChatProfiles) => void = () => {}
+    const source = teamSource([
+      () => new Promise<ChatProfiles>((resolve) => (answerOld = resolve)),
+      async () => ({ profiles: [builder] }),
+    ])
+    const { store } = await ready(source)
+    const older = store.dispatch(readChatProfiles("t"))
+    await store.dispatch(readChatProfiles("t"))
+    answerOld({ profiles: [reviewer] })
+    await older
+    expect(store.getState().workspace.chatProfiles.t).toEqual({
+      kind: "read",
+      value: { profiles: [builder] },
+    })
+  })
+
+  it("reads nothing and sends no profile for a chat outside a team", async () => {
+    const source = teamSource([async () => ({ profiles: [reviewer] })])
+    const { store } = await ready(source)
+    await store.dispatch(readChatProfiles("a"))
+    await store.dispatch(sendMessage({ initiator: "person", sessionId: "a", text: "Go" }))
+    await settle()
+    expect(source.asked).toEqual([])
+    expect(sentWith(source)).toEqual([undefined])
+  })
+})

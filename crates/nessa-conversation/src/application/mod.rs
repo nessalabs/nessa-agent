@@ -349,13 +349,14 @@ pub use service::{ChangesFailure, ConversationChanges};
 pub use service::{CommandStanding, LinkOrgError, SharedRefusal, SharedUse, SharedWork};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use service::{
+    ConversationProfiles, ListedConnector, ListedProfile, ProfileTarget, RegistryApplied,
+    RegistryCaller, TeamRegistryError, TurnProfile,
+};
+pub use service::{
     DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
     MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
 };
 pub use service::{ExportAdmission, ExportHoldFailure, OpenPreparation, FENCE_LEASE_MS};
-pub use service::{
-    ConversationProfiles, ListedConnector, ProfileTarget, ListedProfile, RegistryApplied, RegistryCaller, TeamRegistryError, TurnProfile,
-};
 pub use service::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
     WINDOW_ANSWER_TIMEOUT,

@@ -3,7 +3,7 @@ use crate::application::agent_profiles::{
     profile_id_from_entropy, AgentProfile, OrganizationGroups, OrganizationRoot, ProfileChange,
     ProfileName, TeamProfiles,
 };
-use crate::application::{RegistryApplied, RegistryCaller, TeamRegistryError};
+use crate::application::{ProfileTarget, RegistryApplied, RegistryCaller, TeamRegistryError};
 use crate::domain::ProfileId;
 use crate::infrastructure::agent_profiles::{TeamProfileStore, SCHEMA};
 use nessa_auth::domain::{GroupId, MembershipRole};
@@ -212,6 +212,60 @@ async fn spec_tprof_003_bind_usable() {
             .await,
         Err(TeamRegistryError::Refused("profile_in_use"))
     );
+    team.stored.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_tprof_003_profiles_for_a_chat() {
+    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
+    let ours = profile(1, "team");
+    let org = profile(2, "root");
+    let theirs = profile(3, "other");
+    for each in [&ours, &org, &theirs] {
+        save(&team, MembershipRole::Admin, each).await.unwrap();
+    }
+    let chat = stored_owned(&team.stored, "org", ("group", "team"), 1, false, |n| n + 1)
+        .pop()
+        .unwrap();
+    let own = stored_many(&team.stored, "org", "person", 1, false, |n| n + 2)
+        .pop()
+        .unwrap();
+    let caller = owner();
+    let who = RegistryCaller {
+        caller: &caller,
+        role: MembershipRole::Member,
+    };
+    let read = |id: &ConversationId| {
+        let id = id.clone();
+        let service = &team.stored.service;
+        async move {
+            service
+                .profiles_for(who, ProfileTarget::Conversation(&id))
+                .await
+                .unwrap()
+        }
+    };
+    let ids = |listed: &crate::application::ConversationProfiles| {
+        let mut ids: Vec<_> = listed
+            .profiles
+            .iter()
+            .map(|each| each.profile.id.clone())
+            .collect();
+        ids.sort();
+        ids
+    };
+    let before = read(&chat).await;
+    let mut usable = vec![ours.id.clone(), org.id.clone()];
+    usable.sort();
+    assert_eq!(ids(&before), usable);
+    assert_eq!(before.bound, None);
+    team.stored
+        .service
+        .set_profile(chat.clone(), owner(), org.id.clone())
+        .await
+        .unwrap();
+    assert_eq!(read(&chat).await.bound, Some(org.id.clone()));
+    assert!(read(&own).await.profiles.is_empty());
     team.stored.service.shutdown().await.unwrap();
 }
 

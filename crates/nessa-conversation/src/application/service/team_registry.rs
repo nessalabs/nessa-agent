@@ -6,13 +6,13 @@ use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     ConnectorFact, RequestShape,
 };
+use crate::domain::ChannelId;
 use crate::domain::ProfileId;
 use nessa_auth::domain::{AppNamespace, GroupId, MembershipRole, OwnerRef};
 use nessa_deployment::application::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorApplied, ConnectorChange, ConnectorId, ConnectorSet, TeamConnector, TeamStoreError,
 };
-use crate::domain::ChannelId;
 use nessa_protocol::conversation::domain::ConversationId;
 use std::collections::BTreeMap;
 
@@ -215,7 +215,11 @@ impl ConversationService {
                 self.access()
                     .admit(&record, caller)
                     .map_err(|_| TeamRegistryError::Refused("invalid_request"))?;
-                (record.owner().clone(), record.deletion().is_some(), Some(id))
+                (
+                    record.owner().clone(),
+                    record.deletion().is_some(),
+                    Some(id),
+                )
             }
             ProfileTarget::Channel(id) => match self
                 .channel_use_owner(caller, id)
