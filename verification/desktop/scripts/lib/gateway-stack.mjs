@@ -370,6 +370,7 @@ export async function startGatewayStack(
       gateway,
       timings,
       token,
+      webDirectory,
     }
   } catch (error) {
     return closeAfterFailure(error, close)

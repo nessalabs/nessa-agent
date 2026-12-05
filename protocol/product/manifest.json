@@ -14,6 +14,12 @@
       "lane": "requests",
       "result": "ProductSessionReady"
     },
+    "session.refresh": {
+      "params": "SessionRefreshParams",
+      "grant": null,
+      "lane": "requests",
+      "result": "ProductSessionReady"
+    },
     "server.health": {
       "params": null,
       "grant": "server.read",

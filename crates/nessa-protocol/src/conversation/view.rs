@@ -1620,6 +1620,7 @@ pub enum ConversationLeaseEnvironment {
     Ssh,
     /// A paired environment that dials in, named by `host`.
     Peer,
+    OrgSandbox,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

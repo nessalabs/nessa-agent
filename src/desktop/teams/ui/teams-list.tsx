@@ -31,10 +31,11 @@ export function TeamsList({
       else next.add(id)
       return next
     })
-  const side = (id: string, members: number) => {
+  const side = (id: string, members: number, inside = 0) => {
     const owned = ownedCounts?.get(id) ?? 0
     return (
       <span className="teams-row-side">
+        {inside > 0 ? <span>{countOf(inside, "team")} inside</span> : null}
         {owned > 0 ? (
           <span className="teams-row-owned">{countOf(owned, "project")}</span>
         ) : null}
@@ -123,13 +124,8 @@ export function TeamsList({
                 <TeamMark name={row.team.name} />
                 <span className="teams-row-text">
                   <span className="teams-row-name">{row.team.name}</span>
-                  {row.inside > 0 && !row.open ? (
-                    <span className="teams-row-detail">
-                      {countOf(row.inside, "team")} inside
-                    </span>
-                  ) : null}
                 </span>
-                {side(row.team.id, row.team.memberCount)}
+                {side(row.team.id, row.team.memberCount, row.open ? 0 : row.inside)}
               </button>
             </div>
           ))

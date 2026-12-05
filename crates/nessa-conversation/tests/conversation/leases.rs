@@ -13,8 +13,8 @@ use super::{
     ConversationAgent, ConversationAgents, ConversationAttachments, ConversationCaller,
     ConversationDeletionBudgets, ConversationDependencies, ConversationError, ConversationLimits,
     ConversationService, Environment, EnvironmentDeclaration, EnvironmentFuture, EnvironmentLease,
-    Environments, GrantedTerms, LeaseHold, LeaseRelease, RequestedConversation, SubmissionMode,
-    SubmittedMessage,
+    Environments, GrantedTerms, LeaseHold, LeaseRelease, LeaseScope, RequestedConversation,
+    SubmissionMode, SubmittedMessage,
 };
 use crate::conversation_test_support::{
     claude_erasers, AcceptingModeAudit, Provider, ProviderFactory, TestClock, DELETION_BUDGETS,
@@ -111,6 +111,7 @@ impl Environment for Substitute {
         EnvironmentDeclaration {
             environment: EnvironmentRef::Here,
             sandbox: self.sandbox,
+            lease_scope: LeaseScope::Conversation,
         }
     }
     fn open<'a>(
@@ -1671,6 +1672,7 @@ impl Environment for Host {
         EnvironmentDeclaration {
             environment: EnvironmentRef::Here,
             sandbox: SandboxProfiles::HARNESS_DEFAULT,
+            lease_scope: LeaseScope::Conversation,
         }
     }
     fn open<'a>(

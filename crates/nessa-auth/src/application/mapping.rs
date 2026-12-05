@@ -97,6 +97,7 @@ impl TryFrom<CredentialTransitionDto> for CredentialTransition {
                 IssuanceCauseDto::SurfaceProvision => IssuanceCause::SurfaceProvision,
                 IssuanceCauseDto::OwnerRecovery => IssuanceCause::OwnerRecovery,
                 IssuanceCauseDto::WindowIssue => IssuanceCause::WindowIssue,
+                IssuanceCauseDto::ExternalSignIn => IssuanceCause::ExternalSignIn,
             }),
             TransitionCauseDto::Revoked { cause } => TransitionCause::Revoked(match cause {
                 RevocationCauseDto::Explicit => RevocationCause::Explicit,
@@ -158,6 +159,7 @@ impl CredentialTransitionDto {
                         IssuanceCause::SurfaceProvision => IssuanceCauseDto::SurfaceProvision,
                         IssuanceCause::OwnerRecovery => IssuanceCauseDto::OwnerRecovery,
                         IssuanceCause::WindowIssue => IssuanceCauseDto::WindowIssue,
+                        IssuanceCause::ExternalSignIn => IssuanceCauseDto::ExternalSignIn,
                     },
                 },
                 TransitionCause::Revoked(cause) => TransitionCauseDto::Revoked {

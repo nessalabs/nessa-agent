@@ -152,11 +152,11 @@ pub enum TokenRefusal { Malformed, BadSignature, Expired, ForeignDeployment, Wor
 #[serde(rename_all = "snake_case")] pub enum HelperRefusal { NotThisTurn, NoLiveTurn, LeaderUnreachable }
 #[serde(untagged)]
 pub enum HelperAnswer { Token { v: u8, token: String, expires_at_ms: u64 }, Refused { v: u8, refused: HelperRefusal } }
-#[serde(tag = "type", rename = "turnToken.mint", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]   // no tag of its own: RunnerFrame adds "type": "turnToken.mint" (§9)
 pub struct MintRequest { pub request: String, pub conversation_id: String, pub execution_id: String,
                          pub run_epoch: u64, pub epoch: u64, pub store_incarnation: String, pub provider: EgressProvider }
 #[serde(rename_all = "snake_case")] pub enum MintRefusal { RunNotLive, EpochMismatch, IncarnationMismatch, ModelAccountMissing }
-#[serde(tag = "type")]
+#[serde(tag = "type", deny_unknown_fields)]
 pub enum MintAnswer {
     #[serde(rename = "turnToken.issued", rename_all = "camelCase")] Issued { request: String, token: String, expires_at_ms: u64 },
     #[serde(rename = "turnToken.refused")] Refused { request: String, reason: MintRefusal },
@@ -308,6 +308,12 @@ pub struct SandboxLabels { pub deployment: DeploymentId, pub cell: CellId, pub c
 // SecretRef is P2-3's SecretStore address { scope, name }. Until P2-3 lands, nessa_sandbox::domain::SecretRef has the same
 // two fields, and P2-6 replaces it with a re-export when P2-3 merges.
 ```
+
+As built by P2-6.0:
+- `SandboxId::parse` reads a stored id back; `Generation::MAX` is 999 999 999 999, so `InstanceKey::name()` stays within one 63-byte label, and `next()` past it is `GenerationExhausted`.
+- `HostName` (an exact DNS name, or one leading `*.` label) and `EnvName` (`[A-Z_][A-Z0-9_]*`) are checked at construction. `SandboxSpec::digest()` is the `spec_digest` a record keeps.
+- `EnvironmentRef::OrgSandbox` (`nessa-sdk`, name `org:sandbox`) is where a team chat's lease runs. The lease view's `environment` enum in `v1.json` gains `org_sandbox` for it (a wire edit of P2-6.0).
+- `EnvironmentDeclaration` (`nessa-conversation::application::environment`) gains `lease_scope: LeaseScope::{Conversation, Turn}`. Every environment on main declares `Conversation`; `OrgSandboxEnvironment` (6d) declares `Turn`, and 6d parks a `Turn`-scoped slot after each turn.
 
 `SandboxSpec.egress` is the egress host, the public origin host and the blob host, plus the conversation's allow set at create time (§11). The runner's CONNECT proxy enforces the allow set for every turn and task; it is the authority for turn traffic. A change to the allow set between wakes reaches the provider's outside rules at the next generation's create. `EgressRule::InjectHeader` and `SandboxRef` are deleted.
 
@@ -631,7 +637,7 @@ pub trait SandboxProvider: Send + Sync + 'static {
     async fn list_deployment(&self, deployment: &DeploymentId) -> Result<Vec<Listed>, SandboxError>;   // by label; used by the restore and the sweep
 }
 pub struct ProviderCapabilities { pub kind: ProviderKind, pub snapshots: SnapshotMode, pub egress: EgressEnforcement, pub idempotency: Idempotency }
-pub enum ProviderKind { LocalProcess, Cloudflare, FlyMachines }
+pub enum ProviderKind { Memory, LocalProcess, Cloudflare, FlyMachines }   // Memory: the in-process fake, never composed for hosted
 pub enum SnapshotMode { Native { max_bytes: u64 }, RunnerArchive { max_bytes: u64 } }
 pub enum EgressEnforcement { Outside, InsideOnly, None }    // hosted composition refuses None
 pub enum Idempotency { Native, Tagged }
@@ -652,7 +658,7 @@ pub enum SandboxError {
 pub enum SandboxRefusal { Quota, ImageNotAdmitted, SizeNotOffered, KeyRetired, EgressUnenforceable }
 ```
 
-The contract suite is `pub async fn provider_contract(p: &dyn SandboxProvider, image: &ImageRef)`, behind the `nessa-sandbox` feature `contract-tests`. It runs on local-process and the memory fake in CI, and on Fly live (`NESSA_SANDBOX_LIVE=fly`) in a nightly job.
+The contract suite is `pub async fn provider_contract(p: &dyn SandboxProvider, image: &ImageRef, harness: &dyn ProviderHarness)`, behind the `nessa-sandbox` feature `contract-tests`. It runs on local-process and the memory fake in CI, and on Fly live (`NESSA_SANDBOX_LIVE=fly`) in a nightly job. `ProviderHarness` is what the suite needs from inside an instance and cannot ask the port: the secret the spec names and its value, the snapshot limit, writing a workspace file, the workspace digest (case 6), the runner's pid-1 environment (case 9), the adapter's log (case 9), a fault hook that loses the next answer (case 12), the egress probes as an `EgressReport` (case 8; required when `capabilities().egress` is not `None`) and the runner's `hello` within the wake budget (case 13; `None` from a harness with no runner, as the memory fake has).
 1. `create` twice with one key gives the same `ProviderInstanceId`, and `list` shows one.
 2. `create` with a destroyed key, including any key of an older store incarnation that was destroyed, gives `Refused(KeyRetired)`.
 3. `stop` answers `Asked` before it takes effect. `state` reaches Stopped or Gone within 180 s. `stop` of Absent is `Asked`, and stopping twice is `Asked`.
@@ -716,11 +722,13 @@ pub enum SandboxStoreError { Unavailable(String), Corrupt(String) }
 
 A record whose `store` differs from the leader's incarnation was copied in by a restore. The controller's `roll_forward` treats it as `Asleep`, with its snapshot, and the next wake uses a key with the new incarnation.
 
-The contract suite is `sandbox_store_contract(&dyn SandboxStore)`:
-- CAS conflict.
+The contract suite is `sandbox_store_contract(first: &dyn SandboxStore, second: &dyn SandboxStore)`, two handles on one database:
+- CAS conflict, on `apply` and on `remove`.
 - `Deposed` below a raised fence, for both `apply` and `remove`.
 - Raising is monotone: a lower raise is a no-op.
 - Two stores on one database with a deposed writer.
+- A revision is never reused, even after a `remove` and a new record under the same id, so a writer holding the old revision conflicts.
+- `apply` answers `Corrupt` for a record whose `sandbox` is not the id it is written under, or whose `conversation` is not that sandbox's conversation.
 
 Adapters:
 - memory: `nessa-sandbox/src/infrastructure/memory_store.rs`;
@@ -739,8 +747,10 @@ pub trait WorkloadIssuer: Send + Sync + 'static {
 
 It signs with the sandbox root CA key (§11), read through `SecretStore` cell scope `sandbox-root-ca`. The certificate is delivered as `EnvValue::Secret` at create, with a 24 h TTL, and re-issued in every `adopt`.
 
+The contract suite is `workload_contract(issuer: &dyn WorkloadIssuer, root_pem: &str)`; the memory adapter (`MemoryWorkloadIssuer`, its own in-memory root) runs it in P2-6.0, and 6c's `SecretStore`-backed issuer runs it too. A TTL above 24 h is `IssueError::TtlTooLong`. The relay and egress cases need the relay and the egress, so they run in 6c (and 5a for the egress).
+
 Contract cases:
-- The issued subject equals `key.workload_name(deployment)`.
+- The certificate's one DNS name equals `key.workload_name(deployment)` (the name can pass the 64-character common-name limit, so the common name is not part of the contract); its extended key usage is client authentication; `key_pem` is the key the certificate certifies; the chain ends at the sandbox root, which signs the leaf; `not_after_ms` is the certificate's own, for any TTL up to 24 h.
 - The leader relay's TLS acceptor refuses it. The relay's roots never include the sandbox root, and its name check `peer_is_named` (`leader_relay/infrastructure/tls.rs:94`, called at `endpoint.rs:81`) refuses the name.
 - The egress accepts it, and refuses a replica certificate.
 
@@ -1049,6 +1059,8 @@ The schema is `protocol/internal/sandbox-runner.schema.json`. The Rust mirror is
 
 The turn-token frames (`turnToken.mint`, `.issued`, `.refused`) ride this channel unchanged, with a `request` correlation id.
 
+In Rust (P2-6.0) the channel is two enums, `RunnerFrame` (runner -> leader) and `LeaderFrame` (leader -> runner); `ack` and `keepalive` are in both. Each enum adds the `type` tag to a frame body when it encodes and removes it when it decodes, so a body struct keeps `deny_unknown_fields` and never carries the tag itself (§1.2's `MintRequest` has no tag of its own; `MintAnswer` and `GitCredentialAnswer` are tagged enums and encode themselves). A frame is at most `MAX_FRAME_BYTES`; an unknown `type` is `FrameError::UnknownType`. `sandbox_runner::fingerprint()` is the SHA-256 of the schema with sorted keys and no spaces. Tokens, keys, passwords and the presigned upload URL are `Secret`, whose `Debug` shows nothing; `MintAnswer` and `HelperAnswer` hide their token the same way. A field the schema requires is required when decoding, even where it may be `null`, and every body refuses a field the schema does not name. Harness bytes (`input`, `output`, `taskEnded`) are `nessa_protocol::lease::Data`, base64 of at most `lease::MAX_DATA_BYTES`, and a frame is at most `lease::MAX_FRAME_BYTES`, the same bounds as the lease channel. `tests/sandbox_runner.rs` validates a sample of every frame against the schema and decodes it back.
+
 ## 10. Successor turns
 
 On adoption, P2-6 kills runs below the new epoch, and `resume_owed` queues a successor turn (`resume_turn` and `resume_turn_at`, `nessa-sdk/src/application/agent_execution/agents/resumption.rs:672-768`). `resume_turn_at` copies the predecessor's `InvocationRecord.host_facts` into the successor's record unchanged. Admission never recomputes facts for a turn whose `Resumption` names a predecessor: payer, accounts, initiator and origin kind stay the same (m4). The successor mints a new token under the new term.
@@ -1085,7 +1097,7 @@ The sandbox CA is a **separate self-signed root**. It is not an intermediate of 
 ### 11.2 Sandbox egress allow set (R2-M10, option a)
 
 For each conversation, the leader derives:
-- `nessa_sandbox::egress::DEFAULT_HOSTS`, a fixed list in code of public package registries: the npm registry, PyPI and its file host, crates.io and its static host, and the Go module proxy and checksum database;
+- `nessa_sandbox::egress::DEFAULT_HOSTS`, a fixed list in code of public package registries on 443: the npm registry, PyPI and its file host, crates.io with its sparse index (`index.crates.io`, which cargo reads by default) and its static host, and the Go module proxy and checksum database;
 - plus the `host` of each `ConnectorKind::GithubApp` connector attached to the conversation's bound profile.
 
 Each candidate passes Cedar `sandbox.egress` (§14) before it goes into `egressPolicy`. The leader sends a new `egressPolicy` when the binding or the profile's connectors change. No method edits the set. Admin-managed hosts get rows only when triggered (recorded decision 15).
@@ -1367,7 +1379,7 @@ Harness as built (P2-5.s):
 - **Pair steps.** `two-replica.mjs` runs every `stress-steps/*.mjs` file that exports `pair`; a file exports `plan` or `pair`, never both.
 - **Scripted model.** `scripted-model.mjs` reads Claude's `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` and the session's `_meta.claudeCode.options.settings.apiKeyHelper`, and Codex's `$CODEX_HOME/config.toml` (`model_provider`, `[model_providers.<id>]` `base_url`, `wire_api`, `[model_providers.<id>.auth]`). Nothing else gives it a credential: with no helper or auth command it has no endpoint, even when a removed credential such as `ANTHROPIC_API_KEY` leaked into its environment. A 401 runs the helper again once; a 403 is retried as §7 says. Concurrent calls share one helper run. The scenario step `model` makes the calls; a turn's ACP usage is the sum of its provider usage unless its `end` sets one.
 - **Fake provider.** `lib/fake-model-provider.mjs` answers `/anthropic/v1/messages`, `/v1/messages`, `/openai/v1/responses` and `/v1/responses`, only for keys it minted (`key(account)`), with `request-id`/`x-request-id` = `providerRequestId`. `priceBook(path)` writes the fake models' rows in the `usage-vectors.json` price shape; P2-5a aligns it with `model-prices.json` when it lands.
-- **Not run until their owners land.** The `egressProxy` fixture starts `nessa egress serve` and answers `CannotRun` while the binary has no such subcommand, so `enterpriseOrg` and the step `enterpriseSmoke` (knob `enterpriseSmokes`, default 0) do too; P2-5a's PR sets that default to 1. The `oidc` fixture answers `CannotRun` until P2-4's `lib/fake-oidc.mjs` is on main. `enterpriseOrg` seeds with `identity: "local"`; seeding through OIDC comes with the PR that first needs it after P2-4 merges, which adds `oidc` to `enterpriseOrg.needs`.
+- **Not run until their owners land.** The `egressProxy` fixture starts `nessa egress serve` and answers `CannotRun` while the binary has no such subcommand, so `enterpriseOrg` and the step `enterpriseSmoke` (knob `enterpriseSmokes`, default 0) do too; P2-5a's PR sets that default to 1. The `oidc` fixture starts P2-4's `lib/fake-oidc.mjs` (ID-token lifetime from the knob `oidcTtl`, 300 s by default, 30 s in the pair harness); the pair step `hostedFailover` needs it. `enterpriseOrg` seeds with `identity: "local"`; seeding through OIDC comes with the PR that first needs it after P2-4 merges, which adds `oidc` to `enterpriseOrg.needs`.
 - **Chaos.** `enterprise-chaos.mjs` plays `--waves` seeded waves of `chaos-actions/<kind>.mjs` (`{ kind, needs, weight, apply(world) }`) on a replica pair, checking after each that a leader answers, its epoch can be read, and it never falls. With zero waves it starts nothing and exits 0. Until P2-5a lands, a plan that picks `egressRestart` ends `CannotRun` (exit 2); `--only leaderKill` runs today.
 
 Harness facts: the enterprise org runs on one-replica Postgres, with the egress as its own process (`nessa egress serve`) in both harnesses. Seeding uses OIDC (P2-4), with `identity: "local"` as the fallback.

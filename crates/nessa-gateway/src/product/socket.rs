@@ -2248,6 +2248,7 @@ async fn answer_request(
 ) -> OutgoingMessage {
     let (request, _permit) = admitted.into_parts();
     let frame = request.frame();
+    let session_of_socket = session;
     let (session, standing) = match current_identity(state, session).await {
         Ok(current) => current,
         Err(_) => return failure(&frame.id, "unauthorized"),
@@ -2272,6 +2273,9 @@ async fn answer_request(
             return failure(&frame.id, "unauthorized");
         }
         return success(&frame.id, &session_ready(state, &session, &standing));
+    }
+    if frame.method == "session.refresh" {
+        return super::session_refresh::answer(state, session_of_socket, frame).await;
     }
     match super::read_access::admit_request(state, &session, frame).await {
         Ok(initiation) => {
@@ -3046,6 +3050,7 @@ async fn dispatch_authorized(
         // methods this stage serves.
         ProductMethod::SessionAuthenticate
         | ProductMethod::AuthSession
+        | ProductMethod::SessionRefresh
         | ProductMethod::AgentsSubscribe
         | ProductMethod::AgentsUnsubscribe
         | ProductMethod::GrantsSubscribe
@@ -3084,7 +3089,7 @@ fn correlatable_invalid_request(text: &str) -> Option<OutgoingMessage> {
     Some(failure(request_id, "invalid_request"))
 }
 
-fn session_ready(
+pub(super) fn session_ready(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     standing: &Standing,
@@ -3735,7 +3740,7 @@ mod tests {
             .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(advertised, runtime);
         for method in PRODUCT_READY_METHODS {
-            if *method == "auth.session" {
+            if matches!(*method, "auth.session" | "session.refresh") {
                 continue;
             }
             assert!(

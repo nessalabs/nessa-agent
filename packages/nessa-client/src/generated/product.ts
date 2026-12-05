@@ -2044,8 +2044,8 @@ export interface ConversationLease {
   state: "live" | "ending" | "ended" | "interrupted" | "refused" | "unreadable"
   /** Which issuance of this conversation's leases this is, counting refused ones; absent when not known. */
   revision?: number
-  /** Where the agent runs. here: the gateway's own machine, the only place this build grants a lease (ADR 1417). ssh and peer are leases an older build granted on another computer, an SSH host or a paired machine, and are read only in a lease's history. */
-  environment?: "here" | "ssh" | "peer" | "boat"
+  /** Where the agent runs. here: the gateway's own machine, the only place this build grants a lease (ADR 1417). ssh and peer are leases an older build granted on another computer, an SSH host or a paired machine, and are read only in a lease's history. org_sandbox: the team chat's own sandbox in its organization's cloud (ADR 1705); one lease is one turn there. */
+  environment?: "here" | "ssh" | "peer" | "boat" | "org_sandbox"
   /** The machine the agent runs on: for ssh, the OpenSSH destination as config.json names it; for peer, `peer:` and the paired environment's device key in lowercase hex. Present exactly when environment is ssh or peer. */
   host?: string
   /** The sandbox granted, or for a refused lease the one asked for. harness_default: whatever the agent's harness encloses by default, configured by nothing Nessa sets, and nothing more. none: nothing encloses what runs beyond the account the environment runs as. */
@@ -6322,16 +6322,27 @@ export interface SessionRefreshParams {
   /** A fresh OpenID Connect ID token from the identity provider named by IdentityProviderDiscovery, issued for this gateway's audience. Send it only to the host it was issued for; do not log it. */
   identityToken: string
 }
-/** What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the resulting ID token to session.authenticate or session.refresh on this host only. */
+/** One extra authorization-request parameter an identity provider needs. */
+export interface AuthorizeParameter {
+  /** The query parameter's name on the authorization URL, such as organization_id. */
+  name: string
+  /** The query parameter's value, added to the authorization URL as it is. */
+  value: string
+}
+/** What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the token named by presentedToken to session.authenticate or session.refresh on this host only. */
 export interface IdentityProviderDiscovery {
   /** The OpenID Connect issuer URL. The client reads the provider's own /.well-known/openid-configuration from it; nothing here names a vendor. */
   issuer: string
   /** The OAuth client id this gateway registered with the issuer for its sign-in clients. */
   clientId: string
-  /** The organization deployment's id. An identity token is accepted only when it names this audience. */
+  /** The organization deployment's id. A client keys the tokens it holds for this gateway by it together with the gateway's origin. */
   audience: string
   /** Scopes the client asks for; always includes openid. */
   scopes: string[]
+  /** Extra parameters the provider needs on the authorization request, such as the organization to sign in to. Clients add them to the authorization URL as they are and read nothing else from them. */
+  authorizeParameters?: AuthorizeParameter[]
+  /** Which token from the provider's token answer the client sends to this gateway: the ID token for plain OpenID Connect, the access token for a provider that names the organization only there (WorkOS). The client keeps and refreshes that token. */
+  presentedToken: "id_token" | "access_token"
 }
 /** The caller's organization and the keys its gateway signs statements with. */
 export interface OrgKeysResult {
@@ -7127,7 +7138,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 229,
+  maxReadyMethods: 230,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7350,6 +7361,7 @@ export const conversationEventMetadataRules = [
 export const ProductMethod = {
   SessionAuthenticate: "session.authenticate",
   AuthSession: "auth.session",
+  SessionRefresh: "session.refresh",
   ServerHealth: "server.health",
   ServerReach: "server.reach",
   ServerActivity: "server.activity",
@@ -7602,6 +7614,7 @@ export const ProductEvent = {
 export const ProductHandshakeMethod = "session.authenticate" as const
 export const productReadyMethods = [
   "auth.session",
+  "session.refresh",
   "server.health",
   "server.reach",
   "server.activity",
@@ -7835,6 +7848,7 @@ export const productReadyMethods = [
 export const productMethodGrants = {
   "session.authenticate": null,
   "auth.session": null,
+  "session.refresh": null,
   "server.health": "server.read",
   "server.reach": "server.read",
   "server.activity": "credential.manage",
