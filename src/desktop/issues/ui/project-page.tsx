@@ -133,11 +133,8 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     (command: TabCommand, event: globalThis.KeyboardEvent) => {
       const root = page.current
       const now = store.getState()
-      const focused = document.activeElement
       if (
         !root ||
-        event.getModifierState("AltGraph") ||
-        (focused && focused !== document.body && !root.contains(focused)) ||
         root.closest("[inert]") ||
         document.querySelector('[aria-modal="true"]') ||
         selectWorkspaceKeysSuspended(now) ||

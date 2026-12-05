@@ -106,7 +106,6 @@ fn run<T>(future: impl std::future::Future<Output = T>) -> T {
 fn kept(store: &Arc<Store>) -> Arc<KeptPassphrase> {
     Arc::new(KeptPassphrase::new(store.clone()))
 }
-/// Settles on a fresh writer and waits until it has written.
 fn settled(
     store: &Arc<Store>,
     operation: &Operation,
@@ -310,8 +309,6 @@ fn remember_is_accepted_on_the_wire_and_defaults_off() {
     assert!(asked.remember);
 }
 
-/// A store whose "is one kept?" check or save stops until the test lets it
-/// go, as the login keychain does while a system dialog of its own is up.
 struct Held {
     inner: Arc<Store>,
     hold_check: bool,

@@ -160,7 +160,8 @@ before it and never undoes one asked after it. Asking for a write updates
 what is kept at once (a save: kept; a turn-off: not; a replacement: as it
 was), and once the last write asked has run, the writer sets it from the
 item itself, so a save that failed reads as not kept. While writes are
-queued, a status read answers from that and never touches the item; with
+queued, a status read answers from that (not kept, if it was never learned)
+and never touches the item; with
 none queued it reads the item, so a copy removed outside the app reads as
 gone.
 

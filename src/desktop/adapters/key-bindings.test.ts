@@ -143,28 +143,42 @@ it("a page's keys hear a chord first and the window's never see one it took", as
   }
 })
 
-it("a page that passes a chord on leaves its default alone", async () => {
+it("a page's chord typed with AltGr in a field is left to the field", async () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  const chord = [{ chord: { code: "KeyW", command: true }, command: "close" }] as const
+  const chord = [
+    { chord: { code: "KeyW", command: true, alt: true }, command: "close" },
+  ] as const
+  const heard: string[] = []
   function Page() {
-    useKeyBindings(chord, () => false, { over: true })
+    useKeyBindings(chord, () => void heard.push("page"), { over: true })
     return null
   }
   const host = document.createElement("div")
-  document.body.append(host)
+  const field = document.createElement("input")
+  document.body.append(host, field)
   const root = createRoot(host)
   await React.act(async () => root.render(React.createElement(Page)))
   try {
-    const event = new KeyboardEvent("keydown", {
-      code: "KeyW",
-      metaKey: true,
-      cancelable: true,
-    })
-    window.dispatchEvent(event)
-    expect(event.defaultPrevented).toBe(false)
+    const press = (target: EventTarget) => {
+      const event = new KeyboardEvent("keydown", {
+        code: "KeyW",
+        metaKey: true,
+        altKey: true,
+        modifierAltGraph: true,
+        bubbles: true,
+        cancelable: true,
+      } as KeyboardEventInit)
+      target.dispatchEvent(event)
+      return event
+    }
+    expect(press(field).defaultPrevented).toBe(false)
+    expect(heard).toEqual([])
+    expect(press(window).defaultPrevented).toBe(true)
+    expect(heard).toEqual(["page"])
   } finally {
     await React.act(async () => root.unmount())
     host.remove()
+    field.remove()
   }
 })
 

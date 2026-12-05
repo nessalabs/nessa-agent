@@ -36,6 +36,10 @@ export function shortcutOf<Command extends string>(
 
 const taken = new WeakSet<Event>()
 
+const typing = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || target.matches("input, textarea, select"))
+
 /**
  * Runs the command a window-wide key event is bound to. The listener is bound
  * once and reads the latest `run` through a ref, so a render never rebinds it.
@@ -43,7 +47,7 @@ const taken = new WeakSet<Event>()
  * (`key-bindings.test.ts`); command availability does not release native defaults.
  *
  * With `over`, these keys hear each event first and the window's keys skip
- * any event `run` takes; `run` answering `false` passes it on untouched.
+ * any event `run` takes; `run` answering `false` passes it on.
  */
 export function useKeyBindings<Command extends string>(
   bindings: readonly Binding<Command>[],
@@ -60,15 +64,13 @@ export function useKeyBindings<Command extends string>(
         matchesChord(event, candidate.chord, isMac),
       )
       if (!binding) return
-      if (!over) event.preventDefault()
+      if (over && event.getModifierState("AltGraph") && typing(event.target)) return
+      event.preventDefault()
       let answer: boolean | void = undefined
       try {
         answer = run(binding.command, event)
       } finally {
-        if (over && answer !== false) {
-          taken.add(event)
-          event.preventDefault()
-        }
+        if (over && answer !== false) taken.add(event)
       }
     }
     window.addEventListener("keydown", onKeyDown, over)

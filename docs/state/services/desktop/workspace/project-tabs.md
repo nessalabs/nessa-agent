@@ -180,7 +180,7 @@ which only keeps the next × under a pointer. Focus that was inside the closed t
 moves to the tab that came forward. The tab in front is read
 from the store as the key arrives, never from the last render. The lead has
 no close, so a fresh Command-W on it goes on to the window's own (close the
-focused pane). A key pressed with focus outside the page (another pane, the sidebar) or with AltGr held (which is Ctrl+Alt off a Mac) is left to the window. A held key's repeats close nothing: holding Command-W closes
+focused pane). A chord typed with AltGr held in a text field (AltGr is Ctrl+Alt off a Mac) is left to the field, so it still types its character. A held key's repeats close nothing: holding Command-W closes
 one tab, and can never run on into the lead and close its pane. In a browser
 tab (the web window) Chrome and Safari keep Command-W and Shift-Command-W for
 their own tab and window and never hand them to the page, except in an

@@ -77,7 +77,6 @@ impl BiometricStore for NoBiometrics {
     fn forget(&self) {}
 }
 
-/// A `ci` app never touches the keychain: see `local-vault.md`, Touch ID.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn stage_keeps_passphrases(stage: &str) -> bool {
     stage != "ci"
@@ -167,7 +166,9 @@ impl KeptPassphrase {
             Ok(_) => store,
             Err(error) => {
                 tracing::warn!(%error, "the kept passphrase writer did not start; Touch ID is off");
-                store.forget();
+                let _ = std::thread::Builder::new()
+                    .name("kept-passphrase-off".into())
+                    .spawn(move || store.forget());
                 Arc::new(NoBiometrics)
             }
         };
@@ -226,7 +227,7 @@ impl KeptPassphrase {
         let (pending, asked) = {
             let now = lock(&self.state);
             (
-                (now.written != now.asked).then_some(now.kept).flatten(),
+                (now.written != now.asked).then(|| now.kept.unwrap_or(false)),
                 now.asked,
             )
         };
