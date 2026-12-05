@@ -8,7 +8,7 @@ use nessa_sql::{params, Dialect, Row, SqlError, SqlSchema, SqlStore, Tx};
 
 use crate::application::{
     AccountSpend, AccountsAt, AdmitRequest, Attribution, BudgetRefusal, CostLimitStore,
-    EgressStore, EgressStoreError, LimitApplied, RowEnd, RowPage, RowQuery, TurnRevocations,
+    EgressStore, EgressStoreError, Held, LimitApplied, RowEnd, RowPage, RowQuery, TurnRevocations,
 };
 use crate::domain::{
     Admission, BudgetScope, CacheTtl, CostLimit, CostMicros, InputBucket, LedgerOutcome, LedgerRow,
@@ -414,9 +414,51 @@ impl SqlLedger {
         })
     }
 
+    fn holding(&self, tx: &mut dyn Tx, now: u64) -> Result<(), EgressStoreError> {
+        let sql = match tx.dialect() {
+            Dialect::Sqlite => "SELECT holder, until_ms FROM egress_holder WHERE singleton",
+            Dialect::Postgres => {
+                "SELECT holder, until_ms FROM egress_holder WHERE singleton FOR SHARE"
+            }
+        };
+        let found = tx.query_one(sql, params![])?;
+        let holder: String = found.get(0)?;
+        let until: i64 = found.get(1)?;
+        if holder == self.holder && until > as_i64(now)? {
+            Ok(())
+        } else {
+            Err(EgressStoreError::NotHolder)
+        }
+    }
+
+    fn hold_now(&self, ttl_ms: u64) -> Result<Held, EgressStoreError> {
+        self.store.write(|tx| {
+            let now = self.now(tx)?;
+            let sql = match tx.dialect() {
+                Dialect::Sqlite => "SELECT holder, until_ms FROM egress_holder WHERE singleton",
+                Dialect::Postgres => {
+                    "SELECT holder, until_ms FROM egress_holder WHERE singleton FOR UPDATE"
+                }
+            };
+            let found = tx.query_one(sql, params![])?;
+            let holder: String = found.get(0)?;
+            let until = u64::try_from(found.get::<i64>(1)?).map_err(|_| corrupt("a hold"))?;
+            if holder != self.holder && until > now {
+                return Ok(Held::Busy { until_ms: until });
+            }
+            let until = now.saturating_add(ttl_ms);
+            tx.execute(
+                "UPDATE egress_holder SET holder = ?1, until_ms = ?2 WHERE singleton",
+                params![self.holder.clone(), as_i64(until)?],
+            )?;
+            Ok(Held::Holding { until_ms: until })
+        })
+    }
+
     fn admit_now(&self, request: &AdmitRequest) -> Result<Admission, EgressStoreError> {
         self.store.write(|tx| {
             let now = self.now(tx)?;
+            self.holding(tx, now)?;
             let run = &request.run;
             let epoch = as_i64(run.run_epoch.get())?;
             if tx
@@ -546,6 +588,7 @@ impl SqlLedger {
     fn settle_now(&self, row: &LedgerRow) -> Result<(), EgressStoreError> {
         self.store.write(|tx| {
             let now = self.now(tx)?;
+            self.holding(tx, now)?;
             let request = row.request_id.to_string();
             if tx
                 .query_opt("SELECT 1 FROM model_usage WHERE request_id = ?1", params![request])?
@@ -582,6 +625,10 @@ impl SqlLedger {
     }
 
     fn reconcile_now(&self) -> Result<u64, EgressStoreError> {
+        self.store.write(|tx| {
+            let now = self.now(tx)?;
+            self.holding(tx, now)
+        })?;
         let left = self.store.read(|tx| {
             let mut left = Vec::new();
             for found in tx.query(
@@ -746,6 +793,10 @@ impl EgressStore for Ledger {
 
     async fn accounts(&self) -> Result<AccountsAt, EgressStoreError> {
         self.0.blocking(|ledger| ledger.accounts_now()).await
+    }
+
+    async fn hold(&self, ttl_ms: u64) -> Result<Held, EgressStoreError> {
+        self.0.blocking(move |ledger| ledger.hold_now(ttl_ms)).await
     }
 
     async fn reconcile(&self) -> Result<u64, EgressStoreError> {

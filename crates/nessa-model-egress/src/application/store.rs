@@ -20,6 +20,12 @@ pub struct Attribution {
     pub price_version: String,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Held {
+    Holding { until_ms: u64 },
+    Busy { until_ms: u64 },
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RowEnd {
     pub outcome: LedgerOutcome,
@@ -86,6 +92,7 @@ pub trait EgressStore: Send + Sync + 'static {
     async fn settle(&self, row: &LedgerRow) -> Result<(), EgressStoreError>;
     async fn rows(&self, query: &RowQuery) -> Result<RowPage, EgressStoreError>;
     async fn accounts(&self) -> Result<AccountsAt, EgressStoreError>;
+    async fn hold(&self, ttl_ms: u64) -> Result<Held, EgressStoreError>;
     async fn reconcile(&self) -> Result<u64, EgressStoreError>;
 }
 
@@ -140,6 +147,7 @@ pub struct BudgetRefusal {
 pub enum EgressStoreError {
     Unavailable(String),
     Corrupt(String),
+    NotHolder,
 }
 
 impl std::fmt::Display for EgressStoreError {
@@ -149,6 +157,7 @@ impl std::fmt::Display for EgressStoreError {
                 write!(formatter, "the egress store is unavailable: {error}")
             }
             Self::Corrupt(error) => write!(formatter, "the egress store is corrupt: {error}"),
+            Self::NotHolder => formatter.write_str("another egress process holds this ledger"),
         }
     }
 }

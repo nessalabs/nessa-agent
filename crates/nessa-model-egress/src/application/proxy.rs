@@ -364,9 +364,11 @@ impl Egress {
         let shape = read_request(provider, &incoming.body, &prices);
         let model = match &shape {
             Ok(shape) => shape.model.clone(),
-            Err(ShapeError::Unpriced { model } | ShapeError::UnknownLifetime { model, .. }) => {
-                model.clone()
-            }
+            Err(
+                ShapeError::Unpriced { model }
+                | ShapeError::UnknownLifetime { model, .. }
+                | ShapeError::UnmeteredTool { model, .. },
+            ) => model.clone(),
             Err(ShapeError::NotJson | ShapeError::NoModel) => String::new(),
         };
         let attribution = Attribution {
@@ -394,12 +396,11 @@ impl Egress {
                 settle
                     .refused(LedgerOutcome::ProviderRefused, CostMicros::ZERO)
                     .await;
-                return Answer::error(
-                    provider,
-                    400,
-                    "invalid_request_error",
-                    "nessa_model_unpriced",
-                );
+                let code = match error {
+                    ShapeError::UnmeteredTool { .. } => "nessa_tool_unmetered",
+                    _ => "nessa_model_unpriced",
+                };
+                return Answer::error(provider, 400, "invalid_request_error", code);
             }
         };
         let Some(reserve) = prices.reservation(

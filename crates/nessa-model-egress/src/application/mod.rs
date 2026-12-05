@@ -19,7 +19,7 @@ pub use proxy::{Answer, Egress, EgressParts, Incoming, Route};
 pub use request::{read_request, RequestShape, ShapeError};
 pub use store::{
     AccountSpend, AccountsAt, AdmitRequest, Attribution, BudgetRefusal, EgressStore,
-    EgressStoreError, RowEnd, RowPage, RowQuery, TurnRevocations,
+    EgressStoreError, Held, RowEnd, RowPage, RowQuery, TurnRevocations,
 };
 pub use term::{EpochError, EpochView};
 pub use token::{

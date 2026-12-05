@@ -20,6 +20,7 @@ pub enum ShapeError {
     NoModel,
     Unpriced { model: String },
     UnknownLifetime { model: String, lifetime: String },
+    UnmeteredTool { model: String, tool: String },
 }
 
 const ANTHROPIC_DEFAULT_TTL: CacheTtl = CacheTtl::M5;
@@ -70,8 +71,13 @@ pub fn read_request(
         .get(output_field)
         .and_then(Value::as_u64)
         .unwrap_or(price.max_output_tokens);
+    let max_server_tools =
+        server_tools(provider, &json, price).map_err(|tool| ShapeError::UnmeteredTool {
+            model: model.clone(),
+            tool,
+        })?;
     Ok(RequestShape {
-        max_server_tools: server_tools(provider, &json, price),
+        max_server_tools,
         stream: json.get("stream").and_then(Value::as_bool).unwrap_or(false),
         counted_input: body.len() as u64,
         max_output,
@@ -121,23 +127,130 @@ fn lifetimes(
     Ok(found)
 }
 
-fn server_tools(provider: EgressProvider, json: &Value, price: &ModelPrice) -> u64 {
-    if provider != EgressProvider::Anthropic {
-        return 0;
+enum ToolBilling {
+    TokensOnly,
+    PerUse,
+}
+
+const ANTHROPIC_CLIENT_TOOL_PREFIXES: [&str; 5] =
+    ["custom", "bash_", "text_editor_", "computer_", "memory_"];
+const OPENAI_CLIENT_TOOLS: [&str; 4] = ["function", "custom", "local_shell", "apply_patch"];
+
+fn billing(provider: EgressProvider, kind: Option<&str>) -> Option<ToolBilling> {
+    match (provider, kind) {
+        (EgressProvider::Anthropic, None) => Some(ToolBilling::TokensOnly),
+        (EgressProvider::Anthropic, Some(kind)) if kind.starts_with("web_search_") => {
+            Some(ToolBilling::PerUse)
+        }
+        (EgressProvider::Anthropic, Some(kind))
+            if kind.starts_with("web_fetch_")
+                || ANTHROPIC_CLIENT_TOOL_PREFIXES
+                    .iter()
+                    .any(|prefix| kind.starts_with(prefix)) =>
+        {
+            Some(ToolBilling::TokensOnly)
+        }
+        (EgressProvider::Openai, Some(kind)) if OPENAI_CLIENT_TOOLS.contains(&kind) => {
+            Some(ToolBilling::TokensOnly)
+        }
+        _ => None,
     }
-    json.get("tools")
+}
+
+fn server_tools(provider: EgressProvider, json: &Value, price: &ModelPrice) -> Result<u64, String> {
+    let mut uses = 0u64;
+    for tool in json
+        .get("tools")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter(|tool| {
-            tool.get("type")
-                .and_then(Value::as_str)
-                .is_some_and(|kind| kind.starts_with("web_search"))
-        })
-        .map(|tool| {
-            tool.get("max_uses")
-                .and_then(Value::as_u64)
-                .unwrap_or(price.max_server_tool_uses)
-        })
-        .fold(0u64, u64::saturating_add)
+    {
+        let kind = tool.get("type").and_then(Value::as_str);
+        match billing(provider, kind) {
+            Some(ToolBilling::TokensOnly) => {}
+            Some(ToolBilling::PerUse) => {
+                let most = tool
+                    .get("max_uses")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(price.max_server_tool_uses);
+                uses = uses.saturating_add(most);
+            }
+            None => return Err(kind.unwrap_or("untyped").to_owned()),
+        }
+    }
+    Ok(uses)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    fn table(provider: EgressProvider) -> PriceTable {
+        PriceTable::single(
+            "t",
+            provider,
+            "m",
+            ModelPrice {
+                input: 1,
+                cache_read: 1,
+                cache_write: BTreeMap::new(),
+                output: 1,
+                server_tool_use: 1,
+                max_output_tokens: 10,
+                max_server_tool_uses: 7,
+            },
+        )
+    }
+
+    fn shape(provider: EgressProvider, tools: &str) -> Result<RequestShape, ShapeError> {
+        let body = format!(r#"{{"model":"m","tools":{tools}}}"#);
+        read_request(provider, body.as_bytes(), &table(provider))
+    }
+
+    #[test]
+    fn every_tool_is_metered_or_refused() {
+        let anthropic = EgressProvider::Anthropic;
+        let openai = EgressProvider::Openai;
+        assert_eq!(shape(anthropic, r#"[{"name":"read"},{"type":"custom"},{"type":"bash_20250124"},{"type":"web_fetch_20250910"}]"#).unwrap().max_server_tools, 0);
+        assert_eq!(
+            shape(
+                anthropic,
+                r#"[{"type":"web_search_20260318","max_uses":3},{"type":"web_search_20250305"}]"#
+            )
+            .unwrap()
+            .max_server_tools,
+            10
+        );
+        assert!(
+            matches!(shape(anthropic, r#"[{"type":"code_execution_20250825"}]"#), Err(ShapeError::UnmeteredTool { tool, .. }) if tool == "code_execution_20250825")
+        );
+        assert_eq!(
+            shape(
+                openai,
+                r#"[{"type":"function"},{"type":"custom"},{"type":"local_shell"}]"#
+            )
+            .unwrap()
+            .max_server_tools,
+            0
+        );
+        for tool in [
+            "web_search",
+            "file_search",
+            "code_interpreter",
+            "image_generation",
+            "mcp",
+        ] {
+            assert!(
+                matches!(
+                    shape(openai, &format!(r#"[{{"type":"{tool}"}}]"#)),
+                    Err(ShapeError::UnmeteredTool { .. })
+                ),
+                "{tool}"
+            );
+        }
+        assert!(
+            matches!(shape(openai, r#"[{"name":"untyped"}]"#), Err(ShapeError::UnmeteredTool { tool, .. }) if tool == "untyped")
+        );
+    }
 }

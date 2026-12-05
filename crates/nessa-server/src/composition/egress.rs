@@ -1,11 +1,12 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use nessa_deployment::{DeploymentId, Epoch};
 use nessa_gateway::env::Environment;
 use nessa_model_egress::application::{
-    Egress, EgressParts, EgressStore, EpochView, ModelGateway, TokenVerifier,
+    Egress, EgressParts, EgressStore, EpochView, Held, ModelGateway, TokenVerifier,
 };
 use nessa_model_egress::domain::PriceTable;
 use nessa_model_egress::infrastructure::anthropic::{self, AnthropicGateway};
@@ -18,6 +19,10 @@ use nessa_model_egress::LOCAL_DEPLOYMENT;
 use tokio::net::TcpListener;
 
 use crate::core::RunError;
+
+const HOLD_TTL_MS: u64 = 10_000;
+const RENEW_EVERY: Duration = Duration::from_secs(3);
+const BUSY_RETRY: Duration = Duration::from_secs(1);
 
 const SHIPPED_PRICES: &str = include_str!("../../../../protocol/defaults/model-prices.json");
 
@@ -44,6 +49,7 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
     let place = Place::of(&config)?;
     let ledger = place.ledger().await?;
     let store: Arc<dyn EgressStore> = Arc::new(ledger);
+    take_hold(store.as_ref()).await?;
     let forfeited = store
         .reconcile()
         .await
@@ -84,7 +90,7 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
         deployment: deployment.clone(),
         term,
         verifier: Arc::new(TokenVerifier::new(Arc::new(check), &deployment)),
-        store,
+        store: Arc::clone(&store),
         keys: Arc::new(FileModelKeys::new(keys)),
         gateways,
         prices,
@@ -94,9 +100,50 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
         .map_err(|error| RunError::Agent(format!("{listen}: cannot listen: {error}")))?;
     let address = listener.local_addr()?;
     let _ = writeln!(std::io::stderr(), "Model egress listening on {address}");
-    http::serve(listener, egress, peer, stopped())
-        .await
-        .map_err(|error| failed("serve")(&error))
+    tokio::select! {
+        served = http::serve(listener, egress, peer, stopped()) => {
+            served.map_err(|error| failed("serve")(&error))
+        }
+        lost = keep_hold(store) => Err(lost),
+    }
+}
+
+async fn take_hold(store: &dyn EgressStore) -> Result<(), RunError> {
+    let mut waited = false;
+    loop {
+        match store
+            .hold(HOLD_TTL_MS)
+            .await
+            .map_err(|error| failed("ledger hold")(&error))?
+        {
+            Held::Holding { .. } => return Ok(()),
+            Held::Busy { .. } => {
+                if !waited {
+                    tracing::warn!("another egress process holds the ledger; waiting for it");
+                    waited = true;
+                }
+                nessa_timer::clock::sleep(BUSY_RETRY).await;
+            }
+        }
+    }
+}
+
+async fn keep_hold(store: Arc<dyn EgressStore>) -> RunError {
+    let ttl = Duration::from_millis(HOLD_TTL_MS);
+    let mut renewed = nessa_timer::clock::now();
+    loop {
+        nessa_timer::clock::sleep(RENEW_EVERY).await;
+        match store.hold(HOLD_TTL_MS).await {
+            Ok(Held::Holding { .. }) => renewed = nessa_timer::clock::now(),
+            Ok(Held::Busy { .. }) => {
+                return RunError::Agent(
+                    "nessa egress serve: another egress process took the ledger".into(),
+                )
+            }
+            Err(error) if renewed.elapsed() >= ttl => return failed("ledger hold")(&error),
+            Err(error) => tracing::warn!(%error, "the egress could not renew its ledger hold"),
+        }
+    }
 }
 
 fn prices() -> Result<PriceTable, RunError> {

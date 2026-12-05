@@ -85,6 +85,13 @@ fn harness(key: Option<&'static str>) -> Harness {
             price(),
         )),
     });
+    let held = ledger.clone();
+    tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current().block_on(async {
+            use nessa_model_egress::application::EgressStore;
+            held.hold(3_600_000).await.unwrap();
+        })
+    });
     Harness {
         egress,
         mint: TokenMint::new(Arc::new(signer)),
@@ -244,9 +251,17 @@ async fn refusals_answer_in_the_provider_shape_and_reach_no_provider() {
     let (status, body) = drain(harness.egress.handle(messages(&token, "m")).await).await;
     assert_eq!(status, 403);
     assert!(body.contains("nessa_key_removed"), "{body}");
-    let rows = rows(&harness.ledger, 2).await;
+    let mut code_execution = messages(&token, "m");
+    code_execution.body = Bytes::from_static(
+        br#"{"model":"m","max_tokens":10,"messages":[],"tools":[{"type":"code_execution_20250825","name":"code_execution"}]}"#,
+    );
+    let (status, body) = drain(harness.egress.handle(code_execution).await).await;
+    assert_eq!(status, 400);
+    assert!(body.contains("nessa_tool_unmetered"), "{body}");
+    let rows = rows(&harness.ledger, 3).await;
     assert_eq!(rows[0].outcome, LedgerOutcome::ProviderRefused);
     assert_eq!(rows[1].outcome, LedgerOutcome::RefusedKeyRemoved);
+    assert_eq!(rows[2].outcome, LedgerOutcome::ProviderRefused);
     assert!(harness.anthropic.seen().is_empty());
 
     let (status, _) = drain(

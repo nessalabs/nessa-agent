@@ -19,6 +19,8 @@ CREATE INDEX model_usage_group ON model_usage(owning_group_id, admitted_at_ms);
 CREATE INDEX model_usage_initiator ON model_usage(initiator_id, admitted_at_ms);
 CREATE INDEX model_usage_payer ON model_usage(payer_kind, payer_id, admitted_at_ms);
 CREATE INDEX model_usage_turn ON model_usage(store_incarnation, conversation_id, turn_id);
+CREATE TABLE egress_holder(singleton boolean PRIMARY KEY CHECK (singleton), holder text NOT NULL, until_ms bigint NOT NULL);
+INSERT INTO egress_holder(singleton, holder, until_ms) VALUES (true, '', 0);
 CREATE TABLE ledger_sequence(singleton boolean PRIMARY KEY CHECK (singleton), seq bigint NOT NULL);
 INSERT INTO ledger_sequence(singleton, seq) VALUES (true, 0);
 CREATE TABLE cost_limits(

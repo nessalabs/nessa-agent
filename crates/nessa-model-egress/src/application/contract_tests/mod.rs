@@ -5,8 +5,8 @@ use nessa_agent_launch::spec::EgressProvider;
 use nessa_deployment::{Epoch, StoreIncarnation};
 
 use super::{
-    AdmitRequest, Attribution, CostLimitStore, EgressStore, LimitApplied, RowEnd, RowQuery,
-    TurnRevocations,
+    AdmitRequest, Attribution, CostLimitStore, EgressStore, EgressStoreError, Held, LimitApplied,
+    RowEnd, RowQuery, TurnRevocations,
 };
 use crate::domain::{
     Admission, BudgetScope, CostLimit, CostMicros, LedgerOutcome, LedgerRow, LimitPeriod,
@@ -163,20 +163,43 @@ pub async fn counters_match_ledger(store: &dyn EgressStore) {
     }
 }
 
+pub const HOLD_MS: u64 = 3_600_000;
+
+pub async fn held(ledger: LedgerUnderTest) -> LedgerUnderTest {
+    assert!(matches!(
+        ledger.store.hold(HOLD_MS).await.unwrap(),
+        Held::Holding { .. }
+    ));
+    ledger
+}
+
 pub async fn ledger_suite(fresh: impl Fn() -> LedgerUnderTest) {
-    settling_twice_writes_one_row(fresh()).await;
-    revocation_refuses_admission_and_keeps_rows(fresh()).await;
-    concurrent_admissions_never_exceed_a_limit(fresh()).await;
-    lowered_limit_is_seen_by_the_next_admission(fresh()).await;
-    every_account_is_booked_limited_or_not(fresh()).await;
-    late_settle_lands_in_its_admission_period(fresh()).await;
-    rows_of_another_incarnation_are_ignored(fresh()).await;
-    pages_stay_stable_under_concurrent_settles(fresh()).await;
-    refusal_writes_a_zero_cost_row_and_a_refusal(fresh()).await;
-    limit_writes_are_compare_and_set_and_idempotent(fresh()).await;
-    the_limit_after_the_last_is_full(fresh()).await;
-    a_restart_forfeits_the_permits_it_did_not_admit(fresh()).await;
-    concurrent_limit_writes_apply_once_per_revision(fresh()).await;
+    settling_twice_writes_one_row(held(fresh()).await).await;
+    revocation_refuses_admission_and_keeps_rows(held(fresh()).await).await;
+    concurrent_admissions_never_exceed_a_limit(held(fresh()).await).await;
+    lowered_limit_is_seen_by_the_next_admission(held(fresh()).await).await;
+    every_account_is_booked_limited_or_not(held(fresh()).await).await;
+    late_settle_lands_in_its_admission_period(held(fresh()).await).await;
+    rows_of_another_incarnation_are_ignored(held(fresh()).await).await;
+    pages_stay_stable_under_concurrent_settles(held(fresh()).await).await;
+    refusal_writes_a_zero_cost_row_and_a_refusal(held(fresh()).await).await;
+    limit_writes_are_compare_and_set_and_idempotent(held(fresh()).await).await;
+    the_limit_after_the_last_is_full(held(fresh()).await).await;
+    a_restart_forfeits_the_permits_it_did_not_admit(held(fresh()).await).await;
+    a_second_process_waits_for_the_hold(fresh()).await;
+    concurrent_limit_writes_apply_once_per_revision(held(fresh()).await).await;
+}
+
+async fn a_second_process_waits_for_the_hold(ledger: LedgerUnderTest) {
+    let first = held(ledger).await;
+    let second = (first.restarted)();
+    let Held::Busy { until_ms } = second.hold(HOLD_MS).await.unwrap() else {
+        panic!("a live hold was taken");
+    };
+    assert!(
+        matches!(first.store.hold(HOLD_MS).await.unwrap(), Held::Holding { until_ms: renewed } if renewed >= until_ms)
+    );
+    assert_eq!(second.reconcile().await.ok(), None);
 }
 
 async fn concurrent_limit_writes_apply_once_per_revision(ledger: LedgerUnderTest) {
@@ -240,6 +263,22 @@ async fn a_restart_forfeits_the_permits_it_did_not_admit(ledger: LedgerUnderTest
     assert_eq!(ledger.store.reconcile().await.unwrap(), 0);
     let restarted = (ledger.restarted)();
     assert!(matches!(
+        restarted.hold(HOLD_MS).await.unwrap(),
+        Held::Busy { .. }
+    ));
+    assert!(matches!(
+        restarted.admit(&admit_request(4, &run, 100)).await,
+        Err(EgressStoreError::NotHolder)
+    ));
+    assert!(matches!(
+        ledger.store.hold(0).await.unwrap(),
+        Held::Holding { .. }
+    ));
+    assert!(matches!(
+        restarted.hold(HOLD_MS).await.unwrap(),
+        Held::Holding { .. }
+    ));
+    assert!(matches!(
         restarted.admit(&admit_request(4, &run, 100)).await.unwrap(),
         Admission::Admitted { .. }
     ));
@@ -255,7 +294,14 @@ async fn a_restart_forfeits_the_permits_it_did_not_admit(ledger: LedgerUnderTest
         .iter()
         .all(|row| row.cost.get() == 100 && row.run == run && row.payer == attribution().payer));
     let late = settled_row(2, &run, 10, 100);
-    ledger.store.settle(&late).await.unwrap();
+    assert!(matches!(
+        ledger.store.settle(&late).await,
+        Err(EgressStoreError::NotHolder)
+    ));
+    assert!(matches!(
+        ledger.store.admit(&admit_request(5, &run, 100)).await,
+        Err(EgressStoreError::NotHolder)
+    ));
     assert_eq!(all_rows(&*restarted).await.len(), 3);
     let reserved: i64 = restarted
         .accounts()
