@@ -185,7 +185,11 @@ async fn concurrent_limit_writes_apply_once_per_revision(ledger: LedgerUnderTest
     for n in 0..12u32 {
         let limits = Arc::clone(&ledger.limits);
         writes.push(tokio::spawn(async move {
-            let cost = limit(BudgetScope::Team("grp_red".into()), LimitPeriod::Day, 100 + i64::from(n));
+            let cost = limit(
+                BudgetScope::Team("grp_red".into()),
+                LimitPeriod::Day,
+                100 + i64::from(n),
+            );
             limits.put(&format!("race-{n}"), 0, &cost).await.unwrap()
         }));
     }
