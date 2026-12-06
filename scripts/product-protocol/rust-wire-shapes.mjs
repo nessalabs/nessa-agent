@@ -31,6 +31,8 @@ export function rustWireShapes(definitions, roots, references = {}) {
         return `${value}.as_str() == Some(${rustString(node.value)})`
       case "integerConstant":
         return `${value}.as_u64() == Some(${node.value})`
+      case "booleanConstant":
+        return `${value}.as_bool() == Some(${node.value})`
       case "boolean":
         return `${value}.is_boolean()`
       case "integer":

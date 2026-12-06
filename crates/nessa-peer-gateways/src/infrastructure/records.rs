@@ -335,7 +335,7 @@ impl PeerRecords {
         gateway: AudienceId,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, PrivateStateError> {
-        Ok(Self {
+        let records = Self {
             directory: PrivateDirectory::open_beneath(root, directory).map_err(storage_error)?,
             path: root.join(directory),
             keys,
@@ -347,7 +347,9 @@ impl PeerRecords {
             fail_follow_marker: std::sync::atomic::AtomicBool::new(false),
             #[cfg(test)]
             fail_cache_sync: std::sync::atomic::AtomicBool::new(false),
-        })
+        };
+        records.keys_present()?;
+        Ok(records)
     }
     /// How many times a record has been written or removed. A listing taken
     /// against an earlier value is stale.
@@ -397,7 +399,6 @@ impl PeerRecords {
         let _guard = self.lock();
         let mut keys = self.keys_present()?;
         keys.sort_by(|left, right| left.bytes().cmp(right.bytes()));
-        keys.truncate(MAX_PEERS);
         let own = self.own_spki()?;
         let mut entries = Vec::with_capacity(keys.len());
         for key in keys {
@@ -748,6 +749,9 @@ impl PeerRecords {
                 continue;
             }
             if let Some(key) = key_of(entry.name()) {
+                if keys.len() == MAX_PEERS {
+                    return Err(PrivateStateError::Corrupt);
+                }
                 keys.push(key);
             }
         }

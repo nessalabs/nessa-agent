@@ -89,6 +89,7 @@ fn ready() -> ProductSessionReady {
         audience_id: "gateway".into(),
         expires_at: None,
         grants: vec![],
+        complete: true,
         methods: vec![],
     }
 }

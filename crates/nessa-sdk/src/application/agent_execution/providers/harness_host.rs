@@ -57,6 +57,8 @@ pub struct HereLaunch {
     pub arguments: Vec<OsString>,
     /// The configured identity and runtime variables, then the binding's.
     pub environment: BTreeMap<OsString, OsString>,
+    /// The chat's resolved workspace: the child's working directory.
+    pub workspace: std::path::PathBuf,
 }
 
 impl PartialEq for HereLaunch {
@@ -64,6 +66,7 @@ impl PartialEq for HereLaunch {
         self.executable.executable() == other.executable.executable()
             && self.arguments == other.arguments
             && self.environment == other.environment
+            && self.workspace == other.workspace
     }
 }
 

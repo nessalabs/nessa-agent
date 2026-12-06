@@ -28,6 +28,7 @@ root = pathlib.Path.cwd()
 # The session configuration a Codex launch was given, so a test can see what
 # the deletion process asked of the agent's own hooks.
 (root / "codex-config").write_text(os.environ.get("CODEX_CONFIG", ""))
+(root / "claude-config-dir").write_text(os.environ.get("CLAUDE_CONFIG_DIR", ""))
 methods = []
 
 

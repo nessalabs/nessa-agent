@@ -352,6 +352,14 @@ impl AgentProvider for ClaudeAcpProvider {
     }
 }
 impl ClaudeAcpProvider {
+    /// This provider with `environment` choosing the agent's native context,
+    /// for deleting a session a host here kept in a home of its own.
+    pub(super) fn in_context(&self, environment: Vec<(OsString, OsString)>) -> Self {
+        Self {
+            config: self.config.in_context(environment),
+            ..self.clone()
+        }
+    }
     /// The launch configuration every connection this provider opens uses.
     pub(crate) fn config(&self) -> &AcpConfig {
         &self.config

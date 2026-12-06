@@ -29,6 +29,7 @@
     "audienceId": "gateway",
     "expiresAt": 200,
     "grants": [],
+    "complete": true,
     "methods": ["server.health"]
   },
   "CredentialRevokeParams": {

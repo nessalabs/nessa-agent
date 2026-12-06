@@ -52,7 +52,7 @@ function client(partial: Partial<LinkedDevicesClient> = {}): LinkedDevicesClient
   return {
     pairing: {
       create: vi.fn(),
-      pending: vi.fn(async () => ({ items: [] })),
+      pending: vi.fn(async () => ({ complete: true as const, items: [] })),
       status: vi.fn(),
       approve: vi.fn(),
       deny: vi.fn(),
@@ -80,6 +80,7 @@ function client(partial: Partial<LinkedDevicesClient> = {}): LinkedDevicesClient
         audienceId: "gateway",
         expiresAt: null,
         grants: [],
+        complete: true as const,
         methods: [],
       })),
     },
@@ -188,6 +189,7 @@ describe("linkedDevicesGateway", () => {
   it("hashes the claimed key before the reducer sees it", async () => {
     const current = client()
     vi.mocked(current.pairing.pending).mockResolvedValue({
+      complete: true,
       items: [{ ...status, phase: "claimed", claimedDeviceKey: deviceKey }],
     })
     const read = await gatewayFor(current).read()

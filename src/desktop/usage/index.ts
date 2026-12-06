@@ -13,3 +13,4 @@ export {
   type UsageViewRow,
   type UsageViewSummary,
 } from "./ui/usage-view"
+export { usageAccess, type UsageAccess, type UsageAccessRead } from "./model/usage-access"

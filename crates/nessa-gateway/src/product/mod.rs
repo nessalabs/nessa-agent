@@ -81,6 +81,7 @@ mod conversation;
 mod directory;
 mod github;
 mod groups;
+mod id_page;
 mod installed_apps;
 mod issue_github;
 mod issue_source;

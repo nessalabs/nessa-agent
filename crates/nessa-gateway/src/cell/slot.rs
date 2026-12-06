@@ -34,6 +34,7 @@ pub enum Event {
     Started(Generation),
     StartFailed(Generation),
     Stopped(Generation),
+    Lost(Generation),
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -113,7 +114,15 @@ pub fn step(slot: Slot, event: Event) -> (Slot, Effect) {
             },
             Event::Stopped(stopped),
         ) if generation == stopped => (Slot::Idle, Effect::Nothing),
-        (_, Event::NotServing | Event::StartFailed(_) | Event::Stopped(_)) => {
+        (Slot::Running(generation), Event::Lost(lost)) if generation == lost => (
+            Slot::Closing {
+                generation,
+                flight: false,
+                runtime: true,
+            },
+            Effect::Close(generation),
+        ),
+        (_, Event::NotServing | Event::StartFailed(_) | Event::Stopped(_) | Event::Lost(_)) => {
             (slot, Effect::Nothing)
         }
     }
@@ -199,6 +208,9 @@ mod tests {
             let mut failed = apply(world, Event::StartFailed(generation(*flight)));
             failed.flights.remove(flight);
             out.push(failed);
+        }
+        for open in &world.open {
+            out.push(apply(world, Event::Lost(generation(*open))));
         }
         for stopping in &world.closing {
             let mut stopped = apply(world, Event::Stopped(generation(*stopping)));

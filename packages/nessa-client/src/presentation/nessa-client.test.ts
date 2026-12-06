@@ -116,6 +116,7 @@ describe("NessaClient", () => {
                     resource: { organizationId: "organization-1", id: "gateway-1" },
                   },
                 ],
+                complete: true,
                 methods: [
                   "auth.session",
                   "server.health",
@@ -173,6 +174,7 @@ describe("NessaClient", () => {
                 audienceId: "gateway-1",
                 expiresAt: 2_000_000_000,
                 grants: [],
+                complete: true,
                 methods: ["auth.session", "server.health"],
               },
             }),

@@ -113,7 +113,6 @@ function Harness({
         team={undefined}
         onOpenTeam={onOpenTeam}
         scope={{ kind: "organization" }}
-        scopeName="Nessa Labs"
         today="2026-12-06"
         failure={undefined}
         summary={{

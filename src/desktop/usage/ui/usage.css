@@ -25,27 +25,11 @@
 
 .usage-cap {
   display: grid;
-  grid-template-rows: 3px auto;
-  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
-  gap: 8px;
   margin-top: 14px;
 }
 
-.usage-cap::after {
-  grid-area: 2 / 1;
-  visibility: hidden;
-  font-size: var(--desktop-text-footnote);
-  content: "\00a0";
-}
-
-.usage-cap-meter {
-  grid-column: 1;
-  width: 100%;
-}
-
 .usage-cap-button {
-  grid-area: 2 / 1;
   margin: -2px -6px;
   padding: 2px 6px;
   border: 0;
@@ -394,11 +378,6 @@
 
 .usage-editor-period {
   justify-self: start;
-}
-
-.usage-cap-button:first-child {
-  grid-area: 1 / 1 / -1;
-  align-self: start;
 }
 
 .usage-cap-button[data-unread] {

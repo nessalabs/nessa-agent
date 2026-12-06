@@ -551,6 +551,7 @@ pub(super) async fn product_state(
         github_app.as_ref(),
         telemetry.clone(),
     )?;
+    #[cfg(unix)]
     let local_team = match &settings.agents {
         Some(agents) => super::local_team::LocalTeamTurns::compose(
             config,
@@ -654,6 +655,7 @@ pub(super) async fn product_state(
                         telemetry: telemetry.clone(),
                         issues: issues.clone(),
                         sandboxes: sandboxes.clone(),
+                        #[cfg(unix)]
                         local_team: local_team.clone(),
                     },
                 )
@@ -1253,6 +1255,7 @@ struct ConversationSettings {
     issues: Option<super::issues::ComposedIssues>,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     /// Team chats here run their agents through the in-process egress.
+    #[cfg(unix)]
     local_team: Option<Arc<super::local_team::LocalTeamTurns>>,
     /// The origin this gateway's records carry when another reads them.
     record_origin: RecordId,
@@ -1798,6 +1801,9 @@ async fn conversations(
         &deferred,
         telemetry.clone(),
         agent_clock.clone(),
+        local_team
+            .as_ref()
+            .map(|local_team| local_team.team_homes()),
     )?;
     let permission_memory = built.permission_memory.clone();
     // One warm-up per configured agent, because each runs its own runtime
@@ -1934,6 +1940,9 @@ async fn conversations(
         warm_up: CurrentOpenCodeWarmUp::new(records.clone(), warm_up_audit.clone(), clock.clone()),
         telemetry: telemetry.clone(),
         agent_clock,
+        team_homes: local_team
+            .as_ref()
+            .map(|local_team| local_team.team_homes()),
     }));
     let selected = resolver.default_agent()?;
     // The one registry of how each agent deletes its own record of a session:

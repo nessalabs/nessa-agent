@@ -107,6 +107,11 @@ export function admitWireSchemas(definitions, roots, references = {}) {
         fields(node, ["type", "minLength", "maxLength"])
         return { kind: "string", ...bounds(node, "minLength", "maxLength") }
       case "boolean":
+        if (owns(node, "const")) {
+          fields(node, ["type", "const"])
+          if (typeof node.const !== "boolean") refuse("boolean constant")
+          return { kind: "booleanConstant", value: node.const }
+        }
         fields(node, ["type"])
         return { kind: "boolean" }
       case "integer": {
