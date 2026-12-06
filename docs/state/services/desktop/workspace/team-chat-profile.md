@@ -3,15 +3,15 @@ id: desktop-workspace-team-chat-profile
 title: Send in a team chat on a profile
 kind: statechart
 status: implemented
-sourceRevision: "fd7f3ac88b33fad72179e7939d701aafdecbab8e"
+sourceRevision: "b2b59840610d741f20910e841326f72bcc3c9272"
 parent: desktop-workspace
 summary: A team chat runs only on a profile its team may use. The composer shows
   the profile the next message goes with (the person's pick, else the one the
   chat is bound to, else the team's only usable profile when the chat is bound
   to none). Send binds it with conversation.setProfile first only when the
-  person picked it or the chat is bound to none, so a send never silently puts
-  back a profile a teammate chose. A bind the gateway took is the chat's binding
-  from then on. With profiles read and nothing to show, Send opens the profile
+  person picked it or the last read showed the chat unbound. The gateway
+  applies an implicit default only while the chat is still unbound. If a
+  teammate bound it first, the turn proceeds and the window refreshes the binding. With profiles read and nothing to show, Send opens the profile
   picker and keeps the draft; a pick finishes the send. A started chat whose
   read failed or has not answered sends as it is and the gateway decides; a new
   chat never starts without a profile to start on. A refused bind or turn reopens the picker with the
@@ -77,17 +77,28 @@ stateDiagram-v2
     Idle --> Picking: Send, no profile to show
     Idle --> Binding: Send, a pick or no binding / setProfile(shown)
     Idle --> Submitting: Send, no pick, bound as the last read shows
-    Binding --> Idle: answer lost / pick kept, draft kept
+    Binding --> Idle: answer lost / pick and request ID kept, draft kept
     Picking --> Binding: pick / setProfile(picked)
     Picking --> Idle: dismiss, draft kept
-    Binding --> Submitting: bound / the chat's binding is now this one
+    Binding --> Submitting: fresh explicit choice or implicit default applied / show requested profile
+    Binding --> Submitting: reply to a retry / read the chat's current profile
+    Binding --> Submitting: implicit default skipped / read the chat's current profile
     Binding --> Picking: refused / read again, draft kept
     Submitting --> Idle: taken
     Submitting --> Picking: profile_required or profile_not_usable / read again, draft kept
 ```
 
+The existing rule model abstracts the gateway write. The service, gateway
+adapter and store regressions cover the concurrent binding and the refresh
+after a skipped default or a replayed choice.
+
 Send binds only when the person picked a profile or the last read shows the
-chat bound to none. A pick is always bound, even one the last read shows the
+chat bound to none. The implicit request carries `ifUnbound`. If a teammate
+has since picked a profile, the gateway keeps that binding. The window sends
+the turn and rereads the conversation's profile list to show the new binding.
+Retrying a send reuses the held pick's request ID. The window refreshes the
+binding because the original reply may describe a choice a teammate has
+since replaced. A new pick has its own request ID, even for the same profile. A pick is always bound, even one the last read shows the
 chat bound to: that read may be stale, and a bind whose answer was lost may
 have changed the binding without the window learning it. A pick is bound whether or not
 a read is at hand, and a read that fails keeps the last good one in place, so a
