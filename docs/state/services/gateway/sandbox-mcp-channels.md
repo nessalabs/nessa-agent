@@ -187,6 +187,17 @@ connection drops just as a stand-in leaves, bytes it sent last that had not
 reached the leader are not replayed. The stand-in is gone, so nothing waits
 for their answer.
 
+## A turn whose token is being revoked
+
+When a chat's next turn is bound, the run table holds the agent's own input
+until the last turn's model token is revoked at the egress (the turn token
+rules own that wait). A stand-in channel does not wait for it. The agent
+process and its MCP servers outlive one turn, so a channel can be opened,
+written to and closed while the revocation is still on its way, and a re-adopt
+in that window sends the channel's kept input again while the agent's input
+stays held. `a_channel_does_not_wait_for_the_last_turns_token_to_be_revoked`
+checks this.
+
 ## Where the stand-in program is
 
 The agent protocol takes only an absolute command for an MCP server, and the

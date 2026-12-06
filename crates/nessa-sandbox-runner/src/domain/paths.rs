@@ -130,7 +130,7 @@ mod cwd_tests {
     use super::*;
 
     #[test]
-    fn a_helper_and_the_runner_name_the_same_socket_under_any_root() {
+    fn spec_ttoken_006_a_helper_and_the_runner_name_the_same_socket_under_any_root() {
         for paths in [
             RunnerPaths::system(),
             RunnerPaths::under("/a/long/rebased/root"),
@@ -144,7 +144,12 @@ mod cwd_tests {
             assert_eq!(paths.socket(CONTROL_SOCKET), paths.control_socket());
         }
         let runner = RunnerPaths::under("/a/long/rebased/root");
-        let helper = RunnerPaths::under(runner.at("/").display().to_string());
+        let helper = RunnerPaths::under(runner.at("/"));
+        assert_eq!(helper.token_socket(), runner.token_socket());
+        assert_eq!(
+            helper.git_credential_socket(),
+            runner.git_credential_socket()
+        );
         assert_eq!(runner.mcp_socket(), helper.mcp_socket());
         assert_eq!(
             runner.mcp_socket(),

@@ -4,7 +4,7 @@ use nessa_agent_launch::protocol::{
     RUNNER_NO_PROXY,
 };
 use nessa_agent_launch::spec::{
-    codex_config_file, environment, fingerprint, launch_spec, process_environment, resolve,
+    codex_config_file, environment, fingerprint, fixed_text, launch_spec, process_environment,
     AgentLaunchSpec, CodexDelivery, EgressProvider, LaunchAgent, Placeholder, SessionSettings,
     CLAUDE_ACP_VERSION, CODEX_ACP_VERSION, CODEX_DELIVERY, HELPER_TTL_MS,
 };
@@ -295,8 +295,12 @@ fn claude_reaches_the_model_through_the_base_url_and_the_helper() {
         panic!("a Claude spec has Claude session settings");
     };
     assert_eq!(
-        resolve(api_key_helper, &runner),
-        "/opt/nessa/bin/nessa-token-helper anthropic"
+        env["NESSA_TOKEN_HELPER"],
+        "/opt/nessa/bin/nessa-token-helper"
+    );
+    assert_eq!(
+        fixed_text(api_key_helper).as_deref(),
+        Some("\"$NESSA_TOKEN_HELPER\" anthropic")
     );
     assert_eq!(spec.copy_out, ["projects/**/*.jsonl"]);
 }

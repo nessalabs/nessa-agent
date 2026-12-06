@@ -390,3 +390,52 @@ fn the_runs_end_ends_every_channel_it_held() {
         Err(Refused::Closed)
     );
 }
+
+#[test]
+fn a_channel_does_not_wait_for_the_last_turns_token_to_be_revoked() {
+    let mut world = World::live();
+    let mut effects = Vec::new();
+    world.table.bind(RUN, "turn-1", &mut effects).unwrap();
+    world.table.bind(RUN, "turn-2", &mut effects).unwrap();
+    assert!(held(&world.opened("mcp:0"), "mcp:0"));
+    let sent = |effects: &[Effect], channel: &str| {
+        effects.iter().any(|effect| {
+            matches!(effect, Effect::Send(_, LeaderFrame::Input(input)) if input.channel == channel)
+        })
+    };
+    let mut effects = Vec::new();
+    world
+        .table
+        .write(RUN, "mcp:0", b"answer", &mut effects)
+        .unwrap();
+    world
+        .table
+        .write(RUN, ACP_CHANNEL, b"prompt", &mut effects)
+        .unwrap();
+    assert!(sent(&effects, "mcp:0"));
+    assert!(!sent(&effects, ACP_CHANNEL));
+    world.connection += 1;
+    let mut again = Vec::new();
+    world.table.hello(
+        world.connection,
+        &key(),
+        &[nessa_protocol::sandbox_runner::HelloRun {
+            run: RUN.to_owned(),
+            cmd_epoch: EPOCH,
+            kind: nessa_protocol::sandbox_runner::RunKind::Turn,
+        }],
+        0,
+        &mut again,
+    );
+    world
+        .table
+        .adopted(world.connection, &Vec::<Killed>::new(), &mut again);
+    assert!(sent(&again, "mcp:0"));
+    assert!(!sent(&again, ACP_CHANNEL));
+    let mut effects = Vec::new();
+    world.table.close_channel(RUN, "mcp:0", &mut effects);
+    assert_eq!(closes(&effects, "mcp:0"), 1);
+    let mut effects = Vec::new();
+    world.table.revoked(RUN, "turn-1", &mut effects);
+    assert!(sent(&effects, ACP_CHANNEL));
+}

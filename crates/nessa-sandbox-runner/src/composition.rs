@@ -31,7 +31,7 @@ use crate::{
         firewall,
         leader_socket::WebSocketLeader,
         marked::Dialer,
-        model_forwarder::{self, public_roots, ModelForwarder},
+        model_forwarder::{self, ModelForwarder},
         processes::{Isolation, LocalProcesses, WORKSPACE_GROUP},
         snapshots::{LocalSnapshots, STAGING},
         sockets::{self, ask_control, ControlReply, Tickets},
@@ -404,7 +404,7 @@ pub async fn serve(
     let dialer = if system { DECIDED } else { Dialer::default() };
     let tickets = Arc::new(Tickets::default());
     let channels = tickets.channels();
-    let forwarder = Arc::new(ModelForwarder::new(public_roots(), dialer));
+    let forwarder = Arc::new(ModelForwarder::new(dialer));
     let facts = BootFacts {
         sandbox: claims.sandbox,
         store_incarnation: claims.store_incarnation,

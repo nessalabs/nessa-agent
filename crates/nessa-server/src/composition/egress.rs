@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use super::stores::secrets::{ReadSandboxSecrets, StoredModelKeys, StoredTurnTokenCheck};
 use nessa_deployment::application::Scheduler;
+use nessa_deployment::DeploymentId;
 use nessa_deployment::Epoch;
 use nessa_gateway::cli::entrypoint::EGRESS_HELP;
 use nessa_gateway::conversation::application::model_accounts::ModelAccountStore;
@@ -15,22 +17,27 @@ use nessa_model_egress::application::{
     ProviderDays, ProviderUsageReport, Reconciler, RowPage, RowQuery, UsageGrouping, UsageQuery,
     UsageRead, UsageTotals, UsageWindow,
 };
+use nessa_model_egress::application::{BudgetRefusal, TurnRevocations};
 use nessa_model_egress::application::{
     Egress, EgressParts, EgressStore, EpochView, Held, ModelGateway, ModelKeys, TokenVerifier,
 };
 use nessa_model_egress::domain::{
-    BudgetScope, CostLimit, CostMicros, LimitPeriod, LimitsAt, PriceTable, UtcDay,
+    BudgetScope, CostLimit, CostMicros, LimitPeriod, LimitsAt, PriceTable, RunRef, UtcDay,
 };
 use nessa_model_egress::infrastructure::anthropic::{self, AnthropicGateway};
 use nessa_model_egress::infrastructure::openai::{self, OpenaiGateway};
 use nessa_model_egress::infrastructure::price_book;
 use nessa_model_egress::infrastructure::route_term::CachedTerm;
-use nessa_model_egress::infrastructure::signer::{Ed25519Check, SignerFiles};
 use nessa_model_egress::infrastructure::usage_reports::{
     AnthropicCostReport, FileReportAccounts, OpenaiCostReport, ProviderReports,
 };
+use nessa_model_egress::infrastructure::workload_tls::{
+    IssueServer, ServerCertificate, WorkloadListener,
+};
 use nessa_model_egress::infrastructure::{http, Ledger, SCHEMA};
 use nessa_model_egress::LOCAL_DEPLOYMENT;
+use nessa_sandbox::application::SandboxSecrets;
+use nessa_sandbox::infrastructure::issue_egress_server;
 use nessa_sql::SqlStore;
 use tokio::net::TcpListener;
 
@@ -41,6 +48,7 @@ const RENEW_EVERY: Duration = Duration::from_secs(3);
 const BUSY_RETRY: Duration = Duration::from_secs(1);
 const DRAIN_WITHIN: Duration = Duration::from_secs(30);
 const GRACE: Duration = Duration::from_secs(90);
+const SERVER_CERTIFICATE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 
 const SHIPPED_PRICES: &str = include_str!("../../../../protocol/defaults/model-prices.json");
 
@@ -67,19 +75,54 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
     let place = Place::of(&config)?;
     let ledger = place.ledger().await?;
     let store: Arc<dyn EgressStore> = Arc::new(ledger);
-    let check = signer_check(place.signer_directory()).await?;
-    let keys = model_keys(config).await?;
+    let (check, keys, sandboxes) = secrets(config).await?;
+    let workloads = match variable("NESSA_EGRESS_WORKLOAD_LISTEN") {
+        Some(address) => Some((workload_listener(&place, sandboxes)?, address)),
+        None => None,
+    };
     take_hold(store.as_ref()).await?;
     let renewing = tokio::spawn(keep_hold(Arc::clone(&store)));
-    serve_holding(&place, &listen, prices, store, check, keys, renewing).await
+    let held = Serving {
+        place: &place,
+        listen: &listen,
+        workloads,
+    };
+    serve_holding(held, prices, store, check, keys, renewing).await
+}
+
+struct Serving<'a> {
+    place: &'a Place,
+    listen: &'a str,
+    workloads: Option<(WorkloadListener, String)>,
+}
+
+fn workload_listener(
+    place: &Place,
+    sandboxes: Arc<dyn SandboxSecrets>,
+) -> Result<WorkloadListener, RunError> {
+    let deployment =
+        DeploymentId::new(place.deployment_name()).map_err(|error| failed("deployment")(&error))?;
+    let first = issue_egress_server(sandboxes.as_ref(), &deployment, SERVER_CERTIFICATE_TTL)
+        .map_err(|error| failed("egress certificate")(&format!("{error:?}")))?;
+    let root = first.workload_root_pem.clone();
+    let issue: IssueServer = Arc::new(move || {
+        issue_egress_server(sandboxes.as_ref(), &deployment, SERVER_CERTIFICATE_TTL)
+            .map(|issued| ServerCertificate {
+                chain_pem: issued.certificate.chain_pem,
+                key_pem: issued.certificate.key_pem,
+                not_after_ms: issued.certificate.not_after_ms,
+            })
+            .map_err(|error| std::io::Error::other(format!("{error:?}")))
+    });
+    WorkloadListener::new(issue, &root, &place.deployment_name())
+        .map_err(|error| failed("workload listener")(&error))
 }
 
 async fn serve_holding(
-    place: &Place,
-    listen: &str,
+    held: Serving<'_>,
     prices: Arc<PriceTable>,
     store: Arc<dyn EgressStore>,
-    check: Ed25519Check,
+    check: StoredTurnTokenCheck,
     keys: Arc<dyn ModelKeys>,
     mut renewing: tokio::task::JoinHandle<RunError>,
 ) -> Result<(), RunError> {
@@ -93,6 +136,11 @@ async fn serve_holding(
             "the egress forfeited permits an earlier run left open"
         );
     }
+    let Serving {
+        place,
+        listen,
+        workloads,
+    } = held;
     let term = place.term();
     let gateways = upstreams();
     let deployment = place.deployment_name();
@@ -113,7 +161,7 @@ async fn serve_holding(
     let address = listener.local_addr()?;
     if !address.ip().is_loopback() {
         return Err(RunError::Agent(format!(
-            "nessa egress serve: {address} is not a loopback address; until the sandbox mTLS listener exists the egress takes every caller as the local workload"
+            "nessa egress serve: {address} is not a loopback address; NESSA_EGRESS_LISTEN takes every caller as the local workload, and sandboxes reach the egress on NESSA_EGRESS_WORKLOAD_LISTEN"
         )));
     }
     let _ = writeln!(std::io::stderr(), "Model egress listening on {address}");
@@ -122,6 +170,7 @@ async fn serve_holding(
         stopped().await;
         let _ = stop.send(true);
     });
+    let stopping_workloads = stopping.clone();
     let graceful = {
         let mut stopping = stopping.clone();
         async move {
@@ -134,6 +183,27 @@ async fn serve_holding(
             let _ = stopping.wait_for(|stop| *stop).await;
             nessa_timer::clock::sleep(GRACE).await;
         }
+    };
+    let workloads = match workloads {
+        Some((listening, address)) => {
+            let bound = TcpListener::bind(&address)
+                .await
+                .map_err(|error| RunError::Agent(format!("{address}: cannot listen: {error}")))?;
+            let _ = writeln!(
+                std::io::stderr(),
+                "Model egress listening for sandbox workloads on {}",
+                bound.local_addr()?
+            );
+            let mut stopping = stopping_workloads;
+            let shutdown = async move {
+                let _ = stopping.wait_for(|stop| *stop).await;
+            };
+            let egress = Arc::clone(&egress);
+            Some(tokio::spawn(async move {
+                listening.serve(bound, egress, shutdown).await
+            }))
+        }
+        None => None,
     };
     let ended = tokio::select! {
         served = http::serve(listener, egress, peer, graceful) => {
@@ -149,29 +219,27 @@ async fn serve_holding(
         );
     }
     renewing.abort();
+    if let Some(workloads) = workloads {
+        workloads.abort();
+    }
     ended
 }
 
-async fn model_keys(config: Environment) -> Result<Arc<dyn ModelKeys>, RunError> {
+type Secrets = (
+    StoredTurnTokenCheck,
+    Arc<dyn ModelKeys>,
+    Arc<dyn SandboxSecrets>,
+);
+
+async fn secrets(config: Environment) -> Result<Secrets, RunError> {
     let reader = tokio::task::spawn_blocking(move || super::stores::secrets::reader(&config))
         .await
-        .map_err(|error| failed("model keys")(&error))??;
-    Ok(Arc::new(super::stores::secrets::StoredModelKeys(reader)))
-}
-
-async fn signer_check(directory: PathBuf) -> Result<Ed25519Check, RunError> {
-    tokio::task::spawn_blocking(move || {
-        let files = SignerFiles::in_directory(&directory);
-        match files.check() {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => files
-                .signer()
-                .map(|signer| Ed25519Check::new(signer.public_key())),
-            found => found,
-        }
-    })
-    .await
-    .map_err(|error| failed("turn signer")(&error))?
-    .map_err(|error| failed("turn signer")(&error))
+        .map_err(|error| failed("deployment secrets")(&error))??;
+    Ok((
+        StoredTurnTokenCheck::new(reader.clone()),
+        Arc::new(StoredModelKeys(reader.clone())),
+        Arc::new(ReadSandboxSecrets(reader)),
+    ))
 }
 
 async fn take_hold(store: &dyn EgressStore) -> Result<(), RunError> {
@@ -259,11 +327,6 @@ impl Place {
         format!("local:{LOCAL_DEPLOYMENT}")
     }
 
-    fn signer_directory(&self) -> PathBuf {
-        variable("NESSA_TURN_SIGNER_DIR")
-            .map_or_else(|| gateway_env::turn_signer(&self.namespace), PathBuf::from)
-    }
-
     fn report_accounts(&self) -> PathBuf {
         variable("NESSA_EGRESS_REPORT_ACCOUNTS").map_or_else(
             || gateway_env::egress_report_accounts(&self.namespace),
@@ -325,6 +388,7 @@ pub(super) struct LedgerRoutes {
     pub(super) usage: Arc<dyn UsageQuery>,
     reports: FileReportAccounts,
     days: Arc<dyn ProviderDays>,
+    pub(super) revocations: Arc<dyn TurnRevocations>,
 }
 
 const RECONCILE_EVERY: Duration = Duration::from_secs(60 * 60);
@@ -410,7 +474,8 @@ pub(super) fn ledger_routes(config: &Environment) -> Option<LedgerRoutes> {
         }),
         usage: ledger.clone(),
         reports: FileReportAccounts::new(ledger.place.report_accounts()),
-        days: ledger,
+        days: ledger.clone(),
+        revocations: ledger,
     })
 }
 
@@ -471,6 +536,25 @@ impl CostLimitStore for LedgerOnUse {
         fingerprint: &str,
     ) -> Result<Option<LimitApplied>, EgressStoreError> {
         self.ledger().await?.replayed(request, fingerprint).await
+    }
+}
+
+#[async_trait::async_trait]
+impl TurnRevocations for LedgerOnUse {
+    async fn revoke(&self, run: &RunRef) -> Result<(), EgressStoreError> {
+        self.ledger().await?.revoke(run).await
+    }
+
+    async fn refusal(
+        &self,
+        store: &nessa_deployment::StoreIncarnation,
+        conversation: &str,
+        turn: &str,
+    ) -> Result<Option<BudgetRefusal>, EgressStoreError> {
+        self.ledger()
+            .await?
+            .refusal(store, conversation, turn)
+            .await
     }
 }
 

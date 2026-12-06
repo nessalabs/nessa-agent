@@ -5,6 +5,7 @@ use std::{
 };
 
 use async_trait::async_trait;
+use nessa_agent_launch::protocol::TurnFactsRecord;
 use nessa_auth::domain::OrganizationId;
 use nessa_conversation::{
     application::{
@@ -16,18 +17,19 @@ use nessa_conversation::{
     },
     mcp_servers::infrastructure::{Relay, StandInOrigin},
 };
-use nessa_deployment::application::Scheduler;
+use nessa_deployment::application::{Scheduler, DEFAULT_LEASE_TTL};
 use nessa_deployment::{CellId, DeploymentId};
 use nessa_gateway::{
     core::served_origin::ServedOrigin,
     env::{Environment, SandboxProviderConfig, SandboxTimingConfig, Stage},
     sandbox_runner::{
         router, CedarEgressHosts, GitConnectorRefusal, GitConnectors, GitCredentialSource,
-        HubTiming, McpChannel, McpServing, McpStream, NoGithubInstallations, NoModelAccounts,
-        OrgSandboxService, RunTiming, RunnerHub, SandboxConversation, SandboxConversations,
-        SandboxMcp, SandboxRuns, TeamGitCredentials, SANDBOX_RUNNER_PATH,
+        HubTiming, McpChannel, McpServing, McpStream, NoGithubInstallations, OrgSandboxService,
+        RunTiming, RunnerHub, RunningTurnFacts, SandboxConversation, SandboxConversations,
+        SandboxMcp, SandboxRuns, TeamGitCredentials, TeamTurnTokens, SANDBOX_RUNNER_PATH,
     },
 };
+use nessa_model_egress::application::TokenMint;
 use nessa_sandbox::{
     application::{
         sandbox_root_ca, wall_clock, AdoptionConfig, Budgets, ControllerParts, ControllerTerm,
@@ -143,6 +145,14 @@ impl GitConnectors for LateConversations {
     }
 }
 
+#[async_trait]
+impl RunningTurnFacts for LateConversations {
+    async fn facts(&self, conversation: &str, execution: &str) -> Option<TurnFactsRecord> {
+        let service = self.0.get()?;
+        service.running_turn_facts(conversation, execution).await
+    }
+}
+
 fn failed(what: &str) -> impl Fn(String) -> RunError + '_ {
     move |error| RunError::Agent(format!("org sandboxes: {what}: {error}"))
 }
@@ -185,6 +195,7 @@ impl LeaderSandboxes {
         leader: &Leader,
         organization: OrganizationId,
         deployment_secrets: Option<&DeploymentSecrets>,
+        revocations: Option<Arc<dyn nessa_model_egress::application::TurnRevocations>>,
         github_app: Option<&super::github_app::TeamGithubApp>,
         telemetry: nessa_telemetry::Telemetry,
     ) -> Result<Option<Arc<Self>>, RunError> {
@@ -268,7 +279,10 @@ impl LeaderSandboxes {
             controller.clone(),
             Arc::new(SecretWorkloadIssuer::new(secrets)),
             AdoptionConfig {
-                proxy: NO_MODEL_EGRESS.to_owned(),
+                proxy: placed
+                    .model_egress
+                    .clone()
+                    .unwrap_or_else(|| NO_MODEL_EGRESS.to_owned()),
                 idle_report_ms: 30_000,
             },
         ));
@@ -276,6 +290,7 @@ impl LeaderSandboxes {
         let runs = SandboxRuns::new(
             controller.clone(),
             Arc::new(audit),
+            revocations,
             RunTiming {
                 idle_sleep: timing.idle_sleep.unwrap_or(run_defaults.idle_sleep),
                 ..run_defaults
@@ -290,7 +305,11 @@ impl LeaderSandboxes {
         };
         let hub = Arc::new(RunnerHub::new(
             admission,
-            Arc::new(NoModelAccounts),
+            Arc::new(TeamTurnTokens::new(
+                conversations.clone(),
+                Arc::new(TokenMint::new(deployment_secrets.turn_tokens())),
+                DEFAULT_LEASE_TTL,
+            )),
             git,
             runs.clone(),
             HubTiming::default(),
@@ -379,6 +398,7 @@ struct Placed {
     timing: SandboxTimingConfig,
     mcp_stand_in: PathBuf,
     hosted: Option<super::hosted::Hosted>,
+    model_egress: Option<String>,
 }
 
 impl Placed {
@@ -392,6 +412,7 @@ impl Placed {
                 runner,
                 mcp_stand_in,
                 runner_address,
+                model_egress,
                 timing,
             } => {
                 let (runner_url, leader_host, leader_port) = match runner_address {
@@ -432,6 +453,7 @@ impl Placed {
                     timing: *timing,
                     mcp_stand_in: mcp_stand_in.clone(),
                     hosted: None,
+                    model_egress: model_egress.clone(),
                 })
             }
             SandboxProviderConfig::Ec2(ec2) => {
@@ -443,6 +465,7 @@ impl Placed {
                     timing: ec2.timing,
                     mcp_stand_in: PathBuf::from(nessa_protocol::mcp_stand_in::IMAGE_PATH),
                     hosted: Some(hosted),
+                    model_egress: None,
                 })
             }
         }

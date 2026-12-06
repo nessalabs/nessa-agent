@@ -660,7 +660,7 @@ impl RunnerHub {
         if request.conversation_id != admitted.conversation {
             return refused(MintRefusal::RunNotLive);
         }
-        self.turn_tokens.mint(admitted, request).await
+        self.turn_tokens.mint(admitted, request, term).await
     }
 
     fn settle_snapshot(&self, key: &InstanceKey, request: String, answer: SnapshotAnswer) {

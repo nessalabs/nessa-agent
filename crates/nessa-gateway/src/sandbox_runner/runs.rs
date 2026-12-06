@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-use nessa_agent_launch::spec::{launch_spec, LaunchAgent};
+use nessa_agent_launch::spec::{fixed_text, launch_spec, LaunchAgent, SessionSettings};
 use nessa_conversation::{
     application::{
         background_tasks::BackgroundRun, LeaseRelease, OrgSandboxes, SandboxFuture, SandboxOpen,
@@ -20,6 +20,8 @@ use nessa_conversation::{
     domain::{BackgroundCommand, TaskCause, TaskOutcome, TaskStop},
     mcp_servers::domain::RELAY_SUBCOMMAND,
 };
+use nessa_deployment::Epoch;
+use nessa_model_egress::{application::TurnRevocations, domain::RunRef};
 use nessa_protocol::{
     lease::{CommandEnd, MAX_DATA_BYTES},
     sandbox_runner::{
@@ -111,6 +113,7 @@ impl Side {
 pub struct SandboxRuns {
     me: Weak<SandboxRuns>,
     mcp: OnceLock<(Arc<dyn SandboxMcp>, PathBuf)>,
+    revocations: Option<Arc<dyn TurnRevocations>>,
     hub: OnceLock<Weak<RunnerHub>>,
     controller: Arc<SandboxController>,
     audit: Arc<dyn SandboxAudit>,
@@ -124,11 +127,13 @@ impl SandboxRuns {
     pub fn new(
         controller: Arc<SandboxController>,
         audit: Arc<dyn SandboxAudit>,
+        revocations: Option<Arc<dyn TurnRevocations>>,
         timing: RunTiming,
     ) -> Arc<Self> {
         Arc::new_cyclic(|me| Self {
             me: me.clone(),
             mcp: OnceLock::new(),
+            revocations,
             hub: OnceLock::new(),
             controller,
             audit,
@@ -204,10 +209,15 @@ impl SandboxRuns {
                         continue;
                     };
                     let launched = launched_run(&frame);
+                    let bound = bound_run(&frame);
                     let sent = match self.hub() {
                         Some(hub) => hub.send_to(&key, connection, frame),
                         None => Err(super::NotSent::NotConnected),
                     };
+                    if let (Err(why), Some(run)) = (&sent, bound) {
+                        tracing::debug!(sandbox = %key, %run, ?why, "a run's execution was not sent; the next tick sends it again");
+                        state.table.bind_not_sent(&run);
+                    }
                     if let (Err(why), Some(run)) = (sent, launched) {
                         if matches!(why, super::NotSent::Snapshotting) {
                             tracing::debug!(sandbox = %key, %run, "a launch waits for a snapshot");
@@ -276,6 +286,11 @@ impl SandboxRuns {
                         tracing::warn!(%failure, conversation = %side.conversation, "an egress connection was not recorded");
                     }
                 }
+                Effect::Revoke {
+                    run,
+                    execution,
+                    cmd_epoch,
+                } => self.revoke(side, run, execution, cmd_epoch),
                 Effect::Dropped(why) => {
                     tracing::debug!(conversation = %side.conversation, ?why, "a runner frame was dropped");
                 }
@@ -334,6 +349,42 @@ impl SandboxRuns {
         };
         runtime.spawn(async move { mcp.serve(channel, stream).await });
         true
+    }
+
+    fn revoke(&self, side: &Side, run: String, execution: String, cmd_epoch: u64) {
+        let Some(runs) = self.me.upgrade() else {
+            return;
+        };
+        let Some(side) = runs
+            .all_sides()
+            .into_iter()
+            .find(|each| std::ptr::eq(Arc::as_ptr(each), side))
+        else {
+            return;
+        };
+        let turn = Epoch::new(cmd_epoch).map(|run_epoch| RunRef {
+            store: self.controller.term().store,
+            conversation: side.conversation.clone(),
+            turn: execution.clone(),
+            run_epoch,
+        });
+        tokio::spawn(async move {
+            let done = match (&runs.revocations, turn) {
+                (None, _) => Ok(()),
+                (Some(revocations), Ok(turn)) => revocations
+                    .revoke(&turn)
+                    .await
+                    .map_err(|error| error.to_string()),
+                (Some(_), Err(error)) => Err(error.to_string()),
+            };
+            runs.with_side(&side, |state, effects| match done {
+                Ok(()) => state.table.revoked(&run, &execution, effects),
+                Err(error) => {
+                    tracing::warn!(%error, conversation = %side.conversation, %run, "a finished turn was not revoked at the egress; the next tick asks again");
+                    state.table.revoke_failed(&run, &execution);
+                }
+            });
+        });
     }
 
     fn with_side<T>(
@@ -783,6 +834,13 @@ struct Opened {
     output: Mutex<Option<mpsc::UnboundedReceiver<Chunk>>>,
 }
 
+fn bound_run(frame: &LeaderFrame) -> Option<String> {
+    match frame {
+        LeaderFrame::RunBound(bound) => Some(bound.run.clone()),
+        _ => None,
+    }
+}
+
 fn launched_run(frame: &LeaderFrame) -> Option<String> {
     match frame {
         LeaderFrame::Launch(launch) => Some(launch.run.clone()),
@@ -923,6 +981,16 @@ impl RunLease {
 struct SandboxLease(Arc<RunLease>);
 
 impl SandboxRun for SandboxLease {
+    fn turn_starting(&self, execution: &str) {
+        let lease = &self.0;
+        let bound = lease.runs.with_side(&lease.opened.side, |state, effects| {
+            state.table.bind(&lease.run, execution, effects)
+        });
+        if let Err(refused) = bound {
+            tracing::info!(conversation = %lease.conversation, run = %lease.run, ?refused, "a turn's execution was not bound to its run");
+        }
+    }
+
     fn host(&self) -> Arc<dyn HarnessHost> {
         Arc::new(SandboxHarnessHost {
             lease: self.0.clone(),
@@ -998,6 +1066,13 @@ impl HarnessHost for SandboxHarnessHost {
 
     fn workspace(&self) -> &Path {
         &self.workspace
+    }
+
+    fn model_credential_helper(&self) -> Option<String> {
+        match launch_spec(self.lease.agent).session {
+            SessionSettings::Claude { api_key_helper } => fixed_text(&api_key_helper),
+            SessionSettings::Codex { .. } => None,
+        }
     }
 
     fn start(&self, launch: HarnessLaunch) -> Result<HarnessProcess, AgentError> {

@@ -87,6 +87,10 @@
  * an agent saves its work there before it says so. It sends nothing to the
  * client.
  *
+ * A credential runs the launch's model credential helper, as the agent does
+ * before a model request, and keeps what it printed under `save`: the turn
+ * token a sandbox's helper mints, which a scenario may then say.
+ *
  * `version-review` uses that same decision owner for one fixed native command,
  * `node --version`. It has no caller-supplied command or MCP wrapper. The process
  * runs it only after an allow and completes the original call before its branch.
@@ -121,6 +125,7 @@ const FIELDS = {
   tool: ["do", "tool", "arguments"],
   write: ["do", "path", "text"],
   run: ["do", "script", "save"],
+  credential: ["do", "save"],
   edit: ["do", "path", "oldText", "newText"],
   pause: ["do", "ms"],
   plan: ["do", "steps"],
@@ -333,6 +338,10 @@ function parseStep(step, branch) {
           `an edit's oldText is a string or null and its newText a string, at most ${MAX_WRITE_CHARS} together`,
         )
       return { do: "edit", path: step.path, oldText: step.oldText, newText: step.newText }
+    case "credential":
+      if (typeof step.save !== "string" || step.save === "")
+        throw new Error("a credential step saves what the helper printed")
+      return { do: "credential", save: step.save }
     case "pause":
       if (!Number.isInteger(step.ms) || step.ms < 0 || step.ms > MAX_PAUSE_MS)
         throw new Error(`a pause is a whole number of ms from 0 to ${MAX_PAUSE_MS}`)
@@ -1056,6 +1065,17 @@ async function runStep(step, ctx) {
       const text = filled(step.text, ctx.saved)
       await mkdir(dirname(target), { recursive: true })
       await writeFile(target, typeof text === "string" ? text : JSON.stringify(text))
+      return null
+    }
+    case "credential": {
+      if (ctx.cancelled()) return { stopReason: "cancelled" }
+      if (!ctx.credential)
+        return { fail: "this agent has no model endpoint in its launch" }
+      try {
+        ctx.saved.set(step.save, await ctx.credential())
+      } catch (error) {
+        return { fail: `the credential helper failed: ${error.message}` }
+      }
       return null
     }
     case "run": {

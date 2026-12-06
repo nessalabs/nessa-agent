@@ -8,8 +8,8 @@ mod spec;
 
 pub use error::SandboxIdError;
 pub use ids::{
-    parse_hex, Generation, InstanceKey, InstanceNonce, ProviderInstanceId, RunId, SandboxId,
-    SnapshotRef,
+    egress_name, parse_hex, Generation, InstanceKey, InstanceNonce, ProviderInstanceId, RunId,
+    SandboxId, SnapshotRef,
 };
 pub use instance::{InstanceState, Listed, ProviderKind};
 pub use record::{SandboxRecord, SandboxState};
