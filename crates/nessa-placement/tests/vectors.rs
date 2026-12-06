@@ -4,6 +4,7 @@ use nessa_placement::infrastructure::wire::{
 };
 use nessa_placement::{
     apply, key_for_host, route, HostName, PlacementSnapshot, PlacementUpdate, RouteKey,
+    MAX_CELL_REPLICAS,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -137,8 +138,33 @@ fn the_decoder_accepts_exactly_what_the_wire_cases_say() {
     }
 }
 
+const SCHEMA: &str = include_str!("../../../protocol/router/v1.json");
+
+fn written_bounds(node: &Value, out: &mut Vec<u64>) {
+    match node {
+        Value::Object(fields) => {
+            for (name, field) in fields {
+                match (name.as_str(), field.as_u64()) {
+                    ("maxItems", Some(bound)) => out.push(bound),
+                    _ => written_bounds(field, out),
+                }
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|item| written_bounds(item, out)),
+        _ => {}
+    }
+}
+
 #[test]
-fn a_cell_of_more_than_1024_replicas_is_refused() {
+fn the_replica_bound_is_written_once_and_the_stores_use_the_same_number() {
+    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
+    let mut bounds = Vec::new();
+    written_bounds(&schema, &mut bounds);
+    assert_eq!(bounds, vec![MAX_CELL_REPLICAS as u64]);
+    assert_eq!(
+        schema["$defs"]["Replicas"]["maxItems"],
+        MAX_CELL_REPLICAS as u64
+    );
     let cell = |count: usize| {
         let replicas: Vec<Value> = (0..count)
             .map(|index| {
@@ -147,10 +173,65 @@ fn a_cell_of_more_than_1024_replicas_is_refused() {
             .collect();
         serde_json::json!({"kind": "cell", "cell": "eu1", "epoch": "1", "replicas": replicas})
     };
-    assert!(decodes("PlacementUpdate", &cell(1024)).is_ok());
-    assert!(decodes("PlacementUpdate", &cell(1025)).is_err());
-    assert!(in_schema("PlacementUpdate", &cell(1024)));
-    assert!(!in_schema("PlacementUpdate", &cell(1025)));
+    assert!(decodes("PlacementUpdate", &cell(MAX_CELL_REPLICAS)).is_ok());
+    assert!(decodes("PlacementUpdate", &cell(MAX_CELL_REPLICAS + 1)).is_err());
+    assert!(in_schema("PlacementUpdate", &cell(MAX_CELL_REPLICAS)));
+    assert!(!in_schema("PlacementUpdate", &cell(MAX_CELL_REPLICAS + 1)));
+    let snapshot = |count: usize| {
+        let mut cell = cell(count);
+        cell.as_object_mut().unwrap().remove("kind");
+        serde_json::json!({"deployments": [], "removed": [], "cells": [cell], "keys": []})
+    };
+    assert!(in_schema("PlacementSnapshot", &snapshot(MAX_CELL_REPLICAS)));
+    assert!(!in_schema(
+        "PlacementSnapshot",
+        &snapshot(MAX_CELL_REPLICAS + 1)
+    ));
+}
+
+#[test]
+fn a_field_given_twice_is_refused() {
+    for (def, once, twice) in [
+        (
+            "PlacementUpdate",
+            r##"{"kind":"deployment","deployment":"acme","cell":"eu1","epoch":"1"}"##,
+            r##"{"kind":"deployment","deployment":"acme","deployment":"beta","cell":"eu1","epoch":"1"}"##,
+        ),
+        (
+            "PlacementUpdate",
+            r##"{"kind":"deployment","deployment":"acme","cell":"eu1","epoch":"1"}"##,
+            r##"{"kind":"deployment","deployment":"acme","cell":"eu1","epoch":"1","epoch":"1"}"##,
+        ),
+        (
+            "RouteKey",
+            r##"{"kind":"deployment","deployment":"acme"}"##,
+            r##"{"kind":"host","kind":"deployment","deployment":"acme"}"##,
+        ),
+        (
+            "RouteDecision",
+            r##"{"kind":"forward","cell":"eu1","replica":"a"}"##,
+            r##"{"kind":"forward","cell":"us1","cell":"eu1","replica":"a"}"##,
+        ),
+        (
+            "ResolveRequest",
+            r##"{"key":{"kind":"deployment","deployment":"acme"},"atLeast":"2"}"##,
+            r##"{"key":{"kind":"deployment","deployment":"acme","deployment":"beta"},"atLeast":"2"}"##,
+        ),
+        (
+            "ResolveResponse",
+            r##"{"placement":null}"##,
+            r##"{"placement":null,"placement":null}"##,
+        ),
+        (
+            "ResolveResponse",
+            r##"{"placement":null}"##,
+            r##"{"placement":null,"\u0070lacement":null}"##,
+        ),
+    ] {
+        assert!(decodes_text(def, once), "{once}");
+        assert!(!decodes_text(def, twice), "{twice}");
+    }
+    assert!(schema::Schema::read(r##"{"$defs":{"X":{"type":"null","type":"string"}}}"##).is_err());
 }
 
 fn mutations(value: &Value, out: &mut Vec<Value>, rebuild: &dyn Fn(Value) -> Value) {

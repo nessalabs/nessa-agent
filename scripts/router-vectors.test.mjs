@@ -29,7 +29,9 @@ test("the router schema accepts exactly what the wire cases say", () => {
   }
 })
 
-test("the router schema refuses a cell of more than 1024 replicas", () => {
+test("the router schema bounds the replicas of a cell in one place", () => {
+  const bound = schema.$defs.Replicas.maxItems
+  assert.equal(JSON.stringify(schema).split('"maxItems"').length - 1, 1)
   const cell = (count) => ({
     kind: "cell",
     cell: "eu1",
@@ -41,6 +43,6 @@ test("the router schema refuses a cell of more than 1024 replicas", () => {
     })),
   })
   const update = validator("PlacementUpdate")
-  assert.equal(update(cell(1024)), true)
-  assert.equal(update(cell(1025)), false)
+  assert.equal(update(cell(bound)), true)
+  assert.equal(update(cell(bound + 1)), false)
 })

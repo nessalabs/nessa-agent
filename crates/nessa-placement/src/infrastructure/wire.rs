@@ -213,7 +213,7 @@ impl TryFrom<&WireCell> for CellPlacement {
 
     fn try_from(cell: &WireCell) -> Result<Self, WireError> {
         if cell.replicas.len() > crate::MAX_CELL_REPLICAS {
-            return Err(WireError("a cell has at most 1024 replicas".into()));
+            return Err(WireError("a cell has too many replicas".into()));
         }
         let mut replicas: Vec<ReplicaWeight> = Vec::with_capacity(cell.replicas.len());
         for one in &cell.replicas {

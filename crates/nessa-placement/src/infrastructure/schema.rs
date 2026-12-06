@@ -107,6 +107,9 @@ impl<'de> Visitor<'de> for PlainVisitor {
     fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<Plain, A::Error> {
         let mut read = Map::new();
         while let Some((name, Plain(field))) = fields.next_entry::<String, Plain>()? {
+            if read.contains_key(&name) {
+                return Err(A::Error::custom(format!("{name} is given twice")));
+            }
             read.insert(name, field);
         }
         Ok(Plain(Value::Object(read)))

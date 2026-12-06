@@ -89,6 +89,14 @@
         }
       }
     },
+    "Replicas": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": {
+        "$ref": "#/$defs/ReplicaWeight"
+      },
+      "description": "The replicas of one cell. Each replica once (the decoder refuses a repeat), in the order a pick walks them. maxItems is the one written bound; nessa_placement::MAX_CELL_REPLICAS must equal it, and a test holds the two together."
+    },
     "DeploymentPlacement": {
       "type": "object",
       "additionalProperties": false,
@@ -131,12 +139,7 @@
           "$ref": "#/$defs/PlacementEpoch"
         },
         "replicas": {
-          "type": "array",
-          "maxItems": 1024,
-          "items": {
-            "$ref": "#/$defs/ReplicaWeight"
-          },
-          "description": "Each replica once (the decoder refuses a repeat), in the order a pick walks them."
+          "$ref": "#/$defs/Replicas"
         }
       }
     },
@@ -207,12 +210,7 @@
               "$ref": "#/$defs/PlacementEpoch"
             },
             "replicas": {
-              "type": "array",
-              "maxItems": 1024,
-              "items": {
-                "$ref": "#/$defs/ReplicaWeight"
-              },
-              "description": "Each replica once (the decoder refuses a repeat), in the order a pick walks them."
+              "$ref": "#/$defs/Replicas"
             }
           }
         },
