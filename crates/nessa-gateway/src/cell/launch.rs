@@ -1,7 +1,7 @@
 use super::child::{Launch, Launches};
 use super::front::Hosts;
 use crate::core::served_origin::PublicOrigin;
-use crate::env::{CELL_PREFIX, DEPLOYMENT_ID, HOST, PORT, PUBLIC_ORIGIN};
+use crate::env::{CELL_SETTINGS, DEPLOYMENT_ID, HOST, PORT, PUBLIC_ORIGIN};
 use nessa_deployment::application::OrgTenancy;
 use nessa_deployment::DeploymentId;
 use std::collections::HashMap;
@@ -57,7 +57,7 @@ pub fn checked(
         }
     }
     for (name, _) in &settings {
-        if name == HOST || name == PORT || name.starts_with(CELL_PREFIX) {
+        if name == HOST || name == PORT || CELL_SETTINGS.contains(&name.as_str()) {
             return Err(format!("{name} is the cell's to set"));
         }
     }
@@ -228,10 +228,14 @@ mod tests {
             ("NESSA_HOST", "0.0.0.0"),
             ("NESSA_PORT", "7420"),
             ("NESSA_CELL_ID", "c1"),
+            ("NESSA_CELL_DATABASE_URL", "postgres://cell"),
+            ("NESSA_CELL_GATEWAY", "/bin/other"),
         ] {
             let settings = vec![(name.to_owned(), value.to_owned())];
             assert!(checked(&acme, settings).is_err(), "{name}");
         }
+        let gateways = vec![("NESSA_CELL_KMS_KEY_ID".to_owned(), "key".to_owned())];
+        assert_eq!(checked(&acme, gateways.clone()), Ok(gateways));
     }
 
     #[test]

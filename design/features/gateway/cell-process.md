@@ -39,7 +39,7 @@ writes rows with `nessa cell tenancy put` and the cell polls. The contract is
   Required scenarios: a-refusal-says-what-the-router-needs
 - **CELLFRONT-003**: A request for a served host reaches that deployment's gateway byte for byte, and the bytes of the answer come back; `/health` on a host no deployment claims is the cell's own.
   Required scenarios: a-request-reaches-the-gateway-of-its-host-unchanged, a-host-the-cell-does-not-serve-is-misdirected-with-the-row-epoch
-- **CELLLAUNCH-001**: A deployment's settings file is `NAME=value` lines. It may not name another deployment, the listen host or port, or any `NESSA_CELL_` setting.
+- **CELLLAUNCH-001**: A deployment's settings file is `NAME=value` lines. It may not name another deployment, the listen host or port, or one of the cell's own settings (the list `CELL_SETTINGS`); a gateway setting such as `NESSA_CELL_KMS_KEY_ID` is the file's to set.
   Required scenarios: a-settings-file-is-names-and-values, a-file-may-not-name-another-deployment-or-the-cells-settings
 - **CELLLAUNCH-002**: A gateway is launched with the cell's environment that is not Nessa's, then its file, then a loopback address the cell chose.
   Required scenarios: a-launch-is-the-cells-environment-then-the-file-then-the-address
@@ -76,3 +76,4 @@ writes rows with `nessa cell tenancy put` and the cell polls. The contract is
 - Round 1 (Codex, 2 findings). Both came from the cell re-deciding something that already had an owner.
   - The child factory reported an exit to the host through a callback, so the report could arrive before the host kept the runtime and was dropped. Structural fix: the host owns the watch (CELLHOST-004); `on_lost` and the public `lost` are gone, and a request whose gateway ended before it was handed over is refused instead of starting more.
   - `launch.rs` read `NESSA_PUBLIC_ORIGIN` with its own parser that disagreed with the gateway's. Structural fix: the cell names no gateway fact itself. The origin goes through `PublicOrigin`, setting names come from `env`, the health path from `server::entrypoint::origin` (CELLLAUNCH-003).
+- Round 2 (Codex, 1 finding). A settings file could not carry `NESSA_CELL_KMS_KEY_ID`, which the gateway needs, because the cell refused every name starting `NESSA_CELL_`. Same cause as round 1 in another form: a name pattern guessed at a set that has an owner. The cell's own settings are now the list `CELL_SETTINGS` in `env/cell.rs`, and only those are refused in a file.

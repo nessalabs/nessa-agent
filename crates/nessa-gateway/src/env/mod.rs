@@ -27,7 +27,7 @@ mod source;
 mod stage;
 mod stage_port;
 
-pub use cell::{inherited_from_system, CellSettings, CellStore, CellTenancy, CELL_PREFIX};
+pub use cell::{inherited_from_system, CellSettings, CellStore, CellTenancy, CELL_SETTINGS};
 pub use config::key::{DEPLOYMENT_ID, HOST, PORT, PUBLIC_ORIGIN, SOCKET_DIR, STAGE};
 pub use environment::{
     home_folder_from_system, DeploymentDatabase, Ec2Settings, Environment, FakeAwsKeys,
