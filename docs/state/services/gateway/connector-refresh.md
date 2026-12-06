@@ -3,6 +3,7 @@ id: gateway-connector-refresh
 title: "Refresh a team connector's token once, and bind consent to its attempt"
 kind: statechart
 status: proposed
+sourceRevision: "1c72a0afe6e0f797d189053b42c5fcf0eae292ad"
 parent: gateway
 summary: "A team- or org-owned connector's token lives in one SecretStore row. A
   refresh persists a claim before it sends the refresh token, so no refresh
@@ -18,6 +19,10 @@ sources:
   - docs/adr/todo/1705-logical-gateway-per-organization.md
   - crates/nessa-mcp-authorization/src/application/owner.rs
   - crates/nessa-mcp-authorization/src/infrastructure/callback.rs
+  - crates/nessa-mcp-authorization/src/domain/connector_row.rs
+  - crates/nessa-mcp-authorization/src/domain/consent_attempt.rs
+  - crates/nessa-mcp-authorization/src/application/team_owner.rs
+  - crates/nessa-gateway/src/mcp_servers/entrypoint/consent.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ConnectorRefresh.tla
@@ -44,18 +49,47 @@ model:
       a code for the victim's own account, which leaks afterwards."
     Confirm: "The person of the session that holds a pending result confirms the
       shown account; the token is stored."
+    Begin: "An authorize opens an attempt, unless a removal has retired it."
+    Issue: "The code exchange: the provider issues a token (perhaps one being
+      revoked), parked in the revocation queue before it is shown, and parking a
+      token again keeps its claim."
+    ConfirmTake: "Confirm takes the attempt's token under the connector's lock."
+    ConfirmStore: "One write stores the token, releases it from the queue only if it
+      is not yet due, and queues the token it replaces."
+    ConfirmLost: "The store wrote the token but its answer was lost, and the tokens
+      were queued as if not stored."
+    Expire: "An attempt ends or its deadline passes: its parked token comes due."
+    Retire: "Revoke retires the row and queues its tokens in one write."
+    RevokeRemote: "The sweep takes a queued token and revokes it, unless the row
+      holds it; a refusal leaves it queued."
+    RetireEmpty: "A revoke that finds no sign-in still records its request."
+    RetryRevoke: "A revoke whose answer was lost is sent again; the store gives the
+      answer it gave the first time."
+    SweepTake: "The sweep claims a queued token, dropping it if the row holds it."
+    SweepPost: "The revocation POST of a claimed token lands at the provider."
+    Crash: "The process loses its memory; the registry, the row and the queue
+      survive."
+    RemoveCommit: "The registry removes the connector first; the open attempt is forgotten."
+    SweepRemoved: "The removal, or after a crash the sweep, retires the row of a
+      connector the registry no longer holds."
+    RemovalDone: "The removal finishes once nothing is held."
 modelCheck:
+  sourceRevision: "1c72a0afe6e0f797d189053b42c5fcf0eae292ad"
   checker: tlc-1.7.4
-  date: 2026-12-04T13:34:33.587Z
+  date: 2026-12-06T05:55:25.029Z
   config: tla/services/gateway/ConnectorRefresh.cfg
-  modelDigest: e4f658280ecea6f884a2085e9c50ea009c3aa75e04fcd938ca54fde6bae4d212
-  states: 1029
+  modelDigest: 4ee6c16287eb50e5ec60786386751029c167f20d210dba70eadd23962b3cbf23
+  states: 1944
   held:
     - TypeOK
     - NoRefreshReuse
     - ReadyRowIsLive
     - ConsentByOwnAdmin
     - LatestAttemptOnly
+    - NothingDroppedStaysLive
+    - RemovedHoldsNothing
+    - HeldIsLive
+    - RetryKeepsLaterSignIn
     - Witness
   broke: []
   unchecked: []
@@ -161,7 +195,12 @@ leader is caught by `NoRefreshReuse` alone. Scenario `consent`: two
 deployments on one callback host, two attempts each, an adversary that
 holds every code, may consent with its own account, may lure the victim
 admin onto its own consent URL and may deliver any code to any browser
-session, one stored token. 1029 distinct states.
+session, one stored token. Scenario `lifecycle`: one connector's tokens
+through consent, confirm, expiry, revoke, removal, the sweep and a crash.
+Scenario `claims`: the sweep's claim and its POST as separate steps, a
+provider that hands back a token being revoked, and a revoke sent again
+after its answer was lost, whether or not it found a sign-in. 1944 distinct
+states in all.
 
 ## Adversary actions
 
@@ -205,3 +244,176 @@ defence is in the model and that the control removes the defence.
 | `refresh` | Witness: a zombie's refresh ends in a consent request | `Witness` |
 | `refresh` | Witness: two rotations in a row | `Witness` |
 | `consent` | Witness: a consent completes | `Witness` |
+| `claims` | Let parking a token again clear the claim of its revocation in flight | `HeldIsLive` |
+| `claims` | Answer a repeated revoke by retiring whatever the row holds now | `RetryKeepsLaterSignIn` |
+| `claims` | Keep no record of a revoke that found nothing to retire, so its repeat retires a later sign-in | `RetryKeepsLaterSignIn` |
+
+## As built (P2-5b, consent half)
+
+`ConnectorRow` is the row of the model and `ConsentAttempts` holds the
+attempts; both are pure. `TeamConnectorOwner` runs them.
+
+- **Claim, Post, Publish.** A flight takes the connector's lock in this
+  process, re-reads the row, writes its claim with the row's revision
+  (`ConnectorCredentials::apply`, fenced by the store's epoch), sends the
+  refresh token, and publishes over the revision its claim wrote. The flight
+  runs as its own task, so a caller that goes away cannot leave a claim
+  behind. Only a refresh that never left the machine clears the claim and
+  keeps the row ready. Once it was sent, the outcomes are the model's: a
+  token rotates, a 400/401 is refused, and any other answer counts as lost,
+  because the provider may have spent the refresh token; refused and lost
+  both end in consent, so no waiter sends the same token again. A rotation
+  that could not be stored is revoked at the provider. A row that cannot be
+  refreshed at all is moved to consent. A caller that reported a generation
+  as rejected is never handed that generation back.
+- **Takeover.** A claim found while the flight lock is held was not made by a
+  live flight of this process, whatever its epoch, so it ends in consent.
+  That is stricter than the model, which takes over only a lower epoch's
+  claim.
+- **Start and SessionBound.** `connector.authorize` answers a one-time start
+  link on the gateway's own origin, not the provider's URL. Opening it shows
+  which connector, at which host, and which provider it signs in to; a link
+  preview that only fetches it binds nothing. Continue and Confirm are POSTs
+  that must carry this gateway's own `Origin`, so another site cannot press
+  them in the admin's browser. The browser that presses Continue first gets
+  an attempt cookie (`HttpOnly`, `SameSite=Lax`, path
+  `/oauth`) and is sent on to the provider; a second open finds nothing. The
+  start link travels only on the caller's authenticated connection and the
+  redirect sends no referrer, so the browser holding the cookie is the
+  admin's: that is the session the model binds to. The desktop app has no
+  browser cookie of its own, which is why the binding is made here.
+- **Callback and first arrival.** The callback is where the model's
+  `SessionBound` is checked: it exchanges the code only when the request
+  carries the attempt's browser cookie (the provider's redirect is a
+  top-level navigation, so the `SameSite=Lax` cookie comes with it). Any
+  other browser ends the attempt with nothing exchanged, so a victim lured
+  onto the starter's consent URL delivers a code that is never redeemed.
+  The first callback ends the attempt for every later one (`OneDelivery`).
+  The confirm page then shows, to the bound browser only, the issuer and the
+  account the provider named (a verified email from the `id_token`, else its
+  subject); any other browser arriving there, before or after the page was
+  shown, ends the attempt. Every way an attempt ends with tokens in hand
+  (cancel, another browser, an unnamed account, expiry, supersession,
+  removal) is audited with the principal who started it and the cause. On an https
+  origin the cookie is `__Host-` (Secure, `Path=/`), so a sibling host
+  cannot plant one.
+- **Confirm.** Only a POST from the bound browser with the page's one-time
+  confirm value writes the row. Cancel drops the result.
+- **One lock per connector for every row write.** Confirm, revoke, the
+  not-required write and a refresh each take the connector's lock and re-read
+  what they depend on under it. Confirm takes its attempt under the lock, so
+  a revoke either ends the attempt first or deletes the row confirm wrote.
+  Removing a connector revokes after the registry commit, and revoke ends a
+  retire ticket that `connector.authorize` took before it read the
+  connector, so an authorize that raced the removal cannot start an attempt.
+- **Generations only grow.** A revoked row keeps the highest generation it
+  issued, so a consent after it continues the count and an old "rejected"
+  generation cannot force a refresh of a newer token.
+- **Nothing dropped stays live.** Tokens an attempt drops (cancel, another
+  browser, expiry, supersession, a failed store) and tokens a new consent
+  replaces are revoked at the provider. A 2xx probe, or a 405 whose resource
+  publishes no protected-resource metadata (every well-known URL answers
+  404), means "no authorization"; any other answer but 401 fails discovery
+  and never overwrites a sign-in. A "no authorization" probe keeps a sign-in
+  that still works; an expired one with no way to refresh is replaced and
+  its tokens queued for revocation.
+- **Audit.** Consent, revoke and refresh record their intent, with the principal who
+  started them, before they write and refuse when the audit cannot be
+  written; every write's outcome, takeovers and refreshes included, is
+  recorded after it.
+- **Work that must finish.** `TeamConnectorOwner` is a handle on one shared
+  core, and every step that holds a token or a claim runs as its own task,
+  so a caller that goes away cannot drop it halfway.
+- **Nothing dropped is forgotten.** A token that leaves the row (revoke,
+  removal, a replacing consent, not-required) is queued for revocation in
+  the same transaction that changes the row. A rotation queues nothing: the
+  tokens it replaces belong to the grant the row still holds, and RFC 7009
+  lets a provider end the whole grant when any of its tokens is revoked. Exchanged tokens are parked in
+  the queue, due at the attempt's deadline, before the confirm page shows
+  them; confirm releases them in the write that stores them, and only while
+  they are unclaimed and not yet due. The sweep claims what it takes in a
+  write before it posts, so a confirm and the sweep never both win, whatever
+  each one's clock says. Every entry carries a version that queueing it
+  again bumps, and the sweep settles only the version it took, so a token
+  queued again while the sweep held an older claim is handled again rather
+  than forgotten. Queueing it again never clears a claim: a provider may
+  hand back, on a new sign-in, a token whose revocation is already on its
+  way, and that sign-in must not release and store it (the claims
+  scenario's `ParkKeepsClaim`, guarding `HeldIsLive`). Before posting, the sweep reads the row and drops an
+  entry whose token the row holds (the model's `SweepChecksRow`, guarding
+  `HeldIsLive`), so a write whose answer was lost and whose tokens were then
+  queued cannot revoke what the row stores. Tokens
+  that could not be stored are queued due now. The sweep (every 60 s from
+  boot, and right after each write that queues) posts each due revocation:
+  a 2xx or `unsupported_token_type` ends it, anything else retries with
+  backoff (30 s doubling to an hour) and is abandoned after 24 tries with an
+  audit record. A crash loses nothing that stays live: that is the model's
+  `NothingDroppedStaysLive`, with negative controls for a queue held in
+  memory and for tokens kept only in the attempt.
+- **Revoke requests.** `connector.revoke` keeps its request id (scoped to
+  the caller, kept 24 hours) with the answer it gave, in the same write that
+  retires the row; a revoke that finds nothing to retire records its request
+  in a write fenced to the row it read. A repeat gets the first answer
+  without touching the row or the open attempt. Otherwise a revoke whose
+  answer was lost, sent again after someone signed in, would end that newer
+  sign-in (the claims scenario's `RetryDeduped` and `NoopRemembered`,
+  guarding `RetryKeepsLaterSignIn`).
+- **Outcome records.** A step answers success only once its outcome is
+  audited. When that record fails, the change stays (revoke still retires,
+  consent still stores) and the caller gets a failure; a repeat of the
+  revoke records a `replayed` outcome. The sweep keeps a queue entry whose
+  outcome it could not record and posts again later (a provider answers a
+  second revocation of the same token with success).
+- **Unusable token answers.** A 200 token answer without a non-empty bearer
+  access token is refused, but any token it carries, access or refresh, is
+  queued for revocation first, on exchange and on refresh alike.
+- **Removal.** The registry change commits first; then the removal retires
+  with a removal ticket (forgets the attempt, deletes the row, queues its
+  tokens), retried with backoff. A removal that could not retire, or a
+  crash, is finished by the sweep, which removes every row whose connector
+  the registry no longer holds. Authorize takes a ticket before it reads the
+  connector, and an attempt whose ticket a removal passed cannot start. A
+  plain revoke keeps the row with its highest generation and does not
+  refuse an authorize already in flight. A retry of authorize with the same
+  request id answers the attempt it already opened, in any stage.
+- **Ambiguous writes.** A write whose answer was lost is read back: if the
+  row is the one written, it counts as stored. A confirm whose outcome stays
+  unknown leaves its tokens parked: the write either released them or they
+  come due at the deadline. A queue entry that cannot be opened is dropped
+  with an audit record. When tokens cannot be queued at all, they are revoked
+  once only if the row can be read and does not hold them; otherwise they
+  are left to expire. Row writes are conditional on the revision in the
+  statement itself, not only on the read before it.
+- **The account must be named.** A provider that names no account (no
+  verified email and no subject in an `id_token`) ends the attempt and its
+  tokens are revoked: an admin cannot confirm an account they cannot see.
+  `openid` is asked for whenever the authorization server offers it. This
+  fails closed for providers that never send an `id_token`.
+- **Pages keep their origin.** Pages send `Referrer-Policy: same-origin`, so a
+  real browser's Continue and Confirm carry the gateway's `Origin` (under
+  `no-referrer` Chromium sends `Origin: null`); redirects to the provider
+  send no referrer. The stress step drives this path in Chromium.
+- **Unreadable rows.** A row that cannot be opened (a different key, a
+  different connector) loads as needing consent at its stored revision, so a
+  new consent writes over it instead of failing forever.
+- **Sealed rows name their connector.** The sealed body carries its
+  organization and connector, so a row copied to another key does not open.
+- **Bounds.** At most 32 open attempts per organization and 1024 in all.
+  A removal is remembered for one attempt lifetime, longer than any
+  authorize takes.
+- **Not covered.** A crash between a provider's answer (an exchange or a
+  rotation) and the single write that records it leaves that pair live
+  until it expires. A refresh whose answer was lost leaves the rotated pair,
+  which nothing saw, to the provider; the spent refresh token is queued when
+  the row is retired or replaced, which revokes the family at providers
+  that do so.
+- **Kept sign-in.** When the server answers an unauthenticated probe but the
+  row already holds a ready sign-in, `connector.authorize` answers `ready`
+  with that generation, not `not_required`.
+- **Store.** Until P2-3's `SecretStore` lands, the row lives in its own
+  fenced SQL store, `connector_credentials`, sealed with a key file beside
+  it. A deleted row keeps its revision. A shared (Postgres) deployment does
+  not compose team connectors yet, so its methods answer
+  `connector_store_unavailable` until KeyWrap and the cell's callback host
+  (P2-H) exist.
+

@@ -92,6 +92,7 @@ mod profiles;
 mod runtime_config;
 mod sandboxes;
 mod stores;
+mod team_connectors;
 // Which sinks telemetry sends to, from config.json; flushed at exit.
 pub(crate) mod telemetry;
 

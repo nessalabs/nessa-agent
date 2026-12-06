@@ -4327,13 +4327,16 @@ dependencies = [
  "nessa-deployment",
  "nessa-local-storage",
  "nessa-sdk",
+ "nessa-sql",
  "nessa-timer",
  "reqwest 0.13.4",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "subtle",
  "tempfile",
  "tokio",
+ "tracing",
  "url",
  "uuid",
 ]
@@ -4535,6 +4538,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-secrets"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "nessa-deployment",
+ "nessa-local-storage",
+ "nessa-secrets",
+ "nessa-sql",
+ "ring",
+ "tempfile",
+ "zeroize",
+]
+
+[[package]]
 name = "nessa-server"
 version = "0.1.0"
 dependencies = [
@@ -4592,6 +4609,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tungstenite",
+ "url",
  "uuid",
  "workspace_sdk",
  "zeroize",

@@ -21,11 +21,12 @@
  * `packages/nessa-client/src/protocol/validate.ts` reads. `#brand in object` is
  * a private-field check and cannot reach a prototype member at all.
  *
- * Scope is the config's: `eslint.config.js` turns this on for `src` and
- * `packages`. ESLint does not lint `scripts`, so the twin of this rule's
- * flagship case — `scripts/gateway-port.mjs`, which reads the same environment
- * variable against the same table — is out of its reach and is covered by
- * `scripts/gateway-port.test.mjs` instead.
+ * Scope is `src`, `packages`, and `verification` in `eslint.config.js`, and
+ * `scripts` through `scripts/eslint/inherited-lookups.config.mjs`. The app
+ * config ignores `scripts` globally, so that file is how `pnpm lint` reaches
+ * them. `scripts/gateway-port.mjs` reads the same variable against the same
+ * table as the flagship case; the rule covers it, and
+ * `scripts/gateway-port.test.mjs` still checks the behavior.
  */
 export const inheritedLookups = {
   meta: {

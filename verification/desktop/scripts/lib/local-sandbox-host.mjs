@@ -26,17 +26,7 @@ function alive(pid) {
   }
 }
 
-export async function startLocalSandboxHost(options = {}) {
-  const { host, runner } = sandboxBinaries(options.environment)
-  if (!existsSync(host) || !existsSync(runner))
-    throw new Error(
-      "nessa-local-sandbox-host or a sandbox runner is not built: cargo build -p nessa-sandbox --features contract-tests --bins",
-    )
-  const root = options.root ?? mkdtempSync(join(tmpdir(), "nessa-sandbox-host-"))
-  const child = spawn(host, ["--root", root, "--runner", runner], {
-    env: { PATH: process.env.PATH, NESSA_DEPLOYMENT__SANDBOX_2DBOOTSTRAP: BOOTSTRAP },
-    stdio: ["pipe", "pipe", "inherit"],
-  })
+function jsonLines(child) {
   const waiting = new Map()
   let next = 0
   createInterface({ input: child.stdout }).on("line", (line) => {
@@ -49,6 +39,60 @@ export async function startLocalSandboxHost(options = {}) {
     for (const settle of waiting.values()) settle({ error: "the host exited" })
     waiting.clear()
   })
+  return {
+    ended,
+    call(op, fields = {}) {
+      const id = ++next
+      return new Promise((resolve) => {
+        waiting.set(id, resolve)
+        child.stdin.write(`${JSON.stringify({ id, op, store: STORE, ...fields })}\n`)
+      })
+    },
+  }
+}
+
+export async function startEc2SandboxHost(options = {}) {
+  const { host } = sandboxBinaries(options.environment)
+  if (!existsSync(host))
+    throw new Error(
+      "nessa-local-sandbox-host is not built: cargo build -p nessa-sandbox --features contract-tests --bins",
+    )
+  const root = mkdtempSync(join(tmpdir(), "nessa-ec2-host-"))
+  const child = spawn(host, ["--root", root, "--ec2-fake"], {
+    env: { PATH: process.env.PATH, NESSA_DEPLOYMENT__SANDBOX_2DBOOTSTRAP: BOOTSTRAP },
+    stdio: ["pipe", "pipe", "inherit"],
+  })
+  const { call, ended } = jsonLines(child)
+  let turn = Promise.resolve()
+  return {
+    call,
+    exclusive(work) {
+      const done = turn.then(work)
+      turn = done.catch(() => {})
+      return done
+    },
+    async close() {
+      child.stdin.end()
+      await Promise.race([ended, new Promise((resolve) => setTimeout(resolve, 5_000))])
+      if (child.exitCode === null) child.kill("SIGKILL")
+      await ended
+      rmSync(root, { recursive: true, force: true })
+    },
+  }
+}
+
+export async function startLocalSandboxHost(options = {}) {
+  const { host, runner } = sandboxBinaries(options.environment)
+  if (!existsSync(host) || !existsSync(runner))
+    throw new Error(
+      "nessa-local-sandbox-host or a sandbox runner is not built: cargo build -p nessa-sandbox --features contract-tests --bins",
+    )
+  const root = options.root ?? mkdtempSync(join(tmpdir(), "nessa-sandbox-host-"))
+  const child = spawn(host, ["--root", root, "--runner", runner], {
+    env: { PATH: process.env.PATH, NESSA_DEPLOYMENT__SANDBOX_2DBOOTSTRAP: BOOTSTRAP },
+    stdio: ["pipe", "pipe", "inherit"],
+  })
+  const { call, ended } = jsonLines(child)
   const instances = join(root, "sandboxes", "instances")
   const table = () => {
     if (!existsSync(instances)) return []
@@ -73,13 +117,7 @@ export async function startLocalSandboxHost(options = {}) {
   return {
     root,
     runner,
-    call(op, fields = {}) {
-      const id = ++next
-      return new Promise((resolve) => {
-        waiting.set(id, resolve)
-        child.stdin.write(`${JSON.stringify({ id, op, store: STORE, ...fields })}\n`)
-      })
-    },
+    call,
     instances: table,
     crash(name) {
       const instance = table().find((entry) => entry.name === name)

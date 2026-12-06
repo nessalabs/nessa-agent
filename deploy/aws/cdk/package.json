@@ -1,0 +1,23 @@
+{
+  "name": "nessa-aws-cdk",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "pnpm@11.9.0",
+  "scripts": {
+    "synth": "node --experimental-strip-types bin/synth.ts",
+    "check": "node --experimental-strip-types bin/synth.ts --check",
+    "test": "node --experimental-strip-types --test 'test/*.test.ts'",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --config ../../../prettier.config.js --write bin lib test",
+    "format:check": "prettier --config ../../../prettier.config.js --check bin lib test"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "aws-cdk-lib": "2.278.0",
+    "cdk-nag": "3.1.0",
+    "constructs": "^10.5.1",
+    "prettier": "^3.9.6",
+    "typescript": "^5.9.0"
+  }
+}
