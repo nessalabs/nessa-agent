@@ -62,6 +62,7 @@ import { probes as leaderRelay } from "./probes/leader-relay.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
 import { probes as modelAccountKeys } from "./probes/model-account-keys.mjs"
+import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
 import { probes as deploymentSecrets } from "./probes/deployment-secrets.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
 import { probes as connectorRefresh } from "./probes/connector-refresh.mjs"
@@ -143,6 +144,7 @@ const probes = [
   ...sandboxTurn,
   ...egressLedgerHold,
   ...modelAccountKeys,
+  ...githubInstallationTokens,
   ...deploymentSecrets,
   ...modelEgress,
   ...connectorRefresh,
