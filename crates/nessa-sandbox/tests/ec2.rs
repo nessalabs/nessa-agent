@@ -24,8 +24,8 @@ use nessa_sandbox::{
         ec2::{
             boot,
             fake::{self, FakeEc2},
-            image_tag, AwsCredentials, AwsKeys, Ec2Config, Ec2SandboxProvider, InstanceRoleKeys,
-            StaticKeys, IMAGE_TAG, NAME_TAG,
+            image_tag, AwsCredentials, AwsKeys, AwsSecret, Ec2Config, Ec2SandboxProvider,
+            InstanceRoleKeys, StaticKeys, IMAGE_TAG, NAME_TAG,
         },
         runner_cli, FileSnapshotBlobs,
     },
@@ -109,7 +109,7 @@ impl SecretSource for Secrets {
 fn keys(secret_key: &str) -> Arc<dyn AwsCredentials> {
     Arc::new(StaticKeys(AwsKeys {
         access_key: fake::ACCESS_KEY.to_owned(),
-        secret_key: SecretValue::new(secret_key),
+        secret_key: AwsSecret::new(secret_key),
         session_token: None,
         expires_at_ms: None,
     }))

@@ -279,6 +279,7 @@ pub enum Dataset {
     Sandboxes,
     TeamProfiles,
     ConnectorCredentials,
+    Secrets,
 }
 
 impl fmt::Display for Dataset {
@@ -295,6 +296,7 @@ impl fmt::Display for Dataset {
             Self::Sandboxes => "sandboxes",
             Self::TeamProfiles => "team profiles",
             Self::ConnectorCredentials => "connector credentials",
+            Self::Secrets => "secrets",
         })
     }
 }
