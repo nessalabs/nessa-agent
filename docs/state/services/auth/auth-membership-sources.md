@@ -28,29 +28,35 @@ model:
   spec: tla/services/auth/MembershipSources.tla
   config: tla/services/auth/MembershipSources.cfg
   steps:
-    AdminInvite: "Roster: an admin invites the person's email with a role."
-    AdminSetRole: "Roster: an admin changes an active member's role."
-    AdminRemove: "Roster: an admin removes the person, or withdraws their invite."
-    BindRead: "Roster: a person with no active standing signs in; the leader reads
+    AdminInvite: "Roster: an admin invites an email. Each invite is a new one."
+    AdminWithdraw: "Roster: an admin withdraws the waiting invite."
+    AdminRemove: "Roster: an admin removes a member."
+    AdminSetRole: "Roster: an admin changes a member's role."
+    AdminRestore: "Roster: an admin restores a removed person by their Nessa id."
+    BindRead: "Roster: a subject with no active standing signs in; the leader reads
       the invite their verified email matches."
-    BindWrite: "Roster: the leader makes them a member with the invite's role and
-      uses the invite up, only if the invite and their standing are as it read."
-    Change: "Listing: the provider changes the membership (removed, then admin again)."
+    BindWrite: "Roster: the leader lets them in with the invite's role and uses the
+      invite up, only if the invite and their standing are as it read."
+    Change: "Listing: the provider changes the membership (admin, gone, admin again)."
+    Issue: "Listing: the provider issues the person a token, which keeps verifying
+      after they are removed."
+    AdmitCreates: "(Control only) a sign-in creates a person the list never showed."
     Poll: "Listing: a process that believes it leads reads the member list and it
       differs from the one the registry holds."
-    Confirm: "Listing: the leader reads the member list and it is the one the
-      registry holds."
+    Confirm: "Listing: the serving leader reads the member list and it is the one
+      the registry holds."
     WriteList: "Listing: that process writes the whole list in one registry write,
       refused below the fence or when the stored list changed since it read."
     Stop: "The leader stops; it may still hold reads it will try to write."
-    Takeover: "Another process takes the lease at the next epoch and raises the
-      registry's fence."
+    Takeover: "Another process takes the lease at the next epoch."
+    Claim: "The new leader opens the registry store, which raises the store's fence
+      to its epoch, and only then reads and serves."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-06T09:02:12.586Z
+  date: 2026-12-06T09:35:12.420Z
   config: tla/services/auth/MembershipSources.cfg
-  modelDigest: 161e6cccb9e8568bb9323419492d0778a0b2521ccfb41d3d24ea55bc93060d41
-  states: 1348
+  modelDigest: f6cb754af35117d8c92a6941d813dc514b0aa1b5e1b8b325328f3058ff0b6170
+  states: 878
   held:
     - TypeOK
     - RosterFollowsAdmin
@@ -81,7 +87,7 @@ The verifier returns an `ExternalIdentity` with these facts and nothing vendor-s
 
 **Names.** A hosted person's first name comes from the invite, else from the provider's profile, and is written only while the person has no name. After that only an admin renames them ([names](auth-person-names.md), amended: the first name of a hosted person may come from the invite or the provider).
 
-**Email rule.** An email counts only when the token says `email_verified` is true. A provider preset may declare that its `email` claim is always verified (`EmailTrust::Issuer`), and only for an issuer this deployment controls. Emails are compared after trimming and ASCII lower-casing; an address with other characters must match exactly.
+**Email rule.** An email counts only when the token says `email_verified` is true. A provider that does not send that claim cannot be used with the roster. Emails are compared after trimming and ASCII lower-casing; an address with other characters must match exactly.
 
 ## Who decides standing
 
@@ -100,11 +106,11 @@ Composition refuses to start with a combination that cannot be safe:
 - `Roster` needs the `email` scope and an email rule.
 - `Listing` with `Tenancy::WholeIssuer` makes every user of the pool a member, so the pool must not allow self sign-up. The Cognito stack turns it off.
 
-When a deployment's source changes, a stored cursor of another kind counts as expired and the first poll reconciles.
+When a deployment's source changes, people already let in keep their standing until the new owner says otherwise: a `Feed` or `Listing` reconciles everyone at its first poll (a stored cursor of another kind counts as expired), and under `Roster` an admin removes whoever should not stay.
 
 ### Roster: Nessa keeps the invite list
 
-An admin invites an email with a role and optionally a name. Invites are unique per normalised email and lapse after 14 days. The first sign-in whose token carries that email under the email rule uses the invite up: in one write the subject gets its row, principal, membership and credential, with the invite's role and name. From then on the person is found by (issuer, subject); their email no longer matters, and the token's role claim is never read.
+An admin invites an email with a role and optionally a name. Each invite is a new one with its own id, there is at most one waiting per normalised email, and it lapses after 14 days. The first sign-in whose token carries that email under the email rule uses the invite up: in one write the subject gets its row, principal, membership and credential, with the invite's role and name. From then on the person is found by (issuer, subject); their email no longer matters, and the token's role claim is never read.
 
 Removing a member is one registry write, and their open sockets close at the next one-second re-check. A removed person comes back in one of two ways, and never by a token alone:
 
@@ -113,7 +119,7 @@ Removing a member is one registry write, and their open sockets close at the nex
 
 A different subject that signs in with an invited email is a new person with a new principal, even when an earlier person held that address. An invite never hands one person's work to another.
 
-The first admin of a roster deployment is an invite the deployment's settings name (`NESSA_IDENTITY_FIRST_ADMIN`), stored at start while the roster has no hosted person and no invite. The operator credential can always invite again if every admin is removed.
+The first admin of a roster deployment is an invite the deployment's settings name (`NESSA_IDENTITY_FIRST_ADMIN`), stored at start only while the registry holds no hosted person of any standing and no invite, so removing the last admin and restarting does not invite that address again. The operator credential can always invite again if every admin is removed.
 
 ```mermaid
 stateDiagram-v2
@@ -129,16 +135,16 @@ stateDiagram-v2
 
 ### Listing: the provider's member list
 
-A provider that can only list its members has no event order to follow. The leader reads the whole list on the listing interval (5 s by default; the feed's 1 s poll does not apply) and reduces it to a digest. When the digest equals the one stored, nothing is written. When it differs, the leader reads the list a second time and writes only a list it read twice the same, because a list read over several pages while it changes can miss a member. The write sets listed people's role and name, removes every other hosted person, and stores the cursor `list:<digest>`; its evidence says `Listing`, with the acting admin when a managed action caused it. `ListingFeed` wraps any `MemberList` port as a `DirectoryFeed`, so the follow loop and the registry writes are the ones the event feed uses.
+A provider that can only list its members has no event order to follow. The leader reads the whole list on the listing interval (5 s by default; the feed's 1 s poll does not apply) and reduces it to a digest. When the digest equals the one stored, nothing is written. When it differs, the leader reads the list twice more and writes only a list it read twice the same, because a list read over several pages while it changes can miss a member. The write sets listed people's role and name, removes every other hosted person, and stores the cursor `list:<digest>`; its evidence says `Listing`, with the acting admin when a managed action caused it. `ListingFeed` wraps any `MemberList` port as a `DirectoryFeed`, so the follow loop and the registry writes are the ones the event feed uses.
 
 Two rules keep the loop the only writer of standing:
 
 - **A sign-in never creates standing.** A person the list has not shown yet gets "try again" and a nudge to the loop. Otherwise a person created and deleted between two polls could sign in with a token that still verifies, and no later poll would remove them, because the digest never changed.
-- **A new leader claims the registry before it reads or serves.** The registry's fence rises only when a write lands, and a leader that finds the list unchanged writes nothing. A list can return to an earlier content, so "the stored cursor is the one I read" does not stop a paused old leader's stale list. The new leader therefore writes its epoch first (`ExternalMembers::claim`); from then on the old leader's writes are refused.
+- **A new leader claims the registry before it reads or serves.** A list can return to an earlier content, so "the stored cursor is the one I read" does not stop a paused old leader's stale list. What stops it is the store: opening the shared registry raises the store's fence to the new leader's epoch (`RegistryStore::raise` in `open_shared`), and every later write names its epoch and revision. That one claim covers every source, the roster's admin writes included. The follow loop and sign-ins start only after the store is open.
 
 When the adapter can manage people, an admin's invite or removal in Nessa is a call to the provider followed by a nudge to the loop. The action shows up in the next list.
 
-If the list cannot be read when a leader starts, no hosted person is admitted until it can.
+If the list cannot be read when a leader starts, no hosted person is admitted until it can. An empty list is treated as unreadable: a deployment always has at least its first admin.
 
 ## In the code
 
@@ -157,27 +163,27 @@ A hosted gateway's provider is deployment configuration: the `NESSA_IDENTITY_*` 
 
 | `NESSA_IDENTITY_PROVIDER` | Tenancy | Role | Scopes | Source |
 |---|---|---|---|---|
-| `oidc` | `NESSA_IDENTITY_ORGANIZATION_CLAIM` when `NESSA_IDENTITY_ORGANIZATION` is set, else whole issuer | `NESSA_IDENTITY_ROLE_CLAIM` (string or list) | `openid profile email offline_access`, or `NESSA_IDENTITY_SCOPES` | `Token` with an organization, else `Roster` |
+| `oidc` | `NESSA_IDENTITY_ORGANIZATION_CLAIM` when `NESSA_IDENTITY_ORGANIZATION` is set, else whole issuer | `NESSA_IDENTITY_ROLE_CLAIM` (string or list) | `openid profile email offline_access`, or `NESSA_IDENTITY_SCOPES` | `Token` with an organization; without one `NESSA_IDENTITY_MEMBERS=roster` must be set, or the gateway refuses to start |
 | `workos` | `org_id` | feed | `openid profile email offline_access` | `Feed` |
 | `cognito` | whole issuer | the `cognito:groups` list | `openid profile email` | `Listing`, managed (`NESSA_IDENTITY_USER_POOL_ID`) |
 
-`NESSA_IDENTITY_MEMBERS=roster` selects the roster for any preset whose provider only signs people in.
+`NESSA_IDENTITY_MEMBERS=roster` selects the roster for any preset whose provider only signs people in. A dropped setting never changes who decides membership silently.
 
 ## Model
 
-`MembershipSources.tla` checks the two new sources against the registry guards, with one leader change and a paused old leader that can still write what it read. In the roster scenario two subjects hold the invited email and a third holds another.
+`MembershipSources.tla` checks the two new sources against the registry guards, with one leader change and a paused old leader that can still write what it read. In the roster scenario two subjects hold the invited email.
 
 | Rule | Meaning |
 |---|---|
-| `RosterFollowsAdmin` | a subject is a member only with the role the admin held for them when they were let in and has not taken back since; a waiting invite is the admin's last word; a subject whose email was never invited is never a member |
+| `RosterFollowsAdmin` | a subject is a member only with the role the admin last held for them (the invite that let them in, a role change or a restore) and has not taken back since; with no waiting invite nobody is let in |
 | `OneInviteOneMember` | one invite lets one subject in, once |
 | `RegistryIsTheList` | with a listing, the registry's standing is exactly the list it last wrote |
 | `ListingNeverRegresses` | the registry never goes back to a member list older than one it was already known to agree with |
 | `NoDeposedWrite` | no write from a process that no longer leads lands once the leader serves |
 
-Negative controls (`scripts/state-docs/probes/membership-sources.mjs`): a token alone making a member lets the uninvited subject in; a binding that lands although the invite was withdrawn since it was read lets a subject in against the admin's word; an invite that is not used up lets a second subject in; a new leader that serves before it claims lets a paused leader's write land, and lets its stale list overwrite a newer one; a sign-in that creates a person under a listing leaves a member the list does not show.
+Negative controls (`scripts/state-docs/probes/membership-sources.mjs`): a token alone making a member lets the uninvited subject in; a binding that lands although the invite was withdrawn since it was read lets a subject in against the admin's word; an invite that is not used up lets a second subject in on the same invite; a new leader that serves before it claims lets a paused leader's write land, and lets its stale list overwrite a newer one; a sign-in that creates a person under a listing leaves a member the list does not show.
 
-The model leaves out token verification, the email comparison and invite expiry (unit tests), the event feed (its own model), the second list read, an admin restoring a person, and the delay between a managed action at the provider and the next list. It checks a bounded abstraction, not the code.
+The model leaves out token verification, the email comparison and invite expiry (unit tests), the event feed (its own model), the repeated list read, and the delay between a managed action at the provider and the next list. It checks a bounded abstraction, not the code.
 
 ## Provider conformance
 
