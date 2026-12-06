@@ -153,7 +153,9 @@
       "required": ["id", "method", "params"],
       "properties": {
         "id": { "$ref": "#/$defs/RequestId" },
-        "method": { "enum": ["tenancy.put", "tenancy.list", "replica.drain", "replica.status"] },
+        "method": {
+          "enum": ["tenancy.put", "tenancy.list", "replica.drain", "replica.status"]
+        },
         "params": { "type": "object" }
       },
       "oneOf": [

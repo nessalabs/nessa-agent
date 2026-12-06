@@ -2,7 +2,8 @@ const replaceOnce = (spec, from, to) =>
   spec.split(from).length === 2 ? spec.replace(from, to) : spec
 
 const document = "cells-tenancy-row"
-const off = (flag) => (spec) => replaceOnce(spec, `\n${flag} == TRUE`, `\n${flag} == FALSE`)
+const off = (flag) => (spec) =>
+  replaceOnce(spec, `\n${flag} == TRUE`, `\n${flag} == FALSE`)
 const witness = (rule) => (spec) =>
   replaceOnce(spec, "\nWitness == TRUE", `\nWitness == ${rule}`)
 

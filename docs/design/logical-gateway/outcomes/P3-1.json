@@ -2,16 +2,11 @@
   {
     "id": "N15",
     "item": "Cell tenancy rows (`c_<cell>.org_tenancy`; `org_tenancy` in a local SQLite file)",
-    "sites": [
-      "crates/nessa-postgres/src/tenancy.rs",
-      "crates/nessa-sql/src/tenancy.rs"
-    ],
+    "sites": ["crates/nessa-postgres/src/tenancy.rs", "crates/nessa-sql/src/tenancy.rs"],
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "TenancyStore"
-        ],
+        "ports": ["TenancyStore"],
         "phase": "P3-1"
       }
     ],
