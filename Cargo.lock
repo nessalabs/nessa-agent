@@ -3931,6 +3931,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-aws"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-timer",
+ "reqwest 0.13.4",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "time",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "nessa-aws-setup"
 version = "0.1.0"
 dependencies = [
@@ -4287,6 +4304,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-kms-aws"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "nessa-aws",
+ "nessa-kms-aws",
+ "nessa-secrets",
+ "nessa-timer",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "nessa-local-database"
 version = "0.1.0"
 dependencies = [
@@ -4479,6 +4513,7 @@ dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
  "nessa-agent-launch",
+ "nessa-aws",
  "nessa-deployment",
  "nessa-local-storage",
  "nessa-protocol",
@@ -4592,6 +4627,7 @@ dependencies = [
  "nessa-agent-launch",
  "nessa-attachments",
  "nessa-auth",
+ "nessa-aws",
  "nessa-backup",
  "nessa-changes",
  "nessa-client-core",
@@ -4604,6 +4640,7 @@ dependencies = [
  "nessa-host-core",
  "nessa-images",
  "nessa-issues",
+ "nessa-kms-aws",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-mcp-authorization",
@@ -4614,6 +4651,7 @@ dependencies = [
  "nessa-protocol",
  "nessa-sandbox",
  "nessa-sdk",
+ "nessa-secrets",
  "nessa-sql",
  "nessa-ssh-forward",
  "nessa-sync",

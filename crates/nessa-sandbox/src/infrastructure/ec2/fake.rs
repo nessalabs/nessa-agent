@@ -16,12 +16,9 @@ use axum::{
 use base64::Engine;
 use sha2::{Digest, Sha256};
 
-use super::{
-    boot,
-    sigv4::{self, Request, Signing},
-    xml::escape,
-    IMAGE_TAG, PARAMETER_MISMATCH, TOKEN_TERMINATED,
-};
+use nessa_aws::sigv4::{self, Request, Signing};
+
+use super::{boot, xml::escape, IMAGE_TAG, PARAMETER_MISMATCH, TOKEN_TERMINATED};
 use crate::{
     application::{PresignedUpload, RunnerArchives, RunnerSnapshot, SandboxError},
     domain::InstanceKey,
