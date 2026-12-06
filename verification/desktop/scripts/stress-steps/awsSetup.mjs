@@ -1,12 +1,14 @@
 import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { waitFor } from "../lib/gateway-stack.mjs"
+import { css } from "../lib/selectors.mjs"
 import { AWS_PROFILE, AWS_RELEASE } from "../stress-fixtures/awsAccount.mjs"
+import { openDevices } from "./gatewayPairing.mjs"
 
 export const plan = {
   knob: "awsSetups",
   default: 1,
-  what: "a team gateway set up in an AWS account through the gateway's own methods against a stand-in CloudFormation: the profile found, a first change set shown and applied, a creation AWS rolled back removed and tried again, a press from an earlier view refused with nothing called, the stack protected and the gateway asked which release it serves before ready, the same stack found ready by a second setup, the evidence the gateway kept of every change it asked for, and a setup that is closed",
+  what: "a team gateway set up in an AWS account through the gateway's own methods against a stand-in CloudFormation: the profile found, a first change set shown and applied, a creation AWS rolled back removed and tried again, a press from an earlier view refused with nothing called, the stack protected and the gateway asked which release it serves before ready, the same stack found ready by a second setup, the evidence the gateway kept of every change it asked for, a setup that is closed, and the same setup made by hand in the window from Add device to the page that says the gateway is ready",
   after: 356,
   needs: ["awsAccount"],
   make: (knobs) =>
@@ -182,7 +184,69 @@ export default async function awsSetupStep(run, step, failures) {
     if ((await ask("read")).setup) say("a closed setup is still open")
     if ((await refusal("again", at(open))) !== "aws_setup_not_open")
       say("a closed setup took a press")
+
+    await account.reset()
+    await run.exclusive(() => inTheWindow(run.page, { say, cloud, account, ask }))
   } catch (error) {
     say(error?.message ?? String(error))
   }
+}
+
+/**
+ * The same setup by hand: Devices, Add device, Cloud, AWS, the profile, the
+ * form, the changes, Create, and the page that says the gateway is ready.
+ */
+async function inTheWindow(page, { say, cloud, account, ask }) {
+  const aws = (rest) => page.locator(`[data-devices-page="add-aws"]${rest}`)
+  const shows = async (name) => {
+    try {
+      await aws(`[data-aws-page="${name}"]`).waitFor({ timeout: 20_000 })
+      return true
+    } catch {
+      const at = await page
+        .locator('[data-devices-page="add-aws"]')
+        .getAttribute("data-aws-page")
+        .catch(() => "no AWS page")
+      say(`the window never showed ${name}: it shows ${at}`)
+      return false
+    }
+  }
+  await openDevices(page)
+  await page.locator(css.devicesAddAction).click()
+  await page.locator('[data-devices-add="cloud"]').click()
+  await page.locator('[data-devices-add-cloud="aws"]').click()
+  if (!(await shows("profiles"))) return
+  await page.locator(`[data-aws-profile="${AWS_PROFILE}"]`).click()
+  await page.locator('[data-aws-action="continue"]').click()
+  if (!(await shows("create"))) return
+  await page.locator('[data-aws-field="gateway-address"]').fill(FORM.gatewayAddress)
+  await page.locator('[data-aws-field="admin-email"]').fill(FORM.adminEmail)
+  const before = (await account.state()).executions
+  await page.locator('[data-aws-action="plan"]').click()
+  if (!(await shows("review"))) return
+  if ((await page.locator("[data-aws-part]").count()) === 0)
+    say("the window shows no part of what will be made")
+  if ((await account.state()).executions !== before)
+    say("the window applied a change before it was approved")
+  await page.locator('[data-aws-action="approve"]').click()
+  if (!(await shows("working"))) return
+  await cloud((state) => state.executions === before + 1, "the window's execution")
+  if (!(await account.settle("done"))) say("the stand-in had nothing to finish")
+  if (!(await shows("ready"))) return
+  const address = page.locator("[data-aws-address]")
+  const named = await waitFor(
+    async () => !(await address.innerText()).includes("Reading"),
+    10_000,
+  )
+  if (!named) say("the ready page never named the gateway's address")
+  const host = (await address.innerText()).trim()
+  await page.locator('[data-aws-action="connect"]').click()
+  const joining = page.locator('[data-devices-page="add-organization"]')
+  await joining.waitFor({ timeout: 10_000 })
+  const filled = await joining.locator("[data-organization-address]").inputValue()
+  if (filled !== host)
+    say(`Connect did not carry the address: ${JSON.stringify({ filled, host })}`)
+  await page.locator(css.devicesBackAction).click()
+  const open = (await ask("read")).setup
+  if (open) await ask("close", { setup: open.setup })
 }
