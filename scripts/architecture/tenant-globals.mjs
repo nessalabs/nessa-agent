@@ -168,11 +168,11 @@ export const TENANT_GLOBALS = {
     ),
   },
   "crates/nessa-gateway/src/terminal/lane.rs": {
-    ON_LANE: fixed("Cell<bool>", "per thread, whether this thread is the one terminal lane"),
-    READER: fixed(
+    ON_LANE: fixed(
       "Cell<bool>",
-      "per thread, whether this thread is the helper reader",
+      "per thread, whether this thread is the one terminal lane",
     ),
+    READER: fixed("Cell<bool>", "per thread, whether this thread is the helper reader"),
     DEFER: fixed(
       "RefCell<VecDeque<Job>>",
       "per thread, jobs the lane deferred while it was already running an input; emptied before that input ends",
