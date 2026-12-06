@@ -103,7 +103,10 @@ when
   principal.organization == resource.organization &&
   context has profile &&
   context.profile.connectors.contains(resource.connectorId) &&
-  (principal in resource.owner || resource.ownerIsRoot)
+  (principal in resource.owner || resource.ownerIsRoot) &&
+  context has chat &&
+  context.chat.ownerKind == "group" &&
+  (resource.owner == context.chat.owner || resource.ownerIsRoot)
 };
 
 @id("team_chat.no_person_connector")

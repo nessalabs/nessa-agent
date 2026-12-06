@@ -672,12 +672,55 @@ async fn spec_conn_008_profile_stand_ins() {
         }])
     );
     assert_eq!(service.team_session(&own).await, TeamSession::Personal);
-    assert!(service.connector_use(&chat, &foreign.id).await.is_err());
-    assert!(service.connector_use(&chat, &slack.id).await.is_err());
     assert!(
-        service.connector_use(&chat, &linear.id).await.is_err(),
+        matches!(
+            service
+                .connector_use(&chat, &linear.id, "tools/call")
+                .await,
+            Err(ConversationError::Audit)
+        ),
+        "a decision that cannot be recorded is refused"
+    );
+    let audit = Arc::new(UseAudit::default());
+    service.bind_connector_use_audit(audit.clone());
+    assert!(service
+        .connector_use(&chat, &foreign.id, "tools/call")
+        .await
+        .is_err());
+    assert!(service
+        .connector_use(&chat, &slack.id, "tools/call")
+        .await
+        .is_err());
+    assert!(
+        service
+            .connector_use(&chat, &linear.id, "tools/call")
+            .await
+            .is_err(),
         "no turn is running"
     );
-    assert!(service.connector_use(&own, &linear.id).await.is_err());
+    assert!(service
+        .connector_use(&own, &linear.id, "resources/read")
+        .await
+        .is_err());
+    let recorded = audit.0.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 4, "every refusal is recorded");
+    assert!(recorded.iter().all(|record| !record.allowed));
+    assert_eq!(recorded[2].connector, linear.id.as_str());
+    assert_eq!(recorded[2].conversation, chat);
+    assert_eq!(recorded[3].method, "resources/read");
+    assert_eq!(recorded[3].conversation, own);
     service.shutdown().await.unwrap();
+}
+
+#[derive(Default)]
+struct UseAudit(std::sync::Mutex<Vec<crate::application::ConnectorUseAuditRecord>>);
+
+impl crate::application::ConnectorUseAudit for UseAudit {
+    fn record(
+        &self,
+        record: crate::application::ConnectorUseAuditRecord,
+    ) -> crate::application::ConversationFuture<'_, ()> {
+        self.0.lock().unwrap().push(record);
+        Box::pin(async { Ok(()) })
+    }
 }

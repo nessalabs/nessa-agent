@@ -10,10 +10,12 @@ pub trait TeamRelay: Send + Sync {
     async fn opened(&self, session: &SessionId) -> TeamSession {
         self.session(session).await
     }
+    /// Whether `session`'s turn may send `method` to `connector` now.
     async fn admit(
         &self,
         session: &SessionId,
         connector: &ConnectorId,
+        method: &str,
     ) -> Result<TeamStandIn, String>;
     async fn open(
         &self,

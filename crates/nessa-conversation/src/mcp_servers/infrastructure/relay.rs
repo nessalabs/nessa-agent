@@ -121,7 +121,11 @@ impl CallGate for ChatGate {
             };
         };
         if reaches_server(method) {
-            return self.team.admit(&self.session, connector).await.map(|_| ());
+            return self
+                .team
+                .admit(&self.session, connector, method)
+                .await
+                .map(|_| ());
         }
         match self.team.session(&self.session).await {
             TeamSession::Team(stand_ins)

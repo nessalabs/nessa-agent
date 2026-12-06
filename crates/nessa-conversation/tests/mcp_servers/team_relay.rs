@@ -75,7 +75,12 @@ impl TeamRelay for Team {
     async fn session(&self, _: &SessionId) -> TeamSession {
         self.session.lock().unwrap().clone()
     }
-    async fn admit(&self, _: &SessionId, connector: &ConnectorId) -> Result<TeamStandIn, String> {
+    async fn admit(
+        &self,
+        _: &SessionId,
+        connector: &ConnectorId,
+        _: &str,
+    ) -> Result<TeamStandIn, String> {
         self.admitted.lock().unwrap().push(connector.clone());
         Err("connector_use_denied".into())
     }

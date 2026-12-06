@@ -166,6 +166,8 @@ pub use agent_tools::{
     MAX_AGENT_TOOL_ADMISSIONS, MAX_EVENT_READERS,
 };
 mod app_call_policy;
+mod connector_use_audit;
+pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};
 mod catalogue_read;
 mod changes_audit;
 pub use changes_audit::{ChangesAudit, ChangesAuditRecord};

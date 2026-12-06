@@ -1,8 +1,8 @@
 use super::running::running_invocation;
 use super::{load_conversation, ConversationError, ConversationService};
 use crate::application::{
-    AccessAction, AccessAsk, AccessDecision, AccessResource, AccessSubject, ProfileFact,
-    RequestShape,
+    AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
+    ConnectorUseAudit, ConnectorUseAuditRecord, ProfileFact, RequestShape,
 };
 use crate::mcp_servers::application::{TeamSession, TeamStandIn};
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
@@ -11,6 +11,7 @@ use nessa_mcp_authorization::application::team_connectors::{
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Initiator};
+use std::sync::Arc;
 
 fn stand_in(organization: &OrganizationId, connector: &TeamConnector) -> Option<TeamStandIn> {
     match &connector.kind {
@@ -130,20 +131,61 @@ impl ConversationService {
         ))
     }
 
+    /// Whether the turn running in `id` now may send `method` to
+    /// `connector`, as Cedar's `connector.use` answers for the chat, its
+    /// profile and the turn read now. Every answer, allowed or refused, is
+    /// recorded before it is given; one that cannot be recorded is refused.
     pub async fn connector_use(
         &self,
         id: &ConversationId,
         connector: &ConnectorId,
+        method: &str,
+    ) -> Result<TeamStandIn, ConversationError> {
+        let audit = self
+            .inner
+            .connector_use_audit
+            .get()
+            .cloned()
+            .ok_or(ConversationError::Audit)?;
+        let mut evidence = ConnectorUseAuditRecord {
+            conversation: id.clone(),
+            organization: String::new(),
+            connector: connector.as_str().to_owned(),
+            method: method.to_owned(),
+            execution: None,
+            principal: None,
+            owner_initiated: false,
+            allowed: false,
+            policies: Vec::new(),
+            reason: None,
+        };
+        let answer = self
+            .decide_connector_use(id, connector, &mut evidence)
+            .await;
+        evidence.allowed = answer.is_ok();
+        if let Err(error) = &answer {
+            evidence.reason.get_or_insert_with(|| format!("{error:?}"));
+        }
+        audit.record(evidence).await?;
+        answer
+    }
+
+    async fn decide_connector_use(
+        &self,
+        id: &ConversationId,
+        connector: &ConnectorId,
+        evidence: &mut ConnectorUseAuditRecord,
     ) -> Result<TeamStandIn, ConversationError> {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
+        let organization = record.organization();
+        evidence.organization = organization.as_str().to_owned();
         let turn = self
             .turn_profile(&record)
             .await?
             .ok_or(ConversationError::ProfileNotUsable)?;
         let team = self.team_profiles().ok_or(ConversationError::Unavailable)?;
-        let organization = record.organization();
         let set = team
             .connectors
             .read(organization)
@@ -159,14 +201,6 @@ impl ConversationService {
             .await
             .map_err(|_| ConversationError::Unavailable)?
             .root;
-        let OwnerRef::Group(chat_owner) = record.owner().subject() else {
-            return Err(ConversationError::ProfileNotUsable);
-        };
-        if !turn.profile.connectors.contains(connector)
-            || !(&found.owner == chat_owner || found.owner == root)
-        {
-            return Err(ConversationError::ProfileNotUsable);
-        }
         let live = self.live(id).await.ok_or(ConversationError::Unavailable)?;
         let snapshot = live
             .agent
@@ -181,9 +215,12 @@ impl ConversationService {
                 running.actor.principal_id().to_owned()
             }
         };
+        let owner_initiated = matches!(running.initiation.initiator(), Initiator::Owner);
+        evidence.execution = Some(running.request.execution_id.as_str().to_owned());
+        evidence.principal = Some(started_by.clone());
+        evidence.owner_initiated = owner_initiated;
         let principal =
             PrincipalId::new(started_by).map_err(|_| ConversationError::InvalidInput)?;
-        let owner_initiated = matches!(running.initiation.initiator(), Initiator::Owner);
         let conversation = id.to_string();
         let connector_owner = OwnerRef::Group(found.owner.clone());
         let profile_owner = OwnerRef::Group(turn.profile.owner.clone());
@@ -215,15 +252,33 @@ impl ConversationService {
                     owner_is_root: turn.profile.owner == root,
                     connectors: &attached,
                 }),
+                chat_owner: Some(record.owner().subject()),
                 ..RequestShape::default()
             },
             target: None,
         });
         match decision {
-            AccessDecision::Allow { .. } => {
+            AccessDecision::Allow { policies } => {
+                evidence.policies = policies;
                 stand_in(organization, found).ok_or(ConversationError::ProfileNotUsable)
             }
-            _ => Err(ConversationError::ProfileNotUsable),
+            AccessDecision::Deny(AccessDenial::Forbidden { policies }) => {
+                evidence.policies = policies;
+                evidence.reason = Some("forbidden".into());
+                Err(ConversationError::ProfileNotUsable)
+            }
+            AccessDecision::Deny(AccessDenial::NotPermitted) => {
+                evidence.reason = Some("not_permitted".into());
+                Err(ConversationError::ProfileNotUsable)
+            }
+            AccessDecision::Deny(AccessDenial::Unavailable) => {
+                evidence.reason = Some("policy_unavailable".into());
+                Err(ConversationError::Unavailable)
+            }
         }
+    }
+
+    pub fn bind_connector_use_audit(&self, audit: Arc<dyn ConnectorUseAudit>) {
+        let _ = self.inner.connector_use_audit.set(audit);
     }
 }

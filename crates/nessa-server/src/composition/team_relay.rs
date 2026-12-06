@@ -1,4 +1,4 @@
-use crate::conversation::application::ConversationService;
+use crate::conversation::application::{ConversationError, ConversationService};
 use crate::mcp_servers::application::{TeamSession, TeamStandIn};
 use crate::mcp_servers::infrastructure::TeamRelay;
 use crate::mcp_servers::infrastructure::TeamSlot;
@@ -75,12 +75,18 @@ impl TeamRelay for ServiceTeamRelay {
         &self,
         session: &SessionId,
         connector: &ConnectorId,
+        method: &str,
     ) -> Result<TeamStandIn, String> {
         let id = conversation(session).ok_or_else(|| "connector_use_denied".to_owned())?;
         self.service
-            .connector_use(&id, connector)
+            .connector_use(&id, connector, method)
             .await
-            .map_err(|_| "connector_use_denied".to_owned())
+            .map_err(|error| match error {
+                ConversationError::Audit | ConversationError::Unavailable => {
+                    "connector_use_unavailable".to_owned()
+                }
+                _ => "connector_use_denied".to_owned(),
+            })
     }
 
     async fn open(

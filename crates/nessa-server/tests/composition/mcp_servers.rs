@@ -499,6 +499,7 @@ impl crate::mcp_servers::infrastructure::TeamRelay for EveryChatPersonal {
         &self,
         _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
         _: &nessa_mcp_authorization::application::team_connectors::ConnectorId,
+        _: &str,
     ) -> Result<crate::mcp_servers::application::TeamStandIn, String> {
         Err("no team".into())
     }
