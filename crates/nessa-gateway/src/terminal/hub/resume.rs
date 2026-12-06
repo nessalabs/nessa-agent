@@ -462,10 +462,13 @@ impl TerminalHub {
             .map(|saved| saved.id)
             .collect();
         let mut owed = files.clone();
-        for id in self.lock().terminals.iter().filter_map(|live| {
-            (live.saved.is_some() || live.entry.resume_command.is_some())
-                .then(|| live.entry.id.clone())
-        }) {
+        for id in self
+            .lock()
+            .terminals
+            .iter()
+            .filter(|live| live.saved.is_some() || live.entry.resume_command.is_some())
+            .map(|live| live.entry.id.clone())
+        {
             if !owed.iter().any(|held| held == &id) {
                 owed.push(id);
             }

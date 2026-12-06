@@ -117,10 +117,11 @@ pub struct ResumeAudit {
 /// Where a retention tell sits. `enabled` changes only in the commit that
 /// arrives at `On` or `Off`. `Reconciling` is the tell that has not been
 /// accepted yet; `left` is the phase that tell moved out of.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ResumePhase {
     Off,
+    #[default]
     Starting,
     Reconciling {
         toward_on: bool,
@@ -128,12 +129,6 @@ pub enum ResumePhase {
         left: LeftPhase,
     },
     On,
-}
-
-impl Default for ResumePhase {
-    fn default() -> Self {
-        Self::Starting
-    }
 }
 
 /// The phase a retention tell moved out of.
@@ -570,14 +565,24 @@ impl ResumeStore for MemoryResumeStore {
         for id in &write.remove {
             self.remove(id)?;
         }
-        let fail_one = self
-            .fail_commits
-            .try_update(
-                std::sync::atomic::Ordering::SeqCst,
-                std::sync::atomic::Ordering::SeqCst,
-                |left| left.checked_sub(1),
-            )
-            .is_ok();
+        let fail_one = loop {
+            let left = self.fail_commits.load(std::sync::atomic::Ordering::SeqCst);
+            if left == 0 {
+                break false;
+            }
+            if self
+                .fail_commits
+                .compare_exchange(
+                    left,
+                    left - 1,
+                    std::sync::atomic::Ordering::SeqCst,
+                    std::sync::atomic::Ordering::SeqCst,
+                )
+                .is_ok()
+            {
+                break true;
+            }
+        };
         if fail_one || self.fail_audit.load(std::sync::atomic::Ordering::SeqCst) {
             let _ = self.save_settings(&previous_settings);
             if let Ok(mut phase) = self.phase.lock() {

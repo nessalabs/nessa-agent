@@ -186,6 +186,7 @@ impl Resume {
     fn hold(&self) -> ResumeHold<'_> {
         let id = std::thread::current().id();
         let mut body = self.body();
+        #[cfg(test)]
         let owns = body.owner == Some(id);
         #[cfg(test)]
         if !owns {
