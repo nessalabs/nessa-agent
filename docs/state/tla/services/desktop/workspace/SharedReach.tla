@@ -12,7 +12,8 @@ EXTENDS Naturals
 \* after a restart even when its reach had ended; its reach's own steps are
 \* TeammateReach's. One view is open on a piece of work as one gateway listed
 \* it: only that gateway's reads end it, and once it shows access ended it
-\* stays so until closed. A view on S, which has generations to tell apart,
+\* stays so until a read of that gateway, asked after it ended, lists the
+\* work again, or it is closed. A view on S, which has generations to tell apart,
 \* is explored with both gateways; a view on B, for its restart, with S not
 \* held. Only S signs in again and drops its connection here, which keeps the
 \* state space small.
@@ -29,9 +30,10 @@ VARIABLES
   held,      \* per gateway: the window's entry
   view,      \* the open view: on which gateway, from which read on
   ended,     \* the open view keeps that its access ended (the view's latch)
+  endedAt,   \* reads asked when the latch was set: only a later one lifts it
   seen       \* observer: the open view has shown its access ended
 
-vars == <<live, gen, seq, inflight, held, view, ended, seen>>
+vars == <<live, gen, seq, inflight, held, view, ended, endedAt, seen>>
 
 NoEntry == [present |-> FALSE, gen |-> 0, seq |-> 0, readGen |-> 0, lists |-> FALSE]
 NoView == [open |-> FALSE, gw |-> "S", g |-> 0, opened |-> 0]
@@ -44,7 +46,7 @@ TypeOK ==
   /\ seq \in 0..MaxSeq
   /\ inflight \subseteq Read
   /\ view.open \in BOOLEAN /\ view.gw \in G
-  /\ ended \in BOOLEAN /\ seen \in BOOLEAN
+  /\ ended \in BOOLEAN /\ endedAt \in 0..MaxSeq /\ seen \in BOOLEAN
 
 Init ==
   /\ live = [g \in G |-> FALSE]
@@ -52,7 +54,7 @@ Init ==
   /\ seq = 0 /\ inflight = {}
   /\ held = [g \in G |-> NoEntry]
   /\ view = NoView
-  /\ ended = FALSE /\ seen = FALSE
+  /\ ended = FALSE /\ endedAt = 0 /\ seen = FALSE
 
 \* A gateway comes to be held: the person signs in to S (a new account each
 \* time), or the organization offers B (a new reach). It opens live.
@@ -151,16 +153,25 @@ ViewEnded == view.open /\ EndedBy(view.gw)
 ViewGone == view.open /\ (~held[view.gw].present \/ held[view.gw].gen # view.g)
 ShowsEnded == ended \/ ViewEnded \/ ViewGone
 
-\* The view keeps that its access ended until it is closed, whatever its
-\* gateway does next. The window latches every view; the latch is checked on
-\* B, whose route outlives its reach. On S a later sign-in is another
-\* generation, and a grant given back takes a third read, past what the
-\* state cap lets this model hold.
+\* The view's gateway, in the generation it was opened in, lists the work.
+Listed(h) == h[view.gw].present /\ h[view.gw].gen = view.g /\ h[view.gw].lists
+
+\* A read of the view's gateway asked after the latch was set lists the work
+\* again: the share came back.
+ListedAgain(h, at) == Listed(h) /\ h[view.gw].seq > at
+
+\* The view keeps that its access ended, whatever its gateway does next,
+\* until a read asked after it ended lists the work again. The window
+\* latches every view; the latch is checked on B, whose route outlives its
+\* reach. On S a later sign-in is another generation, and a grant given back
+\* takes a third read, past what the state cap lets this model hold.
 Latched == view.gw = "B" /\ (ended \/ ViewEnded \/ ViewGone)
+LatchedAt == IF ended THEN endedAt ELSE seq
 
 Next ==
   /\ Step
-  /\ ended' = (view.open /\ view'.open /\ Latched)
+  /\ ended' = (view.open /\ view'.open /\ Latched /\ ~ListedAgain(held', LatchedAt))
+  /\ endedAt' = (IF ended' THEN LatchedAt ELSE 0)
   /\ seen' = (view.open /\ view'.open /\ view.gw = "B" /\ (seen \/ ShowsEnded))
 
 Spec == Init /\ [][Next]_vars
@@ -180,6 +191,11 @@ KeptAcrossReconnect == \A g \in G : held[g].readGen = held[g].gen /\ held[g].gen
 
 \* Access to the open work ends only by its own gateway's read.
 RoutedHome == ViewEnded => (held[view.gw].present /\ ~held[view.gw].lists)
-\* A view that showed its access ended shows it until it is closed.
-EndedStays == seen => ShowsEnded
+\* A view that showed its access ended shows the work live again only while
+\* its own gateway, in the view's generation, lists it.
+EndedUntilListedAgain == seen /\ ~ShowsEnded => Listed(held)
+
+\* Once a read asked after the view ended lists the work again, the view
+\* shows it live: the share came back.
+ListedAgainShowsLive == ended => ~ListedAgain(held, endedAt)
 ====
