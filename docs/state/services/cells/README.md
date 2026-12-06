@@ -11,6 +11,7 @@ sources:
 diagramLinks:
   Routing: "cells-cell-routing"
   Tenancy: "cells-tenancy-row"
+  Host: "cells-deployment-host"
 ---
 
 # Hosted cells and routing
@@ -27,12 +28,14 @@ These boxes open related pages. They are parts of the system, rather than mutual
 flowchart TB
     Routing["Route an org's sockets to its cell, and drain a replica"]
     Tenancy["Say which deployments a cell serves"]
+    Host["Hold one runtime for each deployment a cell serves"]
 ```
 
 ## Browse this area
 
 - [Route an org's sockets to its cell, and drain a replica](cell-routing.md) (proposed, ADR 1705)
 - [Say which deployments a cell serves](tenancy-row.md) (proposed, ADR 1705)
+- [Hold one runtime for each deployment a cell serves](deployment-host.md) (proposed, ADR 1705)
 
 ## Model coverage
 
