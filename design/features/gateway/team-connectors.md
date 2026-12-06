@@ -220,9 +220,13 @@ the missing outcome later; the intent record, the visible failure and the
 next step's records carry the generation. A sweep entry kept for a failed
 outcome record counts that pass as a try, so a long audit outage can end in
 "abandoned" for a token the provider already revoked.
-Codex on the same round: the resource probe drained the body, so a public
-MCP server whose GET opens an event stream timed out as a discovery failure.
-The probe now answers from the status and headers and never reads the body.
+Codex on the same round, twice, one cause: the resource probe was a bare GET,
+which is not how an MCP client opens a server. A public server whose GET
+opens an event stream timed out, and one that requires a session refused a
+GET without one; both read as discovery failures. The probe now does what a
+client does first: an `initialize` POST (accepting JSON or an event stream),
+answered from its status and headers without reading the body, and it closes
+any session the server opened with a DELETE.
 
 Accepted, with reason: whoever can manage a connector can hand its start link
 to someone else, who then consents with their own account. The start and

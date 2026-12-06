@@ -102,7 +102,8 @@ pub enum OAuthCallFailure {
 #[async_trait]
 pub trait OAuthHttp: Send + Sync {
     async fn get(&self, url: &str) -> Result<OAuthResponse, OAuthCallFailure>;
-    /// Status and headers only: the body, which may be a stream that stays open, is not read.
+    /// Opens an MCP session as a client would (an `initialize` POST), answers from its status and
+    /// headers without reading the body, and closes any session the server opened.
     async fn probe(&self, url: &str) -> Result<OAuthResponse, OAuthCallFailure> {
         self.get(url).await
     }
