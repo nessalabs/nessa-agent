@@ -398,6 +398,90 @@ export interface PersonRenameResult {
   /** The registry revision that saved the rename. */
   revision: number
 }
+/** Who decides which people are members of a hosted organization. feed: the identity provider's membership events. listing: the identity provider's member list. roster: this gateway's own invite list. token: the identity provider's tokens alone. Whether organization admins manage people here with person.invite, person.withdrawInvite, person.remove, person.restore and person.setRole is PersonMembershipResult.managed, not the source: a roster is always managed, and a listing is managed when this gateway can write to the provider. */
+export const MembershipSource = {
+  Feed: "feed",
+  Listing: "listing",
+  Roster: "roster",
+  Token: "token",
+} as const
+export type MembershipSource = (typeof MembershipSource)[keyof typeof MembershipSource]
+/** How this gateway's people come and go, so a client offers inviting only where managed is true. */
+export interface PersonMembershipResult {
+  /** Who decides membership on this gateway. Absent when the gateway has no identity provider: its people are the ones it issued credentials to. */
+  source?: MembershipSource
+  /** True when organization admins add and remove people here: person.invite, person.invites, person.withdrawInvite, person.remove, person.restore and person.setRole work. That is a roster, and a listing whose provider this gateway writes to (Amazon Cognito). False everywhere else: people come and go at the identity provider and those methods are refused membership_managed_by_provider. */
+  managed: boolean
+}
+/** An organization admin invites an email address. The first person who signs in with that verified address is let in with this role. An earlier waiting invite for the same address is replaced. An invite lapses after 14 days. */
+export interface PersonInviteParams {
+  /** The address to invite: one local part and one domain around a single @, at most 254 bytes. It is trimmed and ASCII lower-cased before it is stored and compared. */
+  email: string
+  /** The role the person gets when they first sign in. */
+  role: MembershipRole
+  /** The name the person gets when they first sign in. Left out, the identity provider's profile names them. */
+  displayName?: PersonName
+}
+/** A stored invite. */
+export interface PersonInviteResult {
+  /** The new invite, as person.invites lists it and person.withdrawInvite names it. */
+  inviteId: string
+}
+/** An organization admin takes back a waiting invite. Nobody is let in by it afterwards. */
+export interface PersonWithdrawInviteParams {
+  /** A waiting invite, as person.invite answered or person.invites listed it. */
+  inviteId: string
+}
+/** An organization admin removes a person. Their open sessions close with authorization_lost at the gateway's next re-check, and they stay out until an admin restores them or invites their address again. */
+export interface PersonRemoveParams {
+  /** A person the roster let in. */
+  principalId: string
+}
+/** An organization admin lets a removed person back in as the same principal, so their groups and shares are theirs again. */
+export interface PersonRestoreParams {
+  /** A removed person. */
+  principalId: string
+  /** The role they come back with. */
+  role: MembershipRole
+}
+/** An organization admin makes a person an admin or a member. */
+export interface PersonSetRoleParams {
+  /** A person the roster let in who is not removed. */
+  principalId: string
+  /** Their role from now on. */
+  role: MembershipRole
+}
+/** The change was saved, with who made it. */
+export interface PersonChangeResult {}
+/** One invite nobody has signed in with yet. */
+export interface PersonInvite {
+  /** Names this invite to person.withdrawInvite. */
+  inviteId: string
+  /** The invited address, trimmed and ASCII lower-cased. */
+  email: string
+  /** The role the person gets when they first sign in. */
+  role: MembershipRole
+  /** The name the invite gives the person, when it names one. */
+  displayName?: PersonName
+  /** The admin who invited. Absent for the first admin, whom the deployment's settings name, and for an invite the identity provider keeps, which does not say who made it. */
+  invitedBy?: string
+  /** When the invite was stored, in Unix seconds. */
+  invitedAt: number
+  /** When the invite lapses, in Unix seconds. Absent for an invite the identity provider keeps: the provider decides how long its temporary password works, and inviting the address again sends a new one. */
+  expiresAt?: number
+}
+/** Read one page of the invites waiting on this gateway's roster. */
+export interface PersonInvitesParams {
+  /** The next of the page before. Left out, the list starts at the oldest waiting invite. */
+  after?: string
+}
+/** One page of the invites waiting on this gateway's roster. */
+export interface PersonInvitesResult {
+  /** Waiting invites in the order they were made, oldest first, at most 32 a page. At most one per address. */
+  invites: PersonInvite[]
+  /** Present when more invites wait after this page: pass it as after to read them. An invite made, used or withdrawn between two pages is never listed twice. */
+  next?: string
+}
 /** Put a group, with everything under it, under another live group. Refused group_cycle when the new parent sits under the group, group_too_deep past the depth cap, and group_root_fixed for the root. */
 export interface GroupMoveParams {
   /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
@@ -454,13 +538,16 @@ export const GroupErrorCode = {
   GroupStoreUnavailable: "group_store_unavailable",
 } as const
 export type GroupErrorCode = (typeof GroupErrorCode)[keyof typeof GroupErrorCode]
-/** Why the gateway refused person.rename; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, or the id is not a principal id. revision_conflict: the registry moved past the revision the rename named (details: GroupRevisionConflictDetails). person_not_found: no active human of the caller's organization has that id. person_capacity: the registry keeps no more renames. person_store_unavailable: the registry could not be read or the rename saved. */
+/** Why the gateway refused a person method; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, the id is not a principal id or an invite id, or the email is not one address. revision_conflict: the registry moved past the revision the rename named (details: GroupRevisionConflictDetails). person_not_found: person.rename: no active human of the caller's organization has that id; person.remove, person.restore and person.setRole: the roster let no such person in. person_capacity: the registry keeps no more renames, or no more waiting invites. person_store_unavailable: the registry could not be read or the change saved, or this gateway no longer leads its deployment; asking again may succeed. membership_managed_by_provider: this gateway does not keep the roster, so people are invited, removed and given roles at the identity provider, or it has no identity provider at all (person.membership says which). invite_not_found: no waiting invite has that id; it was used, withdrawn, replaced or has lapsed. person_standing_conflict: person.restore named a person who is not removed, or person.setRole a person who is. */
 export const PersonErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
   PersonNotFound: "person_not_found",
   PersonCapacity: "person_capacity",
   PersonStoreUnavailable: "person_store_unavailable",
+  MembershipManagedByProvider: "membership_managed_by_provider",
+  InviteNotFound: "invite_not_found",
+  PersonStandingConflict: "person_standing_conflict",
 } as const
 export type PersonErrorCode = (typeof PersonErrorCode)[keyof typeof PersonErrorCode]
 /** Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader. A session bridged to a teammate's personal gateway (/guest/<key>/session) closes with the bridge's own reasons for anything the personal gateway or the relay decided: guest_away (the relay says the gateway is not connected to it), guest_retry (ask for a fresh statement and open again), guest_ended (the personal gateway refused or ended the guest, or another window of the person took the bridge); the bridged client does not reconnect by itself. */
@@ -7411,7 +7498,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 264,
+  maxReadyMethods: 271,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7651,6 +7738,13 @@ export const ProductMethod = {
   GroupMembers: "group.members",
   GroupCreate: "group.create",
   PersonRename: "person.rename",
+  PersonMembership: "person.membership",
+  PersonInvite: "person.invite",
+  PersonInvites: "person.invites",
+  PersonWithdrawInvite: "person.withdrawInvite",
+  PersonRemove: "person.remove",
+  PersonRestore: "person.restore",
+  PersonSetRole: "person.setRole",
   GroupRename: "group.rename",
   GroupMove: "group.move",
   GroupDelete: "group.delete",
@@ -7938,6 +8032,13 @@ export const productReadyMethods = [
   "group.members",
   "group.create",
   "person.rename",
+  "person.membership",
+  "person.invite",
+  "person.invites",
+  "person.withdrawInvite",
+  "person.remove",
+  "person.restore",
+  "person.setRole",
   "group.rename",
   "group.move",
   "group.delete",
@@ -8206,6 +8307,13 @@ export const productMethodGrants = {
   "group.members": "group.manage",
   "group.create": "group.manage",
   "person.rename": "person.manage",
+  "person.membership": "person.manage",
+  "person.invite": "person.manage",
+  "person.invites": "person.manage",
+  "person.withdrawInvite": "person.manage",
+  "person.remove": "person.manage",
+  "person.restore": "person.manage",
+  "person.setRole": "person.manage",
   "group.rename": "group.manage",
   "group.move": "group.manage",
   "group.delete": "group.manage",

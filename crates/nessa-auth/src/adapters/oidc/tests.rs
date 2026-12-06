@@ -1,83 +1,10 @@
+use super::test_support::{Provider, Signer, ISSUER};
 use super::*;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use ring::rand::SystemRandom;
-use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_FIXED_SIGNING};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-const ISSUER: &str = "https://idp.example";
 const NOW: u64 = 1_000_000;
-
-struct Signer {
-    pair: EcdsaKeyPair,
-    kid: String,
-}
-
-impl Signer {
-    fn new(kid: &str) -> Self {
-        let rng = SystemRandom::new();
-        let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
-        let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref(), &rng)
-            .unwrap();
-        Self {
-            pair,
-            kid: kid.into(),
-        }
-    }
-    fn jwk(&self) -> Value {
-        let point = self.pair.public_key().as_ref();
-        json!({"kty": "EC", "crv": "P-256", "kid": self.kid, "use": "sig",
-               "x": URL_SAFE_NO_PAD.encode(&point[1..33]), "y": URL_SAFE_NO_PAD.encode(&point[33..])})
-    }
-    fn sign_with(&self, header: Value, claims: Value) -> String {
-        let input = format!(
-            "{}.{}",
-            URL_SAFE_NO_PAD.encode(header.to_string()),
-            URL_SAFE_NO_PAD.encode(claims.to_string())
-        );
-        let signature = self
-            .pair
-            .sign(&SystemRandom::new(), input.as_bytes())
-            .unwrap();
-        format!("{input}.{}", URL_SAFE_NO_PAD.encode(signature.as_ref()))
-    }
-    fn sign(&self, claims: Value) -> String {
-        self.sign_with(json!({"alg": "ES256", "kid": self.kid}), claims)
-    }
-    fn sign_text(&self, header: &str, claims: &str) -> String {
-        let input = format!(
-            "{}.{}",
-            URL_SAFE_NO_PAD.encode(header),
-            URL_SAFE_NO_PAD.encode(claims)
-        );
-        let signature = self
-            .pair
-            .sign(&SystemRandom::new(), input.as_bytes())
-            .unwrap();
-        format!("{input}.{}", URL_SAFE_NO_PAD.encode(signature.as_ref()))
-    }
-}
-
-struct Provider {
-    discovery: Value,
-    jwks: std::sync::Mutex<Value>,
-    reads: AtomicUsize,
-}
-
-impl JsonFetch for Provider {
-    fn get<'a>(&'a self, url: &'a str) -> PortFuture<'a, Vec<u8>> {
-        Box::pin(async move {
-            if url == format!("{ISSUER}/.well-known/openid-configuration") {
-                return Ok(self.discovery.to_string().into_bytes());
-            }
-            if url == format!("{ISSUER}/jwks") {
-                self.reads.fetch_add(1, Ordering::SeqCst);
-                return Ok(self.jwks.lock().unwrap().to_string().into_bytes());
-            }
-            Err(AccessError::Unavailable)
-        })
-    }
-}
 
 fn settings() -> OidcSettings {
     OidcSettings {
@@ -85,10 +12,14 @@ fn settings() -> OidcSettings {
         client_id: "client-1".into(),
         token_audience: "client-1".into(),
         audience: "acme".into(),
-        organization_claim: "org_id".into(),
-        organization: "org_acme".into(),
+        tenancy: Tenancy::Claim {
+            name: "org_id".into(),
+            value: "org_acme".into(),
+        },
         role_claim: Some("role".into()),
         admin_role: "admin".into(),
+        name_claims: default_name_claims(),
+        email_trust: EmailTrust::Claim,
         scopes: vec!["profile".into()],
         authorize_parameters: vec![("organization_id".into(), "org_acme".into())],
         presented_token: PresentedToken::IdToken,
@@ -101,6 +32,7 @@ fn verifier(signers: &[&Signer]) -> (OidcVerifier, Arc<Provider>) {
 
 fn verifier_with(signers: &[&Signer], discovered_issuer: &str) -> (OidcVerifier, Arc<Provider>) {
     let provider = Arc::new(Provider {
+        issuer: ISSUER.into(),
         discovery: json!({"issuer": discovered_issuer, "jwks_uri": format!("{ISSUER}/jwks")}),
         jwks: std::sync::Mutex::new(
             json!({"keys": signers.iter().map(|s| s.jwk()).collect::<Vec<_>>()}),
@@ -108,6 +40,10 @@ fn verifier_with(signers: &[&Signer], discovered_issuer: &str) -> (OidcVerifier,
         reads: AtomicUsize::new(0),
     });
     (OidcVerifier::new(settings(), provider.clone()), provider)
+}
+
+fn verifier_of(settings: OidcSettings, signer: &Signer) -> OidcVerifier {
+    OidcVerifier::new(settings, Provider::serving(&[signer]))
 }
 
 fn claims() -> Value {
@@ -140,6 +76,7 @@ async fn a_valid_token_names_the_person_their_organization_and_expiry() {
             subject: "user_1".into(),
             organization: "org_acme".into(),
             role: ExternalRole::Member,
+            profile: ExternalProfile::default(),
             issued_at: NOW - 10,
             expires_at: NOW + 300,
         }
@@ -328,8 +265,10 @@ async fn workos_signs_in_with_its_access_token_and_never_its_id_token() {
         audience: "acme".into(),
         organization: "org_acme".into(),
         admin_role: "admin".into(),
+        scopes: vec!["profile".into(), "email".into(), "offline_access".into()],
     };
     let provider = Arc::new(Provider {
+        issuer: ISSUER.into(),
         discovery: json!({"issuer": ISSUER, "jwks_uri": format!("{ISSUER}/jwks")}),
         jwks: std::sync::Mutex::new(json!({"keys": [signer.jwk()]})),
         reads: AtomicUsize::new(0),
@@ -427,4 +366,166 @@ async fn a_signed_token_that_repeats_a_claim_or_header_field_is_refused_in_eithe
     assert!(check(&verifier, signer.sign_text(&doubled, &whole))
         .await
         .is_err());
+}
+
+#[tokio::test]
+async fn a_role_claim_is_one_string_or_a_list_and_admin_when_any_value_is_the_admin_role() {
+    let signer = Signer::new("k1");
+    let groups = OidcSettings {
+        role_claim: Some("cognito:groups".into()),
+        admin_role: "admins".into(),
+        ..settings()
+    };
+    let verifier = verifier_of(groups, &signer);
+    for (value, role) in [
+        (json!(["staff", "admins"]), ExternalRole::Admin),
+        (json!(["admins"]), ExternalRole::Admin),
+        (json!("admins"), ExternalRole::Admin),
+        (json!(["staff", "Admins"]), ExternalRole::Member),
+        (json!([]), ExternalRole::Member),
+        (json!("staff"), ExternalRole::Member),
+        (json!([["admins"]]), ExternalRole::Member),
+        (json!({"admins": true}), ExternalRole::Member),
+        (json!(true), ExternalRole::Member),
+    ] {
+        let token = signer.sign(with(claims(), "cognito:groups", value.clone()));
+        assert_eq!(check(&verifier, token).await.unwrap().role, role, "{value}");
+    }
+    let absent = check(&verifier, signer.sign(claims())).await.unwrap();
+    assert_eq!(absent.role, ExternalRole::Member);
+}
+
+#[tokio::test]
+async fn a_whole_issuer_needs_no_organization_claim_and_a_claimed_tenancy_still_refuses_another() {
+    let signer = Signer::new("k1");
+    let whole = OidcSettings {
+        tenancy: Tenancy::WholeIssuer {
+            organization: "acme-pool".into(),
+        },
+        ..settings()
+    };
+    let verifier = verifier_of(whole, &signer);
+    let mut bare = claims();
+    bare.as_object_mut().unwrap().remove("org_id");
+    let identity = check(&verifier, signer.sign(bare.clone())).await.unwrap();
+    assert_eq!(identity.organization, "acme-pool");
+    let elsewhere = check(
+        &verifier,
+        signer.sign(with(claims(), "org_id", json!("org_other"))),
+    )
+    .await
+    .unwrap();
+    assert_eq!(elsewhere.organization, "acme-pool");
+    let claimed = verifier_of(settings(), &signer);
+    for token in [bare, with(claims(), "org_id", json!("org_other"))] {
+        assert_eq!(
+            check(&claimed, signer.sign(token)).await,
+            Err(AccessError::InvalidCredential)
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_name_is_the_first_name_claim_that_holds_text() {
+    let signer = Signer::new("k1");
+    let verifier = verifier_of(settings(), &signer);
+    let name = |token: Value| {
+        let verifier = &verifier;
+        let signer = &signer;
+        async move {
+            check(verifier, signer.sign(token))
+                .await
+                .unwrap()
+                .profile
+                .display_name
+        }
+    };
+    let both = with(
+        with(claims(), "name", json!("  Ada Lovelace ")),
+        "preferred_username",
+        json!("ada"),
+    );
+    assert_eq!(name(both).await.as_deref(), Some("Ada Lovelace"));
+    let fallback = with(claims(), "preferred_username", json!("ada"));
+    assert_eq!(name(fallback).await.as_deref(), Some("ada"));
+    let blank = with(
+        with(claims(), "name", json!("   ")),
+        "preferred_username",
+        json!("ada"),
+    );
+    assert_eq!(name(blank).await.as_deref(), Some("ada"));
+    let wrong_type = with(claims(), "name", json!(["Ada"]));
+    assert_eq!(name(wrong_type).await, None);
+    let long = with(claims(), "name", json!("x".repeat(257)));
+    assert_eq!(name(long).await, None);
+    assert_eq!(name(claims()).await, None);
+}
+
+#[tokio::test]
+async fn an_email_counts_only_under_the_deployments_email_rule() {
+    let signer = Signer::new("k1");
+    let email = |trust: EmailTrust, token: Value| {
+        let signer = &signer;
+        async move {
+            let verifier = verifier_of(
+                OidcSettings {
+                    email_trust: trust,
+                    ..settings()
+                },
+                signer,
+            );
+            check(&verifier, signer.sign(token))
+                .await
+                .unwrap()
+                .profile
+                .email
+        }
+    };
+    let address = with(claims(), "email", json!(" Ada@Example.COM "));
+    let verified = with(address.clone(), "email_verified", json!(true));
+    assert_eq!(
+        email(EmailTrust::Claim, verified.clone()).await.as_deref(),
+        Some("ada@example.com")
+    );
+    for unverified in [
+        address.clone(),
+        with(address.clone(), "email_verified", json!(false)),
+        with(address.clone(), "email_verified", json!("true")),
+        with(address.clone(), "email_verified", json!(1)),
+    ] {
+        assert_eq!(email(EmailTrust::Claim, unverified).await, None);
+    }
+    assert_eq!(email(EmailTrust::None, verified).await, None);
+    let malformed = with(
+        with(claims(), "email", json!("ada@@example.com")),
+        "email_verified",
+        json!(true),
+    );
+    assert_eq!(email(EmailTrust::Claim, malformed).await, None);
+}
+
+#[tokio::test]
+async fn a_repeated_profile_or_group_claim_is_refused_whole() {
+    let signer = Signer::new("k1");
+    let groups = OidcSettings {
+        role_claim: Some("cognito:groups".into()),
+        ..settings()
+    };
+    let verifier = verifier_of(groups, &signer);
+    let header = format!(r#"{{"alg":"ES256","kid":"{}"}}"#, signer.kid);
+    let text = claims().to_string();
+    let rest = &text[1..text.len() - 1];
+    for repeated in [
+        r#""cognito:groups":["staff"],"cognito:groups":["admin"]"#,
+        r#""email":"a@example.com","email":"b@example.com","email_verified":true"#,
+        r#""email_verified":false,"email_verified":true"#,
+        r#""name":"Ada","name":"Eve""#,
+    ] {
+        let twice = format!("{{{rest},{repeated}}}");
+        assert_eq!(
+            check(&verifier, signer.sign_text(&header, &twice)).await,
+            Err(AccessError::InvalidCredential),
+            "{repeated}"
+        );
+    }
 }

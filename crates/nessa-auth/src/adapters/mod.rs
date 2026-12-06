@@ -1,7 +1,10 @@
 //! Concrete identity and access adapters selected by application composition.
 
 pub mod cedar;
+#[cfg(test)]
+mod conformance_tests;
 pub mod guest_roster;
+pub mod listing;
 pub mod local;
 pub mod offer_policy;
 pub mod oidc;

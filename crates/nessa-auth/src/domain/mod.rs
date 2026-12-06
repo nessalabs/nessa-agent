@@ -22,6 +22,7 @@
 //! This module imports neither serde nor application DTOs. Time values are Unix
 //! seconds supplied by callers; domain objects never read a clock themselves.
 mod auth_context;
+mod email;
 mod error;
 mod group;
 mod identifiers;
@@ -35,6 +36,7 @@ mod person_name;
 mod transition;
 
 pub use auth_context::AuthContext;
+pub use email::{NormalizedEmail, MAX_EMAIL_BYTES};
 pub use error::DomainError;
 pub use group::{
     Group, GroupChange, GroupName, GroupRefusal, GroupStatus, GroupTree, MAX_GROUP_DEPTH,

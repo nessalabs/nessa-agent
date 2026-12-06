@@ -99,6 +99,7 @@ nessa-postgres = { path = "../nessa-postgres" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-secrets = { path = "../nessa-secrets" }
 nessa-kms-aws = { path = "../nessa-kms-aws" }
+nessa-cognito-aws = { path = "../nessa-cognito-aws" }
 nessa-aws = { path = "../nessa-aws" }
 nessa-aws-setup = { path = "../nessa-aws-setup" }
 nessa-sql = { path = "../nessa-sql" }
@@ -132,6 +133,7 @@ nessa-backup = { path = "../nessa-backup", features = ["test-support"] }
 # enable it.
 nessa-sdk = { path = "../nessa-sdk", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+nessa-cognito-aws = { path = "../nessa-cognito-aws", features = ["fake"] }
 tokio = { version = "1", features = ["test-util", "io-util"] }
 # Composition tests dial the tunnel ingress and the session socket; already
 # in the build graph through axum, same version.

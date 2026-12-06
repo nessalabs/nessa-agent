@@ -844,7 +844,11 @@ pub(super) async fn product_state(
     }
     product = product.with_served_origin(config.served_origin());
     if let Some(hosted) = &hosted {
-        product = product.with_hosted_sign_in(hosted.descriptor.clone());
+        hosted
+            .seed_first_admin(SystemClock.unix_seconds())
+            .await
+            .map_err(setup_error)?;
+        product = product.with_hosted_sign_in(hosted.descriptor.clone(), hosted.people());
         hosted.follow(leader.scheduler().as_ref(), Arc::new(SystemClock));
     }
     product = product.with_session_journal(session_journal);

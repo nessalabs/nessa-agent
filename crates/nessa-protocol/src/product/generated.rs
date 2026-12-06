@@ -347,6 +347,99 @@ pub struct PersonRenameParams {
 pub struct PersonRenameResult {
     pub revision: u64,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MembershipSource {
+    #[serde(rename = "feed")]
+    Feed,
+    #[serde(rename = "listing")]
+    Listing,
+    #[serde(rename = "roster")]
+    Roster,
+    #[serde(rename = "token")]
+    Token,
+}
+impl MembershipSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Feed => "feed",
+            Self::Listing => "listing",
+            Self::Roster => "roster",
+            Self::Token => "token",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonMembershipResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<MembershipSource>,
+    pub managed: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonInviteParams {
+    pub email: String,
+    pub role: MembershipRole,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<PersonName>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonInviteResult {
+    pub invite_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonWithdrawInviteParams {
+    pub invite_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonRemoveParams {
+    pub principal_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonRestoreParams {
+    pub principal_id: String,
+    pub role: MembershipRole,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonSetRoleParams {
+    pub principal_id: String,
+    pub role: MembershipRole,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonChangeResult {}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonInvite {
+    pub invite_id: String,
+    pub email: String,
+    pub role: MembershipRole,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<PersonName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invited_by: Option<String>,
+    pub invited_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonInvitesParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonInvitesResult {
+    pub invites: Vec<PersonInvite>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GroupMoveParams {
@@ -444,6 +537,12 @@ pub enum PersonErrorCode {
     PersonCapacity,
     #[serde(rename = "person_store_unavailable")]
     PersonStoreUnavailable,
+    #[serde(rename = "membership_managed_by_provider")]
+    MembershipManagedByProvider,
+    #[serde(rename = "invite_not_found")]
+    InviteNotFound,
+    #[serde(rename = "person_standing_conflict")]
+    PersonStandingConflict,
 }
 impl PersonErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -453,6 +552,9 @@ impl PersonErrorCode {
             Self::PersonNotFound => "person_not_found",
             Self::PersonCapacity => "person_capacity",
             Self::PersonStoreUnavailable => "person_store_unavailable",
+            Self::MembershipManagedByProvider => "membership_managed_by_provider",
+            Self::InviteNotFound => "invite_not_found",
+            Self::PersonStandingConflict => "person_standing_conflict",
         }
     }
 }
@@ -8350,6 +8452,13 @@ pub mod product_method {
     pub const GROUP_MEMBERS: &str = "group.members";
     pub const GROUP_CREATE: &str = "group.create";
     pub const PERSON_RENAME: &str = "person.rename";
+    pub const PERSON_MEMBERSHIP: &str = "person.membership";
+    pub const PERSON_INVITE: &str = "person.invite";
+    pub const PERSON_INVITES: &str = "person.invites";
+    pub const PERSON_WITHDRAW_INVITE: &str = "person.withdrawInvite";
+    pub const PERSON_REMOVE: &str = "person.remove";
+    pub const PERSON_RESTORE: &str = "person.restore";
+    pub const PERSON_SET_ROLE: &str = "person.setRole";
     pub const GROUP_RENAME: &str = "group.rename";
     pub const GROUP_MOVE: &str = "group.move";
     pub const GROUP_DELETE: &str = "group.delete";
@@ -8806,7 +8915,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 264
+                items.len() <= 271
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -8846,6 +8955,13 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "group.members",
     "group.create",
     "person.rename",
+    "person.membership",
+    "person.invite",
+    "person.invites",
+    "person.withdrawInvite",
+    "person.remove",
+    "person.restore",
+    "person.setRole",
     "group.rename",
     "group.move",
     "group.delete",
@@ -9193,6 +9309,20 @@ pub enum ProductMethod {
     GroupCreate,
     /// `person.rename`
     PersonRename,
+    /// `person.membership`
+    PersonMembership,
+    /// `person.invite`
+    PersonInvite,
+    /// `person.invites`
+    PersonInvites,
+    /// `person.withdrawInvite`
+    PersonWithdrawInvite,
+    /// `person.remove`
+    PersonRemove,
+    /// `person.restore`
+    PersonRestore,
+    /// `person.setRole`
+    PersonSetRole,
     /// `group.rename`
     GroupRename,
     /// `group.move`
@@ -9713,6 +9843,13 @@ impl ProductMethod {
         ProductMethod::GroupMembers,
         ProductMethod::GroupCreate,
         ProductMethod::PersonRename,
+        ProductMethod::PersonMembership,
+        ProductMethod::PersonInvite,
+        ProductMethod::PersonInvites,
+        ProductMethod::PersonWithdrawInvite,
+        ProductMethod::PersonRemove,
+        ProductMethod::PersonRestore,
+        ProductMethod::PersonSetRole,
         ProductMethod::GroupRename,
         ProductMethod::GroupMove,
         ProductMethod::GroupDelete,
@@ -9984,6 +10121,13 @@ impl ProductMethod {
             "group.members" => Some(ProductMethod::GroupMembers),
             "group.create" => Some(ProductMethod::GroupCreate),
             "person.rename" => Some(ProductMethod::PersonRename),
+            "person.membership" => Some(ProductMethod::PersonMembership),
+            "person.invite" => Some(ProductMethod::PersonInvite),
+            "person.invites" => Some(ProductMethod::PersonInvites),
+            "person.withdrawInvite" => Some(ProductMethod::PersonWithdrawInvite),
+            "person.remove" => Some(ProductMethod::PersonRemove),
+            "person.restore" => Some(ProductMethod::PersonRestore),
+            "person.setRole" => Some(ProductMethod::PersonSetRole),
             "group.rename" => Some(ProductMethod::GroupRename),
             "group.move" => Some(ProductMethod::GroupMove),
             "group.delete" => Some(ProductMethod::GroupDelete),
@@ -10262,6 +10406,13 @@ impl ProductMethod {
             ProductMethod::GroupMembers => "group.members",
             ProductMethod::GroupCreate => "group.create",
             ProductMethod::PersonRename => "person.rename",
+            ProductMethod::PersonMembership => "person.membership",
+            ProductMethod::PersonInvite => "person.invite",
+            ProductMethod::PersonInvites => "person.invites",
+            ProductMethod::PersonWithdrawInvite => "person.withdrawInvite",
+            ProductMethod::PersonRemove => "person.remove",
+            ProductMethod::PersonRestore => "person.restore",
+            ProductMethod::PersonSetRole => "person.setRole",
             ProductMethod::GroupRename => "group.rename",
             ProductMethod::GroupMove => "group.move",
             ProductMethod::GroupDelete => "group.delete",
@@ -10536,6 +10687,13 @@ impl ProductMethod {
             ProductMethod::GroupMembers => Some("group.manage"),
             ProductMethod::GroupCreate => Some("group.manage"),
             ProductMethod::PersonRename => Some("person.manage"),
+            ProductMethod::PersonMembership => Some("person.manage"),
+            ProductMethod::PersonInvite => Some("person.manage"),
+            ProductMethod::PersonInvites => Some("person.manage"),
+            ProductMethod::PersonWithdrawInvite => Some("person.manage"),
+            ProductMethod::PersonRemove => Some("person.manage"),
+            ProductMethod::PersonRestore => Some("person.manage"),
+            ProductMethod::PersonSetRole => Some("person.manage"),
             ProductMethod::GroupRename => Some("group.manage"),
             ProductMethod::GroupMove => Some("group.manage"),
             ProductMethod::GroupDelete => Some("group.manage"),
@@ -10809,6 +10967,13 @@ impl ProductMethod {
             ProductMethod::GroupMembers => false,
             ProductMethod::GroupCreate => false,
             ProductMethod::PersonRename => false,
+            ProductMethod::PersonMembership => false,
+            ProductMethod::PersonInvite => false,
+            ProductMethod::PersonInvites => false,
+            ProductMethod::PersonWithdrawInvite => false,
+            ProductMethod::PersonRemove => false,
+            ProductMethod::PersonRestore => false,
+            ProductMethod::PersonSetRole => false,
             ProductMethod::GroupRename => false,
             ProductMethod::GroupMove => false,
             ProductMethod::GroupDelete => false,
@@ -11080,6 +11245,13 @@ impl ProductMethod {
             ProductMethod::GroupMembers => ProductLane::Requests,
             ProductMethod::GroupCreate => ProductLane::Requests,
             ProductMethod::PersonRename => ProductLane::Requests,
+            ProductMethod::PersonMembership => ProductLane::Requests,
+            ProductMethod::PersonInvite => ProductLane::Requests,
+            ProductMethod::PersonInvites => ProductLane::Requests,
+            ProductMethod::PersonWithdrawInvite => ProductLane::Requests,
+            ProductMethod::PersonRemove => ProductLane::Requests,
+            ProductMethod::PersonRestore => ProductLane::Requests,
+            ProductMethod::PersonSetRole => ProductLane::Requests,
             ProductMethod::GroupRename => ProductLane::Requests,
             ProductMethod::GroupMove => ProductLane::Requests,
             ProductMethod::GroupDelete => ProductLane::Requests,
@@ -11354,6 +11526,13 @@ impl ProductMethod {
             ProductMethod::GroupMembers => Some(&["GroupMembersResult"]),
             ProductMethod::GroupCreate => Some(&["GroupChangeResult"]),
             ProductMethod::PersonRename => Some(&["PersonRenameResult"]),
+            ProductMethod::PersonMembership => Some(&["PersonMembershipResult"]),
+            ProductMethod::PersonInvite => Some(&["PersonInviteResult"]),
+            ProductMethod::PersonInvites => Some(&["PersonInvitesResult"]),
+            ProductMethod::PersonWithdrawInvite => Some(&["PersonChangeResult"]),
+            ProductMethod::PersonRemove => Some(&["PersonChangeResult"]),
+            ProductMethod::PersonRestore => Some(&["PersonChangeResult"]),
+            ProductMethod::PersonSetRole => Some(&["PersonChangeResult"]),
             ProductMethod::GroupRename => Some(&["GroupChangeResult"]),
             ProductMethod::GroupMove => Some(&["GroupChangeResult"]),
             ProductMethod::GroupDelete => Some(&["GroupChangeResult"]),
@@ -11678,6 +11857,28 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::PersonRename => ProductParams::PersonRename(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PersonMembership => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::PersonMembership,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::PersonInvite => ProductParams::PersonInvite(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PersonInvites => ProductParams::PersonInvites(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PersonWithdrawInvite => ProductParams::PersonWithdrawInvite(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PersonRemove => ProductParams::PersonRemove(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PersonRestore => ProductParams::PersonRestore(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PersonSetRole => ProductParams::PersonSetRole(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::GroupRename => ProductParams::GroupRename(
@@ -12515,6 +12716,13 @@ pub enum ProductParams {
     GroupMembers(GroupMembersParams),
     GroupCreate(GroupCreateParams),
     PersonRename(PersonRenameParams),
+    PersonMembership,
+    PersonInvite(PersonInviteParams),
+    PersonInvites(PersonInvitesParams),
+    PersonWithdrawInvite(PersonWithdrawInviteParams),
+    PersonRemove(PersonRemoveParams),
+    PersonRestore(PersonRestoreParams),
+    PersonSetRole(PersonSetRoleParams),
     GroupRename(GroupRenameParams),
     GroupMove(GroupMoveParams),
     GroupDelete(GroupDeleteParams),
@@ -12786,6 +12994,13 @@ impl ProductParams {
             ProductParams::GroupMembers(_) => ProductMethod::GroupMembers,
             ProductParams::GroupCreate(_) => ProductMethod::GroupCreate,
             ProductParams::PersonRename(_) => ProductMethod::PersonRename,
+            ProductParams::PersonMembership => ProductMethod::PersonMembership,
+            ProductParams::PersonInvite(_) => ProductMethod::PersonInvite,
+            ProductParams::PersonInvites(_) => ProductMethod::PersonInvites,
+            ProductParams::PersonWithdrawInvite(_) => ProductMethod::PersonWithdrawInvite,
+            ProductParams::PersonRemove(_) => ProductMethod::PersonRemove,
+            ProductParams::PersonRestore(_) => ProductMethod::PersonRestore,
+            ProductParams::PersonSetRole(_) => ProductMethod::PersonSetRole,
             ProductParams::GroupRename(_) => ProductMethod::GroupRename,
             ProductParams::GroupMove(_) => ProductMethod::GroupMove,
             ProductParams::GroupDelete(_) => ProductMethod::GroupDelete,
