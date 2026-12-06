@@ -2,7 +2,14 @@ import { strict as assert } from "node:assert"
 import { test } from "node:test"
 
 import { random } from "./seeded-random.mjs"
-import { KNOBS, describe, knobsFrom, plan, selectedPlan } from "./stress-plan.mjs"
+import {
+  KNOBS,
+  describe,
+  knobsFrom,
+  plan,
+  selectedPlan,
+  shardOf,
+} from "./stress-plan.mjs"
 import { stepPlans } from "./stress-steps.mjs"
 
 test("the same numbers and seed give the same plan, and another seed another", () => {
@@ -439,8 +446,9 @@ test("a raise runs from Ask to Full, a switch to Ask first where Full or Auto is
   }
 })
 
-test("the CI stress job's timeout grows with the plan it runs", async () => {
+test("the CI stress job's timeout grows with the largest shard it runs", async () => {
   const { readFile } = await import("node:fs/promises")
+  const { STRESS_SHARDS } = await import("../../../../scripts/ci-plan.mjs")
   const workflow = await readFile(
     new URL("../../../../.github/workflows/local-auth.yml", import.meta.url),
     "utf8",
@@ -449,12 +457,101 @@ test("the CI stress job's timeout grows with the plan it runs", async () => {
     /- name: Run the conversation stress check\n[\s\S]*?timeout-minutes: (\d+)/,
   )
   assert.ok(job, "the stress step in local-auth.yml")
-  const steps = plan(knobsFrom({ inputFiles: "0" }, {})).length
-  const needed = Math.ceil(10 + (steps * 15) / 60)
-  assert.ok(
-    Number(job[1]) >= needed,
-    `${steps} steps need at least ${needed} minutes, the job allows ${job[1]}`,
-  )
+  const knobs = knobsFrom({ inputFiles: "0" }, {})
+  for (const count of [1, STRESS_SHARDS]) {
+    const steps = Math.max(
+      ...Array.from(
+        { length: count },
+        (_, n) =>
+          selectedPlan(knobs, undefined, "full", "claude", `${n + 1}/${count}`).length,
+      ),
+    )
+    const needed = Math.ceil(10 + (steps * 15) / 60)
+    assert.ok(
+      Number(job[1]) >= needed,
+      `${steps} steps in a shard of ${count} need at least ${needed} minutes, the job allows ${job[1]}`,
+    )
+  }
+})
+
+test("the shards of a plan run every planned step once, in the plan's order", () => {
+  for (const seed of [1, 7, 42]) {
+    const knobs = knobsFrom(
+      { seed: String(seed), switches: "9", raises: "2", fails: "3" },
+      {},
+    )
+    const whole = plan(knobs)
+    for (const count of [1, 2, 4, 7]) {
+      const parts = Array.from({ length: count }, (_, n) =>
+        selectedPlan(knobs, undefined, "full", "claude", `${n + 1}/${count}`),
+      )
+      const indexes = parts.flat().map((step) => step.index)
+      assert.deepEqual(
+        indexes.toSorted((a, b) => a - b),
+        whole.map((step) => step.index),
+      )
+      for (const part of parts)
+        assert.deepEqual(
+          part.map((step) => step.index),
+          part.map((step) => step.index).toSorted((a, b) => a - b),
+        )
+    }
+  }
+})
+
+test("only the first shard changes or reads the access mode, so its plan's modes hold", () => {
+  for (let seed = 0; seed < 30; seed += 1) {
+    const knobs = knobsFrom({ seed: String(seed), switches: "9", raises: "2" }, {})
+    const count = 4
+    const first = selectedPlan(knobs, undefined, "full", "claude", `1/${count}`)
+    let mode = "ask"
+    for (const step of first) {
+      if ("mode" in step) assert.equal(step.mode, mode, JSON.stringify(step))
+      if (step.kind === "switch" || step.kind === "raise") {
+        assert.equal(step.from, mode)
+        mode = step.to
+      }
+    }
+    for (let n = 2; n <= count; n += 1)
+      for (const step of selectedPlan(
+        knobs,
+        undefined,
+        "full",
+        "claude",
+        `${n}/${count}`,
+      )) {
+        assert.ok(!("mode" in step), JSON.stringify(step))
+        assert.ok(!["switch", "raise", "refused-access"].includes(step.kind))
+      }
+  }
+})
+
+test("a step that follows another runs in the same shard as it", () => {
+  const knobs = knobsFrom({ fails: "3", usageLimits: "2" }, {})
+  const whole = plan(knobs)
+  const shards = shardOf(whole, 4)
+  whole.forEach((step, n) => {
+    if (step.after && n > 0) assert.equal(shards[n], shards[n - 1], JSON.stringify(step))
+  })
+  assert.ok(whole.some((step) => step.after && step.kind === "reply"))
+})
+
+test("a new kind of step does not move the kinds already planned between shards", () => {
+  const knobs = knobsFrom({}, {})
+  const whole = plan(knobs)
+  const before = shardOf(whole, 4)
+  const extra = [...whole, { index: whole.length + 1, kind: "zzNewKind" }]
+  assert.deepEqual(shardOf(extra, 4).slice(0, whole.length), before)
+})
+
+test("a shard is i/n with i from 1 to n, and not combined with --only", () => {
+  const knobs = knobsFrom({}, {})
+  for (const bad of ["0/4", "5/4", "1/0", "1", "a/b", ""])
+    assert.throws(
+      () => selectedPlan(knobs, undefined, "full", "claude", bad),
+      /shard is i\/n/,
+    )
+  assert.throws(() => selectedPlan(knobs, "reply", "full", "claude", "1/2"), /pick one/)
 })
 
 test("a new step is placed after the seeded shuffle, so recorded seeds replay", () => {

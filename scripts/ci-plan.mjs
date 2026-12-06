@@ -105,6 +105,12 @@ export const RUST_TEST_PACKAGES = [
 ]
 
 /** The files API returns at most this many files; a list that long may be cut. */
+export const STRESS_SHARDS = 4
+
+export function stressShards(count) {
+  return Array.from({ length: count }, (_, n) => `${n + 1}/${count}`)
+}
+
 export const FILES_API_LIMIT = 3000
 
 const FRONTEND_ROOTS = ["src/", "packages/", "verification/", "docs/", "experiments/"]
@@ -280,6 +286,8 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
     sdk: true,
     platformTests: true,
     full: true,
+    matrix: true,
+    stressShards: stressShards(STRESS_SHARDS),
     reasons: [reason],
   })
   const paths = files.flatMap((file) =>
@@ -293,6 +301,8 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
       sdk: false,
       platformTests: false,
       full: false,
+      matrix: true,
+      stressShards: stressShards(STRESS_SHARDS).slice(0, 1),
       reasons: ["merge_group checks how the change builds on the newest main"],
     }
   if (event === "superseded")
@@ -303,6 +313,8 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
       sdk: false,
       platformTests: false,
       full: false,
+      matrix: false,
+      stressShards: [],
       reasons: ["a newer commit on the branch has a run that checks this one too"],
     }
   if (event !== "pull_request") return everything(`${event} runs everything`)
@@ -316,6 +328,8 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
       sdk: false,
       platformTests: false,
       full: true,
+      matrix: true,
+      stressShards: stressShards(STRESS_SHARDS),
       reasons: ["documentation only"],
     }
 
@@ -373,6 +387,8 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
     sdk: reached.has("nessa-sdk"),
     platformTests: rust && platformTests,
     full: true,
+    matrix: true,
+    stressShards: stressShards(STRESS_SHARDS),
     reasons,
   }
 }
@@ -391,6 +407,9 @@ export function githubOutput(plan) {
     `sdk=${plan.sdk}`,
     `platform_tests=${plan.platformTests}`,
     `full=${plan.full}`,
+    `matrix=${plan.matrix}`,
+    `stress=${plan.stressShards.length > 0}`,
+    `stress_shards=${JSON.stringify(plan.stressShards.length > 0 ? plan.stressShards : ["none"])}`,
     "",
   ].join("\n")
 }

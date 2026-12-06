@@ -182,13 +182,45 @@ already proved. `scripts/ci-plan.mjs` gives a `merge_group` event its own plan:
 every crate is linted (`cargo clippy` with `-D warnings` in the
 `gateway-contract` job), the frontend job runs `pnpm frontend:check` (format,
 lint, protocol and generated-file checks, type checks, unit tests, build), and
-the state models and workflow lint run as always. The long behaviour suites
-(conversation stress, scripted and chaos, the native desktop job, the platform
-`local-auth` legs, Windows and SDK coverage) say `full=false` and are skipped
-there. They ran on the pull request and run again on the push to `main`.
-`scripts/ci-result.mjs` accepts those skips only when the plan output says
-`false`, and its tests try every combination of skipped jobs for a queue
+the state models and workflow lint run as always. The `local-auth` legs run
+(`matrix=true`): Linux runs every crate's tests, and Windows and macOS lint
+every crate on their own platform with their tests skipped
+(`platform_tests=false`), because a break that only one platform's compiler
+sees was the second most common way two clean pull requests broke `main`
+together (2026-12-02 to 12-06: 62 runs failed on Windows alone). The first
+stress shard runs as the queue's smoke check (below). The rest of the long
+behaviour suites (the other stress shards, scripted and chaos, the native
+desktop job, the Windows server suites and SDK coverage) say `false` and are
+skipped there. They ran on the pull request and run again on the push to
+`main`. `scripts/ci-result.mjs` accepts those skips only when the plan output
+says `false`, and its tests try every combination of skipped jobs for a queue
 entry.
+
+### Stress shards
+
+The conversation stress check runs its plan split over `STRESS_SHARDS`
+runners (`scripts/ci-plan.mjs`), each with `--shard i/n`
+(`verification/desktop/scripts/lib/stress-plan.mjs`). The plan is made whole
+and then divided, so the n shards together run every planned step exactly
+once, each in the plan's order. Shard 1 holds every step that changes or
+reads the access mode (switches, raises, permission answers, and the steps
+the plan switches to Ask for), so the modes the plan wrote still hold; every
+other shard starts in Ask and nothing there changes it. Every other kind of
+step goes to one shard by a hash of its name, so adding a step never moves an
+existing one. A step that follows another (`after`, such as the reply after a
+failed turn) stays in its shard. Shard 1 also runs the job's one-off checks
+(host service, remote host, the Codex and OpenCode scenarios, the sandbox
+steps as root), and it is the smoke run a merge queue entry gets.
+
+Each shard still stops at its own first failure, since a step that failed can
+leave the main conversation in a state that makes every later step wait out
+its deadline. Before the split, one failure reported the 8 to 117 steps
+after it as not run; now it hides only the rest of its own shard, and the
+other shards report their own results. `stress-plan.test.mjs` checks that the
+shards cover the plan once and in order, that only shard 1 touches the mode,
+that a following step stays with its step, and that the stress step's
+timeout covers the largest shard and the whole plan run as one shard (the
+workflow's fallback when the plan output is missing).
 
 Each push to `main` has a concurrency group of its own, named by its commit,
 so it starts as soon as a runner is free. Runs for one branch or queue entry

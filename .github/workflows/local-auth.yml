@@ -109,6 +109,9 @@ jobs:
       sdk: ${{ steps.decide.outputs.sdk }}
       platform_tests: ${{ steps.decide.outputs.platform_tests }}
       full: ${{ steps.decide.outputs.full }}
+      matrix: ${{ steps.decide.outputs.matrix }}
+      stress: ${{ steps.decide.outputs.stress }}
+      stress_shards: ${{ steps.decide.outputs.stress_shards }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -349,7 +352,9 @@ jobs:
   # conversations run beside it. Every feature a person reaches through a
   # conversation is flexed here (CODING_STANDARDS.md, "Conversation stress").
   # The pull request runs its default numbers; the nightly load run in
-  # conversation-stress-load.yml raises them.
+  # conversation-stress-load.yml raises them. The plan is split over shards
+  # that run side by side; shard 1 is a merge queue entry's smoke run
+  # (docs/state/services/tooling/verification.md, "Stress shards").
   #
   # The scripted, browser, focused WebKit and chaos checks run beside it in
   # `conversation-checks`, on a runner of their own. In one job they ran
@@ -358,9 +363,13 @@ jobs:
   # the same gateway and installs the same browsers, so what is checked does
   # not change, only how many of the checks wait for each other.
   conversation-stress:
-    name: Conversation stress check
+    name: Conversation stress check (${{ matrix.shard }})
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.stress != 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.stress_shards || '["1/1"]') }}
     runs-on: ubuntu-latest
     # Planning bound: a cold gateway build, the browser install, the stress
     # check, and the chaos check's seeds (with a shrink if one fails).
@@ -401,6 +410,7 @@ jobs:
         # moving. Run 42079903038 had not finished fetching at 30.
         timeout-minutes: 45
       - name: Verify row action hover ownership in pinned Chromium
+        if: startsWith(matrix.shard, '1/')
         run: NESSA_HOVER_BROWSER=bundled node --test verification/desktop/scripts/lib/hover-state.test.mjs
       # nessa-mcp: the stress check's `github` step runs commands through
       # Nessa's own shell tool.
@@ -427,6 +437,7 @@ jobs:
       # systemctl: install, credentials, a broken update rolled back, a
       # second gateway refused, repair after kill -9, prune and uninstall.
       - name: Run the host service check
+        if: startsWith(matrix.shard, '1/')
         run: node verification/host-service/host-service.mjs target/debug/nessa
         timeout-minutes: 10
       # The app's held forward to an SSH host, without the app (ssh-forward.md):
@@ -435,6 +446,7 @@ jobs:
       - name: Build the SSH forward example
         run: cargo build -p nessa-ssh-forward --example hold
       - name: Run the remote host check
+        if: startsWith(matrix.shard, '1/')
         run: node verification/host-service/remote-host.mjs target/debug/nessa target/debug/examples/hold
         timeout-minutes: 10
       # The peer step enrolls through this example. It is not the gateway
@@ -456,14 +468,16 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$STRESS_EVIDENCE"
-          pnpm test:e2e:stress -- --inputFiles 0 --channel bundled --evidence "$STRESS_EVIDENCE" --out "$STRESS_EVIDENCE/result.json" 2>&1 | tee "$STRESS_EVIDENCE/stress.log"
+          pnpm test:e2e:stress -- --inputFiles 0 --channel bundled --shard "$SHARD" --evidence "$STRESS_EVIDENCE" --out "$STRESS_EVIDENCE/result.json" 2>&1 | tee "$STRESS_EVIDENCE/stress.log"
+        env:
+          SHARD: ${{ matrix.shard }}
         # The run builds its VM fixture gateway first (about 4 minutes, with
-        # terminals), then each planned step in about 12 seconds; 162 steps
-        # need 51, and 65 leaves room for about 220. stress-plan.test.mjs
-        # keeps this at least 10 minutes plus 15 seconds a step of the plan
-        # this job runs.
-        timeout-minutes: 65
+        # terminals), then each planned step of its shard in about 12 seconds.
+        # stress-plan.test.mjs keeps this at least 10 minutes plus 15 seconds
+        # a step of the largest shard, and of the whole plan for one shard.
+        timeout-minutes: 55
       - name: Run the Codex and OpenCode conversation stress scenarios
+        if: startsWith(matrix.shard, '1/')
         shell: bash
         run: |
           set -euo pipefail
@@ -474,6 +488,7 @@ jobs:
           done
         timeout-minutes: 10
       - name: Run the sandbox isolation stress steps as root
+        if: startsWith(matrix.shard, '1/')
         shell: bash
         run: |
           set -euo pipefail
@@ -488,7 +503,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: conversation-stress-${{ github.run_id }}-${{ github.run_attempt }}
+          name: conversation-stress-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.STRESS_EVIDENCE }}
           if-no-files-found: ignore
           retention-days: 7
@@ -888,7 +903,7 @@ jobs:
 
   local-auth:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.matrix != 'false' }}
     strategy:
       fail-fast: false
       # The Linux leg uses the shipping Linux baseline, the same image as

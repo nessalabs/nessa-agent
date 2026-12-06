@@ -28,10 +28,10 @@ export const ALWAYS_RUN = ["changes", "state-models", "workflows"]
 export const PLANNED_SKIPS = {
   "windows-server-tests": "platform_tests",
   "sdk-domain-coverage": "sdk",
-  "conversation-stress": "full",
+  "conversation-stress": "stress",
   "conversation-checks": "full",
   "linux-desktop": "full",
-  "local-auth": "full",
+  "local-auth": "matrix",
 }
 
 function failure(job, result, reason) {

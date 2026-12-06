@@ -5,6 +5,7 @@ import test from "node:test"
 import {
   FILES_API_LIMIT,
   RUST_TEST_PACKAGES,
+  STRESS_SHARDS,
   githubOutput,
   memberManifest,
   packageArguments,
@@ -12,6 +13,7 @@ import {
   PLATFORM_CODE,
   platformModuleFiles,
   readWorkspace,
+  stressShards,
   stringLiterals,
   workspaceGraph,
   workspaceMembers,
@@ -201,8 +203,29 @@ test("a merge queue entry lints every crate and leaves the long suites to its pu
     assert.equal(merge.full, false)
     assert.equal(merge.sdk, false)
     assert.equal(merge.platformTests, false)
+    assert.equal(merge.matrix, true)
+    assert.deepEqual(merge.stressShards, [`1/${STRESS_SHARDS}`])
     assert.match(githubOutput(merge), /^full=false$/m)
+    assert.match(githubOutput(merge), /^stress=true$/m)
   }
+})
+
+test("a pull request and a main push run every stress shard, a superseded run none", () => {
+  const shards = stressShards(STRESS_SHARDS)
+  assert.equal(shards.length, STRESS_SHARDS)
+  assert.equal(new Set(shards).size, STRESS_SHARDS)
+  for (const plan of [
+    planChange([], graph),
+    planChange([{ filename: "src/styles.css" }], graph),
+    planChange([{ filename: "crates/nessa-sdk/src/lib.rs" }], graph),
+    planChange([], null, { event: "push" }),
+  ])
+    assert.deepEqual(plan.stressShards, shards)
+  const superseded = planChange([], null, { event: "superseded" })
+  assert.deepEqual(superseded.stressShards, [])
+  assert.match(githubOutput(superseded), /^stress=false$/m)
+  assert.match(githubOutput(superseded), /^stress_shards=\["none"\]$/m)
+  assert.match(githubOutput(superseded), /^matrix=false$/m)
 })
 
 test("every plan outside the merge queue runs the long suites", () => {
@@ -428,6 +451,9 @@ test("the GitHub output spells every answer, the package list as cargo takes it"
       "sdk=false",
       "platform_tests=false",
       "full=true",
+      "matrix=true",
+      "stress=true",
+      `stress_shards=${JSON.stringify(stressShards(STRESS_SHARDS))}`,
       "",
     ].join("\n"),
   )
