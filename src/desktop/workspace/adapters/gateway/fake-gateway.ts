@@ -1081,10 +1081,12 @@ export function fakeGateway(
             ? { conversationProfileId: profileBindings.get(target.conversationId) }
             : {}),
         })) as never,
-      setProfile: (conversationId, profileId) =>
-        answer("setProfile", [conversationId, profileId], () => {
-          const applied = profileBindings.get(conversationId) !== profileId
-          profileBindings.set(conversationId, profileId)
+      setProfile: (conversationId, profileId, options) =>
+        answer("setProfile", [conversationId, profileId, options], () => {
+          const bound = profileBindings.get(conversationId)
+          const applied =
+            bound !== profileId && (!options?.ifUnbound || bound === undefined)
+          if (applied) profileBindings.set(conversationId, profileId)
           return { applied }
         }) as never,
     },

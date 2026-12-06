@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import catalog from "../../../../crates/nessa-sdk/data/models.json" with { type: "json" }
 import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
@@ -5,6 +6,7 @@ import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.
 import { connectClient, waitFor } from "../lib/gateway-stack.mjs"
 import { composerControls, css, keys } from "../lib/selectors.mjs"
 import {
+  openStressConversation,
   selectedStressConversation,
   selectStressModel,
 } from "../lib/stress-conversation.mjs"
@@ -23,7 +25,7 @@ export const plan = {
   knob: "teamChatProfiles",
   needs: ["modelProvider"],
   default: 1,
-  what: "team chats pick a profile in the window: a profile added from the team's page in Settings › Teams (Add profile, its sheet's name, agent and model) is listed by the gateway for the team; in a project the team owns, a new chat with that one profile shows it on the composer and its first message runs bound to it; with a second profile a new chat shows none, Send opens the profile menu instead of sending, and the profile picked there sends the message bound to it",
+  what: "team chats pick a profile in the window: a profile added from the team's page in Settings › Teams (Add profile, its sheet's name, agent and model) is listed by the gateway for the team; in a project the team owns, a new chat with that one profile shows it on the composer and its first message runs bound to it; a chat that still shows that sole default keeps a binding made by another client; with a second profile a new chat shows none, Send opens the profile menu instead of sending, and the profile picked there sends the message bound to it",
   after: 322,
 }
 
@@ -145,6 +147,60 @@ export default async function teamChatProfileStep(run, step, failures) {
     if ((await boundTo(oneId)) !== first.profileId)
       failures.push("the team chat with one profile did not run bound to it")
 
+    const staleId = randomUUID()
+    const staleTitle = prompt(run, STRESS.reply, step, " before binding")
+    const { owners } = await run.client.channels.ownerChoices()
+    const personal = owners.find((each) => each.owner.kind === "person")
+    const teamOwner = owners.find(
+      (each) => each.owner.kind === "group" && each.owner.id === team.groupId,
+    )
+    if (!personal || !teamOwner) {
+      failures.push("the channel's person and team transfer options were not available")
+      return
+    }
+    await run.client.channels.transfer({
+      requestId: `${staleId}-personal`,
+      channelId: channel.channelId,
+      to: personal.owner,
+    })
+    await admin.conversation.create({
+      conversationId: staleId,
+      channelId: channel.channelId,
+      agent: first.agent,
+      model: first.model,
+    })
+    await admin.conversation.submit(admin.conversation.prepare(staleId, staleTitle))
+    const { view } = await settled(
+      run,
+      staleId,
+      new Set(),
+      staleTitle,
+      "completed",
+      failures,
+    )
+    if (!view) return
+    await run.client.channels.transfer({
+      requestId: `${staleId}-team`,
+      channelId: channel.channelId,
+      to: teamOwner.owner,
+    })
+    if ((await boundTo(staleId)) !== undefined) {
+      failures.push("the existing chat was already bound before the stale default read")
+      return
+    }
+    await openStressConversation(page, staleId, staleTitle)
+    if (
+      !(await waitFor(
+        async () => (await chip().getAttribute("aria-label")) === `Profile: ${firstName}`,
+        10_000,
+      ))
+    ) {
+      failures.push(
+        "the unbound chat did not show its sole default before another choice",
+      )
+      return
+    }
+
     const { revision } = await admin.team.profiles(team.groupId)
     const second = await admin.team.saveProfile(revision, {
       ownerId: team.groupId,
@@ -153,6 +209,32 @@ export default async function teamChatProfileStep(run, step, failures) {
       model: first.model,
     })
     made.profiles.push(second.profileId)
+
+    await admin.team.setProfile(staleId, second.profileId)
+    if ((await chip().getAttribute("aria-label")) !== `Profile: ${firstName}`) {
+      failures.push(
+        "the composer refreshed before Send, so the stale default race was missed",
+      )
+      return
+    }
+    const stale = prompt(run, STRESS.reply, step, " cached default")
+    await home().locator(css.field).fill(stale)
+    await home()
+      .getByRole(...composerControls.send)
+      .click({ timeout: 10_000 })
+    const seen = new Set(view.messages.map((message) => message.executionId))
+    await settled(run, staleId, seen, stale, "completed", failures)
+    if ((await boundTo(staleId)) !== second.profileId)
+      failures.push("Send with a stale default replaced the other client's profile")
+    if (
+      !(await waitFor(
+        async () =>
+          (await chip().getAttribute("aria-label")) === `Profile: ${base} second`,
+        10_000,
+      ))
+    )
+      failures.push("the composer did not show the profile kept by the gateway")
+    await shoot("kept")
 
     await page.keyboard.press(keys.newSession)
     await home().locator(css.field).waitFor({ timeout: 15_000 })

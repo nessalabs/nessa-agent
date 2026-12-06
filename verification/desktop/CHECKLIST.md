@@ -67,6 +67,14 @@ Opt-in. Not part of `run-all`. The contract is
 
 ## Alpha startup and stress
 
+- [ ] **Send preserves a team profile chosen after the composer read the sole default.**
+  The composer still shows the cached default when Send is pressed. There is one
+  completed turn, the gateway keeps the other client's profile, and the composer
+  displays that profile after refreshing. An explicit picker choice still binds
+  the selected profile.
+  _Check:_ the `teamChatProfile` step of [conversation stress](scripts/conversation-stress.mjs).
+  Contract: [Send in a team chat on a profile](../../docs/state/services/desktop/workspace/team-chat-profile.md).
+
 - [ ] **An agent-authored thread report names its agent and keeps that origin.**
   The saved report source matches the child conversation and watched turn, and
   the window shows “Agent report from” with the child's chat pill. An ordinary

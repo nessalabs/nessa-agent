@@ -59,6 +59,7 @@ import type { AccessMode } from "../../model/access"
 import type { WorkspaceCommand } from "./commands"
 import {
   profileBound,
+  readChatProfiles,
   profileToBindNow,
   profileStartNow,
   chatProfilesSettled,
@@ -98,8 +99,9 @@ function deliver(
   message: TurnMessage,
   model: ModelRef,
   initiator: Initiator,
+  retrying: boolean,
 ): WorkspaceCommand<Promise<SendOutcome>> {
-  return async (dispatch, getState, { workspace }) => {
+  return async (dispatch, getState, { workspace, newId }) => {
     const asked = sessionOf(getState().workspace, sessionId)
     if (asked && !knownToSource(asked)) await dispatch(chatProfilesSettled(sessionId))
     const state = getState().workspace
@@ -136,7 +138,11 @@ function deliver(
       )
       return "not-asked"
     }
-    const profileId = profileToBindNow(state, sessionId)
+    const binding = profileToBindNow(state, sessionId)
+    const profileIfUnbound = binding?.requestId === undefined
+    const profileRequestId = binding
+      ? (binding.requestId ?? message.defaultProfileRequestId ?? newId())
+      : undefined
     const starting = knownToSource(session)
       ? undefined
       : profileStart
@@ -156,10 +162,22 @@ function deliver(
         ...(message.localImages?.length ? { images: message.localImages } : {}),
         ...(message.spoken ? { spoken: true as const } : {}),
         model: runsOn,
-        ...(profileId
+        ...(binding && profileRequestId !== undefined
           ? {
-              profileId,
-              onProfileBound: () => dispatch(profileBound({ sessionId, profileId })),
+              profileId: binding.profileId,
+              profileIfUnbound,
+              profileRequestId,
+              onProfileBindingResult: (applied) => {
+                const refresh = retrying || (profileIfUnbound && !applied)
+                dispatch(
+                  profileBound({
+                    sessionId,
+                    requestId: profileRequestId,
+                    profileId: refresh ? undefined : binding.profileId,
+                  }),
+                )
+                if (refresh) void dispatch(readChatProfiles(sessionId, true))
+              },
             }
           : {}),
         start: knownToSource(session)
@@ -260,6 +278,7 @@ export function sendMessage({
       at: now(),
       parts: [{ kind: "text", text: content }],
       ...(spoken ? { spoken: true as const } : {}),
+      ...(teamChat(state, sessionId) ? { defaultProfileRequestId: newId() } : {}),
       delivery: { state: "sending" },
     }
     const previous = entry(getState().workspace.outbox, sessionId)
@@ -343,11 +362,12 @@ function deliverOnStagedModel(
   message: TurnMessage,
   model: ModelRef,
   initiator: Initiator,
+  retrying = false,
 ): WorkspaceCommand<Promise<SendOutcome>> {
   return async (dispatch, getState) => {
     const staged = await dispatch(applyStagedModel(sessionId, message))
     if (staged.applied)
-      return dispatch(deliver(sessionId, message, staged.model, initiator))
+      return dispatch(deliver(sessionId, message, staged.model, initiator, retrying))
     if (!holdsOutboxEntry(getState().workspace, sessionId, message)) return "not-asked"
     dispatch(
       sendFailed({
@@ -393,7 +413,7 @@ export function resendMessage({
       (row) => row.id === messageId && row.delivery?.state === "sending",
     )
     if (!admitted) return "not-asked"
-    return dispatch(deliverOnStagedModel(sessionId, admitted, model, initiator))
+    return dispatch(deliverOnStagedModel(sessionId, admitted, model, initiator, true))
   }
 }
 

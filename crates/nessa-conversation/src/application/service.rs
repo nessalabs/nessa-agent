@@ -7390,7 +7390,7 @@ impl ConversationService {
             if let Err(error) = self.inner.environment.erase(&id).await {
                 failures.summary.get_or_insert(error);
             }
-            if let Err(error) = self.forget_profile(&id).await {
+            if let Err(error) = self.forget_profile(&id, record.organization()).await {
                 failures.summary.get_or_insert(error);
             }
             if let Some(store) = self.inner.scheduled_messages.get() {

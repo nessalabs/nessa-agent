@@ -106,3 +106,20 @@ target owner before it plans any profile move.
 - `spec_tprof_003_transfer_moves_then_binds`, `spec_tprof_005_replay_at_a_refreshed_revision`, `spec_tprof_003_inherit_profile`, `spec_tprof_005_replay_before_current_checks` in `crates/nessa-conversation/tests/conversation/team_profiles.rs`; `spec_tprof_005_concurrent_saves_sqlite` and `spec_tprof_005_concurrent_saves_postgres` in `crates/nessa-conversation/tests/conversation/agent_profiles_store.rs`.
 - Stress step `teamProfile`.
 - Model rules checked by the state-models job's negative controls in `scripts/state-docs/probes/team-profile.mjs`.
+
+### Profile binding request ordering
+
+The gateway's profile-binding state owns both the current binding and the
+recorded result of each accepted `conversation.setProfile` request. The
+desktop supplies the intent, and the binding transaction decides the effect.
+
+| Order at the binding store | Result |
+| --- | --- |
+| Request R binds A, its reply is lost, a teammate binds B, then R returns | Return R's recorded result and keep B. |
+| R finds the requested profile already bound, a teammate binds B, then R returns | Return R's recorded no-op and keep B. |
+| The composer reads an unbound chat, a teammate binds B, then the composer submits an implicit A | Record a no-op and keep B. |
+| An implicit A arrives while the chat is unbound | Bind A. A subsequent explicit choice can replace it. |
+| The caller reuses a recorded request ID with a different profile or binding condition | Refuse the conflicting request. |
+| The desktop retries a send after the profile binding reply is lost | Reuse the picker action's request ID. Refresh the binding from the gateway after the reply. |
+| The person picks a profile again, including the same profile | Send a new explicit binding request. A late reply can only clear its own pick. |
+| A profile write and a chat deletion overlap | The conversation's mode lock orders the write before the tombstone, or the tombstone refuses the write. Chat erasure removes binding receipts. |

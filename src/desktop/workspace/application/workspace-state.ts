@@ -1,6 +1,6 @@
 import type { PlaceSwitch } from "../model/project-place"
 import type { ModelChoice } from "../model/model-choice"
-import type { ChatProfilesRead } from "../model/team-chat-profile"
+import type { ChatProfilePick, ChatProfilesRead } from "../model/team-chat-profile"
 /**
  * The workspace as the window holds it: the source's index and the
  * transcripts it has loaded, the new sessions not yet started, where each
@@ -209,7 +209,7 @@ export interface WorkspaceState {
   readonly modelChoices: Readonly<Record<string, ModelChoice>>
   readonly chatProfiles: Readonly<Record<string, ChatProfilesRead>>
   readonly chatProfileReads: Readonly<Record<string, string>>
-  readonly profilePicks: Readonly<Record<string, string>>
+  readonly profilePicks: Readonly<Record<string, ChatProfilePick>>
   readonly chosenModels: Readonly<Record<string, ModelRef>>
   /**
    * The model the person picked in an established session's composer, by

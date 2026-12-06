@@ -58,7 +58,7 @@ describe("team chat profiles", () => {
       source.send({
         ...first,
         profileId: "pf_two",
-        onProfileBound: () => bound.push("bound"),
+        onProfileBindingResult: () => bound.push("bound"),
       }),
     ).rejects.toBeDefined()
     expect(bound).toEqual(["bound", "sent"])
@@ -69,7 +69,32 @@ describe("team chat profiles", () => {
     expect(gateway.calls.find((call) => call.method === "setProfile")?.args).toEqual([
       chat,
       "pf_two",
+      expect.objectContaining({ requestId: expect.any(String) }),
     ])
+    source.dispose()
+  })
+
+  it("sends on the existing binding when the implicit default loses the race", async () => {
+    const { gateway, source } = ready()
+    gateway.profileBindings.set(chat, "pf_two")
+    const replies: (boolean | undefined)[] = []
+    await source.send({
+      ...first,
+      start: undefined,
+      profileId: "pf_one",
+      profileRequestId: "implicit-profile",
+      profileIfUnbound: true,
+      onProfileBindingResult: (applied) => replies.push(applied),
+    })
+
+    expect(gateway.calls.find((call) => call.method === "setProfile")?.args).toEqual([
+      chat,
+      "pf_one",
+      { requestId: "implicit-profile", ifUnbound: true },
+    ])
+    expect(replies).toEqual([false])
+    expect(gateway.profileBindings.get(chat)).toBe("pf_two")
+    expect(gateway.count("send")).toBe(1)
     source.dispose()
   })
 
@@ -90,7 +115,7 @@ describe("team chat profiles", () => {
       source.send({
         ...first,
         profileId: "pf_two",
-        onProfileBound: () => bound.push("bound"),
+        onProfileBindingResult: () => bound.push("bound"),
       }),
     ).rejects.toBeDefined()
     expect(bound).toEqual([])

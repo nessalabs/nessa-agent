@@ -60,6 +60,7 @@ export type TeamApi = {
   setProfile(
     conversationId: string,
     profileId: string,
+    options?: { readonly requestId?: string; readonly ifUnbound?: boolean },
   ): Promise<ConversationMutationResult>
   githubApp(): Promise<GithubAppReadResult>
   registerGithubApp(githubOrganization?: string): Promise<GithubAppRegisterResult>
@@ -128,11 +129,12 @@ export function createTeamApi(port: RpcRequester, newRequestId: () => string): T
       connectorRef(ProductMethod.ConnectorAuthorize, revision, connectorId),
     revokeConnector: (revision, connectorId) =>
       connectorRef(ProductMethod.ConnectorRevoke, revision, connectorId),
-    setProfile: (conversationId, profileId) =>
+    setProfile: (conversationId, profileId, options) =>
       ask(ProductMethod.ConversationSetProfile, {
         conversationId,
-        requestId: newRequestId(),
+        requestId: options?.requestId ?? newRequestId(),
         profileId,
+        ...(options?.ifUnbound ? { ifUnbound: true } : {}),
       }),
     githubApp: () => ask(ProductMethod.GithubAppRead, {}),
     registerGithubApp: (githubOrganization) =>

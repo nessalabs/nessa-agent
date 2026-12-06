@@ -1,5 +1,6 @@
 use super::*;
 use crate::application::agent_profiles::{profile_id_from_entropy, ProfileRefusal};
+use nessa_auth::domain::PrincipalId;
 use nessa_mcp_authorization::application::team_connectors::ConnectorRefusal;
 use nessa_sql::Epoch;
 use std::path::Path;
@@ -159,10 +160,22 @@ async fn suite(open: impl Fn(u64) -> TeamProfileStore) {
     let read = AgentProfiles::read(&store, &org).await.unwrap();
     assert_eq!(read.revision, Revision::new(2));
     assert!(read.profiles[&red.id].connectors.contains(&slack.id));
+    let request = BindingRequest {
+        principal: PrincipalId::new("reviewer").unwrap(),
+        id: "bind-red".into(),
+        if_unbound: false,
+    };
     assert_eq!(
-        ProfileBindings::bind(&store, &org, &conversation(1), &red.id, &team())
-            .await
-            .unwrap(),
+        ProfileBindings::bind(
+            &store,
+            &org,
+            &conversation(1),
+            &red.id,
+            &team(),
+            Some(&request)
+        )
+        .await
+        .unwrap(),
         BindingApplied::Committed
     );
     assert_eq!(
@@ -171,7 +184,8 @@ async fn suite(open: impl Fn(u64) -> TeamProfileStore) {
             &org,
             &conversation(2),
             &profile(7, AgentId::Codex).id,
-            &team()
+            &team(),
+            None,
         )
         .await
         .unwrap(),
@@ -183,7 +197,8 @@ async fn suite(open: impl Fn(u64) -> TeamProfileStore) {
             &org,
             &conversation(2),
             &red.id,
-            &GroupId::new("group-blue").unwrap()
+            &GroupId::new("group-blue").unwrap(),
+            None,
         )
         .await
         .unwrap(),
@@ -260,6 +275,22 @@ async fn suite(open: impl Fn(u64) -> TeamProfileStore) {
         .unwrap()
         .connectors
         .is_empty());
+    assert_eq!(
+        successor
+            .binding_reply(&org, &conversation(1), &red.id, &request)
+            .await
+            .unwrap(),
+        Some(BindingApplied::Committed),
+    );
+    assert_eq!(successor.bound(&conversation(1)).await.unwrap(), None,);
+    successor.erase(&org, &conversation(1)).await.unwrap();
+    assert_eq!(
+        successor
+            .binding_reply(&org, &conversation(1), &red.id, &request)
+            .await
+            .unwrap(),
+        None,
+    );
 }
 
 #[tokio::test]

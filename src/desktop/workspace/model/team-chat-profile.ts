@@ -10,6 +10,11 @@ export interface ChatProfile {
   readonly access: AccessMode
 }
 
+export interface ChatProfilePick {
+  readonly profileId: string
+  readonly requestId: string
+}
+
 export interface ChatProfiles {
   readonly profiles: ChatProfile[]
   readonly bound?: string
