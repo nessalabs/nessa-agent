@@ -178,6 +178,7 @@ pub(super) struct LocalProduct {
     pub(super) restart: Arc<crate::core::self_restart::SelfRestart>,
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     pub(super) deployment_secrets: Option<super::stores::secrets::DeploymentSecrets>,
+    pub(super) github_app: Option<super::github_app::TeamGithubApp>,
 }
 
 #[cfg(unix)]
@@ -291,7 +292,7 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     #[cfg(unix)]
-    let (workspace_service, cloud_boxes_service) = {
+    let (workspace_service, cloud_boxes_service, cloud_aws_service) = {
         let boat_app = boat_app();
         let boat_oauth: Option<Arc<dyn BoatAuthorization>> = BoatOAuthHttps::new(boat_app.clone())
             .map(|oauth| Arc::new(oauth) as Arc<dyn BoatAuthorization>);
@@ -350,6 +351,12 @@ pub(super) async fn product_state(
                 Arc::new(GitHubBoxReleases::default()),
             ),
         };
+        let cloud_aws = (config.hosted_identity().is_none()
+            && config.served_origin() == crate::core::served_origin::ServedOrigin::Loopback)
+            .then(|| {
+                super::cloud_aws::compose(box_releases.clone(), namespace.join("aws-setup-audit"))
+            })
+            .flatten();
         let cloud_boxes = Arc::new(CloudBoxes::new(
             vec![
                 CloudBoxBackend {
@@ -386,7 +393,7 @@ pub(super) async fn product_state(
             ])),
             audit,
         ));
-        (workspaces, cloud_boxes)
+        (workspaces, cloud_boxes, cloud_aws)
     };
     let inventory =
         Arc::new(CommittedInventory::open(namespace, Arc::new(SystemClock)).map_err(setup_error)?);
@@ -534,12 +541,14 @@ pub(super) async fn product_state(
     let deployment_secrets =
         super::stores::secrets::DeploymentSecrets::compose(config, leader).await?;
     let ledger = super::egress::ledger_routes(config);
+    let github_app = super::github_app::TeamGithubApp::compose(deployment_secrets.as_ref());
     let sandboxes = super::sandboxes::LeaderSandboxes::compose(
         config,
         leader,
         organization.clone(),
         deployment_secrets.as_ref(),
         ledger.as_ref().map(|ledger| ledger.revocations.clone()),
+        github_app.as_ref(),
         telemetry.clone(),
     )?;
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
@@ -891,6 +900,9 @@ pub(super) async fn product_state(
         product = product
             .with_workspaces(workspace_service)
             .with_cloud_boxes(cloud_boxes_service);
+        if let Some(desk) = cloud_aws_service {
+            product = product.with_cloud_aws(desk);
+        }
     }
     #[cfg(unix)]
     if let Some(github) = github {
@@ -1110,6 +1122,7 @@ pub(super) async fn product_state(
         restart,
         sandboxes,
         deployment_secrets,
+        github_app,
     })
 }
 

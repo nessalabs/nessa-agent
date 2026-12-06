@@ -1233,6 +1233,69 @@
       "destructive": false
     },
     {
+      "name": "cloud.aws.profiles",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "cloud.aws.begin",
+      "params": "AwsSetupBeginParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.aws.read",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "cloud.aws.plan",
+      "params": "AwsSetupPlanParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.aws.back",
+      "params": "AwsSetupPressParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.aws.approve",
+      "params": "AwsSetupPressParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "cloud.aws.remove",
+      "params": "AwsSetupPressParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "cloud.aws.again",
+      "params": "AwsSetupPressParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.aws.close",
+      "params": "AwsSetupCloseParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "cloud.boxes.list",
       "params": null,
       "grant": "credential.manage",
@@ -1728,6 +1791,20 @@
       "grant": "conversation.write",
       "readOnly": false,
       "destructive": true
+    },
+    {
+      "name": "githubApp.read",
+      "params": "GithubAppReadParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "githubApp.register",
+      "params": "GithubAppRegisterParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
     }
   ]
 }

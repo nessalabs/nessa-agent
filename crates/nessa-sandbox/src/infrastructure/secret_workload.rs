@@ -1,12 +1,21 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    fmt,
+    sync::Arc,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 use async_trait::async_trait;
 use nessa_deployment::DeploymentId;
-use rcgen::{Issuer, KeyPair};
+use rcgen::{Issuer, KeyPair, PublicKeyData};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use x509_parser::{certificate::X509Certificate, pem::Pem};
 use zeroize::Zeroizing;
 
-use super::workload_signing::{generate_root, issue_leaf, issue_server_leaf, signing};
+use super::{
+    labels::hex,
+    workload_signing::{generate_root, issue_leaf, issue_server_leaf, signing},
+};
 use crate::{
     application::{
         sandbox_root_ca, IssueError, SandboxSecrets, WorkloadCertificate, WorkloadIssuer,
@@ -78,6 +87,160 @@ fn stored_issuer(
     let root_key = KeyPair::from_pem(&key_pem).map_err(signing)?;
     let issuer = Issuer::from_ca_cert_pem(&material.cert_pem, root_key).map_err(signing)?;
     Ok((material.cert_pem, issuer))
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ImportError {
+    Certificate(String),
+    Key(String),
+    NotAnAuthority,
+    NotSelfSigned,
+    OtherKey,
+    NotInForce,
+    Store(String),
+}
+
+impl fmt::Display for ImportError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Certificate(detail) => write!(
+                formatter,
+                "the certificate file must hold one PEM certificate: {detail}"
+            ),
+            Self::Key(detail) => {
+                write!(
+                    formatter,
+                    "the key file must hold one PKCS#8 PEM private key (BEGIN PRIVATE KEY): {detail}"
+                )
+            }
+            Self::NotAnAuthority => formatter.write_str(
+                "the certificate is not a certificate authority that may sign certificates",
+            ),
+            Self::NotSelfSigned => formatter
+                .write_str("the certificate is not a root: it is not signed by its own key"),
+            Self::OtherKey => formatter.write_str("the key is not the certificate's key"),
+            Self::NotInForce => {
+                formatter.write_str("the certificate is not in force now (not yet, or expired)")
+            }
+            Self::Store(detail) => write!(formatter, "the root was not stored: {detail}"),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ImportedRoot {
+    pub fingerprint: String,
+    pub replaced: Option<String>,
+    pub not_after_secs: u64,
+}
+
+const KEY_BEGIN: &str = "-----BEGIN PRIVATE KEY-----";
+const KEY_END: &str = "-----END PRIVATE KEY-----";
+const CERTIFICATE_BEGIN: &str = "-----BEGIN CERTIFICATE-----";
+const CERTIFICATE_END: &str = "-----END CERTIFICATE-----";
+
+fn only_block<'a>(text: &'a str, begin: &str, end: &str) -> Option<&'a str> {
+    let block = text.trim();
+    (block.starts_with(begin) && block.ends_with(end) && block.matches("-----BEGIN").count() == 1)
+        .then_some(block)
+}
+
+fn only_certificate(cert_pem: &str) -> Result<Pem, ImportError> {
+    let cert_pem = only_block(cert_pem, CERTIFICATE_BEGIN, CERTIFICATE_END)
+        .ok_or_else(|| ImportError::Certificate("not one CERTIFICATE block".to_owned()))?;
+    let mut found = Pem::iter_from_buffer(cert_pem.as_bytes());
+    let first = found
+        .next()
+        .ok_or_else(|| ImportError::Certificate("no PEM block".to_owned()))?
+        .map_err(|error| ImportError::Certificate(error.to_string()))?;
+    if first.label != "CERTIFICATE" {
+        return Err(ImportError::Certificate(format!("a {} block", first.label)));
+    }
+    if found.next().is_some() {
+        return Err(ImportError::Certificate(
+            "more than one PEM block".to_owned(),
+        ));
+    }
+    Ok(first)
+}
+
+fn fingerprint_of(cert_pem: &str) -> Option<String> {
+    only_certificate(cert_pem)
+        .ok()
+        .map(|pem| hex(&Sha256::digest(&pem.contents)))
+}
+
+fn checked(cert_pem: &str, key_pem: &str, now: SystemTime) -> Result<(String, u64), ImportError> {
+    let pem = only_certificate(cert_pem)?;
+    let certificate: X509Certificate<'_> = pem
+        .parse_x509()
+        .map_err(|error| ImportError::Certificate(error.to_string()))?;
+    let signs = match certificate.key_usage() {
+        Ok(Some(usage)) => usage.value.key_cert_sign(),
+        Ok(None) => true,
+        Err(_) => false,
+    };
+    if !certificate.is_ca() || !signs {
+        return Err(ImportError::NotAnAuthority);
+    }
+    if certificate.subject().as_raw() != certificate.issuer().as_raw()
+        || certificate.verify_signature(None).is_err()
+    {
+        return Err(ImportError::NotSelfSigned);
+    }
+    let key_pem = only_block(key_pem, KEY_BEGIN, KEY_END)
+        .ok_or_else(|| ImportError::Key("not one PRIVATE KEY block".to_owned()))?;
+    let key = KeyPair::from_pem(key_pem).map_err(|error| ImportError::Key(error.to_string()))?;
+    if key.subject_public_key_info() != certificate.public_key().raw {
+        return Err(ImportError::OtherKey);
+    }
+    let now_secs = now
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|since| i64::try_from(since.as_secs()).ok())
+        .ok_or(ImportError::NotInForce)?;
+    let validity = certificate.validity();
+    if validity.not_before.timestamp() > now_secs || validity.not_after.timestamp() <= now_secs {
+        return Err(ImportError::NotInForce);
+    }
+    Issuer::from_ca_cert_pem(cert_pem.trim(), key)
+        .map_err(|error| ImportError::Certificate(error.to_string()))?;
+    let not_after_secs =
+        u64::try_from(validity.not_after.timestamp()).map_err(|_| ImportError::NotInForce)?;
+    Ok((hex(&Sha256::digest(&pem.contents)), not_after_secs))
+}
+
+pub fn import_root(
+    secrets: &dyn SandboxSecrets,
+    cert_pem: &str,
+    key_pem: &str,
+    now: SystemTime,
+) -> Result<ImportedRoot, ImportError> {
+    let (fingerprint, not_after_secs) = checked(cert_pem, key_pem, now)?;
+    let store = |error: crate::application::SecretError| ImportError::Store(error.to_string());
+    let replaced = secrets
+        .read(&sandbox_root_ca())
+        .map_err(store)?
+        .and_then(|held| serde_json::from_slice::<RootMaterial>(&held).ok())
+        .and_then(|held| {
+            drop(Zeroizing::new(held.key_pem));
+            fingerprint_of(&held.cert_pem)
+        });
+    let material = Zeroizing::new(
+        serde_json::to_vec(&RootMaterial {
+            cert_pem: format!("{}\n", cert_pem.trim()),
+            key_pem: format!("{}\n", key_pem.trim()),
+        })
+        .map_err(|error| ImportError::Store(error.to_string()))?,
+    );
+    secrets
+        .write(&sandbox_root_ca(), &material)
+        .map_err(store)?;
+    Ok(ImportedRoot {
+        fingerprint,
+        replaced,
+        not_after_secs,
+    })
 }
 
 #[async_trait]

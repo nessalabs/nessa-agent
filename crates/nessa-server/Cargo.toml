@@ -101,6 +101,7 @@ nessa-secrets = { path = "../nessa-secrets" }
 nessa-kms-aws = { path = "../nessa-kms-aws" }
 nessa-cognito-aws = { path = "../nessa-cognito-aws" }
 nessa-aws = { path = "../nessa-aws" }
+nessa-aws-setup = { path = "../nessa-aws-setup" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-sandbox = { path = "../nessa-sandbox" }
 

@@ -2706,7 +2706,9 @@ async fn dispatch_authorized(
         | ProductMethod::ConnectorCreate
         | ProductMethod::ConnectorRemove
         | ProductMethod::ConnectorAuthorize
-        | ProductMethod::ConnectorRevoke => {
+        | ProductMethod::ConnectorRevoke
+        | ProductMethod::GithubAppRead
+        | ProductMethod::GithubAppRegister => {
             super::team_profiles::dispatch(state, session, method, frame).await
         }
         ProductMethod::GroupList
@@ -2864,6 +2866,15 @@ async fn dispatch_authorized(
         ProductMethod::CloudRead | ProductMethod::CloudChoose => {
             super::cloud::dispatch(state, session, frame).await
         }
+        ProductMethod::CloudAwsProfiles
+        | ProductMethod::CloudAwsBegin
+        | ProductMethod::CloudAwsRead
+        | ProductMethod::CloudAwsPlan
+        | ProductMethod::CloudAwsBack
+        | ProductMethod::CloudAwsApprove
+        | ProductMethod::CloudAwsRemove
+        | ProductMethod::CloudAwsAgain
+        | ProductMethod::CloudAwsClose => super::cloud_aws::dispatch(state, session, frame).await,
         ProductMethod::CloudBoxesList
         | ProductMethod::CloudBoxesCreate
         | ProductMethod::CloudBoxesEnsure

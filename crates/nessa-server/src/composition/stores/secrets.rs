@@ -779,19 +779,134 @@ mod tests {
     }
 
     #[test]
+    fn spec_srca_004_a_shared_deployment_outside_ci_starts_only_with_an_imported_root() {
+        use crate::composition::sandboxes::{ensure_root, RootSource};
+        use nessa_gateway::env::Stage;
+        for (shared, stage, source) in [
+            (true, Stage::Prod, RootSource::Imported),
+            (true, Stage::Dev, RootSource::Imported),
+            (true, Stage::Ci, RootSource::MadeHere),
+            (false, Stage::Prod, RootSource::MadeHere),
+            (false, Stage::Ci, RootSource::MadeHere),
+        ] {
+            assert_eq!(RootSource::of(shared, stage), source, "{shared} {stage:?}");
+        }
+        let (rows, wraps) = (MemorySealedRows::new(), wraps());
+        let secrets = leader(&rows, &wraps, 2).sandbox_secrets();
+        let refused = ensure_root(secrets.as_ref(), RootSource::Imported).unwrap_err();
+        assert!(refused.contains("import-sandbox-ca"), "{refused}");
+        assert!(secrets.read(&sandbox_root_ca()).unwrap().is_none());
+        ensure_root(secrets.as_ref(), RootSource::MadeHere).unwrap();
+        ensure_root(secrets.as_ref(), RootSource::Imported).unwrap();
+    }
+
+    #[test]
     fn spec_dsec_007_the_sandbox_root_is_made_once() {
         let (rows, wraps) = (MemorySealedRows::new(), wraps());
         let first = leader(&rows, &wraps, 2).sandbox_secrets();
         assert!(first.read(&sandbox_root_ca()).unwrap().is_none());
-        crate::composition::sandboxes::ensure_root(first.as_ref()).unwrap();
+        crate::composition::sandboxes::ensure_root(
+            first.as_ref(),
+            crate::composition::sandboxes::RootSource::MadeHere,
+        )
+        .unwrap();
         let made = first.read(&sandbox_root_ca()).unwrap().unwrap();
-        crate::composition::sandboxes::ensure_root(first.as_ref()).unwrap();
+        crate::composition::sandboxes::ensure_root(
+            first.as_ref(),
+            crate::composition::sandboxes::RootSource::MadeHere,
+        )
+        .unwrap();
 
         let second = leader(&rows, &wraps, 3).sandbox_secrets();
-        crate::composition::sandboxes::ensure_root(second.as_ref()).unwrap();
+        crate::composition::sandboxes::ensure_root(
+            second.as_ref(),
+            crate::composition::sandboxes::RootSource::MadeHere,
+        )
+        .unwrap();
         assert_eq!(
             second.read(&sandbox_root_ca()).unwrap().unwrap().as_slice(),
             made.as_slice()
         );
+    }
+}
+
+const GITHUB_APP: &str = "github-app";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredGithubApp {
+    app_id: u64,
+    slug: String,
+    owner: String,
+    private_key: String,
+}
+
+#[async_trait]
+impl nessa_gateway::github::application::GithubAppRegistry for DeploymentSecrets {
+    async fn read(
+        &self,
+    ) -> Result<
+        Option<nessa_gateway::github::application::GithubAppRegistration>,
+        nessa_gateway::github::application::RegistryFailure,
+    > {
+        use nessa_gateway::github::application::{
+            AppPrivateKey, GithubAppRegistration, RegistryFailure,
+        };
+        let secrets = self.clone();
+        let found = tokio::task::spawn_blocking(move || {
+            let at = SecretRef::new(SecretScope::Org, GITHUB_APP).map_err(|_| ())?;
+            secrets.store.load(&at).map_err(|_| ())
+        })
+        .await
+        .map_err(|_| RegistryFailure::Unavailable)?
+        .map_err(|()| RegistryFailure::Unavailable)?;
+        let Some(stored) = found else {
+            return Ok(None);
+        };
+        let read: StoredGithubApp = serde_json::from_slice(stored.body.expose())
+            .map_err(|_| RegistryFailure::Unavailable)?;
+        let key = AppPrivateKey::new(read.private_key).ok_or(RegistryFailure::Unavailable)?;
+        Ok(Some(GithubAppRegistration {
+            app_id: read.app_id,
+            slug: read.slug,
+            owner: read.owner,
+            key,
+        }))
+    }
+
+    async fn create(
+        &self,
+        registration: &nessa_gateway::github::application::GithubAppRegistration,
+    ) -> Result<
+        nessa_gateway::github::application::Registered,
+        nessa_gateway::github::application::RegistryFailure,
+    > {
+        use nessa_gateway::github::application::{Registered, RegistryFailure};
+        let body = Zeroizing::new(
+            serde_json::to_vec(&StoredGithubApp {
+                app_id: registration.app_id,
+                slug: registration.slug.clone(),
+                owner: registration.owner.clone(),
+                private_key: registration.key.expose().to_owned(),
+            })
+            .map_err(|_| RegistryFailure::Unavailable)?,
+        );
+        let secrets = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let at = SecretRef::new(SecretScope::Org, GITHUB_APP).map_err(|_| ())?;
+            match secrets.store.apply(
+                secrets.epoch,
+                &at,
+                SecretRevision::ABSENT,
+                &SecretBody::new(&body),
+            ) {
+                Ok(SecretApplied::Applied(_)) => Ok(Registered::Created),
+                Ok(SecretApplied::Stale(_)) => Ok(Registered::AlreadyRegistered),
+                Ok(SecretApplied::Deposed) | Err(_) => Err(()),
+            }
+        })
+        .await
+        .map_err(|_| RegistryFailure::Unavailable)?
+        .map_err(|()| RegistryFailure::Unavailable)
     }
 }

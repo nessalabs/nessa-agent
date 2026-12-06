@@ -5130,6 +5130,157 @@ export interface CloudChoice {
   /** The cloud chosen for new thread VMs. */
   cloud: Cloud
 }
+/** Typed refusals of the AWS setup methods. Unavailable: this gateway does not offer the setup. Not open: no setup is open. Moved on: the press named a setup or an attempt that is over. Denied, unavailable and stuck say why opening the profile's AWS clients or reading the release failed. Audit unavailable: the record of who asked for a change in AWS could not be kept, so the change was not asked for or its record is missing. */
+export const AwsSetupErrorCode = {
+  InvalidRequest: "invalid_request",
+  AwsSetupUnavailable: "aws_setup_unavailable",
+  AwsSetupNotOpen: "aws_setup_not_open",
+  AwsSetupMovedOn: "aws_setup_moved_on",
+  AwsProfileUnknown: "aws_profile_unknown",
+  AwsRegionNeeded: "aws_region_needed",
+  AwsDenied: "aws_denied",
+  AwsUnavailable: "aws_unavailable",
+  AwsStackStuck: "aws_stack_stuck",
+  AwsAuditUnavailable: "aws_audit_unavailable",
+} as const
+export type AwsSetupErrorCode = (typeof AwsSetupErrorCode)[keyof typeof AwsSetupErrorCode]
+/** How an AWS profile gets its keys. */
+export const AwsProfileKind = {
+  Keys: "keys",
+  SingleSignOn: "singleSignOn",
+  AssumedRole: "assumedRole",
+  Process: "process",
+  Other: "other",
+} as const
+export type AwsProfileKind = (typeof AwsProfileKind)[keyof typeof AwsProfileKind]
+/** One AWS profile found on this computer. */
+export interface AwsProfile {
+  /** Profile name as the AWS files spell it. */
+  name: string
+  /** Region the profile names, when it names one. */
+  region?: string
+  /** How the profile gets its keys. */
+  kind: AwsProfileKind
+}
+/** The AWS profiles this computer has. */
+export interface AwsProfilesResult {
+  /** Profiles in the AWS config and credentials files, in file order. At most 64. */
+  profiles: AwsProfile[]
+  /** True when the files hold more profiles than are listed. */
+  truncated: boolean
+}
+/** Where the AWS team gateway setup stands. */
+export const AwsSetupStep = {
+  Looking: "looking",
+  Foreign: "foreign",
+  Offering: "offering",
+  Planning: "planning",
+  Shown: "shown",
+  Executing: "executing",
+  Following: "following",
+  Protecting: "protecting",
+  Verifying: "verifying",
+  Removable: "removable",
+  Removing: "removing",
+  Ready: "ready",
+  Undone: "undone",
+  NotServing: "notServing",
+} as const
+export type AwsSetupStep = (typeof AwsSetupStep)[keyof typeof AwsSetupStep]
+/** What the setup offers to do to the stack. */
+export const AwsSetupOffer = { Create: "create", Update: "update" } as const
+export type AwsSetupOffer = (typeof AwsSetupOffer)[keyof typeof AwsSetupOffer]
+/** What a change set does to one resource. */
+export const AwsChangeAction = { Add: "add", Modify: "modify", Remove: "remove" } as const
+export type AwsChangeAction = (typeof AwsChangeAction)[keyof typeof AwsChangeAction]
+/** One resource a change set would change. */
+export interface AwsChange {
+  /** What happens to the resource. */
+  action: AwsChangeAction
+  /** The resource's name in the template. */
+  logicalId: string
+  /** The resource's CloudFormation type. */
+  kind: string
+  /** True when the change replaces the resource instead of changing it in place. */
+  replaces: boolean
+}
+/** Why the setup's last step did not finish. */
+export interface AwsSetupTrouble {
+  /** Stable code for the kind of trouble. */
+  code: string
+  /** What AWS or this computer said. */
+  message: string
+}
+/** The AWS team gateway setup as the gateway holds it. */
+export interface AwsSetupView {
+  /** Names this setup; a press must carry it. */
+  setup: number
+  /** Names this attempt within the setup; a press must carry it. */
+  run: number
+  /** The AWS profile the setup uses. */
+  profile: string
+  /** The AWS region the setup works in. */
+  region: string
+  /** The Nessa release the setup installs. */
+  release: string
+  /** Where the setup stands. */
+  step: AwsSetupStep
+  /** What is offered, planned or shown, when the step has one. */
+  offer?: AwsSetupOffer
+  /** The changes of the change set being shown or applied. At most 256. */
+  changes: AwsChange[]
+  /** True when the change set holds more changes than are listed. */
+  truncated: boolean
+  /** Why the last step did not finish, when it did not. */
+  trouble?: AwsSetupTrouble
+}
+/** The setup after a request. */
+export interface AwsSetupResult {
+  /** The setup after the request was taken. */
+  setup: AwsSetupView
+}
+/** The open AWS setup, when there is one. */
+export interface AwsSetupReadResult {
+  /** The open setup, absent when none is open. */
+  setup?: AwsSetupView
+}
+/** Open a setup for one AWS profile, leaving any earlier one. */
+export interface AwsSetupBeginParams {
+  /** The AWS profile to use. */
+  profile: string
+  /** The region to work in when the profile names none or another is wanted. */
+  region?: string
+}
+/** What the admin fills in for a first setup. */
+export interface AwsSetupForm {
+  /** The name the gateway will answer at. */
+  gatewayAddress: string
+  /** The Route 53 zone that holds the name, when AWS should make the record. */
+  hostedZoneId?: string
+  /** The first admin's email address. */
+  adminEmail: string
+}
+/** Ask AWS for the change set of what is offered. */
+export interface AwsSetupPlanParams {
+  /** The setup the window saw. */
+  setup: number
+  /** The attempt the window saw. */
+  run: number
+  /** The form, for a first setup. */
+  form?: AwsSetupForm
+}
+/** A press on the setup the window saw. */
+export interface AwsSetupPressParams {
+  /** The setup the window saw. */
+  setup: number
+  /** The attempt the window saw. */
+  run: number
+}
+/** Close a setup; AWS keeps whatever it was doing. */
+export interface AwsSetupCloseParams {
+  /** The setup to close. */
+  setup: number
+}
 /** Lifecycle state of a persistent cloud gateway VM. */
 export const CloudBoxState = {
   Provisioning: "provisioning",
@@ -6805,6 +6956,37 @@ export interface BudgetSetParams {
   period: BudgetPeriod
   limitMicros: CostMicros
 }
+/** No parameters. */
+export interface GithubAppReadParams {}
+/** The organization's own GitHub App, which every GitHub App connector is an installation of. Its private key never leaves the gateway. */
+export interface GithubAppReadResult {
+  /** Whether the organization registered its App. */
+  registered: boolean
+  /** Present when registered. */
+  appId?: number
+  /** Present when registered. */
+  slug?: string
+  /** The GitHub account or organization that owns the App. Present when registered. */
+  owner?: string
+  /** Where an admin installs the App on repositories. Present when registered. */
+  installUrl?: string
+}
+/** Start registering the organization's GitHub App through GitHub's manifest flow. */
+export interface GithubAppRegisterParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The GitHub organization to create the App in. Absent: the admin's own GitHub account. */
+  githubOrganization?: string
+}
+/** Result of githubApp.register. pending carries a start link on this gateway's own origin: the browser that opens it first is the attempt's session, creates the App on GitHub, and confirms the App GitHub names before it is kept. Starting again supersedes an open attempt. */
+export interface GithubAppRegisterResult {
+  /** registered: the organization already has its App. */
+  status: "pending" | "registered"
+  /** Present for pending. */
+  startUrl?: string
+  /** When the attempt expires. Present for pending. */
+  deadlineMs?: number
+}
 /** Result of connector.authorize. pending_consent carries the consent URL, whose redirect is the cell's one callback host and whose state is <deployment>.<attempt nonce>: the nonce is 128 random bits held only by this attempt on the leader, with the attempt's PKCE verifier. The callback stores nothing: the admin who started the attempt confirms the account the provider returned, in the browser session that started it, before the token is kept. An attempt the leader holds when it loses the lease is gone: authorize again. */
 export interface ConnectorAuthorizeResult {
   /** What authorize settled to. */
@@ -6845,7 +7027,7 @@ export interface ConnectorCreateParams {
   /** github_app: the installation id. */
   installationId?: number
 }
-/** Why the gateway refused a connector method; nothing changed. connector_in_use: a profile still attaches it (remove). connector_busy: a refresh or revoke of it is in flight. Others as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). connector_forbidden: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin). */
+/** Why the gateway refused a connector method; nothing changed. github_app_not_registered: a github_app connector needs the organization's GitHub App (githubApp.register). github_installation_unknown: GitHub has no installation of the organization's App with that id. github_app_unavailable: the App's key or GitHub could not be reached. connector_in_use: a profile still attaches it (remove). connector_busy: a refresh or revoke of it is in flight. Others as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). connector_forbidden: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin). */
 export const ConnectorErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -6860,6 +7042,9 @@ export const ConnectorErrorCode = {
   ConnectorStoreUnavailable: "connector_store_unavailable",
   AuditUnavailable: "audit_unavailable",
   ConnectorForbidden: "connector_forbidden",
+  GithubAppNotRegistered: "github_app_not_registered",
+  GithubAppUnavailable: "github_app_unavailable",
+  GithubInstallationUnknown: "github_installation_unknown",
 } as const
 export type ConnectorErrorCode =
   (typeof ConnectorErrorCode)[keyof typeof ConnectorErrorCode]
@@ -7348,7 +7533,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 262,
+  maxReadyMethods: 273,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7749,6 +7934,15 @@ export const ProductMethod = {
   CloudRead: "cloud.read",
   CloudChoose: "cloud.choose",
   PreviewOpen: "preview.open",
+  CloudAwsProfiles: "cloud.aws.profiles",
+  CloudAwsBegin: "cloud.aws.begin",
+  CloudAwsRead: "cloud.aws.read",
+  CloudAwsPlan: "cloud.aws.plan",
+  CloudAwsBack: "cloud.aws.back",
+  CloudAwsApprove: "cloud.aws.approve",
+  CloudAwsRemove: "cloud.aws.remove",
+  CloudAwsAgain: "cloud.aws.again",
+  CloudAwsClose: "cloud.aws.close",
   CloudBoxesList: "cloud.boxes.list",
   CloudBoxesCreate: "cloud.boxes.create",
   CloudBoxesEnsure: "cloud.boxes.ensure",
@@ -7836,6 +8030,8 @@ export const ProductMethod = {
   ConversationSetProfile: "conversation.setProfile",
   ConnectorAuthorize: "connector.authorize",
   ConnectorRevoke: "connector.revoke",
+  GithubAppRead: "githubApp.read",
+  GithubAppRegister: "githubApp.register",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -8034,6 +8230,15 @@ export const productReadyMethods = [
   "cloud.read",
   "cloud.choose",
   "preview.open",
+  "cloud.aws.profiles",
+  "cloud.aws.begin",
+  "cloud.aws.read",
+  "cloud.aws.plan",
+  "cloud.aws.back",
+  "cloud.aws.approve",
+  "cloud.aws.remove",
+  "cloud.aws.again",
+  "cloud.aws.close",
   "cloud.boxes.list",
   "cloud.boxes.create",
   "cloud.boxes.ensure",
@@ -8121,6 +8326,8 @@ export const productReadyMethods = [
   "conversation.setProfile",
   "connector.authorize",
   "connector.revoke",
+  "githubApp.read",
+  "githubApp.register",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -8300,6 +8507,15 @@ export const productMethodGrants = {
   "cloud.read": "credential.manage",
   "cloud.choose": "credential.manage",
   "preview.open": "credential.manage",
+  "cloud.aws.profiles": "credential.manage",
+  "cloud.aws.begin": "credential.manage",
+  "cloud.aws.read": "credential.manage",
+  "cloud.aws.plan": "credential.manage",
+  "cloud.aws.back": "credential.manage",
+  "cloud.aws.approve": "credential.manage",
+  "cloud.aws.remove": "credential.manage",
+  "cloud.aws.again": "credential.manage",
+  "cloud.aws.close": "credential.manage",
   "cloud.boxes.list": "credential.manage",
   "cloud.boxes.create": "credential.manage",
   "cloud.boxes.ensure": "credential.manage",
@@ -8387,4 +8603,6 @@ export const productMethodGrants = {
   "conversation.setProfile": "conversation.write",
   "connector.authorize": "conversation.write",
   "connector.revoke": "conversation.write",
+  "githubApp.read": "conversation.write",
+  "githubApp.register": "conversation.write",
 } as const

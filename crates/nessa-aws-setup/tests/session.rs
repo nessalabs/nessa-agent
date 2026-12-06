@@ -1,12 +1,13 @@
 use async_trait::async_trait;
 use nessa_aws::{AwsCredentials, AwsKeys, SecretValue, StaticKeys};
 use nessa_aws_setup::application::{
-    Form, HostImages, Plan, Release, Releases, SetupSession, StackError, Stacks,
+    Answer, Audited, Change, Form, HostImages, Plan, Release, Releases, SetupSession, StackError,
+    Stacks, Stage, Subject, Write,
 };
 use nessa_aws_setup::infrastructure::fake::{self, FakeCloudFormation};
 use nessa_aws_setup::infrastructure::{
-    CloudFormationStacks, GatewayOrigin, GatewayRelease, KeyExport, MemoryCloud, ProfileKeys,
-    SsmHostImages, Template, DEPLOYMENT_TAG, STACK_NAME,
+    CloudFormationStacks, GatewayOrigin, GatewayRelease, KeyExport, MemoryAudit, MemoryCloud,
+    ProfileKeys, SsmHostImages, Template, DEPLOYMENT_TAG, STACK_NAME,
 };
 use nessa_aws_setup::{ChangeSetId, ExecuteAnswer, Failure, Offer, Run, Seen, Settled, Step};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -171,6 +172,20 @@ fn keys() -> Arc<dyn AwsCredentials> {
     }))
 }
 
+async fn planned(
+    stacks: &CloudFormationStacks,
+    run: Run,
+    offer: Offer,
+    form: Option<&Form>,
+    release: &Release,
+) -> Result<Option<Plan>, StackError> {
+    let Some(set) = stacks.plan(run, offer, form, release).await? else {
+        return Ok(None);
+    };
+    let changes = stacks.shown(&set).await?;
+    Ok(Some(Plan { set, changes }))
+}
+
 fn client(cloud: &FakeCloudFormation) -> CloudFormationStacks {
     let api = CloudFormationStacks::api(
         &cloud.endpoint(),
@@ -305,11 +320,30 @@ impl Stand for Real {
 }
 
 fn session_with<C: Stand>(cloud: &C, stacks: Arc<dyn Stacks>, version: &str, poll: u64) -> Session {
+    session_kept(cloud, stacks, version, poll, &MemoryAudit::default())
+}
+
+fn session_kept<C: Stand>(
+    cloud: &C,
+    stacks: Arc<dyn Stacks>,
+    version: &str,
+    poll: u64,
+    audit: &MemoryAudit,
+) -> Session {
     Arc::new(SetupSession::new(
         stacks,
         cloud.releases(),
         release(version),
         Duration::from_millis(poll),
+        Audited {
+            audit: Arc::new(audit.clone()),
+            subject: Subject {
+                setup: 1,
+                profile: "team".to_owned(),
+                region: "eu-west-1".to_owned(),
+            },
+            by: "admin".to_owned(),
+        },
     ))
 }
 
@@ -487,13 +521,17 @@ impl Stacks for SlowFirstPlan {
         offer: Offer,
         form: Option<&Form>,
         release: &Release,
-    ) -> Result<Option<Plan>, StackError> {
+    ) -> Result<Option<ChangeSetId>, StackError> {
         let plan = self.cloud.plan(run, offer, form, release).await;
         if !self.held_one.swap(true, Ordering::SeqCst) {
             self.waiting.notify_one();
             self.release.notified().await;
         }
         plan
+    }
+
+    async fn shown(&self, set: &ChangeSetId) -> Result<Vec<Change>, StackError> {
+        self.cloud.shown(set).await
     }
 
     async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError> {
@@ -648,11 +686,16 @@ fn mutations(cloud: &FakeCloudFormation) -> Vec<String> {
 async fn spec_awsdep_013_a_first_plan_carries_the_form_the_release_and_the_deployment_tags() {
     let cloud = serve().await;
     let stacks = client(&cloud);
-    let plan = stacks
-        .plan(Run::FIRST, Offer::Create, Some(&form()), &release("1.0.0"))
-        .await
-        .expect("the plan is made")
-        .expect("the stack takes a plan");
+    let plan = planned(
+        &stacks,
+        Run::FIRST,
+        Offer::Create,
+        Some(&form()),
+        &release("1.0.0"),
+    )
+    .await
+    .expect("the plan is made")
+    .expect("the stack takes a plan");
     assert_eq!(plan.changes.len(), template().resources().len());
     assert!(plan.changes.len() > 50, "the changes span pages");
     let stack = cloud.stack(STACK_NAME).expect("a stack in review");
@@ -688,11 +731,16 @@ async fn spec_awsdep_013_an_update_keeps_every_earlier_value_but_the_release() {
         hosted_zone_id: None,
         admin_email: "someone@example.com".to_owned(),
     };
-    let plan = stacks
-        .plan(Run::FIRST, Offer::Update, Some(&other), &release("1.1.0"))
-        .await
-        .expect("the plan is made")
-        .expect("the stack takes a plan");
+    let plan = planned(
+        &stacks,
+        Run::FIRST,
+        Offer::Update,
+        Some(&other),
+        &release("1.1.0"),
+    )
+    .await
+    .expect("the plan is made")
+    .expect("the stack takes a plan");
     assert!(plan.changes.iter().all(|change| !change.replaces));
     let set = cloud.lock().sets[0].clone();
     let before = cloud.stack(STACK_NAME).expect("the stack").parameters;
@@ -718,9 +766,7 @@ async fn spec_awsdep_013_a_stack_without_the_tag_is_foreign_and_untouched() {
     let stacks = client(&cloud);
     assert_eq!(stacks.look(&release("1.0.0")).await, Ok(Seen::Foreign));
     for offer in [Offer::Create, Offer::Update] {
-        let planned = stacks
-            .plan(Run::FIRST, offer, Some(&form()), &release("1.0.0"))
-            .await;
+        let planned = planned(&stacks, Run::FIRST, offer, Some(&form()), &release("1.0.0")).await;
         assert!(matches!(planned, Err(StackError::Denied(_))));
     }
     assert!(matches!(stacks.protect().await, Err(StackError::Denied(_))));
@@ -785,25 +831,110 @@ async fn spec_awsdep_013_a_change_set_that_fails_leaves_nothing_behind() {
         bundle_url: "https://example.invalid/earlier.tar.zst".to_owned(),
         bundle_sha256: "0".repeat(64),
     };
-    let planned = client(&cloud)
+    let stacks = client(&cloud);
+    let set = stacks
         .plan(Run::FIRST, Offer::Update, None, &same)
-        .await;
+        .await
+        .expect("the change set is asked for")
+        .expect("the stack takes a plan");
+    let shown = stacks.shown(&set).await;
     assert!(
-        matches!(&planned, Err(StackError::Unavailable(reason)) if reason.contains("didn't contain changes")),
-        "{planned:?}"
+        matches!(&shown, Err(StackError::Unavailable(reason)) if reason.contains("didn't contain changes")),
+        "{shown:?}"
     );
-    assert!(cloud.lock().sets.is_empty());
+    assert_eq!(mutations(&cloud), ["CreateChangeSet"]);
+
+    for (slow, deleted) in [(151, true), (10_000, false)] {
+        let cloud = Real::created("1.0.0", true).await;
+        cloud.0.lock().slow_sets = slow;
+        let audit = MemoryAudit::default();
+        let session = session_kept(&cloud, cloud.stacks(), "1.1.0", 1, &audit);
+        session.begin().await;
+        session.plan(None).await;
+        let view = session.view();
+        assert_eq!(view.step, Step::Planning(Offer::Update));
+        assert!(
+            matches!(&view.trouble, Some(StackError::Unavailable(reason)) if reason.contains("not ready in time")),
+            "{view:?}"
+        );
+        assert_eq!(mutations(&cloud.0), ["CreateChangeSet", "DeleteChangeSet"]);
+        assert_eq!(asked(&audit), mutations(&cloud.0));
+        assert_eq!(cloud.0.lock().sets.is_empty(), deleted);
+        let last = audit.kept().pop().expect("the deletion's answer");
+        if deleted {
+            assert_eq!(last.stage, Stage::Answered(Ok(Answer::Done)));
+        } else {
+            assert!(
+                matches!(&last.stage, Stage::Answered(Err(StackError::Unavailable(reason))) if reason.contains("InvalidChangeSetStatus")),
+                "what AWS said to the deletion is kept: {last:?}"
+            );
+        }
+    }
+}
+
+fn asked(audit: &MemoryAudit) -> Vec<String> {
+    audit
+        .kept()
+        .into_iter()
+        .filter(|evidence| evidence.stage == Stage::Asked)
+        .map(|evidence| {
+            match evidence.write {
+                Write::Plan(_) => "CreateChangeSet",
+                Write::Discard(_) => "DeleteChangeSet",
+                Write::Execute(_) => "ExecuteChangeSet",
+                Write::Protect => "UpdateTerminationProtection",
+                Write::Remove => "DeleteStack",
+            }
+            .to_owned()
+        })
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_017_every_changing_call_aws_received_has_its_asking_kept() {
+    let cloud = Real::empty().await;
+    let audit = MemoryAudit::default();
+    let session = session_kept(&cloud, cloud.stacks(), "1.0.0", 2, &audit);
+    session.begin().await;
+    session.plan(Some(form())).await;
+    session.back().await;
+    session.plan(Some(form())).await;
+    approve_and_settle(&session, &cloud, Outcome::Undone).await;
+    session.again().await;
+    session.remove().await;
+    session.plan(Some(form())).await;
+    approve_and_settle(&session, &cloud, Outcome::Done { boots: true }).await;
+    assert_eq!(session.view().step, Step::Ready);
+    assert_eq!(
+        mutations(&cloud.0),
+        [
+            "CreateChangeSet",
+            "DeleteChangeSet",
+            "CreateChangeSet",
+            "ExecuteChangeSet",
+            "DeleteStack",
+            "CreateChangeSet",
+            "ExecuteChangeSet",
+            "UpdateTerminationProtection",
+        ]
+    );
+    assert_eq!(asked(&audit), mutations(&cloud.0));
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn spec_awsdep_013_a_change_set_still_being_made_is_waited_for() {
     let cloud = serve().await;
     cloud.lock().slow_sets = 3;
-    let plan = client(&cloud)
-        .plan(Run::FIRST, Offer::Create, Some(&form()), &release("1.0.0"))
-        .await
-        .expect("the plan is made")
-        .expect("the stack takes a plan");
+    let plan = planned(
+        &client(&cloud),
+        Run::FIRST,
+        Offer::Create,
+        Some(&form()),
+        &release("1.0.0"),
+    )
+    .await
+    .expect("the plan is made")
+    .expect("the stack takes a plan");
     assert_eq!(plan.changes.len(), template().resources().len());
     let asked = cloud
         .lock()
@@ -847,8 +978,7 @@ async fn spec_awsdep_009_an_execute_says_whether_the_change_set_ran() {
     let plan = |run| {
         let stacks = &stacks;
         async move {
-            stacks
-                .plan(run, Offer::Update, None, &release("1.1.0"))
+            planned(stacks, run, Offer::Update, None, &release("1.1.0"))
                 .await
                 .expect("the plan is made")
                 .expect("the stack takes a plan")
@@ -901,11 +1031,16 @@ async fn spec_awsdep_013_a_review_stack_without_the_tag_is_an_empty_stack_not_a_
 async fn spec_awsdep_010_going_back_never_deletes_a_stack() {
     let cloud = serve().await;
     let stacks = client(&cloud);
-    let plan = stacks
-        .plan(Run::FIRST, Offer::Create, Some(&form()), &release("1.0.0"))
-        .await
-        .expect("the plan is made")
-        .expect("the stack takes a plan");
+    let plan = planned(
+        &stacks,
+        Run::FIRST,
+        Offer::Create,
+        Some(&form()),
+        &release("1.0.0"),
+    )
+    .await
+    .expect("the plan is made")
+    .expect("the stack takes a plan");
     stacks.discard(&plan.set).await.expect("it is discarded");
     stacks.discard(&plan.set).await.expect("twice is fine");
     assert_eq!(
@@ -928,11 +1063,16 @@ async fn spec_awsdep_013_a_change_set_whose_answer_was_lost_is_found_by_its_name
         } else {
             Offer::Create
         };
-        let plan = client(&cloud)
-            .plan(Run::FIRST, offer, Some(&form()), &release("1.1.0"))
-            .await
-            .expect("the plan is made")
-            .expect("the stack takes a plan");
+        let plan = planned(
+            &client(&cloud),
+            Run::FIRST,
+            offer,
+            Some(&form()),
+            &release("1.1.0"),
+        )
+        .await
+        .expect("the plan is made")
+        .expect("the stack takes a plan");
         let sets = cloud.lock().sets.clone();
         assert_eq!(sets.len(), 1, "no second change set was made");
         assert_eq!(sets[0].id, plan.set.as_str());
@@ -950,9 +1090,14 @@ async fn spec_awsdep_015_a_first_setup_takes_the_regions_current_amazon_linux_im
         Err(StackError::Unavailable(_))
     ));
     cloud.lock().host_image = None;
-    let planned = client(&cloud)
-        .plan(Run::FIRST, Offer::Create, Some(&form()), &release("1.0.0"))
-        .await;
+    let planned = planned(
+        &client(&cloud),
+        Run::FIRST,
+        Offer::Create,
+        Some(&form()),
+        &release("1.0.0"),
+    )
+    .await;
     assert!(
         matches!(planned, Err(StackError::Unavailable(_))),
         "{planned:?}"

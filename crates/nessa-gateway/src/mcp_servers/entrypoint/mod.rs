@@ -2,4 +2,5 @@
 //! resource ticket store out.
 
 pub mod consent;
+pub mod github_app;
 pub mod http;

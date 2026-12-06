@@ -241,6 +241,8 @@ pub struct McpRoutes {
     pub authorization: Option<Arc<nessa_mcp_authorization::application::AuthorizationOwner>>,
     pub team: Option<Arc<TeamConnectorOwner>>,
     pub consent_host: Option<Arc<dyn ConsentCallbackHost>>,
+    pub github_app: Option<Arc<crate::github::application::AppRegistrations>>,
+    pub github_tokens: Option<Arc<dyn crate::github::application::GithubInstallationTokens>>,
 }
 
 /// Pairing devices and peers, native linking, and the web tunnel.
@@ -279,6 +281,7 @@ pub struct MachineRoutes {
     pub workspaces: Option<Arc<crate::workspaces::application::Workspaces>>,
     #[cfg(unix)]
     pub cloud_boxes: Option<Arc<crate::workspaces::application::CloudBoxes>>,
+    pub cloud_aws: Option<Arc<nessa_aws_setup::application::Desk>>,
     pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
 }
 
@@ -748,6 +751,16 @@ impl ProductRouteState {
         self
     }
 
+    pub fn with_github_app(
+        mut self,
+        registrations: Arc<crate::github::application::AppRegistrations>,
+        tokens: Arc<dyn crate::github::application::GithubInstallationTokens>,
+    ) -> Self {
+        self.mcp.github_app = Some(registrations);
+        self.mcp.github_tokens = Some(tokens);
+        self
+    }
+
     /// Register the owner pairing commands of this gateway's native enrollment
     /// runtime. Without them the pairing methods answer `pairing_not_configured`.
     pub fn with_pairing(mut self, pairing: Arc<PairingOwnerCommands>) -> Self {
@@ -783,6 +796,10 @@ impl ProductRouteState {
         cloud_boxes: Arc<crate::workspaces::application::CloudBoxes>,
     ) -> Self {
         self.machines.cloud_boxes = Some(cloud_boxes);
+        self
+    }
+    pub fn with_cloud_aws(mut self, desk: Arc<nessa_aws_setup::application::Desk>) -> Self {
+        self.machines.cloud_aws = Some(desk);
         self
     }
     pub fn with_remote_gateways(
