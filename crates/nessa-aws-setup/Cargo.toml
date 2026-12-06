@@ -1,0 +1,29 @@
+[package]
+name = "nessa-aws-setup"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Setting up a team gateway in a team's own AWS account: the flow that finds the stack named Nessa, shows a change set, applies what was shown and answers ready (design/features/gateway/aws-team-gateway.md)."
+
+[features]
+fake = ["dep:axum", "tokio/net", "tokio/rt"]
+
+[dependencies]
+async-trait = "0.1"
+axum = { version = "0.8", optional = true }
+getrandom = "0.3"
+nessa-aws = { path = "../nessa-aws" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }
+serde_json = "1"
+tokio = { version = "1", features = ["fs", "process", "sync", "time"] }
+
+[dev-dependencies]
+async-trait = "0.1"
+nessa-aws-setup = { path = ".", features = ["fake"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
+
+[lints]
+workspace = true

@@ -36,7 +36,7 @@ The key change order is the ModelAccountKeys model
 - [x] `payer` `model_accounts::payer` with exhaustive tests over every key set of a root, a parent and a team.
 - [x] `probe` `ModelGateway::probe` on both provider adapters; `ModelKeyWriter` on the local key file.
 - [x] `wire` Move the three methods out of `pending-wire.json` with their handler; add `model_provider_unanswered`.
-- [ ] `admission` Use `payer` at turn admission and refuse `model_account_missing` (next PR).
+- [x] `admission` Use `payer` at turn admission and refuse `model_account_missing` (`design/features/gateway/team-turns.md`).
 
 ## Adversarial review
 
@@ -54,8 +54,8 @@ key; the request fingerprint binds organization, group and provider; OpenAI 403
 accepts. Kept as designed: the schema CHECK changes in place (no release
 carried the store; no version bumps); a crash leftover waits for a retry (the
 model's `leftover`); key changes reach an audit record with P2-3's `AuditSink`;
-both processes read `NESSA_EGRESS_MODEL_KEYS` until the egress runs in-process
-(next PR); one key lock serves every organization.
+the keys are rows of the deployment secrets store (DSEC-007), written by the
+leader and read by the egress process; one key lock serves every organization.
 
 Round 2. No P1. Fixed: an `apply` error reads the request record again and
 puts the key back only when the request is not recorded; a failed put-back is

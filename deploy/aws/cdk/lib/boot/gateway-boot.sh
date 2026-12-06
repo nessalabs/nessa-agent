@@ -5,9 +5,54 @@ set -euo pipefail
 CADDY_VERSION=2.10.2
 CADDY_SHA512=747df7ee74de188485157a383633a1a963fd9233b71fbb4a69ddcbcc589ce4e2cc82dacf5dbbe136cb51d17e14c59daeb5d9bc92487610b0f3b93680b2646546
 GATEWAY_PORT=7420
+CADDYFILE=/etc/caddy/Caddyfile
 
 fetch() {
   curl --fail --location --silent --show-error --retry 8 --retry-all-errors --output "$2" "$1"
+}
+
+sandbox_settings() {
+  if [ -z "$NESSA_SANDBOX_IMAGE" ]; then
+    return 0
+  fi
+  cat <<SANDBOXES
+NESSA_SANDBOX_PROVIDER=ec2
+NESSA_EC2_REGION=$NESSA_AWS_REGION
+NESSA_EC2_LAUNCH_TEMPLATE=$NESSA_SANDBOX_LAUNCH_TEMPLATE
+NESSA_EC2_LAUNCH_TEMPLATE_VERSION=$NESSA_SANDBOX_LAUNCH_TEMPLATE_VERSION
+NESSA_EC2_SUBNETS=$NESSA_SANDBOX_SUBNETS
+NESSA_EC2_INSTANCE_TYPES=$NESSA_SANDBOX_INSTANCE_TYPES
+NESSA_SANDBOX_IMAGE=$NESSA_SANDBOX_IMAGE
+SANDBOXES
+}
+
+serves_release() {
+  local pid
+  pid=$(systemctl show --property MainPID --value nessa-gateway.service)
+  [ "${pid:-0}" != 0 ] || return 1
+  [ "$(readlink -f "/proc/$pid/exe")" = "/opt/nessa/$NESSA_VERSION/nessa" ] || return 1
+  curl --fail --silent --output /dev/null --max-time 5 "http://127.0.0.1:$GATEWAY_PORT/health"
+}
+
+switch_front() {
+  local asked=0
+  systemctl restart nessa-gateway.service || true
+  until serves_release; do
+    asked=$((asked + 1))
+    [ "$asked" -lt 120 ] || return 1
+    sleep 5
+  done
+  cat > "$CADDYFILE" <<CADDY
+{
+  email $NESSA_ADMIN_EMAIL
+}
+$NESSA_GATEWAY_ADDRESS {
+  @health path /health
+  header @health X-Nessa-Release "$NESSA_VERSION"
+  reverse_proxy 127.0.0.1:$GATEWAY_PORT
+}
+CADDY
+  systemctl restart caddy.service
 }
 
 id -u nessa >/dev/null 2>&1 || useradd --system --home-dir /var/lib/nessa --create-home --shell /sbin/nologin nessa
@@ -38,15 +83,6 @@ if [ "$(/usr/local/bin/caddy version 2>/dev/null | cut -d' ' -f1)" != "v$CADDY_V
   rm -rf "$work"
 fi
 
-cat > /etc/caddy/Caddyfile <<CADDY
-{
-  email $NESSA_ADMIN_EMAIL
-}
-$NESSA_GATEWAY_ADDRESS {
-  reverse_proxy 127.0.0.1:$GATEWAY_PORT
-}
-CADDY
-
 if [ ! -s /var/lib/nessa/workload/cert.pem ]; then
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
     -subj "/CN=$NESSA_DEPLOYMENT_ID.replicas.nessa.internal" \
@@ -73,19 +109,13 @@ NESSA_IDENTITY_CLIENT_ID=$NESSA_IDENTITY_CLIENT_ID
 NESSA_IDENTITY_USER_POOL_ID=$NESSA_IDENTITY_USER_POOL_ID
 NESSA_IDENTITY_ADMIN_ROLE=$NESSA_IDENTITY_ADMIN_ROLE
 NESSA_KMS_REGION=$NESSA_AWS_REGION
-NESSA_KMS_KEY_ID=$NESSA_CELL_KEY_ARN
+NESSA_KMS_KEY_ID=$NESSA_ORGANIZATION_KEY_ARN
 NESSA_CELL_KMS_KEY_ID=$NESSA_CELL_KEY_ARN
 NESSA_BLOB_BUCKET=$NESSA_BLOB_BUCKET
 NESSA_BLOB_PREFIX=d_$NESSA_DEPLOYMENT_ID/
-NESSA_SANDBOX_PROVIDER=ec2
-NESSA_EC2_REGION=$NESSA_AWS_REGION
-NESSA_EC2_LAUNCH_TEMPLATE=$NESSA_SANDBOX_LAUNCH_TEMPLATE
-NESSA_EC2_LAUNCH_TEMPLATE_VERSION=$NESSA_SANDBOX_LAUNCH_TEMPLATE_VERSION
-NESSA_EC2_SUBNETS=$NESSA_SANDBOX_SUBNETS
-NESSA_EC2_INSTANCE_TYPES=$NESSA_SANDBOX_INSTANCE_TYPES
-NESSA_SANDBOX_IMAGE=$NESSA_SANDBOX_IMAGE
 NESSA_RUNNER_URL=https://$NESSA_GATEWAY_ADDRESS
 ENVIRONMENT
+sandbox_settings >> /etc/nessa/gateway.env
 chmod 0644 /etc/nessa/gateway.env
 
 cat > /opt/nessa/database-env <<'SCRIPT'
@@ -120,6 +150,7 @@ RuntimeDirectoryMode=0700
 EnvironmentFile=/etc/nessa/gateway.env
 EnvironmentFile=-/run/nessa/database.env
 ExecStartPre=/opt/nessa/database-env
+ExecStartPre=/opt/nessa/current/nessa deployment check
 ExecStart=/opt/nessa/current/nessa server --runtime /opt/nessa/current
 Restart=always
 RestartSec=5s
@@ -161,4 +192,4 @@ UNIT
 
 systemctl daemon-reload
 systemctl enable caddy.service nessa-gateway.service
-systemctl restart caddy.service nessa-gateway.service
+switch_front

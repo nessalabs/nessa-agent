@@ -2,6 +2,7 @@ mod admission;
 mod audit;
 mod controller;
 mod egress_policy;
+mod metering;
 mod provider;
 mod runner_tokens;
 mod secrets;
@@ -18,7 +19,8 @@ pub use admission::{
 };
 pub use audit::{
     EffectKind, EffectOutcome, EgressConnectionEvent, EgressDecisionEvent, Initiator,
-    SandboxAction, SandboxAudit, SandboxAuditError, SandboxAuditEvent, SandboxEffect,
+    SandboxAction, SandboxAudit, SandboxAuditError, SandboxAuditEvent, SandboxEffect, UploadEnd,
+    UploadEndedEvent,
 };
 pub use controller::{
     wall_clock, Admitted, Budgets, Clock, Closing, ControllerError, ControllerParts,
@@ -28,6 +30,9 @@ pub use controller::{
 pub use egress_policy::{
     AllowSet, EgressAllowSet, EgressCandidate, EgressError, EgressHostPolicy, EgressOrigin,
     EgressVerdict, NoProfileConnectors, ProfileGitHosts, GIT_PORT,
+};
+pub use metering::{
+    measures_of, MeteredAudit, MeteredProvider, SandboxMeasure, SandboxMeter, WakePhase,
 };
 pub use provider::{
     Asked, Created, Destroyed, EgressEnforcement, Idempotency, InstanceState, Listed,

@@ -11,17 +11,22 @@ use nessa_sandbox::{
     infrastructure::{
         ec2::{
             fake::{self, FakeEc2},
-            image_tag, AwsKeys, Ec2Config, Ec2SandboxProvider, Ec2Size, StaticKeys,
+            image_tag, AwsKeys, AwsSecret, Ec2Config, Ec2SandboxProvider, Ec2Size, StaticKeys,
         },
         labels::{hex, unhex32},
-        local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider},
-        secret_variable_name, FileSnapshotBlobs,
+        local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider, RunnerProcesses},
+        secret_variable_name, FileSnapshotBlobs, MemorySandboxSecrets, StoredSecrets,
     },
     EgressRule, EnvName, EnvValue, Generation, HostName, ImageRef, InstanceKey, SandboxId,
     SandboxLabels, SandboxSize, SandboxSpec, SecretRef, SnapshotRef,
 };
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+#[path = "local_sandbox_host/leader.rs"]
+mod leader;
+
+use leader::Leader;
 
 struct EnvironmentSecrets;
 
@@ -162,6 +167,7 @@ fn ec2_answer(ec2: &FakeEc2, request: &Value) -> Option<Result<Value, String>> {
             }
             Ok(json!("set"))
         }
+        "endpoint" => Ok(json!(ec2.endpoint())),
         "instances" => Ok(Value::Array(
             ec2.lock()
                 .instances
@@ -202,12 +208,71 @@ fn ec2_answer(ec2: &FakeEc2, request: &Value) -> Option<Result<Value, String>> {
     })
 }
 
-async fn ec2_provider(
+const MACHINE_TICK: Duration = Duration::from_millis(50);
+const MACHINE_TRUST: &str = "SSL_CERT_FILE";
+
+async fn machines(ec2: FakeEc2, runners: ChildRunners, root: PathBuf) {
+    let trust = std::env::var(MACHINE_TRUST).ok();
+    loop {
+        let seen: Vec<_> = ec2
+            .lock()
+            .instances
+            .iter()
+            .filter_map(|instance| {
+                Some((
+                    instance.tags.get("nessa_key")?.clone(),
+                    instance.state.clone(),
+                    instance.environment.clone(),
+                ))
+            })
+            .collect();
+        for (name, state, mut environment) in seen {
+            let folder = root.join(&name);
+            let powered = matches!(state.as_str(), "pending" | "running");
+            let alive = runners.alive(&name, &folder).await;
+            if powered && !alive {
+                if let Some(trust) = &trust {
+                    environment.insert(MACHINE_TRUST.to_owned(), trust.clone());
+                }
+                let made = tokio::fs::create_dir_all(folder.join("fs")).await;
+                if let Err(error) = match made {
+                    Ok(()) => runners.spawn(&name, &folder, &environment).await,
+                    Err(error) => Err(SandboxError::Unavailable(error.to_string())),
+                } {
+                    eprintln!("nessa-local-sandbox-host: {name}: {error:?}");
+                }
+            }
+            if !powered && alive {
+                if let Err(error) = runners.kill(&name, &folder).await {
+                    eprintln!("nessa-local-sandbox-host: {name}: {error:?}");
+                }
+            }
+            if matches!(state.as_str(), "shutting-down" | "terminated") && !alive {
+                let _ = tokio::fs::remove_dir_all(&folder).await;
+            }
+        }
+        nessa_timer::clock::sleep(MACHINE_TICK).await;
+    }
+}
+
+async fn ec2_cell(root: PathBuf, runner: PathBuf, image: &str) -> Result<FakeEc2, String> {
+    let image = ImageRef::parse(image).ok_or("--ec2-cell takes repository@sha256:<64 hex>")?;
+    let ec2 = FakeEc2::serve().await.map_err(|error| error.to_string())?;
+    ec2.admit_image(&image_tag(&image));
+    tokio::spawn(machines(
+        ec2.clone(),
+        ChildRunners::new(runner),
+        root.join("instances"),
+    ));
+    Ok(ec2)
+}
+
+fn ec2_provider(
+    ec2: &FakeEc2,
+    secrets: Arc<dyn SecretSource>,
     snapshots: FileSnapshotBlobs,
     snapshot_max_bytes: u64,
-) -> Result<(Ec2SandboxProvider, FakeEc2), String> {
-    let ec2 = FakeEc2::serve().await.map_err(|error| error.to_string())?;
-    ec2.admit_image(&image_tag(&image()));
+) -> Result<Ec2SandboxProvider, String> {
     let mut config = Ec2Config::new(fake::REGION, fake::LAUNCH_TEMPLATE);
     config.endpoint = ec2.endpoint();
     config.sizes = vec![Ec2Size {
@@ -221,19 +286,80 @@ async fn ec2_provider(
     config.mismatch_retries = 20;
     let keys = StaticKeys(AwsKeys {
         access_key: fake::ACCESS_KEY.to_owned(),
-        secret_key: SecretValue::new(fake::SECRET_KEY),
+        secret_key: AwsSecret::new(fake::SECRET_KEY),
         session_token: None,
         expires_at_ms: None,
     });
-    let provider = Ec2SandboxProvider::new(
+    Ec2SandboxProvider::new(
         config,
         Arc::new(keys),
-        Arc::new(EnvironmentSecrets),
+        secrets,
         Arc::new(snapshots),
         Arc::new(ec2.clone()),
     )
-    .map_err(|error| format!("{error:?}"))?;
-    Ok((provider, ec2))
+    .map_err(|error| format!("{error:?}"))
+}
+
+struct Ec2Side {
+    ec2: FakeEc2,
+    led: Arc<dyn SandboxProvider>,
+    secrets: Arc<MemorySandboxSecrets>,
+    leader: Option<Leader>,
+}
+
+impl Ec2Side {
+    async fn answer(&mut self, request: &Value) -> Option<Result<Value, String>> {
+        if let Some(answered) = ec2_answer(&self.ec2, request) {
+            return Some(answered);
+        }
+        if !request["op"].as_str()?.starts_with("leader") {
+            return None;
+        }
+        if self.leader.is_none() {
+            match Leader::over(
+                self.led.clone(),
+                self.secrets.clone(),
+                self.ec2.clone(),
+                request,
+            ) {
+                Ok(leader) => self.leader = Some(leader),
+                Err(error) => return Some(Err(error)),
+            }
+        }
+        self.leader.as_ref()?.answer(request).await
+    }
+}
+
+async fn ec2_side(
+    root: &std::path::Path,
+    blobs: FileSnapshotBlobs,
+    snapshot_max_bytes: u64,
+) -> Result<(Arc<dyn SandboxProvider>, Ec2Side), String> {
+    let ec2 = FakeEc2::serve().await.map_err(|error| error.to_string())?;
+    ec2.admit_image(&image_tag(&image()));
+    let provider = ec2_provider(
+        &ec2,
+        Arc::new(EnvironmentSecrets),
+        blobs,
+        snapshot_max_bytes,
+    )?;
+    let secrets = leader::secrets();
+    let led = ec2_provider(
+        &ec2,
+        Arc::new(StoredSecrets(secrets.clone())),
+        FileSnapshotBlobs::new(root.join("leader-snapshots"))
+            .map_err(|error| format!("{error:?}"))?,
+        snapshot_max_bytes,
+    )?;
+    Ok((
+        Arc::new(provider),
+        Ec2Side {
+            ec2,
+            led: Arc::new(led),
+            secrets,
+            leader: None,
+        },
+    ))
 }
 
 async fn answer(provider: &Arc<dyn SandboxProvider>, request: &Value) -> Result<Value, String> {
@@ -322,10 +448,18 @@ async fn answer(provider: &Arc<dyn SandboxProvider>, request: &Value) -> Result<
     })
 }
 
+enum Ec2 {
+    Side(Box<Ec2Side>),
+    Cell(FakeEc2),
+}
+
+type Hosted = (Option<Arc<dyn SandboxProvider>>, Option<Ec2>);
+
 fn main() -> ExitCode {
     let mut root = None;
     let mut runner = None;
     let mut ec2_fake = false;
+    let mut ec2_cell_image = None;
     let mut snapshot_max_bytes = 256 * 1024 * 1024;
     let mut words = std::env::args().skip(1);
     while let Some(word) = words.next() {
@@ -333,6 +467,7 @@ fn main() -> ExitCode {
             "--root" => root = words.next().map(PathBuf::from),
             "--runner" => runner = words.next().map(PathBuf::from),
             "--ec2-fake" => ec2_fake = true,
+            "--ec2-cell" => ec2_cell_image = words.next(),
             "--snapshot-max-bytes" => {
                 snapshot_max_bytes = words.next().and_then(|n| n.parse().ok()).unwrap_or(0)
             }
@@ -342,9 +477,12 @@ fn main() -> ExitCode {
             }
         }
     }
-    let (Some(root), true) = (root, runner.is_some() != ec2_fake) else {
+    let (Some(root), true) = (
+        root,
+        runner.is_some() != ec2_fake && !(ec2_fake && ec2_cell_image.is_some()),
+    ) else {
         eprintln!(
-            "usage: nessa-local-sandbox-host --root DIR (--runner PATH | --ec2-fake) [--snapshot-max-bytes N]"
+            "usage: nessa-local-sandbox-host --root DIR (--runner PATH [--ec2-cell IMAGE] | --ec2-fake) [--snapshot-max-bytes N]"
         );
         return ExitCode::from(2);
     };
@@ -362,8 +500,11 @@ fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
         };
-        let built: Result<(Arc<dyn SandboxProvider>, Option<FakeEc2>), String> = match runner {
-            Some(runner) => LocalProcessProvider::new(
+        let built: Result<Hosted, String> = match (runner, ec2_cell_image) {
+            (Some(runner), Some(image)) => ec2_cell(root.clone(), runner, &image)
+                .await
+                .map(|ec2| (None, Some(Ec2::Cell(ec2)))),
+            (Some(runner), None) => LocalProcessProvider::new(
                 LocalProcessConfig {
                     root: root.join("sandboxes"),
                     snapshot_max_bytes,
@@ -372,13 +513,13 @@ fn main() -> ExitCode {
                 Arc::new(EnvironmentSecrets),
                 Arc::new(blobs),
             )
-            .map(|provider| (Arc::new(provider) as Arc<dyn SandboxProvider>, None))
+            .map(|provider| (Some(Arc::new(provider) as Arc<dyn SandboxProvider>), None))
             .map_err(|error| format!("{error:?}")),
-            None => ec2_provider(blobs, snapshot_max_bytes)
+            (None, _) => ec2_side(&root, blobs, snapshot_max_bytes)
                 .await
-                .map(|(provider, ec2)| (Arc::new(provider) as Arc<dyn SandboxProvider>, Some(ec2))),
+                .map(|(provider, side)| (Some(provider), Some(Ec2::Side(Box::new(side))))),
         };
-        let (provider, ec2) = match built {
+        let (provider, mut ec2) = match built {
             Ok(built) => built,
             Err(error) => {
                 eprintln!("nessa-local-sandbox-host: {error}");
@@ -390,9 +531,15 @@ fn main() -> ExitCode {
         while let Ok(Some(line)) = lines.next_line().await {
             let reply = match serde_json::from_str::<Value>(&line) {
                 Ok(request) => {
-                    let answered = match ec2.as_ref().and_then(|ec2| ec2_answer(ec2, &request)) {
-                        Some(answered) => answered,
-                        None => answer(&provider, &request).await,
+                    let sided = match ec2.as_mut() {
+                        Some(Ec2::Side(side)) => side.answer(&request).await,
+                        Some(Ec2::Cell(ec2)) => ec2_answer(ec2, &request),
+                        None => None,
+                    };
+                    let answered = match (sided, &provider) {
+                        (Some(answered), _) => answered,
+                        (None, Some(provider)) => answer(provider, &request).await,
+                        (None, None) => Err("the cell answers only the EC2 fake's ops".to_owned()),
                     };
                     match answered {
                         Ok(ok) => json!({ "id": request["id"], "ok": ok }),

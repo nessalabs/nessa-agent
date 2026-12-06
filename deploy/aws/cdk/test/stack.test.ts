@@ -1,5 +1,8 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { test } from "node:test"
 import { nessaApp } from "../lib/app.ts"
 import { SANDBOX_KEY_TAG, STACK_NAME, TEMPLATE_BODY_LIMIT_BYTES } from "../lib/names.ts"
@@ -222,6 +225,181 @@ test("[AWSDEP-006|test|boots-the-named-release] the gateway's boot script fits i
   assert.ok(literal.includes("sha256sum --check"))
 })
 
+function sandboxSettings(image: string): string[] {
+  const script = readFileSync(
+    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
+    "utf8",
+  )
+  const found = script.match(/^sandbox_settings\(\) \{\n[\s\S]*?\n\}(?=\n\n)/m)
+  assert.ok(found, "sandbox_settings is in the boot script")
+  const run = spawnSync(
+    "bash",
+    ["-c", `set -euo pipefail\n${found[0]}\nsandbox_settings\n`],
+    {
+      env: {
+        PATH: process.env.PATH,
+        NESSA_SANDBOX_IMAGE: image,
+        NESSA_AWS_REGION: "eu-west-1",
+        NESSA_SANDBOX_LAUNCH_TEMPLATE: "lt-1",
+        NESSA_SANDBOX_LAUNCH_TEMPLATE_VERSION: "3",
+        NESSA_SANDBOX_SUBNETS: "subnet-a,subnet-b",
+        NESSA_SANDBOX_INSTANCE_TYPES: "t4g.small",
+      },
+      encoding: "utf8",
+    },
+  )
+  assert.equal(run.status, 0, run.stderr)
+  return run.stdout.split("\n").filter(Boolean)
+}
+
+test("[AWSDEP-006|test|no-sandboxes-without-an-image] the gateway is told to run sandboxes only once there is an image to run", () => {
+  assert.deepEqual(sandboxSettings(""), [])
+  const image = `nessa/sandbox@sha256:${"0".repeat(64)}`
+  assert.deepEqual(sandboxSettings(image), [
+    "NESSA_SANDBOX_PROVIDER=ec2",
+    "NESSA_EC2_REGION=eu-west-1",
+    "NESSA_EC2_LAUNCH_TEMPLATE=lt-1",
+    "NESSA_EC2_LAUNCH_TEMPLATE_VERSION=3",
+    "NESSA_EC2_SUBNETS=subnet-a,subnet-b",
+    "NESSA_EC2_INSTANCE_TYPES=t4g.small",
+    `NESSA_SANDBOX_IMAGE=${image}`,
+  ])
+  const script = readFileSync(
+    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
+    "utf8",
+  )
+  assert.equal(script.match(/NESSA_SANDBOX_PROVIDER/g)?.length, 1)
+  assert.ok(script.includes("\nsandbox_settings >> /etc/nessa/gateway.env\n"))
+  assert.ok(/^NESSA_BLOB_PREFIX=d_\$NESSA_DEPLOYMENT_ID\/$/m.test(script))
+})
+
+test("[AWSDEP-006|test|checks-the-database-before-it-starts] the gateway starts only after its database is checked against the release", () => {
+  const script = readFileSync(
+    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
+    "utf8",
+  )
+  const unit = script.slice(script.indexOf("nessa-gateway.service <<"))
+  const steps = [
+    "ExecStartPre=/opt/nessa/database-env\n",
+    "ExecStartPre=/opt/nessa/current/nessa deployment check\n",
+    "ExecStart=/opt/nessa/current/nessa server ",
+  ].map((step) => unit.indexOf(step))
+  assert.ok(
+    steps.every((at) => at >= 0),
+    JSON.stringify(steps),
+  )
+  assert.deepEqual(
+    steps,
+    [...steps].sort((a, b) => a - b),
+  )
+})
+
+function switched(gateway: string, health: string, start = "starts") {
+  const script = readFileSync(
+    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
+    "utf8",
+  )
+  const functions = ["serves_release", "switch_front"].map((name) => {
+    const found = script.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}(?=\\n\\n)`, "m"),
+    )
+    assert.ok(found, `${name} is in the boot script`)
+    return found[0]
+  })
+  const room = mkdtempSync(join(tmpdir(), "nessa-front-"))
+  const harness = `
+set -euo pipefail
+NESSA_VERSION=0.3.0 NESSA_ADMIN_EMAIL=a@example.com NESSA_GATEWAY_ADDRESS=gw.example.com GATEWAY_PORT=7420
+CADDYFILE="$ROOM/Caddyfile"
+polled() { wc -l < "$ROOM/polls" | tr -d " "; }
+: > "$ROOM/polls"
+front() { if [ -s "$CADDYFILE" ]; then echo written; else echo unwritten; fi; }
+systemctl() {
+  case "$1" in
+    show) echo poll >> "$ROOM/polls"; echo 41 ;;
+    restart)
+      echo "restart $2 front=$(front)" >> "$ROOM/log"
+      if [ "$2" = nessa-gateway.service ] && [ "$START" = fails ]; then return 1; fi ;;
+  esac
+}
+readlink() {
+  case "$GATEWAY" in
+    old) echo /opt/nessa/0.2.2/nessa ;;
+    late) if [ "$(polled)" -lt 3 ]; then echo /opt/nessa/0.2.2/nessa; else echo /opt/nessa/0.3.0/nessa; fi ;;
+    new) echo /opt/nessa/0.3.0/nessa ;;
+  esac
+}
+curl() { [ "$HEALTH" = up ]; }
+sleep() { :; }
+${functions.join("\n")}
+trap 'echo "refused polls=$(polled)" >> "$ROOM/log"' ERR
+switch_front
+echo "switched polls=$(polled)" >> "$ROOM/log"
+`
+  try {
+    const run = spawnSync("bash", ["-c", harness], {
+      env: {
+        PATH: process.env.PATH,
+        ROOM: room,
+        GATEWAY: gateway,
+        HEALTH: health,
+        START: start,
+      },
+    })
+    const front = join(room, "Caddyfile")
+    return {
+      left: run.status,
+      log: readFileSync(join(room, "log"), "utf8").trim().split("\n"),
+      front: existsSync(front) ? readFileSync(front, "utf8") : undefined,
+    }
+  } finally {
+    rmSync(room, { recursive: true })
+  }
+}
+
+test("[AWSDEP-011|test|the-health-answer-names-the-installed-release] the front names a release only once the gateway of that release answers", () => {
+  const old = switched("old", "up")
+  assert.deepEqual(old.log, [
+    "restart nessa-gateway.service front=unwritten",
+    "refused polls=120",
+  ])
+  assert.equal(old.front, undefined)
+  assert.equal(old.left, 1)
+
+  const silent = switched("new", "down")
+  assert.deepEqual(silent.log, [
+    "restart nessa-gateway.service front=unwritten",
+    "refused polls=120",
+  ])
+  assert.equal(silent.front, undefined)
+
+  const slow = switched("late", "up", "fails")
+  assert.deepEqual(slow.log, [
+    "restart nessa-gateway.service front=unwritten",
+    "restart caddy.service front=written",
+    "switched polls=3",
+  ])
+  assert.equal(slow.left, 0)
+
+  const late = switched("late", "up")
+  assert.deepEqual(late.log, [
+    "restart nessa-gateway.service front=unwritten",
+    "restart caddy.service front=written",
+    "switched polls=3",
+  ])
+  assert.ok(late.front?.includes("@health path /health"))
+  assert.ok(late.front?.includes('header @health X-Nessa-Release "0.3.0"'))
+  assert.ok(late.front?.includes("reverse_proxy 127.0.0.1:7420"))
+
+  const [, gateway] = ofType("AWS::EC2::Instance").find(([id]) =>
+    id.startsWith("Gateway"),
+  )!
+  const script = JSON.stringify(gateway.Properties.UserData)
+  assert.ok(script.includes("switch_front() {"))
+  assert.ok(script.trimEnd().includes("nessa-gateway.service\\nswitch_front\\n"))
+  assert.ok(!script.includes("restart caddy.service nessa-gateway.service"))
+})
+
 test("[AWSDEP-002|test|private-and-encrypted] the database and the blobs are private, encrypted and reached over TLS", () => {
   const database = only("AWS::RDS::DBInstance").Properties
   assert.equal(database.PubliclyAccessible, false)
@@ -255,7 +433,9 @@ test("[AWSDEP-002|test|private-and-encrypted] the database and the blobs are pri
     )
     assert.equal(denies.length, 1, id)
   }
-  assert.equal(only("AWS::KMS::Key").Properties.EnableKeyRotation, true)
+  const keys = ofType("AWS::KMS::Key")
+  assert.equal(keys.length, 2)
+  for (const [id, key] of keys) assert.equal(key.Properties.EnableKeyRotation, true, id)
 })
 
 test("[AWSDEP-007|test|outputs] the outputs are the ones the gateway and the app read", () => {
@@ -272,6 +452,7 @@ test("[AWSDEP-007|test|outputs] the outputs are the ones the gateway and the app
     "GatewayPublicAddress",
     "GatewayRoleArn",
     "GatewayVersion",
+    "OrganizationKeyArn",
     "PrivateSubnetIds",
     "Region",
     "SandboxLaunchTemplateId",
@@ -325,7 +506,7 @@ test("[AWSDEP-001|test|every-resource] the stack holds exactly these resources",
     "AWS::EC2::VPCGatewayAttachment": 1,
     "AWS::IAM::InstanceProfile": 2,
     "AWS::IAM::Role": 2,
-    "AWS::KMS::Key": 1,
+    "AWS::KMS::Key": 2,
     "AWS::RDS::DBInstance": 1,
     "AWS::RDS::DBParameterGroup": 1,
     "AWS::RDS::DBSubnetGroup": 1,

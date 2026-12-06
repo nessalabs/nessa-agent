@@ -516,6 +516,8 @@ async fn an_unsettled_opening_counts_as_holding_resources() {
             touched: std::sync::atomic::AtomicU64::new(0),
             closing: std::sync::atomic::AtomicBool::new(false),
             closing_changes: tokio::sync::Mutex::new(()),
+            asking_again: AtomicBool::new(false),
+            offered: std::sync::Mutex::new(None),
         }),
     );
     assert!(service.owns_unreleased_resources().await);

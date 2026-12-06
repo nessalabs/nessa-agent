@@ -65,8 +65,8 @@ pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
-    GatewayProver, GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState,
-    SessionSettings,
+    GatewayProver, GuestRoutes, HostedPeopleRoutes, InvalidSessionSettings, ProductDependencies,
+    ProductRouteState, SessionSettings,
 };
 
 mod agent37;
@@ -125,5 +125,7 @@ pub use conversation::dispatch as dispatch_conversation;
 pub use socket::HostProductFixture;
 
 mod trusted_apps;
+mod usage;
+pub use usage::UsageRoutes;
 mod vault;
 pub use vault::VaultRoutes;

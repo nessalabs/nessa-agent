@@ -347,6 +347,99 @@ pub struct PersonRenameParams {
 pub struct PersonRenameResult {
     pub revision: u64,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MembershipSource {
+    #[serde(rename = "feed")]
+    Feed,
+    #[serde(rename = "listing")]
+    Listing,
+    #[serde(rename = "roster")]
+    Roster,
+    #[serde(rename = "token")]
+    Token,
+}
+impl MembershipSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Feed => "feed",
+            Self::Listing => "listing",
+            Self::Roster => "roster",
+            Self::Token => "token",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonMembershipResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<MembershipSource>,
+    pub managed: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonInviteParams {
+    pub email: String,
+    pub role: MembershipRole,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<PersonName>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonInviteResult {
+    pub invite_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonWithdrawInviteParams {
+    pub invite_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonRemoveParams {
+    pub principal_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonRestoreParams {
+    pub principal_id: String,
+    pub role: MembershipRole,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonSetRoleParams {
+    pub principal_id: String,
+    pub role: MembershipRole,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonChangeResult {}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonInvite {
+    pub invite_id: String,
+    pub email: String,
+    pub role: MembershipRole,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<PersonName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invited_by: Option<String>,
+    pub invited_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonInvitesParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonInvitesResult {
+    pub invites: Vec<PersonInvite>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GroupMoveParams {
@@ -444,6 +537,14 @@ pub enum PersonErrorCode {
     PersonCapacity,
     #[serde(rename = "person_store_unavailable")]
     PersonStoreUnavailable,
+    #[serde(rename = "membership_managed_by_provider")]
+    MembershipManagedByProvider,
+    #[serde(rename = "invite_not_found")]
+    InviteNotFound,
+    #[serde(rename = "person_standing_conflict")]
+    PersonStandingConflict,
+    #[serde(rename = "person_last_admin")]
+    PersonLastAdmin,
 }
 impl PersonErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -453,6 +554,10 @@ impl PersonErrorCode {
             Self::PersonNotFound => "person_not_found",
             Self::PersonCapacity => "person_capacity",
             Self::PersonStoreUnavailable => "person_store_unavailable",
+            Self::MembershipManagedByProvider => "membership_managed_by_provider",
+            Self::InviteNotFound => "invite_not_found",
+            Self::PersonStandingConflict => "person_standing_conflict",
+            Self::PersonLastAdmin => "person_last_admin",
         }
     }
 }
@@ -1287,6 +1392,8 @@ pub struct ConversationMessage {
     pub required_work_failed: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage_limit: Option<ConversationUsageLimit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_facts: Option<ConversationTurnFacts>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steering_target: Option<String>,
     pub parts: Vec<ConversationPart>,
@@ -7681,7 +7788,6 @@ pub struct ConversationTurnFacts {
     pub payer_fallback: bool,
     pub profile_id: String,
     pub profile_revision: u64,
-    pub run_epoch: u64,
 }
 pub type CostMicros = u64;
 #[derive(Deserialize, Serialize)]
@@ -8113,6 +8219,13 @@ pub mod product_method {
     pub const GROUP_MEMBERS: &str = "group.members";
     pub const GROUP_CREATE: &str = "group.create";
     pub const PERSON_RENAME: &str = "person.rename";
+    pub const PERSON_MEMBERSHIP: &str = "person.membership";
+    pub const PERSON_INVITE: &str = "person.invite";
+    pub const PERSON_INVITES: &str = "person.invites";
+    pub const PERSON_WITHDRAW_INVITE: &str = "person.withdrawInvite";
+    pub const PERSON_REMOVE: &str = "person.remove";
+    pub const PERSON_RESTORE: &str = "person.restore";
+    pub const PERSON_SET_ROLE: &str = "person.setRole";
     pub const GROUP_RENAME: &str = "group.rename";
     pub const GROUP_MOVE: &str = "group.move";
     pub const GROUP_DELETE: &str = "group.delete";
@@ -8340,6 +8453,7 @@ pub mod product_method {
     pub const BUDGET_SET: &str = "budget.set";
     pub const BUDGET_REMOVE: &str = "budget.remove";
     pub const MODEL_USAGE_LIST: &str = "modelUsage.list";
+    pub const USAGE_SUMMARY: &str = "usage.summary";
     pub const MODEL_ACCOUNT_GET: &str = "modelAccount.get";
     pub const MODEL_ACCOUNT_SET_KEY: &str = "modelAccount.setKey";
     pub const MODEL_ACCOUNT_CLEAR_KEY: &str = "modelAccount.clearKey";
@@ -8559,7 +8673,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 254
+                items.len() <= 262
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -8599,6 +8713,13 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "group.members",
     "group.create",
     "person.rename",
+    "person.membership",
+    "person.invite",
+    "person.invites",
+    "person.withdrawInvite",
+    "person.remove",
+    "person.restore",
+    "person.setRole",
     "group.rename",
     "group.move",
     "group.delete",
@@ -8825,6 +8946,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "budget.set",
     "budget.remove",
     "modelUsage.list",
+    "usage.summary",
     "modelAccount.get",
     "modelAccount.setKey",
     "modelAccount.clearKey",
@@ -8936,6 +9058,20 @@ pub enum ProductMethod {
     GroupCreate,
     /// `person.rename`
     PersonRename,
+    /// `person.membership`
+    PersonMembership,
+    /// `person.invite`
+    PersonInvite,
+    /// `person.invites`
+    PersonInvites,
+    /// `person.withdrawInvite`
+    PersonWithdrawInvite,
+    /// `person.remove`
+    PersonRemove,
+    /// `person.restore`
+    PersonRestore,
+    /// `person.setRole`
+    PersonSetRole,
     /// `group.rename`
     GroupRename,
     /// `group.move`
@@ -9388,6 +9524,8 @@ pub enum ProductMethod {
     BudgetRemove,
     /// `modelUsage.list`
     ModelUsageList,
+    /// `usage.summary`
+    UsageSummary,
     /// `modelAccount.get`
     ModelAccountGet,
     /// `modelAccount.setKey`
@@ -9436,6 +9574,13 @@ impl ProductMethod {
         ProductMethod::GroupMembers,
         ProductMethod::GroupCreate,
         ProductMethod::PersonRename,
+        ProductMethod::PersonMembership,
+        ProductMethod::PersonInvite,
+        ProductMethod::PersonInvites,
+        ProductMethod::PersonWithdrawInvite,
+        ProductMethod::PersonRemove,
+        ProductMethod::PersonRestore,
+        ProductMethod::PersonSetRole,
         ProductMethod::GroupRename,
         ProductMethod::GroupMove,
         ProductMethod::GroupDelete,
@@ -9662,6 +9807,7 @@ impl ProductMethod {
         ProductMethod::BudgetSet,
         ProductMethod::BudgetRemove,
         ProductMethod::ModelUsageList,
+        ProductMethod::UsageSummary,
         ProductMethod::ModelAccountGet,
         ProductMethod::ModelAccountSetKey,
         ProductMethod::ModelAccountClearKey,
@@ -9697,6 +9843,13 @@ impl ProductMethod {
             "group.members" => Some(ProductMethod::GroupMembers),
             "group.create" => Some(ProductMethod::GroupCreate),
             "person.rename" => Some(ProductMethod::PersonRename),
+            "person.membership" => Some(ProductMethod::PersonMembership),
+            "person.invite" => Some(ProductMethod::PersonInvite),
+            "person.invites" => Some(ProductMethod::PersonInvites),
+            "person.withdrawInvite" => Some(ProductMethod::PersonWithdrawInvite),
+            "person.remove" => Some(ProductMethod::PersonRemove),
+            "person.restore" => Some(ProductMethod::PersonRestore),
+            "person.setRole" => Some(ProductMethod::PersonSetRole),
             "group.rename" => Some(ProductMethod::GroupRename),
             "group.move" => Some(ProductMethod::GroupMove),
             "group.delete" => Some(ProductMethod::GroupDelete),
@@ -9929,6 +10082,7 @@ impl ProductMethod {
             "budget.set" => Some(ProductMethod::BudgetSet),
             "budget.remove" => Some(ProductMethod::BudgetRemove),
             "modelUsage.list" => Some(ProductMethod::ModelUsageList),
+            "usage.summary" => Some(ProductMethod::UsageSummary),
             "modelAccount.get" => Some(ProductMethod::ModelAccountGet),
             "modelAccount.setKey" => Some(ProductMethod::ModelAccountSetKey),
             "modelAccount.clearKey" => Some(ProductMethod::ModelAccountClearKey),
@@ -9965,6 +10119,13 @@ impl ProductMethod {
             ProductMethod::GroupMembers => "group.members",
             ProductMethod::GroupCreate => "group.create",
             ProductMethod::PersonRename => "person.rename",
+            ProductMethod::PersonMembership => "person.membership",
+            ProductMethod::PersonInvite => "person.invite",
+            ProductMethod::PersonInvites => "person.invites",
+            ProductMethod::PersonWithdrawInvite => "person.withdrawInvite",
+            ProductMethod::PersonRemove => "person.remove",
+            ProductMethod::PersonRestore => "person.restore",
+            ProductMethod::PersonSetRole => "person.setRole",
             ProductMethod::GroupRename => "group.rename",
             ProductMethod::GroupMove => "group.move",
             ProductMethod::GroupDelete => "group.delete",
@@ -10193,6 +10354,7 @@ impl ProductMethod {
             ProductMethod::BudgetSet => "budget.set",
             ProductMethod::BudgetRemove => "budget.remove",
             ProductMethod::ModelUsageList => "modelUsage.list",
+            ProductMethod::UsageSummary => "usage.summary",
             ProductMethod::ModelAccountGet => "modelAccount.get",
             ProductMethod::ModelAccountSetKey => "modelAccount.setKey",
             ProductMethod::ModelAccountClearKey => "modelAccount.clearKey",
@@ -10229,6 +10391,13 @@ impl ProductMethod {
             ProductMethod::GroupMembers => Some("group.manage"),
             ProductMethod::GroupCreate => Some("group.manage"),
             ProductMethod::PersonRename => Some("person.manage"),
+            ProductMethod::PersonMembership => Some("person.manage"),
+            ProductMethod::PersonInvite => Some("person.manage"),
+            ProductMethod::PersonInvites => Some("person.manage"),
+            ProductMethod::PersonWithdrawInvite => Some("person.manage"),
+            ProductMethod::PersonRemove => Some("person.manage"),
+            ProductMethod::PersonRestore => Some("person.manage"),
+            ProductMethod::PersonSetRole => Some("person.manage"),
             ProductMethod::GroupRename => Some("group.manage"),
             ProductMethod::GroupMove => Some("group.manage"),
             ProductMethod::GroupDelete => Some("group.manage"),
@@ -10455,6 +10624,7 @@ impl ProductMethod {
             ProductMethod::BudgetSet => Some("budget.manage"),
             ProductMethod::BudgetRemove => Some("budget.manage"),
             ProductMethod::ModelUsageList => Some("usage.read"),
+            ProductMethod::UsageSummary => Some("usage.read"),
             ProductMethod::ModelAccountGet => Some("credential.manage"),
             ProductMethod::ModelAccountSetKey => Some("credential.manage"),
             ProductMethod::ModelAccountClearKey => Some("credential.manage"),
@@ -10492,6 +10662,13 @@ impl ProductMethod {
             ProductMethod::GroupMembers => false,
             ProductMethod::GroupCreate => false,
             ProductMethod::PersonRename => false,
+            ProductMethod::PersonMembership => false,
+            ProductMethod::PersonInvite => false,
+            ProductMethod::PersonInvites => false,
+            ProductMethod::PersonWithdrawInvite => false,
+            ProductMethod::PersonRemove => false,
+            ProductMethod::PersonRestore => false,
+            ProductMethod::PersonSetRole => false,
             ProductMethod::GroupRename => false,
             ProductMethod::GroupMove => false,
             ProductMethod::GroupDelete => false,
@@ -10718,6 +10895,7 @@ impl ProductMethod {
             ProductMethod::BudgetSet => false,
             ProductMethod::BudgetRemove => false,
             ProductMethod::ModelUsageList => false,
+            ProductMethod::UsageSummary => false,
             ProductMethod::ModelAccountGet => false,
             ProductMethod::ModelAccountSetKey => false,
             ProductMethod::ModelAccountClearKey => false,
@@ -10753,6 +10931,13 @@ impl ProductMethod {
             ProductMethod::GroupMembers => ProductLane::Requests,
             ProductMethod::GroupCreate => ProductLane::Requests,
             ProductMethod::PersonRename => ProductLane::Requests,
+            ProductMethod::PersonMembership => ProductLane::Requests,
+            ProductMethod::PersonInvite => ProductLane::Requests,
+            ProductMethod::PersonInvites => ProductLane::Requests,
+            ProductMethod::PersonWithdrawInvite => ProductLane::Requests,
+            ProductMethod::PersonRemove => ProductLane::Requests,
+            ProductMethod::PersonRestore => ProductLane::Requests,
+            ProductMethod::PersonSetRole => ProductLane::Requests,
             ProductMethod::GroupRename => ProductLane::Requests,
             ProductMethod::GroupMove => ProductLane::Requests,
             ProductMethod::GroupDelete => ProductLane::Requests,
@@ -10979,6 +11164,7 @@ impl ProductMethod {
             ProductMethod::BudgetSet => ProductLane::Requests,
             ProductMethod::BudgetRemove => ProductLane::Requests,
             ProductMethod::ModelUsageList => ProductLane::Requests,
+            ProductMethod::UsageSummary => ProductLane::Requests,
             ProductMethod::ModelAccountGet => ProductLane::Requests,
             ProductMethod::ModelAccountSetKey => ProductLane::Requests,
             ProductMethod::ModelAccountClearKey => ProductLane::Requests,
@@ -11017,6 +11203,13 @@ impl ProductMethod {
             ProductMethod::GroupMembers => Some(&["GroupMembersResult"]),
             ProductMethod::GroupCreate => Some(&["GroupChangeResult"]),
             ProductMethod::PersonRename => Some(&["PersonRenameResult"]),
+            ProductMethod::PersonMembership => Some(&["PersonMembershipResult"]),
+            ProductMethod::PersonInvite => Some(&["PersonInviteResult"]),
+            ProductMethod::PersonInvites => Some(&["PersonInvitesResult"]),
+            ProductMethod::PersonWithdrawInvite => Some(&["PersonChangeResult"]),
+            ProductMethod::PersonRemove => Some(&["PersonChangeResult"]),
+            ProductMethod::PersonRestore => Some(&["PersonChangeResult"]),
+            ProductMethod::PersonSetRole => Some(&["PersonChangeResult"]),
             ProductMethod::GroupRename => Some(&["GroupChangeResult"]),
             ProductMethod::GroupMove => Some(&["GroupChangeResult"]),
             ProductMethod::GroupDelete => Some(&["GroupChangeResult"]),
@@ -11259,6 +11452,7 @@ impl ProductMethod {
             ProductMethod::BudgetSet => Some(&["BudgetChangeResult"]),
             ProductMethod::BudgetRemove => Some(&["BudgetChangeResult"]),
             ProductMethod::ModelUsageList => Some(&["ModelUsageListResult"]),
+            ProductMethod::UsageSummary => Some(&["UsageSummaryResult"]),
             ProductMethod::ModelAccountGet => Some(&["ModelAccountView"]),
             ProductMethod::ModelAccountSetKey => Some(&["ModelAccountChangeResult"]),
             ProductMethod::ModelAccountClearKey => Some(&["ModelAccountChangeResult"]),
@@ -11331,6 +11525,28 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::PersonRename => ProductParams::PersonRename(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PersonMembership => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::PersonMembership,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::PersonInvite => ProductParams::PersonInvite(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PersonInvites => ProductParams::PersonInvites(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PersonWithdrawInvite => ProductParams::PersonWithdrawInvite(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PersonRemove => ProductParams::PersonRemove(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PersonRestore => ProductParams::PersonRestore(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PersonSetRole => ProductParams::PersonSetRole(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::GroupRename => ProductParams::GroupRename(
@@ -12069,6 +12285,9 @@ impl ProductMethod {
             ProductMethod::ModelUsageList => ProductParams::ModelUsageList(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::UsageSummary => ProductParams::UsageSummary(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ModelAccountGet => ProductParams::ModelAccountGet(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -12136,6 +12355,13 @@ pub enum ProductParams {
     GroupMembers(GroupMembersParams),
     GroupCreate(GroupCreateParams),
     PersonRename(PersonRenameParams),
+    PersonMembership,
+    PersonInvite(PersonInviteParams),
+    PersonInvites(PersonInvitesParams),
+    PersonWithdrawInvite(PersonWithdrawInviteParams),
+    PersonRemove(PersonRemoveParams),
+    PersonRestore(PersonRestoreParams),
+    PersonSetRole(PersonSetRoleParams),
     GroupRename(GroupRenameParams),
     GroupMove(GroupMoveParams),
     GroupDelete(GroupDeleteParams),
@@ -12362,6 +12588,7 @@ pub enum ProductParams {
     BudgetSet(BudgetSetParams),
     BudgetRemove(BudgetRemoveParams),
     ModelUsageList(ModelUsageListParams),
+    UsageSummary(UsageSummaryParams),
     ModelAccountGet(ModelAccountParams),
     ModelAccountSetKey(ModelAccountSetKeyParams),
     ModelAccountClearKey(ModelAccountClearKeyParams),
@@ -12397,6 +12624,13 @@ impl ProductParams {
             ProductParams::GroupMembers(_) => ProductMethod::GroupMembers,
             ProductParams::GroupCreate(_) => ProductMethod::GroupCreate,
             ProductParams::PersonRename(_) => ProductMethod::PersonRename,
+            ProductParams::PersonMembership => ProductMethod::PersonMembership,
+            ProductParams::PersonInvite(_) => ProductMethod::PersonInvite,
+            ProductParams::PersonInvites(_) => ProductMethod::PersonInvites,
+            ProductParams::PersonWithdrawInvite(_) => ProductMethod::PersonWithdrawInvite,
+            ProductParams::PersonRemove(_) => ProductMethod::PersonRemove,
+            ProductParams::PersonRestore(_) => ProductMethod::PersonRestore,
+            ProductParams::PersonSetRole(_) => ProductMethod::PersonSetRole,
             ProductParams::GroupRename(_) => ProductMethod::GroupRename,
             ProductParams::GroupMove(_) => ProductMethod::GroupMove,
             ProductParams::GroupDelete(_) => ProductMethod::GroupDelete,
@@ -12647,6 +12881,7 @@ impl ProductParams {
             ProductParams::BudgetSet(_) => ProductMethod::BudgetSet,
             ProductParams::BudgetRemove(_) => ProductMethod::BudgetRemove,
             ProductParams::ModelUsageList(_) => ProductMethod::ModelUsageList,
+            ProductParams::UsageSummary(_) => ProductMethod::UsageSummary,
             ProductParams::ModelAccountGet(_) => ProductMethod::ModelAccountGet,
             ProductParams::ModelAccountSetKey(_) => ProductMethod::ModelAccountSetKey,
             ProductParams::ModelAccountClearKey(_) => ProductMethod::ModelAccountClearKey,

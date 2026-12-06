@@ -398,6 +398,90 @@ export interface PersonRenameResult {
   /** The registry revision that saved the rename. */
   revision: number
 }
+/** Who decides which people are members of a hosted organization. feed: the identity provider's membership events. listing: the identity provider's member list. roster: this gateway's own invite list. token: the identity provider's tokens alone. Whether organization admins manage people here with person.invite, person.withdrawInvite, person.remove, person.restore and person.setRole is PersonMembershipResult.managed, not the source: a roster is always managed, and a listing is managed when this gateway can write to the provider. */
+export const MembershipSource = {
+  Feed: "feed",
+  Listing: "listing",
+  Roster: "roster",
+  Token: "token",
+} as const
+export type MembershipSource = (typeof MembershipSource)[keyof typeof MembershipSource]
+/** How this gateway's people come and go, so a client offers inviting only where managed is true. */
+export interface PersonMembershipResult {
+  /** Who decides membership on this gateway. Absent when the gateway has no identity provider: its people are the ones it issued credentials to. */
+  source?: MembershipSource
+  /** True when organization admins add and remove people here: person.invite, person.invites, person.withdrawInvite, person.remove, person.restore and person.setRole work. That is a roster, and a listing whose provider this gateway writes to (Amazon Cognito). False everywhere else: people come and go at the identity provider and those methods are refused membership_managed_by_provider. */
+  managed: boolean
+}
+/** An organization admin invites an email address. The first person who signs in with that verified address is let in with this role. An earlier waiting invite for the same address is replaced. An invite lapses after 14 days. */
+export interface PersonInviteParams {
+  /** The address to invite: one local part and one domain around a single @, at most 254 bytes. It is trimmed and ASCII lower-cased before it is stored and compared. */
+  email: string
+  /** The role the person gets when they first sign in. */
+  role: MembershipRole
+  /** The name the person gets when they first sign in. Left out, the identity provider's profile names them. */
+  displayName?: PersonName
+}
+/** A stored invite. */
+export interface PersonInviteResult {
+  /** The new invite, as person.invites lists it and person.withdrawInvite names it. */
+  inviteId: string
+}
+/** An organization admin takes back a waiting invite. Nobody is let in by it afterwards. */
+export interface PersonWithdrawInviteParams {
+  /** A waiting invite, as person.invite answered or person.invites listed it. */
+  inviteId: string
+}
+/** An organization admin removes a person. Their open sessions close with authorization_lost at the gateway's next re-check, and they stay out until an admin restores them or invites their address again. */
+export interface PersonRemoveParams {
+  /** A person the roster let in. */
+  principalId: string
+}
+/** An organization admin lets a removed person back in as the same principal, so their groups and shares are theirs again. */
+export interface PersonRestoreParams {
+  /** A removed person. */
+  principalId: string
+  /** The role they come back with. */
+  role: MembershipRole
+}
+/** An organization admin makes a person an admin or a member. */
+export interface PersonSetRoleParams {
+  /** A person the roster let in who is not removed. */
+  principalId: string
+  /** Their role from now on. */
+  role: MembershipRole
+}
+/** The change was saved, with who made it. */
+export interface PersonChangeResult {}
+/** One invite nobody has signed in with yet. */
+export interface PersonInvite {
+  /** Names this invite to person.withdrawInvite. */
+  inviteId: string
+  /** The invited address, trimmed and ASCII lower-cased. */
+  email: string
+  /** The role the person gets when they first sign in. */
+  role: MembershipRole
+  /** The name the invite gives the person, when it names one. */
+  displayName?: PersonName
+  /** The admin who invited. Absent for the first admin, whom the deployment's settings name, and for an invite the identity provider keeps, which does not say who made it. */
+  invitedBy?: string
+  /** When the invite was stored, in Unix seconds. */
+  invitedAt: number
+  /** When the invite lapses, in Unix seconds. Absent for an invite the identity provider keeps: the provider decides how long its temporary password works, and inviting the address again sends a new one. */
+  expiresAt?: number
+}
+/** Read one page of the invites waiting on this gateway's roster. */
+export interface PersonInvitesParams {
+  /** The next of the page before. Left out, the list starts at the oldest waiting invite. */
+  after?: string
+}
+/** One page of the invites waiting on this gateway's roster. */
+export interface PersonInvitesResult {
+  /** Waiting invites in the order they were made, oldest first, at most 32 a page. At most one per address. */
+  invites: PersonInvite[]
+  /** Present when more invites wait after this page: pass it as after to read them. An invite made, used or withdrawn between two pages is never listed twice. */
+  next?: string
+}
 /** Put a group, with everything under it, under another live group. Refused group_cycle when the new parent sits under the group, group_too_deep past the depth cap, and group_root_fixed for the root. */
 export interface GroupMoveParams {
   /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
@@ -454,13 +538,17 @@ export const GroupErrorCode = {
   GroupStoreUnavailable: "group_store_unavailable",
 } as const
 export type GroupErrorCode = (typeof GroupErrorCode)[keyof typeof GroupErrorCode]
-/** Why the gateway refused person.rename; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, or the id is not a principal id. revision_conflict: the registry moved past the revision the rename named (details: GroupRevisionConflictDetails). person_not_found: no active human of the caller's organization has that id. person_capacity: the registry keeps no more renames. person_store_unavailable: the registry could not be read or the rename saved. */
+/** Why the gateway refused a person method; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, the id is not a principal id or an invite id, or the email is not one address. revision_conflict: the registry moved past the revision the rename named (details: GroupRevisionConflictDetails). person_not_found: person.rename: no active human of the caller's organization has that id; person.remove, person.restore and person.setRole: the roster let no such person in. person_capacity: the registry keeps no more renames, or no more waiting invites. person_store_unavailable: the registry could not be read or the change saved, or this gateway no longer leads its deployment; asking again may succeed. membership_managed_by_provider: this gateway does not keep the roster, so people are invited, removed and given roles at the identity provider, or it has no identity provider at all (person.membership says which). invite_not_found: no waiting invite has that id; it was used, withdrawn, replaced or has lapsed. person_standing_conflict: person.restore named a person who is not removed, or person.setRole a person who is. person_last_admin: person.remove or person.setRole would leave the organization with no admin; make someone else an admin first. */
 export const PersonErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
   PersonNotFound: "person_not_found",
   PersonCapacity: "person_capacity",
   PersonStoreUnavailable: "person_store_unavailable",
+  MembershipManagedByProvider: "membership_managed_by_provider",
+  InviteNotFound: "invite_not_found",
+  PersonStandingConflict: "person_standing_conflict",
+  PersonLastAdmin: "person_last_admin",
 } as const
 export type PersonErrorCode = (typeof PersonErrorCode)[keyof typeof PersonErrorCode]
 /** Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader. A session bridged to a teammate's personal gateway (/guest/<key>/session) closes with the bridge's own reasons for anything the personal gateway or the relay decided: guest_away (the relay says the gateway is not connected to it), guest_retry (ask for a fresh statement and open again), guest_ended (the personal gateway refused or ended the guest, or another window of the person took the bridge); the bridged client does not reconnect by itself. */
@@ -1138,6 +1226,8 @@ export interface ConversationMessage {
   requiredWorkFailed?: boolean
   /** A provider usage limit on this failed turn. Absent when the turn did not end in one. autoResuming is present only after a continuation has been scheduled. */
   usageLimit?: ConversationUsageLimit
+  /** The turn record's facts. Present on the messages of a turn in a group-owned conversation. */
+  turnFacts?: ConversationTurnFacts
   /** Execution that consumed this injected steering input; its shared reply answers this input. */
   steeringTarget?: string
   /** Provider observations in execution order; offsets address the retained SDK event sequence. */
@@ -2849,7 +2939,7 @@ export const McpServersErrorCode = {
 } as const
 export type McpServersErrorCode =
   (typeof McpServersErrorCode)[keyof typeof McpServersErrorCode]
-/** Typed rejection code carried by a conversation command the gateway dispatched and refused. Branch on these instead of message text. agent_sign_in_required means the agent could not start because it is not signed in where the conversation runs (the provider answered that it needs authentication): nothing was sent to it, and signing it in there is what changes the answer; a switchAgent refused so leaves the conversation on its agent. These are not every code a conversation request can receive: access and routing failures are answered by the session before a conversation command is dispatched, and carry their own codes. agent_startup_deadline means the agent was still starting when its budget expired, so nothing reached the provider and the same command is safe to repeat; it normally succeeds once the runtime is warm, but a launch whose process could not be confirmed stopped keeps that conversation blocked. invalid_request and agent_not_configured reject the command until their cause is addressed. agent_not_configured, agent_unsupported and conversations_not_configured are three different situations and only one of them is fixed by configuring an agent: the gateway runs no conversations at all, it names no runtime under the agent this conversation asked for, or no build here can open that conversation's agent. sandbox_unavailable means no lease could be granted to run the agent because the sandbox it asks for is not one both its agent binding and the place it would run can enforce; nothing ran, the refusal is in the conversation's records, and repeating the command fails the same way until that configuration changes. environment_not_configured is a create naming any environment other than here, or a command on a conversation an older build placed on another computer: every gateway runs only its own agents (ADR 1417), so nothing ran, and the conversation's history stays readable. environment_unavailable is a workspace that could not be opened: no lease was granted, the refusal is in the conversation's records, and the same command may succeed once it is available. A lease refusal an older build recorded for a conversation placed on another computer is read in its lease history (ConversationLeaseRefusal), not answered as a code here. The image codes answer `attachment.begin`, a message naming uploads, and `artifact.read`: image_input_unsupported is a model that takes no images, so no ticket and no message with one will ever be taken; attachment_not_found is an image or artifact this conversation does not hold — never uploaded or published into it, expired, or released when it closed — which also ends an artifact.read; attachment_unavailable is one it holds but could not read; attachment_capacity is no room for another upload right now; attachment_storage_unavailable is the gateway unable to keep the bytes. attachment.write answers four codes of its own, and each refusal of a piece ends that upload: upload_ticket_invalid is a ticket that cannot be used (never issued, expired, or already spent); upload_failed is an upload that stopped short of being kept (a piece out of order, bytes that did not match the declared size or digest, pieces that stopped past the upload deadline, or a conversation that let go of its files meanwhile), and beginning again is the whole remedy; unsupported_image is bytes that are not an image the gateway can read; image_too_large is an image past what the model takes even once reduced. attachment_cleanup_unavailable is a close that did happen, whose release of this conversation's uploads did not, and is the one image code that is not a refusal of the command. conversation_deleted refuses every command its owner sends on a conversation somebody deleted, except deleting it again; anyone else is told conversation_not_found. Its identity is never reused, so a surface still holding it should let it go. conversation_erasure_incomplete is a delete that did happen — the conversation is gone and every command on it is refused — whose erasure of stored data did not finish; repeating the delete, and each gateway start, tries again, but an agent that keeps refusing to delete its own session, or a damaged history, needs the operator. The mcp_ codes refuse an MCP App's request (mcp.callTool, mcp.readResource, mcp.sendMessage, mcp.updateModelContext): mcp_app_unknown, the app is not an MCP tool call with a UI in this conversation, or the resource is not an app's; mcp_server_mismatch, it names another server than the app's; mcp_tool_not_for_app, the tool is not listed with visibility including app; mcp_session_unavailable, the conversation has no open session of that server, or it ended; mcp_approval_denied and mcp_approval_expired, the person refused, or did not answer within x-mcpAppCallTiming.reviewDeadlineMs; mcp_cancelled, the review was withdrawn because the request was cancelled, the app was torn down, or the conversation ended, or, with no review withdrawn, the app's mount was released or the opening it was drawn in ended (closed, deleted, stopped, another begun, or the gateway stopping) before the request took effect, which for mcp.sendMessage sends nothing and opens nothing; mcp_request_too_large and mcp_result_too_large, past a request's bound (the arguments' 32 KiB, a message's input bound or its review's room, a context's 8 KiB) and a result's 56 KiB; turn_running also refuses an app's message while a turn runs or input waits; mcp_timed_out, the server did not answer in time; mcp_remote_error, the server answered with a JSON-RPC error (McpRemoteErrorDetails), or with something that is no MCP answer (no details). mcp_unauthorized, the remote endpoint refused the caller and the tool was not run; the answer carries no token. mcp_unreachable, the remote endpoint could not be reached and nothing was retained. mcp_insufficient_scope, the caller's scope was not enough and the call was not retried. These three are not mcp_session_unavailable: the session was not reported as ended. capabilities_refused: conversation.share asked Cedar's grant.comment or grant.drive before writing those capabilities and was denied. details.policies names the Cedar policy ids; it is empty when no permit matched. Nothing was written. The share does not match a gateway principal on its own. share_target_not_paired: conversation.share named a credential that is not an active paired device or peer gateway of the conversation's owner holding conversation.read. share_grant_changed: conversation.share or conversation.unshare named an expectedPolicyRevision the device's grant no longer holds: it was changed or revoked since that revision was read; nothing was changed, and conversation.shares says what it holds now. idempotency_conflict: conversation.message reused a requestId that already left another note (another text, delivery, surface or authority; the same grant at a later policy revision is the same authority); nothing was saved, and the first note stands. message_quota_exceeded: conversation.message found the conversation holding its most notes, or its author past its rate; nothing was saved. drive_policy_unenforceable: a Drive grant's conversation.send or conversation.steer where its tools cannot all be checked against the grant's tool policy (an OpenCode conversation, an approval mode other than ask, native hooks allowed, or the policy unreadable); nothing was saved or sent, and the same command fails the same way until the owner changes that. revoked: a Drive grant's conversation.send, or a steer that is queued rather than injected, whose grant was revoked or changed after the admitted revision was read and before the turn was saved; nothing was saved, the command receipt is settled as no_effect, and retrying that same request is answered revoked again. A new request is admitted only under the grant as it stands now. revoked_after_save: a native steer that was saved and then refused because the grant moved before injection; the saved attempt is settled as refused and nothing reached the agent. The command receipt is settled as refused_after_save, and retrying that same request is answered revoked_after_save again and is not admitted again. Retrying it as a different initiation is a submission conflict. unavailable_after_save: a native steer that was saved and then could not be checked because the grant record could not be read before injection; nothing reached the agent. The command receipt is settled as unavailable_after_save, and retrying that same request is answered unavailable_after_save again and is not admitted again. A new request is admitted only under the grant as it stands now. channel_not_found: conversation.create named a channelId the caller has no channel under; nothing was created. app_limit_reached: an installed app's conversation.create or a send or steer that would start work, refused because the app already keeps 10000 conversations or has 32 at work (Cedar app_use.limits); nothing was created or sent. A replay of a request that already took effect is answered from its receipt, never this. An app whose credential was revoked is answered revoked. deferred_source_unavailable: conversation.read of a restored conversation whose recorded version is no longer at its source. Nothing was fetched and no agent was started; other conversations are unchanged. deferred_source_changed: that recorded version no longer matches the source. Nothing was fetched and no agent was started; other conversations are unchanged. profile_required: a team-owned conversation has no profile; bind one with conversation.setProfile. profile_not_usable: the profile is owned by a group other than the conversation's owner, and not by the organization. owner_required: on a hosted organization gateway a conversation cannot be owned by a person; conversation.create or owner.transfer must name a team or the organization. sandbox_reset_denied: the caller may not reset this conversation's sandbox (Cedar sandbox.reset); nothing changed. A failed wake is answered environment_unavailable, as today. */
+/** Typed rejection code carried by a conversation command the gateway dispatched and refused. Branch on these instead of message text. agent_sign_in_required means the agent could not start because it is not signed in where the conversation runs (the provider answered that it needs authentication): nothing was sent to it, and signing it in there is what changes the answer; a switchAgent refused so leaves the conversation on its agent. These are not every code a conversation request can receive: access and routing failures are answered by the session before a conversation command is dispatched, and carry their own codes. agent_startup_deadline means the agent was still starting when its budget expired, so nothing reached the provider and the same command is safe to repeat; it normally succeeds once the runtime is warm, but a launch whose process could not be confirmed stopped keeps that conversation blocked. invalid_request and agent_not_configured reject the command until their cause is addressed. agent_not_configured, agent_unsupported and conversations_not_configured are three different situations and only one of them is fixed by configuring an agent: the gateway runs no conversations at all, it names no runtime under the agent this conversation asked for, or no build here can open that conversation's agent. sandbox_unavailable means no lease could be granted to run the agent because the sandbox it asks for is not one both its agent binding and the place it would run can enforce; nothing ran, the refusal is in the conversation's records, and repeating the command fails the same way until that configuration changes. environment_not_configured is a create naming any environment other than here, or a command on a conversation an older build placed on another computer: every gateway runs only its own agents (ADR 1417), so nothing ran, and the conversation's history stays readable. environment_unavailable is a workspace that could not be opened: no lease was granted, the refusal is in the conversation's records, and the same command may succeed once it is available. A lease refusal an older build recorded for a conversation placed on another computer is read in its lease history (ConversationLeaseRefusal), not answered as a code here. The image codes answer `attachment.begin`, a message naming uploads, and `artifact.read`: image_input_unsupported is a model that takes no images, so no ticket and no message with one will ever be taken; attachment_not_found is an image or artifact this conversation does not hold — never uploaded or published into it, expired, or released when it closed — which also ends an artifact.read; attachment_unavailable is one it holds but could not read; attachment_capacity is no room for another upload right now; attachment_storage_unavailable is the gateway unable to keep the bytes. attachment.write answers four codes of its own, and each refusal of a piece ends that upload: upload_ticket_invalid is a ticket that cannot be used (never issued, expired, or already spent); upload_failed is an upload that stopped short of being kept (a piece out of order, bytes that did not match the declared size or digest, pieces that stopped past the upload deadline, or a conversation that let go of its files meanwhile), and beginning again is the whole remedy; unsupported_image is bytes that are not an image the gateway can read; image_too_large is an image past what the model takes even once reduced. attachment_cleanup_unavailable is a close that did happen, whose release of this conversation's uploads did not, and is the one image code that is not a refusal of the command. conversation_deleted refuses every command its owner sends on a conversation somebody deleted, except deleting it again; anyone else is told conversation_not_found. Its identity is never reused, so a surface still holding it should let it go. conversation_erasure_incomplete is a delete that did happen — the conversation is gone and every command on it is refused — whose erasure of stored data did not finish; repeating the delete, and each gateway start, tries again, but an agent that keeps refusing to delete its own session, or a damaged history, needs the operator. The mcp_ codes refuse an MCP App's request (mcp.callTool, mcp.readResource, mcp.sendMessage, mcp.updateModelContext): mcp_app_unknown, the app is not an MCP tool call with a UI in this conversation, or the resource is not an app's; mcp_server_mismatch, it names another server than the app's; mcp_tool_not_for_app, the tool is not listed with visibility including app; mcp_session_unavailable, the conversation has no open session of that server, or it ended; mcp_approval_denied and mcp_approval_expired, the person refused, or did not answer within x-mcpAppCallTiming.reviewDeadlineMs; mcp_cancelled, the review was withdrawn because the request was cancelled, the app was torn down, or the conversation ended, or, with no review withdrawn, the app's mount was released or the opening it was drawn in ended (closed, deleted, stopped, another begun, or the gateway stopping) before the request took effect, which for mcp.sendMessage sends nothing and opens nothing; mcp_request_too_large and mcp_result_too_large, past a request's bound (the arguments' 32 KiB, a message's input bound or its review's room, a context's 8 KiB) and a result's 56 KiB; turn_running also refuses an app's message while a turn runs or input waits; mcp_timed_out, the server did not answer in time; mcp_remote_error, the server answered with a JSON-RPC error (McpRemoteErrorDetails), or with something that is no MCP answer (no details). mcp_unauthorized, the remote endpoint refused the caller and the tool was not run; the answer carries no token. mcp_unreachable, the remote endpoint could not be reached and nothing was retained. mcp_insufficient_scope, the caller's scope was not enough and the call was not retried. These three are not mcp_session_unavailable: the session was not reported as ended. capabilities_refused: conversation.share asked Cedar's grant.comment or grant.drive before writing those capabilities and was denied. details.policies names the Cedar policy ids; it is empty when no permit matched. Nothing was written. The share does not match a gateway principal on its own. share_target_not_paired: conversation.share named a credential that is not an active paired device or peer gateway of the conversation's owner holding conversation.read. share_grant_changed: conversation.share or conversation.unshare named an expectedPolicyRevision the device's grant no longer holds: it was changed or revoked since that revision was read; nothing was changed, and conversation.shares says what it holds now. idempotency_conflict: conversation.message reused a requestId that already left another note (another text, delivery, surface or authority; the same grant at a later policy revision is the same authority); nothing was saved, and the first note stands. message_quota_exceeded: conversation.message found the conversation holding its most notes, or its author past its rate; nothing was saved. drive_policy_unenforceable: a Drive grant's conversation.send or conversation.steer where its tools cannot all be checked against the grant's tool policy (an OpenCode conversation, an approval mode other than ask, native hooks allowed, or the policy unreadable); nothing was saved or sent, and the same command fails the same way until the owner changes that. revoked: a Drive grant's conversation.send, or a steer that is queued rather than injected, whose grant was revoked or changed after the admitted revision was read and before the turn was saved; nothing was saved, the command receipt is settled as no_effect, and retrying that same request is answered revoked again. A new request is admitted only under the grant as it stands now. revoked_after_save: a native steer that was saved and then refused because the grant moved before injection; the saved attempt is settled as refused and nothing reached the agent. The command receipt is settled as refused_after_save, and retrying that same request is answered revoked_after_save again and is not admitted again. Retrying it as a different initiation is a submission conflict. unavailable_after_save: a native steer that was saved and then could not be checked because the grant record could not be read before injection; nothing reached the agent. The command receipt is settled as unavailable_after_save, and retrying that same request is answered unavailable_after_save again and is not admitted again. A new request is admitted only under the grant as it stands now. channel_not_found: conversation.create named a channelId the caller has no channel under; nothing was created. app_limit_reached: an installed app's conversation.create or a send or steer that would start work, refused because the app already keeps 10000 conversations or has 32 at work (Cedar app_use.limits); nothing was created or sent. A replay of a request that already took effect is answered from its receipt, never this. An app whose credential was revoked is answered revoked. deferred_source_unavailable: conversation.read of a restored conversation whose recorded version is no longer at its source. Nothing was fetched and no agent was started; other conversations are unchanged. deferred_source_changed: that recorded version no longer matches the source. Nothing was fetched and no agent was started; other conversations are unchanged. profile_required: a team-owned conversation has no profile; bind one with conversation.setProfile. profile_not_usable: the profile is owned by a group other than the conversation's owner, and not by the organization; also conversation.setModel and conversation.switchAgent in a team conversation, whose agent and model come from its profile. owner_required: on a hosted organization gateway a conversation cannot be owned by a person; conversation.create or owner.transfer must name a team or the organization. sandbox_reset_denied: the caller may not reset this conversation's sandbox (Cedar sandbox.reset); nothing changed. A failed wake is answered environment_unavailable, as today. model_account_missing: neither the owning group nor the organization has a key for the profile's provider. */
 export const ConversationErrorCode = {
   AgentNotConfigured: "agent_not_configured",
   AgentUnsupported: "agent_unsupported",
@@ -2924,6 +3014,7 @@ export const ConversationErrorCode = {
   ProfileNotUsable: "profile_not_usable",
   OwnerRequired: "owner_required",
   SandboxResetDenied: "sandbox_reset_denied",
+  ModelAccountMissing: "model_account_missing",
 } as const
 export type ConversationErrorCode =
   (typeof ConversationErrorCode)[keyof typeof ConversationErrorCode]
@@ -6866,8 +6957,6 @@ export interface ConversationTurnFacts {
   profileId: string
   /** The profile set's revision read at turn start. */
   profileRevision: number
-  /** The leader epoch of the turn's current run. */
-  runEpoch: number
 }
 /** US dollars times 1,000,000, from the gateway's price table. */
 export type CostMicros = number
@@ -7259,7 +7348,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 254,
+  maxReadyMethods: 262,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7463,6 +7552,7 @@ export const conversationEventMetadataRules = [
         "injected",
         "settled",
         "cancelled",
+        "not_resumed",
         "waiting_permission",
         "permission_cancelled",
         "permission_declined",
@@ -7498,6 +7588,13 @@ export const ProductMethod = {
   GroupMembers: "group.members",
   GroupCreate: "group.create",
   PersonRename: "person.rename",
+  PersonMembership: "person.membership",
+  PersonInvite: "person.invite",
+  PersonInvites: "person.invites",
+  PersonWithdrawInvite: "person.withdrawInvite",
+  PersonRemove: "person.remove",
+  PersonRestore: "person.restore",
+  PersonSetRole: "person.setRole",
   GroupRename: "group.rename",
   GroupMove: "group.move",
   GroupDelete: "group.delete",
@@ -7724,6 +7821,7 @@ export const ProductMethod = {
   BudgetSet: "budget.set",
   BudgetRemove: "budget.remove",
   ModelUsageList: "modelUsage.list",
+  UsageSummary: "usage.summary",
   ModelAccountGet: "modelAccount.get",
   ModelAccountSetKey: "modelAccount.setKey",
   ModelAccountClearKey: "modelAccount.clearKey",
@@ -7775,6 +7873,13 @@ export const productReadyMethods = [
   "group.members",
   "group.create",
   "person.rename",
+  "person.membership",
+  "person.invite",
+  "person.invites",
+  "person.withdrawInvite",
+  "person.remove",
+  "person.restore",
+  "person.setRole",
   "group.rename",
   "group.move",
   "group.delete",
@@ -8001,6 +8106,7 @@ export const productReadyMethods = [
   "budget.set",
   "budget.remove",
   "modelUsage.list",
+  "usage.summary",
   "modelAccount.get",
   "modelAccount.setKey",
   "modelAccount.clearKey",
@@ -8033,6 +8139,13 @@ export const productMethodGrants = {
   "group.members": "group.manage",
   "group.create": "group.manage",
   "person.rename": "person.manage",
+  "person.membership": "person.manage",
+  "person.invite": "person.manage",
+  "person.invites": "person.manage",
+  "person.withdrawInvite": "person.manage",
+  "person.remove": "person.manage",
+  "person.restore": "person.manage",
+  "person.setRole": "person.manage",
   "group.rename": "group.manage",
   "group.move": "group.manage",
   "group.delete": "group.manage",
@@ -8259,6 +8372,7 @@ export const productMethodGrants = {
   "budget.set": "budget.manage",
   "budget.remove": "budget.manage",
   "modelUsage.list": "usage.read",
+  "usage.summary": "usage.read",
   "modelAccount.get": "credential.manage",
   "modelAccount.setKey": "credential.manage",
   "modelAccount.clearKey": "credential.manage",

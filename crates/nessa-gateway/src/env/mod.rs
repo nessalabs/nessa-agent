@@ -21,16 +21,20 @@
 mod config;
 mod environment;
 mod error;
+mod hosted_identity;
 mod source;
 mod stage;
 mod stage_port;
 
 pub use config::key::{HOST, PORT, SOCKET_DIR, STAGE};
 pub use environment::{
-    home_folder_from_system, Environment, HostedIdentity, IdentityProvider, SandboxProviderConfig,
-    SharedDeployment,
+    home_folder_from_system, DeploymentDatabase, Ec2Settings, Environment, FakeAwsKeys,
+    SandboxProviderConfig, SandboxTimingConfig, SharedDeployment,
 };
 pub use error::EnvironmentError;
+pub use hosted_identity::{
+    CognitoPool, HostedIdentity, HostedMembership, WorkosDirectorySettings, COGNITO_ROLE_CLAIM,
+};
 /// This build's release version: the one `src-tauri/tauri.conf.json` names
 /// and the updater carries (`build.rs`), so a gateway and the app built
 /// beside it report the same.
@@ -44,7 +48,7 @@ pub use backend::UptimeBackend;
 
 mod paths;
 pub use paths::{
-    egress_ledger, egress_model_keys, gateway_lock, gateway_socket, host_data_root,
+    egress_ledger, egress_report_accounts, gateway_lock, gateway_socket, host_data_root,
     host_install_root, listen_record, turn_signer,
 };
 mod namespace_lock;

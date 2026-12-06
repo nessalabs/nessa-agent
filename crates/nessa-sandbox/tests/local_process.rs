@@ -45,6 +45,104 @@ impl SecretSource for Secrets {
 
 struct Harness {
     provider: Arc<LocalProcessProvider>,
+    runner: PathBuf,
+    leader: Option<Arc<Leader>>,
+}
+
+fn stand_in(provider: &Arc<LocalProcessProvider>) -> Harness {
+    Harness {
+        provider: provider.clone(),
+        runner: PathBuf::from(RUNNER),
+        leader: None,
+    }
+}
+
+#[derive(Default)]
+struct Leader {
+    greeted: std::sync::Mutex<std::collections::BTreeSet<String>>,
+}
+
+impl Leader {
+    async fn listen(self: Arc<Self>, listener: tokio::net::TcpListener) {
+        use futures_util::StreamExt;
+        use nessa_protocol::sandbox_runner::RunnerFrame;
+        use tokio_tungstenite::tungstenite::Message;
+
+        while let Ok((stream, _)) = listener.accept().await {
+            let leader = Arc::clone(&self);
+            tokio::spawn(async move {
+                let mut head = [0u8; 512];
+                let Ok(read) = stream.peek(&mut head).await else {
+                    return;
+                };
+                let line = String::from_utf8_lossy(&head[..read]).into_owned();
+                let Some(name) = line
+                    .strip_prefix("GET /")
+                    .and_then(|rest| rest.split_whitespace().next())
+                    .map(str::to_owned)
+                else {
+                    return;
+                };
+                let Ok(mut socket) = tokio_tungstenite::accept_async(stream).await else {
+                    return;
+                };
+                while let Some(Ok(message)) = socket.next().await {
+                    let Message::Binary(bytes) = message else {
+                        continue;
+                    };
+                    if let Ok(RunnerFrame::Hello(hello)) = RunnerFrame::decode(&bytes) {
+                        assert!(
+                            hello.credential.0.starts_with("nsb1."),
+                            "the runner says hello with its bootstrap token"
+                        );
+                        leader.greeted.lock().unwrap().insert(name.clone());
+                    }
+                }
+            });
+        }
+    }
+}
+
+struct Dialing {
+    inner: ChildRunners,
+    leader: String,
+}
+
+#[async_trait]
+impl RunnerProcesses for Dialing {
+    async fn spawn(
+        &self,
+        name: &str,
+        folder: &std::path::Path,
+        environment: &BTreeMap<String, String>,
+    ) -> Result<(), SandboxError> {
+        let mut environment = environment.clone();
+        environment.insert(
+            nessa_protocol::sandbox_runner_cli::RUNNER_URL.to_owned(),
+            format!("{}/{name}", self.leader),
+        );
+        self.inner.spawn(name, folder, &environment).await
+    }
+
+    async fn alive(&self, name: &str, folder: &std::path::Path) -> bool {
+        self.inner.alive(name, folder).await
+    }
+
+    async fn stop(&self, name: &str, folder: &std::path::Path) {
+        self.inner.stop(name, folder).await
+    }
+
+    async fn kill(&self, name: &str, folder: &std::path::Path) -> Result<(), SandboxError> {
+        self.inner.kill(name, folder).await
+    }
+
+    async fn run(
+        &self,
+        folder: &std::path::Path,
+        arguments: &[String],
+    ) -> Result<(i32, String), SandboxError> {
+        self.inner.run(folder, arguments).await
+    }
 }
 
 impl Harness {
@@ -79,7 +177,7 @@ impl ProviderHarness for Harness {
 
     async fn workspace_digest(&self, key: &InstanceKey) -> [u8; 32] {
         let root = self.runner_root(key).await;
-        let output = std::process::Command::new(RUNNER)
+        let output = std::process::Command::new(&self.runner)
             .arg("digest")
             .arg("--root")
             .arg(root)
@@ -129,8 +227,18 @@ impl ProviderHarness for Harness {
         None
     }
 
-    async fn hello_within(&self, _key: &InstanceKey, _budget: Duration) -> Option<bool> {
-        None
+    async fn hello_within(&self, key: &InstanceKey, budget: Duration) -> Option<bool> {
+        let leader = self.leader.as_ref()?;
+        let deadline = nessa_timer::clock::now() + budget;
+        loop {
+            if leader.greeted.lock().unwrap().contains(&key.name()) {
+                return Some(true);
+            }
+            if nessa_timer::clock::now() >= deadline {
+                return Some(false);
+            }
+            nessa_timer::clock::sleep(Duration::from_millis(50)).await;
+        }
     }
 }
 
@@ -160,9 +268,7 @@ async fn the_runner_keeps_its_egress_rules_across_a_restart() {
 
     let root = tempfile::tempdir().unwrap();
     let provider = local(&root);
-    let harness = Harness {
-        provider: provider.clone(),
-    };
+    let harness = stand_in(&provider);
     let fixture = nessa_sandbox::application::contract_tests::Fixture::new();
     let key = placeholder();
     let image = ImageRef {
@@ -257,9 +363,7 @@ async fn a_restore_whose_first_boot_failed_still_restores_and_only_once() {
 
     let root = tempfile::tempdir().unwrap();
     let source = local(&root);
-    let source_harness = Harness {
-        provider: source.clone(),
-    };
+    let source_harness = stand_in(&source);
     let fixture = nessa_sandbox::application::contract_tests::Fixture::new();
     let image = ImageRef {
         repository: "ghcr.io/nessalabs/sandbox".to_owned(),
@@ -293,9 +397,7 @@ async fn a_restore_whose_first_boot_failed_still_restores_and_only_once() {
         )
         .unwrap(),
     );
-    let harness = Harness {
-        provider: provider.clone(),
-    };
+    let harness = stand_in(&provider);
     let g2 = g1.next_generation().unwrap();
     assert!(provider.restore(&g2, &spec(&g2), &snapshot).await.is_err());
     provider.restore(&g2, &spec(&g2), &snapshot).await.unwrap();
@@ -343,9 +445,7 @@ async fn a_relative_root_puts_the_runner_where_the_provider_reads() {
         )
         .unwrap(),
     );
-    let harness = Harness {
-        provider: provider.clone(),
-    };
+    let harness = stand_in(&provider);
     let fixture = nessa_sandbox::application::contract_tests::Fixture::new();
     let key = placeholder();
     let image = ImageRef {
@@ -386,9 +486,7 @@ async fn a_snapshot_into_a_supplied_upload_is_named_by_that_upload() {
     let root = tempfile::tempdir().unwrap();
     let provider = local(&root);
     let blobs = FileSnapshotBlobs::new(root.path().join("snapshots")).unwrap();
-    let harness = Harness {
-        provider: provider.clone(),
-    };
+    let harness = stand_in(&provider);
     let fixture = nessa_sandbox::application::contract_tests::Fixture::new();
     let image = ImageRef {
         repository: "ghcr.io/nessalabs/sandbox".to_owned(),
@@ -441,11 +539,7 @@ async fn a_new_host_finds_and_ends_the_runners_its_dead_predecessor_left() {
     let spec = fixture.spec(&key, &fixture.deployment, &image, &secret().0);
     let first = local(&root);
     first.create(&key, &spec).await.unwrap();
-    Harness {
-        provider: first.clone(),
-    }
-    .runner_root(&key)
-    .await;
+    stand_in(&first).runner_root(&key).await;
     let pid_file = first.instance_folder(&key).join(PID_FILE);
     let pid = pid_of(&std::fs::read_to_string(&pid_file).unwrap()).unwrap();
     std::mem::forget(first);
@@ -483,8 +577,132 @@ async fn the_local_process_provider_keeps_the_provider_contract() {
         repository: "ghcr.io/nessalabs/sandbox".to_owned(),
         digest: [0xab; 32],
     };
-    let harness = Harness {
-        provider: provider.clone(),
+    let harness = stand_in(&provider);
+    provider_contract(provider.as_ref(), &image, &harness).await;
+}
+
+fn bootstrap_token() -> String {
+    use nessa_protocol::sandbox_runner::{BootstrapClaims, RunnerToken, RunnerTokenKind};
+
+    RunnerToken {
+        kind: RunnerTokenKind::Bootstrap,
+        claims: serde_json::to_vec(&BootstrapClaims {
+            deployment: "acme".to_owned(),
+            cell: "cell-1".to_owned(),
+            sandbox: "sbx-contract".to_owned(),
+            store_incarnation: "5a".repeat(16),
+            generation: 1,
+            exp: u64::MAX,
+        })
+        .unwrap(),
+        signature: vec![0; 64],
+    }
+    .encode()
+}
+
+struct RealSecrets;
+
+#[async_trait]
+impl SecretSource for RealSecrets {
+    async fn reveal(&self, reference: &SecretRef) -> Result<SecretValue, SandboxError> {
+        if *reference == secret().0 {
+            Ok(SecretValue::new(bootstrap_token()))
+        } else {
+            Err(SandboxError::InvalidSpec("no such secret".to_owned()))
+        }
+    }
+}
+
+struct RealHarness(Harness);
+
+#[async_trait]
+impl ProviderHarness for RealHarness {
+    fn secret(&self) -> (SecretRef, String) {
+        (secret().0, bootstrap_token())
+    }
+
+    fn snapshot_max_bytes(&self) -> u64 {
+        self.0.snapshot_max_bytes()
+    }
+
+    async fn write_workspace(&self, key: &InstanceKey, path: &str, bytes: &[u8]) {
+        self.0.write_workspace(key, path, bytes).await
+    }
+
+    async fn workspace_digest(&self, key: &InstanceKey) -> [u8; 32] {
+        self.0.workspace_digest(key).await
+    }
+
+    async fn runner_environment(&self, key: &InstanceKey) -> BTreeMap<String, String> {
+        self.0.runner_environment(key).await
+    }
+
+    async fn adapter_log(&self) -> String {
+        self.0.adapter_log().await
+    }
+
+    fn lose_next_answer(&self) {
+        self.0.lose_next_answer()
+    }
+
+    async fn egress(&self, key: &InstanceKey) -> Option<EgressReport> {
+        self.0.egress(key).await
+    }
+
+    async fn hello_within(&self, key: &InstanceKey, budget: Duration) -> Option<bool> {
+        self.0.hello_within(key, budget).await
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_real_runner_keeps_the_provider_contract_and_says_hello() {
+    let runner = std::env::var_os("NESSA_SANDBOX_RUNNER").map(PathBuf::from);
+    let as_root = std::fs::read_to_string("/proc/self/status")
+        .unwrap()
+        .lines()
+        .any(|line| line.starts_with("Uid:") && line.split_whitespace().nth(2) == Some("0"));
+    let skipped = match (&runner, as_root) {
+        (None, _) => Some("NESSA_SANDBOX_RUNNER names no runner"),
+        (Some(_), true) => Some("as root the runner would put its firewall on this machine"),
+        (Some(_), false) => None,
     };
+    if let Some(reason) = skipped {
+        assert!(
+            std::env::var_os("NESSA_REQUIRE_REAL_RUNNER").is_none(),
+            "NESSA_REQUIRE_REAL_RUNNER is set and the real runner cannot run: {reason}"
+        );
+        println!("skipped: {reason}");
+        return;
+    }
+    let runner = runner.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let leader = Arc::new(Leader::default());
+    tokio::spawn(Arc::clone(&leader).listen(listener));
+    let root = tempfile::tempdir().unwrap();
+    let provider = Arc::new(
+        LocalProcessProvider::new(
+            LocalProcessConfig {
+                root: root.path().join("sandboxes"),
+                snapshot_max_bytes: MAX_SNAPSHOT_BYTES,
+            },
+            Arc::new(Dialing {
+                inner: ChildRunners::new(&runner),
+                leader: format!("ws://{address}"),
+            }),
+            Arc::new(RealSecrets),
+            Arc::new(FileSnapshotBlobs::new(root.path().join("snapshots")).unwrap()),
+        )
+        .unwrap(),
+    );
+    let image = ImageRef {
+        repository: "ghcr.io/nessalabs/sandbox".to_owned(),
+        digest: [0xab; 32],
+    };
+    let harness = RealHarness(Harness {
+        provider: provider.clone(),
+        runner,
+        leader: Some(leader),
+    });
     provider_contract(provider.as_ref(), &image, &harness).await;
 }

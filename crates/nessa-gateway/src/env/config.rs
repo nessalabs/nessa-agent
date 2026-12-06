@@ -29,24 +29,18 @@ pub mod key {
     /// A hosted organization gateway's identity provider (ADR 1705). Set,
     /// people sign in with identity tokens from this exact issuer.
     pub const IDENTITY_ISSUER: &str = "NESSA_IDENTITY_ISSUER";
-    /// `oidc` (default) or `workos`.
     pub const IDENTITY_PROVIDER: &str = "NESSA_IDENTITY_PROVIDER";
-    /// The OAuth client id clients sign in with.
     pub const IDENTITY_CLIENT_ID: &str = "NESSA_IDENTITY_CLIENT_ID";
-    /// The provider's id of this deployment's organization.
     pub const IDENTITY_ORGANIZATION: &str = "NESSA_IDENTITY_ORGANIZATION";
-    /// The role value that means admin (default `admin`).
     pub const IDENTITY_ADMIN_ROLE: &str = "NESSA_IDENTITY_ADMIN_ROLE";
-    /// Plain OIDC: the claim naming the organization (default `org_id`).
     pub const IDENTITY_ORGANIZATION_CLAIM: &str = "NESSA_IDENTITY_ORGANIZATION_CLAIM";
-    /// Plain OIDC: the claim naming the role (default `role`).
     pub const IDENTITY_ROLE_CLAIM: &str = "NESSA_IDENTITY_ROLE_CLAIM";
-    /// WorkOS: the API base URL (default `https://api.workos.com`).
+    pub const IDENTITY_SCOPES: &str = "NESSA_IDENTITY_SCOPES";
+    pub const IDENTITY_MEMBERS: &str = "NESSA_IDENTITY_MEMBERS";
+    pub const IDENTITY_FIRST_ADMIN: &str = "NESSA_IDENTITY_FIRST_ADMIN";
+    pub const IDENTITY_USER_POOL_ID: &str = "NESSA_IDENTITY_USER_POOL_ID";
     pub const IDENTITY_API_URL: &str = "NESSA_IDENTITY_API_URL";
-    /// WorkOS: the API key the directory feed reads with.
     pub const IDENTITY_API_KEY: &str = "NESSA_IDENTITY_API_KEY";
-    /// WorkOS: the `aud` its access tokens carry: the environment's client id,
-    /// or the resource the application asks for.
     pub const IDENTITY_TOKEN_AUDIENCE: &str = "NESSA_IDENTITY_TOKEN_AUDIENCE";
     /// Where this replica accepts sockets its peers relay to it while it leads
     /// (default `127.0.0.1:0`).
@@ -59,11 +53,55 @@ pub mod key {
     /// required with the database. Read again for every relayed socket.
     pub const WORKLOAD_IDENTITY_DIR: &str = "NESSA_WORKLOAD_IDENTITY_DIR";
     /// Where every chat's turns run, each in its own org sandbox:
-    /// `local-process`, only with `NESSA_STAGE=ci` (`fly` is refused by this
-    /// build). Unset, chats run on this machine.
+    /// `local-process`, only with `NESSA_STAGE=ci`, or `ec2`. Unset, chats run
+    /// on this machine.
     pub const SANDBOX_PROVIDER: &str = "NESSA_SANDBOX_PROVIDER";
     /// The runner executable a `local-process` sandbox starts; required with it.
     pub const SANDBOX_RUNNER: &str = "NESSA_SANDBOX_RUNNER";
+    /// How long a `local-process` sandbox stays awake with no turn, in
+    /// milliseconds. Unset, the built-in window.
+    pub const SANDBOX_IDLE_SLEEP_MS: &str = "NESSA_SANDBOX_IDLE_SLEEP_MS";
+    /// How long a `local-process` wake may take before it is given up, in
+    /// milliseconds. Unset, the built-in budget.
+    pub const SANDBOX_WAKE_MS: &str = "NESSA_SANDBOX_WAKE_MS";
+    /// How long a `local-process` runner may stay silent before its sandbox
+    /// is counted lost, in milliseconds. Unset, the built-in budget.
+    pub const SANDBOX_LOST_RUNNER_MS: &str = "NESSA_SANDBOX_LOST_RUNNER_MS";
+    /// How often orphaned `local-process` instances are swept, in
+    /// milliseconds. Unset, the built-in interval.
+    pub const SANDBOX_SWEEP_MS: &str = "NESSA_SANDBOX_SWEEP_MS";
+    /// The `ws://` address a `local-process` runner dials, when runners
+    /// reach the leader through something in front of it. Unset, this
+    /// server's own listening address.
+    pub const SANDBOX_RUNNER_URL: &str = "NESSA_SANDBOX_RUNNER_URL";
+    /// The AWS region an `ec2` sandbox provider launches in; required with it.
+    pub const EC2_REGION: &str = "NESSA_EC2_REGION";
+    /// The EC2 API address, only with `NESSA_STAGE=ci` (a fake). Unset, the
+    /// region's own.
+    pub const EC2_ENDPOINT: &str = "NESSA_EC2_ENDPOINT";
+    /// The keys a fake EC2 and bucket accept, only with `NESSA_STAGE=ci`.
+    /// Unset, the instance role's keys.
+    pub const AWS_ACCESS_KEY_ID: &str = "NESSA_AWS_ACCESS_KEY_ID";
+    pub const AWS_SECRET_ACCESS_KEY: &str = "NESSA_AWS_SECRET_ACCESS_KEY";
+    /// The launch template every `ec2` sandbox starts from; required with it.
+    pub const EC2_LAUNCH_TEMPLATE: &str = "NESSA_EC2_LAUNCH_TEMPLATE";
+    /// That template's version. Unset, its default version.
+    pub const EC2_LAUNCH_TEMPLATE_VERSION: &str = "NESSA_EC2_LAUNCH_TEMPLATE_VERSION";
+    /// The subnets an `ec2` sandbox may start in, comma separated; at least one.
+    pub const EC2_SUBNETS: &str = "NESSA_EC2_SUBNETS";
+    /// The instance types an `ec2` sandbox may use, comma separated. Unset,
+    /// every type the provider knows.
+    pub const EC2_INSTANCE_TYPES: &str = "NESSA_EC2_INSTANCE_TYPES";
+    /// The sandbox image, `repository@sha256:<64 hex>`; required with `ec2`.
+    pub const SANDBOX_IMAGE: &str = "NESSA_SANDBOX_IMAGE";
+    /// The bucket sandbox snapshots are kept in; required with `ec2`.
+    pub const BLOB_BUCKET: &str = "NESSA_BLOB_BUCKET";
+    /// The key prefix this deployment may write under in that bucket, ending
+    /// in `/`; required with `ec2`.
+    pub const BLOB_PREFIX: &str = "NESSA_BLOB_PREFIX";
+    /// The bucket's address, only with `NESSA_STAGE=ci` (a fake). Unset, the
+    /// bucket's own in the region.
+    pub const BLOB_ENDPOINT: &str = "NESSA_BLOB_ENDPOINT";
 }
 
 /// Fallback values when a var is unset.

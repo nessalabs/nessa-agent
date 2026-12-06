@@ -3,14 +3,18 @@
 //! settings, so the WorkOS adapter and the stress suite's fake provider use
 //! the same verifier.
 pub mod jwt;
+#[cfg(any(test, feature = "contract-tests"))]
+pub mod test_support;
 #[cfg(test)]
 mod tests;
 
 use crate::adapters::provider_json;
 use crate::application::identity_verifier::{
-    ExternalIdentity, ExternalRole, IdentityVerifier, PresentedToken, SignInDescriptor,
+    ExternalIdentity, ExternalProfile, ExternalRole, IdentityVerifier, PresentedToken,
+    SignInDescriptor,
 };
 use crate::application::ports::{AccessError, CredentialEvidence, PortFuture};
+use crate::domain::NormalizedEmail;
 use jwt::Jwk;
 use serde_json::{Map, Value};
 use std::sync::Arc;
@@ -32,6 +36,60 @@ pub trait JsonFetch: Send + Sync {
     fn get<'a>(&'a self, url: &'a str) -> PortFuture<'a, Vec<u8>>;
 }
 
+const MAX_NAME_CLAIM_BYTES: usize = 256;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Tenancy {
+    Claim { name: String, value: String },
+    WholeIssuer { organization: String },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EmailTrust {
+    Claim,
+    None,
+}
+
+pub fn default_name_claims() -> Vec<String> {
+    vec!["name".to_owned(), "preferred_username".to_owned()]
+}
+
+fn role_of(claim: Option<&Value>, admin_role: &str) -> ExternalRole {
+    let admin = match claim {
+        Some(Value::String(one)) => one == admin_role,
+        Some(Value::Array(many)) => many.iter().any(|each| each.as_str() == Some(admin_role)),
+        _ => false,
+    };
+    if admin {
+        ExternalRole::Admin
+    } else {
+        ExternalRole::Member
+    }
+}
+
+fn name_of(claims: &Map<String, Value>, name_claims: &[String]) -> Option<String> {
+    name_claims
+        .iter()
+        .filter_map(|claim| claims.get(claim).and_then(Value::as_str))
+        .map(str::trim)
+        .find(|name| !name.is_empty() && name.len() <= MAX_NAME_CLAIM_BYTES)
+        .map(str::to_owned)
+}
+
+fn email_of(claims: &Map<String, Value>, trust: EmailTrust) -> Option<String> {
+    let trusted = match trust {
+        EmailTrust::Claim => claims.get("email_verified") == Some(&Value::Bool(true)),
+        EmailTrust::None => false,
+    };
+    if !trusted {
+        return None;
+    }
+    let email = claims.get("email").and_then(Value::as_str)?;
+    NormalizedEmail::parse(email)
+        .ok()
+        .map(|email| email.as_str().to_owned())
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OidcSettings {
     /// Exact issuer URL; must equal the discovery document's `issuer` and
@@ -45,20 +103,18 @@ pub struct OidcSettings {
     pub token_audience: String,
     /// The organization deployment's id, published to clients.
     pub audience: String,
-    /// The claim that names the provider's organization (WorkOS: `org_id`).
-    pub organization_claim: String,
-    /// The provider's id of this deployment's organization.
-    pub organization: String,
+    pub tenancy: Tenancy,
     /// The claim that names the member's role, if the provider sends one.
     pub role_claim: Option<String>,
     /// The role value that means admin. Anything else is member.
     pub admin_role: String,
+    pub name_claims: Vec<String>,
+    pub email_trust: EmailTrust,
     /// Scopes clients ask for; `openid` is always added.
     pub scopes: Vec<String>,
     /// Extra authorize parameters the provider needs (the organization to
     /// sign in to, for example).
     pub authorize_parameters: Vec<(String, String)>,
-    /// The token clients present: the one carrying `organization_claim`.
     pub presented_token: PresentedToken,
 }
 
@@ -196,21 +252,31 @@ impl OidcVerifier {
         let subject = text("sub")
             .filter(|sub| !sub.is_empty() && sub.len() <= 256)
             .ok_or(invalid)?;
-        let organization = text(&self.settings.organization_claim).ok_or(invalid)?;
-        if organization != self.settings.organization {
-            return Err(invalid);
-        }
-        let role = match &self.settings.role_claim {
-            Some(claim) if text(claim) == Some(self.settings.admin_role.as_str()) => {
-                ExternalRole::Admin
+        let organization = match &self.settings.tenancy {
+            Tenancy::Claim { name, value } => {
+                if text(name) != Some(value.as_str()) {
+                    return Err(invalid);
+                }
+                value
             }
-            _ => ExternalRole::Member,
+            Tenancy::WholeIssuer { organization } => organization,
         };
+        let role = role_of(
+            self.settings
+                .role_claim
+                .as_ref()
+                .and_then(|claim| claims.get(claim)),
+            &self.settings.admin_role,
+        );
         Ok(ExternalIdentity {
             issuer: self.settings.issuer.clone(),
             subject: subject.to_owned(),
-            organization: organization.to_owned(),
+            organization: organization.clone(),
             role,
+            profile: ExternalProfile {
+                display_name: name_of(claims, &self.settings.name_claims),
+                email: email_of(claims, self.settings.email_trust),
+            },
             issued_at,
             expires_at,
         })

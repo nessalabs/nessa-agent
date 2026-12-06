@@ -484,3 +484,65 @@ fn call_and_mcp_take_a_method_or_only_a_credential_file() {
         assert!(parse(&args(&words)).is_err(), "{words:?}");
     }
 }
+
+#[test]
+fn deployment_commands_parse_and_anything_else_prints_their_help() {
+    use crate::cli::entrypoint::{DeploymentCommand, DEPLOYMENT_HELP};
+    assert_eq!(
+        parse(&args(&["deployment", "check"])).unwrap(),
+        Command::Deployment(DeploymentCommand::Check)
+    );
+    assert_eq!(
+        parse(&args(&["deployment", "recreate", "--confirm", "acme"])).unwrap(),
+        Command::Deployment(DeploymentCommand::Recreate {
+            confirm: "acme".into()
+        })
+    );
+    assert_eq!(
+        parse(&args(&[
+            "deployment",
+            "adopt-restore",
+            "--source-url",
+            "postgres://scratch",
+            "--confirm",
+            "acme"
+        ]))
+        .unwrap(),
+        Command::Deployment(DeploymentCommand::AdoptRestore {
+            source_url: "postgres://scratch".into(),
+            confirm: "acme".into()
+        })
+    );
+    for help in [vec!["deployment"], vec!["deployment", "--help"]] {
+        assert_eq!(
+            parse(&args(&help)).unwrap(),
+            Command::Deployment(DeploymentCommand::Help)
+        );
+    }
+    for refused in [
+        vec!["deployment", "recreate"],
+        vec!["deployment", "recreate", "acme"],
+        vec!["deployment", "recreate", "--confirm", "--yes"],
+        vec!["deployment", "check", "now"],
+        vec!["deployment", "destroy"],
+        vec!["deployment", "adopt-restore", "--confirm", "acme"],
+        vec![
+            "deployment",
+            "adopt-restore",
+            "--source-url",
+            "--confirm",
+            "--confirm",
+            "acme",
+        ],
+        vec![
+            "deployment",
+            "adopt-restore",
+            "--confirm",
+            "acme",
+            "--source-url",
+            "postgres://scratch",
+        ],
+    ] {
+        assert_eq!(parse(&args(&refused)).unwrap_err(), DEPLOYMENT_HELP);
+    }
+}

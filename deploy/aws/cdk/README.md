@@ -97,7 +97,7 @@ whenever Amazon publishes an image.
 
 ## What is kept
 
-The database, both buckets, the cell key, the user pool and the first admin
+The database, both buckets, both keys, the user pool and the first admin
 are kept if the stack is deleted, and the database and the pool also refuse
 deletion. A team that deletes the stack still has its data.
 
@@ -149,7 +149,7 @@ instances and a small database before sandboxes.
 | An S3 gateway endpoint and no interface endpoints | The gateway endpoint is free and keeps blob traffic off the NAT. Interface endpoints bill by the hour. |
 | Logs go to S3, not CloudWatch Logs | S3 storage is a fraction of the ingestion price. Only refused traffic is logged, and the trail records management events only. |
 | Lifecycle rules on both buckets | Old object versions go after 30 days, unfinished uploads after 2, logs after a year. |
-| One KMS key, with S3 bucket keys | Bucket keys cut KMS requests for blobs. |
+| Two KMS keys, with S3 bucket keys | The gateway keeps the organization's secrets and the cell's under separate keys, about $1 a month each. Bucket keys cut KMS requests for blobs. |
 | Cognito without the paid threat protection add-on | The free tier covers 10,000 people a month. |
 | A sandbox runs only while its chat does | The sandbox controller puts an idle chat's sandbox away and wakes it from its last snapshot, so an idle chat costs storage and no instance. Detailed monitoring is off. |
 | A cost alarm at $150 a month by default | `MonthlyBudgetUsd` emails the admin at 80%. The first two budgets in an account are free. |
@@ -183,11 +183,21 @@ each time it starts, so after changing it by hand, restart the gateway.
 CloudFormation does not see the boot script fail. An update is complete for
 CloudFormation once the instance has restarted, so the app then asks the
 gateway which version it serves and reports an update that did not take.
+The answer is the header `x-nessa-release` on `https://<gateway>/health`. The
+TLS front adds it. The boot script restarts the gateway first, waits until
+the running gateway is the installed release's program and answers `/health`
+on the instance, and only then writes the header for that release into the
+front's configuration and restarts the front. A 200 with the right header
+therefore means the bundle is in place, the name resolves with a
+certificate, and a gateway of that release answers behind it. If the gateway
+does not come up within twenty minutes the script stops and the front keeps
+what it had.
 `/var/log/cloud-init-output.log` on the instance says why.
 
 The outputs name what the hosted gateway and the EC2 sandbox provider read:
 `Region`, `SandboxLaunchTemplateId`, `SandboxLaunchTemplateVersion`,
 `PrivateSubnetIds`, `BlobBucketName`, `BlobPrefix`, `CellKeyArn`,
+`OrganizationKeyArn`,
 `DatabaseEndpoint`, `DatabaseSecretArn`, `GatewayPrivateAddress`,
 `UserPoolId`, `UserPoolClientId`, `UserPoolIssuer`.
 

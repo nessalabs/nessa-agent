@@ -36,9 +36,9 @@ mod shared_use;
 pub use resource_shares::{LinkOrgError, SharedWork};
 pub use shared_use::{CommandStanding, SharedRefusal, SharedUse};
 mod sign_in;
+mod team_connector_use;
 mod team_profiles;
 mod team_registry;
-pub use team_profiles::TurnProfile;
 pub use team_registry::{
     ConversationProfiles, ListedConnector, ListedProfile, ProfileTarget, RegistryApplied,
     RegistryCaller, TeamRegistryError,
@@ -263,6 +263,9 @@ const RETIRING_AT_ONCE: usize = 64;
 /// (`agents_that_will_not_stop_do_not_hold_back_the_other_stops`).
 const RETIRING_PLACE_HELD: Duration = Duration::from_secs(1);
 const DELETION_RETRY_DELAY: Duration = Duration::from_secs(1);
+const KEPT_SLOT_CHECK: Duration = Duration::from_secs(5);
+const KEPT_SLOT_ASKS: usize = 5;
+const KEPT_SLOT_ASK_AGAIN: Duration = Duration::from_secs(1);
 
 /// One creation's place among the live conversations, held from its capacity
 /// check until its slot is in the map (`Inner::creating`).
@@ -1113,6 +1116,14 @@ struct Slot {
     closing: AtomicBool,
     /// Held while `closing` is copied from the store: one copy at a time.
     closing_changes: tokio::sync::Mutex<()>,
+    /// Set once this slot's kept stop waits to be asked again
+    /// ([`ConversationService::stop_again_when_accounted`]): one wait a slot.
+    asking_again: AtomicBool,
+    /// What this slot's agent's latest provider open was offered, `Unknown`
+    /// included; `None` until an open asked. Kept with the agent it
+    /// describes, so it goes with that agent and no other agent's open
+    /// writes it.
+    offered: std::sync::Mutex<Option<crate::mcp_servers::application::TeamSession>>,
 }
 impl Slot {
     // Read the actual SDK/lease owner's resource receipt for this exact Slot,
@@ -1134,6 +1145,8 @@ impl Slot {
             touched: AtomicU64::new(now_ms),
             closing: AtomicBool::new(false),
             closing_changes: tokio::sync::Mutex::new(()),
+            asking_again: AtomicBool::new(false),
+            offered: std::sync::Mutex::new(None),
         }
     }
     /// The conversation is in use at `now_ms`.
@@ -1177,6 +1190,7 @@ struct Inner {
     clock: Arc<dyn Clock>,
     /// Acknowledges a source turn's delegation decision before target work.
     agent_tool_audit: OnceLock<Arc<dyn AgentToolAudit>>,
+    connector_use_audit: OnceLock<Arc<dyn crate::application::ConnectorUseAudit>>,
     /// Records each change made from Settings before it is reported.
     /// Unbound refuses those changes.
     settings_audit: OnceLock<Arc<dyn super::SettingsAudit>>,
@@ -1875,6 +1889,7 @@ impl ConversationService {
                 environment,
                 clock,
                 agent_tool_audit: OnceLock::new(),
+                connector_use_audit: OnceLock::new(),
                 before_open: OnceLock::new(),
                 settings_audit: OnceLock::new(),
                 agent_tool_admissions: Arc::new(SourcePermits::new(
@@ -4554,6 +4569,11 @@ impl ConversationService {
         // Who answers for the turn's span between offers.
         let hand_off = SpanHandOff::default();
         let (asked, outcome) = loop {
+            if selection.is_none() && !writer.is_app() {
+                if let Ok(execution) = ExecutionId::new(execution_id.as_str()) {
+                    self.align_to_profile(&id, &caller, &execution, held).await;
+                }
+            }
             let (asked, submission) = self.submission_future_permitted(
                 id.clone(),
                 caller.clone(),
@@ -4678,15 +4698,20 @@ impl ConversationService {
             // opens an agent. A missing source refuses the send, and does not
             // start a fresh session over the history that was not fetched.
             service.prepare_restored_history(&id).await?;
-            if service.team_profiles().is_some() {
-                if let Some(record) = service.inner.metadata.load(&id).await? {
-                    if let Err(refused) = service.turn_profile(&record).await {
-                        if !service.has_submission(&id, &execution).await? {
-                            return Err(refused.into());
+            let team_turn = match service.inner.metadata.load(&id).await? {
+                Some(record) if service.profile_governs(&record) => {
+                    match service.turn_profile(&record).await {
+                        Ok(turn) => turn,
+                        Err(refused) => {
+                            if !service.has_submission(&id, &execution).await? {
+                                return Err(refused.into());
+                            }
+                            None
                         }
                     }
                 }
-            }
+                _ => None,
+            };
             // An app's message is for a live opening, and opens none: one
             // ended by the desktop stopping the agent is refused below, not
             // opened again for it.
@@ -4705,7 +4730,7 @@ impl ConversationService {
             // Opened again at most once for this message: by the stuck agent
             // it found, or by one that failed while it was being checked.
             let mut reopened = false;
-            let (original, saved_initiation, known, non_default_mode) = {
+            let (original, saved_initiation, saved_facts, known, non_default_mode) = {
                 // An agent that stopped itself and waits for its owner's
                 // close takes nothing more (`Agent::awaits_close`): the
                 // conversation is stopped, not gone, so a person's message
@@ -4721,17 +4746,24 @@ impl ConversationService {
                 // (`messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode`).
                 // An app's message opens nothing, and is refused below as
                 // before.
-                if !reopened
-                    && !writer.is_app()
-                    && !owner.stopping.load(Ordering::SeqCst)
-                    && (live.agent.awaits_close()
-                        || (resumption::stuck(&live).await && service.settles(&live).await))
+                let reopen = if reopened || writer.is_app() || owner.stopping.load(Ordering::SeqCst)
                 {
+                    None
+                } else if live.agent.awaits_close()
+                    || (resumption::stuck(&live).await && service.settles(&live).await)
+                {
+                    Some(Reopen::Ended)
+                } else if service.reach_moved(&id, &owner, &live, &execution).await {
+                    Some(Reopen::ReachMoved)
+                } else {
+                    None
+                };
+                if let Some(reason) = reopen {
                     // The ended agent holds its history's lease until the last
                     // handle goes, so this one goes before the conversation
                     // opens again.
                     drop(live);
-                    service.reopen_ended(&id, owner).await;
+                    service.reopen_ended(&id, owner, reason).await;
                     (owner, live) = service.resolve_opening(&id, &caller, true).await?;
                     reopened = true;
                 }
@@ -4756,9 +4788,15 @@ impl ConversationService {
                             .invocations
                             .iter()
                             .find(|record| record.request.execution_id == execution)
-                            .map(|record| (record.request.clone(), record.initiation.clone()))
+                            .map(|record| {
+                                (
+                                    record.request.clone(),
+                                    (record.initiation.clone(), record.host_facts.clone()),
+                                )
+                            })
                     });
-                let (original, saved_initiation) = original.unzip();
+                let (original, saved) = original.unzip();
+                let (saved_initiation, saved_facts) = saved.unzip();
                 let known = original.is_some();
                 // A submission the agent already has shares the span its
                 // first offer opened, and that turn is running: an earlier
@@ -4811,7 +4849,13 @@ impl ConversationService {
                     }
                     return Err(ConversationError::ApprovalModeNotApplied.into());
                 }
-                (original, saved_initiation, known, non_default_mode)
+                (
+                    original,
+                    saved_initiation,
+                    saved_facts,
+                    known,
+                    non_default_mode,
+                )
             };
             // New work of a governed principal (an installed app) is admitted
             // under its gate, held until this future ends, past the enqueue:
@@ -5064,6 +5108,52 @@ impl ConversationService {
                     hand_off.clone(),
                 )
             });
+            let steady = match service.team_profiles() {
+                Some(_) if !known => Some(service.inner.owner_moves.steady().await),
+                _ => None,
+            };
+            let team_turn = match &steady {
+                Some(_) => {
+                    let record = load_conversation(service.inner.metadata.as_ref(), &id)
+                        .await?
+                        .ok_or(ConversationError::NotFound)?;
+                    service
+                        .access()
+                        .admit(&record, &caller)
+                        .map_err(ConversationError::from)?;
+                    match service.profile_governs(&record) {
+                        true => match service.turn_profile(&record).await {
+                            Ok(turn) => turn,
+                            Err(_) if service.has_submission(&id, &execution).await? => None,
+                            Err(refused) => return Err(refused.into()),
+                        },
+                        false => None,
+                    }
+                }
+                None => team_turn,
+            };
+            let host_facts = match (&team_turn, known) {
+                (_, true) => saved_facts.flatten(),
+                (None, false) => None,
+                (Some(turn), false) => {
+                    let initiator = match initiation.initiator() {
+                        Initiator::Shared(person) => PrincipalId::new(person.person())
+                            .map_err(|_| ConversationError::InvalidInput)?,
+                        _ => caller.principal_id.clone(),
+                    };
+                    Some(
+                        service
+                            .team_turn_facts(
+                                turn,
+                                &id,
+                                &caller.organization_id,
+                                &initiator,
+                                origin.as_ref().and_then(Option::as_ref),
+                            )
+                            .await?,
+                    )
+                }
+            };
             // A saved request owns its admission budget after model changes.
             // The incoming message is replaced below so SDK recovery still
             // checks content, actor, initiation and operation conflicts.
@@ -5221,7 +5311,7 @@ impl ConversationService {
                 _ => caller.clone(),
             };
             let shared_turn = matches!(initiation.initiator(), Initiator::Shared(_));
-            let mut submitter = Submitter::new(actor, initiation);
+            let mut submitter = Submitter::new(actor, initiation).with_host_facts(host_facts);
             if let Some(notice) = on_admission {
                 submitter = submitter.when_admitted(notice);
             }
@@ -5302,6 +5392,7 @@ impl ConversationService {
             // operation started, before the response wait. A revoke of this
             // grant applies from here, not across the turn itself.
             drop(revision_hold);
+            drop(steady);
             // Saved: a share that moved between admission and the save is
             // asked again now, and the turn stopped if nothing lets it run.
             if shared_turn {
@@ -8295,6 +8386,17 @@ impl ConversationService {
                             if on_confirm != ConfirmedClose::HoldSlot {
                                 self.release_slot(id, &slot).await;
                             }
+                        } else if on_confirm == ConfirmedClose::ReleaseSlot {
+                            if let Some(accounted) = live.lease.accounted() {
+                                if !slot.asking_again.swap(true, Ordering::SeqCst) {
+                                    self.stop_again_when_accounted(
+                                        id.clone(),
+                                        Arc::downgrade(&slot),
+                                        accounted,
+                                        (cause, end),
+                                    );
+                                }
+                            }
                         }
                         closed
                     }
@@ -8344,11 +8446,82 @@ impl ConversationService {
         .unwrap_or(Err(AgentError::CleanupUncertain))
     }
 
+    /// Ask a kept stop again when the environment can account for
+    /// its lease (`docs/state/services/gateway/sandbox-lost-lease.md`). The
+    /// slot stays kept, and the conversation closed, until that stop
+    /// confirms. Nothing is asked once the slot is gone or holds another
+    /// opening. The gateway asks, not the person whose stop was kept.
+    fn stop_again_when_accounted(
+        &self,
+        id: ConversationId,
+        slot: std::sync::Weak<Slot>,
+        accounted: super::EnvironmentFuture<'static, ()>,
+        by: (LeaseEndCause, AgentEnd),
+    ) {
+        let service = self.clone();
+        tokio::spawn(async move {
+            let mut accounted = accounted;
+            for _ in 0..KEPT_SLOT_ASKS {
+                loop {
+                    tokio::select! {
+                        () = &mut accounted => break,
+                        () = service.retired() => return,
+                        () = tokio::time::sleep(KEPT_SLOT_CHECK) => {
+                            if slot.strong_count() == 0 {
+                                return;
+                            }
+                        }
+                    }
+                }
+                let Some(slot) = slot.upgrade() else {
+                    return;
+                };
+                let current = service.inner.conversations.lock().await.get(&id).cloned();
+                if !current.is_some_and(|current| Arc::ptr_eq(&current, &slot)) {
+                    return;
+                }
+                let Ok(actor) = ActionContext::new(
+                    "gateway",
+                    "lease_accounted",
+                    format!("accounted-{}", Uuid::new_v4()),
+                ) else {
+                    return;
+                };
+                let (cause, end) = by;
+                let stopped = service
+                    .stop_and_release(
+                        &id,
+                        slot.clone(),
+                        &actor,
+                        &McpAppInitiator::System,
+                        cause,
+                        end,
+                    )
+                    .await;
+                let Err(stop) = stopped else {
+                    tracing::info!(conversation_id = %id, "a kept stop confirmed once its environment accounted for the lease");
+                    return;
+                };
+                tracing::warn!(conversation_id = %id, ?stop, "a stop asked again after its environment accounted for the lease did not confirm cleanup");
+                let again = slot
+                    .value
+                    .get()
+                    .and_then(|live| live.as_ref().ok())
+                    .and_then(|live| live.lease.accounted());
+                let Some(again) = again else {
+                    return;
+                };
+                accounted = again;
+                tokio::time::sleep(KEPT_SLOT_ASK_AGAIN).await;
+            }
+        });
+    }
+
     /// Close the agent `slot` holds, which stopped itself and waits for that
     /// close, and let the slot go so the next resolve opens the conversation
     /// again. A close that cannot be confirmed keeps the slot, stopping, and
     /// the message that asked is refused as closed.
-    async fn reopen_ended(&self, id: &ConversationId, slot: Arc<Slot>) {
+    async fn reopen_ended(&self, id: &ConversationId, slot: Arc<Slot>, reason: Reopen) {
         let Ok(actor) = ActionContext::new(
             "gateway",
             "agent_ended",
@@ -8356,7 +8529,14 @@ impl ConversationService {
         ) else {
             return;
         };
-        tracing::warn!(conversation_id = %id, "the agent stopped itself; closing it to open the conversation again");
+        match reason {
+            Reopen::Ended => {
+                tracing::warn!(conversation_id = %id, "the agent stopped itself; closing it to open the conversation again")
+            }
+            Reopen::ReachMoved => {
+                tracing::info!(conversation_id = %id, "the chat's MCP reach moved since its agent opened; closing it to open the conversation again")
+            }
+        }
         // What it owed stays owed: the agent opened next resumes it.
         if let Err(stop) = self
             .stop_and_release(
@@ -8399,6 +8579,15 @@ impl ConversationService {
 /// conversation. Not a suspend that opens it again at once (a handoff, an
 /// agent reopened for a message), nor a lost connection or the gateway's
 /// own stop, which the next opening picks up as it was.
+/// Why a message closes its conversation's agent to open it again.
+#[derive(Clone, Copy, Debug)]
+enum Reopen {
+    /// It stopped itself, or is stuck at a mode it lost.
+    Ended,
+    /// It was offered other MCP servers than the chat reaches now.
+    ReachMoved,
+}
+
 /// What a pending-mode close did with the agent and its uploads.
 enum PendingClose {
     /// The close confirmed within the budget. `uploads` is this caller's

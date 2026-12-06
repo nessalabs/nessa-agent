@@ -52,10 +52,10 @@ use crate::{
         },
         infrastructure::{
             CedarToolPolicyEvaluator, DurableAgentToolAudit, DurableChangesAudit,
-            DurableConversationCreationAudit, DurableConversationDeletionAudit,
-            DurableConversationFileLinkAudit, DurableConversationModeAudit,
-            DurableConversationTurnOriginAudit, DurableDriveToolAudit, DurableMcpAppAudit,
-            DurableOwnershipAudit, DurableTrustedApps,
+            DurableConnectorUseAudit, DurableConversationCreationAudit,
+            DurableConversationDeletionAudit, DurableConversationFileLinkAudit,
+            DurableConversationModeAudit, DurableConversationTurnOriginAudit,
+            DurableDriveToolAudit, DurableMcpAppAudit, DurableOwnershipAudit, DurableTrustedApps,
         },
     },
 };
@@ -177,6 +177,7 @@ pub(super) struct LocalProduct {
     #[cfg(unix)]
     pub(super) restart: Arc<crate::core::self_restart::SelfRestart>,
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
+    pub(super) deployment_secrets: Option<super::stores::secrets::DeploymentSecrets>,
 }
 
 #[cfg(unix)]
@@ -530,8 +531,15 @@ pub(super) async fn product_state(
     // Work a group owns is reached through the registry's closure, read for
     // every question about it.
     let share_rows = Arc::new(crate::conversation::infrastructure::LateShareRows::default());
-    let sandboxes =
-        super::sandboxes::LeaderSandboxes::compose(config, leader, organization.clone())?;
+    let deployment_secrets =
+        super::stores::secrets::DeploymentSecrets::compose(config, leader).await?;
+    let sandboxes = super::sandboxes::LeaderSandboxes::compose(
+        config,
+        leader,
+        organization.clone(),
+        deployment_secrets.as_ref(),
+        telemetry.clone(),
+    )?;
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()
             .map_err(RunError::Agent)?
@@ -589,6 +597,9 @@ pub(super) async fn product_state(
             &(store.clone() as Arc<dyn nessa_auth::application::group_admin::GroupAdmin>),
         ),
     )?;
+    let mut creation_counts: Option<
+        Arc<dyn nessa_gateway::conversation::application::ConversationCreations>,
+    > = None;
     let (conversations, agent_probe, warm_ups, mcp, (conversation_work, channel_work)) =
         match (&settings.agents, receivers.clone()) {
             (Some(agents), Some(receivers)) => {
@@ -653,6 +664,7 @@ pub(super) async fn product_state(
                         Arc::new(SystemClock),
                     );
                 }
+                creation_counts = Some(built.metadata.clone());
                 let owner_work = (
                     WorkStore::Open(built.metadata.clone()),
                     WorkStore::Open(built.channels.clone()),
@@ -826,14 +838,31 @@ pub(super) async fn product_state(
     }
     product = product.with_served_origin(config.served_origin());
     if let Some(hosted) = &hosted {
-        product = product.with_hosted_sign_in(hosted.descriptor.clone());
+        hosted
+            .seed_first_admin(SystemClock.unix_seconds())
+            .await
+            .map_err(setup_error)?;
+        product = product.with_hosted_sign_in(hosted.descriptor.clone(), hosted.people());
         hosted.follow(leader.scheduler().as_ref(), Arc::new(SystemClock));
     }
     product = product.with_session_journal(session_journal);
-    if let Some(budgets) = super::egress::budget_routes(config) {
-        product = product.with_budgets(budgets);
+    if let Some(ledger) = super::egress::ledger_routes(config) {
+        product = product.with_budgets(ledger.budgets.clone());
+        if let (Some(issues), Some(conversations)) = (&issues, creation_counts) {
+            product = product.with_usage(Arc::new(nessa_gateway::product::UsageRoutes {
+                usage: ledger.usage.clone(),
+                issues: issues.store.clone(),
+                conversations,
+            }));
+        }
+        ledger.reconcile(
+            leader.scheduler().as_ref(),
+            organization.as_str().to_owned(),
+        );
     }
-    if let Some(accounts) = super::egress::model_account_routes(config, profiles.accounts.clone()) {
+    if let Some(accounts) =
+        super::egress::model_account_routes(profiles.accounts.clone(), deployment_secrets.as_ref())
+    {
         product = product.with_model_accounts(accounts);
     }
     if let Some(guests) = guest_routes {
@@ -1092,6 +1121,7 @@ pub(super) async fn product_state(
         #[cfg(unix)]
         restart,
         sandboxes,
+        deployment_secrets,
     })
 }
 
@@ -1983,6 +2013,10 @@ async fn conversations(
     service.bind_commands(storage.clone());
     service.bind_agent_tool_audit(Arc::new(
         DurableAgentToolAudit::new(root.join("audit").join("agent-tools"), clock.clone())
+            .map_err(|error| RunError::Agent(error.to_string()))?,
+    ));
+    service.bind_connector_use_audit(Arc::new(
+        DurableConnectorUseAudit::new(root.join("audit").join("connector-use"), clock.clone())
             .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
     service.bind_changes_audit(Arc::new(

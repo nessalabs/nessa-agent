@@ -243,6 +243,20 @@ fn a_foreign_record_rolls_forward_asleep_keeping_its_work() {
 }
 
 #[test]
+fn only_an_awake_generation_of_this_store_is_given_up_and_its_snapshot_is_kept() {
+    for record in records() {
+        let given_up = lifecycle::give_up(&record, at(3));
+        let expected = matches!(record.state, SandboxState::Awake { .. }) && record.store == mine();
+        assert_eq!(given_up.is_some(), expected, "{record:?}");
+        if let Some(next) = given_up {
+            assert_eq!(next.state, SandboxState::Stopping { asked_at_ms: 3 });
+            assert_eq!(next.snapshot, record.snapshot);
+            assert_eq!(next.generation, record.generation);
+        }
+    }
+}
+
+#[test]
 fn only_an_awake_generations_snapshot_commits() {
     for record in records() {
         for generation in [1, 2] {

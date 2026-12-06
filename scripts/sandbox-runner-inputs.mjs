@@ -13,6 +13,7 @@ export const FIXED_INPUTS = [
   "Cargo.toml",
   "rust-toolchain.toml",
   "deploy/sandbox-image/",
+  "crates/nessa-sandbox/",
   "crates/nessa-sdk/harnesses/claude-acp/package.json",
   "crates/nessa-sdk/harnesses/claude-acp/package-lock.json",
   "crates/nessa-sdk/harnesses/codex-acp/package.json",

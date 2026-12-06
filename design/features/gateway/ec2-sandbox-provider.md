@@ -34,6 +34,8 @@ provides a cell in AWS, and the gateway role's permissions, are in
   Required scenarios: the-boot-script-hands-the-environment-unchanged, the-environment-reads-back-and-is-bounded, user-data-is-never-shown
 - **ESBX-008**: A snapshot is taken through the `RunnerArchives` port into the upload the caller supplied, since EC2 has no exec call and a sandbox has no instance role.
   Required scenarios: a-snapshot-goes-into-the-supplied-upload
+- **ESBX-009**: The adapter declares `SnapshotMode::RunnerUpload`: no snapshot of an instance can be made while its runner is not connected. The controller reads that and, when a runner stays lost past the give-up budget, gives its generation up with the snapshot the record already holds and stops the instance, instead of asking for a snapshot on every sweep ([sandbox-controller-forfeit](../../../docs/state/services/gateway/sandbox-controller-forfeit.md)).
+  Required scenarios: a-lost-runners-disk-cannot-be-snapshotted, a-lost-runners-generation-is-given-up
 
 ## Plan
 
@@ -43,7 +45,7 @@ provides a cell in AWS, and the gateway role's permissions, are in
 - [x] `boot` `ec2/boot.rs` owns the user data; `deploy/aws/ami` builds the arm64 AMI and its boot unit.
 - [x] `stress` step `sandboxEc2` on `local_sandbox_host --ec2-fake`.
 - [ ] `stack` The cell's AWS resources as a CDK app (its own change).
-- [ ] `archives` The hosted composition implements `RunnerArchives` with the runner hub's snapshot call.
+- [x] `archives` The hosted composition implements `RunnerArchives` from what the runner hub recorded for the upload (`hosted-composition.md`, HCMP-003).
 - [ ] `live` A run against a real account: a dry-run launch under the gateway role, and a repeated client token after its instance is terminated.
 
 ## Adversarial review
@@ -80,7 +82,8 @@ sends the same request; nothing has run against a real account.
 
 ## Verification
 
-- `spec_esbx_001_*`, `spec_esbx_002_the_provider_contract`, `spec_esbx_003_*`, `spec_esbx_004_*`, `spec_esbx_005_an_unknown_instance_is_not_taken_for_terminated`, `spec_esbx_005_a_failed_check_after_the_create_is_uncertain`, `spec_esbx_006_a_wrong_key_is_refused`, `spec_esbx_006_the_instance_role_signs_and_renews`, `spec_esbx_007_the_boot_script_hands_the_environment_unchanged`, `spec_esbx_008_a_snapshot_goes_into_the_supplied_upload` in `crates/nessa-sandbox/tests/ec2.rs`.
-- `spec_esbx_005_every_failed_change_reads_as_what_a_retry_may_assume` in `crates/nessa-sandbox/src/infrastructure/ec2.rs`; `spec_esbx_006_the_published_signature_example` in `ec2/sigv4.rs`; `spec_esbx_007_the_environment_reads_back_and_is_bounded` in `ec2/boot.rs`; `spec_esbx_007_user_data_is_never_shown` in `ec2/query.rs`.
+- `spec_esbx_001_*`, `spec_esbx_002_the_provider_contract`, `spec_esbx_003_*`, `spec_esbx_004_*`, `spec_esbx_005_an_unknown_instance_is_not_taken_for_terminated`, `spec_esbx_005_a_failed_check_after_the_create_is_uncertain`, `spec_esbx_006_a_wrong_key_is_refused`, `spec_esbx_006_the_instance_role_signs_and_renews`, `spec_esbx_007_the_boot_script_hands_the_environment_unchanged`, `spec_esbx_008_a_snapshot_goes_into_the_supplied_upload`, `spec_esbx_009_a_lost_runners_disk_cannot_be_snapshotted` in `crates/nessa-sandbox/tests/ec2.rs`.
+- ESBX-009 `a-lost-runners-generation-is-given-up`: `a_lost_runner_only_it_could_snapshot_is_given_up_with_the_last_snapshot` and `a_runner_that_dials_again_is_not_given_up` in `crates/nessa-sandbox/tests/controller.rs`, and the second half of stress step `sandboxEc2`, which runs a `SandboxController` over the adapter and the fake EC2 API.
+- `spec_esbx_005_every_failed_change_reads_as_what_a_retry_may_assume` in `crates/nessa-sandbox/src/infrastructure/ec2.rs`; `spec_esbx_006_the_published_signature_example` in `crates/nessa-aws/src/sigv4.rs`; `spec_esbx_007_the_environment_reads_back_and_is_bounded` in `ec2/boot.rs`; `spec_esbx_007_user_data_is_never_shown` in `ec2/query.rs`.
 - Model `gateway-sandbox-ec2-key` with probes in `scripts/state-docs/probes/sandbox-ec2-key.mjs`.
 - Stress step `sandboxEc2`.

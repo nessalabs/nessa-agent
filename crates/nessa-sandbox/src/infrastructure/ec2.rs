@@ -1,10 +1,7 @@
 pub mod boot;
-pub mod credentials;
 #[cfg(feature = "contract-tests")]
 pub mod fake;
 pub mod query;
-pub mod sigv4;
-mod xml;
 
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
@@ -12,8 +9,11 @@ use async_trait::async_trait;
 use nessa_deployment::DeploymentId;
 use sha2::{Digest, Sha256};
 
-pub use credentials::{AwsCredentials, AwsKeys, InstanceRoleKeys, StaticKeys, METADATA_SERVICE};
-pub use query::{install_tls_backend, CallError};
+pub use nessa_aws::{
+    install_tls_backend, AwsCredentials, AwsKeys, InstanceRoleKeys, SecretValue as AwsSecret,
+    StaticKeys, METADATA_SERVICE,
+};
+pub use query::CallError;
 use query::{Ec2QueryApi, Instance, Launch};
 
 use crate::{
@@ -444,7 +444,7 @@ impl SandboxProvider for Ec2SandboxProvider {
     fn capabilities(&self) -> ProviderCapabilities {
         ProviderCapabilities {
             kind: ProviderKind::Ec2,
-            snapshots: SnapshotMode::RunnerArchive {
+            snapshots: SnapshotMode::RunnerUpload {
                 max_bytes: self.snapshot_max_bytes,
             },
             egress: self.egress,

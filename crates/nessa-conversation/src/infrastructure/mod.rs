@@ -240,6 +240,8 @@ pub use record_read::TestReadGate;
 
 mod agent_tool_audit;
 pub use agent_tool_audit::DurableAgentToolAudit;
+mod connector_use_audit;
+pub use connector_use_audit::DurableConnectorUseAudit;
 
 mod changes_audit;
 pub use changes_audit::DurableChangesAudit;

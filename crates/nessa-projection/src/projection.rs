@@ -1,6 +1,7 @@
 use crate::records;
 use crate::tool_uis::{McpToolUis, NoMcpToolUis};
 use crate::view_of::{IntoView, ViewOf};
+use nessa_agent_launch::protocol::{PayerKind, TurnFactsRecord};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, LATEST_TIME_MS,
@@ -219,30 +220,29 @@ pub fn lease_view(current: &CurrentLease) -> ConversationLeaseView {
 /// projection first accepted history, and that this process has not run.
 /// A result is that result even then.
 /// `a_restored_turn_takes_its_result_without_being_passed_as_active`.
-/// Injected and cancelled are the last stage, before that flag.
-/// `an_injected_or_cancelled_turn_keeps_that_status`.
+/// How a turn ended is its ending edge ([`InvocationRecord::ending`]), never
+/// a later decision about its owed work.
+/// `an_injected_or_cancelled_turn_keeps_that_status`,
+/// `a_failed_turn_the_host_stops_resuming_stays_failed`.
 /// A missing result is otherwise still running: the turn was admitted here
 /// and is between being saved and being active, or between leaving active
 /// and its result being committed.
 /// `a_turn_admitted_after_open_stays_running_until_its_result`.
 fn record_status(record: &InvocationRecord, restarted: bool) -> ConversationMessageStatus {
-    match &record.result {
-        Some(Ok(value)) => outcome(*value),
-        Some(Err(_))
-            if record
-                .scheduling
-                .last()
-                .is_some_and(|event| event.stage == InvocationStage::Cancelled) =>
-        {
-            ConversationMessageStatus::Cancelled
-        }
-        Some(Err(_)) => ConversationMessageStatus::Failed,
-        None => match record.scheduling.last().map(|event| event.stage) {
-            Some(InvocationStage::Injected) => ConversationMessageStatus::Injected,
-            Some(InvocationStage::Cancelled) => ConversationMessageStatus::Cancelled,
-            _ if restarted => ConversationMessageStatus::Unresolved,
-            _ => ConversationMessageStatus::Running,
-        },
+    let ending = record.ending().map(|event| event.stage);
+    let closed = record
+        .scheduling
+        .last()
+        .is_some_and(|event| event.stage == InvocationStage::Cancelled);
+    match (&record.result, ending) {
+        (Some(Ok(value)), _) => outcome(*value),
+        (Some(Err(_)), Some(InvocationStage::Cancelled)) => ConversationMessageStatus::Cancelled,
+        (Some(Err(_)), _) => ConversationMessageStatus::Failed,
+        (None, Some(InvocationStage::Injected)) => ConversationMessageStatus::Injected,
+        (None, Some(InvocationStage::Cancelled)) => ConversationMessageStatus::Cancelled,
+        (None, Some(InvocationStage::Settled)) if closed => ConversationMessageStatus::Failed,
+        (None, _) if restarted => ConversationMessageStatus::Unresolved,
+        (None, _) => ConversationMessageStatus::Running,
     }
 }
 
@@ -619,6 +619,25 @@ fn authentication_independent_failure(record: &InvocationRecord) -> bool {
         .and_then(|report| report.clone().into_result().err());
     report_error.as_ref().is_some_and(|error| error != refusal) || refusal != final_error
 }
+fn turn_facts(
+    facts: &nessa_sdk::domain::agent_execution::executions::HostTurnFacts,
+) -> Option<nessa_protocol::conversation::view::ConversationTurnFacts> {
+    let record = TurnFactsRecord::decode(facts.as_bytes())?;
+    use nessa_protocol::conversation::view::{ConversationPayerKind, ConversationTurnFacts};
+    Some(ConversationTurnFacts {
+        initiator_id: record.initiator,
+        owning_group_id: record.owning_team,
+        payer_kind: match record.payer.kind {
+            PayerKind::Team => ConversationPayerKind::Team,
+            PayerKind::Organization => ConversationPayerKind::Organization,
+        },
+        payer_id: record.payer.group,
+        payer_fallback: record.payer.fallback,
+        profile_id: record.profile,
+        profile_revision: record.profile_revision,
+    })
+}
+
 /// The saved usage limit. [`AgentError::usage_limit`] is the only walk of
 /// nested operation failures. A provider report owns the settlement when one
 /// was saved. Without one, that walk reads every position of an aggregate, so
@@ -1403,6 +1422,7 @@ impl Projection {
         let turn = *self.turns.entry(id.to_owned()).or_insert(next);
         self.view.messages.push(ConversationMessage {
             turn,
+            turn_facts: None,
             authentication_required: None,
             required_work_failed: None,
             usage_limit: None,
@@ -2146,6 +2166,7 @@ impl Projection {
             .filter(|_| !internal)
             .map(IntoView::into_view)
             .collect();
+        self.view.messages[index].turn_facts = record.host_facts.as_ref().and_then(turn_facts);
         self.view.messages[index].app = records::message_app(&record.request.user_message);
         self.view.messages[index].agent = records::message_agent(&record.request.user_message);
         self.view.messages[index].parts.clear();

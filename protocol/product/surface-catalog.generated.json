@@ -246,6 +246,55 @@
       "destructive": false
     },
     {
+      "name": "person.membership",
+      "params": null,
+      "grant": "person.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "person.invite",
+      "params": "PersonInviteParams",
+      "grant": "person.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "person.invites",
+      "params": "PersonInvitesParams",
+      "grant": "person.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "person.withdrawInvite",
+      "params": "PersonWithdrawInviteParams",
+      "grant": "person.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "person.remove",
+      "params": "PersonRemoveParams",
+      "grant": "person.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "person.restore",
+      "params": "PersonRestoreParams",
+      "grant": "person.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "person.setRole",
+      "params": "PersonSetRoleParams",
+      "grant": "person.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "group.rename",
       "params": "GroupRenameParams",
       "grant": "group.manage",
@@ -1571,6 +1620,13 @@
     {
       "name": "modelUsage.list",
       "params": "ModelUsageListParams",
+      "grant": "usage.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "usage.summary",
+      "params": "UsageSummaryParams",
       "grant": "usage.read",
       "readOnly": true,
       "destructive": false

@@ -24,7 +24,7 @@ use crate::mcp_servers::application::{BuiltInAnswer, BuiltInServer};
 use nessa_sdk::{
     domain::agent_execution::sessions::SessionId,
     infrastructure::mcp::{
-        answered_protocol_version, handle_skill_method, insert_server_skills_capabilities,
+        answered_protocol_version, handle_skill_method, insert_server_skills_capabilities, CallGate,
     },
 };
 use serde_json::{json, Map, Value};
@@ -44,11 +44,14 @@ pub const MAX_BUILT_IN_CALLS: usize = 8;
 
 /// Serve `server` to the stand-in of SDK session `session`'s open, whose
 /// grant `token` names, until the stand-in goes or the grant is revoked.
+/// With `gate`, each tool call asks it first, and a refusal is the call's
+/// answer, the server never called.
 pub async fn serve(
     server: Arc<dyn BuiltInServer>,
     session: SessionId,
     token: String,
     grants: ConversationGrants,
+    gate: Option<Arc<dyn CallGate>>,
     mut input: impl AsyncBufRead + Unpin,
     mut output: impl AsyncWrite + Unpin,
 ) {
@@ -65,7 +68,7 @@ pub async fn serve(
         tokio::select! {
             read = next_line(&mut input, &mut line) => {
                 let Ok(Some(message)) = read else { break };
-                let answer = handle(&server, &session, &mut calls, &answers, &message);
+                let answer = handle(&server, &session, gate.as_ref(), &mut calls, &answers, &message);
                 if let Some(answer) = answer {
                     if write(&mut output, &answer).await.is_err() {
                         break;
@@ -103,6 +106,7 @@ pub async fn serve(
 fn handle(
     server: &Arc<dyn BuiltInServer>,
     session: &SessionId,
+    gate: Option<&Arc<dyn CallGate>>,
     calls: &mut HashMap<String, watch::Sender<bool>>,
     answers: &mpsc::Sender<(String, BuiltInAnswer)>,
     message: &[u8],
@@ -166,17 +170,35 @@ fn handle(
             };
             let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
             let (stop, stopped) = watch::channel(false);
-            let call = server.call(
-                session,
-                uuid::Uuid::new_v4().to_string(),
-                tool.to_owned(),
-                arguments,
-                stopped,
-            );
+            let server = server.clone();
+            let session = session.clone();
+            let tool = tool.to_owned();
+            let gate = gate.cloned();
             calls.insert(key.clone(), stop);
             let answers = answers.clone();
             tokio::spawn(async move {
-                let result = call.await;
+                let admitted = match gate {
+                    Some(gate) => gate.admit("tools/call").await,
+                    None => Ok(()),
+                };
+                let result = match admitted {
+                    Ok(()) => {
+                        server
+                            .call(
+                                &session,
+                                uuid::Uuid::new_v4().to_string(),
+                                tool,
+                                arguments,
+                                stopped,
+                            )
+                            .await
+                    }
+                    Err(message) => json!({
+                        "content": [{"type": "text", "text": message}],
+                        "isError": true,
+                    })
+                    .into(),
+                };
                 let _ = answers.send((key, result)).await;
             });
             return None;

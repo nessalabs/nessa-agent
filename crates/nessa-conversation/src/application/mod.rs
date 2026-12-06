@@ -148,7 +148,7 @@ pub mod agent_profiles;
 mod app_reviews;
 pub mod model_accounts;
 mod team_turn;
-pub use team_turn::{FactsError, TeamTurnFacts};
+pub use team_turn::{FactsError, StartRefusal, TeamTurnFacts, TeamTurnStart};
 mod audit_records;
 mod change_watch;
 /// The room an app's review takes of a view, which the schema states too.
@@ -166,6 +166,8 @@ pub use agent_tools::{
     MAX_AGENT_TOOL_ADMISSIONS, MAX_EVENT_READERS,
 };
 mod app_call_policy;
+mod connector_use_audit;
+pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};
 mod catalogue_read;
 mod changes_audit;
 pub use changes_audit::{ChangesAudit, ChangesAuditRecord};
@@ -294,15 +296,16 @@ pub use ports::{
     AttachmentRelease, AttachmentReleaseCause, ChangeCursor, Changed, ChangedConversations,
     ConversationAttachments, ConversationCreation, ConversationCreationAudit,
     ConversationCreationAuditRecord, ConversationCreationCause, ConversationCreationDisposition,
-    ConversationDeletionAudit, ConversationDeletionAuditRecord, ConversationDeletionCause,
-    ConversationFileLinkAudit, ConversationFileLinkAuditRecord, ConversationFileLinkCause,
-    ConversationFileLinkState, ConversationFuture, ConversationListing,
+    ConversationCreations, ConversationDeletionAudit, ConversationDeletionAuditRecord,
+    ConversationDeletionCause, ConversationFileLinkAudit, ConversationFileLinkAuditRecord,
+    ConversationFileLinkCause, ConversationFileLinkState, ConversationFuture, ConversationListing,
     ConversationModeApplication, ConversationModeAudit, ConversationModeAuditPhase,
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
-    ConversationRepository, ConversationSummaries, HeldRange, HeldRangeError, ListedConversation,
-    ListedConversations, ObservationCursor, ObservedConversations, OwnerTransfer, RuntimeReadiness,
-    SentFrom, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, TurnUsage,
-    UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, UsageLedger, WaitingAutoPick,
+    ConversationRepository, ConversationSummaries, CreationCount, HeldRange, HeldRangeError,
+    ListedConversation, ListedConversations, ObservationCursor, ObservedConversations,
+    OwnerTransfer, RuntimeReadiness, SentFrom, SubmittedFile, SubmittedImage, SubmittedMessage,
+    SubmittedUpload, TurnUsage, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, UsageLedger,
+    WaitingAutoPick,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use provider_sessions::{
@@ -352,7 +355,7 @@ pub use service::{CommandStanding, LinkOrgError, SharedRefusal, SharedUse, Share
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use service::{
     ConversationProfiles, ListedConnector, ListedProfile, ProfileTarget, RegistryApplied,
-    RegistryCaller, TeamRegistryError, TurnProfile,
+    RegistryCaller, TeamRegistryError,
 };
 pub use service::{
     DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,

@@ -1,0 +1,125 @@
+use crate::domain::{ChangeSetId, ExecuteAnswer, Offer, Run, Seen, Settled};
+use async_trait::async_trait;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Form {
+    pub gateway_address: String,
+    pub hosted_zone_id: Option<String>,
+    pub admin_email: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Release {
+    pub version: String,
+    pub bundle_url: String,
+    pub bundle_sha256: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ChangeAction {
+    Add,
+    Modify,
+    Remove,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Change {
+    pub action: ChangeAction,
+    pub logical_id: String,
+    pub kind: String,
+    pub replaces: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Plan {
+    pub set: ChangeSetId,
+    pub changes: Vec<Change>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StackError {
+    Denied(String),
+    Unavailable(String),
+    Stuck(String),
+}
+
+impl StackError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Denied(_) => "aws_denied",
+            Self::Unavailable(_) => "aws_unavailable",
+            Self::Stuck(_) => "aws_stack_stuck",
+        }
+    }
+}
+
+#[async_trait]
+pub trait Stacks: Send + Sync {
+    async fn look(&self, release: &Release) -> Result<Seen, StackError>;
+    async fn plan(
+        &self,
+        run: Run,
+        offer: Offer,
+        form: Option<&Form>,
+        release: &Release,
+    ) -> Result<Option<Plan>, StackError>;
+    async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError>;
+    async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError>;
+    async fn settled(&self) -> Result<Option<Settled>, StackError>;
+    async fn protect(&self) -> Result<(), StackError>;
+    async fn remove(&self) -> Result<(), StackError>;
+}
+
+#[async_trait]
+pub trait Releases: Send + Sync {
+    async fn serves(&self, release: &Release) -> Result<bool, StackError>;
+}
+
+#[async_trait]
+pub trait HostImages: Send + Sync {
+    async fn current(&self) -> Result<String, StackError>;
+}
+
+#[async_trait]
+impl<T: Releases + ?Sized> Releases for std::sync::Arc<T> {
+    async fn serves(&self, release: &Release) -> Result<bool, StackError> {
+        (**self).serves(release).await
+    }
+}
+
+#[async_trait]
+impl<T: Stacks + ?Sized> Stacks for std::sync::Arc<T> {
+    async fn look(&self, release: &Release) -> Result<Seen, StackError> {
+        (**self).look(release).await
+    }
+
+    async fn plan(
+        &self,
+        run: Run,
+        offer: Offer,
+        form: Option<&Form>,
+        release: &Release,
+    ) -> Result<Option<Plan>, StackError> {
+        (**self).plan(run, offer, form, release).await
+    }
+
+    async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError> {
+        (**self).discard(set).await
+    }
+
+    async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError> {
+        (**self).execute(set).await
+    }
+
+    async fn settled(&self) -> Result<Option<Settled>, StackError> {
+        (**self).settled().await
+    }
+
+    async fn protect(&self) -> Result<(), StackError> {
+        (**self).protect().await
+    }
+
+    async fn remove(&self) -> Result<(), StackError> {
+        (**self).remove().await
+    }
+}

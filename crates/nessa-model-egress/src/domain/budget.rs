@@ -17,6 +17,52 @@ impl CostMicros {
     pub fn checked_add(self, other: Self) -> Option<Self> {
         self.0.checked_add(other.0).map(Self)
     }
+
+    pub fn over(self, other: Self) -> Self {
+        Self((self.0 - other.0).max(0))
+    }
+
+    pub fn from_decimal(text: &str, micros_per_unit_power: u32) -> Option<Self> {
+        let (mantissa, exponent) = match text.split_once(['e', 'E']) {
+            Some((mantissa, exponent)) => {
+                let digits = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+                if digits.is_empty()
+                    || digits.len() > 3
+                    || !digits.bytes().all(|byte| byte.is_ascii_digit())
+                {
+                    return None;
+                }
+                (mantissa, exponent.parse::<i64>().ok()?)
+            }
+            None => (text, 0),
+        };
+        let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+        let plain = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+        if whole.is_empty()
+            || !plain(whole)
+            || !plain(fraction)
+            || (mantissa.contains('.') && fraction.is_empty())
+            || whole.len() + fraction.len() > 64
+        {
+            return None;
+        }
+        let shift = exponent + i64::from(micros_per_unit_power) - fraction.len() as i64;
+        let digits: Vec<u8> = whole.bytes().chain(fraction.bytes()).collect();
+        let kept = (digits.len() as i64 + shift).clamp(0, digits.len() as i64) as usize;
+        let mut value: i64 = 0;
+        for digit in &digits[..kept] {
+            value = value
+                .checked_mul(10)?
+                .checked_add(i64::from(digit - b'0'))?;
+        }
+        for _ in 0..shift.max(0) {
+            value = value.checked_mul(10)?;
+        }
+        if digits[kept..].iter().any(|digit| *digit != b'0') {
+            value = value.checked_add(1)?;
+        }
+        Some(Self(value))
+    }
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -136,6 +182,61 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct UtcDay(u64);
+
+impl UtcDay {
+    pub fn parse(text: &str) -> Option<Self> {
+        let bytes = text.as_bytes();
+        if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+            return None;
+        }
+        let number = |part: &str| -> Option<u32> {
+            part.bytes()
+                .all(|byte| byte.is_ascii_digit())
+                .then(|| part.parse().ok())?
+        };
+        let (year, month, day) = (
+            i64::from(number(text.get(0..4)?)?),
+            number(text.get(5..7)?)?,
+            number(text.get(8..10)?)?,
+        );
+        let days = days_from_civil(year, month, day);
+        (civil_from_days(days) == (year, month, day)).then(|| u64::try_from(days).ok().map(Self))?
+    }
+
+    pub fn start_ms(self) -> u64 {
+        self.0 * DAY_MS
+    }
+
+    pub fn days_until(self, later: Self) -> Option<u64> {
+        later.0.checked_sub(self.0)
+    }
+
+    pub fn containing(at_ms: u64) -> Self {
+        Self(at_ms / DAY_MS)
+    }
+
+    pub fn next(self) -> Self {
+        Self(self.0 + 1)
+    }
+
+    pub fn earlier(self, days: u64) -> Self {
+        Self(self.0.saturating_sub(days))
+    }
+
+    pub fn end_ms(self) -> u64 {
+        self.next().start_ms()
+    }
+}
+
+impl std::fmt::Display for UtcDay {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (year, month, day) = civil_from_days(self.0 as i64);
+        write!(formatter, "{year:04}-{month:02}-{day:02}")
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CostLimit {
     pub scope: BudgetScope,
@@ -190,6 +291,104 @@ pub enum Admission {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_utc_day_reads_back_as_written() {
+        for days in 0..60_000u64 {
+            let day = UtcDay(days);
+            let text = day.to_string();
+            assert_eq!(UtcDay::parse(&text), Some(day), "{text}");
+            assert_eq!(day.start_ms(), days * DAY_MS);
+        }
+        assert_eq!(
+            UtcDay::parse("2026-12-06").unwrap().start_ms(),
+            1_796_515_200_000
+        );
+        for bad in [
+            "2026-02-30",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-01-00",
+            "1969-12-31",
+            "2026-1-01",
+            "2026-01-1",
+            "20260101",
+            "2026-01-01 ",
+            "+026-01-01",
+            "2026-0١-01",
+            "",
+        ] {
+            assert_eq!(UtcDay::parse(bad), None, "{bad}");
+        }
+        let (from, to) = (
+            UtcDay::parse("2026-01-01").unwrap(),
+            UtcDay::parse("2027-01-01").unwrap(),
+        );
+        assert_eq!(from.days_until(to), Some(365));
+        assert_eq!(to.days_until(from), None);
+    }
+
+    #[test]
+    fn a_decimal_amount_becomes_micros_rounded_up() {
+        for (text, power, micros) in [
+            ("0", 6, 0),
+            ("0.06", 6, 60_000),
+            ("1", 6, 1_000_000),
+            ("123.45", 4, 1_234_500),
+            ("123.78912", 4, 1_237_892),
+            ("0.00000049", 6, 1),
+            ("0.0000000", 6, 0),
+            ("6e-2", 6, 60_000),
+            ("6E-8", 6, 1),
+            ("1.5e3", 6, 1_500_000_000),
+            ("12e0", 4, 120_000),
+            ("0.5", 0, 1),
+            ("2", 0, 2),
+        ] {
+            assert_eq!(
+                CostMicros::from_decimal(text, power).map(CostMicros::get),
+                Some(micros),
+                "{text}"
+            );
+        }
+        for bad in [
+            "",
+            "-1",
+            "+1",
+            ".5",
+            "5.",
+            "1e",
+            "1e+",
+            "1e1000",
+            "1,5",
+            " 1",
+            "1 ",
+            "0x10",
+            "NaN",
+            "1.2.3",
+            "99999999999999999999",
+            "1e30",
+        ] {
+            assert_eq!(CostMicros::from_decimal(bad, 6), None, "{bad}");
+        }
+        for cents in 0..2_000_i64 {
+            let text = format!("{}.{:02}", cents / 100, cents % 100);
+            assert_eq!(
+                CostMicros::from_decimal(&text, 6).map(CostMicros::get),
+                Some(cents * 10_000)
+            );
+        }
+    }
+
+    #[test]
+    fn days_step_and_hold_instants() {
+        let day = UtcDay::parse("2025-12-31").unwrap();
+        assert_eq!(day.next().to_string(), "2026-01-01");
+        assert_eq!(day.earlier(31).to_string(), "2025-11-30");
+        assert_eq!(UtcDay::containing(day.start_ms()), day);
+        assert_eq!(UtcDay::containing(day.end_ms() - 1), day);
+        assert_eq!(UtcDay::containing(day.end_ms()), day.next());
+    }
 
     #[test]
     fn periods_start_and_end_on_utc_boundaries() {

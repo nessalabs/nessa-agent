@@ -556,6 +556,22 @@ pub struct UnfinishedDeletions {
     pub unreadable: usize,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CreationCount {
+    pub owner: Owner,
+    pub creator: PrincipalId,
+    pub count: u32,
+}
+
+pub trait ConversationCreations: Send + Sync {
+    fn creations(
+        &self,
+        organization: &OrganizationId,
+        from_ms: u64,
+        to_ms: u64,
+    ) -> ConversationFuture<'_, Vec<CreationCount>>;
+}
+
 /// Answers what a list of one owner's conversations shows, from ownership,
 /// tombstones and summaries together, reading only that owner's.
 ///

@@ -168,6 +168,12 @@ pub trait LeaseHold: Send + Sync {
     /// running under it and answers what releasing it took. The caller bounds
     /// the wait.
     fn end(&self, cause: LeaseEndCause) -> EnvironmentFuture<'_, LeaseRelease>;
+    /// Resolves once an [`Self::end`] this hold left unanswered would answer:
+    /// the environment has since learned what the lease's cleanup took.
+    /// `None` when an unanswered end never becomes answerable by waiting.
+    fn accounted(&self) -> Option<EnvironmentFuture<'static, ()>> {
+        None
+    }
 }
 
 /// An uploaded file's bytes, read from the conversation's hold of exactly
@@ -863,6 +869,15 @@ impl LiveLease {
             }
         }
     }
+    /// The wait for this lease's hold to account for an end it left
+    /// unanswered, when its release is unanswered and the hold has one.
+    pub fn accounted(&self) -> Option<EnvironmentFuture<'static, ()>> {
+        if self.release_answered() {
+            return None;
+        }
+        self.hold.as_ref().and_then(|hold| hold.accounted())
+    }
+
     pub fn release_answered(&self) -> bool {
         self.release
             .try_lock()
@@ -994,12 +1009,10 @@ impl LiveLease {
         // Reconciliation shares End's original budget; it cannot extend it.
         let release_deadline = clock::now() + cleanup_deadline;
         let release = self.release(cause, cleanup_deadline).await;
-        if matches!(
-            release,
-            LeaseRelease::Released(LeaseCleanup::Confirmed { .. })
-        ) && result
-            .as_ref()
-            .is_ok_and(|report| !report.cleanup().is_confirmed())
+        if matches!(release, LeaseRelease::Released(_))
+            && result
+                .as_ref()
+                .is_ok_and(|report| !report.cleanup().is_confirmed())
         {
             let retry = match end {
                 AgentEnd::Close => agent.close_report(actor),

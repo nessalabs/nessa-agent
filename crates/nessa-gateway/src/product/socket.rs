@@ -2719,13 +2719,23 @@ async fn dispatch_authorized(
         | ProductMethod::GroupRemoveMember => {
             super::groups::dispatch(state, session, method, frame).await
         }
-        ProductMethod::PersonRename => super::people::dispatch(state, session, frame).await,
+        ProductMethod::PersonRename
+        | ProductMethod::PersonMembership
+        | ProductMethod::PersonInvite
+        | ProductMethod::PersonInvites
+        | ProductMethod::PersonWithdrawInvite
+        | ProductMethod::PersonRemove
+        | ProductMethod::PersonRestore
+        | ProductMethod::PersonSetRole => {
+            super::people::dispatch(state, session, method, frame).await
+        }
         ProductMethod::BudgetList
         | ProductMethod::BudgetSet
         | ProductMethod::BudgetRemove
         | ProductMethod::ModelUsageList => {
             super::budgets::dispatch(state, session, method, frame).await
         }
+        ProductMethod::UsageSummary => super::usage::dispatch(state, session, frame).await,
         ProductMethod::ModelAccountGet
         | ProductMethod::ModelAccountSetKey
         | ProductMethod::ModelAccountClearKey => {

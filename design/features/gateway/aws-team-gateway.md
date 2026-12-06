@@ -23,21 +23,64 @@ The app deploys its synthesized template as a change set.
   Required scenarios: provider-owns-the-launch, nothing-reaches-in, never-marks-a-sandbox
 - **AWSDEP-005**: Only people an admin invited can sign in.
   Required scenarios: invite-only
-- **AWSDEP-006**: An update keeps the gateway and the NAT instance. The gateway installs the release it is told to on every boot, after checking its sha256. Every instance takes the metadata service v2 only.
-  Required scenarios: image-kept, boots-the-named-release, metadata-v2
+- **AWSDEP-006**: An update keeps the gateway and the NAT instance. The gateway installs the release it is told to on every boot, after checking its sha256. It is told to run sandboxes only when the stack names a sandbox image, since a gateway told to run them without one refuses to start, and it starts only after `nessa deployment check` finds its database fit for the release. Every instance takes the metadata service v2 only.
+  Required scenarios: image-kept, boots-the-named-release, no-sandboxes-without-an-image, checks-the-database-before-it-starts, metadata-v2
 - **AWSDEP-007**: The stack's outputs are the values the hosted gateway, the EC2 sandbox provider and the app read.
   Required scenarios: outputs
 - **AWSDEP-008**: The defaults are the smallest sizes that work, nothing bills by the hour that an instance can do, and old versions, unfinished uploads and old logs expire.
   Required scenarios: small-by-default, old-data-expires
+- **AWSDEP-009** [model]: The app applies only the change set the admin approved, by executing that change set, and asks again for the same one when the answer is lost. A change set that no longer fits the stack is planned again and shown again. An answer for an earlier run of the flow changes nothing.
+  Model rules: gateway-aws-team-gateway-setup#AppliedIsShown, gateway-aws-team-gateway-setup#OneExecute, gateway-aws-team-gateway-setup#ShownMatchesForm
+  Required scenarios: only-the-approved-change-set-is-executed, a-lost-execute-asks-for-the-same-change-set-again, a-change-set-that-no-longer-fits-is-planned-again, an-answer-for-another-run-changes-nothing, going-back-discards-the-shown-change-set, a-lost-execute-answer-runs-the-change-set-once, someone-elses-update-sends-the-admin-back-to-a-fresh-change-set, going-back-leaves-no-change-set, a-late-plan-from-an-earlier-run-does-not-replace-the-shown-changes, an-execute-is-not-asked-again-once-the-admin-has-started-over, an-execute-says-whether-the-change-set-ran
+- **AWSDEP-010** [model]: The app removes only a stack whose first creation failed, and plans nothing against a stack named Nessa that lacks the deployment tag. Going back deletes the change set and never a stack: the empty stack a first change set leaves in review stays, and reads as not created.
+  Model rules: gateway-aws-team-gateway-setup#NeverDeleteHeld, gateway-aws-team-gateway-setup#ForeignUntouched
+  Required scenarios: only-a-stack-whose-first-creation-failed-is-removed, a-foreign-stack-ends-the-flow, a-failed-first-creation-is-removed-and-tried-again, a-failed-update-offers-no-removal, a-foreign-stack-is-never-planned-against, going-back-never-deletes-a-stack
+- **AWSDEP-011** [model]: The flow answers ready only after termination protection is on and the gateway itself says it serves the release. A stack found without protection is repaired first. "Says it serves" is the gateway answering `/health` with 200 at its own name over TLS, with the header `x-nessa-release` naming the release. The boot script restarts the gateway first and waits until the running gateway process is the installed release's program and answers `/health` locally; only then does it give the TLS front the header for that release and restart the front. Until then the front keeps the earlier release's header, or on a first boot has no configuration at all. So the answer needs the bundle installed, the name reachable, and a gateway of that release behind it. The app asks until it hears that or runs out of asks.
+  Model rules: gateway-aws-team-gateway-setup#ReadyIsReal
+  Required scenarios: ready-follows-protection-and-the-gateways-own-answer, a-stack-found-without-protection-is-repaired-first, a-first-setup-is-ready-once-protected-and-served, an-update-the-gateway-does-not-boot-is-not-ready, a-found-stack-gets-protection-before-it-is-ready, the-health-answer-names-the-installed-release, the-gateway-is-asked-until-it-names-the-release
+- **AWSDEP-013**: The app's CloudFormation calls say what the form and the release say and nothing else. A first change set carries the form, the release, the host image and the deployment tags. An update keeps every value the stack already has except the release. A stack named Nessa without the deployment tag is never changed, a refused profile reads as denied, and a stack CloudFormation cannot move is named instead of guessed at.
+  Required scenarios: a-first-plan-carries-the-form-the-release-and-the-deployment-tags, an-update-keeps-every-earlier-value-but-the-release, a-stack-without-the-tag-is-foreign-and-untouched, a-refused-profile-reads-as-denied, a-stack-that-needs-a-hand-is-named, a-change-set-that-fails-leaves-nothing-behind, a-change-set-still-being-made-is-waited-for, a-review-stack-without-the-tag-is-an-empty-stack-not-a-foreign-one, a-change-set-whose-answer-was-lost-is-found-by-its-name
+- **AWSDEP-014**: The app signs its AWS calls with the keys of the profile the admin picked. It asks the AWS CLI for them (`aws configure export-credentials`), which covers single sign-on, assumed roles and credential processes, and asks again shortly before they expire. Without the AWS CLI a profile that keeps an access key in the credentials file still works; any other says it needs the AWS CLI. What the AWS CLI refuses is shown as it said it.
+  Required scenarios: a-profile-gives-the-keys-the-aws-cli-exports-and-asks-again-near-expiry, without-the-aws-cli-a-profile-with-keys-in-the-file-still-works, what-the-aws-cli-refuses-is-said-and-nothing-is-kept, the-aws-cli-is-asked-for-the-profile-and-its-refusal-is-read
+- **AWSDEP-015**: A first setup takes the region's current Amazon Linux 2023 image from AWS's own public parameter, and makes nothing when the region names none.
+  Required scenarios: a-first-setup-takes-the-regions-current-amazon-linux-image
+- **AWSDEP-012**: The profiles the admin picks from are the ones in the AWS config and credentials files, each with its region and how it gets credentials. Listing them reads no secret.
+  Required scenarios: profiles-come-from-both-files-with-their-region-and-kind, no-secret-is-read-into-a-profile, missing-files-list-no-profiles
 
 ## Plan
 
 - [x] `stack` The CDK app, its template, cdk-nag and the checks in CI, and the template in each release.
 - [x] `setup-model` Model finding, creating and updating the stack from the app as a state machine and check it: [the setup flow](../../../docs/state/services/gateway/aws-team-gateway-setup.md), 972 states, six rules, fourteen negative controls.
-- [ ] `setup` AWS setup in the app: profiles, find the stack, change set, progress.
+- [x] `setup-flow` The flow's rules in code (`crates/nessa-aws-setup`), walked through every transition.
+- [x] `setup-calls` The CloudFormation calls behind the flow (`crates/nessa-aws-setup/src/infrastructure/cloudformation.rs`) on the signed call every AWS client shares, and an HTTP stand-in that refuses what CloudFormation refuses.
+- [x] `setup-adapters` Credentials for the picked profile, the host image, and the gateway's own answer.
+- [ ] `setup` AWS setup in the app: the gateway methods the window calls, and a stress step.
 - [ ] `desktop` The desktop flow: Add a cloud, AWS, changes first, invite page.
 - [ ] `live-run` A run against a real account.
 
 ## Verification
 
 - AWSDEP-001 to AWSDEP-008: `deploy/aws/cdk/test/stack.test.ts`, run by the `gateway-contract` job of the pull request gate with cdk-nag, cfn-lint and shellcheck. No check needs an AWS account.
+- AWSDEP-009 to AWSDEP-011: `crates/nessa-aws-setup/src/domain/setup.rs` walks every transition, and `crates/nessa-aws-setup/tests/session.rs` runs every whole setup twice (`spec_awsdep_NNN_scenario`): against an in-memory CloudFormation, and through the real client against an HTTP stand-in that checks each request's signature, reads the committed template, and refuses what CloudFormation refuses. The model has fourteen negative controls.
+- AWSDEP-013 to AWSDEP-015, and the asking half of AWSDEP-011: the same file, the real adapters against the stand-in (which also answers the parameter store and the gateway's `/health`), and a small program standing in for the AWS CLI.
+
+## What a run against a real account still has to show
+
+The stand-in is written from CloudFormation's documentation. These are the
+places where the client depends on what CloudFormation answers, and the first
+run against a real account checks each:
+
+- A stack that is not there answers `ValidationError` with "does not exist".
+- Executing a change set that already ran, or that an update made obsolete,
+  answers `InvalidChangeSetStatus` or `ChangeSetNotFound`, and the stack names
+  the change set that last changed it.
+- Reading the stack right after a change set is executed already shows it
+  changing.
+- A stack shows the deployment tag from the moment its first change set is
+  executed. (Whether an empty stack in review shows it does not matter: the
+  client reads any stack in review as not created.)
+- An update's change set keeps the stack's tags.
+- `aws configure export-credentials --format process` answers for a single
+  sign-on profile, and what it says when the sign-on has expired.
+- The gateway's name answers `/health` over TLS with the release header once
+  the boot has finished.

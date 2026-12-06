@@ -13,41 +13,12 @@
             "$ref": "#/$defs/ConversationBudgetExhausted",
             "description": "A cost-limit refusal on this failed turn. Absent otherwise. Sibling of usageLimit."
           }
-        },
-        {
-          "def": "ConversationMessage",
-          "op": "addProperty",
-          "name": "turnFacts",
-          "schema": {
-            "$ref": "#/$defs/ConversationTurnFacts",
-            "description": "The turn record's facts. Present on the messages of a turn in a group-owned conversation."
-          }
-        },
-        {
-          "def": "ConversationErrorCode",
-          "op": "appendEnum",
-          "values": [
-            "model_account_missing"
-          ],
-          "descriptionAppend": "model_account_missing: neither the owning group nor the organization has a key for the profile's provider."
         }
       ]
     },
     "P3-3": {
-      "methods": {
-        "usage.summary": {
-          "params": "UsageSummaryParams",
-          "grant": "usage.read",
-          "lane": "requests",
-          "result": "UsageSummaryResult"
-        }
-      },
-      "surfaceHints": {
-        "usage.summary": {
-          "readOnly": true,
-          "destructive": false
-        }
-      },
+      "methods": {},
+      "surfaceHints": {},
       "edits": []
     }
   }

@@ -524,7 +524,7 @@ impl ConversationService {
                 Ok(Resumed::Exhausted) => tracing::warn!(
                     conversation_id = %id,
                     execution_id = %turn.execution_id().as_str(),
-                    "a turn cut off on every start is left ended"
+                    "a turn with no resumes left is left ended"
                 ),
                 Ok(Resumed::NotOwed) => {}
                 Err(error) => {
@@ -805,7 +805,7 @@ impl ConversationService {
         drop(live);
         if let (true, Some(slot)) = (ours, slot) {
             if !slot.stopping.load(std::sync::atomic::Ordering::SeqCst) {
-                self.reopen_ended(id, slot).await;
+                self.reopen_ended(id, slot, super::Reopen::Ended).await;
             }
         }
     }

@@ -10,6 +10,7 @@ export interface GatewayPolicyProps {
   readonly sandboxSubnetIds: string[]
   readonly blobBucketArn: string
   readonly cellKeyArn: string
+  readonly organizationKeyArn: string
   readonly databaseSecretArn: string
   readonly userPoolArn: string
 }
@@ -104,6 +105,11 @@ export function gatewayStatements(props: GatewayPolicyProps): iam.PolicyStatemen
       sid: "UseTheCellKey",
       actions: ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey", "kms:DescribeKey"],
       resources: [props.cellKeyArn],
+    }),
+    new iam.PolicyStatement({
+      sid: "UseTheOrganizationKey",
+      actions: ["kms:Encrypt", "kms:Decrypt", "kms:DescribeKey"],
+      resources: [props.organizationKeyArn],
     }),
     new iam.PolicyStatement({
       sid: "ReadTheDatabasePassword",

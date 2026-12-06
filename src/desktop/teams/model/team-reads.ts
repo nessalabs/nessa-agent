@@ -55,10 +55,18 @@ export function teamReadReducer<T>(
 export type Shown<T> =
   | { readonly kind: "reading" }
   | { readonly kind: "failed"; readonly error: unknown; readonly retry: () => void }
-  | { readonly kind: "read"; readonly value: T }
+  | { readonly kind: "read"; readonly value: T; readonly stale?: ReadFailed }
+
+export interface ReadFailed {
+  readonly error: unknown
+  readonly retry: () => void
+}
 
 export function shownRead<T>(read: TeamRead<T>, retry: () => void): Shown<T> {
-  if (read.value !== undefined) return { kind: "read", value: read.value }
+  if (read.value !== undefined)
+    return read.failed === undefined
+      ? { kind: "read", value: read.value }
+      : { kind: "read", value: read.value, stale: { error: read.failed, retry } }
   return read.failed === undefined
     ? { kind: "reading" }
     : { kind: "failed", error: read.failed, retry }

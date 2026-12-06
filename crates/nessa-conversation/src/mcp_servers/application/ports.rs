@@ -568,6 +568,11 @@ pub trait BuiltInServer: Send + Sync {
     fn skills(&self) -> Option<&nessa_sdk::domain::mcp_skills::SkillCatalog> {
         None
     }
+    /// Whether its tools act with the person's own sign-in: a team chat is
+    /// never offered one that does.
+    fn person_credentials(&self) -> bool {
+        false
+    }
     /// Call `tool` with `arguments` for the open of SDK session `session`,
     /// as tool call `call`. `stop` turns true once its caller is gone.
     fn call(

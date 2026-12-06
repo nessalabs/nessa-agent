@@ -16,6 +16,9 @@ sources:
   - crates/nessa-sandbox/src/application/controller.rs
   - crates/nessa-sandbox-runner/src/application/session.rs
   - crates/nessa-conversation/src/infrastructure/sandbox_environment.rs
+  - verification/desktop/scripts/stress-steps/sandboxAdopt.mjs
+  - verification/desktop/scripts/stress-steps/sandboxLifecycle.mjs
+  - verification/desktop/scripts/stress-fixtures/sandboxRunners.mjs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SandboxLifecycle.tla
@@ -139,3 +142,38 @@ Probes in `scripts/state-docs/probes/sandbox-lifecycle.mjs`.
 | Witness: a run adopted after a leader change commits output | `Witness` |
 | Witness: the second turn runs on a woken generation | `Witness` |
 | Witness: the deposed leader's stop lands after the leader change | `Witness` |
+
+## Checks on two replicas
+
+A runner dials one address for its whole life, so on a pair of replicas that
+address has to reach whichever one leads. `NESSA_SANDBOX_RUNNER_URL` names it
+for the `local-process` provider; unset, a runner dials the server that
+started it. The checks put a small forwarder there that hands each new
+connection to the current leader.
+
+- The two-replica step `sandboxAdopt` runs a turn in a sandbox, kills the
+  leader while a second turn runs, and expects the new leader to finish that
+  turn at a higher epoch on the same generation and the same runner process,
+  and to run one more turn there.
+- The chaos actions `sandboxCrash` (the runner is killed), `lostStart` (the
+  provider's next start never comes up) and `runnerZombie` (the runner is
+  stopped across a leader change and woken under the new leader) run in any
+  order with `leaderKill`. After each, the chat's next turn completes, its
+  sandbox is awake, and exactly one runner is alive: on a later generation
+  after a crash, two generations on after a lost start, and on the same runner
+  exactly when the generation is unchanged after a zombie.
+
+## Checks on one gateway
+
+The stress step `sandboxLifecycle` first drives the provider alone (create,
+stop, start, snapshot, restore, crash, destroy), then makes the same moves
+through a gateway from the desktop window:
+
+- Park: once a turn settles, the chat's slot is ended and no agent process is
+  left in the sandbox. Only the runner stays.
+- Stop: pressing Stop while a turn runs ends that turn uncompleted, leaves no
+  agent process, and leaves the sandbox awake on the same generation.
+- Resume: the gateway is killed and started again. The next turn runs on the
+  same generation and the same runner process, the agent opens the session it
+  had before the restart with `session/resume`, and a file written to the
+  workspace before the restart is still there.

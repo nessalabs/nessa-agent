@@ -1140,7 +1140,8 @@ impl ConversationService {
                         | ConversationError::ModelUnavailable
                         | ConversationError::ApprovalModeUnavailable
                         | ConversationError::ProfileRequired
-                        | ConversationError::ProfileNotUsable),
+                        | ConversationError::ProfileNotUsable
+                        | ConversationError::ModelAccountMissing),
                     ) => {
                         let parent = &report.parent;
                         tracing::warn!(%parent, %error, "a thread report's parent cannot open in this run; it stays saved for the next start");
@@ -1236,6 +1237,13 @@ fn in_record(history: &[InvocationRecord], record: &InvocationRecord, failure: b
     if settled(record) {
         return match &record.result {
             Some(result) => Found::Finished(outcome(result), reply(record)),
+            None if last.is_some_and(|event| event.stage == InvocationStage::Cancelled)
+                && record
+                    .ending()
+                    .is_some_and(|event| event.stage == InvocationStage::Settled) =>
+            {
+                Found::Finished("failed", None)
+            }
             None => Found::Finished("cancelled", None),
         };
     }
