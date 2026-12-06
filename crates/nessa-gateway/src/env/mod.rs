@@ -28,8 +28,8 @@ mod stage_port;
 
 pub use config::key::{HOST, PORT, SOCKET_DIR, STAGE};
 pub use environment::{
-    home_folder_from_system, DeploymentDatabase, Environment, SandboxProviderConfig,
-    SandboxTimingConfig, SharedDeployment,
+    home_folder_from_system, DeploymentDatabase, Ec2Settings, Environment, FakeAwsKeys,
+    SandboxProviderConfig, SandboxTimingConfig, SharedDeployment,
 };
 pub use error::EnvironmentError;
 pub use hosted_identity::{

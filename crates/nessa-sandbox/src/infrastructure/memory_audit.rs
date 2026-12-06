@@ -5,6 +5,7 @@ use std::sync::{
 
 use crate::application::{
     EgressConnectionEvent, EgressDecisionEvent, SandboxAudit, SandboxAuditError, SandboxAuditEvent,
+    UploadEndedEvent,
 };
 
 #[derive(Clone, Default)]
@@ -12,6 +13,7 @@ pub struct MemorySandboxAudit {
     events: Arc<Mutex<Vec<SandboxAuditEvent>>>,
     egress: Arc<Mutex<Vec<EgressDecisionEvent>>>,
     connections: Arc<Mutex<Vec<EgressConnectionEvent>>>,
+    uploads: Arc<Mutex<Vec<UploadEndedEvent>>>,
     failing: Arc<AtomicBool>,
 }
 
@@ -36,6 +38,13 @@ impl MemorySandboxAudit {
 
     pub fn connections(&self) -> Vec<EgressConnectionEvent> {
         self.connections
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn uploads_ended(&self) -> Vec<UploadEndedEvent> {
+        self.uploads
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -69,6 +78,14 @@ impl SandboxAudit for MemorySandboxAudit {
             return Err(SandboxAuditError("the memory audit is failing".to_owned()));
         }
         keep(&self.events, event, "lifecycle");
+        Ok(())
+    }
+
+    fn upload_ended(&self, event: UploadEndedEvent) -> Result<(), SandboxAuditError> {
+        if self.failing.load(Ordering::SeqCst) {
+            return Err(SandboxAuditError("the memory audit is failing".to_owned()));
+        }
+        keep(&self.uploads, event, "upload ended");
         Ok(())
     }
 

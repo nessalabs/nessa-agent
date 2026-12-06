@@ -53,8 +53,8 @@ pub mod key {
     /// required with the database. Read again for every relayed socket.
     pub const WORKLOAD_IDENTITY_DIR: &str = "NESSA_WORKLOAD_IDENTITY_DIR";
     /// Where every chat's turns run, each in its own org sandbox:
-    /// `local-process`, only with `NESSA_STAGE=ci` (`fly` is refused by this
-    /// build). Unset, chats run on this machine.
+    /// `local-process`, only with `NESSA_STAGE=ci`, or `ec2`. Unset, chats run
+    /// on this machine.
     pub const SANDBOX_PROVIDER: &str = "NESSA_SANDBOX_PROVIDER";
     /// The runner executable a `local-process` sandbox starts; required with it.
     pub const SANDBOX_RUNNER: &str = "NESSA_SANDBOX_RUNNER";
@@ -74,6 +74,34 @@ pub mod key {
     /// reach the leader through something in front of it. Unset, this
     /// server's own listening address.
     pub const SANDBOX_RUNNER_URL: &str = "NESSA_SANDBOX_RUNNER_URL";
+    /// The AWS region an `ec2` sandbox provider launches in; required with it.
+    pub const EC2_REGION: &str = "NESSA_EC2_REGION";
+    /// The EC2 API address, only with `NESSA_STAGE=ci` (a fake). Unset, the
+    /// region's own.
+    pub const EC2_ENDPOINT: &str = "NESSA_EC2_ENDPOINT";
+    /// The keys a fake EC2 and bucket accept, only with `NESSA_STAGE=ci`.
+    /// Unset, the instance role's keys.
+    pub const AWS_ACCESS_KEY_ID: &str = "NESSA_AWS_ACCESS_KEY_ID";
+    pub const AWS_SECRET_ACCESS_KEY: &str = "NESSA_AWS_SECRET_ACCESS_KEY";
+    /// The launch template every `ec2` sandbox starts from; required with it.
+    pub const EC2_LAUNCH_TEMPLATE: &str = "NESSA_EC2_LAUNCH_TEMPLATE";
+    /// That template's version. Unset, its default version.
+    pub const EC2_LAUNCH_TEMPLATE_VERSION: &str = "NESSA_EC2_LAUNCH_TEMPLATE_VERSION";
+    /// The subnets an `ec2` sandbox may start in, comma separated; at least one.
+    pub const EC2_SUBNETS: &str = "NESSA_EC2_SUBNETS";
+    /// The instance types an `ec2` sandbox may use, comma separated. Unset,
+    /// every type the provider knows.
+    pub const EC2_INSTANCE_TYPES: &str = "NESSA_EC2_INSTANCE_TYPES";
+    /// The sandbox image, `repository@sha256:<64 hex>`; required with `ec2`.
+    pub const SANDBOX_IMAGE: &str = "NESSA_SANDBOX_IMAGE";
+    /// The bucket sandbox snapshots are kept in; required with `ec2`.
+    pub const BLOB_BUCKET: &str = "NESSA_BLOB_BUCKET";
+    /// The key prefix this deployment may write under in that bucket, ending
+    /// in `/`; required with `ec2`.
+    pub const BLOB_PREFIX: &str = "NESSA_BLOB_PREFIX";
+    /// The bucket's address, only with `NESSA_STAGE=ci` (a fake). Unset, the
+    /// bucket's own in the region.
+    pub const BLOB_ENDPOINT: &str = "NESSA_BLOB_ENDPOINT";
 }
 
 /// Fallback values when a var is unset.

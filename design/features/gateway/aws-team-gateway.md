@@ -23,8 +23,8 @@ The app deploys its synthesized template as a change set.
   Required scenarios: provider-owns-the-launch, nothing-reaches-in, never-marks-a-sandbox
 - **AWSDEP-005**: Only people an admin invited can sign in.
   Required scenarios: invite-only
-- **AWSDEP-006**: An update keeps the gateway and the NAT instance. The gateway installs the release it is told to on every boot, after checking its sha256. Every instance takes the metadata service v2 only.
-  Required scenarios: image-kept, boots-the-named-release, metadata-v2
+- **AWSDEP-006**: An update keeps the gateway and the NAT instance. The gateway installs the release it is told to on every boot, after checking its sha256. It is told to run sandboxes only when the stack names a sandbox image, since a gateway told to run them without one refuses to start, and it starts only after `nessa deployment check` finds its database fit for the release. Every instance takes the metadata service v2 only.
+  Required scenarios: image-kept, boots-the-named-release, no-sandboxes-without-an-image, checks-the-database-before-it-starts, metadata-v2
 - **AWSDEP-007**: The stack's outputs are the values the hosted gateway, the EC2 sandbox provider and the app read.
   Required scenarios: outputs
 - **AWSDEP-008**: The defaults are the smallest sizes that work, nothing bills by the hour that an instance can do, and old versions, unfinished uploads and old logs expire.
