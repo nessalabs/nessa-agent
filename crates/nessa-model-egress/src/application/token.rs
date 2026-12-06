@@ -3,7 +3,7 @@ use std::sync::Arc;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use nessa_agent_launch::protocol::{TokenRefusal, TurnTokenClaims, TOKEN_PREFIX};
-use nessa_deployment::{Epoch, LeaseTerm, StoreIncarnation};
+use nessa_deployment::{DeploymentId, Epoch, LeaseTerm, StoreIncarnation};
 
 pub const MAX_TOKEN_BYTES: usize = 2048;
 
@@ -97,14 +97,11 @@ pub fn claims_term(claims: &TurnTokenClaims) -> Option<LeaseTerm> {
     })
 }
 
-pub fn workload_deployment(workload: &str) -> Option<&str> {
+pub fn workload_deployment(workload: &str) -> Option<String> {
     if let Some(deployment) = workload.strip_prefix("local:") {
-        return (!deployment.is_empty()).then_some(deployment);
+        return (!deployment.is_empty()).then(|| deployment.to_owned());
     }
-    let rest = workload.strip_suffix(".nessa.internal")?;
-    let (instance, deployment) = rest.split_once(".sandboxes.")?;
-    (!instance.is_empty() && !deployment.is_empty() && !deployment.contains('.'))
-        .then_some(deployment)
+    DeploymentId::of_sandbox_name(workload).map(|deployment| deployment.as_str().to_owned())
 }
 
 impl TurnTokenVerifier for TokenVerifier {
@@ -143,7 +140,7 @@ impl TurnTokenVerifier for TokenVerifier {
             return Err(TokenRefusal::Expired);
         }
         if claims.deployment != self.deployment
-            || workload_deployment(&claims.workload) != Some(claims.deployment.as_str())
+            || workload_deployment(&claims.workload).as_deref() != Some(claims.deployment.as_str())
         {
             return Err(TokenRefusal::ForeignDeployment);
         }

@@ -1,3 +1,4 @@
+use nessa_deployment::DeploymentId;
 use std::future::Future;
 use std::io;
 use std::sync::{Arc, Mutex};
@@ -19,7 +20,6 @@ use x509_parser::prelude::{FromDer, X509Certificate};
 use zeroize::Zeroizing;
 
 use crate::application::proxy::now_ms;
-use crate::application::token::workload_deployment;
 use crate::application::Egress;
 
 pub const HANDSHAKE_WITHIN: Duration = Duration::from_secs(10);
@@ -211,6 +211,7 @@ pub fn workload_peer(leaf: &[u8], deployment: &str) -> Option<String> {
     let (Some(name), None) = (dns.next(), dns.next()) else {
         return None;
     };
-    (!name.starts_with("local:") && workload_deployment(name) == Some(deployment))
-        .then(|| name.to_owned())
+    DeploymentId::of_sandbox_name(name)
+        .filter(|named| named.as_str() == deployment)
+        .map(|_| name.to_owned())
 }
