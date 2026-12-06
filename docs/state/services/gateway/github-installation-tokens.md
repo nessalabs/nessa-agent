@@ -84,8 +84,9 @@ stateDiagram-v2
   whatever number of callers ask together.
 
 A token handed out stays valid at GitHub until it expires, after a detach
-too: GitHub has no revocation of a token by its installation. The cache is
-dropped when the connector is removed, so no new chat gets it.
+too: GitHub has no revocation of a token by its installation. A chat that
+loses the connector gets no new one, because `connector.use` is asked after
+every mint.
 
 ## Scenario
 

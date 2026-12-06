@@ -680,11 +680,14 @@ pub trait ConsentCallbackHost: Send + Sync {                 // replaces Loopbac
     async fn deliver(&self, query: CallbackQuery) -> Result<Url, CallbackRefusal>;   // routes to that deployment's leader over LeaderRoute; answers the confirm page URL on A
 }
 
-// crates/nessa-gateway/src/github/infrastructure/installation_tokens.rs (P2-5)
-pub trait GithubInstallationTokens: Send + Sync {            // JWT from the org's App key (SecretStore org scope "github-app:<app id>") -> installation token; cached until exp - 5 min; single flight
-    fn token(&self, connector: &ConnectorId) -> BoxFuture<'_, Result<AccessToken, GithubApiFailure>>;
+// crates/nessa-gateway/src/github/application/team_app.rs (P2-5, as built)
+pub trait GithubInstallationTokens: Send + Sync {            // JWT from the org's App key (secrets row org scope "github-app") -> installation token; cached until 5 min before expiry; single flight per installation
+    fn token(&self, installation: u64) -> BoxFuture<'_, Result<AccessToken, InstallationFailure>>;
+    fn installation(&self, installation: u64) -> BoxFuture<'_, Result<InstallationFacts, InstallationFailure>>; // refuses an installation of another App
 }
 ```
+
+**As built (5b, GitHub App half).** The org registers its own App with GitHub's manifest flow: `githubApp.register` (Cedar `connector.manage` on the root's `github-app` resource) answers a one-time start link on the gateway's origin; the start page binds the attempt to the browser by cookie and posts the manifest to GitHub; the callback converts the code; a confirm page names the App's slug and owner before it is stored. The registration and its key are one secrets row (`github-app`), written at the absent revision, so a second registration answers `AlreadyRegistered`. `githubApp.read` answers the App and its install link. `connector.create` with `github_app` checks the installation belongs to that App. `gitCredential.mint` asks `connector.use` (method `git/credential`) before and after the mint and requires the same installation both times. Sandbox egress allows the git hosts of the profile's GitHub App connectors. Models: `GithubInstallationTokens.tla`, `GithubAppRegistration.tla`.
 
 **Refresh.** `AuthorizationOwner` keeps its domain machine (`domain/machine.rs`) and single flight. Its refresh changes as follows:
 - `Claim` is `apply(epoch, expected r, row with claim)`. On `Stale` or `Deposed`, it does not POST.
