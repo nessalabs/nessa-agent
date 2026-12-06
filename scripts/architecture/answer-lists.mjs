@@ -16,16 +16,12 @@ const continuation = new RegExp(`^(?:${continuationNames.join("|")})$`)
 
 export const knownGaps = {
   "CloudBoxesListResult.boxes": "nessalabs/nessa-agent#1730",
-  "ConversationRecordsPageResult.records": "nessalabs/nessa-agent#1730",
   "CredentialListResult.credentials": "nessalabs/nessa-agent#1730",
   "DirectoryGrantsResult.grants": "nessalabs/nessa-agent#1730",
   "McpServersListResult.servers": "nessalabs/nessa-agent#1730",
   "PairingPendingResult.items": "nessalabs/nessa-agent#1730",
   "PeerFollowResult.conversations": "nessalabs/nessa-agent#1730",
   "ProductSessionReady.grants": "nessalabs/nessa-agent#1730",
-  "TerminalResumeState.saved": "nessalabs/nessa-agent#1730",
-  "AgentInstallOptionsResult.agents": "nessalabs/nessa-agent#1730",
-  "AgentsListResult.agents": "nessalabs/nessa-agent#1730",
   "ConversationEarlier.messages": "nessalabs/nessa-agent#1730",
   "ConversationEarlier.tools": "nessalabs/nessa-agent#1730",
   "ConversationEarlier.handoffs": "nessalabs/nessa-agent#1730",

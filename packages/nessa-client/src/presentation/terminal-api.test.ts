@@ -40,6 +40,19 @@ describe("terminal api", () => {
     await expect(requester({ terminals: [shell] }).api.list()).resolves.toEqual([shell])
   })
 
+  it("requires the gateway to say whether older kept programs were omitted", async () => {
+    const page = { settings: { enabled: true, rules: [] }, saved: [] }
+    for (const more of [false, true]) {
+      const response = { ...page, more }
+      await expect(requester(response).api.resumeSettings()).resolves.toEqual(response)
+    }
+    for (const response of [page, { ...page, more: "false" }]) {
+      await expect(requester(response).api.resumeSettings()).rejects.toThrow(
+        /TerminalResumeState.*more/,
+      )
+    }
+  })
+
   it("sends input as base64, in pieces the gateway takes", async () => {
     const { api, request } = requester()
     await api.input(shell.terminalId, new TextEncoder().encode("ls\r"))

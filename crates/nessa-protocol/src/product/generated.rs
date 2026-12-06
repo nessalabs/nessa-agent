@@ -6483,6 +6483,7 @@ pub struct TerminalSavedProgram {
 pub struct TerminalResumeState {
     pub settings: TerminalResumeSettings,
     pub saved: Vec<TerminalSavedProgram>,
+    pub more: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -8457,6 +8458,8 @@ pub const MAX_RECORD_PAGE_RECORDS: usize = 16;
 pub const MAX_RECORD_PAGE_PAYLOAD_BYTES: usize = 65546;
 /// Published bound from the product schema.
 pub const MAX_RECORD_RESPONSE_BYTES: usize = 131072;
+/// Published bound from the product schema.
+pub const MAX_SAVED_TERMINAL_PROGRAMS: usize = 64;
 /// Published bound from the product schema.
 pub const MAX_SHARE_PAGE: usize = 8;
 /// Published bound from the product schema.

@@ -264,6 +264,9 @@ export function TerminalResumeRows() {
         )}
       </Group>
       <Group title={kept.label} note={kept.detail}>
+        {state?.more && (
+          <p className="settings-boat-note">Older kept programs are hidden.</p>
+        )}
         {(state?.saved.length ?? 0) === 0 && (
           <ItemRow
             label="Nothing kept"

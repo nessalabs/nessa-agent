@@ -2440,7 +2440,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   TerminalResumeSettings:
     '{"type":["object"],"additionalProperties":false,"properties":{"enabled":{"type":["boolean"]},"rules":{"type":["array"],"maxItems":64,"items":{"$ref":"TerminalResumeRule"}}},"required":["enabled","rules"]}',
   TerminalResumeState:
-    '{"type":["object"],"additionalProperties":false,"properties":{"settings":{"$ref":"TerminalResumeSettings"},"saved":{"type":["array"],"maxItems":64,"items":{"$ref":"TerminalSavedProgram"}}},"required":["settings","saved"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"settings":{"$ref":"TerminalResumeSettings"},"saved":{"type":["array"],"maxItems":64,"items":{"$ref":"TerminalSavedProgram"}},"more":{"type":["boolean"]}},"required":["settings","saved","more"]}',
   TerminalSavedProgram:
     '{"type":["object"],"additionalProperties":false,"properties":{"terminalId":{"$ref":"TerminalId"},"title":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"command":{"type":["string"],"minLength":1,"maxLength":16384,"x-utf8MaxBytes":16384},"folder":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"savedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"comesBack":{"type":["boolean"]},"open":{"type":["boolean"]}},"required":["terminalId","title","command","savedAtMs","comesBack","open"]}',
   TerminalSummary:

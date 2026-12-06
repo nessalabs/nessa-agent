@@ -40,6 +40,7 @@ function keeping(start: TerminalResumeState) {
         throw new RuleRefused("program")
       kept = {
         settings,
+        more: settings.enabled && kept.more,
         saved: settings.enabled
           ? kept.saved.map((saved) => ({
               ...saved,
@@ -89,6 +90,7 @@ const button = (text: string) =>
 
 const off: TerminalResumeState = {
   settings: { enabled: false, rules: [] },
+  more: false,
   saved: [],
 }
 
@@ -96,6 +98,7 @@ it("is off until the person turns it on, and says nothing comes back without a r
   const gateway = keeping(off)
   await draw(gateway)
   expect(toggle()?.getAttribute("aria-checked")).toBe("false")
+  expect(container.textContent).not.toContain("Older kept programs are hidden.")
   act(() => toggle()?.click())
   await settle()
   expect(gateway.set).toHaveBeenCalledWith({ enabled: true, rules: [] })
@@ -143,6 +146,7 @@ it("says why the gateway refused a rule and keeps it to fix", async () => {
 it("lists kept programs, whether each comes back, and forgets one", async () => {
   const gateway = keeping({
     settings: { enabled: true, rules: [{ program: "nvim", action: "allow" }] },
+    more: true,
     saved: [
       {
         terminalId: "t_1",
@@ -164,6 +168,7 @@ it("lists kept programs, whether each comes back, and forgets one", async () => 
   })
   await draw(gateway)
   const kept = container.querySelector('[data-terminal-resume-kept="t_1"]')
+  expect(container.textContent).toContain("Older kept programs are hidden.")
   expect(kept?.getAttribute("data-terminal-resume-comes-back")).toBe("true")
   expect(kept?.textContent).toContain("nvim -S /tmp/s.vim · Comes back after a restart")
   expect(
