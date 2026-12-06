@@ -669,6 +669,7 @@ fn provider_dependencies(root: &Path) -> super::ProviderDependencies {
         ),
         telemetry: nessa_telemetry::Telemetry::off(),
         agent_clock: Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        team_homes: None,
     }
 }
 

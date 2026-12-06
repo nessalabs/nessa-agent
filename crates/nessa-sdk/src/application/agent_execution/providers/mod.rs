@@ -68,7 +68,7 @@ mod steering;
 pub use approval::{ApprovalMode, ApprovalModeChoice};
 pub use close::SessionCloseRequest;
 pub use deletion::{
-    ProviderSessionDeleter, ProviderSessionDeletion, ProviderSessionDeletionFuture,
+    BothContexts, ProviderSessionDeleter, ProviderSessionDeletion, ProviderSessionDeletionFuture,
 };
 pub use executable_use::{
     ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseAdmissionOwner, ExecutableUseError,
@@ -80,7 +80,7 @@ pub(crate) use finalized_execution::{
 pub(crate) use harness_host::relay_of;
 pub use harness_host::{
     HarnessCleanupFuture, HarnessControl, HarnessHost, HarnessHostIdentity, HarnessLaunch,
-    HarnessMcpRelay, HarnessProcess,
+    HarnessMcpRelay, HarnessProcess, HereLaunch,
 };
 pub use identity::ProviderIdentity;
 pub use images::{ImageInputRefusal, UserImageError, UserImageFuture, UserImageSource};

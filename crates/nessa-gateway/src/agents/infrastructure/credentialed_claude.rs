@@ -173,6 +173,22 @@ impl ProviderSessionDeleter for CredentialedClaudeProvider {
             binding.delete_session(session).await
         })
     }
+    fn delete_session_in(
+        &self,
+        session: ExecutionSessionId,
+        environment: Vec<(std::ffi::OsString, std::ffi::OsString)>,
+    ) -> ProviderSessionDeletionFuture<'_> {
+        Box::pin(async move {
+            let binding = Arc::new(
+                self.current()
+                    .await
+                    .map_err(|failure| failure.cause().clone())?
+                    .0,
+            );
+            self.deleting.push(binding.clone());
+            binding.delete_session_in(session, environment).await
+        })
+    }
     fn settled(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
         Box::pin(self.deleting.settled())
     }

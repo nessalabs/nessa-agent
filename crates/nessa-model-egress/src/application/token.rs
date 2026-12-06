@@ -97,8 +97,14 @@ pub fn claims_term(claims: &TurnTokenClaims) -> Option<LeaseTerm> {
     })
 }
 
+const LOCAL_WORKLOAD: &str = "local:";
+
+pub fn local_workload(deployment: &str) -> String {
+    format!("{LOCAL_WORKLOAD}{deployment}")
+}
+
 pub fn workload_deployment(workload: &str) -> Option<String> {
-    if let Some(deployment) = workload.strip_prefix("local:") {
+    if let Some(deployment) = workload.strip_prefix(LOCAL_WORKLOAD) {
         return (!deployment.is_empty()).then(|| deployment.to_owned());
     }
     DeploymentId::of_sandbox_name(workload).map(|deployment| deployment.as_str().to_owned())

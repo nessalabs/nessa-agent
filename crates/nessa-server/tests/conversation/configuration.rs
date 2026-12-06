@@ -376,6 +376,7 @@ fn an_agent_that_cannot_be_built_does_not_take_the_others_with_it() {
         &HashSet::new(),
         nessa_telemetry::Telemetry::off(),
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        None,
     )
     .unwrap();
     // Absent rather than present-and-broken: the conversation service answers a
@@ -414,6 +415,7 @@ fn every_configured_bundled_agent_that_can_be_built_is() {
         &HashSet::new(),
         nessa_telemetry::Telemetry::off(),
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        None,
     )
     .unwrap();
     assert_eq!(built.providers.len(), 1);
@@ -455,6 +457,7 @@ async fn claude_is_asked_to_delete_a_session_with_the_credential_read_then() {
         &HashSet::new(),
         nessa_telemetry::Telemetry::off(),
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        None,
     )
     .unwrap();
     let Ok(ProviderSessionHandler::Ask(eraser)) = built.erasers.handler(Some(AgentId::Claude))
@@ -601,6 +604,7 @@ fn fixed_provider_composition_defers_opencode_without_marking_it_unavailable() {
         &HashSet::new(),
         nessa_telemetry::Telemetry::off(),
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        None,
     )
     .unwrap();
     assert!(!built.providers.contains_key(&AgentId::Opencode));
@@ -633,6 +637,7 @@ fn the_selected_agent_failing_to_build_is_still_fatal() {
         &HashSet::new(),
         nessa_telemetry::Telemetry::off(),
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        None,
     )
     .is_err());
 }

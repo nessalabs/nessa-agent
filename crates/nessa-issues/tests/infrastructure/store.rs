@@ -2,6 +2,19 @@ use super::*;
 use crate::application::IssueStore;
 use crate::domain::PersonMove;
 
+#[test]
+fn an_oversized_stored_link_list_is_refused_instead_of_showing_a_prefix() {
+    let mut links: Vec<_> = (1..=Issue::MAX_EXTERNAL)
+        .map(|n| json!({"source":"github","reference":format!("a/b#{n}")}))
+        .collect();
+    assert_eq!(
+        external_from(&json!(links)).unwrap().len(),
+        Issue::MAX_EXTERNAL
+    );
+    links.push(json!({"source":"github","reference":"a/b#999"}));
+    assert!(external_from(&json!(links)).is_none());
+}
+
 fn owner(name: &str) -> Owner {
     Owner::person(
         OrganizationId::new("org").unwrap(),

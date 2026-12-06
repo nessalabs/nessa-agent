@@ -186,6 +186,13 @@ pub enum Command {
         /// Print what the command reads and exit.
         help: bool,
     },
+    /// Print a turn token for the team chat turn the harness is running:
+    /// the model credential helper the gateway gives a local team chat's
+    /// agent. Not for people.
+    TokenHelper {
+        /// The model provider the token is for: `anthropic` or `openai`.
+        provider: String,
+    },
     /// Administer this gateway's shared deployment from one of its machines.
     Deployment(DeploymentCommand),
     /// Run a cell, or read and write its tenancy rows.
@@ -264,6 +271,13 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         }
         if service == "host" {
             return crate::host_client::entrypoint::arguments::parse(rest).map(Command::Host);
+        }
+    }
+    if let [helper, provider] = args {
+        if helper == crate::local_team::TOKEN_HELPER_SUBCOMMAND {
+            return Ok(Command::TokenHelper {
+                provider: provider.clone(),
+            });
         }
     }
     if let [egress, serve, rest @ ..] = args {

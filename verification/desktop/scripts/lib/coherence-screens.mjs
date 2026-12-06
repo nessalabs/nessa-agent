@@ -162,6 +162,35 @@ export const screens = [
     ],
   },
   {
+    name: "settings-terminal-overflow",
+    page: "/verification/desktop/fixtures/terminal-resume/index.html?older",
+    ready: ".settings",
+    size: { width: 1280, height: 900 },
+    open: async (page) => {
+      await page
+        .getByText("Older kept programs are hidden.", { exact: true })
+        .scrollIntoViewIfNeeded()
+    },
+    sources: [
+      "verification/desktop/fixtures/terminal-resume/",
+      "src/desktop/settings/ui/terminal-resume-rows.tsx",
+    ],
+  },
+  {
+    name: "settings-mcp-loading",
+    page: "/settings-preview.html",
+    ready:
+      '[data-mcp-servers="loading"][data-connection="connected"] [data-mcp-skeleton] .desktop-skeleton-bar',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "settings-preview.html",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/ui/integrations-tab.tsx",
+      "src/desktop/settings/ui/settings.css",
+      "src/desktop/ui/skeleton.",
+    ],
+  },
+  {
     name: "shared-with-you",
     page: `${sharesPreview.page}?view=list`,
     ready: sharesPreview.ready,
@@ -365,6 +394,8 @@ export const screens = [
   teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
   ...[
     "cloud",
+    "listed",
+    "not-serving",
     "profiles",
     "create",
     "review-update",

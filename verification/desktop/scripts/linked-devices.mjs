@@ -55,6 +55,7 @@ const sessionReady = {
   audienceId: "gateway",
   expiresAt: 2_000_000_000,
   grants: [grant("conversation.read"), grant("credential.manage")],
+  complete: true,
   methods: [
     "server.health",
     "auth.session",
@@ -173,7 +174,10 @@ function scriptedGateway(scenario) {
       return { ok: true, payload: { channels: [], complete: true } }
     // Connections opens its read-only MCP inventory before Linked devices.
     if (method === "mcpServers.list")
-      return { ok: true, payload: { revision: "linked-devices-fixture", servers: [] } }
+      return {
+        ok: true,
+        payload: { complete: true, revision: "linked-devices-fixture", servers: [] },
+      }
     if (method === "credential.list")
       return { ok: true, payload: { credentials: devices } }
     if (method === "credential.revoke") {
@@ -212,7 +216,8 @@ function scriptedGateway(scenario) {
             : {}),
         },
       }
-    if (method === "pairing.pending") return { ok: true, payload: { items: invitations } }
+    if (method === "pairing.pending")
+      return { ok: true, payload: { complete: true, items: invitations } }
     if (method === "pairing.create") {
       enrollees.push(params?.enrollee)
       if (params?.enrollee !== "ownerPhone")

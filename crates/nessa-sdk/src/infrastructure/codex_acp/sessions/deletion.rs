@@ -34,6 +34,14 @@ impl ProviderSessionDeleter for CodexAcpProvider {
             })
         })
     }
+    fn delete_session_in(
+        &self,
+        session: ExecutionSessionId,
+        environment: Vec<(std::ffi::OsString, std::ffi::OsString)>,
+    ) -> ProviderSessionDeletionFuture<'_> {
+        let there = self.in_context(environment);
+        Box::pin(async move { there.delete_session(session).await })
+    }
     fn settled(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
         Box::pin(self.deletions().settled(self.config()))
     }

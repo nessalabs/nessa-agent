@@ -184,6 +184,7 @@ fn edit_of(previous_name: Option<String>, input: McpServerInput) -> Result<Serve
 
 fn listed(list: ServerList) -> McpServersListResult {
     McpServersListResult {
+        complete: true,
         revision: list.revision,
         servers: list
             .servers

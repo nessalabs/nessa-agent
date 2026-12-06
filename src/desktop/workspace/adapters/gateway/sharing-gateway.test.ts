@@ -101,6 +101,7 @@ function client(
         audienceId: "gateway",
         expiresAt: null,
         grants: [],
+        complete: true,
         methods: [],
       })),
     },

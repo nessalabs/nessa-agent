@@ -168,6 +168,14 @@ impl CompositionRoot {
                 Err(RunError::Agent("MCP stand-ins require Unix sockets".into()))
             }
             Command::EgressServe { help } => super::egress::execute(help).await,
+            #[cfg(unix)]
+            Command::TokenHelper { provider } => {
+                std::process::exit(nessa_gateway::local_team::print_token(&provider))
+            }
+            #[cfg(not(unix))]
+            Command::TokenHelper { .. } => Err(RunError::Agent(
+                "the token helper requires Unix sockets".into(),
+            )),
             Command::Deployment(command) => super::deployment_command::execute(command).await,
             #[cfg(unix)]
             Command::Cell(command) => super::cell::execute(command).await,

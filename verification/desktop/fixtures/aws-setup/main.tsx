@@ -113,7 +113,11 @@ const awsSetup: AwsSetupApi = {
   approve: () => never,
   remove: () => never,
   again: () => never,
-  gateway: async () => "https://team.example.com",
+  gateway: async () => ({
+    origin: "https://team.example.com",
+    pointAt: "203.0.113.10",
+    recorded: state !== "verifying" && state !== "not-serving",
+  }),
   close: () => never,
 }
 

@@ -551,6 +551,18 @@ pub(super) async fn product_state(
         github_app.as_ref(),
         telemetry.clone(),
     )?;
+    #[cfg(unix)]
+    let local_team = match &settings.agents {
+        Some(agents) => super::local_team::LocalTeamTurns::compose(
+            config,
+            namespace,
+            &agents.workspace,
+            deployment_secrets.as_ref(),
+            ledger.as_ref().map(|ledger| ledger.revocations.clone()),
+            leader.scheduler().as_ref(),
+        )?,
+        None => None,
+    };
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()
             .map_err(RunError::Agent)?
@@ -643,6 +655,8 @@ pub(super) async fn product_state(
                         telemetry: telemetry.clone(),
                         issues: issues.clone(),
                         sandboxes: sandboxes.clone(),
+                        #[cfg(unix)]
+                        local_team: local_team.clone(),
                     },
                 )
                 .await?;
@@ -1240,6 +1254,9 @@ struct ConversationSettings {
     /// The issues a thread works, when their store opened.
     issues: Option<super::issues::ComposedIssues>,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
+    /// Team chats here run their agents through the in-process egress.
+    #[cfg(unix)]
+    local_team: Option<Arc<super::local_team::LocalTeamTurns>>,
     /// The origin this gateway's records carry when another reads them.
     record_origin: RecordId,
 }
@@ -1593,6 +1610,7 @@ async fn conversations(
         issues,
         record_origin,
         sandboxes,
+        local_team,
     } = settings;
     let mut warm_ups = Vec::new();
     // The gateway holds the one connection to each MCP server (ADR 344), so
@@ -1783,6 +1801,9 @@ async fn conversations(
         &deferred,
         telemetry.clone(),
         agent_clock.clone(),
+        local_team
+            .as_ref()
+            .map(|local_team| local_team.team_homes()),
     )?;
     let permission_memory = built.permission_memory.clone();
     // One warm-up per configured agent, because each runs its own runtime
@@ -1919,6 +1940,9 @@ async fn conversations(
         warm_up: CurrentOpenCodeWarmUp::new(records.clone(), warm_up_audit.clone(), clock.clone()),
         telemetry: telemetry.clone(),
         agent_clock,
+        team_homes: local_team
+            .as_ref()
+            .map(|local_team| local_team.team_homes()),
     }));
     let selected = resolver.default_agent()?;
     // The one registry of how each agent deletes its own record of a session:
@@ -1934,9 +1958,13 @@ async fn conversations(
         )),
         None => Arc::new(NoMcpToolUis),
     };
-    let environment = match &sandboxes {
-        Some(sandboxes) => sandboxes.environments(environments(&root)),
+    let environment = match &local_team {
+        Some(local_team) => local_team.environments(environments(&root)),
         None => environments(&root),
+    };
+    let environment = match &sandboxes {
+        Some(sandboxes) => sandboxes.environments(environment),
+        None => environment,
     };
     let dependencies = ConversationDependencies {
         input_files: Some(Arc::new(
@@ -2143,6 +2171,9 @@ async fn conversations(
         background_environment,
         Arc::new(shepherd::SystemClock),
     ));
+    if let Some(local_team) = &local_team {
+        local_team.attach(&service);
+    }
     let background_runner = match &sandboxes {
         Some(sandboxes) => {
             sandboxes.attach(&service);

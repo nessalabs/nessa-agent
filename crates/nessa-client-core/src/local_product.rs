@@ -318,6 +318,7 @@ impl LocalProduct {
         }
         let ready: ProductSessionReady = result.request("session.authenticate", json!({"minVersion":1,"maxVersion":1,"nonce":challenge.nonce,"credential":credential,"client":{"id":caller.id},"surface":{"kind":"cli","instance":caller.instance}}))?;
         if ready.version != 1
+            || !ready.complete
             || ready.gateway_id.is_empty()
             || ready.organization_id.is_empty()
             || ready.principal_id.is_empty()

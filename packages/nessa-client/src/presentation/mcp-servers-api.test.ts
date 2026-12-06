@@ -62,11 +62,13 @@ async function failure(run: Promise<unknown>): Promise<NessaMcpServersError> {
 describe("client.mcpServers answers", () => {
   it("lists the servers in the gateway's order", async () => {
     const { api, calls } = session(() => ({
+      complete: true,
       revision: "r1",
       servers: [entry, managed],
     }))
     const listed = await api.list()
     expect(calls).toEqual([{ method: "mcpServers.list", params: {} }])
+    expect(listed.complete).toBe(true)
     expect(listed.revision).toBe("r1")
     expect(listed.servers.map((each) => each.name)).toEqual(["charts", "nessa"])
   })
@@ -75,7 +77,11 @@ describe("client.mcpServers answers", () => {
     // Held to the schema's shape only: an entry the gateway would refuse to
     // save is still listed, so the window can show it and remove it.
     const byHand = { ...entry, name: "", command: "", args: [""] }
-    const { api } = session(() => ({ revision: "", servers: [byHand, managed] }))
+    const { api } = session(() => ({
+      complete: true,
+      revision: "",
+      servers: [byHand, managed],
+    }))
     const listed = await api.list()
     expect(listed.revision).toBe("")
     expect(listed.servers[0]).toEqual(byHand)
@@ -95,6 +101,7 @@ describe("client.mcpServers answers", () => {
 
   it("refuses an entry that is not the schema's shape", async () => {
     const { api } = session(() => ({
+      complete: true,
       revision: "r1",
       servers: [{ ...entry, name: 7 }],
     }))
@@ -162,16 +169,20 @@ describe("client.mcpServers answers", () => {
   })
 
   it.each([
-    ["a list with unknown fields", "list", { revision: "r", servers: [], extra: 1 }],
+    [
+      "a list with unknown fields",
+      "list",
+      { complete: true, revision: "r", servers: [], extra: 1 },
+    ],
     [
       "an entry of another kind",
       "list",
-      { revision: "r", servers: [{ ...entry, kind: "http" }] },
+      { complete: true, revision: "r", servers: [{ ...entry, kind: "http" }] },
     ],
     [
       "an entry without its managed flag",
       "list",
-      { revision: "r", servers: [{ ...entry, managed: undefined }] },
+      { complete: true, revision: "r", servers: [{ ...entry, managed: undefined }] },
     ],
     ["a write without a revision", "remove", { live: true }],
     ["a write without live", "remove", { revision: "r" }],

@@ -5,7 +5,7 @@ use super::StandInSessions;
 use crate::application::agent_execution::{
     agents::AgentError,
     permissions::{ConfiguredRefusal, PermissionRules, ReviewNotices},
-    providers::{ExecutableUseSnapshot, HarnessMcpRelay, UserImageSource},
+    providers::{ExecutableUseSnapshot, HarnessHost, HarnessMcpRelay, UserImageSource},
 };
 use crate::domain::agent_execution::permissions::{
     PermissionDeadlinePolicy, PermissionOfferPolicy,
@@ -645,16 +645,75 @@ impl AcpConfig {
         config
     }
 
-    /// This configuration for a harness a host starts, working in `workspace`
-    /// there. What names this machine is left behind: its account's variables,
-    /// its provider credentials (open credentials included). MCP stand-ins are
-    /// absent unless the host explicitly maps them through its relay; only those
-    /// mapped commands retain the scoped per-open MCP grant.
-    /// The host supplies its own executable, variables and credentials, so
-    /// `executable`, `staged_runtime_arguments`, and `arguments` are never
-    /// launched from here. This
-    /// machine's filesystem says nothing about the host's paths, so none
-    /// resolves and every read review there is the deny class.
+    /// This configuration for a harness `host` starts. Its provider
+    /// credentials (open credentials included) are always left behind: the
+    /// host supplies the model credential. A host that runs the harness on
+    /// this machine ([`HarnessHost::paths_here`]) keeps everything else,
+    /// the chat's own resolved workspace included,
+    /// its MCP servers read per session as for any open here, and adds its
+    /// [`HarnessHost::context_environment`] to the identity environment; any
+    /// other host gets [`Self::on_host`].
+    pub(crate) fn for_host(&self, host: &Arc<dyn HarnessHost>) -> Self {
+        if !host.paths_here() {
+            return self.on_host(
+                host.workspace().to_path_buf(),
+                crate::application::agent_execution::providers::relay_of(host),
+            );
+        }
+        let mut environment = self.environment.clone();
+        environment.extend(host.context_environment());
+        Self {
+            environment,
+            credential_environment: BTreeMap::new(),
+            open_credentials: OpenCredentials::none(),
+            ..self.clone()
+        }
+    }
+
+    /// This configuration with `environment` choosing the agent's native
+    /// context, as [`HarnessHost::context_environment`] chose it for a host
+    /// that ran the agent here.
+    pub(crate) fn in_context(&self, environment: Vec<(OsString, OsString)>) -> Self {
+        let mut config = self.clone();
+        config.environment.extend(environment);
+        config
+    }
+
+    /// The [`HarnessLaunch`] for one start on `host`, with the binding's own
+    /// `launch` variables: what this configuration starts here, without
+    /// credentials, when the host runs its harness here.
+    pub(crate) fn host_launch(
+        &self,
+        host: &Arc<dyn HarnessHost>,
+        launch: BTreeMap<OsString, OsString>,
+    ) -> crate::application::agent_execution::providers::HarnessLaunch {
+        let here = host.paths_here().then(|| {
+            let mut environment = self.environment.clone();
+            environment.extend(self.runtime_environment.clone());
+            environment.extend(launch.clone());
+            crate::application::agent_execution::providers::HereLaunch {
+                executable: self.executable.clone(),
+                arguments: self.command_arguments().map(OsStr::to_owned).collect(),
+                environment,
+                workspace: self.workspace.clone(),
+            }
+        });
+        crate::application::agent_execution::providers::HarnessLaunch {
+            environment: launch,
+            here,
+        }
+    }
+
+    /// This configuration for a harness a host elsewhere starts, working in
+    /// `workspace` there. What names this machine is left behind: its
+    /// account's variables, its provider credentials (open credentials
+    /// included). MCP stand-ins are absent unless the host explicitly maps
+    /// them through its relay; only those mapped commands retain the scoped
+    /// per-open MCP grant. The host supplies its own executable, variables and
+    /// credentials, so `executable`, `staged_runtime_arguments`, and
+    /// `arguments` are never launched from here. This machine's filesystem
+    /// says nothing about the host's paths, so none resolves and every read
+    /// review there is the deny class.
     pub(crate) fn on_host(
         &self,
         workspace: PathBuf,

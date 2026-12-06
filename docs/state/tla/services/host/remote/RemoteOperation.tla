@@ -44,6 +44,7 @@ Target == "v2"
 Versions == {"v1", "v2"}
 Gids == {"g1", "g2"}
 Calls == {"stage", "activate", "repair", "mint"}
+ExternalCalls == {"reinstall", "rebuild"}
 CallPhases == {"Repairing", "Staging", "Activating", "Registering"}
 Phases == {"Probing", "Claiming", "Waiting", "Repairing", "Fetching", "Uploading", "Staging",
            "Activating", "StatusChecking", "Registering", "ReadyChecking", "Done",
@@ -53,18 +54,18 @@ Causes == {None, "ssh_failed", "locked", "busy", "health_mismatch", "wrongGatewa
 Cred(g, n) == [gid |-> g, n |-> n]
 \* "Nothing" for the record-valued variables.
 NoCred == Cred(None, 0)
-NoConf == [ver |-> None, gid |-> None, cred |-> NoCred]
+NoConf == [build |-> None, ver |-> None, gid |-> None, cred |-> NoCred]
 NoReg == [gid |-> None, cred |-> NoCred, ver |-> None, hver |-> None, hgid |-> None]
 NoOReg == [gid |-> None, cred |-> NoCred]
 Ended == {"Done", "Refused", "RolledBack"}
 
 VARIABLES phase, cause, run, seenCommit, conf, cred, reg, firstGid, regs, pin,
           claimed, resume, hcur, hrun, hpend, hgid, hcreds, mints, hbusy, faults,
-          others, leaked, oreg
+          others, leaked, oreg, hbuild, expected
 client == <<phase, cause, run, seenCommit, conf, cred, reg, firstGid, regs, pin, claimed, resume>>
 host == <<hcur, hrun, hpend, hgid, hcreds, mints, hbusy>>
 laptop == <<oreg>>
-vars == <<client, host, faults, others, leaked, laptop>>
+vars == <<expected, hbuild, client, host, faults, others, leaked, laptop>>
 
 Init ==
   /\ \/ \* A fresh install: nothing on the host, nothing registered.
@@ -75,6 +76,7 @@ Init ==
         /\ reg = [gid |-> "g1", cred |-> Cred("g1", 0), ver |-> "v1",
                   hver |-> "v1", hgid |-> "g1"]
         /\ firstGid = "g1"
+  /\ expected = None /\ hbuild = "b1"
   /\ hpend = FALSE /\ hgid = "g1" /\ mints = 0 /\ hbusy = None
   /\ phase = "Probing" /\ cause = None /\ run = 1 /\ seenCommit = FALSE
   /\ conf = NoConf /\ cred = NoCred /\ regs = 0 /\ pin = None
@@ -118,10 +120,15 @@ ReadDrop ==
   /\ faults > 0 /\ faults' = faults - 1
   /\ Refuse("ssh_failed") /\ Keep /\ UNCHANGED host
 
-\* A call that lost its client finishes and releases the flock.
+\* The holder commits its effect and releases the flock.
 Finish ==
-  /\ hbusy # None /\ Effect(hbusy) /\ hbusy' = None
-  /\ UNCHANGED <<hgid, faults>> /\ UNCHANGED client
+  /\ hbusy # None /\ hbusy' = None
+  /\ CASE hbusy = "reinstall" ->
+            hgid' = "g2" /\ hcreds' = {} /\ UNCHANGED <<hbuild, hcur, hrun, hpend, mints>>
+       [] hbusy = "rebuild" ->
+            hbuild' = "b2" /\ UNCHANGED <<hgid, hcur, hrun, hpend, hcreds, mints>>
+       [] OTHER -> Effect(hbusy) /\ UNCHANGED <<hgid, hbuild>>
+  /\ UNCHANGED faults /\ UNCHANGED client
 
 ----------------------------------------------------------------------------
 \* `nessa service status` reads and changes nothing. The client pins the
@@ -133,6 +140,8 @@ Finish ==
 Probe ==
   /\ phase = "Probing"
   /\ pin' = hgid
+  /\ cred' = IF pin = hgid THEN cred ELSE NoCred
+  /\ conf' = IF pin = hgid THEN conf ELSE NoConf
   /\ IF reg # NoReg /\ hgid # reg.gid
      THEN Refuse("wrongGateway") /\ UNCHANGED <<seenCommit, resume>>
      ELSE LET after == CASE hbusy # None -> "Waiting"
@@ -144,7 +153,7 @@ Probe ==
              /\ IF reg = NoReg /\ claimed # hgid
                 THEN phase' = "Claiming" /\ resume' = after
                 ELSE phase' = after /\ UNCHANGED resume
-  /\ UNCHANGED <<run, conf, cred, reg, firstGid, regs, claimed, faults>> /\ UNCHANGED host
+  /\ UNCHANGED <<run, reg, firstGid, regs, claimed, faults>> /\ UNCHANGED host
 
 \* Take the laptop's lock for the pinned id and read its registrations.
 Claim ==
@@ -207,12 +216,14 @@ Activate ==
 \* wrongGateway; another version is health_mismatch.
 StatusCheck ==
   /\ phase = "StatusChecking"
+  /\ expected' = hbuild
+  /\ conf' = IF conf.build = hbuild THEN conf ELSE NoConf
   /\ CASE hgid # pin -> Refuse("wrongGateway") /\ UNCHANGED resume
        [] hrun # Target -> Refuse("health_mismatch") /\ UNCHANGED resume
        [] reg = NoReg /\ claimed # pin ->
             phase' = "Claiming" /\ resume' = "Registering" /\ UNCHANGED cause
        [] OTHER -> phase' = "Registering" /\ UNCHANGED <<cause, resume>>
-  /\ UNCHANGED <<run, seenCommit, conf, cred, reg, firstGid, regs, pin, claimed, faults>>
+  /\ UNCHANGED <<run, seenCommit, cred, reg, firstGid, regs, pin, claimed, faults>>
   /\ UNCHANGED host
 
 \* `nessa service credential --key <client> --gateway <pin>` only when the
@@ -230,10 +241,9 @@ Mint ==
   /\ UNCHANGED <<run, seenCommit, conf, reg, firstGid, regs, pin, claimed, resume>>
   /\ UNCHANGED <<hgid, hbusy, faults>>
 
-\* An update goes straight to the ready check with its registered
-\* credential.
+\* A run reuses its registered or minted credential when the build needs confirmation.
 Keeps ==
-  /\ phase = "Registering" /\ reg # NoReg /\ conf = NoConf /\ phase' = "ReadyChecking"
+  /\ phase = "Registering" /\ (reg # NoReg \/ cred # NoCred) /\ conf = NoConf /\ phase' = "ReadyChecking"
   /\ UNCHANGED <<cause, faults>> /\ Keep /\ UNCHANGED host
 
 \* The CLI's own forward (R38: a temporary ssh master for the life of the
@@ -259,7 +269,8 @@ Ready ==
              [] c \notin hcreds -> Refuse("authRefused") /\ UNCHANGED conf
              [] hgid # pin -> Refuse("wrongGateway") /\ UNCHANGED conf
              [] hrun # Target -> Refuse("health_mismatch") /\ UNCHANGED conf
-             [] OTHER -> /\ conf' = [ver |-> hrun, gid |-> hgid, cred |-> c]
+             [] hbuild # expected -> Refuse("health_mismatch") /\ UNCHANGED conf
+             [] OTHER -> /\ conf' = [build |-> hbuild, ver |-> hrun, gid |-> hgid, cred |-> c]
                          /\ phase' = "Registering" /\ UNCHANGED cause
   /\ UNCHANGED <<run, seenCommit, cred, reg, firstGid, regs, pin, claimed, resume, faults>>
   /\ UNCHANGED host
@@ -268,7 +279,7 @@ Ready ==
 \* the record and credential in its vault, under the pinned gateway id,
 \* with the credential the ready reply accepted.
 Register ==
-  /\ phase = "Registering" /\ conf # NoConf
+  /\ phase = "Registering" /\ conf # NoConf /\ hbusy = None
   /\ reg' = [gid |-> pin, cred |-> conf.cred, ver |-> Target,
              hver |-> conf.ver, hgid |-> conf.gid]
   /\ regs' = regs + 1 /\ phase' = "Done" /\ UNCHANGED cause
@@ -284,14 +295,14 @@ Rerun ==
   /\ UNCHANGED <<reg, firstGid, faults>> /\ UNCHANGED host
 
 \* Someone else reinstalls the host (new identity, credentials gone) or
-\* rolls it back to v1 (another client), between calls.
+\* rebuilds it, or rolls it back to v1. A reinstall or rebuild holds the flock until Finish.
 Other ==
   /\ others > 0 /\ others' = others - 1 /\ hbusy = None
-  /\ \/ hgid = "g1" /\ hgid' = "g2" /\ hcreds' = {}
-        /\ UNCHANGED <<hcur, hrun>>
-     \/ hcur = Target /\ hcur' = "v1" /\ hrun' = "v1"
+  /\ \/ hgid = "g1" /\ hbusy' = "reinstall" /\ UNCHANGED <<hgid, hcreds, hcur, hrun>>
+     \/ hbusy' = "rebuild" /\ UNCHANGED <<hgid, hcreds, hcur, hrun>>
+     \/ hbusy' = None /\ hcur = Target /\ hcur' = "v1" /\ hrun' = "v1"
         /\ UNCHANGED <<hgid, hcreds>>
-  /\ UNCHANGED <<hpend, mints, hbusy, faults>> /\ UNCHANGED client
+  /\ UNCHANGED <<hpend, mints, faults>> /\ UNCHANGED client
 
 \* Another name for the same host is added by this laptop: its run claims
 \* the id, finds no registration for it, mints for the laptop's key (which
@@ -305,41 +316,45 @@ OtherAlias ==
   /\ oreg' = [gid |-> hgid, cred |-> Cred(hgid, mints + 1)]
   /\ UNCHANGED <<hcur, hrun, hpend, hgid, hbusy, faults, leaked>> /\ UNCHANGED client
 
-Progress == Probe \/ Claim \/ Recheck \/ LockedAnswer \/ Repair \/ Fetch \/ Upload \/ Stage \/ Activate
-            \/ StatusCheck \/ Keeps \/ Register \/ Rerun
+Progress == Claim \/ Recheck \/ LockedAnswer \/ Repair \/ Fetch \/ Upload \/ Stage \/ Activate
+            \/ Keeps \/ Register \/ Rerun
+ClientStep == ((Progress \/ Mint \/ Probe) /\ UNCHANGED expected) \/ StatusCheck
 Next ==
-  \/ (Progress \/ Finish \/ Timeout \/ ReadDrop \/ Mint) /\ UNCHANGED <<others, leaked, laptop>>
-  \/ Ready /\ UNCHANGED <<others, laptop>>
+  \/ ClientStep /\ UNCHANGED <<hbuild, others, leaked, laptop>>
+  \/ Finish /\ UNCHANGED <<expected, others, leaked, laptop>>
+  \/ (Timeout \/ ReadDrop) /\ UNCHANGED <<expected, hbuild, others, leaked, laptop>>
+  \/ Ready /\ UNCHANGED <<expected, hbuild, others, laptop>>
   \/ \E c \in Calls:
        /\ phase = CASE c = "repair" -> "Repairing" [] c = "stage" -> "Staging"
                     [] c = "activate" -> "Activating" [] c = "mint" -> "Registering"
        /\ c = "mint" => cred = NoCred /\ reg = NoReg
        /\ c = "activate" => hpend
-       /\ Drop(c) /\ UNCHANGED <<others, leaked, laptop>>
-  \/ Other /\ UNCHANGED <<leaked, laptop>>
-  \/ OtherAlias
+       /\ Drop(c) /\ UNCHANGED <<expected, hbuild, others, leaked, laptop>>
+  \/ Other /\ UNCHANGED <<expected, hbuild, leaked, laptop>>
+  \/ OtherAlias /\ UNCHANGED <<expected, hbuild>>
 
 \* The client keeps going and a running call finishes; drops, timeouts and
 \* the other actor may never happen.
 Spec == Init /\ [][Next]_vars
-        /\ WF_vars((((Progress \/ Mint) /\ UNCHANGED leaked) \/ Ready) /\ UNCHANGED <<others, laptop>>)
-        /\ WF_vars(Finish /\ UNCHANGED <<others, leaked, laptop>>)
+        /\ WF_vars(((ClientStep /\ UNCHANGED leaked) \/ (Ready /\ UNCHANGED expected)) /\ UNCHANGED <<hbuild, others, laptop>>)
+        /\ WF_vars(Finish /\ UNCHANGED <<expected, others, leaked, laptop>>)
 
 ----------------------------------------------------------------------------
 TypeOK ==
   /\ phase \in Phases /\ cause \in Causes /\ run \in 1..MaxRuns
   /\ hcur \in Versions \cup {None} /\ hrun \in Versions \cup {None}
   /\ hgid \in Gids /\ hpend \in BOOLEAN /\ seenCommit \in BOOLEAN
-  /\ hbusy \in Calls \cup {None}
-  /\ conf \in {NoConf} \cup [ver : Versions, gid : Gids, cred : [gid : Gids, n : 0..MaxRuns]]
+  /\ hbusy \in Calls \cup ExternalCalls \cup {None}
+  /\ hbuild \in {"b1", "b2"} /\ expected \in {None, "b1", "b2"}
+  /\ conf \in {NoConf} \cup [build : {"b1", "b2"}, ver : Versions, gid : Gids, cred : [gid : Gids, n : 0..MaxRuns + 1]]
   /\ pin \in Gids \cup {None} /\ claimed \in Gids \cup {None}
   /\ resume \in Phases \cup {None}
   /\ oreg \in {NoOReg} \cup [gid : Gids, cred : [gid : Gids, n : 0..MaxRuns + 1]]
   /\ hcreds \subseteq [gid : Gids, n : 0..MaxRuns + 1]
 
-\* A call is sent only when no earlier call holds the flock: the probe's
-\* wait is enough, and no call of this run is refused locked.
-CallsNeverCollide == phase \in CallPhases => hbusy = None
+\* The probe waits for a dropped call from this client. Someone else may
+\* acquire the flock after the probe and cause a locked answer.
+CallsNeverCollide == phase \in CallPhases => hbusy \notin Calls
 
 \* A registration names the target only after the gateway's own ready
 \* reply answered with exactly the target.
@@ -388,7 +403,7 @@ OneRegistrationPerGateway == ~(reg # NoReg /\ oreg # NoOReg /\ reg.gid = oreg.gi
 \* answer, or status before skipping) and then the pinned gateway, holding
 \* the credential, answered ready at the target.
 \* It is a receipt as of that check, not a claim about the host now.
-DoneAfterCommit == phase = "Done" => seenCommit /\ conf # NoConf /\ conf.ver = Target
+DoneAfterCommit == phase = "Done" => seenCommit /\ conf # NoConf /\ conf.ver = Target /\ conf.build = expected
 
 \* Re-running converges: with fewer faults (drops and wait timeouts) than
 \* runs, and every call finishing, the operation ends registered, rolled

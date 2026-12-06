@@ -1483,10 +1483,11 @@ function fakeTerminals(publish: (event: string, payload: unknown) => void): Term
       return Promise.resolve()
     },
     // Resume settings kept as the gateway keeps them; it keeps no programs.
-    resumeSettings: () => Promise.resolve({ settings: { ...resume }, saved: [] }),
+    resumeSettings: () =>
+      Promise.resolve({ settings: { ...resume }, saved: [], more: false }),
     setResumeSettings: (settings) => {
       resume = { enabled: settings.enabled, rules: [...settings.rules] }
-      return Promise.resolve({ settings: { ...resume }, saved: [] })
+      return Promise.resolve({ settings: { ...resume }, saved: [], more: false })
     },
     forgetSaved: () =>
       Promise.reject(new NessaRpcError("terminal_not_found", "No such kept program")),

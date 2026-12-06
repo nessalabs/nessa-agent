@@ -1,3 +1,4 @@
+mod deletion;
 mod opening;
 
 use super::support::*;

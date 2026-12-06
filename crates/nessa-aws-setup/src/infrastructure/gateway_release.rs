@@ -1,23 +1,33 @@
-use super::cloudformation::CloudFormationStacks;
-use crate::application::GatewayOrigin;
-use crate::application::{Release, Releases, StackError};
+use super::cloudformation::{CloudFormationStacks, ZONE_PARAMETER};
+use crate::application::{GatewayOrigin, Release, Releases, Served, StackError};
 use async_trait::async_trait;
+use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::Duration;
 
 pub const RELEASE_HEADER: &str = "x-nessa-release";
 const HEALTH: &str = "/health";
 const GATEWAY_NAME: &str = "GatewayName";
+const PUBLIC_ADDRESS: &str = "GatewayPublicAddress";
 
 #[async_trait]
 impl GatewayOrigin for CloudFormationStacks {
-    async fn origin(&self) -> Result<Option<String>, StackError> {
-        Ok(self
-            .outputs()
-            .await?
-            .get(GATEWAY_NAME)
-            .filter(|name| !name.is_empty())
-            .map(|name| format!("https://{name}")))
+    async fn served(&self) -> Result<Option<Served>, StackError> {
+        let Some(stack) = self.stack().await? else {
+            return Ok(None);
+        };
+        let output = |name: &str| stack.outputs.get(name).filter(|value| !value.is_empty());
+        let recorded = stack
+            .parameters
+            .get(ZONE_PARAMETER)
+            .is_some_and(|zone| !zone.is_empty());
+        Ok(output(GATEWAY_NAME).map(|name| Served {
+            origin: format!("https://{name}"),
+            address: output(PUBLIC_ADDRESS)
+                .filter(|address| address.parse::<Ipv4Addr>().is_ok())
+                .cloned(),
+            recorded,
+        }))
     }
 }
 
@@ -76,10 +86,10 @@ impl Releases for GatewayRelease {
             if ask > 0 {
                 nessa_timer::clock::sleep(self.poll).await;
             }
-            let Some(origin) = self.origin.origin().await? else {
+            let Some(served) = self.origin.served().await? else {
                 continue;
             };
-            if self.says(&origin).await.as_deref() == Some(release.version.as_str()) {
+            if self.says(&served.origin).await.as_deref() == Some(release.version.as_str()) {
                 return Ok(true);
             }
         }
