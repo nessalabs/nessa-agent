@@ -1294,6 +1294,11 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
 
 ## Settings
 
+- [ ] **Usage & limits shows cost and limit only (USAGE-005).** The teams and
+  people tables have four columns (name, Cost, Limit, chevron) on every row,
+  "No team" included; no chat or task count shows anywhere on the tab; the
+  table does not overflow at a 760 px window. _Check:_ `coherence.mjs`
+  (`usage-and-limits` screen check).
 - [ ] **Kept terminal programs.** The `settings-terminal-overflow` coherence screen
   shows the notice above the newest page when older programs were omitted.
 
