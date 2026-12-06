@@ -22,7 +22,7 @@ model:
 modelCheck:
   sourceRevision: "0a5d2a9beaf40a9a48fcaaecc03e08a33cd211e6"
   checker: tlc-1.7.4
-  date: 2026-12-06T16:13:31.166Z
+  date: 2026-12-06T17:14:23.966Z
   config: tla/services/desktop/workspace/transcript-follow.cfg
   modelDigest: e4fb121b331afb8b9b23b9c2c80b5ca9441702b13b92917130d38044c1f24d28
   states: 209
@@ -92,13 +92,15 @@ the end grew since they are shown the new end in the same pass. A reader who
 stopped further away has left the end and keeps their place. With nothing
 grown, a reader who nudged up a little is not pulled back by their own scroll.
 
-The end the reader saw is kept as a distance from the first row, not from the
-top of the scroller's content. What sits before the rows (a note, the heading)
-can get shorter, which lowers the floor and the position with it, and the
-rows have not moved under the reader. In one WebKit send a 42 pixel block
-before the rows went away as the reply arrived; measured from the top of the
-content the reader looked 44 pixels from the end they saw, and from the first
-row, two.
+What sits before the rows (the heading's status line) comes and goes with a
+turn, and the floor rides with the rows. When it goes, the rows and the floor
+move up, the scroller reaches less, and the browser lowers a position at the
+end. When it comes, the rows move down under a position that stays. Neither is
+the reader. The end the reader saw is therefore the reach the floor still
+marks: the reach the last pass left, lowered by however far the rows have
+moved up since, and not raised when they moved down. In WebKit sends a
+42 pixel line did both, one as the message was sent and the other as the reply
+arrived.
 
 A screen taller by more than the threshold for only a moment, with content
 arriving in that frame, is still read as the reader leaving. Nothing in the
@@ -122,8 +124,7 @@ back at its size before the pass) with the browser lowering the position to
 what the scroller still reaches, the screen getting a little taller (for a
 moment or for good, with or without content growing in the same frame) with
 the browser lowering a position at the end, the host asking to follow, and the
-pass. A position within two units of an end follows it. Positions
-are distances from the first row. A
+pass. A position within two units of an end follows it. A
 ghost records where the reader stopped and whether they left the end. The
 rules: settled and following, the position is the end or just short of it (`EndFollowed`); settled and
 not following, the reader left the end themselves (`FollowUntilReader`);

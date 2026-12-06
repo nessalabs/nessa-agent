@@ -14,7 +14,7 @@ export const DRAWN_MESSAGES = LONG_CHAT_TURNS
 export const plan = {
   knob: "longChats",
   default: 1,
-  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the whole chat is laid out from the start with a stand-in for each turn not read yet, wheeling up ends on the first turn with the heading shown once, the page draws only the turns near the screen, every turn shows once and in order on the way down, the reader's place holds as turns are read around it, a diff opens to its changes and takes its colours and is still open after scrolling away and back, Jump to Top lands on the first turn, Jump to Latest lands on the newest turn and holds there against a trackpad's momentum still running when it was pressed, a turn that is shorter for a moment at the end leaves the reader following it, and so does the screen getting taller, for a moment or for good, as a turn grows, and so does what sits before the turns getting shorter`,
+  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the whole chat is laid out from the start with a stand-in for each turn not read yet, wheeling up ends on the first turn with the heading shown once, the page draws only the turns near the screen, every turn shows once and in order on the way down, the reader's place holds as turns are read around it, a diff opens to its changes and takes its colours and is still open after scrolling away and back, Jump to Top lands on the first turn, Jump to Latest lands on the newest turn and holds there against a trackpad's momentum still running when it was pressed, a turn that is shorter for a moment at the end leaves the reader following it, and so does the screen getting taller, for a moment or for good, as a turn grows, and so does what sits before the turns getting taller or shorter`,
   after: 320,
 }
 
@@ -553,7 +553,9 @@ export default async function longChatStep(run, step, failures) {
     const above = document.createElement("div")
     above.style.height = "42px"
     stack.before(above)
-    element.scrollTop = element.scrollHeight
+    element.scrollTop -= 2
+    last.style.overflow = "hidden"
+    last.style.height = `${height + 100}px`
     for (let frames = 0; frames < 4; frames += 1) await frame()
     const held = element.scrollHeight - element.scrollTop - element.clientHeight
     const before = element.scrollTop
@@ -571,7 +573,7 @@ export default async function longChatStep(run, step, failures) {
   })
   if (lifted.held > 2 || lifted.lowered < 30)
     failures.push(
-      `a 42px block before the long chat's turns left it ${Math.round(lifted.held)}px from the end, and taking it away lowered the position ${Math.round(lifted.lowered)}px`,
+      `a 42px block arriving before the long chat's turns as a turn grew left it ${Math.round(lifted.held)}px from the end, and taking it away lowered the position ${Math.round(lifted.lowered)}px`,
     )
   else if (lifted.fromEnd > 2 || lifted.settled > 2)
     failures.push(
