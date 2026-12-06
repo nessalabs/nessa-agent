@@ -31,13 +31,13 @@ The app deploys its synthesized template as a change set.
   Required scenarios: small-by-default, old-data-expires
 - **AWSDEP-009** [model]: The app applies only the change set the admin approved, by executing that change set, and asks again for the same one when the answer is lost. A change set that no longer fits the stack is planned again and shown again. An answer for an earlier run of the flow changes nothing.
   Model rules: gateway-aws-team-gateway-setup#AppliedIsShown, gateway-aws-team-gateway-setup#OneExecute, gateway-aws-team-gateway-setup#ShownMatchesForm
-  Required scenarios: only-the-approved-change-set-is-executed, a-lost-execute-asks-for-the-same-change-set-again, a-change-set-that-no-longer-fits-is-planned-again, an-answer-for-another-run-changes-nothing, going-back-discards-the-shown-change-set
+  Required scenarios: only-the-approved-change-set-is-executed, a-lost-execute-asks-for-the-same-change-set-again, a-change-set-that-no-longer-fits-is-planned-again, an-answer-for-another-run-changes-nothing, going-back-discards-the-shown-change-set, a-lost-execute-answer-runs-the-change-set-once, someone-elses-update-sends-the-admin-back-to-a-fresh-change-set, going-back-leaves-no-change-set-and-no-empty-stack
 - **AWSDEP-010** [model]: The app removes only a stack whose first creation failed, and plans nothing against a stack named Nessa that lacks the deployment tag.
   Model rules: gateway-aws-team-gateway-setup#NeverDeleteHeld, gateway-aws-team-gateway-setup#ForeignUntouched
-  Required scenarios: only-a-stack-whose-first-creation-failed-is-removed, a-foreign-stack-ends-the-flow
+  Required scenarios: only-a-stack-whose-first-creation-failed-is-removed, a-foreign-stack-ends-the-flow, a-failed-first-creation-is-removed-and-tried-again, a-failed-update-offers-no-removal, a-foreign-stack-is-never-planned-against
 - **AWSDEP-011** [model]: The flow answers ready only after termination protection is on and the gateway itself says it serves the release. A stack found without protection is repaired first.
   Model rules: gateway-aws-team-gateway-setup#ReadyIsReal
-  Required scenarios: ready-follows-protection-and-the-gateways-own-answer, a-stack-found-without-protection-is-repaired-first
+  Required scenarios: ready-follows-protection-and-the-gateways-own-answer, a-stack-found-without-protection-is-repaired-first, a-first-setup-is-ready-once-protected-and-served, an-update-the-gateway-does-not-boot-is-not-ready, a-found-stack-gets-protection-before-it-is-ready
 
 ## Plan
 
@@ -51,4 +51,4 @@ The app deploys its synthesized template as a change set.
 ## Verification
 
 - AWSDEP-001 to AWSDEP-008: `deploy/aws/cdk/test/stack.test.ts`, run by the `gateway-contract` job of the pull request gate with cdk-nag, cfn-lint and shellcheck. No check needs an AWS account.
-- AWSDEP-009 to AWSDEP-011: `crates/nessa-aws-setup/src/domain/setup.rs` (`spec_awsdep_NNN_scenario`), and the model's fourteen negative controls.
+- AWSDEP-009 to AWSDEP-011: `crates/nessa-aws-setup/src/domain/setup.rs` walks every transition, and `crates/nessa-aws-setup/tests/session.rs` runs whole setups against an in-memory CloudFormation that refuses what CloudFormation refuses (`spec_awsdep_NNN_scenario`). The model has fourteen negative controls.

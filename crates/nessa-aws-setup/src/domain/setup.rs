@@ -268,7 +268,8 @@ impl Setup {
             }
             (Step::Removing, Event::Removed { .. }) => self.look_again(),
             (
-                Step::Offering(_)
+                Step::Looking
+                | Step::Offering(_)
                 | Step::Planning(_)
                 | Step::Executing { .. }
                 | Step::Following { .. }
@@ -276,6 +277,7 @@ impl Setup {
                 | Step::Repairing { .. }
                 | Step::Verifying
                 | Step::Removable
+                | Step::Removing
                 | Step::Failed(_),
                 Event::AgainPressed,
             ) => self.look_again(),

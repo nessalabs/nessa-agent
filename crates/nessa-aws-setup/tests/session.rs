@@ -1,0 +1,188 @@
+use nessa_aws_setup::application::{Form, Release, SetupSession};
+use nessa_aws_setup::infrastructure::{MemoryCloud, Outcome};
+use nessa_aws_setup::{Failure, Offer, Step};
+use std::sync::Arc;
+use std::time::Duration;
+
+type Session = Arc<SetupSession<MemoryCloud, MemoryCloud>>;
+
+fn release(version: &str) -> Release {
+    Release {
+        version: version.to_owned(),
+        bundle_url: format!("https://example.invalid/{version}.tar.zst"),
+        bundle_sha256: "0".repeat(64),
+    }
+}
+
+fn form() -> Form {
+    Form {
+        gateway_address: "team.example.com".to_owned(),
+        hosted_zone_id: None,
+        admin_email: "admin@example.com".to_owned(),
+    }
+}
+
+fn session(cloud: &MemoryCloud, version: &str) -> Session {
+    Arc::new(SetupSession::new(
+        cloud.clone(),
+        cloud.clone(),
+        release(version),
+        Duration::from_millis(2),
+    ))
+}
+
+async fn settle_when_changing(cloud: &MemoryCloud, outcome: Outcome) {
+    while !cloud.is_changing() {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    assert!(cloud.settle(outcome));
+}
+
+async fn approve_and_settle(session: &Session, cloud: &MemoryCloud, outcome: Outcome) {
+    let approving = tokio::spawn({
+        let session = session.clone();
+        async move { session.approve().await }
+    });
+    settle_when_changing(cloud, outcome).await;
+    approving.await.expect("the approve finishes");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_011_a_first_setup_is_ready_once_protected_and_served() {
+    let cloud = MemoryCloud::empty();
+    let session = session(&cloud, "1.0.0");
+    session.begin().await;
+    assert_eq!(session.view().step, Step::Offering(Offer::Create));
+    session.plan(Some(form())).await;
+    let shown = session.view();
+    assert!(matches!(
+        shown.step,
+        Step::Shown {
+            offer: Offer::Create,
+            ..
+        }
+    ));
+    assert_eq!(shown.changes.len(), 1);
+    approve_and_settle(&session, &cloud, Outcome::Done { boots: true }).await;
+    assert_eq!(session.view().step, Step::Ready);
+    assert!(cloud.is_protected());
+    assert_eq!(cloud.executions().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_009_a_lost_execute_answer_runs_the_change_set_once() {
+    let cloud = MemoryCloud::empty();
+    let session = session(&cloud, "1.0.0");
+    session.begin().await;
+    session.plan(Some(form())).await;
+    cloud.lose_execute_answers(2);
+    approve_and_settle(&session, &cloud, Outcome::Done { boots: true }).await;
+    assert_eq!(session.view().step, Step::Ready);
+    assert_eq!(cloud.executions().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_009_someone_elses_update_sends_the_admin_back_to_a_fresh_change_set() {
+    let cloud = MemoryCloud::created("1.0.0", true);
+    let session = session(&cloud, "1.1.0");
+    session.begin().await;
+    assert_eq!(session.view().step, Step::Offering(Offer::Update));
+    session.plan(None).await;
+    let Step::Shown { set: first, .. } = session.view().step else {
+        panic!("a change set is shown");
+    };
+    assert!(cloud.someone_else_updates());
+    let approving = tokio::spawn({
+        let session = session.clone();
+        async move { session.approve().await }
+    });
+    settle_when_changing(&cloud, Outcome::Done { boots: true }).await;
+    approving.await.expect("the approve finishes");
+    assert_eq!(session.view().step, Step::Offering(Offer::Update));
+    assert!(cloud.executions().is_empty());
+    session.plan(None).await;
+    let Step::Shown { set: second, .. } = session.view().step else {
+        panic!("a fresh change set is shown");
+    };
+    assert_ne!(first, second);
+    approve_and_settle(&session, &cloud, Outcome::Done { boots: true }).await;
+    assert_eq!(session.view().step, Step::Ready);
+    assert_eq!(cloud.executions(), vec![second]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_009_going_back_leaves_no_change_set_and_no_empty_stack() {
+    let cloud = MemoryCloud::empty();
+    let session = session(&cloud, "1.0.0");
+    session.begin().await;
+    session.plan(Some(form())).await;
+    assert!(!cloud.is_missing());
+    session.back().await;
+    assert!(cloud.is_missing());
+    assert_eq!(session.view().step, Step::Offering(Offer::Create));
+    assert!(cloud.executions().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_010_a_failed_first_creation_is_removed_and_tried_again() {
+    let cloud = MemoryCloud::empty();
+    let session = session(&cloud, "1.0.0");
+    session.begin().await;
+    session.plan(Some(form())).await;
+    approve_and_settle(&session, &cloud, Outcome::Undone).await;
+    assert_eq!(session.view().step, Step::Failed(Failure::Undone));
+    session.remove().await;
+    assert!(!cloud.is_missing());
+    session.again().await;
+    assert_eq!(session.view().step, Step::Removable);
+    session.remove().await;
+    assert!(cloud.is_missing());
+    assert_eq!(session.view().step, Step::Offering(Offer::Create));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_010_a_failed_update_offers_no_removal() {
+    let cloud = MemoryCloud::created("1.0.0", true);
+    let session = session(&cloud, "1.1.0");
+    session.begin().await;
+    session.plan(None).await;
+    approve_and_settle(&session, &cloud, Outcome::Undone).await;
+    assert_eq!(session.view().step, Step::Failed(Failure::Undone));
+    session.remove().await;
+    assert!(!cloud.is_missing());
+    session.again().await;
+    assert_eq!(session.view().step, Step::Offering(Offer::Update));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_010_a_foreign_stack_is_never_planned_against() {
+    let cloud = MemoryCloud::foreign();
+    let session = session(&cloud, "1.0.0");
+    session.begin().await;
+    assert_eq!(session.view().step, Step::Refused);
+    session.plan(Some(form())).await;
+    session.approve().await;
+    session.again().await;
+    assert_eq!(session.view().step, Step::Refused);
+    assert_eq!(cloud.plans(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_011_an_update_the_gateway_does_not_boot_is_not_ready() {
+    let cloud = MemoryCloud::created("1.0.0", true);
+    let session = session(&cloud, "1.1.0");
+    session.begin().await;
+    session.plan(None).await;
+    approve_and_settle(&session, &cloud, Outcome::Done { boots: false }).await;
+    assert_eq!(session.view().step, Step::Failed(Failure::NotServing));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_011_a_found_stack_gets_protection_before_it_is_ready() {
+    let cloud = MemoryCloud::created("1.0.0", false);
+    let session = session(&cloud, "1.0.0");
+    session.begin().await;
+    assert_eq!(session.view().step, Step::Ready);
+    assert!(cloud.is_protected());
+    assert_eq!(cloud.plans(), 0);
+}

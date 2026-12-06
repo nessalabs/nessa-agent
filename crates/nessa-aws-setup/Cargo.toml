@@ -7,6 +7,11 @@ publish = false
 description = "Setting up a team gateway in a team's own AWS account: the flow that finds the stack named Nessa, shows a change set, applies what was shown and answers ready (design/features/gateway/aws-team-gateway.md)."
 
 [dependencies]
+async-trait = "0.1"
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "time"] }
 
 [lints]
 workspace = true

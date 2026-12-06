@@ -3933,6 +3933,11 @@ dependencies = [
 [[package]]
 name = "nessa-aws-setup"
 version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-timer",
+ "tokio",
+]
 
 [[package]]
 name = "nessa-backup"
