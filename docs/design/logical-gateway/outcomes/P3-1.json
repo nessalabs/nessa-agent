@@ -1,0 +1,21 @@
+[
+  {
+    "id": "N15",
+    "item": "Cell tenancy rows (`c_<cell>.org_tenancy`; `org_tenancy` in a local SQLite file)",
+    "sites": [
+      "crates/nessa-postgres/src/tenancy.rs",
+      "crates/nessa-sql/src/tenancy.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": [
+          "TenancyStore"
+        ],
+        "phase": "P3-1"
+      }
+    ],
+    "text": "Port `TenancyStore`, P3-1",
+    "note": "Cell-scoped, not deployment-scoped: the one table a cell shares between organizations, so it has no deployment fence. Every adapter decides a put with `decide` inside the transaction that holds the row (docs/state/services/cells/tenancy-row.md)."
+  }
+]

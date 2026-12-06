@@ -1,5 +1,5 @@
 use crate::{Pool, PostgresError};
-use nessa_deployment::DeploymentId;
+use nessa_deployment::{CellId, DeploymentId};
 use sha2::{Digest, Sha256};
 
 #[derive(Clone, Copy, Debug)]
@@ -18,13 +18,21 @@ pub struct DeploymentSchemas {
 impl DeploymentSchemas {
     pub fn for_deployment(id: &DeploymentId) -> Self {
         Self {
-            deployment: name("d", id),
-            records: name("r", id),
+            deployment: name("d", id.as_str()),
+            records: name("r", id.as_str()),
         }
     }
 
     pub fn usage(id: &DeploymentId) -> String {
-        name("u", id)
+        name("u", id.as_str())
+    }
+
+    pub fn role(id: &DeploymentId) -> String {
+        name("nd", id.as_str())
+    }
+
+    pub fn cell(id: &CellId) -> String {
+        name("c", id.as_str())
     }
 
     pub fn store(id: &DeploymentId, store: &str) -> Result<String, PostgresError> {
@@ -32,18 +40,18 @@ impl DeploymentSchemas {
         if store.is_empty() || !store.bytes().all(plain) || store.len() > 24 {
             return Err(PostgresError::Invalid(format!("store name {store:?}")));
         }
-        Ok(name(&format!("s{store}"), id))
+        Ok(name(&format!("s{store}"), id.as_str()))
     }
 }
 
 const MAX_NAME: usize = 63;
 
-fn name(prefix: &str, id: &DeploymentId) -> String {
-    let label = id.as_str().replace('-', "_");
+fn name(prefix: &str, id: &str) -> String {
+    let label = id.replace('-', "_");
     if prefix.len() + 1 + label.len() <= MAX_NAME {
         return format!("{prefix}_{label}");
     }
-    let digest: String = Sha256::digest(id.as_str().as_bytes())[..16]
+    let digest: String = Sha256::digest(id.as_bytes())[..16]
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
@@ -153,6 +161,38 @@ mod tests {
         assert_ne!(
             DeploymentSchemas::store(&DeploymentId::new("b-c").unwrap(), "a").unwrap(),
             DeploymentSchemas::store(&DeploymentId::new("c").unwrap(), "ab").unwrap()
+        );
+    }
+
+    #[test]
+    fn role_and_cell_names_are_valid_and_apart_from_schemas() {
+        for length in [1, 30, 60, 61, 62, 63] {
+            let id = DeploymentId::new("a".repeat(length)).unwrap();
+            let role = DeploymentSchemas::role(&id);
+            let cell = DeploymentSchemas::cell(&CellId::new("a".repeat(length)).unwrap());
+            let schemas = DeploymentSchemas::for_deployment(&id);
+            assert!(
+                valid_identifier(&role) && valid_identifier(&cell),
+                "{role} {cell}"
+            );
+            let names = [
+                role,
+                cell,
+                schemas.deployment,
+                schemas.records,
+                DeploymentSchemas::usage(&id),
+            ];
+            for (index, name) in names.iter().enumerate() {
+                assert!(!names[..index].contains(name), "{names:?}");
+            }
+        }
+        assert_eq!(
+            DeploymentSchemas::role(&DeploymentId::new("acme-eu").unwrap()),
+            "nd_acme_eu"
+        );
+        assert_eq!(
+            DeploymentSchemas::cell(&CellId::new("eu-1").unwrap()),
+            "c_eu_1"
         );
     }
 

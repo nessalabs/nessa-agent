@@ -34,6 +34,13 @@ impl std::error::Error for PostgresError {}
 
 impl From<tokio_postgres::Error> for PostgresError {
     fn from(error: tokio_postgres::Error) -> Self {
-        Self::Unavailable(error.to_string())
+        match error.as_db_error() {
+            Some(database) => Self::Unavailable(format!(
+                "{error}: {} ({})",
+                database.message(),
+                database.code().code()
+            )),
+            None => Self::Unavailable(error.to_string()),
+        }
     }
 }

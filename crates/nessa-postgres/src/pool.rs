@@ -1,6 +1,7 @@
 use crate::PostgresError;
 use async_trait::async_trait;
 use std::{
+    collections::HashMap,
     ops::{Deref, DerefMut},
     sync::{Arc, Mutex},
     time::Duration,
@@ -47,12 +48,30 @@ impl LeaseConnections {
 #[derive(Clone)]
 pub struct Pool {
     inner: Arc<Inner>,
+    tenant: Option<Tenant>,
+}
+
+#[derive(Clone)]
+struct Tenant {
+    role: Arc<str>,
+    quota: Arc<Semaphore>,
 }
 
 struct Inner {
     config: Config,
-    idle: Mutex<Vec<Client>>,
+    idle: Mutex<Vec<Idle>>,
     permits: Arc<Semaphore>,
+    quotas: Mutex<HashMap<Arc<str>, Quota>>,
+}
+
+struct Quota {
+    size: usize,
+    permits: Arc<Semaphore>,
+}
+
+struct Idle {
+    client: Client,
+    role: Option<Arc<str>>,
 }
 
 impl Pool {
@@ -71,42 +90,107 @@ impl Pool {
                 config,
                 idle: Mutex::new(Vec::new()),
                 permits: Arc::new(Semaphore::new(options.size)),
+                quotas: Mutex::default(),
+            }),
+            tenant: None,
+        })
+    }
+
+    pub(crate) fn as_role(&self, role: &str, quota: usize) -> Result<Self, PostgresError> {
+        let mut quotas = self.inner.quotas.lock().unwrap_or_else(|p| p.into_inner());
+        let (role, held) = match quotas.get_key_value(role) {
+            Some((role, held)) => (Arc::clone(role), held),
+            None => {
+                let role: Arc<str> = role.into();
+                let held = quotas.entry(Arc::clone(&role)).or_insert(Quota {
+                    size: quota,
+                    permits: Arc::new(Semaphore::new(quota)),
+                });
+                (role, &*held)
+            }
+        };
+        if held.size != quota {
+            return Err(PostgresError::Invalid(format!(
+                "{role} already has a connection quota of {}, not {quota}",
+                held.size
+            )));
+        }
+        Ok(Self {
+            inner: Arc::clone(&self.inner),
+            tenant: Some(Tenant {
+                quota: Arc::clone(&held.permits),
+                role,
             }),
         })
     }
 
+    pub(crate) fn role(&self) -> Option<&str> {
+        self.tenant.as_ref().map(|tenant| &*tenant.role)
+    }
+
     pub async fn get(&self) -> Result<PooledClient, PostgresError> {
+        let closed = |_| PostgresError::Unavailable("pool closed".into());
+        let quota = match &self.tenant {
+            Some(tenant) => Some(
+                Arc::clone(&tenant.quota)
+                    .acquire_owned()
+                    .await
+                    .map_err(closed)?,
+            ),
+            None => None,
+        };
         let permit = Arc::clone(&self.inner.permits)
             .acquire_owned()
             .await
-            .map_err(|_| PostgresError::Unavailable("pool closed".into()))?;
+            .map_err(closed)?;
+        let wanted = self.tenant.as_ref().map(|tenant| Arc::clone(&tenant.role));
         let reused = {
             let mut idle = self.inner.idle.lock().unwrap_or_else(|p| p.into_inner());
-            idle.retain(|client| !client.is_closed());
-            idle.pop()
+            idle.retain(|idle| !idle.client.is_closed());
+            let same = idle.iter().rposition(|idle| idle.role == wanted);
+            match same {
+                Some(index) => Some(idle.swap_remove(index)),
+                None => idle.pop(),
+            }
         };
-        let client = match reused {
-            Some(client) => client,
+        let idle = match reused {
+            Some(idle) => idle,
             None => {
                 let (client, connection) = self.inner.config.connect(NoTls).await?;
                 tokio::spawn(async move {
                     let _ = connection.await;
                 });
-                client
+                Idle { client, role: None }
             }
         };
+        if idle.role != wanted {
+            idle.client
+                .batch_execute(&set_role(wanted.as_deref()))
+                .await?;
+        }
         Ok(PooledClient {
-            client: Some(client),
+            client: Some(idle.client),
+            role: wanted,
             pool: Arc::clone(&self.inner),
             _permit: permit,
+            _quota: quota,
         })
+    }
+}
+
+fn set_role(role: Option<&str>) -> String {
+    match role {
+        Some(role) => format!("SET ROLE \"{role}\""),
+        None => "RESET ROLE".into(),
     }
 }
 
 pub struct PooledClient {
     client: Option<Client>,
+    role: Option<Arc<str>>,
     pool: Arc<Inner>,
     _permit: OwnedSemaphorePermit,
+    _quota: Option<OwnedSemaphorePermit>,
 }
 
 impl Deref for PooledClient {
@@ -130,7 +214,10 @@ impl Drop for PooledClient {
                     .idle
                     .lock()
                     .unwrap_or_else(|p| p.into_inner())
-                    .push(client);
+                    .push(Idle {
+                        client,
+                        role: self.role.take(),
+                    });
             }
         }
     }
