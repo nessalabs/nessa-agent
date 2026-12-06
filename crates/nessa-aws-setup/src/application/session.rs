@@ -14,6 +14,12 @@ pub struct View {
     pub trouble: Option<StackError>,
 }
 
+enum Carried {
+    Nothing,
+    Form(Option<Form>),
+    Plan(Plan),
+}
+
 struct Held {
     setup: Setup,
     form: Option<Form>,
@@ -74,8 +80,8 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
     }
 
     pub async fn plan(&self, form: Option<Form>) {
-        self.held().form = form;
-        self.press(Event::PlanPressed).await;
+        let effects = self.feed(Event::PlanPressed, Carried::Form(form));
+        self.perform(effects).await;
     }
 
     pub async fn back(&self) {
@@ -95,15 +101,20 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
     }
 
     async fn press(&self, event: Event) {
-        let effects = self.feed(event);
+        let effects = self.feed(event, Carried::Nothing);
         self.perform(effects).await;
     }
 
-    fn feed(&self, event: Event) -> VecDeque<(Run, Effect)> {
+    fn feed(&self, event: Event, carried: Carried) -> VecDeque<(Run, Effect)> {
         let mut held = self.held();
         let (setup, effects) = held.setup.apply(event);
         if setup != held.setup {
             held.trouble = None;
+            match carried {
+                Carried::Nothing => {}
+                Carried::Form(form) => held.form = form,
+                Carried::Plan(plan) => held.plan = Some(plan),
+            }
         }
         held.setup = setup;
         let run = held.setup.run();
@@ -120,18 +131,23 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
     async fn perform(&self, mut queue: VecDeque<(Run, Effect)>) {
         while let Some((run, effect)) = queue.pop_front() {
             match self.answer(run, effect).await {
-                Ok(Some(event)) => queue.extend(self.feed(event)),
+                Ok(Some((event, carried))) => queue.extend(self.feed(event, carried)),
                 Ok(None) => {}
                 Err(error) => self.trouble(run, error),
             }
         }
     }
 
-    async fn answer(&self, run: Run, effect: Effect) -> Result<Option<Event>, StackError> {
+    async fn answer(
+        &self,
+        run: Run,
+        effect: Effect,
+    ) -> Result<Option<(Event, Carried)>, StackError> {
+        let plain = |event| Ok(Some((event, Carried::Nothing)));
         match effect {
             Effect::Look => {
                 let seen = self.stacks.look(&self.release).await?;
-                Ok(Some(Event::Looked { run, seen }))
+                plain(Event::Looked { run, seen })
             }
             Effect::Plan(offer) => {
                 let form = self.held().form.clone();
@@ -142,10 +158,9 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                 {
                     Some(plan) => {
                         let set = plan.set.clone();
-                        self.held().plan = Some(plan);
-                        Ok(Some(Event::Planned { run, set }))
+                        Ok(Some((Event::Planned { run, set }, Carried::Plan(plan))))
                     }
-                    None => Ok(Some(Event::PlanRefused { run })),
+                    None => plain(Event::PlanRefused { run }),
                 }
             }
             Effect::Discard { set, offer } => {
@@ -157,7 +172,7 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                 loop {
                     asks += 1;
                     match self.stacks.execute(&set).await {
-                        Ok(answer) => return Ok(Some(Event::Executed { run, answer })),
+                        Ok(answer) => return plain(Event::Executed { run, answer }),
                         Err(error) if asks >= LOST_EXECUTE_ASKS => return Err(error),
                         Err(StackError::Denied(reason)) => return Err(StackError::Denied(reason)),
                         Err(StackError::Unavailable(_)) => {
@@ -165,7 +180,7 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                                 run,
                                 answer: ExecuteAnswer::Lost,
                             };
-                            if self.feed(lost).is_empty() {
+                            if self.feed(lost, Carried::Nothing).is_empty() {
                                 return Ok(None);
                             }
                             nessa_timer::clock::sleep(self.poll).await;
@@ -178,21 +193,21 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                     return Ok(None);
                 }
                 if let Some(settled) = self.stacks.settled().await? {
-                    return Ok(Some(Event::Settled { run, settled }));
+                    return plain(Event::Settled { run, settled });
                 }
                 nessa_timer::clock::sleep(self.poll).await;
             },
             Effect::Protect => {
                 self.stacks.protect().await?;
-                Ok(Some(Event::Protected { run }))
+                plain(Event::Protected { run })
             }
             Effect::AskRelease => {
                 let serves = self.releases.serves(&self.release).await?;
-                Ok(Some(Event::Served { run, serves }))
+                plain(Event::Served { run, serves })
             }
             Effect::Remove => {
                 self.stacks.remove().await?;
-                Ok(Some(Event::Removed { run }))
+                plain(Event::Removed { run })
             }
         }
     }

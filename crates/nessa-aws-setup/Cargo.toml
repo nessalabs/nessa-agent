@@ -11,7 +11,8 @@ async-trait = "0.1"
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "time"] }
+async-trait = "0.1"
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
 
 [lints]
 workspace = true

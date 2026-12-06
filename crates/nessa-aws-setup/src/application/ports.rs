@@ -72,3 +72,40 @@ pub trait Stacks: Send + Sync {
 pub trait Releases: Send + Sync {
     async fn serves(&self, release: &Release) -> Result<bool, StackError>;
 }
+
+#[async_trait]
+impl<T: Stacks + ?Sized> Stacks for std::sync::Arc<T> {
+    async fn look(&self, release: &Release) -> Result<Seen, StackError> {
+        (**self).look(release).await
+    }
+
+    async fn plan(
+        &self,
+        run: Run,
+        offer: Offer,
+        form: Option<&Form>,
+        release: &Release,
+    ) -> Result<Option<Plan>, StackError> {
+        (**self).plan(run, offer, form, release).await
+    }
+
+    async fn discard(&self, set: &ChangeSetId, offer: Offer) -> Result<(), StackError> {
+        (**self).discard(set, offer).await
+    }
+
+    async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError> {
+        (**self).execute(set).await
+    }
+
+    async fn settled(&self) -> Result<Option<Settled>, StackError> {
+        (**self).settled().await
+    }
+
+    async fn protect(&self) -> Result<(), StackError> {
+        (**self).protect().await
+    }
+
+    async fn remove(&self) -> Result<(), StackError> {
+        (**self).remove().await
+    }
+}

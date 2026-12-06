@@ -1,8 +1,11 @@
-use nessa_aws_setup::application::{Form, Release, SetupSession};
+use async_trait::async_trait;
+use nessa_aws_setup::application::{Form, Plan, Release, SetupSession, StackError, Stacks};
 use nessa_aws_setup::infrastructure::{MemoryCloud, Outcome};
-use nessa_aws_setup::{Failure, Offer, Step};
+use nessa_aws_setup::{ChangeSetId, ExecuteAnswer, Failure, Offer, Run, Seen, Settled, Step};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::Notify;
 
 type Session = Arc<SetupSession<MemoryCloud, MemoryCloud>>;
 
@@ -185,4 +188,89 @@ async fn spec_awsdep_011_a_found_stack_gets_protection_before_it_is_ready() {
     assert_eq!(session.view().step, Step::Ready);
     assert!(cloud.is_protected());
     assert_eq!(cloud.plans(), 0);
+}
+
+struct SlowFirstPlan {
+    cloud: MemoryCloud,
+    held_one: AtomicBool,
+    waiting: Notify,
+    release: Notify,
+}
+
+#[async_trait]
+impl Stacks for SlowFirstPlan {
+    async fn look(&self, release: &Release) -> Result<Seen, StackError> {
+        self.cloud.look(release).await
+    }
+
+    async fn plan(
+        &self,
+        run: Run,
+        offer: Offer,
+        form: Option<&Form>,
+        release: &Release,
+    ) -> Result<Option<Plan>, StackError> {
+        let plan = self.cloud.plan(run, offer, form, release).await;
+        if !self.held_one.swap(true, Ordering::SeqCst) {
+            self.waiting.notify_one();
+            self.release.notified().await;
+        }
+        plan
+    }
+
+    async fn discard(&self, set: &ChangeSetId, offer: Offer) -> Result<(), StackError> {
+        self.cloud.discard(set, offer).await
+    }
+
+    async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError> {
+        self.cloud.execute(set).await
+    }
+
+    async fn settled(&self) -> Result<Option<Settled>, StackError> {
+        self.cloud.settled().await
+    }
+
+    async fn protect(&self) -> Result<(), StackError> {
+        self.cloud.protect().await
+    }
+
+    async fn remove(&self) -> Result<(), StackError> {
+        self.cloud.remove().await
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_009_a_late_plan_from_an_earlier_run_does_not_replace_the_shown_changes() {
+    let cloud = MemoryCloud::empty();
+    let stacks = Arc::new(SlowFirstPlan {
+        cloud: cloud.clone(),
+        held_one: AtomicBool::new(false),
+        waiting: Notify::new(),
+        release: Notify::new(),
+    });
+    let session = Arc::new(SetupSession::new(
+        stacks.clone(),
+        cloud.clone(),
+        release("1.0.0"),
+        Duration::from_millis(2),
+    ));
+    session.begin().await;
+    let first = tokio::spawn({
+        let session = session.clone();
+        async move { session.plan(Some(form())).await }
+    });
+    stacks.waiting.notified().await;
+    session.again().await;
+    session.plan(Some(form())).await;
+    let shown = session.view();
+    let Step::Shown { set, .. } = shown.step.clone() else {
+        panic!("the second run shows its change set");
+    };
+    stacks.release.notify_one();
+    first.await.expect("the first plan returns");
+    let after = session.view();
+    assert_eq!(after.step, shown.step);
+    assert_eq!(after.changes, shown.changes);
+    assert_eq!(after.changes.len(), 1);
+    assert!(set.as_str().starts_with("nessa-2-"));
 }
