@@ -7,16 +7,18 @@ export const STORE_OWNERS = [
   },
   {
     fact: "the epoch fence's raise and check statements",
-    pattern: /greatest\(\s*epoch|SELECT\s+epoch\s+FROM\s+[\w."{}]*_fence\b/i,
+    pattern:
+      /greatest\(\s*(?:epoch|fence|\{column\})|SELECT\s+epoch\s+FROM\s+[\w."{}]*_fence\b/i,
     owners: ["crates/nessa-postgres/src/fence.rs", "crates/nessa-sql/src/sqlite.rs"],
   },
   {
     fact: "a Postgres pool",
-    pattern: /\bnessa_postgres::Pool::new\b|\bPool::new\(\s*&?[\w.]*url/,
+    pattern: /\bnessa_postgres::Pool::new\b|\bPool::(?:new\(\s*&?[\w.]*url|single\()/,
     owners: [
       "crates/nessa-postgres/src/pool.rs",
       "crates/nessa-postgres/src/blocking.rs",
       "crates/nessa-server/src/composition/leader.rs",
+      "crates/nessa-postgres/src/administration.rs",
     ],
   },
   {
@@ -39,7 +41,7 @@ export const STORE_OWNERS = [
   {
     fact: "a new store incarnation",
     pattern:
-      /\b(?:write_)?fresh_incarnation\(|\badopt_restore\(|(?<!\b(?:WHERE|AND|OR|ON)\s+(?:\w+\.)?)\bstore_incarnation\s*=(?!=)|\bstore_incarnation\s+uuid\b/,
+      /\b(?:write_)?fresh_incarnation\(|(?<!\bfn\s+)\badopt_restore\(|(?<!\b(?:WHERE|AND|OR|ON)\s+(?:\w+\.)?)\bstore_incarnation\s*=(?!=)|\bstore_incarnation\s+uuid\b/,
     owners: [
       "crates/nessa-deployment/src/infrastructure/incarnation.rs",
       "crates/nessa-deployment/src/infrastructure/memory_lease.rs",

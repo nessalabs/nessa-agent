@@ -123,6 +123,16 @@ impl Pool {
         })
     }
 
+    pub(crate) fn single(url: &str) -> Result<Self, PostgresError> {
+        Self::new(
+            url,
+            PoolOptions {
+                size: 1,
+                ..PoolOptions::default()
+            },
+        )
+    }
+
     fn quota(&self, role: &str, size: usize) -> Result<Arc<Quota>, PostgresError> {
         if size == 0 || size >= self.inner.size {
             return Err(PostgresError::Invalid(format!(

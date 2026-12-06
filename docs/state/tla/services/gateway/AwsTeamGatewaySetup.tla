@@ -144,8 +144,9 @@ PlanAnswer ==
                  mine, rival, applies, unshown, deleted, touched>>
 
 \* The admin goes back, the app restarts, or the admin tries again after a
-\* failure: a new run. Going back from a shown change set deletes it, and
-\* deletes the empty stack it left in review.
+\* failure: a new run. Going back from a shown change set deletes it. The
+\* empty stack a first change set left in review stays: it holds nothing, and
+\* deleting it could race someone creating the stack.
 Again ==
   /\ pc \in {"offer", "plan", "shown", "execute", "follow", "protect", "verify", "failed"}
   /\ run < MaxRun
@@ -154,10 +155,9 @@ Again ==
   /\ shown' = 0
   /\ mine' = FALSE
   /\ IF pc = "shown" /\ cs.state = "ready"
-     THEN /\ cs' = NoSet
-          /\ stack' = IF stack = "review" THEN "none" ELSE stack
-     ELSE UNCHANGED <<stack, cs>>
-  /\ UNCHANGED <<held, rev, last, result, protect, gateway, pending, rival,
+     THEN cs' = NoSet
+     ELSE UNCHANGED cs
+  /\ UNCHANGED <<stack, held, rev, last, result, protect, gateway, pending, rival,
                  applies, unshown, deleted, touched>>
 
 \* The admin approves what is on screen.

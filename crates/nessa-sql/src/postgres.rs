@@ -5,7 +5,9 @@ use crate::{
 };
 use bytes::{BufMut, BytesMut};
 use nessa_deployment::Fenced;
-use nessa_postgres::{ensure_schema, BlockingDatabase, Fence, SchemaComponent};
+use nessa_postgres::{
+    ensure_schema, BlockingDatabase, Fence, FenceCell, SchemaComponent, SchemaLayout,
+};
 use std::{
     error::Error,
     sync::{mpsc, Arc},
@@ -96,12 +98,7 @@ impl PostgresEngine {
             version: stated(schema)?,
             read_only: false,
         };
-        let version = engine.version;
-        let component = SchemaComponent {
-            name: schema.name,
-            version,
-            create: schema.postgres,
-        };
+        let component = component(schema)?;
         let pool = engine.database.pool().clone();
         let name = target.schema.clone();
         engine.database.run(async move {
@@ -111,6 +108,23 @@ impl PostgresEngine {
         })??;
         Ok(engine)
     }
+}
+
+fn component(schema: SqlSchema) -> Result<SchemaComponent, SqlError> {
+    Ok(SchemaComponent {
+        name: schema.name,
+        version: stated(schema)?,
+        create: schema.postgres,
+    })
+}
+
+pub fn postgres_layout(name: String, schema: SqlSchema) -> Result<SchemaLayout, SqlError> {
+    let fence = FenceCell {
+        table: FENCE_TABLE,
+        column: "epoch",
+    };
+    SchemaLayout::store(name, vec![FENCE, component(schema)?], vec![fence])
+        .map_err(|error| SqlError::Invalid(error.to_string()))
 }
 
 impl PostgresEngine {
