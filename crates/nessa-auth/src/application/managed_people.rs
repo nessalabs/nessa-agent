@@ -176,5 +176,5 @@ impl HostedPeople for ManagedPeople {
 }
 
 #[cfg(test)]
-#[path = "managed_people_tests.rs"]
+#[path = "../../tests/application/managed_people.rs"]
 mod tests;
