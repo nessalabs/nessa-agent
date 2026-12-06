@@ -1173,13 +1173,13 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"action":{"$ref":"AwsChangeAction"},"logicalId":{"type":["string"]},"kind":{"type":["string"]},"replaces":{"type":["boolean"]}},"required":["action","logicalId","kind","replaces"]}',
   AwsChangeAction: '{"type":["string"],"enum":["add","modify","remove"]}',
   AwsProfile:
-    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"]},"region":{"type":["string"]},"kind":{"$ref":"AwsProfileKind"}},"required":["name","kind"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":128},"region":{"type":["string"],"minLength":5,"maxLength":32},"kind":{"$ref":"AwsProfileKind"}},"required":["name","kind"]}',
   AwsProfileKind:
     '{"type":["string"],"enum":["keys","singleSignOn","assumedRole","process","other"]}',
   AwsProfilesResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"profiles":{"type":["array"],"items":{"$ref":"AwsProfile"},"maxItems":64},"truncated":{"type":["boolean"]}},"required":["profiles","truncated"]}',
   AwsSetupBeginParams:
-    '{"type":["object"],"additionalProperties":false,"properties":{"profile":{"type":["string"],"minLength":1,"maxLength":64},"region":{"type":["string"],"minLength":1,"maxLength":32}},"required":["profile"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"profile":{"type":["string"],"minLength":1,"maxLength":128},"region":{"type":["string"],"minLength":5,"maxLength":32}},"required":["profile"]}',
   AwsSetupCloseParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"type":["integer"],"minimum":0}},"required":["setup"]}',
   AwsSetupErrorCode:
