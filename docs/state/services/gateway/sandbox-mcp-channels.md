@@ -156,6 +156,15 @@ close and ends its session, and the agent sees that server as closed.
 A channel the leader does hold remembers its own close in its stream and the
 leader sends it again after adoption.
 
+## A close that comes straight back
+
+The runner names a channel to the leader and tells the stand-in's socket
+which channel it got in the same step. The leader's answer can be a close
+(the cap, a gateway that serves no MCP), and nothing says the socket's own
+task runs before that close comes back. So the socket's writer is registered
+under its channel in the step that names the channel, not by the socket's
+task afterwards: a close that arrives at any later moment finds it.
+
 ## What a channel's end settles
 
 A channel carries two counts besides its bytes: the gateway's writer that
