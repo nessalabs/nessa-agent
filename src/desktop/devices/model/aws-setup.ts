@@ -100,7 +100,9 @@ const partOfKind: Readonly<Record<string, AwsPartId>> = {
 /** The part of the stack a CloudFormation resource type belongs to. */
 export function partOf(kind: string): AwsPartId {
   const service = kind.split("::").slice(0, 2).join("::")
-  return partOfKind[kind] ?? partOfService[service] ?? "other"
+  if (Object.hasOwn(partOfKind, kind)) return partOfKind[kind] ?? "other"
+  if (Object.hasOwn(partOfService, service)) return partOfService[service] ?? "other"
+  return "other"
 }
 
 /** What a change set does to one part of the stack. */
@@ -159,9 +161,40 @@ export function untouchedParts(changes: readonly AwsChange[]): string {
   return names.length === 0 ? last : `${names.join(", ")} and ${last}`
 }
 
-/** Whether a change set deletes or replaces anything the stack has. */
-export function takesAway(changes: readonly AwsChange[]): boolean {
-  return changes.some((change) => change.action === "remove" || change.replaces)
+/**
+ * Whether a change set deletes or replaces anything the stack has. A list
+ * that was cut short answers only for what it holds: a removal in it is a
+ * yes, none in it is not known.
+ */
+export function takesAway(
+  changes: readonly AwsChange[],
+  truncated: boolean,
+): "yes" | "no" | "unknown" {
+  if (changes.some((change) => change.action === "remove" || change.replaces))
+    return "yes"
+  return truncated ? "unknown" : "no"
+}
+
+/** The sentence over a change set, saying only what the list it has can hold up. */
+export function reviewWords(
+  offer: "create" | "update",
+  changes: readonly AwsChange[],
+  truncated: boolean,
+): string {
+  if (offer === "create")
+    return truncated
+      ? "AWS will create more than fits here: the list below is its start. Nothing that is already in the account is touched."
+      : "This is everything AWS will create. Nothing that is already in the account is touched."
+  switch (takesAway(changes, truncated)) {
+    case "yes":
+      return truncated
+        ? "The update changes more than fits here, and some parts are replaced or removed: read them, and the rest in the AWS console, before you go on."
+        : "This is everything the update changes in your account. Some parts are replaced or removed: read them before you go on."
+    case "unknown":
+      return "The update changes more than fits here, so Nessa cannot say whether anything is deleted or replaced. Read the whole change set in the AWS console before you go on."
+    case "no":
+      return "This is everything the update changes in your account. Nothing is deleted or replaced."
+  }
 }
 
 /** The page a setup shows. `profiles`: no setup is open. */
@@ -295,7 +328,10 @@ const kindWords: Readonly<Record<AwsProfile["kind"], string>> = {
 
 /** "us-west-2 · signs in with SSO": a profile's line under its name. */
 export function profileDetail(profile: AwsProfile): string {
-  return `${profile.region ?? "No region set"} · ${kindWords[profile.kind]}`
+  const kind = Object.hasOwn(kindWords, profile.kind)
+    ? kindWords[profile.kind]
+    : kindWords.other
+  return `${profile.region ?? "No region set"} · ${kind}`
 }
 
 /**

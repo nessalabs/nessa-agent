@@ -27,7 +27,7 @@ import {
   laterAnswer,
   partChangeWords,
   profileDetail,
-  takesAway,
+  reviewWords,
   unread,
   untouchedParts,
   workRows,
@@ -561,18 +561,13 @@ export function AwsSetup({
   } else if (page === "review") {
     const create = view.offer !== "update"
     const parts = changesByPart(view.changes)
-    const careful = takesAway(view.changes)
     const untouched = create ? "" : untouchedParts(view.changes)
     body = (
       <>
         <Heading
           title={create ? "Create Nessa in this account" : `Update to ${view.release}`}
         >
-          {create
-            ? "This is everything AWS will create. Nothing that is already in the account is touched."
-            : careful
-              ? "This is everything the update changes in your account. Some parts are replaced or removed: read them before you go on."
-              : "This is everything the update changes in your account. Nothing is deleted or replaced."}
+          {reviewWords(create ? "create" : "update", view.changes, view.truncated)}
         </Heading>
         <SettingsGroup
           surface="flat"

@@ -11,6 +11,7 @@ import {
   partChangeWords,
   partOf,
   profileDetail,
+  reviewWords,
   takesAway,
   workRows,
 } from "./aws-setup"
@@ -126,9 +127,41 @@ it("reads a change set by part, in the order the parts are told", () => {
 })
 
 it("says when a change set deletes or replaces something", () => {
-  expect(takesAway([change("AWS::IAM::Role", "modify")])).toBe(false)
-  expect(takesAway([change("AWS::IAM::Role", "modify", true)])).toBe(true)
-  expect(takesAway([change("AWS::S3::Bucket", "remove")])).toBe(true)
+  expect(takesAway([change("AWS::IAM::Role", "modify")], false)).toBe("no")
+  expect(takesAway([change("AWS::IAM::Role", "modify", true)], false)).toBe("yes")
+  expect(takesAway([change("AWS::S3::Bucket", "remove")], false)).toBe("yes")
+})
+
+it("does not call a list that was cut short safe", () => {
+  const mild = [change("AWS::IAM::Role", "modify")]
+  expect(takesAway(mild, true)).toBe("unknown")
+  expect(takesAway([change("AWS::S3::Bucket", "remove")], true)).toBe("yes")
+  expect(reviewWords("update", mild, false)).toContain("Nothing is deleted or replaced")
+  for (const words of [
+    reviewWords("update", mild, true),
+    reviewWords("update", [change("AWS::S3::Bucket", "remove")], true),
+    reviewWords("create", [change("AWS::EC2::VPC")], true),
+  ]) {
+    expect(words).not.toContain("Nothing is deleted")
+    expect(words).not.toContain("This is everything")
+    expect(words).toContain("more than fits here")
+  }
+  expect(reviewWords("update", mild, true)).toContain("cannot say")
+})
+
+it("files a resource kind it does not know, or one named like a built-in, under everything else", () => {
+  for (const kind of [
+    "constructor",
+    "toString",
+    "__proto__",
+    "AWS::constructor::X",
+    "hasOwnProperty::valueOf",
+  ])
+    expect(partOf(kind)).toBe("other")
+  expect(changesByPart([change("constructor")]).map((part) => part.id)).toEqual(["other"])
+  expect(profileDetail({ kind: "constructor" as never, region: "us-west-2" })).toBe(
+    "us-west-2 · another way of signing in",
+  )
 })
 
 it("shows the step being worked on, the ones done and the ones waiting", () => {
