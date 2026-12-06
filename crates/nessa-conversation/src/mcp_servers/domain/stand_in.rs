@@ -187,20 +187,6 @@ pub fn team_server_name(display: &str, fallback: &str) -> String {
     }
 }
 
-/// `name` with connector `id` after it, for a connector whose name another
-/// on the same profile already took: ids are unique, so the pair is too.
-pub fn team_server_name_with_id(name: &str, id: &str) -> String {
-    let room = MAX_TEAM_SERVER_NAME_BYTES.saturating_sub(id.len() + 1);
-    let mut head = name.to_owned();
-    head.truncate(room);
-    let head = head.trim_matches(|c| c == '-' || c == '_');
-    if head.is_empty() {
-        id.to_owned()
-    } else {
-        format!("{head}-{id}")
-    }
-}
-
 #[cfg(test)]
 mod team_server_name_tests {
     use super::team_server_name;
@@ -218,18 +204,5 @@ mod team_server_name_tests {
         assert_eq!(team_server_name("☃", "cn_abcdefghij"), "cn_abcdefghij");
         let long = "x".repeat(100);
         assert_eq!(team_server_name(&long, "cn_x").len(), 64);
-    }
-
-    #[test]
-    fn spec_conn_008_taken_names_carry_their_id() {
-        use super::team_server_name_with_id;
-        assert_eq!(
-            team_server_name_with_id("Linear-Production", "cn_abcdefghij"),
-            "Linear-Production-cn_abcdefghij"
-        );
-        let long = "x".repeat(64);
-        let named = team_server_name_with_id(&long, "cn_abcdefghij");
-        assert_eq!(named.len(), 64);
-        assert!(named.ends_with("-cn_abcdefghij"));
     }
 }

@@ -5,7 +5,7 @@ use crate::application::{
     ConnectorUseAudit, ConnectorUseAuditRecord, ProfileFact, RequestShape,
 };
 use crate::mcp_servers::application::{TeamSession, TeamStandIn};
-use crate::mcp_servers::domain::{team_server_name, team_server_name_with_id};
+use crate::mcp_servers::domain::team_server_name;
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorId, ConnectorKind, TeamConnector,
@@ -24,6 +24,33 @@ fn stand_in(organization: &OrganizationId, connector: &TeamConnector) -> Option<
         }),
         ConnectorKind::GithubApp { .. } => None,
     }
+}
+
+/// Each stand-in under a name no other has: one whose name another shares,
+/// or which is some connector's id, is offered under its own id, and ids
+/// are unique and never a name another keeps.
+fn unique_names(mut offered: Vec<TeamStandIn>) -> Vec<TeamStandIn> {
+    let ids: Vec<String> = offered
+        .iter()
+        .map(|each| each.connector.as_str().to_owned())
+        .collect();
+    let shared: Vec<bool> = offered
+        .iter()
+        .map(|each| {
+            offered
+                .iter()
+                .filter(|other| other.name == each.name)
+                .count()
+                > 1
+                || ids.contains(&each.name)
+        })
+        .collect();
+    for (stand_in, shared) in offered.iter_mut().zip(shared) {
+        if shared {
+            stand_in.name = stand_in.connector.as_str().to_owned();
+        }
+    }
+    offered
 }
 
 impl ConversationService {
@@ -114,22 +141,15 @@ impl ConversationService {
             .await
             .map_err(|_| ConversationError::Unavailable)?
             .root;
-        Ok(Some(
-            turn.profile
-                .connectors
-                .iter()
-                .filter_map(|connector| set.connectors.get(connector))
-                .filter(|connector| &connector.owner == chat_owner || connector.owner == root)
-                .filter_map(|connector| stand_in(organization, connector))
-                .fold(Vec::<TeamStandIn>::new(), |mut kept, mut stand_in| {
-                    if kept.iter().any(|each| each.name == stand_in.name) {
-                        stand_in.name =
-                            team_server_name_with_id(&stand_in.name, stand_in.connector.as_str());
-                    }
-                    kept.push(stand_in);
-                    kept
-                }),
-        ))
+        let offered: Vec<TeamStandIn> = turn
+            .profile
+            .connectors
+            .iter()
+            .filter_map(|connector| set.connectors.get(connector))
+            .filter(|connector| &connector.owner == chat_owner || connector.owner == root)
+            .filter_map(|connector| stand_in(organization, connector))
+            .collect();
+        Ok(Some(unique_names(offered)))
     }
 
     /// Whether the turn running in `id` now may send `method` to
@@ -284,5 +304,34 @@ impl ConversationService {
 
     pub fn bind_connector_use_audit(&self, audit: Arc<dyn ConnectorUseAudit>) {
         let _ = self.inner.connector_use_audit.set(audit);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn named(id: &str, name: &str) -> TeamStandIn {
+        TeamStandIn {
+            organization: OrganizationId::new("org").unwrap(),
+            connector: ConnectorId::new(id).unwrap(),
+            name: name.into(),
+            url: "https://mcp.example/mcp".parse().unwrap(),
+        }
+    }
+
+    #[test]
+    fn spec_conn_008_offered_names_are_unique() {
+        let offered = unique_names(vec![
+            named("cn_aaaaaaaaaa", "linear"),
+            named("cn_bbbbbbbbbb", "cn_cccccccccc"),
+            named("cn_cccccccccc", "linear"),
+            named("cn_dddddddddd", "slack"),
+        ]);
+        let names: Vec<&str> = offered.iter().map(|each| each.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["cn_aaaaaaaaaa", "cn_bbbbbbbbbb", "cn_cccccccccc", "slack"]
+        );
     }
 }
