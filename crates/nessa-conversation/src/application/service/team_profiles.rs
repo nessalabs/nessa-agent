@@ -253,8 +253,18 @@ impl ConversationService {
         let profile = &start.profile;
         if start.runs(record.agent(), record.model())
             || self.inner.metadata.pending_mode_change(id).await?.is_some()
-            || self.inner.metadata.pending_model_change(id).await?.is_some()
-            || self.inner.metadata.pending_agent_switch(id).await?.is_some()
+            || self
+                .inner
+                .metadata
+                .pending_model_change(id)
+                .await?
+                .is_some()
+            || self
+                .inner
+                .metadata
+                .pending_agent_switch(id)
+                .await?
+                .is_some()
             || self.holds_work(id).await?
         {
             return Ok(());
