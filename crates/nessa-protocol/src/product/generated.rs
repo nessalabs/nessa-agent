@@ -5614,6 +5614,8 @@ pub enum AwsSetupErrorCode {
     AwsUnavailable,
     #[serde(rename = "aws_stack_stuck")]
     AwsStackStuck,
+    #[serde(rename = "aws_audit_unavailable")]
+    AwsAuditUnavailable,
 }
 impl AwsSetupErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -5627,6 +5629,7 @@ impl AwsSetupErrorCode {
             Self::AwsDenied => "aws_denied",
             Self::AwsUnavailable => "aws_unavailable",
             Self::AwsStackStuck => "aws_stack_stuck",
+            Self::AwsAuditUnavailable => "aws_audit_unavailable",
         }
     }
 }

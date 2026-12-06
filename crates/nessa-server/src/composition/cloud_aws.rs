@@ -1,6 +1,8 @@
 use async_trait::async_trait;
 use nessa_aws_setup::application::{Desk, Release, ReleaseSource, StackError};
-use nessa_aws_setup::infrastructure::{AwsCli, ProfileAccounts, Reach, Template, Timing};
+use nessa_aws_setup::infrastructure::{
+    AwsCli, FileSetupAudit, ProfileAccounts, Reach, Template, Timing,
+};
 use nessa_conversation::workspaces::infrastructure::BoxReleases;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -73,7 +75,7 @@ fn aws_file(named_by: &str, name: &str) -> Option<PathBuf> {
     })
 }
 
-pub(super) fn compose(releases: Arc<dyn BoxReleases>) -> Option<Arc<Desk>> {
+pub(super) fn compose(releases: Arc<dyn BoxReleases>, audit_folder: PathBuf) -> Option<Arc<Desk>> {
     let template = match Template::shipped() {
         Ok(template) => template,
         Err(problem) => {
@@ -107,5 +109,10 @@ pub(super) fn compose(releases: Arc<dyn BoxReleases>) -> Option<Arc<Desk>> {
         reach,
         timing,
     };
-    Some(Arc::new(Desk::new(Arc::new(accounts), source, poll)))
+    Some(Arc::new(Desk::new(
+        Arc::new(accounts),
+        source,
+        Arc::new(FileSetupAudit::new(audit_folder)),
+        poll,
+    )))
 }

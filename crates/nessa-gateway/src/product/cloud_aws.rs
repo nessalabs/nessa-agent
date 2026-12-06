@@ -1,5 +1,6 @@
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
+use nessa_auth::application::session::AuthenticatedSession;
 use nessa_aws_setup::application::{
     Change, ChangeAction, Desk, DeskError, DeskView, Form, Press, StackError,
 };
@@ -24,6 +25,7 @@ fn code(error: &DeskError) -> AwsSetupErrorCode {
         DeskError::Trouble(StackError::Denied(_)) => AwsSetupErrorCode::AwsDenied,
         DeskError::Trouble(StackError::Unavailable(_)) => AwsSetupErrorCode::AwsUnavailable,
         DeskError::Trouble(StackError::Stuck(_)) => AwsSetupErrorCode::AwsStackStuck,
+        DeskError::Trouble(StackError::Unrecorded(_)) => AwsSetupErrorCode::AwsAuditUnavailable,
     }
 }
 
@@ -32,6 +34,7 @@ fn trouble(error: &StackError) -> AwsSetupTrouble {
         StackError::Denied(message) => (AwsSetupErrorCode::AwsDenied, message),
         StackError::Unavailable(message) => (AwsSetupErrorCode::AwsUnavailable, message),
         StackError::Stuck(message) => (AwsSetupErrorCode::AwsStackStuck, message),
+        StackError::Unrecorded(message) => (AwsSetupErrorCode::AwsAuditUnavailable, message),
     };
     AwsSetupTrouble {
         code: code.as_str().to_owned(),
@@ -125,17 +128,22 @@ fn read<T: DeserializeOwned>(frame: &RequestFrame) -> Option<T> {
     serde_json::from_value(frame.params.clone()).ok()
 }
 
-fn pressed(desk: &Desk, frame: &RequestFrame, press: Press) -> OutgoingMessage {
+fn pressed(desk: &Desk, frame: &RequestFrame, press: Press, by: &str) -> OutgoingMessage {
     match read::<AwsSetupPressParams>(frame) {
-        Some(params) => answer(&frame.id, desk.press(params.setup, params.run, press)),
+        Some(params) => answer(&frame.id, desk.press(params.setup, params.run, press, by)),
         None => failure(&frame.id, AwsSetupErrorCode::InvalidRequest.as_str()),
     }
 }
 
-pub(super) async fn dispatch(state: &ProductRouteState, frame: RequestFrame) -> OutgoingMessage {
+pub(super) async fn dispatch(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
     let Some(desk) = &state.machines.cloud_aws else {
         return failure(&frame.id, AwsSetupErrorCode::AwsSetupUnavailable.as_str());
     };
+    let by = session.context().principal_id().as_str();
     let invalid = || failure(&frame.id, AwsSetupErrorCode::InvalidRequest.as_str());
     let empty = frame.params.is_null() || frame.params == serde_json::json!({});
     match frame.method.as_str() {
@@ -162,7 +170,8 @@ pub(super) async fn dispatch(state: &ProductRouteState, frame: RequestFrame) -> 
         "cloud.aws.begin" => match read::<AwsSetupBeginParams>(&frame) {
             Some(params) => answer(
                 &frame.id,
-                desk.begin(&params.profile, params.region.as_deref()).await,
+                desk.begin(&params.profile, params.region.as_deref(), by)
+                    .await,
             ),
             None => invalid(),
         },
@@ -175,20 +184,20 @@ pub(super) async fn dispatch(state: &ProductRouteState, frame: RequestFrame) -> 
                 });
                 answer(
                     &frame.id,
-                    desk.press(params.setup, params.run, Press::Plan(form)),
+                    desk.press(params.setup, params.run, Press::Plan(form), by),
                 )
             }
             None => invalid(),
         },
-        "cloud.aws.back" => pressed(desk, &frame, Press::Back),
-        "cloud.aws.approve" => pressed(desk, &frame, Press::Approve),
-        "cloud.aws.remove" => pressed(desk, &frame, Press::Remove),
-        "cloud.aws.again" => pressed(desk, &frame, Press::Again),
+        "cloud.aws.back" => pressed(desk, &frame, Press::Back, by),
+        "cloud.aws.approve" => pressed(desk, &frame, Press::Approve, by),
+        "cloud.aws.remove" => pressed(desk, &frame, Press::Remove, by),
+        "cloud.aws.again" => pressed(desk, &frame, Press::Again, by),
         "cloud.aws.close" => match read::<AwsSetupCloseParams>(&frame) {
-            Some(params) => {
-                desk.close(params.setup);
-                success(&frame.id, &serde_json::Value::Null)
-            }
+            Some(params) => match desk.close(params.setup, by) {
+                Ok(()) => success(&frame.id, &serde_json::Value::Null),
+                Err(error) => failure(&frame.id, code(&error).as_str()),
+            },
             None => invalid(),
         },
         _ => invalid(),
@@ -210,6 +219,7 @@ mod tests {
             DeskError::Trouble(StackError::Denied(because())),
             DeskError::Trouble(StackError::Unavailable(because())),
             DeskError::Trouble(StackError::Stuck(because())),
+            DeskError::Trouble(StackError::Unrecorded(because())),
         ] {
             assert_eq!(code(&error).as_str(), error.code(), "{error:?}");
             if let DeskError::Trouble(stack) = &error {

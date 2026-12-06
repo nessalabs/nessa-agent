@@ -1,4 +1,5 @@
 mod accounts;
+mod audit;
 mod aws_cli;
 mod cloudformation;
 #[cfg(feature = "fake")]
@@ -9,6 +10,7 @@ mod memory;
 mod profile_keys;
 
 pub use accounts::{ProfileAccounts, Reach, Timing};
+pub use audit::FileSetupAudit;
 pub use aws_cli::AwsCli;
 pub use cloudformation::{
     Capability, CloudFormationStacks, Template, API_VERSION, CELL_TAG, DEPLOYMENT_TAG,
@@ -16,5 +18,5 @@ pub use cloudformation::{
 };
 pub use gateway_release::{GatewayOrigin, GatewayRelease, RELEASE_HEADER};
 pub use host_image::{SsmHostImages, HOST_IMAGE_PARAMETER};
-pub use memory::{MemoryCloud, Outcome};
+pub use memory::{MemoryAudit, MemoryCloud, Outcome};
 pub use profile_keys::{KeyExport, ProfileKeys};

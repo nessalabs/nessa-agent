@@ -41,6 +41,7 @@ pub enum StackError {
     Denied(String),
     Unavailable(String),
     Stuck(String),
+    Unrecorded(String),
 }
 
 impl StackError {
@@ -49,6 +50,7 @@ impl StackError {
             Self::Denied(_) => "aws_denied",
             Self::Unavailable(_) => "aws_unavailable",
             Self::Stuck(_) => "aws_stack_stuck",
+            Self::Unrecorded(_) => "aws_audit_unavailable",
         }
     }
 }
@@ -122,4 +124,48 @@ impl<T: Stacks + ?Sized> Stacks for std::sync::Arc<T> {
     async fn remove(&self) -> Result<(), StackError> {
         (**self).remove().await
     }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Write {
+    Plan(Offer),
+    Discard(ChangeSetId),
+    Execute(ChangeSetId),
+    Protect,
+    Remove,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Answer {
+    Done,
+    Planned(Option<ChangeSetId>),
+    Executed(ExecuteAnswer),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Stage {
+    Asked,
+    Answered(Result<Answer, StackError>),
+    Settled(Settled),
+    Left,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Subject {
+    pub setup: u64,
+    pub profile: String,
+    pub region: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Evidence {
+    pub subject: Subject,
+    pub run: u64,
+    pub by: String,
+    pub write: Write,
+    pub stage: Stage,
+}
+
+pub trait SetupAudit: Send + Sync {
+    fn record(&self, evidence: &Evidence) -> Result<(), String>;
 }

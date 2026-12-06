@@ -1,12 +1,12 @@
 use async_trait::async_trait;
 use nessa_aws::{AwsCredentials, AwsKeys, SecretValue, StaticKeys};
 use nessa_aws_setup::application::{
-    Form, HostImages, Plan, Release, Releases, SetupSession, StackError, Stacks,
+    Audited, Form, HostImages, Plan, Release, Releases, SetupSession, StackError, Stacks, Subject,
 };
 use nessa_aws_setup::infrastructure::fake::{self, FakeCloudFormation};
 use nessa_aws_setup::infrastructure::{
-    CloudFormationStacks, GatewayOrigin, GatewayRelease, KeyExport, MemoryCloud, ProfileKeys,
-    SsmHostImages, Template, DEPLOYMENT_TAG, STACK_NAME,
+    CloudFormationStacks, GatewayOrigin, GatewayRelease, KeyExport, MemoryAudit, MemoryCloud,
+    ProfileKeys, SsmHostImages, Template, DEPLOYMENT_TAG, STACK_NAME,
 };
 use nessa_aws_setup::{ChangeSetId, ExecuteAnswer, Failure, Offer, Run, Seen, Settled, Step};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -310,6 +310,15 @@ fn session_with<C: Stand>(cloud: &C, stacks: Arc<dyn Stacks>, version: &str, pol
         cloud.releases(),
         release(version),
         Duration::from_millis(poll),
+        Audited {
+            audit: Arc::new(MemoryAudit::default()),
+            subject: Subject {
+                setup: 1,
+                profile: "team".to_owned(),
+                region: "eu-west-1".to_owned(),
+            },
+            by: "admin".to_owned(),
+        },
     ))
 }
 

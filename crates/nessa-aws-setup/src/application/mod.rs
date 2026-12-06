@@ -4,6 +4,7 @@ mod session;
 
 pub use desk::{Accounts, Desk, DeskError, DeskView, Opened, ReleaseSource};
 pub use ports::{
-    Change, ChangeAction, Form, HostImages, Plan, Release, Releases, StackError, Stacks,
+    Answer, Change, ChangeAction, Evidence, Form, HostImages, Plan, Release, Releases, SetupAudit,
+    StackError, Stacks, Stage, Subject, Write,
 };
-pub use session::{Press, SetupSession, View, Work};
+pub use session::{Audited, Press, SetupSession, View, Work};

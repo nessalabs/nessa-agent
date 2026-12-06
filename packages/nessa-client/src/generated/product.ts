@@ -5039,7 +5039,7 @@ export interface CloudChoice {
   /** The cloud chosen for new thread VMs. */
   cloud: Cloud
 }
-/** Typed refusals of the AWS setup methods. Unavailable: this gateway does not offer the setup. Not open: no setup is open. Moved on: the press named a setup or an attempt that is over. The last three say why opening the profile's AWS clients or reading the release failed. */
+/** Typed refusals of the AWS setup methods. Unavailable: this gateway does not offer the setup. Not open: no setup is open. Moved on: the press named a setup or an attempt that is over. Denied, unavailable and stuck say why opening the profile's AWS clients or reading the release failed. Audit unavailable: the record of who asked for a change in AWS could not be kept, so the change was not asked for or its record is missing. */
 export const AwsSetupErrorCode = {
   InvalidRequest: "invalid_request",
   AwsSetupUnavailable: "aws_setup_unavailable",
@@ -5050,6 +5050,7 @@ export const AwsSetupErrorCode = {
   AwsDenied: "aws_denied",
   AwsUnavailable: "aws_unavailable",
   AwsStackStuck: "aws_stack_stuck",
+  AwsAuditUnavailable: "aws_audit_unavailable",
 } as const
 export type AwsSetupErrorCode = (typeof AwsSetupErrorCode)[keyof typeof AwsSetupErrorCode]
 /** How an AWS profile gets its keys. */

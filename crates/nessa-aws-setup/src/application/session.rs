@@ -1,7 +1,10 @@
-use super::ports::{Change, Form, Plan, Release, Releases, StackError, Stacks};
+use super::ports::{
+    Answer, Change, Evidence, Form, Plan, Release, Releases, SetupAudit, StackError, Stacks, Stage,
+    Subject, Write,
+};
 use crate::domain::{Effect, Event, ExecuteAnswer, Run, Setup, Step};
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const LOST_EXECUTE_ASKS: u32 = 5;
@@ -38,6 +41,15 @@ struct Held {
     trouble: Option<StackError>,
     lost_executes: u32,
     left: bool,
+    by: String,
+    pending: Option<(Run, Write)>,
+    unrecorded: Option<String>,
+}
+
+pub struct Audited {
+    pub audit: Arc<dyn SetupAudit>,
+    pub subject: Subject,
+    pub by: String,
 }
 
 pub struct SetupSession<S, R> {
@@ -45,18 +57,45 @@ pub struct SetupSession<S, R> {
     releases: R,
     release: Release,
     poll: Duration,
+    audit: Arc<dyn SetupAudit>,
+    subject: Subject,
     held: Mutex<Held>,
     gone: tokio::sync::Notify,
 }
 
+fn write_of(effect: &Effect) -> Option<Write> {
+    match effect {
+        Effect::Plan(offer) => Some(Write::Plan(*offer)),
+        Effect::Discard { set } => Some(Write::Discard(set.clone())),
+        Effect::Execute { set } => Some(Write::Execute(set.clone())),
+        Effect::Protect => Some(Write::Protect),
+        Effect::Remove => Some(Write::Remove),
+        Effect::Look | Effect::Follow | Effect::AskRelease => None,
+    }
+}
+
+fn answer_of(
+    answered: &Result<Option<(Event, Carried)>, StackError>,
+) -> Result<Answer, StackError> {
+    match answered {
+        Err(error) => Err(error.clone()),
+        Ok(Some((Event::Planned { set, .. }, _))) => Ok(Answer::Planned(Some(set.clone()))),
+        Ok(Some((Event::PlanRefused { .. }, _))) => Ok(Answer::Planned(None)),
+        Ok(Some((Event::Executed { answer, .. }, _))) => Ok(Answer::Executed(*answer)),
+        Ok(_) => Ok(Answer::Done),
+    }
+}
+
 impl<S: Stacks, R: Releases> SetupSession<S, R> {
-    pub fn new(stacks: S, releases: R, release: Release, poll: Duration) -> Self {
+    pub fn new(stacks: S, releases: R, release: Release, poll: Duration, audited: Audited) -> Self {
         let (setup, _) = Setup::start();
         Self {
             stacks,
             releases,
             release,
             poll,
+            audit: audited.audit,
+            subject: audited.subject,
             held: Mutex::new(Held {
                 setup,
                 form: None,
@@ -64,8 +103,36 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                 trouble: None,
                 lost_executes: 0,
                 left: false,
+                by: audited.by,
+                pending: None,
+                unrecorded: None,
             }),
             gone: tokio::sync::Notify::new(),
+        }
+    }
+
+    fn note(&self, run: Run, write: &Write, stage: Stage) -> bool {
+        let mut held = self.held();
+        let evidence = Evidence {
+            subject: self.subject.clone(),
+            run: run.get(),
+            by: held.by.clone(),
+            write: write.clone(),
+            stage,
+        };
+        held.pending = match &evidence.stage {
+            Stage::Asked => Some((run, write.clone())),
+            Stage::Answered(Ok(Answer::Executed(
+                ExecuteAnswer::Started | ExecuteAnswer::AlreadyRan | ExecuteAnswer::Lost,
+            ))) => held.pending.take(),
+            Stage::Answered(_) | Stage::Settled(_) | Stage::Left => None,
+        };
+        match self.audit.record(&evidence) {
+            Ok(()) => true,
+            Err(problem) => {
+                held.unrecorded.get_or_insert(problem);
+                false
+            }
         }
     }
 
@@ -87,7 +154,11 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             run: held.setup.run(),
             step: held.setup.step().clone(),
             changes,
-            trouble: held.trouble.clone(),
+            trouble: held
+                .unrecorded
+                .clone()
+                .map(StackError::Unrecorded)
+                .or_else(|| held.trouble.clone()),
         }
     }
 
@@ -96,9 +167,9 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
         Work(VecDeque::from([(run, Effect::Look)]))
     }
 
-    pub fn take(&self, run: u64, press: Press) -> Option<Work> {
+    pub fn take(&self, run: u64, press: Press, by: &str) -> Option<Work> {
         let (event, carried) = Self::event(press);
-        self.feed_at(Some(run), event, carried).map(Work)
+        self.feed_at(Some((run, by)), event, carried).map(Work)
     }
 
     fn event(press: Press) -> (Event, Carried) {
@@ -129,9 +200,23 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
         }
     }
 
-    pub fn leave(&self) {
-        self.held().left = true;
+    pub fn leave(&self, by: &str) -> Result<(), String> {
+        let pending = {
+            let mut held = self.held();
+            if held.left {
+                return Ok(());
+            }
+            held.left = true;
+            by.clone_into(&mut held.by);
+            held.pending.clone()
+        };
         self.gone.notify_waiters();
+        match pending {
+            Some((run, write)) if !self.note(run, &write, Stage::Left) => {
+                Err(self.held().unrecorded.clone().unwrap_or_default())
+            }
+            _ => Ok(()),
+        }
     }
 
     pub async fn begin(&self) {
@@ -164,18 +249,21 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
 
     fn feed_at(
         &self,
-        seen: Option<u64>,
+        seen: Option<(u64, &str)>,
         event: Event,
         carried: Carried,
     ) -> Option<VecDeque<(Run, Effect)>> {
         let mut held = self.held();
-        if held.left || seen.is_some_and(|seen| seen != held.setup.run().get()) {
+        if held.left || seen.is_some_and(|(seen, _)| seen != held.setup.run().get()) {
             return None;
         }
         let (setup, effects) = held.setup.apply(event);
         if setup != held.setup {
             held.trouble = None;
             held.lost_executes = 0;
+            if let Some((_, by)) = seen {
+                by.clone_into(&mut held.by);
+            }
             match carried {
                 Carried::Nothing => {}
                 Carried::Form(form) => held.form = form,
@@ -217,7 +305,24 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             if !self.owns(run, &effect) {
                 continue;
             }
-            match self.answer(run, effect).await {
+            let write = write_of(&effect);
+            if write
+                .as_ref()
+                .is_some_and(|write| !self.note(run, write, Stage::Asked))
+            {
+                continue;
+            }
+            let answered = self.answer(run, effect).await;
+            if let Some(write) = &write {
+                self.note(run, write, Stage::Answered(answer_of(&answered)));
+            }
+            if let Ok(Some((Event::Settled { settled, .. }, _))) = &answered {
+                let pending = self.held().pending.clone();
+                if let Some((asked, write)) = pending {
+                    self.note(asked, &write, Stage::Settled(settled.clone()));
+                }
+            }
+            match answered {
                 Ok(Some((event, carried))) => queue.extend(self.feed(event, carried)),
                 Ok(None) => {}
                 Err(error) => self.trouble(run, error),
@@ -256,7 +361,11 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             }
             Effect::Execute { set } => match self.stacks.execute(&set).await {
                 Ok(answer) => plain(Event::Executed { run, answer }),
-                Err(error @ (StackError::Denied(_) | StackError::Stuck(_))) => Err(error),
+                Err(
+                    error @ (StackError::Denied(_)
+                    | StackError::Stuck(_)
+                    | StackError::Unrecorded(_)),
+                ) => Err(error),
                 Err(StackError::Unavailable(reason)) => {
                     let asks = {
                         let mut held = self.held();

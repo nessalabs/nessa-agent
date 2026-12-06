@@ -1,4 +1,6 @@
-use crate::application::{Change, ChangeAction, Form, Plan, Release, Releases, StackError, Stacks};
+use crate::application::{
+    Change, ChangeAction, Evidence, Form, Plan, Release, Releases, SetupAudit, StackError, Stacks,
+};
 use crate::domain::{ChangeSetId, ExecuteAnswer, Offer, Run, Seen, Settled};
 use async_trait::async_trait;
 use std::collections::HashMap;
@@ -321,5 +323,41 @@ impl Stacks for MemoryCloud {
 impl Releases for MemoryCloud {
     async fn serves(&self, release: &Release) -> Result<bool, StackError> {
         Ok(self.cloud().serving.as_deref() == Some(&release.version))
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct MemoryAudit(Arc<Mutex<MemoryAuditHeld>>);
+
+#[derive(Default)]
+struct MemoryAuditHeld {
+    kept: Vec<Evidence>,
+    refusing: bool,
+}
+
+impl MemoryAudit {
+    fn held(&self) -> std::sync::MutexGuard<'_, MemoryAuditHeld> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub fn kept(&self) -> Vec<Evidence> {
+        self.held().kept.clone()
+    }
+
+    pub fn refuse(&self, refusing: bool) {
+        self.held().refusing = refusing;
+    }
+}
+
+impl SetupAudit for MemoryAudit {
+    fn record(&self, evidence: &Evidence) -> Result<(), String> {
+        let mut held = self.held();
+        if held.refusing {
+            return Err("the audit store refuses".to_owned());
+        }
+        held.kept.push(evidence.clone());
+        Ok(())
     }
 }

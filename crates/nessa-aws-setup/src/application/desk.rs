@@ -1,5 +1,5 @@
-use super::ports::{Release, Releases, StackError, Stacks};
-use super::session::{Press, SetupSession, View};
+use super::ports::{Release, Releases, SetupAudit, StackError, Stacks, Subject};
+use super::session::{Audited, Press, SetupSession, View};
 use crate::domain::{is_region, Admission, OpenSetup, Profile};
 use async_trait::async_trait;
 use std::sync::{Arc, Mutex};
@@ -82,6 +82,7 @@ struct Held {
 pub struct Desk {
     accounts: Arc<dyn Accounts>,
     source: Arc<dyn ReleaseSource>,
+    audit: Arc<dyn SetupAudit>,
     poll: Duration,
     held: Mutex<Held>,
 }
@@ -90,11 +91,13 @@ impl Desk {
     pub fn new(
         accounts: Arc<dyn Accounts>,
         source: Arc<dyn ReleaseSource>,
+        audit: Arc<dyn SetupAudit>,
         poll: Duration,
     ) -> Self {
         Self {
             accounts,
             source,
+            audit,
             poll,
             held: Mutex::new(Held::default()),
         }
@@ -110,7 +113,12 @@ impl Desk {
         self.accounts.profiles().await
     }
 
-    pub async fn begin(&self, profile: &str, region: Option<&str>) -> Result<DeskView, DeskError> {
+    pub async fn begin(
+        &self,
+        profile: &str,
+        region: Option<&str>,
+        by: &str,
+    ) -> Result<DeskView, DeskError> {
         let profile = self
             .accounts
             .profiles()
@@ -130,16 +138,25 @@ impl Desk {
             .await
             .map_err(DeskError::Trouble)?;
         let version = release.version.clone();
-        let session = Arc::new(SetupSession::new(
-            opened.stacks,
-            opened.releases,
-            release,
-            self.poll,
-        ));
-        let (view, work) = {
+        let (view, session, work, earlier) = {
             let mut held = self.held();
             let (desk, begun) = held.desk.begin();
             held.desk = desk;
+            let session = Arc::new(SetupSession::new(
+                opened.stacks,
+                opened.releases,
+                release,
+                self.poll,
+                Audited {
+                    audit: Arc::clone(&self.audit),
+                    subject: Subject {
+                        setup: begun.setup,
+                        profile: profile.name.clone(),
+                        region: region.clone(),
+                    },
+                    by: by.to_owned(),
+                },
+            ));
             let open = Open {
                 setup: begun.setup,
                 profile: profile.name,
@@ -149,12 +166,12 @@ impl Desk {
             };
             let work = session.look();
             let view = open.view();
-            if let Some(earlier) = held.open.replace(open) {
-                earlier.session.leave();
-            }
-            (view, work)
+            let earlier = held.open.replace(open);
+            (view, session, work, earlier)
         };
+        let left = earlier.map_or(Ok(()), |earlier| earlier.session.leave(by));
         tokio::spawn(async move { session.finish(work).await });
+        left.map_err(|problem| DeskError::Trouble(StackError::Unrecorded(problem)))?;
         Ok(view)
     }
 
@@ -162,7 +179,13 @@ impl Desk {
         self.held().open.as_ref().map(Open::view)
     }
 
-    pub fn press(&self, setup: u64, run: u64, press: Press) -> Result<DeskView, DeskError> {
+    pub fn press(
+        &self,
+        setup: u64,
+        run: u64,
+        press: Press,
+        by: &str,
+    ) -> Result<DeskView, DeskError> {
         let (view, session, work) = {
             let held = self.held();
             let open = match (held.desk.admits(setup), &held.open) {
@@ -172,21 +195,22 @@ impl Desk {
                     return Err(DeskError::NoSetup)
                 }
             };
-            let work = open.session.take(run, press).ok_or(DeskError::Stale)?;
+            let work = open.session.take(run, press, by).ok_or(DeskError::Stale)?;
             (open.view(), Arc::clone(&open.session), work)
         };
         tokio::spawn(async move { session.finish(work).await });
         Ok(view)
     }
 
-    pub fn close(&self, setup: u64) {
-        let mut held = self.held();
-        let (desk, left) = held.desk.close(setup);
-        held.desk = desk;
-        if left.is_some() {
-            if let Some(open) = held.open.take() {
-                open.session.leave();
-            }
-        }
+    pub fn close(&self, setup: u64, by: &str) -> Result<(), DeskError> {
+        let closed = {
+            let mut held = self.held();
+            let (desk, left) = held.desk.close(setup);
+            held.desk = desk;
+            left.and_then(|_| held.open.take())
+        };
+        closed
+            .map_or(Ok(()), |open| open.session.leave(by))
+            .map_err(|problem| DeskError::Trouble(StackError::Unrecorded(problem)))
     }
 }

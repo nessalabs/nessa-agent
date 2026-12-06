@@ -352,7 +352,9 @@ pub(super) async fn product_state(
         };
         let cloud_aws = (config.hosted_identity().is_none()
             && config.served_origin() == crate::core::served_origin::ServedOrigin::Loopback)
-            .then(|| super::cloud_aws::compose(box_releases.clone()))
+            .then(|| {
+                super::cloud_aws::compose(box_releases.clone(), namespace.join("aws-setup-audit"))
+            })
             .flatten();
         let cloud_boxes = Arc::new(CloudBoxes::new(
             vec![

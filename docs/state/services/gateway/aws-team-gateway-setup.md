@@ -134,6 +134,14 @@ Begin and Close six deep checks that a name is never used twice, that every
 setup that is over was left exactly once, and that a left setup never takes
 a press.
 
+Every call that changes something in AWS is recorded around the call itself:
+once before it with who asked, once with what AWS answered, and for an applied
+change set once more when the stack settles. The flow owns when a call is
+made, so the flow writes the records; the person is the one whose press or
+opening led to the call. A call whose asking cannot be recorded is skipped,
+and the setup then shows that trouble until it is opened again. Leaving a
+setup while a change is under way records that its outcome is not known.
+
 ## Why each step is there
 
 - **A stack named Nessa is ours only with the deployment tag.** The app finds

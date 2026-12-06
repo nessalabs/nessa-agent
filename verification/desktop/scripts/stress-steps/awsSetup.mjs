@@ -1,10 +1,12 @@
+import { readFileSync, readdirSync } from "node:fs"
+import { join } from "node:path"
 import { waitFor } from "../lib/gateway-stack.mjs"
 import { AWS_PROFILE, AWS_RELEASE } from "../stress-fixtures/awsAccount.mjs"
 
 export const plan = {
   knob: "awsSetups",
   default: 1,
-  what: "a team gateway set up in an AWS account through the gateway's own methods against a stand-in CloudFormation: the profile found, a first change set shown and applied, a creation AWS rolled back removed and tried again, a press from an earlier view refused with nothing called, the stack protected and the gateway asked which release it serves before ready, the same stack found ready by a second setup, and a setup that is closed",
+  what: "a team gateway set up in an AWS account through the gateway's own methods against a stand-in CloudFormation: the profile found, a first change set shown and applied, a creation AWS rolled back removed and tried again, a press from an earlier view refused with nothing called, the stack protected and the gateway asked which release it serves before ready, the same stack found ready by a second setup, the evidence the gateway kept of every change it asked for, and a setup that is closed",
   after: 356,
   needs: ["awsAccount"],
   make: (knobs) =>
@@ -12,6 +14,17 @@ export const plan = {
       kind: "awsSetup",
       slot,
     })),
+}
+
+function evidence(folder) {
+  const file = readdirSync(folder, { recursive: true }).find((path) =>
+    String(path).endsWith(join("aws-setup-audit", "events.jsonl")),
+  )
+  if (!file) return []
+  return readFileSync(join(folder, String(file)), "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
 }
 
 const FORM = {
@@ -129,6 +142,37 @@ export default async function awsSetupStep(run, step, failures) {
     const after = await account.state()
     if (after.executions !== 2 || after.plans !== 2)
       say(`finding a ready stack changed it: ${JSON.stringify(after)}`)
+
+    const kept = evidence(run.stack.gateway.directory)
+    const said = (action, stage, detail) =>
+      kept.filter(
+        (line) =>
+          line.action === action &&
+          line.stage === stage &&
+          (detail === undefined || line.detail === detail),
+      )
+    if (kept.length === 0) say("the gateway kept no evidence of what it asked of AWS")
+    if (kept.some((line) => !line.initiator || line.profile !== AWS_PROFILE))
+      say(`evidence without who asked or which profile: ${JSON.stringify(kept[0])}`)
+    if (said("execute_change_set", "asked").length !== 2)
+      say("the two applied change sets were not both recorded before they were asked for")
+    if (
+      said("execute_change_set", "settled", "undone").length !== 1 ||
+      said("execute_change_set", "settled", "applied").length !== 1
+    )
+      say(
+        `how the change sets ended was not kept: ${JSON.stringify(said("execute_change_set", "settled"))}`,
+      )
+    if (said("remove_stack", "answered", "done").length !== 1)
+      say("the removal of the rolled back stack was not kept")
+    if (said("protect_stack", "answered", "done").length < 1)
+      say("turning on protection was not kept")
+    if (
+      said("execute_change_set", "asked").some(
+        (line) => !String(line.change_set).includes("changeSet"),
+      )
+    )
+      say("an applied change set is not named in its evidence")
 
     const open = (await ask("read")).setup
     await ask("close", { setup: open.setup })
