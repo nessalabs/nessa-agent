@@ -116,7 +116,7 @@ fresh store incarnation, which is the model's `lease' = [inc, epoch]` step.
 | Blob bytes | the blob store; deleted only by the attachments collector, never inside the restore window | restored references |
 | Browser sessions | `BrowserSessionStore` in `d_<D>` | cookies |
 | Membership | the identity provider; the registry copy follows the directory feed | sign-in admission |
-| The restore window | the cell manifest (`restore_window_hours`) | the provider's PITR retention, the blob collector's grace |
+| The restore window | the AWS stack (the database's backup retention, `deploy/aws/cdk/lib/data.ts`); `NESSA_RESTORE_WINDOW_HOURS` will carry it to the gateway once the collector reads it | the provider's PITR retention, the blob collector's grace |
 
 ## Steps
 

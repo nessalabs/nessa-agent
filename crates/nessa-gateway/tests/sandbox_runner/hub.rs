@@ -67,6 +67,7 @@ impl EgressHostPolicy for OpenPolicy {
 struct Gate {
     failing: std::sync::atomic::AtomicBool,
     closed: std::sync::atomic::AtomicBool,
+    moved: std::sync::atomic::AtomicBool,
     entered: tokio::sync::Notify,
     open: tokio::sync::Notify,
 }
@@ -85,7 +86,11 @@ impl ProfileGitHosts for GitHub {
         if self.gate.failing.load(Ordering::SeqCst) {
             return Err(EgressError("connectors unavailable".to_owned()));
         }
-        Ok(vec![HostName::new("github.com").unwrap()])
+        let mut hosts = vec![HostName::new("github.com").unwrap()];
+        if self.gate.moved.load(Ordering::SeqCst) {
+            hosts.push(HostName::new("ghe.example").unwrap());
+        }
+        Ok(hosts)
     }
 }
 
@@ -1006,6 +1011,46 @@ async fn a_refreshed_allow_set_goes_out_at_a_higher_revision() {
     };
     assert_eq!(policy.revision, 1);
     assert_eq!(policy.git_hosts, vec!["github.com"]);
+}
+
+#[tokio::test]
+async fn an_allow_set_is_derived_again_only_when_the_chats_hosts_moved() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let client = world.adopted(&key).await;
+    let connection = world.frames.1.lock().unwrap()[0];
+    let quiet = |client| async move {
+        let mut client = client;
+        let heard = tokio::time::timeout(Duration::from_millis(200), next(&mut client))
+            .await
+            .ok();
+        (client, heard)
+    };
+    world.hub.refresh_moved(&key, connection).await.unwrap();
+    let (mut client, heard) = quiet(client).await;
+    assert_eq!(heard, None, "unmoved hosts send no policy");
+    world.hosts.moved.store(true, Ordering::SeqCst);
+    world.hub.refresh_moved(&key, connection).await.unwrap();
+    let Some(LeaderFrame::EgressPolicy(policy)) = next(&mut client).await else {
+        panic!("expected an egress policy");
+    };
+    assert_eq!(policy.revision, 1);
+    assert_eq!(policy.git_hosts, vec!["github.com", "ghe.example"]);
+    world.hub.refresh_moved(&key, connection).await.unwrap();
+    let (_client, heard) = quiet(client).await;
+    assert_eq!(heard, None, "the same hosts are not derived twice");
+    world.hosts.failing.store(true, Ordering::SeqCst);
+    assert_eq!(
+        world.hub.refresh_moved(&key, connection).await,
+        Err(NotSent::PolicyUnavailable)
+    );
+    world.hosts.failing.store(false, Ordering::SeqCst);
+    let _replacement = world.adopted(&key).await;
+    assert_eq!(
+        world.hub.refresh_moved(&key, connection).await,
+        Err(NotSent::NotConnected),
+        "a refresh for a replaced connection is not answered by its successor"
+    );
 }
 
 #[tokio::test]

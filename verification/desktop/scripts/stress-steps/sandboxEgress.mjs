@@ -3,7 +3,9 @@ import {
   SAYS,
   STRESS,
 } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { createHash } from "node:crypto"
 import { request as plainRequest } from "node:http"
+import { join } from "node:path"
 import { connect as tlsConnect } from "node:tls"
 import { turnEnded } from "../../../../scripts/mcp-test-server/evidence.mjs"
 import {
@@ -12,6 +14,8 @@ import {
 } from "../../../../scripts/mcp-test-server/scenarios/enterprise/P2-5.mjs"
 import { CannotRun } from "../lib/cli.mjs"
 import { egressExecutable, startEgress } from "../lib/egress-process.mjs"
+import { startFakeGithub } from "../lib/fake-github.mjs"
+import { FormBrowser } from "../lib/form-browser.mjs"
 import { connectClient, waitFor } from "../lib/gateway-stack.mjs"
 import { SANDBOX_AGENT, startSandboxGateway } from "../lib/sandbox-gateway.mjs"
 import { freePort } from "../lib/server.mjs"
@@ -23,14 +27,11 @@ export const plan = {
   knob: "sandboxEgresses",
   default: 0,
   needs: ["modelProvider"],
-  what: "as root only (the Sandbox isolation step of the stress job runs it): a sandbox turn, run as its own user behind the runner's firewall in a network namespace of its own, installs a package from the registry through the runner's proxy and cannot reach the registry directly; a host outside the chat's policy is refused by the proxy, cannot be reached directly either, and both connections are recorded by the gateway; a team chat's sandboxed turn reaches the model through the runner, its workload certificate and the egress with a token minted for that turn and paid with the team's key; a second message queued behind it calls the model with a token minted for its own turn, never the first turn's; and the first token sent to the egress without the sandbox's certificate is refused",
+  what: "as root only (the Sandbox isolation step of the stress job runs it): a sandbox turn, run as its own user behind the runner's firewall in a network namespace of its own, installs a package from the registry through the runner's proxy and cannot reach the registry directly; a host outside the chat's policy is refused by the proxy, cannot be reached directly either, and both connections are recorded by the gateway; a team chat's sandboxed turn reaches the model through the runner, its workload certificate and the egress with a token minted for that turn and paid with the team's key; a second message queued behind it calls the model with a token minted for its own turn, never the first turn's; and the first token sent to the egress without the sandbox's certificate is refused; and in that team chat, whose profile attaches a github_app connector of the organization's GitHub App, a git fetch of the organization's repository goes through the runner's proxy with an installation token GitHub handed out for that installation, and gets nothing without the runner's credential helper",
   after: 357,
 }
 
-export const waiting = {
-  gitFetchUsesInstallationToken:
-    "P2-5b: a git fetch of the organization's repository uses an installation token (sandboxes.rs still wires NoGithubInstallations and NoProfileConnectors)",
-}
+const GITHUB_OWNER = "stress-org"
 
 const INSTANCE = "sandbox-egress"
 const TURN_UIDS = [20_000, 20_999]
@@ -90,7 +91,53 @@ async function said(stack, conversationId, phrase, label, say, marker = SAYS.egr
   return reported(stack, conversationId, text, label, say, marker)
 }
 
-async function teamProject(run, stack, step, say) {
+const unescaped = (text) =>
+  text
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&")
+
+function formOf(html) {
+  const action = /<form method=post action="([^"]+)"/.exec(html)?.[1]
+  const fields = new URLSearchParams()
+  for (const [, name, value] of html.matchAll(
+    /<input type=hidden name=(\w+) value="([^"]*)">/g,
+  ))
+    fields.set(name, unescaped(value))
+  return action ? { action: unescaped(action), fields } : null
+}
+
+async function registeredApp(admin, github) {
+  const asked = await admin.team.registerGithubApp(GITHUB_OWNER)
+  if (asked.status === "registered") return true
+  const browser = new FormBrowser()
+  const post = (url, fields) =>
+    browser.get(url, { method: "POST", body: fields.toString() })
+  const started = await post(asked.startUrl, new URLSearchParams({ action: "confirm" }))
+  const manifest = formOf(started.text)
+  if (!manifest) return false
+  manifest.fields.set("action", "confirm")
+  const named = new URL(manifest.action)
+  const onGithub = new URL(`${named.pathname}${named.search}`, github.base).toString()
+  const create = formOf((await post(onGithub, manifest.fields)).text)
+  if (!create) return false
+  const created = await post(new URL(create.action, onGithub).toString(), create.fields)
+  if (!created.location) return false
+  const delivered = await browser.get(created.location)
+  if (!delivered.location) return false
+  const shown = await browser.get(
+    new URL(delivered.location, created.location).toString(),
+  )
+  const confirm = formOf(shown.text)
+  if (!confirm) return false
+  confirm.fields.set("action", "confirm")
+  await post(new URL(confirm.action, created.location).toString(), confirm.fields)
+  return (await admin.team.githubApp()).registered === true
+}
+
+async function teamProject(run, stack, step, github, say) {
   const fake = run.stack.fixtures.modelProvider
   const admin = await connectClient(stack.gateway, INSTANCE)
   try {
@@ -107,12 +154,34 @@ async function teamProject(run, stack, step, say) {
       session.membershipId,
     )
     const { revision } = await admin.team.profiles(team.groupId)
+    const profileName = `${base} profile`
     await admin.team.saveProfile(revision, {
       ownerId: team.groupId,
-      name: `${base} profile`,
+      name: profileName,
       agent: SANDBOX_AGENT,
       model: run.stack.profile.model,
     })
+    if (!(await registeredApp(admin, github))) {
+      say("the organization's GitHub App was not registered on the sandbox gateway")
+      return null
+    }
+    const installation = github.install(GITHUB_OWNER)
+    const connector = await admin.team.createConnector(
+      (await admin.team.connectors()).revision,
+      {
+        ownerId: team.groupId,
+        kind: "github_app",
+        name: `${base} repositories`,
+        installationId: installation,
+      },
+    )
+    const profiles = await admin.team.profiles(team.groupId)
+    const profile = profiles.profiles.find((each) => each.name === profileName)
+    await admin.team.attachConnector(
+      profiles.revision,
+      profile?.profileId,
+      connector.connectorId,
+    )
     const account = await admin.modelAccounts.get(team.groupId)
     const keyName = `${base}-team`
     await admin.modelAccounts.setKey(
@@ -133,7 +202,7 @@ async function teamProject(run, stack, step, say) {
       },
     )
     for (const problem of problems) say(problem)
-    return channel ? { keyName } : null
+    return channel ? { keyName, installation } : null
   } finally {
     admin.close()
   }
@@ -194,22 +263,62 @@ function asLocalWorkload(url, token) {
   })
 }
 
-async function turnTokenNeedsWorkloadIdentity(run, stack, step, egress, say) {
+async function gitFetchUsesInstallationToken(stack, step, github, team, say) {
+  const before = stack.gitRequests().length
+  const fetched = await said(
+    stack,
+    team.conversationId,
+    STRESS.egressFetch,
+    `fetch ${step.slot}`,
+    say,
+  )
+  if (!fetched) return
+  if (fetched.fetch !== "0" || fetched.marker !== EGRESS.fetched)
+    say(`the organization's repository was not fetched: ${JSON.stringify(fetched.whole)}`)
+  if (fetched.bare === "0")
+    say("git reached the repository without the runner's credential helper")
+  const handed = new Set(
+    github
+      .installationTokens()
+      .filter((each) => each.installation === team.installation)
+      .map((each) => createHash("sha256").update(each.token).digest("hex")),
+  )
+  const answered = stack
+    .gitRequests()
+    .slice(before)
+    .filter((each) => each.sha256)
+  if (!answered.length) say("the repository's host never saw a credential")
+  for (const each of answered)
+    if (each.user !== "x-access-token" || !handed.has(each.sha256))
+      say(
+        `git sent ${each.user} with a password GitHub never handed out for installation ${team.installation}`,
+      )
+  const recorded = await waitFor(
+    () =>
+      stack
+        .egressConnections()
+        .some((each) => each.host === EGRESS.github && each.port === 443 && each.allowed),
+    20_000,
+  )
+  if (!recorded) say("the gateway did not record the connection to the repository's host")
+}
+
+async function turnTokenNeedsWorkloadIdentity(run, stack, step, egress, github, say) {
   const fake = run.stack.fixtures.modelProvider
-  const made = await teamProject(run, stack, step, say)
-  if (!made) return
+  const made = await teamProject(run, stack, step, github, say)
+  if (!made) return null
   const { keyName } = made
   const before = fake.seen().length
   const text = `${PHRASES.sandboxTurnToken} token ${step.index ?? 0}`
   const conversationId = await startTeamChat(stack, text)
   if (!conversationId) {
     say("the team chat's first message was never listed")
-    return
+    return null
   }
   const next = `${PHRASES.sandboxNextTurn} ${step.index ?? 0}`
   if (!(await stack.type(conversationId, next))) {
     say("the window's composer kept the next turn's message after Send")
-    return
+    return { conversationId, installation: made.installation }
   }
   const answer = await reported(
     stack,
@@ -219,12 +328,12 @@ async function turnTokenNeedsWorkloadIdentity(run, stack, step, egress, say) {
     say,
     SAID.sandboxTurnToken,
   )
-  if (!answer) return
+  if (!answer) return { conversationId, installation: made.installation }
   if (answer.status !== "200") {
     say(
       `the sandboxed team turn's model call answered ${answer.status}: ${JSON.stringify(answer.whole)}\n${egress.log().split("\n").slice(-20).join("\n")}`,
     )
-    return
+    return { conversationId, installation: made.installation }
   }
   const reached = fake
     .seen()
@@ -236,7 +345,7 @@ async function turnTokenNeedsWorkloadIdentity(run, stack, step, egress, say) {
   const token = answer.token ?? ""
   if (!token.startsWith("nt1.")) {
     say(`the sandboxed turn's helper printed no turn token: ${JSON.stringify(token)}`)
-    return
+    return { conversationId, installation: made.installation }
   }
   if (claimsOf(token)?.turn !== answer.execution)
     say(`the first turn's token names ${claimsOf(token)?.turn}, not ${answer.execution}`)
@@ -248,7 +357,7 @@ async function turnTokenNeedsWorkloadIdentity(run, stack, step, egress, say) {
     say,
     SAID.sandboxNextTurn,
   )
-  if (!following) return
+  if (!following) return { conversationId, installation: made.installation }
   if (following.status !== "200")
     say(`the next turn's model call answered ${following.status}`)
   if (following.token === token)
@@ -270,11 +379,13 @@ async function turnTokenNeedsWorkloadIdentity(run, stack, step, egress, say) {
     )
   if (fake.seen().length !== seen)
     say("a turn token without the sandbox's certificate reached the provider")
+  return { conversationId, installation: made.installation }
 }
 
 export default async function sandboxEgressStep(run, step, failures) {
   const say = (message) => failures.push(`sandboxEgress: ${message}`)
   const workloadPort = await freePort()
+  const github = await startFakeGithub()
   let stack
   try {
     stack = await startSandboxGateway(run, {
@@ -282,12 +393,16 @@ export default async function sandboxEgressStep(run, step, failures) {
       instance: INSTANCE,
       isolated: true,
       forward: [workloadPort],
-      environment: {
+      environment: ({ scratch }) => ({
         ...run.stack.fixtures.modelProvider.environment,
         NESSA_MODEL_EGRESS_URL: `https://127.0.0.1:${workloadPort}`,
-      },
+        NESSA_GITHUB_APP: github.app(join(scratch, "github-app.json"), {
+          webUrl: `https://${EGRESS.github}`,
+        }),
+      }),
     })
   } catch (error) {
+    await github.close()
     if (error instanceof CannotRun) throw error
     say(`the sandbox gateway did not start: ${explain(error)}`)
     return
@@ -368,11 +483,20 @@ export default async function sandboxEgressStep(run, step, failures) {
       say(
         `the gateway did not record the allowed and the refused connection: ${JSON.stringify(stack.egressConnections())}`,
       )
-    await turnTokenNeedsWorkloadIdentity(run, stack, step, egress, say)
+    const team = await turnTokenNeedsWorkloadIdentity(
+      run,
+      stack,
+      step,
+      egress,
+      github,
+      say,
+    )
+    if (team) await gitFetchUsesInstallationToken(stack, step, github, team, say)
   } catch (error) {
     say(explain(error))
   } finally {
     await egress?.stop()
     await stack.close()
+    await github.close()
   }
 }
