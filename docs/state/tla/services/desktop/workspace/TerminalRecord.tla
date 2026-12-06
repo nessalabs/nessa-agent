@@ -1,9 +1,9 @@
 ---------------------------- MODULE TerminalRecord ----------------------------
-\* One lane, one terminal record. Safety only.
+\* One lane, one intent. Safety only.
+\* The intent, including the initiator, is written before the helper effect.
+\* Completion does not change that initiator.
 \* An exit observed while inventory is the current input stays queued.
-\* A person's unknown close stays the pending intent until a later input
-\* settles it. The negative controls drop the exit, or audit that close
-\* as the helper.
+\* The negative controls drop the exit, or audit that close as the helper.
 EXTENDS Naturals
 
 VARIABLES step, bound, life, pending, audit, noted
@@ -46,26 +46,28 @@ ApplyExit ==
   /\ pending' = "none"
   /\ UNCHANGED <<step, bound>>
 
-UnknownClose ==
+\* The intent and the audit are the same write, before the shell is killed.
+WriteIntent ==
   /\ step = 2
   /\ life = "running"
   /\ pending = "none"
   /\ pending' = "person"
-  /\ UNCHANGED <<step, bound, life, audit, noted>>
+  /\ audit' = "person"
+  /\ UNCHANGED <<step, bound, life, noted>>
 
+\* Completion. The initiator already on the audit is not rewritten.
 SettleClose ==
   /\ pending = "person"
   /\ life' = "absent"
-  /\ audit' = "person"
   /\ pending' = "none"
-  /\ UNCHANGED <<step, bound, noted>>
+  /\ UNCHANGED <<step, bound, noted, audit>>
 
 Next ==
   \/ BeginInventory
   \/ NoteExit
   \/ FinishInventory
   \/ ApplyExit
-  \/ UnknownClose
+  \/ WriteIntent
   \/ SettleClose
 
 Spec == Init /\ [][Next]_vars
@@ -83,7 +85,8 @@ TypeOK ==
 NoDroppedExit ==
   noted = "applied" => bound /\ life = "ended"
 
-\* A close that removed the row was audited as that person.
+\* A close that removed the row was audited as that person, and the audit
+\* was written with the intent rather than substituted at completion.
 PersonSettled ==
   (life = "absent" /\ audit /= "none") => audit = "person"
 

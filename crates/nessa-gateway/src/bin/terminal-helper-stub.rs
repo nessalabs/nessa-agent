@@ -8,10 +8,7 @@ fn main() {
 #[cfg(unix)]
 mod unix_stub {
     use nessa_gateway::terminal::helper_socket::{bind, same_user};
-    use nessa_gateway::terminal::ipc::{
-        self, HelperMessage, InventoryResume, InventorySession, SessionLife,
-    };
-    use nessa_gateway::terminal::ResumeChange;
+    use nessa_gateway::terminal::ipc::{self, HelperMessage, InventorySession, SessionLife};
     use nessa_gateway::terminal::StartSpec;
     use std::collections::HashMap;
     use std::io::{BufReader, Read};
@@ -22,8 +19,6 @@ mod unix_stub {
     struct Shell {
         pid: i32,
         spec: StartSpec,
-        resume: InventoryResume,
-        resume_revision: u64,
     }
 
     struct Guardian {
@@ -148,8 +143,6 @@ mod unix_stub {
                     spec: shell.spec.clone(),
                     life: SessionLife::Running,
                     program_status: None,
-                    resume: shell.resume.clone(),
-                    resume_revision: shell.resume_revision,
                 })
                 .collect(),
         )
@@ -186,8 +179,6 @@ mod unix_stub {
                                 Shell {
                                     pid,
                                     spec,
-                                    resume: InventoryResume::Unset,
-                                    resume_revision: 0,
                                 },
                             );
                         if std::env::var_os("NESSA_STUB_HOLD_OPEN").is_some() {
@@ -263,31 +254,6 @@ mod unix_stub {
                     .remove(&id);
                 views.remove(&id);
                 vec![HelperMessage::Closed { id, token }]
-            }
-            HelperMessage::ForgetResume {
-                id,
-                token,
-                revision,
-            } => {
-                let reported = if let Some(shell) = shells
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .get_mut(&id)
-                {
-                    let newer = revision.is_some_and(|expected| shell.resume_revision != expected);
-                    if !newer {
-                        shell.resume = InventoryResume::Forgotten;
-                    }
-                    shell.resume_revision
-                } else {
-                    0
-                };
-                vec![HelperMessage::Resume {
-                    id,
-                    change: ResumeChange::Forget,
-                    token,
-                    revision: reported,
-                }]
             }
             HelperMessage::Shutdown => std::process::exit(0),
             _ => Vec::new(),

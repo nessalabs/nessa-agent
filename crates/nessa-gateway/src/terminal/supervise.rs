@@ -42,14 +42,13 @@ struct LiveSession {
 enum ControlFailure {
     TimedOut,
     Stopped,
-    Rejected,
     Failed(String),
 }
 
 fn control_error(failure: ControlFailure) -> TerminalError {
     match failure {
         ControlFailure::Stopped | ControlFailure::TimedOut => TerminalError::Unknown,
-        ControlFailure::Rejected | ControlFailure::Failed(_) => TerminalError::Refused,
+        ControlFailure::Failed(_) => TerminalError::Refused,
     }
 }
 
@@ -61,7 +60,6 @@ struct OpenWait {
 
 struct ControlWait {
     token: u64,
-    enabled: bool,
     wait: Arc<OpenWait>,
 }
 
@@ -269,6 +267,8 @@ struct State {
     peer: u32,
 }
 
+type FrameHook = std::sync::Arc<dyn Fn(HelperMessage) + Send + Sync>;
+
 struct Supervisor {
     spawner: Arc<dyn HelperSpawner>,
     program: PathBuf,
@@ -279,6 +279,8 @@ struct Supervisor {
     state: Mutex<State>,
     changed: Condvar,
     adopt: Mutex<Option<InventoryHook>>,
+    /// The hub's lane. The reader forwards each frame here and does nothing else.
+    frames: Mutex<Option<FrameHook>>,
     /// Advanced only while `state` is held, in the same step that pushes
     /// the message. A caller that queues later gets a higher token, which
     /// is the order the helper applies one control frame at a time.
@@ -378,6 +380,7 @@ impl SupervisedEngine {
             }),
             changed: Condvar::new(),
             adopt: Mutex::new(None),
+            frames: Mutex::new(None),
             next_control: AtomicU64::new(1),
             #[cfg(test)]
             entrants: std::sync::atomic::AtomicUsize::new(0),
@@ -502,9 +505,7 @@ impl TerminalEngine for SupervisedEngine {
                     ControlFailure::TimedOut => {
                         TerminalError::Spawn("terminal helper did not open the session".into())
                     }
-                    ControlFailure::Stopped | ControlFailure::Rejected => {
-                        TerminalError::Unavailable
-                    }
+                    ControlFailure::Stopped => TerminalError::Unavailable,
                 })
             }
         }
@@ -543,21 +544,44 @@ impl TerminalEngine for SupervisedEngine {
         Ok(super::SessionClose::Confirmed)
     }
 
-    fn forget_resume(&self, id: &str, revision: Option<u64>) -> Result<(), TerminalError> {
-        self.supervisor.request(
-            id,
-            HelperMessage::ForgetResume {
-                id: id.to_owned(),
-                token: 0,
-                revision,
-            },
-            WaitOn::Forget,
-        )?;
-        Ok(())
+    fn prepare_open(&self) -> Result<(), TerminalError> {
+        self.ensure_started();
+        if self.supervisor.wait_ready(OPEN_WAIT) {
+            Ok(())
+        } else {
+            Err(TerminalError::Unavailable)
+        }
     }
 
-    fn set_retention(&self, enabled: bool) -> Result<(), TerminalError> {
-        self.supervisor.set_retention(enabled)
+    fn on_frames(&self, hook: std::sync::Arc<dyn Fn(HelperMessage) + Send + Sync>) {
+        *self
+            .supervisor
+            .frames
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(hook);
+    }
+
+    fn apply_frame(&self, message: HelperMessage) {
+        let link = self.supervisor.lock().link;
+        self.supervisor.on_message(link, message);
+    }
+
+    fn retry_close(&self, id: &str) {
+        let queued = {
+            let state = self.supervisor.lock();
+            let Some(writer) = state.writer.clone() else {
+                return;
+            };
+            let token = self.supervisor.allocate_token();
+            writer.push_control(stamp(
+                HelperMessage::Close {
+                    id: id.to_owned(),
+                    token: 0,
+                },
+                token,
+            ))
+        };
+        let _ = queued;
     }
 
     fn note_inventory_applied(&self) {
@@ -772,7 +796,6 @@ impl RemoteTerminal {
 #[derive(Clone, Copy)]
 enum WaitOn {
     Close,
-    Forget,
     Rename,
 }
 
@@ -780,7 +803,6 @@ impl State {
     fn waits(&mut self, wait: WaitOn) -> &mut HashMap<String, Vec<ControlWait>> {
         match wait {
             WaitOn::Close => &mut self.closing,
-            WaitOn::Forget => &mut self.forgetting,
             WaitOn::Rename => &mut self.renaming,
         }
     }
@@ -810,11 +832,6 @@ fn stamp(message: HelperMessage, token: u64) -> HelperMessage {
     match message {
         HelperMessage::Close { id, .. } => HelperMessage::Close { id, token },
         HelperMessage::Rename { id, title, .. } => HelperMessage::Rename { id, title, token },
-        HelperMessage::ForgetResume { id, revision, .. } => HelperMessage::ForgetResume {
-            id,
-            revision,
-            token,
-        },
         other => other,
     }
 }
@@ -847,7 +864,6 @@ impl Supervisor {
                 .or_default()
                 .push(ControlWait {
                     token,
-                    enabled: false,
                     wait: Arc::clone(&pending),
                 });
             (token, writer.push_control(stamp(message, token)))
@@ -947,38 +963,6 @@ impl Supervisor {
         if empty {
             state.waits(wait).remove(id);
         }
-    }
-
-    fn set_retention(&self, enabled: bool) -> Result<(), TerminalError> {
-        #[cfg(test)]
-        self.enter_control();
-        let pending = Arc::new(OpenWait::new());
-        let queued = {
-            let mut state = self.lock();
-            let Some(writer) = state.writer.clone() else {
-                return Err(TerminalError::Unavailable);
-            };
-            let token = self.allocate_token();
-            state.retaining.push(ControlWait {
-                token,
-                enabled,
-                wait: Arc::clone(&pending),
-            });
-            (
-                token,
-                writer.push_control(HelperMessage::Retain { enabled, token }),
-            )
-        };
-        let (token, queued) = queued;
-        if !queued {
-            self.lock().retaining.retain(|held| held.token != token);
-            return Err(TerminalError::Refused);
-        }
-        let result = pending.wait(OPEN_WAIT).map_err(control_error);
-        if result.is_err() {
-            self.lock().retaining.retain(|held| held.token != token);
-        }
-        result
     }
 
     fn settle_closing(&self, sessions: &[InventorySession], omitted: &[String]) {
@@ -1442,7 +1426,7 @@ impl Supervisor {
                     if !supervisor.accept_frame(link, &envelope) {
                         continue;
                     }
-                    supervisor.on_message(link, envelope.message);
+                    supervisor.deliver(link, envelope.message);
                 }
                 supervisor.mark_dead(link);
             })
@@ -1503,6 +1487,19 @@ impl Supervisor {
             }
         }
         self.changed.notify_all();
+    }
+
+    fn deliver(&self, link: u64, message: HelperMessage) {
+        let hook = self
+            .frames
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        if let Some(hook) = hook {
+            hook(message);
+        } else {
+            self.on_message(link, message);
+        }
     }
 
     fn on_message(&self, link: u64, message: HelperMessage) {
@@ -1634,28 +1631,14 @@ impl Supervisor {
                     events.program_status(&id, status);
                 }
             }
-            HelperMessage::Resume {
-                id,
-                change,
-                token,
-                revision,
-            } => {
+            HelperMessage::Resume { id, change } => {
                 let events = self
                     .lock()
                     .sessions
                     .get(&id)
                     .map(|session| Arc::clone(&session.events));
-                let waiter = if matches!(change, super::ResumeChange::Forget) {
-                    take_session(&mut self.lock().forgetting, &id, token)
-                } else {
-                    None
-                };
-                if let Some(waiter) = waiter {
-                    waiter.wait.finish(Ok(()));
-                } else if let Some(events) = events {
-                    if !(matches!(change, super::ResumeChange::Forget) && token != 0) {
-                        events.resume(&id, change, revision);
-                    }
+                if let Some(events) = events {
+                    events.resume(&id, change, 0);
                 }
             }
             HelperMessage::Closed { id, token } => {
@@ -1669,16 +1652,6 @@ impl Supervisor {
                 if let Some(waiter) = waiter {
                     waiter.wait.note_title(title);
                     waiter.wait.finish(Ok(()));
-                }
-            }
-            HelperMessage::Retained { enabled, token } => {
-                let waiter = take_control(&mut self.lock().retaining, token);
-                if let Some(waiter) = waiter {
-                    if waiter.enabled == enabled {
-                        waiter.wait.finish(Ok(()));
-                    } else {
-                        waiter.wait.finish(Err(ControlFailure::Rejected));
-                    }
                 }
             }
             HelperMessage::Fail { id } => {
@@ -1993,17 +1966,6 @@ mod delivery {
         fn program_status(&self, _: &str, _: Option<ProgramStatus>) {}
         fn resume(&self, _: &str, _: crate::terminal::ResumeChange, _: u64) {
             let _held = self.0.lock();
-        }
-    }
-
-    struct CountingEvents(Arc<AtomicU32>);
-
-    impl EngineEvents for CountingEvents {
-        fn exited(&self, _: &str, _: Option<i32>, _: Option<ProgramStatus>) {}
-        fn thread_ended(&self, _: &str) {}
-        fn program_status(&self, _: &str, _: Option<ProgramStatus>) {}
-        fn resume(&self, _: &str, _: crate::terminal::ResumeChange, _: u64) {
-            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
     }
 
@@ -2394,8 +2356,6 @@ mod delivery {
             },
             life: super::ipc::SessionLife::Running,
             program_status: None,
-            resume: super::ipc::InventoryResume::Unset,
-            resume_revision: 0,
         }
     }
 
@@ -2696,147 +2656,40 @@ mod delivery {
     }
 
     #[test]
-    fn a_forget_acknowledgement_completes_only_the_request_it_names() {
-        let (engine, mailbox) = ready_session();
-        let first = Arc::clone(&engine);
-        let first_call = std::thread::spawn(move || first.forget_resume("t", None));
-        let HelperMessage::ForgetResume {
-            token: first_token, ..
-        } = mailbox.recv().expect("first forget")
-        else {
-            panic!("first forget was not queued");
-        };
-        let second = Arc::clone(&engine);
-        let second_call = std::thread::spawn(move || second.forget_resume("t", None));
-        let HelperMessage::ForgetResume {
-            token: second_token,
-            ..
-        } = mailbox.recv().expect("second forget")
-        else {
-            panic!("second forget was not queued");
-        };
-        assert_ne!(first_token, second_token);
-        engine.supervisor.on_message(
-            0,
-            HelperMessage::Resume {
-                id: "t".into(),
-                change: crate::terminal::ResumeChange::Forget,
-                revision: 0,
-                token: 0,
-            },
-        );
-        assert!(engine
-            .supervisor
-            .lock()
-            .forgetting
-            .get("t")
-            .is_some_and(|pending| pending.len() == 2));
-        engine.supervisor.on_message(
-            0,
-            HelperMessage::Resume {
-                id: "t".into(),
-                change: crate::terminal::ResumeChange::Forget,
-                revision: 0,
-                token: first_token,
-            },
-        );
-        assert!(first_call.join().unwrap().is_ok());
-        assert_eq!(
-            engine
-                .supervisor
-                .lock()
-                .forgetting
-                .get("t")
-                .map(|pending| pending.len()),
-            Some(1)
-        );
-        engine.supervisor.on_message(
-            0,
-            HelperMessage::Resume {
-                id: "t".into(),
-                change: crate::terminal::ResumeChange::Forget,
-                revision: 0,
-                token: second_token,
-            },
-        );
-        assert!(second_call.join().unwrap().is_ok());
-        assert!(engine.supervisor.lock().forgetting.is_empty());
-    }
-
-    #[test]
-    fn a_forget_acknowledgement_is_not_a_program_report() {
-        let (engine, mailbox) = ready_session();
-        let reports = Arc::new(AtomicU32::new(0));
-        let counting = Arc::clone(&reports);
-        engine
-            .supervisor
-            .lock()
-            .sessions
-            .get_mut("t")
-            .unwrap()
-            .events = Arc::new(CountingEvents(counting));
-        let calling = Arc::clone(&engine);
-        let call = std::thread::spawn(move || calling.forget_resume("t", None));
-        let HelperMessage::ForgetResume { token, .. } = mailbox.recv().expect("forget") else {
-            panic!("forget was not queued");
-        };
-        engine.supervisor.on_message(
-            0,
-            HelperMessage::Resume {
-                id: "t".into(),
-                change: crate::terminal::ResumeChange::Forget,
-                revision: 0,
-                token,
-            },
-        );
-        assert!(call.join().unwrap().is_ok());
-        assert_eq!(reports.load(std::sync::atomic::Ordering::SeqCst), 0);
-        engine.supervisor.on_message(
-            0,
-            HelperMessage::Resume {
-                id: "t".into(),
-                change: crate::terminal::ResumeChange::Forget,
-                revision: 0,
-                token: 0,
-            },
-        );
-        assert_eq!(reports.load(std::sync::atomic::Ordering::SeqCst), 1);
-    }
-
-    #[test]
-    fn a_late_forget_acknowledgement_is_not_a_program_report() {
+    fn an_exit_after_inventory_is_applied_in_order() {
         let (engine, _mailbox) = ready_session();
-        let reports = Arc::new(AtomicU32::new(0));
-        let counting = Arc::clone(&reports);
-        engine
-            .supervisor
-            .lock()
-            .sessions
-            .get_mut("t")
-            .unwrap()
-            .events = Arc::new(CountingEvents(counting));
-        let token = 4;
-        engine.supervisor.lock().forgetting.insert(
-            "t".into(),
-            vec![super::ControlWait {
-                token,
-                enabled: false,
-                wait: Arc::new(super::OpenWait::new()),
-            }],
-        );
-        engine
-            .supervisor
-            .drop_control("t", super::WaitOn::Forget, token);
-        engine.supervisor.on_message(
-            0,
-            HelperMessage::Resume {
-                id: "t".into(),
-                change: crate::terminal::ResumeChange::Forget,
-                revision: 2,
-                token,
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let recorded = Arc::clone(&order);
+        engine.on_frames(Arc::new(move |message| {
+            let name = match &message {
+                HelperMessage::Inventory { .. } => "inventory",
+                HelperMessage::Exited { .. } => "exited",
+                _ => "other",
+            };
+            recorded.lock().unwrap().push(name);
+        }));
+        let link = engine.supervisor.lock().link;
+        engine.supervisor.deliver(
+            link,
+            HelperMessage::Inventory {
+                sessions: Vec::new(),
+                omitted: Vec::new(),
+                page: 0,
+                done: true,
             },
         );
-        assert_eq!(reports.load(std::sync::atomic::Ordering::SeqCst), 0);
+        engine.supervisor.deliver(
+            link,
+            HelperMessage::Exited {
+                id: "missing".into(),
+                status: Some(0),
+                program_status: None,
+            },
+        );
+        assert_eq!(
+            order.lock().unwrap().as_slice(),
+            ["inventory", "exited"]
+        );
     }
 
     #[test]
@@ -2856,8 +2709,6 @@ mod delivery {
                 HelperMessage::Resume {
                     id: "t".into(),
                     change: crate::terminal::ResumeChange::Forget,
-                    revision: 0,
-                    token: 0,
                 },
             );
         });
@@ -2881,7 +2732,7 @@ mod delivery {
         assert!(matches!(failure, super::ControlFailure::TimedOut));
         assert_eq!(super::control_error(failure), TerminalError::Unknown);
         assert_eq!(
-            super::control_error(super::ControlFailure::Rejected),
+            super::control_error(super::ControlFailure::Failed("rejected".into())),
             TerminalError::Refused
         );
     }

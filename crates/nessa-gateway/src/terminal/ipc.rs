@@ -1,4 +1,4 @@
-use super::{AcceptedRecord, ProgramStatus, ResumeChange, StartSpec};
+use super::{ProgramStatus, ResumeChange, StartSpec};
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
@@ -77,14 +77,6 @@ pub enum HelperMessage {
         token: u64,
         title: String,
     },
-    ForgetResume {
-        id: String,
-        token: u64,
-        /// The helper revision this forget is removing. `None` forgets
-        /// whatever the helper holds now. A revision that is not the current
-        /// one leaves that newer save in place.
-        revision: Option<u64>,
-    },
     Saturated {
         id: String,
         connection: u64,
@@ -108,24 +100,13 @@ pub enum HelperMessage {
         id: String,
         status: Option<ProgramStatus>,
     },
+    /// A command the shell reported. The helper does not store it.
     Resume {
         id: String,
         change: ResumeChange,
-        token: u64,
-        /// The helper's revision of this session's save. A program report
-        /// uses token 0. Any other token is an acknowledgement.
-        revision: u64,
     },
     Fail {
         id: String,
-    },
-    Retain {
-        enabled: bool,
-        token: u64,
-    },
-    Retained {
-        enabled: bool,
-        token: u64,
     },
 }
 
@@ -146,23 +127,6 @@ pub struct InventorySession {
     pub spec: StartSpec,
     pub life: SessionLife,
     pub program_status: Option<ProgramStatus>,
-    pub resume: InventoryResume,
-    /// How many saves this helper has accepted for the session. Zero means
-    /// none. A later save has a greater revision, even in the same second.
-    pub resume_revision: u64,
-}
-
-/// The resume command a session has now.
-///
-/// `Unset` is not a forget: the helper has not been told either way, and a
-/// server that already kept a command leaves it. `Forgotten` is a forget
-/// that happened with no server connected.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "state", rename_all = "snake_case")]
-pub enum InventoryResume {
-    Unset,
-    Saved { record: AcceptedRecord },
-    Forgotten,
 }
 
 pub type InventoryHook = std::sync::Arc<dyn Fn(Vec<InventorySession>, Vec<String>) + Send + Sync>;
@@ -181,7 +145,6 @@ pub fn session_id(message: &HelperMessage) -> Option<&str> {
         | HelperMessage::Closed { id, .. }
         | HelperMessage::Rename { id, .. }
         | HelperMessage::Renamed { id, .. }
-        | HelperMessage::ForgetResume { id, .. }
         | HelperMessage::Saturated { id, .. }
         | HelperMessage::Output { id, .. }
         | HelperMessage::Exited { id, .. }
@@ -189,11 +152,7 @@ pub fn session_id(message: &HelperMessage) -> Option<&str> {
         | HelperMessage::ProgramStatus { id, .. }
         | HelperMessage::Resume { id, .. }
         | HelperMessage::Fail { id } => Some(id),
-        HelperMessage::Ready
-        | HelperMessage::Inventory { .. }
-        | HelperMessage::Shutdown
-        | HelperMessage::Retain { .. }
-        | HelperMessage::Retained { .. } => None,
+        HelperMessage::Ready | HelperMessage::Inventory { .. } | HelperMessage::Shutdown => None,
     }
 }
 
@@ -511,8 +470,6 @@ mod tests {
                 },
                 life: SessionLife::Running,
                 program_status: None,
-                resume: InventoryResume::Unset,
-                resume_revision: 0,
             })
             .collect();
         let whole = HelperMessage::Inventory {
@@ -579,8 +536,6 @@ mod tests {
             },
             life: SessionLife::Exited { status: Some(1) },
             program_status: None,
-            resume: InventoryResume::Unset,
-            resume_revision: 0,
         }];
         let pages = inventory_pages(u64::MAX, sessions);
         assert_eq!(pages.len(), 1);

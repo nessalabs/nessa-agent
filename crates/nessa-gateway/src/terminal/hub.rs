@@ -3,8 +3,6 @@
 use super::*;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-#[cfg(test)]
-use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use tokio::sync::{mpsc, watch};
@@ -85,16 +83,10 @@ struct ResumeBody {
 struct Resume {
     store: Arc<dyn ResumeStore>,
     processes: Arc<dyn Processes>,
-    /// One lock for the resume record. A second transition waits from the
-    /// read of the phase through the helper ask and the commit. The mutex
-    /// itself is not held across the ask; `depth` is, so the ask can take
-    /// its own locks and the same thread can re-enter.
+    /// One lock for the resume record. A second transition waits until this
+    /// one commits. The same thread can re-enter.
     body: Mutex<ResumeBody>,
     wake: Condvar,
-    /// Set by a test that needs one settings update to wait inside the
-    /// critical section, after the lock is held and before the store.
-    #[cfg(test)]
-    settings_hold: Mutex<Option<Arc<SettingsHold>>>,
     /// Runs once after a restore has listed the saved ids and before it
     /// takes the lock, so a test can forget or disable in that gap.
     #[cfg(test)]
@@ -108,56 +100,6 @@ struct Resume {
 /// Held for one resume transition, including a re-entry on the same thread.
 pub(crate) struct ResumeHold<'a> {
     resume: &'a Resume,
-}
-
-/// A test pause inside `set_resume_settings`, after the settings lock is
-/// held. `arrivals` counts callers that have reached that lock.
-#[cfg(test)]
-pub(crate) struct SettingsHold {
-    entered: Mutex<bool>,
-    entered_wake: Condvar,
-    release: Mutex<bool>,
-    release_wake: Condvar,
-    arrivals: AtomicUsize,
-}
-
-#[cfg(test)]
-impl SettingsHold {
-    fn new() -> Arc<Self> {
-        Arc::new(Self {
-            entered: Mutex::new(false),
-            entered_wake: Condvar::new(),
-            release: Mutex::new(false),
-            release_wake: Condvar::new(),
-            arrivals: AtomicUsize::new(0),
-        })
-    }
-
-    pub(crate) fn wait_entered(&self) {
-        let mut entered = self
-            .entered
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        while !*entered {
-            entered = self
-                .entered_wake
-                .wait(entered)
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-        }
-    }
-
-    pub(crate) fn arrivals(&self) -> usize {
-        self.arrivals.load(Ordering::SeqCst)
-    }
-
-    pub(crate) fn release(&self) {
-        let mut release = self
-            .release
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *release = true;
-        self.release_wake.notify_all();
-    }
 }
 
 impl Drop for ResumeHold<'_> {
@@ -186,19 +128,6 @@ impl Resume {
     fn hold(&self) -> ResumeHold<'_> {
         let id = std::thread::current().id();
         let mut body = self.body();
-        #[cfg(test)]
-        let owns = body.owner == Some(id);
-        #[cfg(test)]
-        if !owns {
-            if let Some(hold) = self
-                .settings_hold
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .as_ref()
-            {
-                hold.arrivals.fetch_add(1, Ordering::SeqCst);
-            }
-        }
         while body.depth > 0 && body.owner != Some(id) {
             body = self
                 .wake
@@ -221,6 +150,11 @@ impl Resume {
 
     fn frozen(&self) -> bool {
         self.body().frozen
+    }
+
+    fn held_by_current_thread(&self) -> bool {
+        let body = self.body();
+        body.depth > 0 && body.owner == Some(std::thread::current().id())
     }
 
     fn set_frozen(&self, frozen: bool) {
@@ -372,7 +306,20 @@ impl Resume {
     }
 
     fn forget(&self, id: &str, audit: ResumeAudit) -> Result<(), String> {
-        let generation = self.file_generation(id).unwrap_or(0);
+        let Some(generation) = self.file_generation(id) else {
+            if self.pending_of(id).is_none() {
+                return Ok(());
+            }
+            let pending = self.pending_replacing(id, None);
+            return self.commit(ResumeWrite {
+                settings: None,
+                phase: None,
+                pending: Some(pending),
+                save: Vec::new(),
+                remove: Vec::new(),
+                audits: Vec::new(),
+            });
+        };
         self.forget_generation(id, generation, audit)
     }
 }
@@ -524,6 +471,9 @@ pub struct TerminalHub {
     /// A test pause before a dirty title is read inside its transaction.
     #[cfg(test)]
     before_title_reconcile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// The title tell started from the lane, so a test can wait for it.
+    #[cfg(test)]
+    title_reconcile: Mutex<Option<std::thread::JoinHandle<()>>>,
     me: std::sync::Weak<TerminalHub>,
 }
 
@@ -558,6 +508,14 @@ impl EngineEvents for HubEvents {
         let Some(hub) = self.0.upgrade() else {
             return;
         };
+        if hub
+            .resume
+            .as_ref()
+            .is_some_and(|resume| resume.held_by_current_thread())
+        {
+            hub.resume_changed(terminal, change, revision);
+            return;
+        }
         let terminal = terminal.to_owned();
         hub.post(move |hub| hub.resume_changed(&terminal, change, revision));
     }
@@ -632,8 +590,6 @@ impl TerminalHub {
                 }),
                 wake: Condvar::new(),
                 #[cfg(test)]
-                settings_hold: Mutex::new(None),
-                #[cfg(test)]
                 resume_window: Mutex::new(None),
                 #[cfg(test)]
                 admission_window: Mutex::new(None),
@@ -654,6 +610,8 @@ impl TerminalHub {
             lane_tx,
             #[cfg(test)]
             before_title_reconcile: Mutex::new(None),
+            #[cfg(test)]
+            title_reconcile: Mutex::new(None),
             me: me.clone(),
         });
         let lane_hub = Arc::downgrade(&hub);
@@ -662,6 +620,17 @@ impl TerminalHub {
             .spawn(move || super::lane::run(lane_hub, lane_rx))
             .expect("terminal lane");
         if let Some(engine) = hooked {
+            let weak = Arc::downgrade(&hub);
+            engine.on_frames(Arc::new(move |message| {
+                let Some(hub) = weak.upgrade() else {
+                    return;
+                };
+                hub.post(move |hub| {
+                    if let Some(engine) = &hub.engine {
+                        engine.apply_frame(message);
+                    }
+                });
+            }));
             let weak = Arc::downgrade(&hub);
             engine.on_inventory(Arc::new(move |sessions, omitted| {
                 let Some(hub) = weak.upgrade() else {
@@ -807,6 +776,18 @@ impl TerminalHub {
         let lease = self.terminal_gate(id);
         let _held = lease.gate.lock();
         body()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn finish_title_reconcile(&self) {
+        let handle = self
+            .title_reconcile
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        if let Some(handle) = handle {
+            let _ = handle.join();
+        }
     }
 
     #[cfg(test)]
@@ -989,15 +970,66 @@ impl TerminalHub {
         request: OpenRequest,
         shell: PathBuf,
     ) -> Result<TerminalEntry, TerminalError> {
-        if !super::lane::on_this_thread() {
-            return self.on_lane(move |hub| hub.open(request, shell));
+        if super::lane::on_this_thread() {
+            let id = match &request.reopen {
+                Some(reopen) => reopen.id.clone(),
+                None => format!("t_{}", uuid::Uuid::new_v4().simple()),
+            };
+            let key = id.clone();
+            return self.with_terminal_tx(&key, || self.open_in(request, shell, id));
+        }
+        if let Some(engine) = &self.engine {
+            engine.prepare_open()?;
         }
         let id = match &request.reopen {
             Some(reopen) => reopen.id.clone(),
             None => format!("t_{}", uuid::Uuid::new_v4().simple()),
         };
+        let shell_display = shell.to_string_lossy().into_owned();
+        let reserved = {
+            let request = request.clone();
+            let shell_display = shell_display.clone();
+            let id = id.clone();
+            self.on_lane(move |hub| hub.reserve(&request, &shell_display, id))?
+        };
+        let (entry, engine) = match reserved {
+            Reserved::Existing(entry) => return Ok(entry),
+            Reserved::New { entry, engine } => (entry, engine),
+        };
+        let spec = StartSpec {
+            folder: request.folder.clone(),
+            shell,
+            kind: request.kind.clone(),
+            size: request.size,
+            resume_token: self.resume_token(),
+            resume: request.reopen.clone().map(|reopen| reopen.start),
+            identity: Some(super::SessionIdentity {
+                organization: request.owner.organization.clone(),
+                principal: request.owner.principal.clone(),
+                request_id: entry.request_id.clone(),
+                title: entry.title.clone(),
+                channel_id: entry.channel_id.clone(),
+                conversation_id: entry.conversation_id.clone(),
+                runs_on: entry.runs_on.clone(),
+                started_at_ms: entry.started_at_ms,
+            }),
+        };
+        let events: Arc<dyn EngineEvents> = Arc::new(HubEvents(self.me.clone()));
+        let owner = request.owner.clone();
+        let id = entry.id.clone();
         let key = id.clone();
-        self.with_terminal_tx(&key, || self.open_in(request, shell, id))
+        self.with_terminal_tx(&key, || {
+            let started = {
+                let reservation = Reservation {
+                    hub: self,
+                    id: &entry.id,
+                };
+                let started = engine.start(&entry.id, &spec, events);
+                std::mem::forget(reservation);
+                started
+            };
+            self.on_lane(move |hub| hub.commit(&owner, &id, started))
+        })
     }
 
     fn open_in(
@@ -1256,21 +1288,7 @@ impl TerminalHub {
 
     fn apply_resume(&self, id: &str, session: &ipc::InventorySession) {
         if matches!(session.life, ipc::SessionLife::Exited { .. }) {
-            self.resume_changed(id, ResumeChange::Forget, session.resume_revision);
-            return;
-        }
-        match &session.resume {
-            ipc::InventoryResume::Unset => {}
-            ipc::InventoryResume::Saved { record } => {
-                self.resume_changed(
-                    id,
-                    ResumeChange::Saved(record.clone()),
-                    session.resume_revision,
-                );
-            }
-            ipc::InventoryResume::Forgotten => {
-                self.resume_changed(id, ResumeChange::Forget, session.resume_revision)
-            }
+            self.resume_changed(id, ResumeChange::Forget, 0);
         }
     }
 
@@ -1572,12 +1590,67 @@ impl TerminalHub {
 
     /// End `id` and take it off the list.
     pub fn close(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
-        if !super::lane::on_this_thread() {
-            let owner = owner.clone();
-            let id = id.to_owned();
-            return self.on_lane(move |hub| hub.close(&owner, &id));
+        if super::lane::on_this_thread() {
+            return self.with_terminal_tx(id, || self.close_in(owner, id));
         }
-        self.with_terminal_tx(id, || self.close_in(owner, id))
+        let owner = owner.clone();
+        let id = id.to_owned();
+        let key = id.clone();
+        self.with_terminal_tx(&key, || {
+            self.on_lane({
+                let owner = owner.clone();
+                let id = id.clone();
+                move |hub| hub.arm_close(&owner, &id)
+            })?;
+            let outcome = match &self.engine {
+                Some(engine) => engine.close_session(&id),
+                None => Ok(super::SessionClose::Local),
+            };
+            self.on_lane(move |hub| hub.finish_close(&owner, &id, outcome))
+        })
+    }
+
+    /// The close intent and the saved-file removal, before the shell is killed.
+    fn arm_close(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
+        let owned = self
+            .lock()
+            .terminals
+            .iter()
+            .any(|live| live.entry.id == id && &live.owner == owner);
+        if !owned {
+            return Err(TerminalError::NotFound);
+        }
+        self.keep_close_initiator(id, &resume::actor(owner))
+    }
+
+    fn finish_close(
+        &self,
+        owner: &TerminalOwner,
+        id: &str,
+        outcome: Result<super::SessionClose, TerminalError>,
+    ) -> Result<(), TerminalError> {
+        let initiator = resume::actor(owner);
+        let confirmed = match outcome {
+            Ok(close) => matches!(close, super::SessionClose::Confirmed),
+            Err(error) => {
+                if matches!(error, TerminalError::Refused) {
+                    self.clear_refused_close(id, &initiator)?;
+                }
+                return Err(error);
+            }
+        };
+        let Some(mut running) = self.take_running(id, Some(owner)) else {
+            if confirmed {
+                self.forget_kept(id, true, &initiator)?;
+                return Ok(());
+            }
+            return Err(TerminalError::NotFound);
+        };
+        if !confirmed {
+            let _ = running.send(EngineCommand::Close);
+        }
+        self.forget_kept(id, true, &initiator)?;
+        Ok(())
     }
 
     fn close_in(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
@@ -1674,6 +1747,7 @@ impl TerminalHub {
         let Some(resume) = &self.resume else {
             return Ok(());
         };
+        let _hold = resume.hold();
         let generation = resume.file_generation(id).unwrap_or(0);
         let pending = resume.pending_replacing(
             id,
@@ -1791,18 +1865,60 @@ impl TerminalHub {
     }
 
     /// The person's own name for `id`; every list shows it from now on.
+    ///
+    /// The helper's answer is not a lane input the caller may wait for on the
+    /// lane. The wait runs on this thread, between the check and the commit.
     pub fn rename(
         &self,
         owner: &TerminalOwner,
         id: &str,
         title: String,
     ) -> Result<(), TerminalError> {
-        if !super::lane::on_this_thread() {
-            let owner = owner.clone();
-            let id = id.to_owned();
-            return self.on_lane(move |hub| hub.rename(&owner, &id, title));
+        if super::lane::on_this_thread() {
+            return self.with_terminal_tx(id, || self.rename_in(owner, id, title));
         }
-        self.with_terminal_tx(id, || self.rename_in(owner, id, title))
+        let owner = owner.clone();
+        let id = id.to_owned();
+        let key = id.clone();
+        self.with_terminal_tx(&key, || {
+            let pending = self.on_lane({
+                let owner = owner.clone();
+                let id = id.clone();
+                let title = title.clone();
+                move |hub| hub.rename_pending(&owner, &id, &title)
+            })?;
+            let Some(title) = pending else {
+                return Ok(());
+            };
+            let recorded = if let Some(engine) = &self.engine {
+                engine.rename_session(&id, &title)?
+            } else {
+                None
+            };
+            let title = match recorded {
+                Some(recorded) => recorded.title,
+                None => title,
+            };
+            self.on_lane(move |hub| hub.commit_rename(&owner, &id, title))
+        })
+    }
+
+    fn rename_pending(
+        &self,
+        owner: &TerminalOwner,
+        id: &str,
+        title: &str,
+    ) -> Result<Option<String>, TerminalError> {
+        let hub = self.lock();
+        let live = hub
+            .terminals
+            .iter()
+            .find(|live| live.entry.id == id && &live.owner == owner)
+            .ok_or(TerminalError::NotFound)?;
+        if live.entry.title == title {
+            return Ok(None);
+        }
+        Ok(Some(title.to_owned()))
     }
 
     fn rename_in(
@@ -1811,26 +1927,27 @@ impl TerminalHub {
         id: &str,
         title: String,
     ) -> Result<(), TerminalError> {
-        {
-            let hub = self.lock();
-            let live = hub
-                .terminals
-                .iter()
-                .find(|live| live.entry.id == id && &live.owner == owner)
-                .ok_or(TerminalError::NotFound)?;
-            if live.entry.title == title {
-                return Ok(());
-            }
-        }
+        let Some(title) = self.rename_pending(owner, id, &title)? else {
+            return Ok(());
+        };
         let recorded = if let Some(engine) = &self.engine {
             engine.rename_session(id, &title)?
         } else {
             None
         };
-        let title = match &recorded {
-            Some(recorded) => recorded.title.clone(),
+        let title = match recorded {
+            Some(recorded) => recorded.title,
             None => title,
         };
+        self.commit_rename(owner, id, title)
+    }
+
+    fn commit_rename(
+        &self,
+        owner: &TerminalOwner,
+        id: &str,
+        title: String,
+    ) -> Result<(), TerminalError> {
         if let Some(resume) = &self.resume {
             let _hold = resume.hold();
             if let Some(mut saved) = self.saved_terminal(id, None) {

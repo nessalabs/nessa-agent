@@ -1,7 +1,7 @@
 use super::batch::BatchSlot;
 use super::engine::{GhosttyEngine, PumpCommand, SessionPump};
 use super::helper_socket::{bind, same_user};
-use super::ipc::{self, HelperMessage, InventoryResume, InventorySession, SessionLife};
+use super::ipc::{self, HelperMessage, InventorySession, SessionLife};
 use super::{
     EngineEvents, Processes, ProgramStatus, ResumeChange, StartSpec, SystemProcesses, ViewKey,
 };
@@ -10,7 +10,6 @@ use std::collections::{HashMap, VecDeque};
 use std::io::{BufReader, Read};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
 struct Outbox {
@@ -68,13 +67,10 @@ struct Record {
     spec: StartSpec,
     life: SessionLife,
     program_status: Option<ProgramStatus>,
-    resume: InventoryResume,
-    resume_revision: u64,
 }
 
 struct Link {
     slot: Mutex<LinkSlot>,
-    retain: AtomicBool,
     #[cfg(test)]
     before_send: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
@@ -84,10 +80,9 @@ struct LinkSlot {
 }
 
 impl Link {
-    fn new(retain: bool) -> Self {
+    fn new() -> Self {
         Self {
             slot: Mutex::new(LinkSlot { outbox: None }),
-            retain: AtomicBool::new(retain),
             #[cfg(test)]
             before_send: Mutex::new(None),
         }
@@ -186,23 +181,18 @@ impl EngineEvents for HelperEvents {
     }
 
     fn resume(&self, terminal: &str, change: ResumeChange, _revision: u64) {
-        let mut records = self
+        let known = self
             .records
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let revision = match records.get_mut(terminal) {
-            None => None,
-            Some(record) => note_resume(record, self.link.retain.load(Ordering::Acquire), &change)
-                .then_some(record.resume_revision),
-        };
-        if let Some(revision) = revision {
-            self.send(HelperMessage::Resume {
-                id: terminal.to_owned(),
-                change,
-                token: 0,
-                revision,
-            });
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .contains_key(terminal);
+        if !known {
+            return;
         }
+        self.send(HelperMessage::Resume {
+            id: terminal.to_owned(),
+            change,
+        });
     }
 
     fn thread_ended(&self, terminal: &str) {
@@ -243,7 +233,7 @@ pub fn engine_main() {
         Err(_) => std::process::exit(1),
     };
     let records = Arc::new(Mutex::new(HashMap::new()));
-    let link = Arc::new(Link::new(true));
+    let link = Arc::new(Link::new());
     serve(listener, engine, generation, records, link);
     runtime.shutdown();
 }
@@ -334,8 +324,6 @@ fn snapshot(generation: u64, records: &HashMap<String, Record>) -> Vec<HelperMes
                 spec: record.spec.clone(),
                 life: record.life.clone(),
                 program_status: record.program_status.clone(),
-                resume: record.resume.clone(),
-                resume_revision: record.resume_revision,
             })
             .collect(),
     )
@@ -561,15 +549,6 @@ fn dispatch(
             }
             outbox.push(Item::Control(HelperMessage::Closed { id, token }));
         }
-        HelperMessage::ForgetResume {
-            id,
-            token,
-            revision,
-        } => forget_resume(sessions, link, id, token, revision),
-        HelperMessage::Retain { enabled, token } => {
-            set_retention(sessions, link, enabled);
-            link.send(HelperMessage::Retained { enabled, token });
-        }
         _ => {}
     }
 }
@@ -586,8 +565,6 @@ fn begin_record(sessions: &Mutex<HashMap<String, Record>>, id: &str, spec: Start
             spec,
             life: SessionLife::Running,
             program_status: None,
-            resume: InventoryResume::Unset,
-            resume_revision: 0,
         },
     );
     true
@@ -630,23 +607,6 @@ fn record_title(sessions: &Mutex<HashMap<String, Record>>, id: &str, title: Stri
     true
 }
 
-fn note_resume(record: &mut Record, retain: bool, change: &super::ResumeChange) -> bool {
-    match change {
-        super::ResumeChange::Saved(_) if !retain => false,
-        super::ResumeChange::Saved(saved) => {
-            record.resume_revision = record.resume_revision.saturating_add(1);
-            record.resume = InventoryResume::Saved {
-                record: saved.clone(),
-            };
-            true
-        }
-        super::ResumeChange::Forget => {
-            record.resume = InventoryResume::Forgotten;
-            true
-        }
-    }
-}
-
 fn enqueue_view(outbox: &Arc<Outbox>, id: String, connection: u64, view: String) -> Arc<BatchSlot> {
     let slot = BatchSlot::new();
     let queued = Arc::downgrade(&slot);
@@ -668,35 +628,6 @@ fn enqueue_view(outbox: &Arc<Outbox>, id: String, connection: u64, view: String)
     slot
 }
 
-fn forget_resume(
-    sessions: &Mutex<HashMap<String, Record>>,
-    link: &Link,
-    id: String,
-    token: u64,
-    revision: Option<u64>,
-) {
-    let mut records = pumps(sessions);
-    let reported = if let Some(record) = records.get_mut(&id) {
-        let newer = revision.is_some_and(|expected| record.resume_revision != expected);
-        if !newer {
-            record.resume = InventoryResume::Forgotten;
-        }
-        record.resume_revision
-    } else {
-        0
-    };
-    link.send(HelperMessage::Resume {
-        id,
-        change: super::ResumeChange::Forget,
-        token,
-        revision: reported,
-    });
-}
-
-fn set_retention(_sessions: &Mutex<HashMap<String, Record>>, link: &Link, enabled: bool) {
-    link.retain.store(enabled, Ordering::Release);
-}
-
 fn send(sessions: &Mutex<HashMap<String, Record>>, id: &str, command: PumpCommand) {
     if let Some(record) = pumps(sessions).get(id) {
         if let Some(pump) = &record.pump {
@@ -708,14 +639,13 @@ fn send(sessions: &Mutex<HashMap<String, Record>>, id: &str, command: PumpComman
 #[cfg(test)]
 mod record_order {
     use super::{
-        begin_record, inventory, record_resize, record_title, set_retention, store_pump,
+        begin_record, inventory, record_resize, record_title, store_pump,
         HelperEvents, HelperMessage, Link, SessionLife,
     };
     use crate::terminal::{AcceptedRecord, EngineEvents, GridSize, ResumeChange, TerminalKind};
     use std::collections::HashMap;
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Barrier, Mutex};
+    use std::sync::{Arc, Mutex};
 
     #[test]
     fn a_queued_view_does_not_keep_the_outbox() {
@@ -734,7 +664,7 @@ mod record_order {
     #[test]
     fn an_exit_before_the_pump_is_stored_stays_exited() {
         let records = Arc::new(Mutex::new(HashMap::new()));
-        let link = Arc::new(Link::new(true));
+        let link = Arc::new(Link::new());
         assert!(begin_record(
             &records,
             "t",
@@ -762,7 +692,7 @@ mod record_order {
     #[test]
     fn a_pump_that_ends_is_absent_from_the_next_inventory() {
         let records = Arc::new(Mutex::new(HashMap::new()));
-        let link = Arc::new(Link::new(true));
+        let link = Arc::new(Link::new());
         assert!(begin_record(&records, "t", spec(None)));
         store_pump(&records, "t", super::SessionPump::open());
         let events = HelperEvents {
@@ -786,7 +716,7 @@ mod record_order {
     #[test]
     fn a_program_that_exited_while_its_pump_serves_the_screen_stays_in_the_inventory() {
         let records = Arc::new(Mutex::new(HashMap::new()));
-        let link = Arc::new(Link::new(true));
+        let link = Arc::new(Link::new());
         assert!(begin_record(&records, "t", spec(None)));
         store_pump(&records, "t", super::SessionPump::open());
         HelperEvents {
@@ -872,248 +802,52 @@ mod record_order {
         );
     }
 
-    fn saved(argv: &str) -> ResumeChange {
-        ResumeChange::Saved(AcceptedRecord {
-            pid: 7,
-            started: None,
-            uid: 1,
-            argv: vec![argv.into()],
-            cwd: None,
-            owner_cwd: None,
-            time: 1,
-        })
-    }
-
     #[test]
-    fn a_save_while_retention_is_off_does_not_become_saved() {
+    fn a_reported_command_is_forwarded_and_not_stored() {
         let records = Arc::new(Mutex::new(HashMap::new()));
-        let link = Arc::new(Link::new(true));
+        let link = Arc::new(Link::new());
+        let outbox = {
+            let outbox = Arc::new(super::Outbox {
+                items: Mutex::new(std::collections::VecDeque::new()),
+                wake: std::sync::Condvar::new(),
+            });
+            link.publish(&records, 1, Arc::clone(&outbox));
+            outbox
+        };
         assert!(begin_record(&records, "t", spec(None)));
-        let events = HelperEvents {
-            records: Arc::clone(&records),
-            link: Arc::clone(&link),
-        };
-        events.resume("t", saved("nvim"), 0);
-        set_retention(&records, &link, false);
-        events.resume("t", saved("vim"), 0);
-        let pages = inventory(1, &records);
-        let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
-            panic!("snapshot");
-        };
-        match &sessions[0].resume {
-            crate::terminal::ipc::InventoryResume::Saved { record } => {
-                assert_eq!(record.argv, vec!["nvim".to_owned()]);
-            }
-            other => panic!("retention off left the earlier save, got {other:?}"),
-        }
-        set_retention(&records, &link, true);
-        events.resume("t", saved("vim"), 0);
-        let pages = inventory(1, &records);
-        let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
-            panic!("snapshot");
-        };
-        assert!(matches!(
-            sessions[0].resume,
-            crate::terminal::ipc::InventoryResume::Saved { .. }
-        ));
-    }
-
-    fn published(
-        records: &Mutex<HashMap<String, super::Record>>,
-        link: &Link,
-    ) -> Arc<super::Outbox> {
-        let outbox = Arc::new(super::Outbox {
-            items: Mutex::new(std::collections::VecDeque::new()),
-            wake: std::sync::Condvar::new(),
-        });
-        link.publish(records, 1, Arc::clone(&outbox));
-        outbox
-    }
-
-    fn queued(outbox: &super::Outbox) -> Vec<HelperMessage> {
-        let mut messages = Vec::new();
-        while let Some(item) = outbox.try_pop() {
-            let super::Item::Control(message) = item else {
-                panic!("view frame");
-            };
-            messages.push(message);
-        }
-        messages
-    }
-
-    fn resume_changes<'a>(messages: &'a [HelperMessage], id: &str) -> Vec<&'a ResumeChange> {
-        messages
-            .iter()
-            .filter_map(|message| match message {
-                HelperMessage::Resume {
-                    id: session,
-                    change,
-                    token: _,
-                    revision: _,
-                } if session == id => Some(change),
-                _ => None,
-            })
-            .collect()
-    }
-
-    fn saved_after_forget(changes: &[&ResumeChange]) -> bool {
-        let mut forgotten = false;
-        for change in changes {
-            match change {
-                ResumeChange::Forget => forgotten = true,
-                ResumeChange::Saved(_) if forgotten => return true,
-                ResumeChange::Saved(_) => {}
-            }
-        }
-        false
-    }
-
-    fn pass_during_save(link: &Link, forget: impl FnOnce() + Send + 'static, save: impl FnOnce()) {
-        let barrier = Arc::new(Barrier::new(2));
-        let once = Arc::new(AtomicBool::new(false));
-        let wait = Arc::clone(&barrier);
-        let first = Arc::clone(&once);
-        *link.before_send.lock().unwrap() = Some(Arc::new(move || {
-            if first.swap(true, Ordering::SeqCst) {
-                return;
-            }
-            wait.wait();
-        }));
-        let passed = {
-            let barrier = Arc::clone(&barrier);
-            std::thread::spawn(move || {
-                barrier.wait();
-                forget();
-            })
-        };
-        save();
-        passed.join().unwrap();
-    }
-
-    #[test]
-    fn a_save_notification_is_not_published_after_the_forget_that_passed_it() {
-        let records = Arc::new(Mutex::new(HashMap::new()));
-        let link = Arc::new(Link::new(true));
-        let outbox = published(&records, &link);
-        assert!(begin_record(&records, "t", spec(None)));
-        let saving = Arc::clone(&records);
-        let forgetting = Arc::clone(&records);
-        let saved_link = Arc::clone(&link);
-        let forgotten_link = Arc::clone(&link);
-        pass_during_save(
-            &link,
-            move || super::forget_resume(&forgetting, &forgotten_link, "t".into(), 1, None),
-            move || {
-                HelperEvents {
-                    records: saving,
-                    link: saved_link,
-                }
-                .resume("t", saved("nvim"), 0);
-            },
-        );
-        let messages = queued(&outbox);
-        let changes = resume_changes(&messages, "t");
-        assert!(!saved_after_forget(&changes), "{changes:?}");
-        assert!(matches!(changes.first(), Some(ResumeChange::Saved(_))));
-        assert!(matches!(changes.last(), Some(ResumeChange::Forget)));
-        let pages = inventory(1, &records);
-        let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
-            panic!("snapshot");
-        };
-        assert!(matches!(
-            sessions[0].resume,
-            crate::terminal::ipc::InventoryResume::Forgotten
-        ));
-    }
-
-    #[test]
-    fn a_forget_of_an_older_save_leaves_a_newer_one() {
-        let records = Arc::new(Mutex::new(HashMap::new()));
-        let link = Arc::new(Link::new(true));
-        assert!(begin_record(&records, "t", spec(None)));
-        let events = HelperEvents {
-            records: Arc::clone(&records),
-            link: Arc::clone(&link),
-        };
-        events.resume("t", saved("nvim"), 0);
-        events.resume("t", saved("vim"), 0);
-        super::forget_resume(&records, &link, "t".into(), 1, Some(1));
-        let pages = inventory(1, &records);
-        let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
-            panic!("snapshot");
-        };
-        match &sessions[0].resume {
-            crate::terminal::ipc::InventoryResume::Saved { record } => {
-                assert_eq!(record.argv, vec!["vim".to_owned()]);
-                assert_eq!(record.time, 1);
-            }
-            other => panic!("newer save was forgotten: {other:?}"),
-        }
-        assert_eq!(sessions[0].resume_revision, 2);
-        super::forget_resume(&records, &link, "t".into(), 2, Some(2));
-        let pages = inventory(1, &records);
-        let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
-            panic!("snapshot");
-        };
-        assert!(matches!(
-            sessions[0].resume,
-            crate::terminal::ipc::InventoryResume::Forgotten
-        ));
-    }
-
-    #[test]
-    fn turning_retention_off_does_not_forget_a_save_already_taken() {
-        let records = Arc::new(Mutex::new(HashMap::new()));
-        let link = Arc::new(Link::new(true));
-        let outbox = published(&records, &link);
-        assert!(begin_record(&records, "kept", spec(None)));
-        assert!(begin_record(&records, "live", spec(None)));
         HelperEvents {
             records: Arc::clone(&records),
-            link: Arc::clone(&link),
+            link,
         }
-        .resume("kept", saved("nvim"), 0);
-        let saving = Arc::clone(&records);
-        let saved_link = Arc::clone(&link);
-        let forgetting = Arc::clone(&records);
-        let forgotten_link = Arc::clone(&link);
-        pass_during_save(
-            &link,
-            move || super::set_retention(&forgetting, &forgotten_link, false),
-            move || {
-                HelperEvents {
-                    records: saving,
-                    link: saved_link,
-                }
-                .resume("live", saved("vim"), 0);
-            },
+        .resume(
+            "t",
+            ResumeChange::Saved(AcceptedRecord {
+                pid: 7,
+                started: None,
+                uid: 1,
+                argv: vec!["nvim".into()],
+                cwd: None,
+                owner_cwd: None,
+                time: 1,
+            }),
+            0,
         );
-        let messages = queued(&outbox);
-        for id in ["kept", "live"] {
-            assert!(
-                resume_changes(&messages, id)
-                    .iter()
-                    .all(|change| !matches!(change, ResumeChange::Forget)),
-                "{id}: retention off waits for the settings commit, {messages:?}"
-            );
+        let mut forwarded = false;
+        while let Some(item) = outbox.try_pop() {
+            let super::Item::Control(message) = item else {
+                continue;
+            };
+            if let HelperMessage::Resume { id, change } = message {
+                assert_eq!(id, "t");
+                assert!(matches!(change, ResumeChange::Saved(_)));
+                forwarded = true;
+            }
         }
-        assert!(matches!(
-            resume_changes(&messages, "live").first(),
-            Some(ResumeChange::Saved(_))
-        ));
+        assert!(forwarded);
         let pages = inventory(1, &records);
         let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
             panic!("snapshot");
         };
-        for id in ["kept", "live"] {
-            let session = sessions.iter().find(|session| session.id == id).unwrap();
-            assert!(
-                matches!(
-                    session.resume,
-                    crate::terminal::ipc::InventoryResume::Saved { .. }
-                ),
-                "{id}"
-            );
-        }
+        assert_eq!(sessions[0].id, "t");
     }
 }

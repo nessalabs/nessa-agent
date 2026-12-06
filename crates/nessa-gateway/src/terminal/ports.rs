@@ -12,8 +12,8 @@ pub trait EngineEvents: Send + Sync {
     fn thread_ended(&self, terminal: &str);
     /// The terminal's effective OSC 7501 program status changed.
     fn program_status(&self, terminal: &str, status: Option<ProgramStatus>);
-    /// The terminal's OSC 7577 record changed. `revision` is the helper's
-    /// revision of that report. The file stores it when the commit lands.
+    /// The shell reported an OSC 7577 command. The helper does not store it.
+    /// `revision` is unused; the gateway store is the only copy.
     fn resume(&self, _terminal: &str, _change: ResumeChange, _revision: u64) {}
     /// What reads the processes a resume report names.
     fn processes(&self) -> Arc<dyn Processes> {
@@ -78,25 +78,28 @@ pub trait TerminalEngine: Send + Sync {
         false
     }
 
+    /// Wait until an open may send, before that open takes the lane.
+    /// Ready is published by the inventory input, so this wait is not an input.
+    fn prepare_open(&self) -> Result<(), TerminalError> {
+        Ok(())
+    }
+
+    /// The reader forwards every raw frame here, in arrival order.
+    fn on_frames(&self, _hook: std::sync::Arc<dyn Fn(super::ipc::HelperMessage) + Send + Sync>) {}
+
+    /// Apply one forwarded frame. The lane calls this; the reader does not.
+    fn apply_frame(&self, _message: super::ipc::HelperMessage) {}
+
+    /// Ask the helper to end `id` again. It does not wait: the caller may be
+    /// the lane, and the answer is itself a lane input.
+    fn retry_close(&self, _id: &str) {}
+
     /// Ask the helper to drop `id`. `Local` means this engine has no helper
     /// record, so the hub closes the running terminal itself. `Confirmed`
     /// means the helper record no longer has the session.
     fn close_session(&self, id: &str) -> Result<SessionClose, TerminalError> {
         let _ = id;
         Ok(SessionClose::Local)
-    }
-
-    /// Write a forget onto the helper record for a live session. `Ok`
-    /// means there is no helper record to update, or the record now says
-    /// forgotten.
-    fn forget_resume(&self, id: &str, revision: Option<u64>) -> Result<(), TerminalError> {
-        let _ = (id, revision);
-        Ok(())
-    }
-
-    fn set_retention(&self, enabled: bool) -> Result<(), TerminalError> {
-        let _ = enabled;
-        Ok(())
     }
 
     /// Write `title` onto the helper record. `Ok(None)` means there is no

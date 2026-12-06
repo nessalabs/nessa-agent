@@ -164,36 +164,17 @@ view it still holds. A disconnect drops that view even when the detach
 frame cannot be queued, so a replaced socket does not attach a window
 that has already gone.
 
-A close is a change to that record. The helper takes the session out of
-the record before it reports the close. The server drops its row only
-after that report, or when a completed snapshot neither describes the id
-nor lists it as omitted. A close that does not change the record leaves
-the row, and the call fails. A forget of a program the helper still has
-writes `Forgotten` on the record before the server removes the saved
-file. If that write does not land, the file stays, so a later snapshot
-cannot recreate it. Turning resume off tells the helper to stop accepting
-new saves. That tell does not mark the records already kept. The settings
-and the file removals commit together, and only then does the server write
-`Forgotten` on each removed program. A commit that fails tells the helper
-the previous bit. The records stay `Saved` and the files stay, because
-they were not forgotten. A `Forgotten` write that does not land after the
-commit is retried on the next inventory. A save that commits for that
-terminal before the retry drops the retry, so the new command is kept. A saved program
-that is no longer a helper session has no record to update. The
-settings and the saved files change only after the helper accepts, in
-the same commit as the audit row. A refusal or a timeout leaves the
-stored settings and the files as they were. If the helper goes away
-after the tell was sent, the stored settings stay as they were, the
-retention fact is marked dirty, and the next inventory reconciles. The helper records whether retention
-is on. Turning resume off writes that, and while it is off a new save
-does not become `Saved`. Turning resume on tells the helper before the
-settings are stored as on. A tell that does not land leaves the settings
-as they were. On the next connection the stored enabled bit is written
-on the helper whether that bit is on or off. A save reported while that
-bit is off does not become `Saved`, and a record still `Saved` from
-before the bit was off is forgotten then. The record is inserted before the session thread can
-report, and storing the pump afterwards does not mark the session
-running again.
+A close writes the person's intent in the gateway store before the helper
+is asked to end the shell. The server drops its row when that end is
+confirmed, or when a completed snapshot neither describes the id nor
+lists it as omitted. A close the helper refuses leaves the row and clears
+the intent. An unknown outcome leaves the intent, and the next inventory
+retries the kill without writing a different person. A forget, and turning
+resume off or on, are commits in the gateway store alone. The helper is
+not told, and it keeps no saved command to recreate. A failed commit
+leaves the files and the settings as they were. The session record is
+inserted before the session thread can report, and storing the pump
+afterwards does not mark the session running again.
 
 A resize and a rename are changes to that same record. The helper writes
 `spec.size` in the step that gives the pump the new fit, and only when a
@@ -221,182 +202,134 @@ this one commits or rolls back.
 
 | Fact | Scope | Commit |
 | --- | --- | --- |
-| Resume settings and retention | Gateway | `Retain` is sent inside the transaction. Settings, removed save files, and the audit row commit together only after `Retained`. Refusal or timeout rolls the mirror back. The helper going away marks retention dirty and leaves the mirror. |
+| Resume settings and a saved command | Gateway store | One commit writes the settings, the files, and the audit, with the person on the intent. There is no helper tell. A failed commit writes none of them. |
 | Inventory rows | Gateway adoption | One adoption at a time. It does not wait on the helper, so the reader can register rows before ready. A second adoption does not bind an id the first one inserted. |
-| Title | Terminal | `Rename` runs inside the transaction. The row and the saved file change only to the title `Renamed` carries. A title the file did not keep is read again inside that transaction before it is written back. |
+| Title | Terminal | The caller waits for `Renamed` off the lane. The row and the saved file change only to the title that answer carries. A failed file commit restores the previous title. |
 | Size, attach, detach | Terminal | The view and the cached size change only after the frame is queued. A refused enqueue leaves them. |
-| Close, forget | Terminal | The row drops only after the helper drops the session. A pump end during that close drops the row and leaves the file to the person's commit. The file is removed only after the helper records `Forgotten`, and that acknowledgement is the person's transaction: it is not a program report. The file and its audit commit there. A commit that fails leaves the file and writes no audit. A retry names the helper revision of the save it is removing, so a newer save stays even when the signed time matches. A forget acknowledgement that arrives after its caller stopped waiting is not a program report. Refusal, timeout, and an unknown outcome leave both. The next inventory is the reconcile. |
+| Close, forget | Terminal, then the gateway store | The close intent, with that person, is committed before the shell is killed. The file is removed when the shell is gone, with that same person. A refused close clears the intent and leaves the file. An unknown outcome leaves the intent, and the next inventory retries the kill. A forget or a disable is only the gateway commit. |
 
-On every completed inventory, reconcile runs from one list of gaps. It sends `Retain` with the stored enabled bit, including when that bit is on, and forgets save files only after the helper accepts off. A gap is the only record that a copy moved and another did not.
+On every completed inventory the lane binds the rows, then applies the frames that follow. An intent that is still open retries its helper effect from that inventory. There is no second copy to reconcile.
 
-### Resume record copies
+### One store
 
-The copies in this section are what the separate flags kept. The contract that replaces them is [One resume phase](#one-resume-phase).
+The gateway store is the only saved-command store, the same place main keeps those files. The helper runs shells and reports facts: inventory, output, title, exit, and the command a shell reported. It keeps no saved-command record, no revision, and no forget protocol. A reported command is forwarded and then forgotten by the helper.
 
-One terminal's resume record has three copies. The helper holds the revision (`resume_revision`), which advances when it accepts a save. The file holds that same number as `generation`; a file from before generations reads as `0`. The gateway mirror holds the row, the settings, and the gap list. A transaction is one function per operation. It asks the helper, then commits the file and the audit together. A failed commit leaves the copies at the pre-transaction state, or records one gap for that generation. Reconcile applies a gap only while the generation still wins: a forget applies when `file.generation <= gap`, and a save retry applies when `file.generation < gap`. A newer save clears an older forget gap. A person forget, a close, and a resume the rules reject name the file's own generation when the helper has not reported a later revision, so a replacement session at revision 0 still removes that file. A program report stays conditional on the revision it names. A restore writes the file at the new helper's starting revision, and a program clear at that revision removes it. It does not clear a title the helper has not taken back: that gap moves to the generation the save wrote, and reconcile still writes the file title to the helper. Turning retention off forgets a live save and a save gap that never reached a file, including a terminal the cached inventory does not list, and clears those gaps. Turning retention on clears the startup suppression a gateway that began with resume off still carries, including when that enable runs before the first inventory reconcile, so a program save after the commit is kept. A person action that writes an audit keeps that person's initiator. An explicit forget tells the helper the revision it read and deletes the file only when no newer revision was noted after that acknowledgement. A close whose outcome is unknown keeps that person's initiator until the session ends or inventory drops the row, and that later delete is the person's audit. A deferred restore re-reads each file under the writing lock and writes only a record that is still stored and still allowed. That admission holds the terminal transaction and the retention lock from the re-read through the launch, so a forget or a settings change waits and cannot commit in between.
+A save is one commit in the gateway store. The commit writes the record and the audit, or it writes neither. A failed commit leaves no file, and there is nothing on the helper for a later reconnect to recreate. Turning resume off is the same kind of commit: the settings, the removed files, and the person's audit land together. There is no helper tell, so that commit cannot come back unknown.
 
-| Operation | Fault | Helper | File | Mirror | Audit |
-| --- | --- | --- | --- | --- | --- |
-| Save | Commits | Revision N. A title the helper has not taken back stays on the helper until reconcile writes the file title | Generation N, the new record, at the file's title | Row shows the command. A Title gap moves to N instead of clearing | `Saved`, Helper, `program` |
-| Save | Retention is off, so the helper does not keep it | Unset | Unchanged | Unchanged | None |
-| Save | The report never arrives | Unchanged | Unchanged | Unchanged | None |
-| Save | Store commit fails | Revision N | Previous generation | Row shows N, Save gap at N | None until reconcile writes `Saved`, Helper, `program` |
-| Save | Socket drops before the report | Unchanged. A frame from the old socket epoch is ignored | Unchanged | Unchanged | None |
-| Forget, person | Commits | `Forgotten` for the revision the call acknowledged. A later save stays on the helper | Gone when the file is still that revision or older. A replacement helper at revision 0 still removes the older file. A save noted after the acknowledgement stays | Saved command cleared only when the file goes | `Forget`, Person, `org:principal`, only when the file goes |
-| Forget, person | Helper refuses | Unchanged | Unchanged | Unchanged | None. The call fails |
-| Forget, person | Helper times out or the outcome is unknown | Unchanged. The call fails and records no gap, because the helper may still hold the save | Unchanged | Unchanged | None |
-| Forget, person | Store commit fails after the helper accepted | `Forgotten` for that revision | Stays. Forget gap at that generation, cause Person, that initiator | Saved command stays until the file commit | None until reconcile. Reconcile deletes the file with that same audit when the generation still applies |
-| Forget, person | Socket drops before the acknowledgement | Same as unknown | Unchanged | Unchanged | None |
-| Forget, program report | Commits | `Forgotten` | Gone, when the file generation is that revision or older | Saved command cleared | `Forget`, Helper, `program` |
-| Forget, program report | A replacement helper clears the restored program at its starting revision | `Forgotten` at that starting revision | Gone. The restore wrote the file at the new helper's starting revision, so this clear matches it. A later save from this helper has a greater generation, and a clear of an older revision leaves that file | Saved command cleared | `Forget`, Helper, `program` |
-| Forget, program report | The report is a late acknowledgement of a forget the caller already stopped waiting for | Unchanged by that frame | Unchanged by that frame | The waiter is already gone | None. It is not a program report |
-| Forget, program report | Store commit fails | `Forgotten` | Stays. Forget gap at the noted revision, cause Helper, `program` | Saved command cleared in the row | None until reconcile |
-| Forget, program report | The file generation is newer than the gap | The helper keeps the newer save when the forget names the old revision | Stays | Stays | None. The old gap is dropped |
-| Forget, program report | Socket drops before the report | Unchanged | Unchanged | Unchanged | None |
-| Close, person | Commits | Session gone | Gone. A replacement helper at revision 0 still removes the file; the forget names the file's generation | Row gone | `Forget`, Person, `org:principal`. One audit |
-| Close, person | The pump ends the row while the close is in progress | Session gone | The person's commit removes it | Row already gone. The pump does not write a second forget | `Forget`, Person, `org:principal` |
-| Close, person | Helper refuses | Session stays | Stays | Row stays | None |
-| Close, person | Helper times out or the outcome is unknown | Unknown. The person's attribution stays until the session ends or inventory drops the row | Stays until that end, then the person's forget removes it | Row stays until that end | None until that end writes `Forget`, Person, that initiator |
-| Close, person | Store commit fails | Session already gone | Stays. Forget gap, cause Person, that initiator | Row already gone | None until reconcile writes the person's audit |
-| Close, person | Socket drops before the acknowledgement | Same as unknown. The person's attribution stays until the session ends or inventory drops the row | Stays until that end, then the person's forget removes it | Row stays until that end | None until that end writes `Forget`, Person, that initiator |
-| Retention off | Commits | Retention off, then each save `Forgotten`, including a live save and a Save gap the cached inventory does not list | Settings off, save files gone | Settings off. Those rows lose their saved command, and their gaps are cleared | `Settings`, Person, the initiator, then one `Forget` per removed file: that terminal, saved → gone, the same person, in the same commit. A save that never reached a file has no file row |
-| Retention off | Helper refuses | Retention unchanged | Settings and files unchanged | Settings unchanged | None |
-| Retention off | Helper times out | The acknowledgement did not arrive. That is unknown, not a refusal. Retention may already be off. Retention is marked dirty, so the next inventory or a later tell of the same bit reconciles it | Settings and files unchanged | Settings unchanged | None |
-| Retention off | Store commit fails | Told the new bit. The previous bit is sent back; if that fails, retention stays dirty | Settings and files unchanged | Settings unchanged | None |
-| Retention off | Socket drops | The tell is unknown. Retention stays dirty when the outcome is unknown | Unchanged | Unchanged | None |
-| Retention on | Commits | Retention on | Settings on. Files stay | Settings on | `Settings`, Person, the initiator |
-| Retention on | The gateway started with resume off, and this enable runs before the first inventory reconcile | Retention on | A program save after the commit is kept. Startup suppression clears in that same commit | Settings on. Saves are no longer dropped | `Settings`, Person, the initiator |
-| Retention on | Helper refuses | Unchanged | Unchanged | Unchanged | None |
-| Retention on | Helper times out | Dirty when the outcome is unknown | Unchanged | Unchanged | None |
-| Retention on | Store commit fails | Previous bit restored, or retention dirty | Unchanged | Unchanged | None |
-| Retention on | Socket drops | Unknown. Dirty when the outcome is unknown | Unchanged | Unchanged | None |
-| Title | Commits | The acknowledged title | That title, same generation | Row title | `Title`, Person, `org:principal` |
-| Title | Helper refuses | Previous title | Previous title | Previous title | None |
-| Title | Helper times out | Unknown | Previous title | Previous title | None |
-| Title | Store commit fails and the helper takes the previous title back | Previous title | Previous title | Previous title | None |
-| Title | Store commit fails and the undo also fails | The new title until reconcile writes the file title. A later save does not drop this | Previous title. A later save moves the Title gap to the generation it wrote | Previous title | None until reconcile. Reconcile reads the file inside the terminal transaction and writes that title while the file generation is still the gap's generation |
-| Title | Socket drops before `Renamed` | Unknown | Previous title | Previous title | None |
-| Attach | Any of these faults | Resume copies unchanged | Unchanged | The view is registered only after the frame is queued | None for the resume record |
-| Detach | Any of these faults | Resume copies unchanged | Unchanged | The view is removed only after the frame is queued | None for the resume record |
-| Deferred restore | A person forgets the record, or turns retention off, after the ids are listed and before the restore commits | Unchanged by the restore | Stays gone. The restore re-reads under the writing lock and does not write the listed snapshot | Stays as the forget or the disable left it. The command is not opened | The person's `Forget` or `Settings` row. No resumed `Saved` row |
-| Deferred restore | A person forgets the record, or turns retention off, after the restore has re-read the file and before the command is launched | Unchanged until the admission releases its locks. The person's call waits on the terminal transaction or the retention lock | The marked file stays until that call runs. The waiting forget or disable then removes it | The command is opened by the admission that held the locks. The waiting call then clears the saved command | The admission's resumed `Saved` row, then the person's `Forget` or `Settings` row |
-| Reconnect inventory | The snapshot commits | The helper's revision is noted | A save in the snapshot is written at that generation. A forget in the snapshot removes the file only when the generation still applies | Rows follow the snapshot. Gaps retry from the one list | The audit of the gap that lands, with the cause and initiator stored on that gap |
-| Reconnect inventory | Store commit of a retried gap fails | Unchanged by the retry | The gap stays | The gap stays | None |
-| Reconnect inventory | The previous socket's reader or writer reports failure after the new socket is up | The new socket stays up. The old epoch cannot mark it dead or deliver a frame | Unchanged by the old epoch | Unchanged by the old epoch | None from the old epoch |
+### Write-ahead intent
 
-### One writer
+Every person or system action commits one intent in that same store transaction, before any helper effect. The intent holds the initiator and the target. When the store change completes in that commit, as a settings change does, the audit is in it too. When the helper effect comes first, as a close does, the audit is written at completion from that same initiator. The helper effect is idempotent. A reconnect retries it from the intent. Completion does not change the initiator.
 
-The table above is the behavior separate flags produced. Replacing the flags with one phase under one lock ordered settings, forget, and restore with each other. It left the other owners in place. The hub row, the close-claim map, the resume file, the helper reader, and a task spawned to adopt an inventory could each move a terminal without seeing the others. Each review finding was two of those owners disagreeing. A close's person was lost when a later end ran as the gateway. A disable forgot the file's generation and left the helper's newer save. An exit was applied before the inventory that binds the row.
-
-One lane thread is the only writer. It reads one input from one queue, finishes that input, and only then reads the next. The helper reader only enqueues. A helper ask from the lane waits on a reply the reader can still deliver, because the reader is not blocked on the lane. An input that arrives during that wait stays on the queue until the current input returns. There is no close-claim map, and adoption is not a spawned task.
-
-The record for one terminal is the hub row's lifecycle, one pending intent, the persisted revision, and the helper revision. The pending intent is `Save`, `Forget` with a cause and an initiator, or `Title`, at a generation, or none. An unknown close's intent is `Forget` with that person, and it stays until a later input settles it. The persisted revision is the generation on the committed file. The helper revision is the revision on the last `Resume` or inventory input this lane committed for that terminal. A failed commit writes neither the file nor the audit, and the record stays as it was. The next inventory input carries the helper's revision again.
-
-The phase (`Off`, `Starting`, `Reconciling`, `On`) is the settings record. The same lane writes it, in the same commit as the settings file and the audit. `enabled` flips only in the commit that leaves for `On` or `Off`.
-
-| Input | What the lane does |
-| --- | --- |
-| Inventory | Bind every row, ask retention, commit the phase, apply each row's resume, then publish ready. An exit queued during the ask is the next input, so the row is already bound. |
-| Exited | If the row is bound, mark it ended and commit the forget. The pending person is the initiator when the intent is that close. A row that is not bound is left alone. |
-| ThreadEnded | Drop the row. The commit that removes the file uses the pending person when the intent is that close. |
-| Resume | Commit a save only when the phase is `On` and this generation still applies. A forget at the committed generation removes the file. A failed commit writes nothing. |
-| Ack or timeout of the ask inside the current input | Finish that input. Unknown keeps the pending intent and its initiator. A refused close clears that intent and leaves the file. |
-| Person close | Ask the helper. Confirmed: remove the row and the file, audit `Forget` with that person. Unknown: write that person's `Forget` intent, leave the file, no audit yet. Refused: clear that intent, leave the file. |
-| Person forget | Ask the helper about the persisted generation, then one commit removes that file with that person. A save queued during the ask is the next input and is committed after that forget. |
-| Person title | Ask the helper, then commit the title. A snapshot queued behind that rename does not roll the committed title back. |
-| Settings | Enter `Reconciling` in one commit, with `enabled` unchanged. Ask the helper. Accept toward on: `enabled` and `On` together. Accept toward off: clear the helper record with no generation check, remove the files, and commit `Off`. Unknown: stay `Reconciling`. |
-
-A save reported during a retention tell is the next input. It is not stored while the phase is still `Reconciling`. It is stored once that tell has committed `On`, before any later input. Open is an input on the same queue. A close from the open's own start runs as part of that input. A close from another thread waits until the open input returns.
-
-#### Why the lock and the maps lose
-
-The lock orders two callers that both take it. It does not order a reader that applies an exit on its own stack, a spawn that adopts after that exit, or a map that remembers a close beside the pending intent. Another flag for each finding keeps those owners. The next finding is the next pair that disagrees.
-
-| Alternative | Why it loses |
-| --- | --- |
-| Keep the lock and patch each finding | The owners stay. The next pair disagrees. |
-| Two locks, one for settings and one for rows | Two owners. An exit can take the row lock while adoption takes the settings lock. The order is still not one queue. |
-| Make the reader the writer and block it on each helper ask | The reader is who delivers the ack. Blocking it deadlocks the ask. |
-| Spawn adoption so the reader can deliver the ack | The spawn is a second writer. An exit the reader applies before the spawn runs never sees the row. |
-
-The lane is the smallest form with one queue. The reader stays the process that reads the socket. It does not decide.
-
-### One resume phase
-
-The phase and the one pending entry are the record's fields, written only by the lane, and only in the commit that writes the file and the audit. Nothing else stores them.
-
-The phase is a field on the settings file. `enabled` flips only in the commit that leaves for `On` or `Off`. A reader of the switch sees the last accepted bit.
-
-| Phase | Meaning | A program save |
-| --- | --- | --- |
-| `Off` | Resume is off. The helper has accepted retention off, or the file was loaded that way and reconcile has committed. | Not stored |
-| `Starting` | This process has loaded the file and has not committed the first reconcile. | Not stored |
-| `Reconciling` toward `On` or `Off` | A retention tell is owed. `enabled` is still the last accepted bit. The initiator of the tell is on this phase. | Not stored |
-| `On` | Resume is on. The helper has accepted retention on. | Stored at the generation this commit writes |
-
-One pending entry per terminal, or none. It is `Save` at a generation, `Forget` at a generation with a cause and an initiator, or `Title` at a generation. A commit writes that entry, or clears it, with the file and the audit. A failed commit writes none of them. The helper is asked again on the next transition. There is no gap list and no revision map beside the generation on the committed file.
-
-The lock is held from the read of the phase through the helper ask and the commit. Startup reconcile, a settings change, a forget, a close, and a deferred restore are transitions on this phase. A second transition waits. The gateway stopping is not a fifth phase. It is set under the same lock, and a transition that has not entered yet does not forget a record because the process is exiting.
-
-| From | Event | Commit | To |
+| Action | What the commit writes | Helper effect, after the commit | How it completes |
 | --- | --- | --- | --- |
-| `Starting` | First inventory, and the loaded bit is off | Helper accepts retention off. Files and pending entries go. Audit `Settings` | `Off` |
-| `Starting` | First inventory, and the loaded bit is on | Helper accepts retention on. Audit `Settings` | `On` |
-| `Starting` or `Off` | Person turns resume on | Enter `Reconciling` toward `On` (settings file and audit, `enabled` unchanged). Helper accepts. Then `enabled` and phase become `On` in the second commit | `On` |
-| `On` | Person turns resume off | Enter `Reconciling` toward `Off`. Helper accepts retention off. The helper record is cleared with no generation check. A live save the helper did not mark `Forgotten` becomes that terminal's `Forget` pending. Files, other pending entries, `enabled`, and the phase become `Off` in that same commit, with one `Forget` audit per removed file | `Off` |
-| `Reconciling` | Helper refuses | Phase returns to the phase the tell left. `enabled` unchanged. No file change | Previous `On` or `Off` |
-| `Reconciling` | Helper times out, or the socket drops | No further commit. The phase stays `Reconciling`. The next inventory or the next settings change retries the tell | `Reconciling` |
-| `On` | Program save, commit succeeds | File at that generation, audit `Saved`. A `Forget` pending for an older generation is cleared in this commit. A `Title` pending is rewritten at this generation in this commit | `On` |
-| `On` | Program save, commit fails | No commit. Phase, file, and pending stay. The next inventory commits the save | `On` |
-| `On` | Program forget at the committed generation | File removed, audit `Forget`, pending cleared | `On` |
-| `On` | Program forget naming an older generation than the committed file | No commit. The file stays | `On` |
-| `On` | Deferred restore of one saved command | Re-read under the lock, through the launch and that session's first attach. File generation becomes the new helper's starting revision. Audit `Saved` | `On` |
-| `On` | Close outcome unknown | That person's `Forget` pending is written. The file stays. No audit yet | `On` |
-| `On` | That terminal ends, or inventory drops it, and the pending entry is that person's close | File removed, audit `Forget` with that person, pending cleared, in that commit | `On` |
-| `On` | Close refused | That pending entry is cleared. The file stays. No audit | `On` |
-| Any | Person forget, close, title, or settings is queued behind the current input | It runs after that input commits. It does not commit between a re-read and a launch | The later input |
+| Close | The person's intent, done false. The file stays until the shell is gone. | Kill the shell. The caller waits off the lane, because the acknowledgement is itself an input. | The file is removed with that same person. The initiator is not rewritten. |
+| Close, outcome unknown | The same intent, still done false. The file stays. The row stays. | The next inventory sends the kill again and does not wait. | The later end removes the file with the person on the intent. |
+| Close, refused | The intent is cleared. The file stays. | None. | No audit. |
+| Forget, or resume turned off or on | The settings or the file change, the audit, and the intent, done true, with that person. | None. | There is no later writer who could substitute another initiator. |
+| Shell reports a command, resume on | The file and the audit, or neither. | None. The helper did not store the command. | A failed commit leaves the row without a saved command. |
+| Shell reports a command, resume off | Nothing. | None. | The report is ignored. |
 
-A later attach of a view stays the terminal transaction it is now. It does not hold this lock while the data queue waits. An inventory that finds the phase already `On` or `Off` does not apply the `Starting` rows. A save notification dropped because the phase was not yet `On` stays on the helper record, and the next inventory commits it.
+### A dumb reader
 
-#### Invariants
+The helper reader forwards every raw frame, untouched and in arrival order, into the one lane. It does not look a session up, choose a destination, or drop a frame. The lane applies inventory, and the bind it defers, before the next frame. An exit that arrived after the inventory therefore sees the row. Waiting for the helper to become ready, or for an open or a close to be acknowledged, is not an input. Those waits run on the caller.
+
+### Resume and intent states
+
+| State | Event | Next | What is true after |
+| --- | --- | --- | --- |
+| Resume on, no file | The shell reports a command and the commit succeeds | File present | The audit names the program. The helper holds no copy. |
+| Resume on, no file | That commit fails | No file | The row's saved command is cleared in the same input. Disable cannot discover a copy the helper does not have. |
+| Resume off | The shell reports a command | Resume off | The gateway stores nothing. The helper stored nothing. |
+| File present | The person closes, and the shell ends | No file, no row | The intent was written with that person before the kill. The audit uses that person. |
+| File present | The person closes, and the outcome is unknown | Intent still names that person | The next inventory retries the kill. A reconnect does not relaunch the command and does not write a different initiator. |
+| File present | The person closes, and the helper refuses | File present, no intent | No audit. |
+| Resume on, files present | The person turns resume off | Settings off, files gone | One commit. The audits name that person. A reconnect has nothing to reconcile with a helper. |
+| Inventory arriving, then an exit | The lane | The row is bound, then the exit is applied | The reader did not drop the exit for lack of a row. |
+
+### Invariants of this record
 
 | Invariant | What it rules out |
 | --- | --- |
-| A program save is stored only when the committed phase is `On`. Turning resume on writes `On` in the commit that follows the helper's accept. There is no second suppression flag. | A gateway that started with resume off drops every later save when an enable runs before the first inventory reconcile. A save reported while resume is off is stored anyway. |
-| `enabled`, the phase, the files, and the audit row change in one commit. A failed commit leaves all of them. A tell whose outcome is unknown leaves the phase `Reconciling` and does not set a dirty bit beside it. | A settings commit fails and the files are already gone. A timeout sets a dirty bit the next reconcile misses. Two settings updates read the bit before either commits. |
-| One pending entry per terminal. A save or a title is written only in a commit that writes that file. An unknown close writes that person's `Forget` pending and leaves the file. A refusal clears it. The commit that removes the file writes the audit with that person and clears the pending. A save at a newer generation clears an older program `Forget` and rewrites a `Title` pending, in that commit. It does not clear the person's close. A forget applies only when the committed generation is that generation or older. | A newer save is removed by an older pending forget. A title the helper has not taken back is dropped by the next save. A disable misses a save that never reached a file, because that save is still the one pending entry. A later end of an unknown close is audited as the gateway. |
-| The generation a forget compares is the generation on the committed file. A restore commit sets that generation to the new helper's starting revision before the command is launched. | A program clear on a replacement helper leaves the file, because the file still carries the previous helper's generation and the new helper starts at revision 0. |
-| Inventory, exit, thread end, resume, close, forget, title, settings, and deferred restore are inputs on the one queue. The reader only enqueues. Restore runs as one input through the launch. | A forget or a disable commits after a restore has re-read the file and before the command is launched. An exit is applied before the inventory that binds the row. A settings change runs while another settings change has not committed. |
-| The restart path does not depend on a second lock or a side flag. The helper keeps the shells, the next server reattaches, and the save of a restored command and its first attach are the restore transition above. | A frame from the previous socket, or a second adoption, is not this phase. Those stay as they are. |
+| The helper stores no saved command, no revision, and no forget protocol. | A revision race, a forget acknowledgement, a pending forget against a helper copy, or a reconnect that recreates a save the file commit rejected. |
+| The initiator is on the intent in the commit that records the action, before the helper effect, and completion does not change it. | Reconstructing the person from the phase, from a pending entry written after the outcome, or from a reconnect that substitutes the gateway. |
+| The reader forwards every frame in arrival order and does not look a destination up. | An exit dropped because the row was not bound yet. A frame the reader routed or discarded. |
+| The lane does not wait for a frame. | An open, a close, or a rename that holds the lane while the acknowledgement that completes it sits behind it. |
+| One commit writes the settings, the files, and the audit, or it writes none of them. | A disable that deleted the files and then lost the person's audit. A failed save that left a discoverable command. |
 
-#### What stays on this pull request, and what waits
+### Alternatives, and why they lose
 
-This pull request keeps the restart path on top of this phase: the helper keeps the shells, the next server reattaches, and a save and the first attach of a restored command are one transition. Audit rows stay on every commit this phase makes.
+| Alternative | Why it loses |
+| --- | --- |
+| Two stores, one on the helper and one in the gateway | Every save, forget, disable, and reconnect is a two-phase update across a process boundary that can return unknown. That is the revision, forget-ack, pending-forget, and reconcile class of findings. |
+| Reconstruct the initiator after the fact | The person is whatever the phase, the pending entry, or the reconnect writes later. That is every attribution finding. |
+| A reader that looks a session up and routes before it enqueues | The lane is not the only entry. An exit is dropped before the inventory binds the row. |
+| Move the saved-command store onto the helper | The gateway would still need the files, and the process boundary would remain. This pull request does not do that. |
+| Cut saved-command retention out of this pull request and leave it as main has it | Main already stores saved commands only in the gateway, in one file commit, with no helper protocol. This pull request keeps that, and adds the intent so a close's person is durable. The helper only forwards the shell's report. |
+| One more buffer for each message that arrives before its row | Each buffer remembers one finding. The lane already orders the inventory and the frames that follow it. |
 
-An unknown close keeps that person as the terminal's one `Forget` pending. A later end or inventory drop removes the file and writes the audit with that person, in the same commit that clears the pending. A confirmed refusal clears the pending and leaves the file.
+### Findings this design closes
 
-One behavior waits for a follow-up pull request. It is not another flag.
+A finding is impossible under the store (A), the intent (B), or the reader (C), or it remains and a named test covers it.
 
-- An explicit forget deletes only the revision the helper acknowledged. A save the helper accepted after that acknowledgement stays, even when this lane was inside the forget input and the helper's own revision moved during the ask.
-
-Until [#1808](https://github.com/nessalabs/nessa-agent/issues/1808), a forget commit removes the generation it read when that input started. That gap is accepted here so this pull request does not keep patching it. #1808 is that follow-up.
-
-#### Review of this plan
-
-Brief: treat the lane, the one record, and the one queue as the only writers of a terminal's lifecycle and resume. Try to find an ordering of inventory, exit, close, enable, disable, save, forget, title, and an unknown helper outcome where two owners still disagree, or where a failed commit changes the record. [#1808](https://github.com/nessalabs/nessa-agent/issues/1808) is in scope only as the gap below, not as work this pull request still has to patch.
-
-What the plan does not survive unless it is written this way:
-
-- An input that arrives during a helper ask runs before that ask commits. The queue holds it. Running it on the reader's stack, or on a spawned task, is the old bug.
-- The reader applies an exit, a thread end, or a resume itself. It only enqueues. Ready is published by the lane when the inventory input finishes, not by the reader when the hook returns.
-- A failed commit updates the in-memory record anyway. The record changes only after the commit returns.
-- An unknown close clears the pending intent before a later end or inventory drop. The intent stays, and that later input is the one that writes the person's audit.
-- A snapshot queued behind a rename rolls the committed title back. The file title and the row title stay together.
-- One pending entry cannot record a failed save and a title correction as two debts. A failed commit records neither.
-- An explicit forget still removes the generation it read. A save the helper accepted that this lane never committed stays in [#1808](https://github.com/nessalabs/nessa-agent/issues/1808). A save this lane did queue during the ask is the next input, after the forget.
-- Gateway stopping stays out of the phase. It does not become `Off` and does not delete files.
-
-The plan stands with those called out. It does not stand if inventory is still a spawned task, if the close-claim map still decides an end, or if enable writes `enabled` without writing `On` in that same commit.
+| Comment | Where | Disposition |
+| --- | --- | --- |
+| 4780143424 | supervise.rs | Covered by `thirty_two_kib_of_input_is_split_into_frames_that_fit`. Input frames stay a transport limit. |
+| 4780143429 | helper_run.rs | Covered by `nine_large_sessions_are_paged_and_the_last_page_completes_the_list`. |
+| 4780143434 | supervise.rs | Covered by `a_dropped_socket_reattaches_the_open_view`. |
+| 4780853901 | hub.rs | Impossible under C. The exit is a later input, after the inventory binds the row. |
+| 4780853909 | helper_run.rs | Impossible under A. The helper keeps no saved-command notification to deliver while detached. |
+| 4782306236 | supervise.rs | Impossible under B for the person, and the kill is retried from the intent. Covered by `an_unanswered_close_keeps_that_person_and_is_retried`. |
+| 4782306247 | hub.rs | Impossible under A. There is no helper copy of an explicit forget to preserve against inventory. |
+| 4782306258 | helper_run.rs | Covered by `an_exit_before_the_pump_is_stored_stays_exited`. |
+| 4783601917 | Dockerfile | Covered by the image copy of the helper beside the server. The helper is still installed. |
+| 4783601930 | helper_run.rs | Covered by `a_rename_writes_the_title_the_next_snapshot_carries` for the title, and the snapshot copies the size the pump recorded. |
+| 4783601941 | hub.rs | Covered by the gateway title commit. The helper no longer holds a second title to restore. |
+| 4784640675 | supervise.rs | Covered by the input-queue rejection tests. A full data queue still rejects or waits off the lane. |
+| 4784640692 | hub.rs | Impossible under A. A bulk forget removes gateway files in one commit. There is no helper record left over. |
+| 4785096778 | supervise.rs | Covered by the view-control tests. The destination is registered before attach, and a refused enqueue removes it. |
+| 4785096794 | helper_run.rs | Impossible under A. A report while resume is off is ignored by the gateway, and the helper does not store it. |
+| 4785918630 | supervise.rs | Covered by the attach tests. The output destination is registered before `Attach`. |
+| 4785918643 | supervise.rs | Covered by the redraw tests. A saturated view still asks for a full frame on the control queue. |
+| 4785918660 | hub.rs | The inventory fact clears program status. There is no second resume store to reconcile it against. |
+| 4786475763 | prepare-runtime.mjs | Covered by the desktop prepare list. The helper is signed only when it was copied. |
+| 4786475790 | helper_run.rs | Covered by `a_pump_that_ends_is_absent_from_the_next_inventory`. |
+| 4787086523 | helper_run.rs | Impossible under A. There is no helper save to serialize against a record transition. |
+| 4787645087 | hub.rs | Covered by the single adoption of a completed inventory. A second pass does not bind an id twice. |
+| 4788395971 | supervise.rs | Covered by the close and rename tests. The acknowledgement token matches the waiter. |
+| 4789320923 | supervise.rs | Covered by the rename token tests. The token is taken before the frame is pushed. |
+| 4809585764 | resume.rs | One settings commit on the lane. There is no helper tell to interleave. |
+| 4812088776 | resume.rs | Impossible under A. A failed settings commit rolls the gateway store back. There is no helper `Forgotten` to undo. |
+| 4812088809 | supervise.rs | Covered by the disconnect tests. A view whose detach cannot be queued is dropped. |
+| 4812309001 | resume.rs | Impossible under A. There is no pending forget racing a helper revision. |
+| 4812492647 | hub.rs | Impossible under B. The close writes that person before the shell is killed. Covered by `a_close_records_the_person_before_the_shell_is_killed`. |
+| 4812575228 | supervise.rs | Impossible under A. There is no forget acknowledgement that could be mistaken for a program report. |
+| 4812575232 | hub.rs | Covered by the terminal transaction tests. A second caller waits until the open commits. |
+| 4812689681 | supervise.rs | Impossible under C. The reader does not call the hub while it holds the supervisor lock. |
+| 4812756026 | hub.rs | Impossible under B. The person's intent is already written when the pump ends. |
+| 4812756033 | resume.rs | Impossible under A. A newer save is a new gateway file. There is no pending forget of a helper revision to protect it from. |
+| 4812841364 | supervise.rs | Impossible under A. There is no late forget acknowledgement. |
+| 4812841368 | helper_run.rs | Impossible under A. The helper does not mint a saved-record identity. |
+| 4812841370 | helper_run.rs | Covered by `a_queued_view_does_not_keep_the_outbox`. |
+| 4812918903 | resume.rs | The title is the gateway's. There is no helper title to read inside a second transaction. |
+| 4812962116 | supervise.rs | Covered by the replacement-socket epoch. A frame from the previous socket is not accepted. |
+| 4813084243 | resume.rs | Impossible under A. A failed save leaves no file and nothing on the helper. Covered by `a_failed_save_leaves_no_file_and_nothing_on_the_helper`. |
+| 4813084248 | hub.rs | Impossible under A. There is no helper title debt to resolve. |
+| 4813166914 | resume.rs | Impossible under B. One commit writes each file's forget audit with that person. Covered by `a_disable_records_the_person_in_the_same_commit_as_the_files`. |
+| 4813166918 | supervise.rs | Impossible under A. There is no `Retain` whose timeout could be unknown. |
+| 4813214833 | hub.rs | Impossible under A. There is no persisted helper revision to reconcile against a replacement session. |
+| 4813258978 | hub.rs | Impossible under B. The unknown close keeps the person on the intent until it completes. |
+| 4813258984 | resume.rs | Impossible under A. An explicit forget removes the gateway file. There is no helper revision to acknowledge. Issue 1808 does not remain. |
+| 4813321024 | kept_helper.rs | Covered by the helper launch environment. The shell account is still initialized there. |
+| 4813321032 | local_auth.rs | The saved records are the gateway store. Restore reads that store. There is no helper copy to revalidate. |
+| 4814359630 | resume.rs | The lane orders restore with forget and settings. The restore commits before it launches. |
+| 4814440790 | resume.rs | Impossible under A. A program forget removes the gateway file. There is no replacement-session revision. |
+| 4814482427 | resume.rs | Impossible under A. The enabled bit is the commit. There is no startup suppression flag. |
+| 4815117505 | resume.rs | Impossible under C. Inventory and the frames after it are one ordered lane. |
+| 4815117506 | resume.rs | Impossible under A. Disable removes gateway files. The helper has no current revision to forget. |
+| 4815117508 | hub.rs | Impossible under B. An unknown close does not replace the person already on the intent. |
+| 4815634447 | resume.rs | Impossible under B. The settings commit records the person. A reconnect does not write a second initiator. |
+| 4815634455 | supervise.rs | Impossible under C. The reader does not choose a destination, so an exit is not dropped before bind. Covered by `an_exit_after_inventory_is_applied_in_order`. |
+| 4815634457 | resume.rs | Impossible under A. A failed save leaves no file and nothing on the helper, so disable cannot miss a copy. |
 
 The record is a session the pump can still serve. When the pump thread
 leaves `drive`, the record is removed before `ThreadEnded` is sent, and
@@ -407,9 +340,9 @@ serves the retained screen, so the record stays and the next inventory
 still describes it.
 
 The server applies one completed snapshot once. The reader enqueues that
-snapshot and keeps reading. The lane binds those rows, asks retention,
-and publishes ready before it reads the next input, so a later exit is
-handled after the row exists. The call that was waiting for ready does not
+snapshot and keeps reading. The lane binds those rows and publishes ready
+before it reads the next input, so a later exit is handled after the row
+exists. The call that was waiting for ready does not
 read that snapshot again. `wait_ready` is the answer that call needs
 before `resume_saved`. A pump that ends in the gap is already off the
 list; reading the cache would `bind` the id a second time, and the row
@@ -420,17 +353,11 @@ the row, so a later adoption cannot `bind` a pump that has ended.
 contains. A later snapshot is a new hook call, and it reconciles. An
 engine that never calls the hook is applied by that waiting call, once.
 
-A resume notification is the record's transition, not a second log.
-For each session, the order of resume notifications on the outgoing
-control queue, including the resume state inside a snapshot, is the
-order of resume transitions on the helper record. The records lock is
-held from the change through the enqueue of the notification that
-matches it. A later forget cannot be queued, and a snapshot cannot be
-taken, until that enqueue has happened. The same hold covers an exit,
-a program status, and a pump thread ending. The lock is not held across
-a socket write. Enqueueing on the outbox is not a socket write. The
-records lock is taken before the link-slot lock, including when a
-snapshot is published.
+A reported command is a fact, not a second store. The helper forwards it
+when a server is connected and does not keep it. The gateway store decides
+whether the file is written. The records lock still covers an exit, a
+program status, and a pump thread ending, from the change through the
+enqueue of that notification. The lock is not held across a socket write.
 
 An inventory row whose program has already exited is the program-exit row.
 The gateway is not freezing, so it drops that id's OSC 7577 record and does
@@ -565,24 +492,24 @@ does not adopt it. A server exit is not that loss.
 | H17 | Running | One encoded frame exceeds 64 KiB | Ended | That session fails. The writer is not wedged and the helper stays up. The miss is not treated as a successful write or as an absent session |
 | H18 | Detached or Ready | A program writes more than the PTY buffer while no client is reading | Same state | The helper is still reading, so the write completes |
 | H19 | Detached, program then exits | Next server's inventory | Ended, resume record dropped | The row carries the exit. The gateway drops the OSC 7577 record and does not start the program. `resume_saved` does not skip it as if it were still running |
-| H20 | Detached | Save, forget, status, or exit | Detached | The helper record changes. Nothing is queued on a socket that has no reader |
+| H20 | Detached | Status or exit | Detached | The helper records the fact. Nothing is queued on a socket that has no reader. A reported command is forwarded when a server is connected, and the helper does not store it |
 | H21 | Detached | Next server accepts | Starting | `Ready`, then snapshot pages, then the outbox. A later event follows the snapshot |
 | H22 | Starting, last inventory page | Rows registered | Ready | A described id is a row before the next frame is read. An omitted id is held and is not started. `resume_saved` has not run yet |
 | H23 | Ready, socket dropped, same server | Inventory complete | Ready | Views this server still has are attached again. A row that already existed is reconciled from the snapshot before ready is signaled, including a program status the record cleared. A started row the snapshot neither describes nor omits is gone. The replacement socket has its own epoch. A failure or a frame from the socket that dropped does not mark the replacement dead and is not accepted |
 | H24 | Ready, or the socket is being replaced | Person closes a session | Row stays, or the row is gone | The row is gone only after the helper record no longer has the session. A close the record did not take fails and leaves the row |
-| H25 | Ready, program has a saved command | Person forgets it | File stays, or the file is gone | The file is removed only after the helper record says `Forgotten`, in the person's transaction. That acknowledgement is not a program report. A failed file commit leaves the file and writes no audit. A forget the record did not take leaves the file |
+| H25 | Ready, program has a saved command | Person forgets it | File stays, or the file is gone | The gateway commit removes the file and writes that person's audit, or it writes neither. The helper is not asked |
 | H26 | Session starting | The program exits before the pump is stored | Exited on the record | The snapshot says exited. Storing the pump does not put `Running` back |
 | H27 | Running | The size owner's fit changes | Running | The helper writes `spec.size` and resizes the PTY in that step. A fit the pump cannot take leaves the recorded size. The next snapshot carries the recorded size |
 | H28 | Running, or the session is still on the record | The person renames it | The title is the new one, or it is unchanged | The helper writes `identity.title` before the server changes the row or the saved file. A rename the record did not take leaves both. The next snapshot carries the title the record holds |
-| H29 | Ready, saved commands, some sessions still on the helper | Resume is turned off | The settings are off and the files are gone, or both are unchanged | The helper accepts `Retain(false)` before the settings, the files, and the audit row commit. A refusal or a timeout leaves the settings on and the files in place. The helper going away does the same and marks retention dirty |
+| H29 | Ready, saved commands | Resume is turned off | The settings are off and the files are gone, or both are unchanged | One gateway commit writes the settings, removes the files, and audits that person. A failed commit leaves all of them. The helper is not told |
 | H30 | Running | The person pastes | Running, and the paste was queued, or the call failed | Every frame is queued in order. A paste that fits in the data queue is queued entirely or not at all. A full queue waits for room, bounded by the same open wait, except on a current-thread runtime worker, which rejects instead of waiting. A wait that ends without room fails the call. A closed writer fails the call |
-| H31 | Ready, the stored enabled bit may not match the helper | A program saves, or the socket returns | The helper's retention matches the stored bit | While the helper has recorded that retention is off, a save does not become `Saved`. Settings change only after the helper accepts the new bit. On the next connection that stored bit is written whether it is on or off. An off write forgets a save recorded before it |
+| H31 | Ready, resume is off or on in the gateway store | A program reports a command, or the socket returns | The gateway store matches that bit | While resume is off, the report is not stored. The helper stores nothing, so the next connection cannot recreate it. Settings change in the gateway commit, with that person |
 | H32 | Running, the data queue is full | Attach, detach, resize, or history | The frame is queued, or the call fails | The output destination is registered before `Attach` can be taken, and removed if the frame is not queued. The hub's view and the cached size change only after the call succeeds. A full queue waits for room, bounded by the same open wait, except on a current-thread runtime worker, which rejects. The wait does not hold the supervisor lock. A rejected resize leaves the cached size, so the same fit is sent again. The frame stays behind input already queued |
 | H33 | Running, the view cannot take a frame | The data queue is also full | The helper is asked to redraw | The redraw request is sent on the control queue. A full data queue does not drop it. If the writer is gone, the request stays until a writer can take it |
 | H34 | Running | The pump thread leaves `drive` | The record is gone | The next inventory does not describe the id, including when `ThreadEnded` cannot be delivered. Adopt does not bind that id again. A close had already removed the record |
 | H35 | Running | The program exits and the pump keeps serving the screen | Exited on the record | The next inventory describes the exit. The pump is still there. Resume does not start that program again |
 | H36 | Desktop runtime prepare | Terminals are enabled, or they are not | The staged executable list is what signing and validation see | The helper is on that list only when it was copied. It is signed without Node's JIT entitlements. A prepare that did not copy it does not sign or validate it |
-| H37 | Running, a save is on the record and its notification is not yet queued | Forget, or retention is turned off | Forgotten. The queued notifications follow the record | The save is queued before the records lock is released, so the forget cannot be queued ahead of it. The next inventory says Forgotten. A `Saved` notification is not delivered after that forget |
+| H37 | Running, the shell reports a command | The gateway stores it, or it does not | The helper forwards the report and does not store it. A failed gateway commit leaves no file |
 | H38 | Starting, the hook has registered the snapshot, and the call waiting for ready has not continued | The pump thread ends | The row stays gone | `ThreadEnded` drops the cached id and the hub row before that call continues. The call does not adopt the snapshot again, so `bind` does not register the id. The row is not open. The next inventory does not describe it. An engine that never called the hook is adopted by that call, once |
 | H39 | Running, or starting, a close, a forget, a rename, or an open is in a transaction | The helper accepts, refuses, times out, or goes away | The mirror matches the accept, or it is unchanged | One transaction per terminal, including the open that reserves and starts it. Another thread's close waits until that open commits. The helper is asked inside the transaction, so commit order is the order the helper sees. The acknowledgement names that waiter. The title and the saved file change only to the accepted title, and a file commit that fails is not success: the helper is asked for the previous title. A snapshot does not write the size or the title while the transaction holds the terminal |
 | H40 | Ready | Two settings updates, a refused tell, an unknown tell, or a new inventory | The stored enabled bit matches what the helper was last asked, or the tell is still dirty | The gateway transaction reads the bit, tells the helper, and commits settings, files, and the audit together. A later update does not read until that commit or rollback. Inventory reconcile sends the stored bit even when it is on |
@@ -605,15 +532,15 @@ A control request is queued, acknowledged, failed, or timed out.
 | A server exit does not kill the helper or its shells, and the next server does not start those shells again. | The socket closes before `Leave`, and `Leave` sends no `Close`. The launch spec has no parent pid. A refused connection is not a readiness error. `resume_saved` runs after the rows exist and opens only an id that is absent and not already exited. An omitted id is not absent. `Open` of a live id is refused and does not finish it. |
 | A fact the helper has recorded is in the snapshot or in a frame after `Ready`, and the row exists before that frame is read. | The record change and its notification are enqueued before the records lock is released. The outbox is published only after `Ready` and the snapshot are queued, and that publish holds the records lock until those pages are queued. The reader registers rows before it signals ready and before it reads the next frame. A resume command the helper was not told about does not clear one the server kept. A recorded forget does. |
 | Resume notifications for a session follow that session's record, including the resume state in a snapshot. | The records lock is held from the resume change through the enqueue of the matching notification. A snapshot takes the records lock before the link-slot lock and enqueues its pages before releasing the records lock. The link slot is never taken before the records lock. The records lock is not held across a socket write. |
-| A close or a forget the helper record did not take is not success. | The server drops a row only after the record drops the session, or when the snapshot no longer has that id. The server removes a saved file for a live session only after the record says `Forgotten`, including when resume is turned off for every retained session. A saved program that is not a helper session has no record to update. The record exists before the session thread can report, and a later pump store does not mark it running. |
+| A close the helper did not take is not success, and a forget is a gateway commit. | The server drops a row only after the helper drops the session, or when the snapshot no longer has that id. The saved file is removed by the gateway commit that names the person on the intent. The helper stores no saved command. The session record exists before the session thread can report, and a later pump store does not mark it running. |
 | A paste is delivered in order or it is not success. | Input frames are queued together when they fit in the data queue. A later frame is not queued after an earlier one was dropped. The call fails when the writer is closed or the frames were not queued. A multi-thread runtime waits off the worker, bounded by the open wait. A current-thread runtime worker rejects instead of waiting. |
-| A save while retention is off does not come back. | The helper stores whether retention is on. While it is off, a save does not become `Saved`, and turning it off forgets the `Saved` records it already has. The server commits settings only after the helper accepts the bit. A refusal leaves the stored bit. On the next connection the stored bit is written whether it is on or off. |
+| A report while resume is off does not come back. | The gateway store ignores the report. The helper does not store it, so a later inventory cannot recreate it. |
 | A described session's program status is the helper record's, including when it is empty. | Reconciling a running row copies `program_status` whether or not it is present. An empty value clears the status the hub was showing. |
 | A data-queue frame the caller treats as done is queued, or the call fails. | Attach, detach, resize, history, and input wait for a slot on the data queue, bounded by the open wait, off a multi-thread worker. A current-thread worker rejects instead of waiting. The output destination is registered before `Attach` can be taken by the writer, and removed if the frame is not queued. The hub's view and the cached size change only after the call succeeds. A rejected resize leaves the cached size, so the same fit is sent again. Those frames stay behind input already queued. The supervisor lock is not held while waiting for room. |
 | A redraw request is kept until the helper can receive it. | When a view cannot take a frame, `Saturated` is sent on the control queue. A full data queue does not drop it. If the writer is gone, the request stays on the session until a writer can take it. |
 | The snapshot's size and title are the ones the helper last recorded. | `Resize` writes `spec.size` when the pump takes it. `Rename` writes `identity.title` before `Renamed`. Inventory copies `spec`. A new row and a row reconciled from the snapshot take that size and that title. |
-| One transaction per fact, and the helper sees the commit order. | Gateway transactions cover settings, retention, and adoption. Terminal transactions cover open, title, size, attach, close, and forget. The helper is asked before the transaction commits, and the next transaction on that scope waits. The mirror and the saved files change only on accept, together with the audit row. Refusal, timeout, and a failed audit roll back or leave one gap. A close is not success while the saved file remains. The helper going away leaves the mirror and marks retention dirty. A title the file did not keep is written back on the next inventory, inside the terminal transaction, and only when that saved generation is still the one to restore. |
-| A newer save is not removed by an older forget, and a failed commit does not leave the copies diverged without a gap. | The file stores the helper revision it was written for. A forget applies only when the file generation is that revision or older. A save whose commit fails records a Save gap and reconcile writes it while the file is still behind. Forget, title, and save gaps are one list. The audit of a person's close or forget names that person. An unknown close keeps that initiator until the session ends or the next inventory drops the row. An explicit forget deletes only the revision the helper acknowledged. |
+| One commit for a saved command, and the initiator is on that commit. | Settings, files, and the audit are one gateway commit. A close writes the person's intent before the helper is asked to kill the shell, and completion does not change that person. A failed commit writes none of it. There is no helper copy and no gap list. |
+| A failed save leaves no file, and a person's close keeps that person. | A failed commit writes neither the file nor the audit, and the helper has no copy. An unknown close keeps that person on the intent until the shell is gone. The audit of that close names that person. An explicit forget removes the gateway file in the person's commit. |
 | A rename the helper record did not take is not success. | The terminal transaction changes the row and the saved file only after `Renamed`, and only to the title that acknowledgement carries. A second rename does not enter the helper until the first commits. A close and a forget are the same scope. A request that times out leaves the mirror. An engine with no helper record reports success, as a close with no record does. |
 | A terminals build installs the helper beside `nessa`. | The headless image copies both into `/usr/local/bin`. The desktop and host assembler copies the helper when it builds with terminals. The staged executable list is what signing and validation use, and the helper is on that list only when it was copied. The helper is not signed with Node's JIT entitlements. The server resolves the sibling of its own executable unless `NESSA_TERMINAL_HELPER` names the program. |
 | A session whose pump can no longer serve it is not in the inventory. | The pump thread removes the record when it leaves `drive`, including when `ThreadEnded` has no reader. A program exit that leaves the pump running stays, and the next inventory describes it. |
@@ -682,9 +609,9 @@ owner.
   would be sent again, and a close it never saw would look like success
   as soon as the server had hidden the row. The snapshot already says
   whether the session and the resume command are still there.
-- **Treat a missing saved file as a forget.** A save the helper recorded
-  while the server was away has no file yet. The next snapshot would
-  delete that command. `Forgotten` is the forget. An absent file is not.
+- **Treat a missing saved file as a command the helper should recreate.**
+  The helper does not store the command. An absent file is the whole
+  truth. A reconnect cannot put the command back.
 - **Insert the session record after the thread starts.** The thread can
   exit in that gap, the exit finds no record, and the insert then
   publishes `Running`. The next server adopts a program that has already
@@ -863,12 +790,10 @@ owner.
   higher token first, and the server then has to reconstruct an order
   the transaction would have kept. Reconnect has no token to compare
   with the stored settings.
-- **A helper revision.** The revision comes back after the server has
-  already chosen what to send from a stale read, and the mirror can
-  commit the loser. It is a second order beside the order the
-  transaction already imposed by not starting the next send until the
-  first one finished. Reconnect still needs the stored desire, which a
-  revision on one rename does not remember.
+- **A helper revision of the saved command.** The helper would be a
+  second store. Every save, forget, and disable would be a two-phase
+  update that can return unknown, which is the class of findings this
+  record deletes the protocol to remove.
 
 ## Consequences
 
@@ -897,7 +822,18 @@ helper together unifies features and links Ghostty into `nessa`.
 
 ## Review brief
 
-Review this decision, the state table, and
+Review this decision against the helper and the gateway terminal code.
+`docs/state/tla/services/desktop/workspace/TerminalRecord.tla` is the intent
+model: the person is written before the kill, completion does not change that
+person, and an exit queued during inventory is applied after the row is bound.
+The negative controls drop that exit, or audit the close as the helper. Try to
+falsify: a saved command the helper still stores; a revision or a forget
+protocol on the helper; an initiator reconstructed after the helper answers; a
+reader that drops or routes a frame before the lane; a lane wait for ready, for
+open, for close, or for rename. The gateway store is the only saved-command
+store.
+
+Review the state table and
 `docs/state/tla/services/desktop/workspace/TerminalHelper.tla` against the
 helper in the tree. The kept service stops with `ServiceStop::Leave`, so a
 server exit does not kill the helper. Try to falsify: one helper, one
@@ -911,15 +847,15 @@ is not an empty inventory and is not started; rows exist before the next
 frame is read and before ready is signaled; a frame that does not encode
 fails that session and not the helper; views this server still holds are
 attached again after the inventory is complete. Also try to falsify a
-close or a forget that succeeds while the helper record still has the
-old life or the old resume command, a started row the snapshot no longer
+close that succeeds while the intent names someone else, a forget that
+removes a file the gateway commit did not, a started row the snapshot no longer
 has, and an exit that lands before the pump is stored and is then
 published as running. Also try to falsify a resize the pump applied
 while the next snapshot still carries the size from open, a rename the
 row shows while the next snapshot still carries the title from open, and
 a terminals image whose final stage has `nessa` and not the helper beside
 it. Also try to falsify resume turned off and then on, whose next
-snapshot recreates a file the record was asked to forget, and a paste
+inventory recreates a file the gateway commit removed, and a paste
 the server acknowledged while a middle frame was never queued. Also try
 to falsify a save that arrives while resume is off and is restored when
 resume is turned on, including when the socket was down for that save,
@@ -935,10 +871,8 @@ without terminals that signs or validates a helper it did not copy. Also
 try to falsify a pump thread that has ended and is still in the next
 inventory, including when `ThreadEnded` was not delivered, and a program
 exit whose pump still serves the screen and is missing from that
-inventory. Also try to falsify a save whose notification is queued
-after the forget that passed that save on the record, including when
-retention turning off forgets every saved session, and a snapshot whose
-resume state is older than a notification already queued. Also try to
+inventory. Also try to falsify a save the gateway commit rejected that a later
+disable still finds, including a copy the helper would have kept. Also try to
 falsify a pump that ends after the inventory hook has registered its
 row and before the call waiting for ready continues, so that call
 adopts the cached snapshot and the row comes back with no pump. The
@@ -946,11 +880,9 @@ state model does not check that second adopt. Also try to falsify two
 renames of one terminal whose helper calls overlap, or whose later
 title loses to the earlier call, or a snapshot that writes the title
 or the size while that terminal's transaction is in progress. Also try
-to falsify two settings updates whose stored bit does not match the
-helper, a refused or timed-out tell that still changes the stored
-settings or the files, an audit write that fails and still leaves the
-new settings, and a reconnect that skips `Retain` because the stored
-bit is on while the helper has retention off. A read of helper-facing
+to falsify two settings updates whose commits overlap, an audit write
+that fails and still leaves the new settings, and a reconnect that
+replaces the person the settings commit already recorded. A read of helper-facing
 state that sends to the helper after the scope lock was released, or
 that commits the mirror from that read instead of from the accept, is
 the bug. A close and a forget use the same waiter. A rename the helper does not acknowledge, because

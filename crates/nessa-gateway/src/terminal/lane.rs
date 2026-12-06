@@ -1,9 +1,11 @@
 //! The one writer for a terminal record.
 //!
 //! Helper messages, person actions, and settings changes are inputs on one
-//! queue. The helper reader only enqueues. One input, including the helper
-//! ask it makes and the inputs it defers, finishes before the next input
-//! starts.
+//! queue. The helper reader only enqueues. One input, including the inputs
+//! it defers, finishes before the next input starts. Waiting for the helper
+//! to become ready, or for an open or a close to be acknowledged, is not an
+//! input: those waits run on the caller, because the acknowledgement is
+//! itself an input.
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -11,7 +13,6 @@ use std::sync::mpsc::Receiver;
 use std::sync::Weak;
 
 use super::hub::TerminalHub;
-use super::ports::TerminalHost;
 
 thread_local! {
     static ON_LANE: Cell<bool> = const { Cell::new(false) };
@@ -57,28 +58,5 @@ pub(super) fn drain(hub: &TerminalHub) {
             return;
         };
         next(hub);
-    }
-}
-
-/// A host borrowed by a caller that waits until the lane finishes the input.
-pub(super) struct Paused(*const (dyn TerminalHost + 'static));
-
-// SAFETY: resume_saved keeps the host borrowed until the lane job returns, and that thread does not use the host during the wait.
-unsafe impl Send for Paused {}
-
-impl Paused {
-    pub(super) fn new(host: &dyn TerminalHost) -> Self {
-        let ptr = host as *const dyn TerminalHost;
-        // SAFETY: the caller of resume_saved waits until the lane job returns, so the host outlives the pointer. The static lifetime is only the queue's bound.
-        Self(unsafe {
-            std::mem::transmute::<*const (dyn TerminalHost + '_), *const (dyn TerminalHost + 'static)>(
-                ptr,
-            )
-        })
-    }
-
-    pub(super) fn get(&self) -> &dyn TerminalHost {
-        // SAFETY: paired with `new`. The caller still holds the host borrow.
-        unsafe { &*self.0 }
     }
 }
