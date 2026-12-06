@@ -1,4 +1,4 @@
----- MODULE SandboxControllerLost ----------------------------------------------
+---- MODULE SandboxControllerLost ---------------------------------------------
 \* The leader's sandbox controller for one team chat (P2-6 thread 6c): the
 \* decisions SandboxLifecycle leaves out. A person resets the sandbox; the chat
 \* is deleted and its sandbox destroyed; a point-in-time restore copies back a
@@ -12,7 +12,11 @@
 \*     destroyed;
 \*   - the runner's connection drops while its instance runs: the sweep asks
 \*     the provider for a snapshot of the disk, and the same runner may dial
-\*     again and run turns before that answer lands.
+\*     again and run turns before that answer lands;
+\*   - the provider makes a snapshot only from a connected runner (scenario
+\*     "forfeit"): the sweep gives a lost runner's generation up with the
+\*     snapshot the record already holds, and the same runner may dial again
+\*     before that decision commits.
 \*
 \* An instance key is <<incarnation, generation>>. Work items are the turns
 \* whose work a run wrote on an instance's disk. Invariants are over the
@@ -33,6 +37,7 @@ RollForwardStore == TRUE    \* a record of another incarnation is rewritten asle
 HelloTouches == TRUE        \* an accepted hello writes the record, even when it changes nothing else
 RunsWaitForSnapshot == TRUE \* no run starts on a connection from the leader's snapshot ask until its stop commits
 SnapshotHaltedDisk == TRUE  \* a lost runner's instance that the provider stopped is snapshotted, not settled
+ForfeitAtRevision == TRUE   \* a generation is given up only at the revision its runner was found lost at
 
 Work  == {1, 2}
 Gens  == 1..MaxGen
@@ -51,9 +56,10 @@ VARIABLES
   asked,    \* keys whose create is in flight
   disk,     \* [Keys -> SUBSET Work]
   conn,     \* keys whose runner connection the leader holds
-  snapq,    \* snapshot asks in flight: <<key, revision when asked, the disk taken, by>>
+  snapq,    \* snapshot asks in flight: <<key, revision when asked, the disk taken, by>>;
+            \* by "forfeit" it is a give-up in flight and holds the snapshot the record kept
   done,     \* work the chat's turns finished
-  wiped,    \* work a reset discarded
+  wiped,    \* work a reset discarded, or a given-up generation lost
   reset,    \* a reset happened (once per behaviour)
   retired,  \* keys the provider destroyed (never usable again)
   deleted,  \* the chat was deleted and its sandbox destroyed
@@ -66,7 +72,8 @@ vars == <<scenario, inc, rec, rev, atT, inst, asked, disk, conn, snapq, done,
 Resets   == scenario = "reset"
 Destroys == scenario = "destroy"
 Restores == scenario = "restore"
-Losts    == scenario = "lost"
+Losts    == scenario \in {"lost", "forfeit"}
+Forfeits == scenario = "forfeit"
 
 KeyOf(r) == <<r.store, r.gen>>
 \* The controller decides only on a record of its own incarnation; it rolls
@@ -171,12 +178,16 @@ Drop(k) ==
   /\ UNCHANGED <<scenario, inc, rec, rev, atT, asked, disk, snapq, done, wiped, reset, retired, deleted, log>>
 
 \* The runner has been gone past the budget: the sweep asks the provider for
-\* a snapshot of the instance's disk, remembering the revision it read.
+\* a snapshot of the instance's disk, remembering the revision it read. Where
+\* only a connected runner can make a snapshot, the sweep decides to give the
+\* generation up with the snapshot the record holds, at that revision.
 LostRunner ==
   /\ rec.st = "awake" /\ KeyOf(rec) \notin conn
   /\ inst[KeyOf(rec)] \in IF SnapshotHaltedDisk THEN Disked ELSE {"up"}
   /\ snapq = {}
-  /\ snapq' = snapq \cup {<<KeyOf(rec), rev, disk[KeyOf(rec)], "provider">>}
+  /\ snapq' = snapq \cup {IF Forfeits
+                            THEN <<KeyOf(rec), rev, rec.snap, "forfeit">>
+                            ELSE <<KeyOf(rec), rev, disk[KeyOf(rec)], "provider">>}
   /\ UNCHANGED <<scenario, inc, rec, rev, atT, inst, asked, disk, conn, done, wiped, reset, retired, deleted, dropped, log>>
 
 \* The snapshot answer arrives, possibly after a reset or a later wake. It
@@ -191,7 +202,7 @@ LostAtRest ==
   /\ UNCHANGED <<scenario, inc, atT, asked, disk, conn, snapq, done, wiped, reset, retired, deleted, dropped, log>>
 
 Answer(q) ==
-  /\ q \in snapq /\ inst[q[1]] \in Disked
+  /\ q \in snapq /\ q[4] # "forfeit" /\ inst[q[1]] \in Disked
   /\ snapq' = snapq \ {q}
   /\ IF IF SnapshotAtRevision THEN q[2] = rev ELSE rec.st = "awake"
        THEN /\ Write([rec EXCEPT !.st = "stopping", !.snap = q[3]])
@@ -200,6 +211,20 @@ Answer(q) ==
                                  missing |-> (done \ wiped) \ q[3]]}
        ELSE UNCHANGED <<rec, rev, conn, log>>
   /\ UNCHANGED <<scenario, inc, atT, inst, asked, disk, done, wiped, reset, retired, deleted, dropped>>
+
+\* The give-up commits: 'stopping' with the snapshot the record held, in one
+\* fenced write, and the work this generation did since that snapshot is
+\* lost. It is dropped when the record moved since the runner was found lost.
+Forfeit(q) ==
+  /\ q \in snapq /\ q[4] = "forfeit"
+  /\ snapq' = snapq \ {q}
+  /\ IF IF ForfeitAtRevision THEN q[2] = rev ELSE rec.st = "awake" /\ q[1] = KeyOf(rec)
+       THEN /\ Write([rec EXCEPT !.st = "stopping", !.snap = q[3]])
+            /\ conn' = conn \ {q[1]}
+            /\ wiped' = wiped \cup (done \ q[3])
+            /\ log' = log \cup {[k |-> "forfeit", served |-> q[1] \in conn]}
+       ELSE UNCHANGED <<rec, rev, conn, wiped, log>>
+  /\ UNCHANGED <<scenario, inc, atT, inst, asked, disk, done, reset, retired, deleted, dropped>>
 
 \* The provider reads the stopped generation at rest; the record sleeps.
 Settle ==
@@ -271,7 +296,7 @@ Next ==
      \/ Restore \/ RollForward
      \/ \E k \in Keys : Start(k) \/ Hello(k) \/ Drop(k) \/ Sweep(k)
      \/ \E t \in Work, k \in Keys : Run(t, k)
-     \/ \E q \in snapq : Answer(q)
+     \/ \E q \in snapq : Answer(q) \/ Forfeit(q)
   /\ UNCHANGED scenario
 
 Spec == Init /\ [][Next]_vars
@@ -286,6 +311,10 @@ ResetForgets == \A x \in log : x.k \in {"run", "snap"} => x.stale = {}
 \* turn's work since the last reset.
 CommittedWorkKept == \A x \in log : x.k \in {"run", "snap"} => x.missing = {}
 
+\* A generation is given up only while its runner is gone: never one whose
+\* runner the leader holds a connection to.
+ForfeitOnlyLost == \A x \in log : x.k = "forfeit" => ~x.served
+
 \* No wake asks the provider for a key it destroyed.
 NoRetiredKeyAsked == \A x \in log : x.k = "ask" => ~x.retired
 
@@ -298,6 +327,7 @@ NoRunAfterReset == ~(wiped # {} /\ \E x \in log : x.k = "run" /\ x.missing = {} 
 NoSleepCommitted == ~(rec.st = "asleep" /\ rec.snap # {})
 NoWakeAfterRestore == ~(inc = 2 /\ rec.st = "awake")
 NoLostRunnerSleeps == ~(dropped /\ rec.st = "asleep" /\ rec.snap # {})
+NoWakeAfterForfeit == ~((\E x \in log : x.k = "forfeit") /\ rec.st = "awake" /\ KeyOf(rec) \in conn)
 NoLateHelloAfterReset == ~(wiped # {} /\ \E k \in Keys : inst[k] = "up" /\ k # KeyOf(rec))
 
 \* Witness slot. It holds in the design. A witness probe replaces it.

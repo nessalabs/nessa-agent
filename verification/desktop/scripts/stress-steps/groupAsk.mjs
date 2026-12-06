@@ -7,6 +7,7 @@ import { prompt, settled } from "../lib/stress-shared.mjs"
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
   knob: "groupAsks",
+  needs: ["modelProvider"],
   default: 1,
   what: "an agent in a group's conversation asks a decision: it is for the person who started the turn, whose list row carries it, and not for the other person in the group, who cannot pause it and whose own message leaves it waiting; a page-by-page catalogue walk reaches the group's conversation; a question in a person's own chat stays theirs when the chat is given to the group",
   after: 310,

@@ -606,6 +606,22 @@ export {
 export type { DevicesApi } from "./presentation/devices-api.js"
 export type { RemoteApi } from "./presentation/remote-api.js"
 export type { ReplyStyleApi } from "./presentation/reply-style-api.js"
+export { type BudgetApi, budgetRefusal } from "./presentation/budget-api.js"
+export { type AwsSetupApi, awsSetupRefusal } from "./presentation/aws-setup-api.js"
+export { AwsSetupErrorCode } from "./generated/product.js"
+export type {
+  AwsChange,
+  AwsProfile,
+  AwsSetupForm,
+  AwsSetupTrouble,
+  AwsSetupView,
+} from "./generated/product.js"
+export { BudgetErrorCode } from "./generated/product.js"
+export { type UsageApi } from "./application/usage-api.js"
+export {
+  type ModelAccountApi,
+  modelAccountRefusal,
+} from "./presentation/model-account-api.js"
 export { type GroupApi, groupRefusal } from "./presentation/group-api.js"
 export {
   type ConnectorDraft,
@@ -614,7 +630,12 @@ export {
   type TeamApi,
   teamRefusal,
 } from "./presentation/team-api.js"
-export { type PeopleApi, personRefusal } from "./presentation/people-api.js"
+export {
+  type PeopleApi,
+  type PersonInviteFault,
+  personInviteFault,
+  personRefusal,
+} from "./presentation/people-api.js"
 export { type ShareApi, shareRefusal } from "./presentation/share-api.js"
 export { type OrgApi, orgRefusal, orgLinkRefusal } from "./presentation/org-api.js"
 export { type GuestApi, guestDialRefusal } from "./presentation/guest-api.js"

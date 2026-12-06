@@ -13,10 +13,13 @@
 use super::*;
 use crate::application::directory_feed::{
     ApplyOutcome, DirectoryFact, DirectorySnapshot, FeedCursor, FeedState, MembershipChange,
+    SnapshotKind,
 };
 use crate::application::identity_verifier::{
-    Admission, ExternalIdentity, ExternalMembers, ExternalRole, RoleOwner,
+    Admission, Admitted, ExternalIdentity, ExternalMembers, ExternalProfile, ExternalRole,
+    MembershipSource,
 };
+use crate::domain::{NormalizedEmail, PersonName};
 use sha2::{Digest, Sha256};
 
 /// Clock difference allowed between this gateway and the provider when a
@@ -67,6 +70,89 @@ pub(super) struct ExternalPerson {
     /// older token handed in late never changes the role back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     token_issued_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    display_name: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum InvitedRole {
+    Admin,
+    Member,
+}
+
+impl InvitedRole {
+    fn of(role: ExternalRole) -> Self {
+        match role {
+            ExternalRole::Admin => Self::Admin,
+            ExternalRole::Member => Self::Member,
+        }
+    }
+    fn role(self) -> ExternalRole {
+        match self {
+            Self::Admin => ExternalRole::Admin,
+            Self::Member => ExternalRole::Member,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Invite {
+    id: String,
+    email: String,
+    role: InvitedRole,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    display_name: Option<String>,
+    invited_by: ExternalInitiator,
+    at: u64,
+    expires_at: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(super) enum InviteChange {
+    Issued,
+    Replaced { by: String },
+    Withdrawn,
+    Lapsed,
+    Used { issuer: String, subject: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct InviteTransition {
+    sequence: u64,
+    revision: u64,
+    invite_id: String,
+    email: String,
+    role: InvitedRole,
+    change: InviteChange,
+    initiator: ExternalInitiator,
+    at: u64,
+}
+
+pub const KEPT_PROVIDER_REQUESTS: usize = 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum AskedOfProvider {
+    Invite { email: String, role: InvitedRole },
+    Withdraw { subject: String },
+    Remove { subject: String },
+    Restore { subject: String, role: InvitedRole },
+    SetRole { subject: String, role: InvitedRole },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ProviderRequestRecord {
+    sequence: u64,
+    revision: u64,
+    issuer: String,
+    asked: AskedOfProvider,
+    initiator: ExternalInitiator,
+    at: u64,
 }
 
 /// Why a hosted person's standing changed.
@@ -76,11 +162,24 @@ pub(super) enum ExternalCause {
     /// Their first sign-in created the membership with the token's role.
     SignIn,
     /// No directory feed: a newer token carried another role.
-    Token { issued_at: u64 },
+    Token {
+        issued_at: u64,
+    },
     /// A directory fact, at this feed position.
-    Directory { cursor: String },
+    Directory {
+        cursor: String,
+    },
     /// The cursor was lost and the member list was read again.
-    Resync { cursor: Option<String> },
+    Resync {
+        cursor: Option<String>,
+    },
+    Listing {
+        cursor: Option<String>,
+    },
+    Invite {
+        email: String,
+    },
+    AdminAction,
 }
 
 /// Who a change came from: the person signing in, or the provider.
@@ -89,6 +188,7 @@ pub(super) enum ExternalCause {
 pub(super) enum ExternalInitiator {
     Principal { id: String },
     Provider { issuer: String },
+    Deployment,
 }
 
 /// One change of a hosted person's standing, committed with it.
@@ -151,11 +251,73 @@ pub(super) struct ExternalState {
     /// The newest standing changes, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     transitions: Vec<ExternalTransition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    invites: Vec<Invite>,
+    #[serde(default)]
+    invites_issued: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    invite_transitions: Vec<InviteTransition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    provider_requests: Vec<ProviderRequestRecord>,
 }
 
 impl ExternalState {
     pub(super) fn is_empty(&self) -> bool {
         *self == Self::default()
+    }
+
+    fn note_invite(
+        &mut self,
+        revision: u64,
+        invite: &Invite,
+        change: InviteChange,
+        initiator: ExternalInitiator,
+        at: u64,
+    ) {
+        let sequence = self
+            .invite_transitions
+            .last()
+            .map_or(1, |last| last.sequence + 1);
+        self.invite_transitions.push(InviteTransition {
+            sequence,
+            revision,
+            invite_id: invite.id.clone(),
+            email: invite.email.clone(),
+            role: invite.role,
+            change,
+            initiator,
+            at,
+        });
+        let overflow = self
+            .invite_transitions
+            .len()
+            .saturating_sub(KEPT_EXTERNAL_TRANSITIONS);
+        self.invite_transitions.drain(..overflow);
+    }
+
+    fn issue_invite(&mut self, revision: u64, invite: Invite) {
+        let (initiator, at) = (invite.invited_by.clone(), invite.at);
+        self.note_invite(revision, &invite, InviteChange::Issued, initiator, at);
+        self.invites.push(invite);
+    }
+
+    fn end_invites(
+        &mut self,
+        revision: u64,
+        initiator: &ExternalInitiator,
+        at: u64,
+        ended: impl Fn(&Invite) -> Option<InviteChange>,
+    ) -> usize {
+        let (gone, kept): (Vec<Invite>, Vec<Invite>) = std::mem::take(&mut self.invites)
+            .into_iter()
+            .partition(|invite| ended(invite).is_some());
+        self.invites = kept;
+        for invite in &gone {
+            if let Some(change) = ended(invite) {
+                self.note_invite(revision, invite, change, initiator.clone(), at);
+            }
+        }
+        gone.len()
     }
 
     fn person(&self, issuer: &str, subject: &str) -> Option<&ExternalPerson> {
@@ -207,20 +369,27 @@ fn membership_role(standing: Standing) -> MembershipRoleDto {
     }
 }
 
-/// Write `standing` through to the person's Nessa membership, if they have
-/// one: removed disables it, a role sets it.
-fn mirror(registry: &mut Registry, issuer: &str, subject: &str, standing: Standing) {
-    let (_, membership_id, _) = ids(issuer, subject);
-    if let Some(membership) = registry
-        .memberships
-        .iter_mut()
-        .find(|membership| membership.id == membership_id)
-    {
-        if standing == Standing::Removed {
-            membership.state = MembershipStateDto::Disabled;
-        } else {
-            membership.state = MembershipStateDto::Active;
-            membership.role = membership_role(standing);
+struct Index {
+    people: HashMap<(String, String), usize>,
+    memberships: HashMap<String, usize>,
+}
+
+impl Index {
+    fn of(registry: &Registry) -> Self {
+        Self {
+            people: registry
+                .external
+                .people
+                .iter()
+                .enumerate()
+                .map(|(at, person)| ((person.issuer.clone(), person.subject.clone()), at))
+                .collect(),
+            memberships: registry
+                .memberships
+                .iter()
+                .enumerate()
+                .map(|(at, membership)| (membership.id.clone(), at))
+                .collect(),
         }
     }
 }
@@ -230,31 +399,41 @@ fn mirror(registry: &mut Registry, issuer: &str, subject: &str, standing: Standi
 /// standing it already has records nothing.
 fn set_standing(
     registry: &mut Registry,
+    index: &mut Index,
     issuer: &str,
     subject: &str,
     standing: Standing,
     change: Change,
 ) {
-    let before = registry
-        .external
-        .person(issuer, subject)
-        .map(|person| person.standing);
-    match registry
-        .external
-        .people
-        .iter_mut()
-        .find(|person| person.issuer == issuer && person.subject == subject)
-    {
-        Some(person) => person.standing = standing,
-        None => registry.external.people.push(ExternalPerson {
-            issuer: issuer.to_owned(),
-            subject: subject.to_owned(),
-            standing,
-            credential_id: None,
-            token_issued_at: None,
-        }),
+    let key = (issuer.to_owned(), subject.to_owned());
+    let before = match index.people.get(&key) {
+        Some(at) => {
+            let person = &mut registry.external.people[*at];
+            Some(std::mem::replace(&mut person.standing, standing))
+        }
+        None => {
+            index.people.insert(key, registry.external.people.len());
+            registry.external.people.push(ExternalPerson {
+                issuer: issuer.to_owned(),
+                subject: subject.to_owned(),
+                standing,
+                credential_id: None,
+                token_issued_at: None,
+                display_name: None,
+            });
+            None
+        }
+    };
+    let (_, membership_id, _) = ids(issuer, subject);
+    if let Some(at) = index.memberships.get(&membership_id) {
+        let membership = &mut registry.memberships[*at];
+        if standing == Standing::Removed {
+            membership.state = MembershipStateDto::Disabled;
+        } else {
+            membership.state = MembershipStateDto::Active;
+            membership.role = membership_role(standing);
+        }
     }
-    mirror(registry, issuer, subject, standing);
     if before == Some(standing) {
         return;
     }
@@ -282,6 +461,25 @@ fn set_standing(
     registry.external.transitions.drain(..overflow);
 }
 
+fn valid_name(name: Option<&str>) -> Option<PersonName> {
+    PersonName::new(name?.trim()).ok()
+}
+
+fn note_listed_name(
+    registry: &mut Registry,
+    index: &Index,
+    issuer: &str,
+    subject: &str,
+    profile: &ExternalProfile,
+) {
+    let Some(name) = valid_name(profile.display_name.as_deref()) else {
+        return;
+    };
+    if let Some(at) = index.people.get(&(issuer.to_owned(), subject.to_owned())) {
+        registry.external.people[*at].display_name = Some(name.as_str().to_owned());
+    }
+}
+
 fn person_mut<'a>(
     registry: &'a mut Registry,
     issuer: &str,
@@ -296,16 +494,26 @@ fn person_mut<'a>(
 
 /// Without a directory feed, a token newer than every one seen before says
 /// the person's role now.
-fn token_moves(roles: RoleOwner, person: &ExternalPerson, identity: &ExternalIdentity) -> bool {
-    roles == RoleOwner::Token
+fn token_moves(
+    source: MembershipSource,
+    person: &ExternalPerson,
+    identity: &ExternalIdentity,
+) -> bool {
+    source == MembershipSource::Token
         && person
             .token_issued_at
             .is_none_or(|seen| identity.issued_at > seen)
 }
 
-fn take_token_role(registry: &mut Registry, identity: &ExternalIdentity, at: u64) {
+fn take_token_role(
+    registry: &mut Registry,
+    index: &mut Index,
+    identity: &ExternalIdentity,
+    at: u64,
+) {
     set_standing(
         registry,
+        index,
         &identity.issuer,
         &identity.subject,
         Standing::role(identity.role),
@@ -361,6 +569,76 @@ fn next_of(current: &Registry) -> Result<Registry, LocalStoreError> {
     Ok(next)
 }
 
+fn waiting_invite(
+    external: &ExternalState,
+    identity: &ExternalIdentity,
+    at: u64,
+) -> Option<Invite> {
+    let email = NormalizedEmail::parse(identity.profile.email.as_deref()?).ok()?;
+    external
+        .invites
+        .iter()
+        .find(|invite| invite.email == email.as_str() && at < invite.expires_at)
+        .cloned()
+}
+
+enum Entry {
+    Row(Standing),
+    Token,
+    Invited(Invite),
+}
+
+impl Entry {
+    fn standing(&self, identity: &ExternalIdentity) -> Standing {
+        match self {
+            Self::Row(standing) => *standing,
+            Self::Token => Standing::role(identity.role),
+            Self::Invited(invite) => Standing::role(invite.role.role()),
+        }
+    }
+}
+
+fn entry(
+    external: &ExternalState,
+    identity: &ExternalIdentity,
+    admission: &Admission,
+) -> Result<Option<Entry>, AccessError> {
+    let held = external
+        .person(&identity.issuer, &identity.subject)
+        .map(|person| person.standing);
+    match (admission.source, held) {
+        (_, Some(standing)) if standing != Standing::Removed => Ok(Some(Entry::Row(standing))),
+        (MembershipSource::Roster, _) => waiting_invite(external, identity, admission.at)
+            .map(|invite| Some(Entry::Invited(invite)))
+            .ok_or(AccessError::InactiveMembership),
+        (_, Some(_)) => Err(AccessError::InactiveMembership),
+        (MembershipSource::Listing, None) => Ok(None),
+        (MembershipSource::Feed | MembershipSource::Token, None) => {
+            if external
+                .resynced_at
+                .is_some_and(|at| identity.issued_at < at.saturating_add(RESYNC_SKEW_SECONDS))
+            {
+                return Err(AccessError::Unavailable);
+            }
+            Ok(Some(Entry::Token))
+        }
+    }
+}
+
+fn first_name(
+    entry: &Entry,
+    identity: &ExternalIdentity,
+    person: Option<&ExternalPerson>,
+) -> Option<PersonName> {
+    let invited = match entry {
+        Entry::Invited(invite) => valid_name(invite.display_name.as_deref()),
+        Entry::Row(_) | Entry::Token => None,
+    };
+    invited
+        .or_else(|| valid_name(identity.profile.display_name.as_deref()))
+        .or_else(|| valid_name(person.and_then(|person| person.display_name.as_deref())))
+}
+
 impl LocalCredentialStore {
     fn commit_external(
         &self,
@@ -375,56 +653,17 @@ impl LocalCredentialStore {
         Ok(())
     }
 
-    fn admit_external(
+    fn create_external(
         &self,
+        next: &mut Registry,
         identity: &ExternalIdentity,
-        audience: &AudienceId,
-        admission: &Admission,
-    ) -> Result<CredentialId, AccessError> {
-        let mut slot = self.slot().map_err(access)?;
-        let current = slot.as_ref().ok_or(AccessError::Unavailable)?;
-        if current.gateway_id != audience.as_str() {
-            return Err(AccessError::InvalidCredential);
-        }
+        standing: Standing,
+        name: Option<&PersonName>,
+    ) -> Result<(), AccessError> {
         let (principal_id, membership_id, credential_id) = ids(&identity.issuer, &identity.subject);
-        let standing = match current.external.person(&identity.issuer, &identity.subject) {
-            Some(person) => {
-                if person.standing == Standing::Removed {
-                    return Err(AccessError::InactiveMembership);
-                }
-                if let Some(id) = &person.credential_id {
-                    let id = CredentialId::new(id.clone()).map_err(|_| AccessError::Unavailable)?;
-                    if !token_moves(admission.roles, person, identity) {
-                        return Ok(id);
-                    }
-                    let mut next = next_of(current).map_err(access)?;
-                    if !fenced(&mut next, admission.epoch) {
-                        return Err(AccessError::Unavailable);
-                    }
-                    take_token_role(&mut next, identity, admission.at);
-                    self.commit_external(&mut slot, next).map_err(access)?;
-                    return Ok(id);
-                }
-                person.standing
-            }
-            None => {
-                if current
-                    .external
-                    .resynced_at
-                    .is_some_and(|at| identity.issued_at < at.saturating_add(RESYNC_SKEW_SECONDS))
-                {
-                    return Err(AccessError::Unavailable);
-                }
-                Standing::role(identity.role)
-            }
-        };
-        let mut next = next_of(current).map_err(access)?;
-        if !fenced(&mut next, admission.epoch) {
-            return Err(AccessError::Unavailable);
-        }
-        let organization_id = organization_of(&next).map_err(access)?;
+        let organization_id = organization_of(next).map_err(access)?;
         let metadata = CredentialMetadataDto {
-            id: credential_id.clone(),
+            id: credential_id,
             principal_id: principal_id.clone(),
             organization_id: organization_id.clone(),
             audience_id: next.gateway_id.clone(),
@@ -446,7 +685,7 @@ impl LocalCredentialStore {
         let principal = PrincipalInputDto {
             id: principal_id.clone(),
             kind: PrincipalKindDto::Human,
-            display_name: None,
+            display_name: name.map(|name| name.as_str().to_owned()),
         };
         let membership = MembershipInputDto {
             id: membership_id,
@@ -473,7 +712,7 @@ impl LocalCredentialStore {
         )
         .map_err(access)?;
         record_transition(
-            &mut next,
+            next,
             &credential
                 .issued(
                     IssuanceCause::ExternalSignIn,
@@ -494,26 +733,97 @@ impl LocalCredentialStore {
                 subject: identity.subject.clone(),
             }),
         });
-        set_standing(
-            &mut next,
-            &identity.issuer,
-            &identity.subject,
-            standing,
-            Change::from_person(
+        Ok(())
+    }
+
+    fn admit_external(
+        &self,
+        identity: &ExternalIdentity,
+        audience: &AudienceId,
+        admission: &Admission,
+    ) -> Result<Admitted, AccessError> {
+        let mut slot = self.slot().map_err(access)?;
+        let current = slot.as_ref().ok_or(AccessError::Unavailable)?;
+        if current.gateway_id != audience.as_str() {
+            return Err(AccessError::InvalidCredential);
+        }
+        let Some(entry) = entry(&current.external, identity, admission)? else {
+            return Ok(Admitted::Unlisted);
+        };
+        let (principal_id, _, credential_id) = ids(&identity.issuer, &identity.subject);
+        let person = current.external.person(&identity.issuer, &identity.subject);
+        let held = person.is_some_and(|person| person.credential_id.is_some());
+        let name = first_name(&entry, identity, person);
+        let moves = person.is_some_and(|person| token_moves(admission.source, person, identity));
+        let unnamed = name.is_some() && people::name_of(current, &principal_id).is_none();
+        let admitted = Admitted::Credential(
+            CredentialId::new(credential_id.clone()).map_err(|_| AccessError::Unavailable)?,
+        );
+        if held && matches!(entry, Entry::Row(_)) && !moves && !unnamed {
+            return Ok(admitted);
+        }
+        let mut next = next_of(current).map_err(access)?;
+        if !fenced(&mut next, admission.epoch) {
+            return Err(AccessError::Unavailable);
+        }
+        let standing = entry.standing(identity);
+        if !held {
+            self.create_external(&mut next, identity, standing, name.as_ref())?;
+        } else if let Some(name) = &name {
+            let organization = organization_of(&next).map_err(access)?;
+            people::give_first_name(&mut next, &organization, &principal_id, name, admission.at);
+        }
+        let mut index = Index::of(&next);
+        let change = match &entry {
+            Entry::Row(_) | Entry::Token => Change::from_person(
                 &identity.issuer,
                 &identity.subject,
                 ExternalCause::SignIn,
                 admission.at,
             ),
+            Entry::Invited(invite) => Change {
+                cause: ExternalCause::Invite {
+                    email: invite.email.clone(),
+                },
+                initiator: invite.invited_by.clone(),
+                at: admission.at,
+            },
+        };
+        set_standing(
+            &mut next,
+            &mut index,
+            &identity.issuer,
+            &identity.subject,
+            standing,
+            change,
         );
+        if let Entry::Invited(used) = &entry {
+            let revision = next.revision;
+            next.external.end_invites(
+                revision,
+                &ExternalInitiator::Principal {
+                    id: principal_id.clone(),
+                },
+                admission.at,
+                |invite| {
+                    (invite.id == used.id).then(|| InviteChange::Used {
+                        issuer: identity.issuer.clone(),
+                        subject: identity.subject.clone(),
+                    })
+                },
+            );
+        }
+        if held && moves {
+            take_token_role(&mut next, &mut index, identity, admission.at);
+        }
         if let Some(person) = person_mut(&mut next, &identity.issuer, &identity.subject) {
-            person.credential_id = Some(credential_id.clone());
-            if admission.roles == RoleOwner::Token {
+            person.credential_id = Some(credential_id);
+            if !held && admission.source == MembershipSource::Token {
                 person.token_issued_at = Some(identity.issued_at);
             }
         }
         self.commit_external(&mut slot, next).map_err(access)?;
-        CredentialId::new(credential_id).map_err(|_| AccessError::Unavailable)
+        Ok(admitted)
     }
 
     fn apply_fact(
@@ -535,8 +845,10 @@ impl LocalCredentialStore {
         let mut next = next_of(current)?;
         fenced(&mut next, epoch);
         if fact.organization == organization {
+            let mut index = Index::of(&next);
             set_standing(
                 &mut next,
+                &mut index,
                 &fact.issuer,
                 &fact.subject,
                 Standing::of(fact.change),
@@ -547,6 +859,13 @@ impl LocalCredentialStore {
                     },
                     at,
                 ),
+            );
+            note_listed_name(
+                &mut next,
+                &index,
+                &fact.issuer,
+                &fact.subject,
+                &fact.profile,
             );
         }
         next.external.cursor = Some(fact.cursor.as_str().to_owned());
@@ -570,42 +889,64 @@ impl LocalCredentialStore {
         }
         let mut next = next_of(current)?;
         fenced(&mut next, epoch);
-        let known: Vec<(String, String)> = next
-            .external
-            .people
-            .iter()
-            .filter(|person| person.issuer == snapshot.issuer)
-            .map(|person| (person.issuer.clone(), person.subject.clone()))
-            .collect();
+        let cursor = snapshot.cursor.as_ref().map(|c| c.as_str().to_owned());
         let change = || {
             Change::from_provider(
                 &snapshot.issuer,
-                ExternalCause::Resync {
-                    cursor: snapshot.cursor.as_ref().map(|c| c.as_str().to_owned()),
+                match snapshot.kind {
+                    SnapshotKind::Resync => ExternalCause::Resync {
+                        cursor: cursor.clone(),
+                    },
+                    SnapshotKind::Listing => ExternalCause::Listing {
+                        cursor: cursor.clone(),
+                    },
                 },
                 snapshot.taken_at,
             )
         };
-        let listed: std::collections::HashMap<&str, ExternalRole> = snapshot
+        let listed: HashSet<&str> = snapshot
             .members
             .iter()
-            .map(|(subject, role)| (subject.as_str(), *role))
+            .map(|member| member.subject.as_str())
             .collect();
-        for (issuer, subject) in known {
-            if !listed.contains_key(subject.as_str()) {
-                set_standing(&mut next, &issuer, &subject, Standing::Removed, change());
-            }
-        }
-        for (subject, role) in &snapshot.members {
+        let unlisted: Vec<String> = next
+            .external
+            .people
+            .iter()
+            .filter(|person| {
+                person.issuer == snapshot.issuer && !listed.contains(person.subject.as_str())
+            })
+            .map(|person| person.subject.clone())
+            .collect();
+        let mut index = Index::of(&next);
+        for subject in unlisted {
             set_standing(
                 &mut next,
+                &mut index,
                 &snapshot.issuer,
-                subject,
-                Standing::role(*role),
+                &subject,
+                Standing::Removed,
                 change(),
             );
         }
-        next.external.cursor = snapshot.cursor.as_ref().map(|c| c.as_str().to_owned());
+        for member in &snapshot.members {
+            set_standing(
+                &mut next,
+                &mut index,
+                &snapshot.issuer,
+                &member.subject,
+                Standing::role(member.role),
+                change(),
+            );
+            note_listed_name(
+                &mut next,
+                &index,
+                &snapshot.issuer,
+                &member.subject,
+                &member.profile,
+            );
+        }
+        next.external.cursor = cursor.clone();
         next.external.resynced_at = Some(snapshot.taken_at);
         self.commit_external(&mut slot, next)?;
         Ok(ApplyOutcome::Applied)
@@ -618,7 +959,7 @@ impl ExternalMembers for LocalCredentialStore {
         identity: &'a ExternalIdentity,
         audience: &'a AudienceId,
         admission: &'a Admission,
-    ) -> PortFuture<'a, CredentialId> {
+    ) -> PortFuture<'a, Admitted> {
         Box::pin(async move { self.admit_external(identity, audience, admission) })
     }
 
@@ -664,6 +1005,9 @@ impl ExternalMembers for LocalCredentialStore {
         })
     }
 }
+
+#[path = "roster.rs"]
+mod roster;
 
 #[cfg(test)]
 #[path = "external_tests.rs"]

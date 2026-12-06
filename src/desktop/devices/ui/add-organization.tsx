@@ -55,17 +55,20 @@ export function AddOrganization({
   registry,
   hostedReturn,
   openInBrowser,
+  address: given = "",
   onBack,
   onDone,
 }: {
   registry: GatewayRegistryPort | undefined
   hostedReturn: HostedReturnPort
   openInBrowser: (url: string) => void
+  /** The address to start from, when the page that opens this one knows it. */
+  address?: string
   onBack: () => void
   onDone: () => void
 }) {
   const now = useClock()
-  const [address, setAddress] = useState("")
+  const [address, setAddress] = useState(given)
   const [step, setStep] = useState<Step>({ kind: "address" })
   const [message, setMessage] = useState("")
   const pending = useRef<HostedReturn | undefined>(undefined)

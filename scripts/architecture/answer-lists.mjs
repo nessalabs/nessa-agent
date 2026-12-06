@@ -12,39 +12,10 @@ const continuationNames = [
   "earlier",
   "before",
 ]
+const scopedMarkers = new Set(["queueComplete", "unreadableTruncated", "artifactsTotal"])
 const continuation = new RegExp(`^(?:${continuationNames.join("|")})$`)
 
-export const knownGaps = {
-  "CloudBoxesListResult.boxes": "nessalabs/nessa-agent#1730",
-  "ConversationRecordsPageResult.records": "nessalabs/nessa-agent#1730",
-  "CredentialListResult.credentials": "nessalabs/nessa-agent#1730",
-  "DirectoryGrantsResult.grants": "nessalabs/nessa-agent#1730",
-  "McpServersListResult.servers": "nessalabs/nessa-agent#1730",
-  "PairingPendingResult.items": "nessalabs/nessa-agent#1730",
-  "PeerFollowResult.conversations": "nessalabs/nessa-agent#1730",
-  "ProductSessionReady.grants": "nessalabs/nessa-agent#1730",
-  "TerminalResumeState.saved": "nessalabs/nessa-agent#1730",
-  "AgentInstallOptionsResult.agents": "nessalabs/nessa-agent#1730",
-  "AgentsListResult.agents": "nessalabs/nessa-agent#1730",
-  "ConversationEarlier.messages": "nessalabs/nessa-agent#1730",
-  "ConversationEarlier.tools": "nessalabs/nessa-agent#1730",
-  "ConversationEarlier.handoffs": "nessalabs/nessa-agent#1730",
-  "ConversationListResult.conversations": "nessalabs/nessa-agent#1730",
-  "ConversationListResult.sharedConversationIds": "nessalabs/nessa-agent#1730",
-  "ConversationView.messages": "nessalabs/nessa-agent#1730",
-  "ConversationView.pending": "nessalabs/nessa-agent#1730",
-  "ConversationView.permissions": "nessalabs/nessa-agent#1730",
-  "ConversationView.tools": "nessalabs/nessa-agent#1730",
-  "ConversationView.setup": "nessalabs/nessa-agent#1730",
-  "ConversationView.artifacts": "nessalabs/nessa-agent#1730",
-  "ConversationView.notes": "nessalabs/nessa-agent#1730",
-  "ConversationView.handoffs": "nessalabs/nessa-agent#1730",
-  "ConversationView.unreadable": "nessalabs/nessa-agent#1730",
-  "ConversationView.questions": "nessalabs/nessa-agent#1730",
-  "ConversationView.approvalModes": "nessalabs/nessa-agent#1730",
-  "IssueReadGithubResult.pullRequests": "nessalabs/nessa-agent#1730",
-  "IssueReadGithubResult.issues": "nessalabs/nessa-agent#1730",
-}
+export const knownGaps = {}
 
 function resolver(defs) {
   return (schema) => {
@@ -78,8 +49,10 @@ export function answerLists(schema, manifest) {
         !(list.minItems !== undefined && list.minItems === list.maxItems)
       )
     })
-    const continues = Object.entries(properties).filter(([sibling]) =>
-      continuation.test(sibling),
+    const continues = Object.entries(properties).filter(
+      ([sibling, marker]) =>
+        continuation.test(sibling) ||
+        (scopedMarkers.has(sibling) && typeof marker["x-continues"] === "string"),
     )
     for (const [field, raw] of fields) {
       const list = resolve(raw)

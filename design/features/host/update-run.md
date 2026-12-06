@@ -26,7 +26,7 @@ owns the chart and the TLA+ model.
 - [x] `fix-reprobe` A probe that moves the pin drops what the old gateway minted and confirmed: the pin owns them.
 - [x] `fix-rebuild` A status read naming a new build drops the old build's confirmation and reuses the credential already minted.
 - [x] `prove-step` Check HOSTOP-002 for one step from every state that holds the invariant, over every event, in a finite domain (two gateways, two versions, two builds).
-- [ ] `model-reinstall-under-flock` Let the model's reinstall hold the flock, so its `LockedAnswer` can reach Registering with a confirmed reply. Today the model cannot reach the HOSTOP-003 sequence.
+- [x] `model-reinstall-under-flock` Let the model's reinstall hold the flock, so its `LockedAnswer` can reach Registering with a confirmed reply. Negative controls keep the old confirmation after an identity change or a rebuild.
 
 ## Adversarial review
 
@@ -34,9 +34,9 @@ Writing HOSTOP-002 as an inductive invariant found the HOSTOP-003 bug: from
 Registering with a confirmed reply, `Locked` -> Waiting -> `FlockFree` ->
 Probing, and a probe naming another gateway moved the pin but kept the old
 confirmation, so the run registered the old gateway's credential under the new
-id. The TLA+ model missed it because only a dropped call of this run can hold
-the flock there, and a drop ends the run. The model rule is still the design
-check; the exhaustive step check is what covers the real code.
+id. The original TLA+ model missed it because only a dropped call of this run
+could hold the flock there. The model now lets a reinstall take the flock
+independently and finish while the client waits.
 
 Review then found the same class twice more: the minted credential and the
 expected build were cleared field by field on a new pin, and a same-gateway

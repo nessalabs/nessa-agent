@@ -5,11 +5,12 @@ use super::StandInSessions;
 use crate::application::agent_execution::{
     agents::AgentError,
     permissions::{ConfiguredRefusal, PermissionRules, ReviewNotices},
-    providers::{ExecutableUseSnapshot, HarnessMcpRelay, UserImageSource},
+    providers::{ExecutableUseSnapshot, HarnessHost, HarnessMcpRelay, UserImageSource},
 };
 use crate::domain::agent_execution::permissions::{
     PermissionDeadlinePolicy, PermissionOfferPolicy,
 };
+use crate::domain::agent_execution::sessions::SessionId;
 use crate::infrastructure::acp::executions::prompt_content;
 use crate::infrastructure::clock::Clock;
 use crate::infrastructure::workspace_paths::WorkspacePaths;
@@ -239,6 +240,16 @@ pub trait McpServerSource: Send + Sync {
     /// The servers a provider open is given now. Called on the open's task,
     /// so it must not block; it may be called from several opens at once.
     fn servers(&self) -> Vec<StdioMcpServer>;
+
+    /// The servers an open of `session` is given now; [`Self::servers`]
+    /// unless the source tells sessions apart.
+    fn servers_for<'a>(
+        &'a self,
+        _session: &'a SessionId,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Vec<StdioMcpServer>> + Send + 'a>> {
+        let servers = self.servers();
+        Box::pin(async move { servers })
+    }
 }
 
 /// The MCP servers an [`AcpConfig`] gives its provider opens: a fixed list,
@@ -288,7 +299,56 @@ impl McpServerList {
             servers: self.current(),
         }
     }
+    /// [`Self::opened`] for an open of `session`: what the source says for
+    /// that session now.
+    pub async fn opened_for(&self, session: Option<&SessionId>) -> Self {
+        let servers = match (&self.source, session) {
+            (Some(source), Some(session)) => source.servers_for(session).await.into(),
+            _ => self.current(),
+        };
+        Self {
+            source: None,
+            servers,
+        }
+    }
 }
+struct Relayed {
+    servers: McpServerList,
+    relay: Arc<dyn HarnessMcpRelay>,
+}
+
+impl Relayed {
+    fn mapped(&self, servers: &[StdioMcpServer]) -> Vec<StdioMcpServer> {
+        servers
+            .iter()
+            .filter_map(|server| {
+                let (command, args) = self.relay.command(&server.command, &server.args)?;
+                Some(StdioMcpServer {
+                    name: server.name.clone(),
+                    command,
+                    args,
+                })
+            })
+            .collect()
+    }
+}
+
+impl McpServerSource for Relayed {
+    fn servers(&self) -> Vec<StdioMcpServer> {
+        self.mapped(&self.servers.current())
+    }
+
+    fn servers_for<'a>(
+        &'a self,
+        session: &'a SessionId,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Vec<StdioMcpServer>> + Send + 'a>> {
+        Box::pin(async move {
+            let opened = self.servers.opened_for(Some(session)).await;
+            self.mapped(&opened.current())
+        })
+    }
+}
+
 impl fmt::Debug for McpServerList {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.source {
@@ -585,32 +645,86 @@ impl AcpConfig {
         config
     }
 
-    /// This configuration for a harness a host starts, working in `workspace`
-    /// there. What names this machine is left behind: its account's variables,
-    /// its provider credentials (open credentials included). MCP stand-ins are
-    /// absent unless the host explicitly maps them through its relay; only those
-    /// mapped commands retain the scoped per-open MCP grant.
-    /// The host supplies its own executable, variables and credentials, so
-    /// `executable`, `staged_runtime_arguments`, and `arguments` are never
-    /// launched from here. This
-    /// machine's filesystem says nothing about the host's paths, so none
-    /// resolves and every read review there is the deny class.
-    pub(crate) fn on_host(&self, workspace: PathBuf, relay: Option<&dyn HarnessMcpRelay>) -> Self {
+    /// This configuration for a harness `host` starts. Its provider
+    /// credentials (open credentials included) are always left behind: the
+    /// host supplies the model credential. A host that runs the harness on
+    /// this machine ([`HarnessHost::paths_here`]) keeps everything else,
+    /// the chat's own resolved workspace included,
+    /// its MCP servers read per session as for any open here, and adds its
+    /// [`HarnessHost::context_environment`] to the identity environment; any
+    /// other host gets [`Self::on_host`].
+    pub(crate) fn for_host(&self, host: &Arc<dyn HarnessHost>) -> Self {
+        if !host.paths_here() {
+            return self.on_host(
+                host.workspace().to_path_buf(),
+                crate::application::agent_execution::providers::relay_of(host),
+            );
+        }
+        let mut environment = self.environment.clone();
+        environment.extend(host.context_environment());
+        Self {
+            environment,
+            credential_environment: BTreeMap::new(),
+            open_credentials: OpenCredentials::none(),
+            ..self.clone()
+        }
+    }
+
+    /// This configuration with `environment` choosing the agent's native
+    /// context, as [`HarnessHost::context_environment`] chose it for a host
+    /// that ran the agent here.
+    pub(crate) fn in_context(&self, environment: Vec<(OsString, OsString)>) -> Self {
+        let mut config = self.clone();
+        config.environment.extend(environment);
+        config
+    }
+
+    /// The [`HarnessLaunch`] for one start on `host`, with the binding's own
+    /// `launch` variables: what this configuration starts here, without
+    /// credentials, when the host runs its harness here.
+    pub(crate) fn host_launch(
+        &self,
+        host: &Arc<dyn HarnessHost>,
+        launch: BTreeMap<OsString, OsString>,
+    ) -> crate::application::agent_execution::providers::HarnessLaunch {
+        let here = host.paths_here().then(|| {
+            let mut environment = self.environment.clone();
+            environment.extend(self.runtime_environment.clone());
+            environment.extend(launch.clone());
+            crate::application::agent_execution::providers::HereLaunch {
+                executable: self.executable.clone(),
+                arguments: self.command_arguments().map(OsStr::to_owned).collect(),
+                environment,
+                workspace: self.workspace.clone(),
+            }
+        });
+        crate::application::agent_execution::providers::HarnessLaunch {
+            environment: launch,
+            here,
+        }
+    }
+
+    /// This configuration for a harness a host elsewhere starts, working in
+    /// `workspace` there. What names this machine is left behind: its
+    /// account's variables, its provider credentials (open credentials
+    /// included). MCP stand-ins are absent unless the host explicitly maps
+    /// them through its relay; only those mapped commands retain the scoped
+    /// per-open MCP grant. The host supplies its own executable, variables and
+    /// credentials, so `executable`, `staged_runtime_arguments`, and
+    /// `arguments` are never launched from here. This machine's filesystem
+    /// says nothing about the host's paths, so none resolves and every read
+    /// review there is the deny class.
+    pub(crate) fn on_host(
+        &self,
+        workspace: PathBuf,
+        relay: Option<Arc<dyn HarnessMcpRelay>>,
+    ) -> Self {
+        let relayed = relay.is_some();
         let mcp_servers = relay.map(|relay| {
-            McpServerList::fixed(
-                self.mcp_servers
-                    .current()
-                    .iter()
-                    .filter_map(|server| {
-                        let (command, args) = relay.command(&server.command, &server.args)?;
-                        Some(StdioMcpServer {
-                            name: server.name.clone(),
-                            command,
-                            args,
-                        })
-                    })
-                    .collect(),
-            )
+            McpServerList::read_from(Arc::new(Relayed {
+                servers: self.mcp_servers.clone(),
+                relay,
+            }))
         });
         Self {
             environment: BTreeMap::new(),
@@ -620,7 +734,7 @@ impl AcpConfig {
             workspace,
             workspace_paths: Arc::new(crate::infrastructure::workspace_paths::UnresolvedPaths),
             mcp_servers: mcp_servers.unwrap_or_else(McpServerList::none),
-            stand_ins: if relay.is_some() {
+            stand_ins: if relayed {
                 self.stand_ins.clone()
             } else {
                 StandInSessions::none()

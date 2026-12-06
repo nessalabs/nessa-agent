@@ -67,7 +67,7 @@ fn every_fact_reads_back_from_its_encoding() {
 }
 
 #[test]
-fn a_successor_reads_its_predecessors_facts_whatever_the_payer_would_be_now() {
+fn spec_tturn_003_successor_keeps_its_facts() {
     let predecessor = facts(red(), OriginKind::Person);
     let carried = HostTurnFacts::new(predecessor.encode().unwrap().as_bytes().to_vec()).unwrap();
     let recomputed_after_the_key_left = facts(organization(), OriginKind::Resumed);
@@ -148,4 +148,136 @@ fn the_profile_id_rule_is_the_product_wire_pattern() {
         patterns,
         std::collections::BTreeSet::from([r#"[a-z2-7]{10}$","#])
     );
+}
+
+fn start(owner: &str, agent: AgentId) -> super::TeamTurnStart {
+    super::TeamTurnStart {
+        profile: crate::application::agent_profiles::AgentProfile {
+            id: ProfileId::new("pf_abcdefg234").unwrap(),
+            owner: GroupId::new("g_root").unwrap(),
+            name: crate::application::agent_profiles::ProfileName::new("Everyone").unwrap(),
+            agent,
+            model: ConversationModelId::new("the-model").unwrap(),
+            approval_mode: nessa_protocol::conversation::domain::ConversationApprovalMode::Ask,
+            connectors: Default::default(),
+        },
+        revision: Revision::new(4),
+        owner: GroupId::new(owner).unwrap(),
+        root: GroupId::new("g_root").unwrap(),
+    }
+}
+
+fn keyed(
+    keys: &[(&str, nessa_agent_launch::spec::EgressProvider)],
+) -> crate::application::model_accounts::ModelAccounts {
+    keys.iter().fold(
+        crate::application::model_accounts::ModelAccounts::empty(),
+        |accounts, (group, provider)| {
+            accounts.apply(
+                &crate::application::model_accounts::ModelAccountChange::KeySet {
+                    group: GroupId::new(*group).unwrap(),
+                    provider: *provider,
+                },
+            )
+        },
+    )
+}
+
+fn decided(
+    start: &super::TeamTurnStart,
+    accounts: &crate::application::model_accounts::ModelAccounts,
+) -> Result<TeamTurnFacts, super::StartRefusal> {
+    start.facts(
+        start.profile.agent,
+        &start.profile.model,
+        accounts,
+        &nessa_auth::domain::OrganizationId::new("org_1").unwrap(),
+        &PrincipalId::new("p_ada").unwrap(),
+        OriginKind::Person,
+    )
+}
+
+#[test]
+fn spec_tturn_002_a_team_turn_is_paid_by_its_team_then_the_organization() {
+    use nessa_agent_launch::spec::EgressProvider::{Anthropic, Openai};
+    let claude = start("g_red", AgentId::Claude);
+    let codex = start("g_red", AgentId::Codex);
+    let both = keyed(&[
+        ("g_red", Anthropic),
+        ("g_root", Anthropic),
+        ("g_root", Openai),
+    ]);
+    assert_eq!(decided(&claude, &both).unwrap().payer, red());
+    assert_eq!(decided(&codex, &both).unwrap().payer, organization());
+    assert_eq!(
+        decided(&codex, &keyed(&[("g_red", Anthropic)])),
+        Err(super::StartRefusal::ModelAccountMissing)
+    );
+    assert_eq!(
+        decided(&claude, &keyed(&[("g_blue", Anthropic)])),
+        Err(super::StartRefusal::ModelAccountMissing)
+    );
+}
+
+#[test]
+fn spec_tturn_002_the_facts_name_the_profile_the_owner_and_the_initiator() {
+    use nessa_agent_launch::spec::EgressProvider::Anthropic;
+    let team = decided(
+        &start("g_red", AgentId::Claude),
+        &keyed(&[("g_red", Anthropic)]),
+    )
+    .unwrap();
+    assert_eq!(team.owning_team.as_str(), "g_red");
+    assert_eq!(
+        team.accounts,
+        TurnAccounts {
+            organization: "org_1".into(),
+            team: Some("g_red".into()),
+            person: "p_ada".into(),
+        }
+    );
+    assert_eq!(team.profile.as_str(), "pf_abcdefg234");
+    assert_eq!(team.profile_revision, Revision::new(4));
+    assert_eq!(team.agent, AgentId::Claude);
+    assert_eq!(team.model.as_str(), "the-model");
+    let session = ConversationModelId::new("the-session-model").unwrap();
+    let earlier = start("g_red", AgentId::Claude)
+        .facts(
+            AgentId::Codex,
+            &session,
+            &keyed(&[("g_root", nessa_agent_launch::spec::EgressProvider::Openai)]),
+            &nessa_auth::domain::OrganizationId::new("org_1").unwrap(),
+            &PrincipalId::new("p_ada").unwrap(),
+            OriginKind::Continued,
+        )
+        .unwrap();
+    assert_eq!((earlier.agent, earlier.model), (AgentId::Codex, session));
+    assert_eq!(earlier.payer, organization());
+    assert_eq!(team.origin_kind, OriginKind::Person);
+    let root = decided(
+        &start("g_root", AgentId::Claude),
+        &keyed(&[("g_root", Anthropic)]),
+    )
+    .unwrap();
+    assert_eq!(root.accounts.team, None);
+    assert_eq!(
+        root.payer,
+        Payer {
+            kind: PayerKind::Organization,
+            group: "g_root".into(),
+            fallback: false,
+        }
+    );
+    assert_eq!(TeamTurnFacts::decode(&team.encode().unwrap()), Ok(team));
+}
+
+#[test]
+fn spec_tturn_001_a_turn_starts_only_on_its_profiles_agent_and_model() {
+    let claude = start("g_red", AgentId::Claude);
+    let model = ConversationModelId::new("the-model").unwrap();
+    let other = ConversationModelId::new("another-model").unwrap();
+    assert!(claude.runs(Some(AgentId::Claude), &model));
+    assert!(!claude.runs(Some(AgentId::Claude), &other));
+    assert!(!claude.runs(Some(AgentId::Codex), &model));
+    assert!(!claude.runs(None, &model));
 }

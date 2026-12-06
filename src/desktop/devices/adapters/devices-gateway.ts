@@ -6,11 +6,13 @@
  */
 import {
   type AuthApi,
+  type AwsSetupApi,
   type BoatApi,
   type CredentialApi,
   type DevicesApi,
   type DeviceMachine,
 } from "@nessa/client"
+import type { AwsSetupGateway } from "./aws-setup-gateway"
 import type { GatewayPairing } from "./gateway-pairing"
 import { linkedDeviceOf } from "../../adapters/linked-device"
 import type { LinkedDevice } from "../../model/linked-device"
@@ -21,6 +23,8 @@ export interface DevicesClient {
   readonly boat: BoatApi
   readonly credentials: CredentialApi
   readonly auth: AuthApi
+  /** Absent from a client that does not carry the AWS setup methods. */
+  readonly awsSetup?: AwsSetupApi
 }
 
 /** An answer, or that none came that this window can read. */
@@ -39,6 +43,8 @@ export type CloudState = "connected" | "disconnected" | "locked"
 export interface DevicesGateway {
   /** Explicitly scoped reader-gateway invitations, when composition supplies them. */
   readonly gatewayPairing?: GatewayPairing
+  /** Setting up a team gateway on AWS, when composition supplies it. */
+  readonly awsSetup?: AwsSetupGateway
   /** How often an open view reads again. */
   readonly pollMs: number
   list(): Promise<Outcome<DevicesRead>>
@@ -51,6 +57,7 @@ export function devicesGateway(options: {
   readonly connected: () => Promise<DevicesClient>
   readonly pollMs?: number
   readonly gatewayPairing?: GatewayPairing
+  readonly awsSetup?: AwsSetupGateway
 }): DevicesGateway {
   async function answer<T>(
     run: (client: DevicesClient) => Promise<T>,
@@ -64,6 +71,7 @@ export function devicesGateway(options: {
   return {
     pollMs: options.pollMs ?? 5_000,
     gatewayPairing: options.gatewayPairing,
+    awsSetup: options.awsSetup,
     list: () =>
       answer(async (client) => {
         const listed = await client.devices.list()

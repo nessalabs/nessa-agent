@@ -14,6 +14,7 @@ import { issueTabs, listRows, tabCounts, type IssueTab } from "../model/issue-li
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { issuesActions } from "../adapters/store/issues-store"
 import { leadWaits } from "./issue-card"
+import { useThreadOf } from "./threads"
 import { IssuesList } from "./issues-list"
 import { useEveryCopies, useProjectOf } from "./every-project"
 import { useFollowProject } from "./issues-context"
@@ -29,7 +30,7 @@ export function AllIssuesView({
 }) {
   const copies = useEveryCopies()
   const projectOf = useProjectOf()
-  const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
+  const threadOf = useThreadOf()
   const channels = useWorkspaceSelector(selectChannels)
   const chosen = useWorkspaceSelector(selectView).channelId
   const [tab, setTab] = useState<IssueTab>("active")
@@ -58,9 +59,9 @@ export function AllIssuesView({
   const waiting = useMemo(
     () => (card: IssueCard) => {
       const at = byId.get(card.issueId)
-      return at ? leadWaits(sessions, at.gatewayId, card) : false
+      return at ? leadWaits(threadOf, at.gatewayId, card) : false
     },
-    [byId, sessions],
+    [byId, threadOf],
   )
   const cards = useMemo(() => listed.map((each) => each.card), [listed])
   const rows = useMemo(

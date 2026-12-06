@@ -10,14 +10,17 @@ description = "One fenced SQL store a store adapter writes once and runs on SQLi
 adapter = true
 
 [dependencies]
+async-trait = "0.1"
 bytes = "1"
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-local-database = { path = "../nessa-local-database" }
+nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-postgres = { path = "../nessa-postgres" }
 tokio = { version = "1", features = ["sync", "rt", "rt-multi-thread"] }
 tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
 
 [dev-dependencies]
+nessa-deployment = { path = "../nessa-deployment", features = ["contract-tests"] }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

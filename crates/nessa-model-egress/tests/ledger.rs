@@ -1,6 +1,10 @@
 use std::sync::Arc;
 
-use nessa_model_egress::application::contract_tests::{ledger_suite, LedgerUnderTest};
+use nessa_model_egress::application::contract_tests::{
+    a_provider_day_is_written_and_charged_once,
+    a_provider_day_under_the_ledger_is_carried_to_the_next_day,
+    a_provider_day_waits_for_its_open_requests, ledger_suite, LedgerUnderTest,
+};
 use nessa_model_egress::application::EgressStore;
 use nessa_model_egress::infrastructure::{Ledger, SCHEMA};
 
@@ -16,6 +20,8 @@ fn under_test(open: Arc<dyn Fn() -> Ledger + Send + Sync>) -> LedgerUnderTest {
     LedgerUnderTest {
         store: ledger.clone(),
         revocations: ledger.clone(),
+        usage: ledger.clone(),
+        days: ledger.clone(),
         limits: ledger,
         set_clock: Arc::new(move |at| clock.set_store_clock(at)),
         restarted: Arc::new(move || Arc::new(open()) as Arc<dyn EgressStore>),
@@ -35,6 +41,29 @@ async fn sqlite_ledger_holds_the_contract() {
         under_test(Arc::new(move || sqlite_ledger(&path)))
     })
     .await;
+}
+
+fn one_sqlite_ledger(directory: &tempfile::TempDir) -> LedgerUnderTest {
+    let path = directory.path().join("egress").join("ledger.sqlite");
+    under_test(Arc::new(move || sqlite_ledger(&path)))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_recon_001_written_and_charged_once() {
+    let directory = tempfile::tempdir().unwrap();
+    a_provider_day_is_written_and_charged_once(one_sqlite_ledger(&directory)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_recon_001_waits_for_its_open_requests() {
+    let directory = tempfile::tempdir().unwrap();
+    a_provider_day_waits_for_its_open_requests(one_sqlite_ledger(&directory)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_recon_001_under_the_ledger_is_carried_to_the_next_day() {
+    let directory = tempfile::tempdir().unwrap();
+    a_provider_day_under_the_ledger_is_carried_to_the_next_day(one_sqlite_ledger(&directory)).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

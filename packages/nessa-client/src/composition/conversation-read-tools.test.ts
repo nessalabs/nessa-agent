@@ -89,6 +89,7 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
             credentialId: "fixture-credential",
             expiresAt: 2_000_000_000,
             grants: [],
+            complete: true,
             methods: ["conversation.list", "conversation.read"],
           })
         if (connections === 1) authenticate()

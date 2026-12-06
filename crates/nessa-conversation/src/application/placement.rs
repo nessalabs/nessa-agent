@@ -16,7 +16,7 @@
 //! machine. It stays readable, and refuses to open its agent. A record this
 //! build cannot read refuses that conversation's opening alone (ADR 202,
 //! record scope).
-use super::{ConversationError, Environment, EnvironmentFuture};
+use super::{ConversationError, Environment, EnvironmentFuture, OrgSandboxes};
 use nessa_protocol::conversation::domain::ConversationId;
 use std::sync::Arc;
 
@@ -68,6 +68,16 @@ pub trait ConversationPlaces: Send + Sync {
 pub struct Environments {
     here: Arc<dyn Environment>,
     places: Arc<dyn ConversationPlaces>,
+    sandboxes: Option<(Arc<dyn OrgSandboxes>, Arc<dyn SandboxEnvironments>)>,
+    team_here: Option<Arc<dyn SandboxEnvironments>>,
+}
+
+pub trait SandboxEnvironments: Send + Sync {
+    fn environment(
+        &self,
+        conversation: &ConversationId,
+        initiator: Option<&str>,
+    ) -> Arc<dyn Environment>;
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -103,7 +113,30 @@ impl Environments {
     /// Here, and where earlier builds' place records are kept.
     #[cfg_attr(not(unix), allow(dead_code, reason = "the Unix gateway composes it"))]
     pub fn new(here: Arc<dyn Environment>, places: Arc<dyn ConversationPlaces>) -> Self {
-        Self { here, places }
+        Self {
+            here,
+            places,
+            sandboxes: None,
+            team_here: None,
+        }
+    }
+
+    pub fn with_sandboxes(
+        mut self,
+        sandboxes: Arc<dyn OrgSandboxes>,
+        environments: Arc<dyn SandboxEnvironments>,
+    ) -> Self {
+        self.sandboxes = Some((sandboxes, environments));
+        self
+    }
+
+    pub fn with_team_here(mut self, environments: Arc<dyn SandboxEnvironments>) -> Self {
+        self.team_here = Some(environments);
+        self
+    }
+
+    pub fn sandboxes(&self) -> Option<&Arc<dyn OrgSandboxes>> {
+        self.sandboxes.as_ref().map(|(sandboxes, _)| sandboxes)
     }
 
     /// The environment `conversation`'s agent lease is asked of: here.
@@ -115,9 +148,15 @@ impl Environments {
     pub async fn for_lease(
         &self,
         conversation: &ConversationId,
+        initiator: Option<&str>,
     ) -> Result<Arc<dyn Environment>, ConversationError> {
         self.places.read(conversation).await?;
-        Ok(self.here.clone())
+        Ok(match (&self.sandboxes, &self.team_here) {
+            (Some((_, environments)), _) | (None, Some(environments)) => {
+                environments.environment(conversation, initiator)
+            }
+            (None, None) => self.here.clone(),
+        })
     }
 
     /// Whether an earlier build placed `conversation` on another machine,

@@ -85,4 +85,22 @@ export const probes = [
     expectedRules: ["Witness"],
     mutate: witness("NoLostRunnerSleeps"),
   },
+  {
+    document: "gateway-sandbox-controller-forfeit",
+    name: "Give a generation up whenever its record is awake, whatever revision its runner was found lost at",
+    expectedRules: ["ForfeitOnlyLost"],
+    mutate: off("ForfeitAtRevision"),
+  },
+  {
+    document: "gateway-sandbox-controller-forfeit",
+    name: "Accept a returning runner's hello without writing the record, where only the runner can snapshot",
+    expectedRules: ["ForfeitOnlyLost"],
+    mutate: off("HelloTouches"),
+  },
+  {
+    document: "gateway-sandbox-controller-forfeit",
+    name: "Witness: a chat wakes again after its lost generation was given up",
+    expectedRules: ["Witness"],
+    mutate: witness("NoWakeAfterForfeit"),
+  },
 ]

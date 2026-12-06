@@ -35,6 +35,8 @@ use nessa_auth::{
 };
 use nessa_device_pairing::application::NativeLinking;
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
+use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;
+use nessa_mcp_authorization::infrastructure::central_callback::ConsentCallbackHost;
 use nessa_peer_gateways::infrastructure::PeerCommands;
 use nessa_protocol::clock::Clock as UptimeClock;
 use nessa_protocol::conversation::fence_capture::FenceCapture;
@@ -141,6 +143,13 @@ pub struct BrowserRoutes {
     pub served: crate::core::served_origin::ServedOrigin,
 }
 
+#[derive(Clone)]
+pub struct HostedPeopleRoutes {
+    pub people: Arc<dyn nessa_auth::application::hosted_people::HostedPeople>,
+    pub source: nessa_auth::application::identity_verifier::MembershipSource,
+    pub epoch: u64,
+}
+
 /// How the owner's own phone is told apart and what it may reach.
 #[derive(Clone)]
 pub struct OwnerPhoneRoutes {
@@ -230,6 +239,10 @@ pub struct McpRoutes {
     /// Remote MCP authorization. `None` when this gateway is not managing
     /// stored servers. `mcpServers.authorize` and `mcpServers.revoke` use it.
     pub authorization: Option<Arc<nessa_mcp_authorization::application::AuthorizationOwner>>,
+    pub team: Option<Arc<TeamConnectorOwner>>,
+    pub consent_host: Option<Arc<dyn ConsentCallbackHost>>,
+    pub github_app: Option<Arc<crate::github::application::AppRegistrations>>,
+    pub github_tokens: Option<Arc<dyn crate::github::application::GithubInstallationTokens>>,
 }
 
 /// Pairing devices and peers, native linking, and the web tunnel.
@@ -268,6 +281,7 @@ pub struct MachineRoutes {
     pub workspaces: Option<Arc<crate::workspaces::application::Workspaces>>,
     #[cfg(unix)]
     pub cloud_boxes: Option<Arc<crate::workspaces::application::CloudBoxes>>,
+    pub cloud_aws: Option<Arc<nessa_aws_setup::application::Desk>>,
     pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
 }
 
@@ -284,6 +298,10 @@ pub struct AccountRoutes {
     /// `group_store_unavailable`.
     pub groups: Option<Arc<dyn GroupAdmin>>,
     pub people: Option<Arc<dyn nessa_auth::application::people_admin::PersonAdmin>>,
+    pub hosted_people: Option<HostedPeopleRoutes>,
+    pub budgets: Option<Arc<super::budgets::BudgetRoutes>>,
+    pub usage: Option<Arc<super::usage::UsageRoutes>>,
+    pub model_accounts: Option<Arc<super::model_accounts::ModelAccountRoutes>>,
     /// Every store that can own work, asked before a group is deleted.
     pub group_resources: Option<OwnerWorkStores>,
     /// The registry's admission fence: held while work is given to a group,
@@ -499,8 +517,10 @@ impl ProductRouteState {
     pub fn with_hosted_sign_in(
         mut self,
         descriptor: nessa_auth::application::identity_verifier::SignInDescriptor,
+        people: HostedPeopleRoutes,
     ) -> Self {
         self.browser.hosted_sign_in = Some(Arc::new(descriptor));
+        self.accounts.hosted_people = Some(people);
         self
     }
 
@@ -604,6 +624,58 @@ impl ProductRouteState {
         }
     }
 
+    /// What a change a share admits holds from its check to its write, so a
+    /// revoke, a membership change or an unlink waits until the change is
+    /// written. Every path takes these in one order: the guest roster (a
+    /// guest's bound fence), the registry, owner moves (when `moves`), then
+    /// the share rows. A guest is asked again under them whether its
+    /// session is still current; a registry caller's hold reads its
+    /// credential again.
+    ///
+    /// # Errors
+    /// `InvalidCredential` when the caller is no longer current,
+    /// `Unavailable` when the registry or the rows cannot be held.
+    pub(super) async fn shared_hold(
+        &self,
+        session: &nessa_auth::application::session::AuthenticatedSession,
+        moves: bool,
+    ) -> Result<Box<dyn Send>, nessa_auth::application::ports::AccessError> {
+        use nessa_auth::application::ports::AccessError;
+        let credential = session.context().credential_id();
+        let service = self.conversation.service.as_ref();
+        if super::socket::is_guest(session) {
+            let service = service.ok_or(AccessError::Unavailable)?;
+            let registry = service
+                .registry_steady()
+                .await
+                .map_err(|_| AccessError::Unavailable)?;
+            let moving = match moves {
+                true => Some(service.owner_moves().steady().await),
+                false => None,
+            };
+            let shares = service.shares_steady().await;
+            let guests = self
+                .accounts
+                .guests
+                .as_ref()
+                .ok_or(AccessError::InvalidCredential)?;
+            if guests.roster.current_by_credential(credential).is_none() {
+                return Err(AccessError::InvalidCredential);
+            }
+            return Ok(Box::new((registry, moving, shares)));
+        }
+        let registry = self.admission_hold(credential).await?;
+        let moving = match moves {
+            true => Some(self.owner_moves().steady().await),
+            false => None,
+        };
+        let shares = match service {
+            Some(service) => Some(service.shares_steady().await),
+            None => None,
+        };
+        Ok(Box::new((registry, moving, shares)))
+    }
+
     /// Register the organization's groups, and every store that can own
     /// work, asked before a group is deleted; without them `group.*` fails
     /// closed.
@@ -624,6 +696,24 @@ impl ProductRouteState {
         people: Arc<dyn nessa_auth::application::people_admin::PersonAdmin>,
     ) -> Self {
         self.accounts.people = Some(people);
+        self
+    }
+
+    pub fn with_budgets(mut self, budgets: Arc<super::budgets::BudgetRoutes>) -> Self {
+        self.accounts.budgets = Some(budgets);
+        self
+    }
+
+    pub fn with_usage(mut self, usage: Arc<super::usage::UsageRoutes>) -> Self {
+        self.accounts.usage = Some(usage);
+        self
+    }
+
+    pub fn with_model_accounts(
+        mut self,
+        accounts: Arc<super::model_accounts::ModelAccountRoutes>,
+    ) -> Self {
+        self.accounts.model_accounts = Some(accounts);
         self
     }
 
@@ -648,6 +738,26 @@ impl ProductRouteState {
         authorization: Arc<nessa_mcp_authorization::application::AuthorizationOwner>,
     ) -> Self {
         self.mcp.authorization = Some(authorization);
+        self
+    }
+
+    pub fn with_team_connectors(
+        mut self,
+        team: Arc<TeamConnectorOwner>,
+        consent_host: Arc<dyn ConsentCallbackHost>,
+    ) -> Self {
+        self.mcp.team = Some(team);
+        self.mcp.consent_host = Some(consent_host);
+        self
+    }
+
+    pub fn with_github_app(
+        mut self,
+        registrations: Arc<crate::github::application::AppRegistrations>,
+        tokens: Arc<dyn crate::github::application::GithubInstallationTokens>,
+    ) -> Self {
+        self.mcp.github_app = Some(registrations);
+        self.mcp.github_tokens = Some(tokens);
         self
     }
 
@@ -686,6 +796,10 @@ impl ProductRouteState {
         cloud_boxes: Arc<crate::workspaces::application::CloudBoxes>,
     ) -> Self {
         self.machines.cloud_boxes = Some(cloud_boxes);
+        self
+    }
+    pub fn with_cloud_aws(mut self, desk: Arc<nessa_aws_setup::application::Desk>) -> Self {
+        self.machines.cloud_aws = Some(desk);
         self
     }
     pub fn with_remote_gateways(

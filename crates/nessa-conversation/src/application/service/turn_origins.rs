@@ -31,6 +31,7 @@
 //!   on a computer, or another device.
 use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use crate::application::AskedOf;
+use nessa_agent_launch::protocol::OriginKind;
 use nessa_auth::{
     application::pairing::{CredentialDevice, CredentialDeviceSource},
     domain::CredentialId,
@@ -376,6 +377,20 @@ impl TurnOrigin {
             Self::AutoPick => "autoPick",
             Self::App { .. } => "app",
             Self::Internal => "internal",
+        }
+    }
+
+    pub fn launch_kind(&self) -> OriginKind {
+        match self {
+            Self::Person { .. } => OriginKind::Person,
+            Self::Grant { .. } => OriginKind::Grant,
+            Self::Agent { .. } => OriginKind::Agent,
+            Self::Resumed { .. } => OriginKind::Resumed,
+            Self::Continued { .. } => OriginKind::Continued,
+            Self::Event { .. } => OriginKind::Event,
+            Self::AutoPick => OriginKind::AutoPick,
+            Self::App { .. } => OriginKind::App,
+            Self::Internal => OriginKind::Internal,
         }
     }
 

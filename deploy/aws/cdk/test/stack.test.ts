@@ -1,0 +1,764 @@
+import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { test } from "node:test"
+import { nessaApp } from "../lib/app.ts"
+import { SANDBOX_KEY_TAG, STACK_NAME, TEMPLATE_BODY_LIMIT_BYTES } from "../lib/names.ts"
+import { synthesize, TEMPLATE_PATH } from "../lib/template.ts"
+
+const { template, body } = synthesize()
+const resources = Object.entries(template.Resources) as [string, any][]
+const ofType = (type: string) =>
+  resources.filter(([, resource]) => resource.Type === type)
+const only = (type: string) => {
+  const found = ofType(type)
+  assert.equal(found.length, 1, `one ${type}`)
+  return found[0][1]
+}
+const gatewayRole = () => {
+  const found = ofType("AWS::IAM::Role").filter(([id]) => id.startsWith("GatewayRole"))
+  assert.equal(found.length, 1)
+  return found[0][1]
+}
+const statements = () =>
+  gatewayRole().Properties.Policies[0].PolicyDocument.Statement as any[]
+
+test("[AWSDEP-001|test|committed-template-current] the committed template is what the app synthesizes", () => {
+  assert.equal(readFileSync(TEMPLATE_PATH, "utf8"), body)
+})
+
+test("[AWSDEP-001|test|fits-one-request] the template fits in one CloudFormation request", () => {
+  const published = readFileSync(TEMPLATE_PATH).byteLength
+  assert.ok(published <= TEMPLATE_BODY_LIMIT_BYTES, `${published} bytes`)
+})
+
+test("[AWSDEP-001|test|one-stack] there is one stack, named Nessa, with termination protection", () => {
+  const { app, stack } = nessaApp()
+  assert.deepEqual(
+    app.node.children.map((child) => child.node.id).filter((id) => id !== "Tree"),
+    [STACK_NAME],
+  )
+  assert.equal(stack.stackName, STACK_NAME)
+  assert.equal(stack.terminationProtection, true)
+})
+
+test("[AWSDEP-002|test|kept-on-delete] what holds a team's data is kept when the stack is deleted", () => {
+  const kept = [
+    "AWS::RDS::DBInstance",
+    "AWS::S3::Bucket",
+    "AWS::KMS::Key",
+    "AWS::Cognito::UserPool",
+    "AWS::Cognito::UserPoolUser",
+    "AWS::SecretsManager::Secret",
+  ]
+  for (const type of kept) {
+    const found = ofType(type)
+    assert.ok(found.length > 0, type)
+    for (const [id, resource] of found) {
+      assert.equal(resource.DeletionPolicy, "Retain", id)
+      assert.equal(resource.UpdateReplacePolicy, "Retain", id)
+    }
+  }
+  assert.equal(only("AWS::RDS::DBInstance").Properties.DeletionProtection, true)
+  assert.equal(only("AWS::Cognito::UserPool").Properties.DeletionProtection, "ACTIVE")
+})
+
+test("[AWSDEP-003|test|exact-statements] the gateway role holds exactly these statements", () => {
+  assert.deepEqual(
+    gatewayRole().Properties.Policies[0].PolicyDocument,
+    JSON.parse(readFileSync(new URL("./gateway-policy.json", import.meta.url), "utf8")),
+  )
+  assert.equal(gatewayRole().Properties.Policies.length, 1)
+  assert.equal(gatewayRole().Properties.ManagedPolicyArns, undefined)
+})
+
+test("[AWSDEP-003|test|no-wildcard-actions] no statement allows an action by wildcard, and only reads and session channels take every resource", () => {
+  for (const statement of statements()) {
+    assert.equal(statement.Effect, "Allow")
+    for (const action of [statement.Action].flat()) {
+      assert.ok(!action.includes("*"), action)
+      assert.notEqual(action, "iam:PassRole")
+    }
+    if ([statement.Resource].flat().includes("*")) {
+      assert.ok(
+        ["ReadInstancesAndImages", "LetAnAdminOpenASession"].includes(statement.Sid),
+      )
+    }
+  }
+})
+
+test("[AWSDEP-003|test|held-to-deployment] a launch and a stop are held to this deployment", () => {
+  const bySid = Object.fromEntries(
+    statements().map((statement) => [statement.Sid, statement]),
+  )
+  const deployment = { Ref: "DeploymentId" }
+  const launch = bySid.LaunchTaggedSandboxesFromTheTemplate.Condition
+  assert.deepEqual(launch.StringEquals["aws:RequestTag/nessa_deployment"], deployment)
+  assert.deepEqual(launch.StringEquals["ec2:InstanceType"], {
+    Ref: "SandboxInstanceTypes",
+  })
+  assert.ok(launch.ArnEquals["ec2:LaunchTemplate"])
+  assert.deepEqual(
+    bySid.LaunchTaggedSandboxDisks.Condition.StringEquals[
+      "aws:RequestTag/nessa_deployment"
+    ],
+    deployment,
+  )
+  assert.deepEqual(
+    bySid.LaunchOnlyThisDeploymentsImages.Condition.StringEquals[
+      "ec2:ResourceTag/nessa_deployment"
+    ],
+    deployment,
+  )
+  assert.deepEqual(bySid.TagOnlyWhatALaunchMakes.Condition, {
+    StringEquals: { "ec2:CreateAction": "RunInstances" },
+  })
+  assert.deepEqual(bySid.ChangeOnlyThisDeploymentsSandboxes.Condition, {
+    StringEquals: { "ec2:ResourceTag/nessa_deployment": deployment },
+    StringLike: { "ec2:ResourceTag/nessa_key": "sbx-*" },
+  })
+  assert.deepEqual(bySid.ListThisDeploymentsBlobs.Condition.StringLike["s3:prefix"], {
+    "Fn::Join": ["", ["d_", deployment, "/*"]],
+  })
+})
+
+test("[AWSDEP-004|test|provider-owns-the-launch] the sandbox launch template leaves the image, size, subnet, user data and role to the provider", () => {
+  const sandbox = ofType("AWS::EC2::LaunchTemplate").filter(([id]) =>
+    id.startsWith("Sandboxes"),
+  )
+  assert.equal(sandbox.length, 1)
+  const data = sandbox[0][1].Properties.LaunchTemplateData
+  for (const left of [
+    "ImageId",
+    "InstanceType",
+    "UserData",
+    "IamInstanceProfile",
+    "NetworkInterfaces",
+    "KeyName",
+  ]) {
+    assert.equal(data[left], undefined, left)
+  }
+  assert.deepEqual(data.MetadataOptions, {
+    HttpEndpoint: "enabled",
+    HttpPutResponseHopLimit: 1,
+    HttpTokens: "required",
+    InstanceMetadataTags: "disabled",
+  })
+  assert.equal(data.SecurityGroupIds.length, 1)
+})
+
+test("[AWSDEP-004|test|nothing-reaches-in] nothing reaches into a sandbox, and its description is one EC2 accepts", () => {
+  const groups = ofType("AWS::EC2::SecurityGroup").filter(([id]) =>
+    id.startsWith("Sandboxes"),
+  )
+  assert.equal(groups.length, 1)
+  const group = groups[0][1].Properties
+  assert.equal(group.SecurityGroupIngress, undefined)
+  assert.ok(!group.GroupDescription.includes("'"))
+  assert.deepEqual(
+    group.SecurityGroupEgress.map((rule: any) => [
+      rule.IpProtocol,
+      rule.FromPort,
+      rule.CidrIp,
+    ]),
+    [
+      ["tcp", 443, "0.0.0.0/0"],
+      ["udp", 53, "10.42.0.0/16"],
+      ["tcp", 53, "10.42.0.0/16"],
+    ],
+  )
+  const into = ofType("AWS::EC2::SecurityGroupIngress").filter(([, rule]) =>
+    JSON.stringify(rule.Properties.GroupId).includes(groups[0][0]),
+  )
+  assert.deepEqual(into, [])
+})
+
+test("[AWSDEP-004|test|never-marks-a-sandbox] the stack never writes the tag that marks a sandbox", () => {
+  assert.ok(!JSON.stringify(template).includes(`"${SANDBOX_KEY_TAG}"`))
+})
+
+test("[AWSDEP-005|test|invite-only] only invited people can sign in", () => {
+  const pool = only("AWS::Cognito::UserPool").Properties
+  assert.equal(pool.AdminCreateUserConfig.AllowAdminCreateUserOnly, true)
+  assert.deepEqual(pool.UsernameAttributes, ["email"])
+  const client = only("AWS::Cognito::UserPoolClient").Properties
+  assert.equal(client.GenerateSecret, false)
+  assert.deepEqual(client.AllowedOAuthFlows, ["code"])
+  assert.deepEqual(client.AllowedOAuthScopes, ["openid", "email", "profile"])
+  assert.deepEqual(client.ExplicitAuthFlows, ["ALLOW_REFRESH_TOKEN_AUTH"])
+  assert.deepEqual(client.SupportedIdentityProviders, ["COGNITO"])
+  assert.equal(client.CallbackURLs[0], "http://127.0.0.1/callback")
+  assert.equal(only("AWS::Cognito::UserPoolGroup").Properties.GroupName, "admins")
+  assert.deepEqual(only("AWS::Cognito::UserPoolUser").Properties.Username, {
+    Ref: "AdminEmail",
+  })
+})
+
+test("[AWSDEP-006|test|image-kept] the gateway and the NAT instance are hardened and keep their image across updates", () => {
+  const instances = ofType("AWS::EC2::Instance")
+  assert.equal(instances.length, 2)
+  for (const [id, instance] of instances) {
+    assert.deepEqual(instance.Properties.ImageId, { Ref: "HostImageId" }, id)
+    assert.equal(instance.Properties.DisableApiTermination, undefined, id)
+    assert.equal(instance.Properties.BlockDeviceMappings[0].Ebs.Encrypted, true, id)
+    assert.equal(instance.Properties.KeyName, undefined, id)
+  }
+  assert.equal(template.Parameters.HostImageId.Type, "AWS::EC2::Image::Id")
+})
+
+test("[AWSDEP-006|test|boots-the-named-release] the gateway's boot script fits in user data and runs on every boot", () => {
+  const [, gateway] = ofType("AWS::EC2::Instance").find(([id]) =>
+    id.startsWith("Gateway"),
+  )!
+  const leaves: string[] = []
+  const collect = (value: unknown): void => {
+    if (typeof value === "string") leaves.push(value)
+    else if (Array.isArray(value)) value.forEach(collect)
+    else if (value && typeof value === "object") Object.values(value).forEach(collect)
+  }
+  collect(gateway.Properties.UserData)
+  const literal = leaves.join("")
+  assert.ok(literal.length < 10_500, `${literal.length} bytes before values`)
+  assert.ok(literal.includes("[scripts-user, always]"))
+  assert.ok(literal.includes("sha256sum --check"))
+})
+
+function sandboxSettings(image: string): string[] {
+  const script = readFileSync(
+    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
+    "utf8",
+  )
+  const found = script.match(/^sandbox_settings\(\) \{\n[\s\S]*?\n\}(?=\n\n)/m)
+  assert.ok(found, "sandbox_settings is in the boot script")
+  const run = spawnSync(
+    "bash",
+    ["-c", `set -euo pipefail\n${found[0]}\nsandbox_settings\n`],
+    {
+      env: {
+        PATH: process.env.PATH,
+        NESSA_SANDBOX_IMAGE: image,
+        NESSA_AWS_REGION: "eu-west-1",
+        NESSA_SANDBOX_LAUNCH_TEMPLATE: "lt-1",
+        NESSA_SANDBOX_LAUNCH_TEMPLATE_VERSION: "3",
+        NESSA_SANDBOX_SUBNETS: "subnet-a,subnet-b",
+        NESSA_SANDBOX_INSTANCE_TYPES: "t4g.small",
+      },
+      encoding: "utf8",
+    },
+  )
+  assert.equal(run.status, 0, run.stderr)
+  return run.stdout.split("\n").filter(Boolean)
+}
+
+test("[AWSDEP-006|test|no-sandboxes-without-an-image] the gateway is told to run sandboxes only once there is an image to run", () => {
+  assert.deepEqual(sandboxSettings(""), [])
+  const image = `nessa/sandbox@sha256:${"0".repeat(64)}`
+  assert.deepEqual(sandboxSettings(image), [
+    "NESSA_SANDBOX_PROVIDER=ec2",
+    "NESSA_EC2_REGION=eu-west-1",
+    "NESSA_EC2_LAUNCH_TEMPLATE=lt-1",
+    "NESSA_EC2_LAUNCH_TEMPLATE_VERSION=3",
+    "NESSA_EC2_SUBNETS=subnet-a,subnet-b",
+    "NESSA_EC2_INSTANCE_TYPES=t4g.small",
+    `NESSA_SANDBOX_IMAGE=${image}`,
+  ])
+  const script = readFileSync(
+    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
+    "utf8",
+  )
+  assert.equal(script.match(/NESSA_SANDBOX_PROVIDER=/g)?.length, 1)
+  assert.ok(script.includes("\nsandbox_settings >> /etc/nessa/gateway.env\n"))
+  assert.ok(/^NESSA_BLOB_PREFIX=d_\$NESSA_DEPLOYMENT_ID\/$/m.test(script))
+})
+
+test("[AWSDEP-006|test|checks-the-database-before-it-starts] the gateway starts only after its database is checked against the release", () => {
+  const script = readFileSync(
+    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
+    "utf8",
+  )
+  const unit = script.slice(script.indexOf("nessa-gateway.service <<"))
+  const steps = [
+    "ExecStartPre=/opt/nessa/database-env\n",
+    "ExecStartPre=/opt/nessa/current/nessa deployment check\n",
+    "ExecStart=/opt/nessa/current/nessa server ",
+  ].map((step) => unit.indexOf(step))
+  assert.ok(
+    steps.every((at) => at >= 0),
+    JSON.stringify(steps),
+  )
+  assert.deepEqual(
+    steps,
+    [...steps].sort((a, b) => a - b),
+  )
+})
+
+function sandboxRoot(provider: string, refusals = 0) {
+  const script = readFileSync(
+    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
+    "utf8",
+  )
+  const found = script.match(
+    /^cat > \/opt\/nessa\/sandbox-root <<'SCRIPT'\n([\s\S]*?)\nSCRIPT$/m,
+  )
+  assert.ok(found, "the sandbox root step is in the boot script")
+  const run = mkdtempSync(join(tmpdir(), "nessa-root-"))
+  const nessa = join(run, "nessa")
+  writeFileSync(
+    nessa,
+    `#!/bin/bash
+echo "$*" >> "${run}/asked"
+openssl x509 -in "$4" -noout -ext basicConstraints,keyUsage > "${run}/root" 2>&1
+openssl pkey -in "$6" -noout && head -1 "$6" > "${run}/key"
+stat -c %a "$6" > "${run}/mode"
+[ "$(wc -l < "${run}/asked")" -gt ${refusals} ]
+`,
+    { mode: 0o755 },
+  )
+  writeFileSync(join(run, "sleep"), `#!/bin/bash\necho "$1" >> "${run}/slept"\n`, {
+    mode: 0o755,
+  })
+  const step = spawnSync(
+    "bash",
+    ["-c", found[1].replaceAll("/opt/nessa/current/nessa", nessa)],
+    {
+      env: {
+        PATH: `${run}:${process.env.PATH}`,
+        RUNTIME_DIRECTORY: run,
+        ...(provider ? { NESSA_SANDBOX_PROVIDER: provider } : {}),
+      },
+      encoding: "utf8",
+    },
+  )
+  const read = (name: string) =>
+    existsSync(join(run, name)) ? readFileSync(join(run, name), "utf8").trim() : undefined
+  const asked = read("asked")?.split("\n") ?? []
+  return {
+    status: step.status,
+    asked,
+    waited: read("slept")?.split("\n").length ?? 0,
+    root: read("root"),
+    key: read("key"),
+    mode: read("mode"),
+    left: readdirSync(run).filter((name) => name.startsWith("sandbox-root.")),
+  }
+}
+
+test("[AWSDEP-006|test|brings-in-a-sandbox-root-before-it-starts] a gateway told to run sandboxes makes a root and imports it, once, before it starts", () => {
+  assert.deepEqual(sandboxRoot(""), {
+    status: 0,
+    asked: [],
+    waited: 0,
+    root: undefined,
+    key: undefined,
+    mode: undefined,
+    left: [],
+  })
+  const made = sandboxRoot("ec2")
+  assert.equal(made.status, 0)
+  assert.equal(made.asked.length, 1)
+  assert.match(
+    made.asked[0],
+    /^deployment import-sandbox-ca --cert \S+\/root\.pem --key \S+\/root\.key --if-absent$/,
+  )
+  assert.match(made.root ?? "", /CA:TRUE, pathlen:0/)
+  assert.match(made.root ?? "", /Certificate Sign/)
+  assert.equal(made.key, "-----BEGIN PRIVATE KEY-----")
+  assert.equal(made.mode, "600")
+  assert.deepEqual(made.left, [], "the key does not outlive the step")
+
+  const late = sandboxRoot("ec2", 2)
+  assert.equal(late.status, 0, "a lease that runs out is waited for")
+  assert.equal(late.asked.length, 3)
+  assert.equal(new Set(late.asked).size, 1, "the same root is offered each time")
+  assert.equal(late.waited, 2)
+
+  const refused = sandboxRoot("ec2", 100)
+  assert.equal(refused.status, 1, "an import that stays refused stops the start")
+  assert.equal(refused.asked.length, 6)
+  assert.equal(refused.waited, 5)
+  assert.deepEqual(refused.left, [], "the key does not outlive a refused import")
+
+  const script = readFileSync(
+    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
+    "utf8",
+  )
+  const unit = script.slice(script.indexOf("nessa-gateway.service <<"))
+  const steps = [
+    "ExecStartPre=/opt/nessa/current/nessa deployment check\n",
+    "ExecStartPre=/opt/nessa/sandbox-root\n",
+    "ExecStart=/opt/nessa/current/nessa server ",
+  ].map((step) => unit.indexOf(step))
+  assert.ok(
+    steps.every((at) => at >= 0),
+    JSON.stringify(steps),
+  )
+  assert.deepEqual(
+    steps,
+    [...steps].sort((a, b) => a - b),
+  )
+})
+
+function switched(gateway: string, health: string, start = "starts") {
+  const script = readFileSync(
+    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
+    "utf8",
+  )
+  const functions = ["serves_release", "switch_front"].map((name) => {
+    const found = script.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}(?=\\n\\n)`, "m"),
+    )
+    assert.ok(found, `${name} is in the boot script`)
+    return found[0]
+  })
+  const room = mkdtempSync(join(tmpdir(), "nessa-front-"))
+  const harness = `
+set -euo pipefail
+NESSA_VERSION=0.3.0 NESSA_ADMIN_EMAIL=a@example.com NESSA_GATEWAY_ADDRESS=gw.example.com GATEWAY_PORT=7420
+CADDYFILE="$ROOM/Caddyfile"
+polled() { wc -l < "$ROOM/polls" | tr -d " "; }
+: > "$ROOM/polls"
+front() { if [ -s "$CADDYFILE" ]; then echo written; else echo unwritten; fi; }
+systemctl() {
+  case "$1" in
+    show) echo poll >> "$ROOM/polls"; echo 41 ;;
+    restart)
+      echo "restart $2 front=$(front)" >> "$ROOM/log"
+      if [ "$2" = nessa-gateway.service ] && [ "$START" = fails ]; then return 1; fi ;;
+  esac
+}
+readlink() {
+  case "$GATEWAY" in
+    old) echo /opt/nessa/0.2.2/nessa ;;
+    late) if [ "$(polled)" -lt 3 ]; then echo /opt/nessa/0.2.2/nessa; else echo /opt/nessa/0.3.0/nessa; fi ;;
+    new) echo /opt/nessa/0.3.0/nessa ;;
+  esac
+}
+curl() { [ "$HEALTH" = up ]; }
+sleep() { :; }
+${functions.join("\n")}
+trap 'echo "refused polls=$(polled)" >> "$ROOM/log"' ERR
+switch_front
+echo "switched polls=$(polled)" >> "$ROOM/log"
+`
+  try {
+    const run = spawnSync("bash", ["-c", harness], {
+      env: {
+        PATH: process.env.PATH,
+        ROOM: room,
+        GATEWAY: gateway,
+        HEALTH: health,
+        START: start,
+      },
+    })
+    const front = join(room, "Caddyfile")
+    return {
+      left: run.status,
+      log: readFileSync(join(room, "log"), "utf8").trim().split("\n"),
+      front: existsSync(front) ? readFileSync(front, "utf8") : undefined,
+    }
+  } finally {
+    rmSync(room, { recursive: true })
+  }
+}
+
+test("[AWSDEP-011|test|the-health-answer-names-the-installed-release] the front names a release only once the gateway of that release answers", () => {
+  const old = switched("old", "up")
+  assert.deepEqual(old.log, [
+    "restart nessa-gateway.service front=unwritten",
+    "refused polls=120",
+  ])
+  assert.equal(old.front, undefined)
+  assert.equal(old.left, 1)
+
+  const silent = switched("new", "down")
+  assert.deepEqual(silent.log, [
+    "restart nessa-gateway.service front=unwritten",
+    "refused polls=120",
+  ])
+  assert.equal(silent.front, undefined)
+
+  const slow = switched("late", "up", "fails")
+  assert.deepEqual(slow.log, [
+    "restart nessa-gateway.service front=unwritten",
+    "restart caddy.service front=written",
+    "switched polls=3",
+  ])
+  assert.equal(slow.left, 0)
+
+  const late = switched("late", "up")
+  assert.deepEqual(late.log, [
+    "restart nessa-gateway.service front=unwritten",
+    "restart caddy.service front=written",
+    "switched polls=3",
+  ])
+  assert.ok(late.front?.includes("@health path /health"))
+  assert.ok(late.front?.includes('header @health X-Nessa-Release "0.3.0"'))
+  assert.ok(late.front?.includes("reverse_proxy 127.0.0.1:7420"))
+
+  const [, gateway] = ofType("AWS::EC2::Instance").find(([id]) =>
+    id.startsWith("Gateway"),
+  )!
+  const script = JSON.stringify(gateway.Properties.UserData)
+  assert.ok(script.includes("switch_front() {"))
+  assert.ok(script.trimEnd().includes("nessa-gateway.service\\nswitch_front\\n"))
+  assert.ok(!script.includes("restart caddy.service nessa-gateway.service"))
+})
+
+test("[AWSDEP-002|test|private-and-encrypted] the database and the blobs are private, encrypted and reached over TLS", () => {
+  const database = only("AWS::RDS::DBInstance").Properties
+  assert.equal(database.PubliclyAccessible, false)
+  assert.equal(database.StorageEncrypted, true)
+  assert.ok(
+    JSON.stringify(database.MasterUserPassword).includes("resolve:secretsmanager"),
+  )
+  assert.equal(
+    only("AWS::RDS::DBParameterGroup").Properties.Parameters["rds.force_ssl"],
+    "1",
+  )
+  for (const [id, bucket] of ofType("AWS::S3::Bucket")) {
+    assert.deepEqual(
+      bucket.Properties.PublicAccessBlockConfiguration,
+      {
+        BlockPublicAcls: true,
+        BlockPublicPolicy: true,
+        IgnorePublicAcls: true,
+        RestrictPublicBuckets: true,
+      },
+      id,
+    )
+    assert.equal(bucket.Properties.VersioningConfiguration.Status, "Enabled", id)
+    assert.ok(bucket.Properties.BucketEncryption, id)
+  }
+  for (const [id, policy] of ofType("AWS::S3::BucketPolicy")) {
+    const denies = policy.Properties.PolicyDocument.Statement.filter(
+      (statement: any) =>
+        statement.Effect === "Deny" &&
+        statement.Condition?.Bool?.["aws:SecureTransport"] === "false",
+    )
+    assert.equal(denies.length, 1, id)
+  }
+  const keys = ofType("AWS::KMS::Key")
+  assert.equal(keys.length, 2)
+  for (const [id, key] of keys) assert.equal(key.Properties.EnableKeyRotation, true, id)
+})
+
+test("[AWSDEP-007|test|outputs] the outputs are the ones the gateway and the app read", () => {
+  assert.deepEqual(Object.keys(template.Outputs).sort(), [
+    "BlobBucketName",
+    "BlobPrefix",
+    "CellKeyArn",
+    "DatabaseEndpoint",
+    "DatabaseSecretArn",
+    "GatewayDeployment",
+    "GatewayInstanceId",
+    "GatewayName",
+    "GatewayPrivateAddress",
+    "GatewayPublicAddress",
+    "GatewayRoleArn",
+    "GatewayVersion",
+    "OrganizationKeyArn",
+    "PrivateSubnetIds",
+    "Region",
+    "SandboxLaunchTemplateId",
+    "SandboxLaunchTemplateVersion",
+    "UserPoolClientId",
+    "UserPoolDomain",
+    "UserPoolId",
+    "UserPoolIssuer",
+  ])
+})
+
+test("[AWSDEP-001|test|body-only] the template needs no Lambda, custom resource or bootstrap", () => {
+  const types = new Set(resources.map(([, resource]) => resource.Type))
+  for (const type of types) {
+    assert.ok(!type.startsWith("Custom::"), type)
+    assert.notEqual(type, "AWS::Lambda::Function")
+    assert.notEqual(type, "AWS::CloudFormation::CustomResource")
+  }
+  assert.equal(template.Rules, undefined)
+  assert.ok(!Object.keys(template.Parameters).includes("BootstrapVersion"))
+})
+
+test("[AWSDEP-001|test|every-resource] the stack holds exactly these resources", () => {
+  const counts: Record<string, number> = {}
+  for (const [, resource] of resources) {
+    counts[resource.Type] = (counts[resource.Type] ?? 0) + 1
+  }
+  assert.deepEqual(counts, {
+    "AWS::Budgets::Budget": 1,
+    "AWS::CloudTrail::Trail": 1,
+    "AWS::Cognito::UserPool": 1,
+    "AWS::Cognito::UserPoolClient": 1,
+    "AWS::Cognito::UserPoolDomain": 1,
+    "AWS::Cognito::UserPoolGroup": 1,
+    "AWS::Cognito::UserPoolUser": 1,
+    "AWS::Cognito::UserPoolUserToGroupAttachment": 1,
+    "AWS::EC2::EIP": 1,
+    "AWS::EC2::EIPAssociation": 1,
+    "AWS::EC2::FlowLog": 1,
+    "AWS::EC2::Instance": 2,
+    "AWS::EC2::InternetGateway": 1,
+    "AWS::EC2::LaunchTemplate": 2,
+    "AWS::EC2::Route": 4,
+    "AWS::EC2::RouteTable": 4,
+    "AWS::EC2::SecurityGroup": 4,
+    "AWS::EC2::SecurityGroupIngress": 2,
+    "AWS::EC2::Subnet": 4,
+    "AWS::EC2::SubnetRouteTableAssociation": 4,
+    "AWS::EC2::VPC": 1,
+    "AWS::EC2::VPCEndpoint": 1,
+    "AWS::EC2::VPCGatewayAttachment": 1,
+    "AWS::IAM::InstanceProfile": 2,
+    "AWS::IAM::Role": 2,
+    "AWS::KMS::Key": 2,
+    "AWS::RDS::DBInstance": 1,
+    "AWS::RDS::DBParameterGroup": 1,
+    "AWS::RDS::DBSubnetGroup": 1,
+    "AWS::Route53::HostedZone": 1,
+    "AWS::Route53::RecordSet": 2,
+    "AWS::S3::Bucket": 2,
+    "AWS::S3::BucketPolicy": 2,
+    "AWS::SecretsManager::Secret": 1,
+    "AWS::SecretsManager::SecretTargetAttachment": 1,
+  })
+})
+
+test("[AWSDEP-002|test|closed-network] only the gateway's 80 and 443 are open to the world, and the database hears only the gateway", () => {
+  const open: string[] = []
+  for (const [id, group] of ofType("AWS::EC2::SecurityGroup")) {
+    for (const rule of group.Properties.SecurityGroupIngress ?? []) {
+      if (rule.CidrIp === "0.0.0.0/0" || rule.CidrIpv6) {
+        open.push(`${id.replace(/[0-9A-F]{8}$/, "")}:${rule.FromPort}-${rule.ToPort}`)
+      }
+    }
+  }
+  assert.deepEqual(open.sort(), [
+    "GatewaySecurityGroup:443-443",
+    "GatewaySecurityGroup:80-80",
+  ])
+  const database = ofType("AWS::EC2::SecurityGroup").find(([id]) =>
+    id.startsWith("DataDatabaseSecurityGroup"),
+  )!
+  assert.equal(database[1].Properties.SecurityGroupIngress, undefined)
+  const into = ofType("AWS::EC2::SecurityGroupIngress").map(([, rule]) => [
+    rule.Properties.GroupId["Fn::GetAtt"][0].replace(/[0-9A-F]{8}$/, ""),
+    rule.Properties.SourceSecurityGroupId["Fn::GetAtt"][0].replace(/[0-9A-F]{8}$/, ""),
+    rule.Properties.FromPort,
+    rule.Properties.ToPort,
+  ])
+  assert.deepEqual(into.sort(), [
+    ["DataDatabaseSecurityGroup", "GatewaySecurityGroup", 5432, 5432],
+    ["GatewaySecurityGroup", "SandboxesSecurityGroup", 443, 443],
+  ])
+  for (const [id, subnet] of ofType("AWS::EC2::Subnet")) {
+    assert.equal(subnet.Properties.MapPublicIpOnLaunch, false, id)
+  }
+  const database_ = only("AWS::RDS::DBInstance").Properties
+  assert.equal(database_.BackupRetentionPeriod, 7)
+  assert.equal(database_.DeletionProtection, true)
+})
+
+test("[AWSDEP-002|test|audited] account activity, refused traffic and blob access are logged to a bucket that is kept", () => {
+  const trail = only("AWS::CloudTrail::Trail").Properties
+  assert.equal(trail.IsLogging, true)
+  assert.equal(trail.EnableLogFileValidation, true)
+  assert.equal(trail.IsMultiRegionTrail, true)
+  const flow = only("AWS::EC2::FlowLog").Properties
+  assert.equal(flow.ResourceType, "VPC")
+  assert.equal(flow.LogDestinationType, "s3")
+  const [logsId] = ofType("AWS::S3::Bucket").find(([id]) => id.startsWith("AuditLogs"))!
+  assert.deepEqual(trail.S3BucketName, { Ref: logsId })
+  const [, blobs] = ofType("AWS::S3::Bucket").find(([id]) => id.startsWith("DataBlobs"))!
+  assert.deepEqual(blobs.Properties.LoggingConfiguration.DestinationBucketName, {
+    Ref: logsId,
+  })
+  assert.equal(
+    blobs.Properties.BucketEncryption.ServerSideEncryptionConfiguration[0]
+      .ServerSideEncryptionByDefault.SSEAlgorithm,
+    "aws:kms",
+  )
+})
+
+test("[AWSDEP-006|test|metadata-v2] every instance and the sandbox template take metadata service v2 only", () => {
+  const templates = new Map(ofType("AWS::EC2::LaunchTemplate"))
+  for (const [id, template_] of templates) {
+    assert.equal(
+      template_.Properties.LaunchTemplateData.MetadataOptions.HttpTokens,
+      "required",
+      id,
+    )
+  }
+  for (const [id, instance] of ofType("AWS::EC2::Instance")) {
+    const viaTemplate = instance.Properties.LaunchTemplate !== undefined
+    assert.ok(
+      viaTemplate || instance.Properties.MetadataOptions?.HttpTokens === "required",
+      id,
+    )
+    assert.equal(instance.Properties.BlockDeviceMappings[0].Ebs.VolumeType, "gp3", id)
+  }
+})
+
+test("[AWSDEP-008|test|small-by-default] the defaults are the smallest sizes that work, and nothing bills by the hour that an instance can do", () => {
+  const defaults = Object.fromEntries(
+    Object.entries(template.Parameters).map(([name, parameter]: [string, any]) => [
+      name,
+      parameter.Default,
+    ]),
+  )
+  assert.equal(defaults.GatewayInstanceType, "t3.small")
+  assert.equal(defaults.DatabaseInstanceClass, "db.t4g.micro")
+  assert.equal(defaults.DatabaseMultiAz, "false")
+  assert.equal(defaults.MonthlyBudgetUsd, 150)
+  const [, nat] = ofType("AWS::EC2::Instance").find(([id]) => id.includes("NatInstance"))!
+  assert.equal(nat.Properties.InstanceType, "t3.micro")
+  const types = new Set(resources.map(([, resource]) => resource.Type))
+  for (const hourly of [
+    "AWS::EC2::NatGateway",
+    "AWS::ElasticLoadBalancingV2::LoadBalancer",
+    "AWS::Logs::LogGroup",
+    "AWS::RDS::DBProxy",
+  ]) {
+    assert.ok(!types.has(hourly), hourly)
+  }
+  const endpoint = only("AWS::EC2::VPCEndpoint").Properties
+  assert.equal(endpoint.VpcEndpointType, "Gateway")
+  const database = only("AWS::RDS::DBInstance").Properties
+  assert.equal(database.AllocatedStorage, "20")
+  assert.equal(database.StorageType, "gp3")
+  assert.equal(database.EnablePerformanceInsights, undefined)
+  assert.equal(database.MonitoringInterval, undefined)
+  const pool = only("AWS::Cognito::UserPool").Properties
+  assert.equal(pool.UserPoolAddOns, undefined)
+  const sandbox = ofType("AWS::EC2::LaunchTemplate").find(([id]) =>
+    id.startsWith("Sandboxes"),
+  )![1].Properties.LaunchTemplateData
+  assert.equal(sandbox.Monitoring.Enabled, false)
+  assert.equal(sandbox.InstanceInitiatedShutdownBehavior, "stop")
+})
+
+test("[AWSDEP-008|test|old-data-expires] old object versions, unfinished uploads and old logs expire, and refused traffic is the only traffic logged", () => {
+  for (const [id, bucket] of ofType("AWS::S3::Bucket")) {
+    const [rule] = bucket.Properties.LifecycleConfiguration.Rules
+    assert.equal(rule.Status, "Enabled", id)
+    assert.equal(rule.NoncurrentVersionExpiration.NoncurrentDays, 30, id)
+    assert.equal(rule.AbortIncompleteMultipartUpload.DaysAfterInitiation, 2, id)
+    assert.equal(rule.ExpirationInDays, id.startsWith("AuditLogs") ? 365 : undefined, id)
+  }
+  assert.equal(only("AWS::EC2::FlowLog").Properties.TrafficType, "REJECT")
+  assert.deepEqual(only("AWS::CloudTrail::Trail").Properties.EventSelectors, [])
+  const [, blobs] = ofType("AWS::S3::Bucket").find(([id]) => id.startsWith("DataBlobs"))!
+  assert.equal(
+    blobs.Properties.BucketEncryption.ServerSideEncryptionConfiguration[0]
+      .BucketKeyEnabled,
+    true,
+  )
+})

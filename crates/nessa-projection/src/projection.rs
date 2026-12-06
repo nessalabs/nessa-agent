@@ -1,6 +1,7 @@
 use crate::records;
 use crate::tool_uis::{McpToolUis, NoMcpToolUis};
 use crate::view_of::{IntoView, ViewOf};
+use nessa_agent_launch::protocol::{PayerKind, TurnFactsRecord};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, LATEST_TIME_MS,
@@ -10,16 +11,16 @@ use nessa_protocol::conversation::plan::{
 };
 use nessa_protocol::conversation::view::{
     ConversationAnswerOption, ConversationApprovalModeChangeView, ConversationArtifact,
-    ConversationAsked, ConversationCapabilities, ConversationEarlier, ConversationHandoffKind,
-    ConversationLeaseCause, ConversationLeaseCleanup, ConversationLeaseEnvironment,
-    ConversationLeaseRefusal, ConversationLeaseSandbox, ConversationLeaseState,
-    ConversationLeaseView, ConversationLifecycle, ConversationLifecyclePhase, ConversationMcpTool,
-    ConversationMessage, ConversationMessageStatus, ConversationModelChangeEffect,
-    ConversationModelChangeView, ConversationPart, ConversationPartPosition, ConversationPending,
-    ConversationPendingMode, ConversationPermission, ConversationPermissionAsk,
-    ConversationPermissionDeadline, ConversationPermissionOption,
-    ConversationPermissionOptionEffect, ConversationPermissionOrigin, ConversationPoint,
-    ConversationQuestion, ConversationQuestionEntry, ConversationReviewEntry,
+    ConversationAsked, ConversationBound, ConversationCapabilities, ConversationEarlier,
+    ConversationHandoffKind, ConversationLeaseCause, ConversationLeaseCleanup,
+    ConversationLeaseEnvironment, ConversationLeaseRefusal, ConversationLeaseSandbox,
+    ConversationLeaseState, ConversationLeaseView, ConversationLifecycle,
+    ConversationLifecyclePhase, ConversationMcpTool, ConversationMessage,
+    ConversationMessageStatus, ConversationModelChangeEffect, ConversationModelChangeView,
+    ConversationPart, ConversationPartPosition, ConversationPending, ConversationPendingMode,
+    ConversationPermission, ConversationPermissionAsk, ConversationPermissionDeadline,
+    ConversationPermissionOption, ConversationPermissionOptionEffect, ConversationPermissionOrigin,
+    ConversationPoint, ConversationQuestion, ConversationQuestionEntry, ConversationReviewEntry,
     ConversationReviewKind, ConversationRuntime, ConversationSelectionView, ConversationTool,
     ConversationToolChange, ConversationTranscriptState, ConversationUnreadable,
     ConversationUsageLimit, ConversationUsageLimitProvider, ConversationUsageLimitRecovery,
@@ -81,7 +82,8 @@ pub const MAX_VIEW_ARTIFACTS: usize = 64;
 /// Most notes the view lists: the newest, in the order they were left.
 pub const MAX_VIEW_NOTES: usize = 64;
 /// Most handoffs the view lists: as many as a conversation keeps.
-pub const MAX_VIEW_HANDOFFS: usize = 256;
+pub const MAX_VIEW_HANDOFFS: usize =
+    nessa_sdk::application::agent_execution::sessions::HandoffRecord::MAX_PER_CONVERSATION;
 pub use nessa_protocol::conversation::view::MAX_VIEW_BYTES;
 pub use nessa_protocol::product::generated::{
     MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES,
@@ -219,30 +221,29 @@ pub fn lease_view(current: &CurrentLease) -> ConversationLeaseView {
 /// projection first accepted history, and that this process has not run.
 /// A result is that result even then.
 /// `a_restored_turn_takes_its_result_without_being_passed_as_active`.
-/// Injected and cancelled are the last stage, before that flag.
-/// `an_injected_or_cancelled_turn_keeps_that_status`.
+/// How a turn ended is its ending edge ([`InvocationRecord::ending`]), never
+/// a later decision about its owed work.
+/// `an_injected_or_cancelled_turn_keeps_that_status`,
+/// `a_failed_turn_the_host_stops_resuming_stays_failed`.
 /// A missing result is otherwise still running: the turn was admitted here
 /// and is between being saved and being active, or between leaving active
 /// and its result being committed.
 /// `a_turn_admitted_after_open_stays_running_until_its_result`.
 fn record_status(record: &InvocationRecord, restarted: bool) -> ConversationMessageStatus {
-    match &record.result {
-        Some(Ok(value)) => outcome(*value),
-        Some(Err(_))
-            if record
-                .scheduling
-                .last()
-                .is_some_and(|event| event.stage == InvocationStage::Cancelled) =>
-        {
-            ConversationMessageStatus::Cancelled
-        }
-        Some(Err(_)) => ConversationMessageStatus::Failed,
-        None => match record.scheduling.last().map(|event| event.stage) {
-            Some(InvocationStage::Injected) => ConversationMessageStatus::Injected,
-            Some(InvocationStage::Cancelled) => ConversationMessageStatus::Cancelled,
-            _ if restarted => ConversationMessageStatus::Unresolved,
-            _ => ConversationMessageStatus::Running,
-        },
+    let ending = record.ending().map(|event| event.stage);
+    let closed = record
+        .scheduling
+        .last()
+        .is_some_and(|event| event.stage == InvocationStage::Cancelled);
+    match (&record.result, ending) {
+        (Some(Ok(value)), _) => outcome(*value),
+        (Some(Err(_)), Some(InvocationStage::Cancelled)) => ConversationMessageStatus::Cancelled,
+        (Some(Err(_)), _) => ConversationMessageStatus::Failed,
+        (None, Some(InvocationStage::Injected)) => ConversationMessageStatus::Injected,
+        (None, Some(InvocationStage::Cancelled)) => ConversationMessageStatus::Cancelled,
+        (None, Some(InvocationStage::Settled)) if closed => ConversationMessageStatus::Failed,
+        (None, _) if restarted => ConversationMessageStatus::Unresolved,
+        (None, _) => ConversationMessageStatus::Running,
     }
 }
 
@@ -285,6 +286,7 @@ pub struct CommittedCursor {
 /// ```
 pub struct Projection {
     view: ConversationView,
+    turns: HashMap<String, u32>,
     epoch: Uuid,
     revision: u64,
     committed_position: Option<(String, u64, u64, u64)>,
@@ -618,6 +620,25 @@ fn authentication_independent_failure(record: &InvocationRecord) -> bool {
         .and_then(|report| report.clone().into_result().err());
     report_error.as_ref().is_some_and(|error| error != refusal) || refusal != final_error
 }
+fn turn_facts(
+    facts: &nessa_sdk::domain::agent_execution::executions::HostTurnFacts,
+) -> Option<nessa_protocol::conversation::view::ConversationTurnFacts> {
+    let record = TurnFactsRecord::decode(facts.as_bytes())?;
+    use nessa_protocol::conversation::view::{ConversationPayerKind, ConversationTurnFacts};
+    Some(ConversationTurnFacts {
+        initiator_id: record.initiator,
+        owning_group_id: record.owning_team,
+        payer_kind: match record.payer.kind {
+            PayerKind::Team => ConversationPayerKind::Team,
+            PayerKind::Organization => ConversationPayerKind::Organization,
+        },
+        payer_id: record.payer.group,
+        payer_fallback: record.payer.fallback,
+        profile_id: record.profile,
+        profile_revision: record.profile_revision,
+    })
+}
+
 /// The saved usage limit. [`AgentError::usage_limit`] is the only walk of
 /// nested operation failures. A provider report owns the settlement when one
 /// was saved. Without one, that walk reads every position of an aggregate, so
@@ -874,6 +895,19 @@ impl Projection {
                 .unwrap_or_default(),
         };
         let mut projection = Self {
+            turns: snapshot.map_or_else(HashMap::new, |snapshot| {
+                snapshot
+                    .invocations
+                    .iter()
+                    .enumerate()
+                    .map(|(turn, record)| {
+                        (
+                            record.request.execution_id.as_str().to_owned(),
+                            u32::try_from(turn).unwrap_or(u32::MAX),
+                        )
+                    })
+                    .collect()
+            }),
             epoch,
             revision: 0,
             committed_position: None,
@@ -922,6 +956,7 @@ impl Projection {
                 interaction_view_error: None,
                 // Not the projection's: the service fills it from the summary.
                 title: None,
+                sandbox: None,
                 lease: snapshot
                     .and_then(|snapshot| snapshot.lease.as_ref())
                     .map(lease_view),
@@ -964,6 +999,7 @@ impl Projection {
         if let Some(snapshot) = snapshot {
             // The turns before the window are read as earlier turns.
             projection.view.earlier = snapshot.invocations.len() > MAX_MESSAGES;
+            projection.view.truncated = snapshot.notes.len() > MAX_VIEW_NOTES;
             // The turn running here is listed however many turns came after
             // it: it is the one a person stops, and a queue longer than the
             // window would otherwise hide it (`ensure_message` never drops it).
@@ -1384,7 +1420,11 @@ impl Projection {
                 self.view.truncated = true;
             }
         }
+        let next = u32::try_from(self.turns.len()).unwrap_or(u32::MAX);
+        let turn = *self.turns.entry(id.to_owned()).or_insert(next);
         self.view.messages.push(ConversationMessage {
+            turn,
+            turn_facts: None,
             authentication_required: None,
             required_work_failed: None,
             usage_limit: None,
@@ -2128,6 +2168,7 @@ impl Projection {
             .filter(|_| !internal)
             .map(IntoView::into_view)
             .collect();
+        self.view.messages[index].turn_facts = record.host_facts.as_ref().and_then(turn_facts);
         self.view.messages[index].app = records::message_app(&record.request.user_message);
         self.view.messages[index].agent = records::message_agent(&record.request.user_message);
         self.view.messages[index].parts.clear();
@@ -2625,11 +2666,24 @@ pub fn earlier_turns(
     conversation_id: &str,
     snapshot: &SessionSnapshot,
     tool_uis: Arc<dyn McpToolUis>,
-    before: &ConversationPoint,
-    after: Option<&ConversationPoint>,
+    before: &ConversationBound,
+    after: Option<&ConversationBound>,
     live: &HashSet<String>,
 ) -> Option<ConversationEarlier> {
     let records = &snapshot.invocations;
+    let point = |bound: &ConversationBound| match bound {
+        ConversationBound::Point(point) => Some(point.clone()),
+        ConversationBound::Turn(turn) => records.get(*turn).map(|record| ConversationPoint {
+            execution_id: record.request.execution_id.as_str().to_owned(),
+            at: None,
+        }),
+    };
+    let before = &point(before)?;
+    let after = match after {
+        Some(bound) => Some(point(bound)?),
+        None => None,
+    };
+    let after = after.as_ref();
     let find = |point: &ConversationPoint| {
         records
             .iter()
@@ -2692,6 +2746,7 @@ pub fn earlier_turns(
             .find(|message| message.execution_id == id)?;
         let mut made = view.tools;
         cut_turn(&mut message, &mut made, from, to)?;
+        message.turn = u32::try_from(index).unwrap_or(u32::MAX);
         size += encoded_len(&message) + 1;
         size += made.iter().map(|tool| encoded_len(tool) + 1).sum::<usize>();
         messages.push(message);

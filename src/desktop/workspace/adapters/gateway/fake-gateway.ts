@@ -844,10 +844,14 @@ export function fakeGateway(
         answer("readEarlier", args, () => {
           const [id, before, after] = args
           const turns = [...(earlier.get(id) ?? []), ...(views.get(id)?.messages ?? [])]
-          const at = (point: { executionId: string }) =>
-            turns.findIndex((turn) => turn.executionId === point.executionId)
+          const at = (point: { executionId: string } | number) =>
+            turns.findIndex((turn) =>
+              typeof point === "number"
+                ? turn.turn === point
+                : turn.executionId === point.executionId,
+            )
           const end = at(before)
-          const from = after ? at(after) : 0
+          const from = after === undefined ? 0 : at(after)
           if (end < 0 || from < 0)
             throw new NessaRpcError("invalid_request", "No such point")
           const start = Math.max(from, end - 2)
@@ -1065,6 +1069,10 @@ export function fakeGateway(
       connectors: noProfiles,
       createConnector: noProfiles,
       removeConnector: noProfiles,
+      authorizeConnector: noProfiles,
+      revokeConnector: noProfiles,
+      githubApp: noProfiles,
+      registerGithubApp: noProfiles,
       profilesFor: (target) =>
         answer("profilesFor", [target], () => ({
           revision: 1,
@@ -1475,10 +1483,11 @@ function fakeTerminals(publish: (event: string, payload: unknown) => void): Term
       return Promise.resolve()
     },
     // Resume settings kept as the gateway keeps them; it keeps no programs.
-    resumeSettings: () => Promise.resolve({ settings: { ...resume }, saved: [] }),
+    resumeSettings: () =>
+      Promise.resolve({ settings: { ...resume }, saved: [], more: false }),
     setResumeSettings: (settings) => {
       resume = { enabled: settings.enabled, rules: [...settings.rules] }
-      return Promise.resolve({ settings: { ...resume }, saved: [] })
+      return Promise.resolve({ settings: { ...resume }, saved: [], more: false })
     },
     forgetSaved: () =>
       Promise.reject(new NessaRpcError("terminal_not_found", "No such kept program")),

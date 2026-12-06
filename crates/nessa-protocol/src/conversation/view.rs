@@ -69,6 +69,8 @@ pub struct ConversationView {
     /// the same title `conversation.list` shows, from the same summary — or
     /// `None` before anything was said. Always on the wire, as `null` then.
     pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<ConversationSandboxView>,
     /// The conversation's latest lease: where its agent runs and under what
     /// limits, or why it could not. Absent before any lease was recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -105,6 +107,16 @@ pub struct ConversationView {
     /// More records could not be read than [`Self::unreadable`] lists. The
     /// transcript ends with one line for that. Always sent.
     pub unreadable_truncated: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationSandboxView {
+    pub state: &'static str,
+    pub generation: u64,
+    pub since_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wake_budget_ms: Option<u64>,
 }
 
 /// One saved record the fold could not read. `id` is its physical position.
@@ -243,6 +255,9 @@ pub struct ConversationMessage {
     #[serde(skip)]
     pub retained_text: usize,
     pub execution_id: String,
+    /// Where this turn sits in the conversation's history: how many turns
+    /// came before it. A client lays out turns it has not read yet by it.
+    pub turn: u32,
     pub user_text: String,
     /// Sent again after a restart or a failure cut its first try short.
     /// `user_text` is still the person's own words: the notice the agent was
@@ -290,6 +305,29 @@ pub struct ConversationMessage {
     /// continuation is scheduled is added when the gateway publishes the view.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage_limit: Option<ConversationUsageLimit>,
+    /// Who the turn ran for and who pays, as its record fixed them at
+    /// admission. Present on a turn of a group-owned conversation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_facts: Option<ConversationTurnFacts>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationTurnFacts {
+    pub initiator_id: String,
+    pub owning_group_id: String,
+    pub payer_kind: ConversationPayerKind,
+    pub payer_id: String,
+    pub payer_fallback: bool,
+    pub profile_id: String,
+    pub profile_revision: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConversationPayerKind {
+    Team,
+    Organization,
 }
 
 /// A place in a turn: the part, counted from the turn's first, and the byte
@@ -308,6 +346,12 @@ pub struct ConversationPartPosition {
 pub struct ConversationPoint {
     pub execution_id: String,
     pub at: Option<ConversationPartPosition>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConversationBound {
+    Point(ConversationPoint),
+    Turn(usize),
 }
 
 /// What came before a point in a conversation, as `conversation.readEarlier`

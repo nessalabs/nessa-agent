@@ -50,8 +50,9 @@ type Client =
 
 struct OpenPolicy;
 
+#[async_trait]
 impl EgressHostPolicy for OpenPolicy {
-    fn decide(
+    async fn decide(
         &self,
         _conversation: &str,
         _candidate: &EgressCandidate,
@@ -66,6 +67,7 @@ impl EgressHostPolicy for OpenPolicy {
 struct Gate {
     failing: std::sync::atomic::AtomicBool,
     closed: std::sync::atomic::AtomicBool,
+    moved: std::sync::atomic::AtomicBool,
     entered: tokio::sync::Notify,
     open: tokio::sync::Notify,
 }
@@ -84,7 +86,11 @@ impl ProfileGitHosts for GitHub {
         if self.gate.failing.load(Ordering::SeqCst) {
             return Err(EgressError("connectors unavailable".to_owned()));
         }
-        Ok(vec![HostName::new("github.com").unwrap()])
+        let mut hosts = vec![HostName::new("github.com").unwrap()];
+        if self.gate.moved.load(Ordering::SeqCst) {
+            hosts.push(HostName::new("ghe.example").unwrap());
+        }
+        Ok(hosts)
     }
 }
 
@@ -110,12 +116,20 @@ impl WorkloadIssuer for GatedIssuer {
 }
 
 #[derive(Default)]
-struct Recorded(std::sync::Mutex<Vec<RunnerFrame>>);
+struct Recorded(
+    std::sync::Mutex<Vec<RunnerFrame>>,
+    std::sync::Mutex<Vec<u64>>,
+);
 
 impl RunnerFrames for Recorded {
-    fn frame(&self, _key: &InstanceKey, frame: RunnerFrame) {
+    fn frame(&self, _key: &InstanceKey, connection: u64, frame: RunnerFrame) {
+        if matches!(frame, RunnerFrame::Hello(_)) {
+            self.1.lock().unwrap().push(connection);
+        }
         self.0.lock().unwrap().push(frame);
     }
+
+    fn closed(&self, _key: &InstanceKey, _connection: u64) {}
 }
 
 struct World {
@@ -126,11 +140,30 @@ struct World {
     gate: Arc<Gate>,
     hosts: Arc<Gate>,
     frames: Arc<Recorded>,
+    runs: Option<Arc<SandboxRuns>>,
+    audit: MemorySandboxAudit,
+    clock: Arc<AtomicU64>,
     address: std::net::SocketAddr,
 }
 
 impl World {
     async fn new(timing: HubTiming) -> Self {
+        Self::build(timing, None, Arc::new(NoModelAccounts)).await
+    }
+
+    async fn with_runs(timing: HubTiming, runs: RunTiming) -> Self {
+        Self::build(timing, Some(runs), Arc::new(NoModelAccounts)).await
+    }
+
+    async fn minting(minter: Arc<dyn TurnTokenMinter>) -> Self {
+        Self::build(HubTiming::default(), None, minter).await
+    }
+
+    async fn build(
+        timing: HubTiming,
+        run_timing: Option<RunTiming>,
+        minter: Arc<dyn TurnTokenMinter>,
+    ) -> Self {
         let secrets = Arc::new(MemorySandboxSecrets::new());
         write_test_root(secrets.as_ref()).unwrap();
         let store = MemorySandboxStore::new();
@@ -140,6 +173,7 @@ impl World {
         let clock = Arc::new(AtomicU64::new(1_000_000));
         let hosts = Arc::new(Gate::default());
         let frames = Arc::new(Recorded::default());
+        let audit = MemorySandboxAudit::new();
         let controller = SandboxController::new(ControllerParts {
             term: ControllerTerm {
                 epoch: Epoch::new(3).unwrap(),
@@ -179,9 +213,16 @@ impl World {
                     port: 443,
                 }],
             },
-            budgets: Budgets::default(),
-            clock: Arc::new(move || clock.load(Ordering::SeqCst)),
-            audit: Arc::new(MemorySandboxAudit::new()),
+            budgets: Budgets {
+                wake: Duration::from_secs(20),
+                lost_runner: Duration::from_secs(90),
+                give_up: Duration::from_secs(300),
+            },
+            clock: {
+                let clock = clock.clone();
+                Arc::new(move || clock.load(Ordering::SeqCst))
+            },
+            audit: Arc::new(audit.clone()),
         });
         controller.acquire().unwrap();
         let controller = Arc::new(controller);
@@ -197,13 +238,28 @@ impl World {
                 idle_report_ms: 30_000,
             },
         ));
+        let runs = run_timing.map(|run_timing| {
+            SandboxRuns::new(
+                controller.clone(),
+                Arc::new(audit.clone()),
+                None,
+                run_timing,
+            )
+        });
+        let sink: Arc<dyn RunnerFrames> = match &runs {
+            Some(runs) => runs.clone(),
+            None => frames.clone(),
+        };
         let hub = Arc::new(RunnerHub::new(
             admission,
-            Arc::new(NoModelAccounts),
+            minter,
             Arc::new(NoGithubInstallations),
-            frames.clone(),
+            sink,
             timing,
         ));
+        if let Some(runs) = &runs {
+            runs.attach(&hub);
+        }
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let routes = router(
@@ -219,6 +275,9 @@ impl World {
             gate,
             hosts,
             frames,
+            runs,
+            audit,
+            clock,
             address,
         }
     }
@@ -324,6 +383,116 @@ fn git(epoch: u64, conversation: &str, host: &str) -> RunnerFrame {
         conversation: conversation.to_owned(),
         host: host.to_owned(),
     })
+}
+
+struct RunningFacts;
+
+#[async_trait]
+impl RunningTurnFacts for RunningFacts {
+    async fn facts(
+        &self,
+        conversation: &str,
+        execution: &str,
+    ) -> Option<nessa_agent_launch::protocol::TurnFactsRecord> {
+        use nessa_agent_launch::protocol::{
+            OriginKind, Payer, PayerKind, TurnAccounts, TurnFactsRecord, TURN_FACTS_VERSION,
+        };
+        (conversation == CHAT && execution == "execution-1").then(|| TurnFactsRecord {
+            v: TURN_FACTS_VERSION,
+            owning_team: "g_red".into(),
+            payer: Payer {
+                kind: PayerKind::Team,
+                group: "g_red".into(),
+                fallback: false,
+            },
+            accounts: TurnAccounts {
+                organization: "org_1".into(),
+                team: Some("g_red".into()),
+                person: "p_ana".into(),
+            },
+            initiator: "p_ana".into(),
+            origin_kind: OriginKind::Person,
+            profile: "pf_abcdefg234".into(),
+            profile_revision: 4,
+            agent: "claude".into(),
+            model: "the-model".into(),
+        })
+    }
+}
+
+struct ClaimsAsToken;
+
+impl nessa_model_egress::application::TurnTokenMint for ClaimsAsToken {
+    fn mint(
+        &self,
+        claims: &nessa_agent_launch::protocol::TurnTokenClaims,
+    ) -> Result<String, nessa_model_egress::application::MintError> {
+        Ok(serde_json::to_string(claims).unwrap())
+    }
+}
+
+fn running_mint(execution: &str, run_epoch: u64, provider: EgressProvider) -> RunnerFrame {
+    RunnerFrame::TurnTokenMint(MintRequest {
+        request: "mint-1".to_owned(),
+        conversation_id: CHAT.to_owned(),
+        execution_id: execution.to_owned(),
+        run_epoch,
+        epoch: 3,
+        store_incarnation: StoreIncarnation::from_bytes([1; 16]).to_string(),
+        provider,
+    })
+}
+
+#[tokio::test]
+async fn spec_ttoken_001_a_running_team_turn_gets_a_token_naming_its_sandbox() {
+    let world = World::minting(Arc::new(TeamTurnTokens::new(
+        Arc::new(RunningFacts),
+        Arc::new(ClaimsAsToken),
+        Duration::from_secs(60),
+    )))
+    .await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    send(
+        &mut client,
+        running_mint("execution-1", 3, EgressProvider::Anthropic),
+    )
+    .await;
+    let Some(LeaderFrame::TurnToken(MintAnswer::Issued { token, .. })) = next(&mut client).await
+    else {
+        panic!("expected a token");
+    };
+    let claims: nessa_agent_launch::protocol::TurnTokenClaims =
+        serde_json::from_str(&token).unwrap();
+    let deployment = DeploymentId::new("acme").unwrap();
+    assert_eq!(claims.workload, key.workload_name(&deployment));
+    assert_eq!(claims.deployment, "acme");
+    assert_eq!(claims.turn, "execution-1");
+    assert_eq!(claims.conversation, CHAT);
+    assert_eq!(claims.owning_group, "g_red");
+    assert_eq!(claims.run_epoch, 3);
+    for (frame, expected) in [
+        (
+            running_mint("execution-2", 3, EgressProvider::Anthropic),
+            MintRefusal::RunNotLive,
+        ),
+        (
+            running_mint("execution-1", 3, EgressProvider::Openai),
+            MintRefusal::ModelAccountMissing,
+        ),
+        (
+            running_mint("execution-1", 4, EgressProvider::Anthropic),
+            MintRefusal::EpochMismatch,
+        ),
+    ] {
+        send(&mut client, frame).await;
+        match next(&mut client).await {
+            Some(LeaderFrame::TurnToken(MintAnswer::Refused { reason, .. })) => {
+                assert_eq!(reason, expected);
+            }
+            other => panic!("expected a refused mint, got {other:?}"),
+        }
+    }
 }
 
 #[tokio::test]
@@ -480,6 +649,49 @@ async fn sleep_snapshots_through_the_runner_and_closes_it() {
 }
 
 #[tokio::test]
+async fn spec_hcmp_003_the_hub_answers_only_the_upload_its_runner_reported() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    let hold = world.hub.hold_runs(&key).unwrap();
+    let upload = nessa_sandbox::application::PresignedUpload {
+        id: "upload-1".to_owned(),
+        url: "https://bucket.example/upload-1".to_owned(),
+        expires_at_ms: u64::MAX,
+        max_bytes: 1 << 20,
+    };
+    let (hub, asked_key) = (world.hub.clone(), key.clone());
+    let taking = tokio::spawn(async move { hub.snapshot(&asked_key, hold, Some(upload)).await });
+    let Some(LeaderFrame::Snapshot(asked)) = next(&mut client).await else {
+        panic!("expected a snapshot request");
+    };
+    assert!(world.hub.uploaded(&key, "upload-1").is_none());
+    send(
+        &mut client,
+        RunnerFrame::Snapshotted(Snapshotted {
+            request: asked.request,
+            cmd_epoch: 3,
+            bytes: 12,
+            sha256: "ab".repeat(32),
+            head: None,
+        }),
+    )
+    .await;
+    taking.await.unwrap().unwrap();
+    assert_eq!(
+        world
+            .hub
+            .uploaded(&key, "upload-1")
+            .map(|taken| taken.bytes),
+        Some(12)
+    );
+    assert!(world.hub.uploaded(&key, "upload-2").is_none());
+    let mut later = key.clone();
+    later.generation = nessa_sandbox::Generation::new(key.generation.get() + 1).unwrap();
+    assert!(world.hub.uploaded(&later, "upload-1").is_none());
+}
+
+#[tokio::test]
 async fn a_snapshot_answered_for_another_epoch_fails_the_sleep() {
     let world = World::new(HubTiming::default()).await;
     let key = world.woken().await;
@@ -567,6 +779,34 @@ async fn a_second_connection_of_the_same_instance_replaces_the_first() {
     assert_eq!(world.hub.presence(&key), Presence::Connected);
 }
 
+#[tokio::test]
+async fn a_send_naming_a_replaced_connection_is_refused() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let _first = world.adopted(&key).await;
+    let mut second = world.adopted(&key).await;
+    let greeted = world.frames.1.lock().unwrap().clone();
+    let [first_connection, second_connection] = greeted[..] else {
+        panic!("expected two hellos, got {greeted:?}");
+    };
+    let bound = || {
+        LeaderFrame::RunBound(sandbox_runner::RunBound {
+            run: "run-1".to_owned(),
+            cmd_epoch: 3,
+            execution_id: "execution-1".to_owned(),
+        })
+    };
+    assert_eq!(
+        world.hub.send_to(&key, first_connection, bound()),
+        Err(NotSent::NotConnected)
+    );
+    assert_eq!(world.hub.send_to(&key, second_connection, bound()), Ok(()));
+    assert!(matches!(
+        next(&mut second).await,
+        Some(LeaderFrame::RunBound(_))
+    ));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_silent_runner_is_closed() {
     let world = World::new(HubTiming {
@@ -583,8 +823,12 @@ async fn a_silent_runner_is_closed() {
 
 struct Chats(Vec<(&'static str, Owner, bool)>);
 
+#[async_trait]
 impl SandboxConversations for Chats {
-    fn conversation(&self, conversation: &str) -> Result<Option<SandboxConversation>, EgressError> {
+    async fn conversation(
+        &self,
+        conversation: &str,
+    ) -> Result<Option<SandboxConversation>, EgressError> {
         Ok(self
             .0
             .iter()
@@ -597,8 +841,8 @@ impl SandboxConversations for Chats {
     }
 }
 
-#[test]
-fn cedar_egress_admits_hosts_of_the_leaders_organization_only() {
+#[tokio::test]
+async fn cedar_egress_admits_hosts_of_the_leaders_organization_only() {
     let organization = OrganizationId::new("acme").unwrap();
     let team = Owner::new(
         organization.clone(),
@@ -622,13 +866,17 @@ fn cedar_egress_admits_hosts_of_the_leaders_organization_only() {
             port: 443,
             origin,
         };
-        assert!(hosts.decide("team-chat", &candidate).unwrap().allowed());
+        assert!(hosts
+            .decide("team-chat", &candidate)
+            .await
+            .unwrap()
+            .allowed());
         assert_eq!(
-            hosts.decide("foreign-chat", &candidate).unwrap(),
+            hosts.decide("foreign-chat", &candidate).await.unwrap(),
             EgressVerdict::NotPermitted
         );
         assert_eq!(
-            hosts.decide("unknown-chat", &candidate).unwrap(),
+            hosts.decide("unknown-chat", &candidate).await.unwrap(),
             EgressVerdict::NoConversation
         );
     }
@@ -763,6 +1011,46 @@ async fn a_refreshed_allow_set_goes_out_at_a_higher_revision() {
     };
     assert_eq!(policy.revision, 1);
     assert_eq!(policy.git_hosts, vec!["github.com"]);
+}
+
+#[tokio::test]
+async fn an_allow_set_is_derived_again_only_when_the_chats_hosts_moved() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let client = world.adopted(&key).await;
+    let connection = world.frames.1.lock().unwrap()[0];
+    let quiet = |client| async move {
+        let mut client = client;
+        let heard = tokio::time::timeout(Duration::from_millis(200), next(&mut client))
+            .await
+            .ok();
+        (client, heard)
+    };
+    world.hub.refresh_moved(&key, connection).await.unwrap();
+    let (mut client, heard) = quiet(client).await;
+    assert_eq!(heard, None, "unmoved hosts send no policy");
+    world.hosts.moved.store(true, Ordering::SeqCst);
+    world.hub.refresh_moved(&key, connection).await.unwrap();
+    let Some(LeaderFrame::EgressPolicy(policy)) = next(&mut client).await else {
+        panic!("expected an egress policy");
+    };
+    assert_eq!(policy.revision, 1);
+    assert_eq!(policy.git_hosts, vec!["github.com", "ghe.example"]);
+    world.hub.refresh_moved(&key, connection).await.unwrap();
+    let (_client, heard) = quiet(client).await;
+    assert_eq!(heard, None, "the same hosts are not derived twice");
+    world.hosts.failing.store(true, Ordering::SeqCst);
+    assert_eq!(
+        world.hub.refresh_moved(&key, connection).await,
+        Err(NotSent::PolicyUnavailable)
+    );
+    world.hosts.failing.store(false, Ordering::SeqCst);
+    let _replacement = world.adopted(&key).await;
+    assert_eq!(
+        world.hub.refresh_moved(&key, connection).await,
+        Err(NotSent::NotConnected),
+        "a refresh for a replaced connection is not answered by its successor"
+    );
 }
 
 #[tokio::test]
@@ -1140,3 +1428,6 @@ async fn a_run_queued_before_a_reset_is_never_sent() {
         other => panic!("the queued run was sent after the reset: {other:?}"),
     }
 }
+
+#[path = "runs.rs"]
+mod runs;

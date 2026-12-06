@@ -651,7 +651,7 @@ test("apt installs and every CI job are bounded", () => {
       changes: 10,
       "gateway-contract": 45,
       frontend: 30,
-      "conversation-stress": 110,
+      "conversation-stress": 160,
       "conversation-checks": 90,
       "linux-desktop": 120,
       "local-auth": 140,

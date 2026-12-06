@@ -15,5 +15,37 @@
     ],
     "text": "Disabled hosted, the native TLS listener included: P2-H (phones sign in through the identity provider, P2-4)",
     "note": "Peer poller follows S13."
+  },
+  {
+    "id": "N17",
+    "item": "Deployment administration: schema report, recreate and adopt-restore (`nessa-postgres`)",
+    "sites": [
+      "crates/nessa-postgres/src/administration.rs",
+      "crates/nessa-postgres/src/schema.rs",
+      "crates/nessa-postgres/src/records.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["DeploymentAdministration"],
+        "phase": "P2-H"
+      }
+    ],
+    "text": "Port `DeploymentAdministration`, P2-H",
+    "note": "An operator's command, not a serving path: it runs from an admin process on any machine with the deployment's settings. The schema report writes nothing. Recreate and adopt-restore each run in one transaction over the schemas they are given as layouts (`d_<D>`, `r_<D>` and one per fenced SQL store); adopt-restore needs the live lease grant and leaves the lease's own tables alone."
+  },
+  {
+    "id": "N16",
+    "item": "Deployment audit events (`nessa-postgres`)",
+    "sites": ["crates/nessa-postgres/src/audit.rs"],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["AuditSink"],
+        "phase": "P2-H"
+      }
+    ],
+    "text": "Port `AuditSink`, P2-H",
+    "note": "Append-only rows in `a_<D>`, a schema of its own that no restore copies and no recreate drops, so the record of a restore or a recreate outlives it. Not fenced: an audit row states what a command did, and the operator's command that writes it holds no serving lease."
   }
 ]

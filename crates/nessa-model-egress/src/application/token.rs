@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use nessa_agent_launch::protocol::{TokenRefusal, TurnTokenClaims, SIGNING_DOMAIN, TOKEN_PREFIX};
-use nessa_deployment::{Epoch, LeaseTerm, StoreIncarnation};
+use nessa_agent_launch::protocol::{TokenRefusal, TurnTokenClaims, TOKEN_PREFIX};
+use nessa_deployment::{DeploymentId, Epoch, LeaseTerm, StoreIncarnation};
 
 pub const MAX_TOKEN_BYTES: usize = 2048;
 
@@ -50,13 +50,6 @@ impl std::fmt::Display for MintError {
 
 impl std::error::Error for MintError {}
 
-fn signed(body: &[u8]) -> Vec<u8> {
-    let mut message = Vec::with_capacity(SIGNING_DOMAIN.len() + body.len());
-    message.extend_from_slice(SIGNING_DOMAIN);
-    message.extend_from_slice(body);
-    message
-}
-
 pub struct TokenMint {
     signer: Arc<dyn TokenSigner>,
 }
@@ -70,7 +63,7 @@ impl TokenMint {
 impl TurnTokenMint for TokenMint {
     fn mint(&self, claims: &TurnTokenClaims) -> Result<String, MintError> {
         let body = serde_json::to_vec(claims).map_err(|_| MintError::Unencodable)?;
-        let signature = self.signer.sign(&signed(&body))?;
+        let signature = self.signer.sign(&body)?;
         let token = format!(
             "{TOKEN_PREFIX}.{}.{}",
             URL_SAFE_NO_PAD.encode(&body),
@@ -104,14 +97,17 @@ pub fn claims_term(claims: &TurnTokenClaims) -> Option<LeaseTerm> {
     })
 }
 
-pub fn workload_deployment(workload: &str) -> Option<&str> {
-    if let Some(deployment) = workload.strip_prefix("local:") {
-        return (!deployment.is_empty()).then_some(deployment);
+const LOCAL_WORKLOAD: &str = "local:";
+
+pub fn local_workload(deployment: &str) -> String {
+    format!("{LOCAL_WORKLOAD}{deployment}")
+}
+
+pub fn workload_deployment(workload: &str) -> Option<String> {
+    if let Some(deployment) = workload.strip_prefix(LOCAL_WORKLOAD) {
+        return (!deployment.is_empty()).then(|| deployment.to_owned());
     }
-    let rest = workload.strip_suffix(".nessa.internal")?;
-    let (instance, deployment) = rest.split_once(".sandboxes.")?;
-    (!instance.is_empty() && !deployment.is_empty() && !deployment.contains('.'))
-        .then_some(deployment)
+    DeploymentId::of_sandbox_name(workload).map(|deployment| deployment.as_str().to_owned())
 }
 
 impl TurnTokenVerifier for TokenVerifier {
@@ -140,7 +136,7 @@ impl TurnTokenVerifier for TokenVerifier {
         ) else {
             return Err(TokenRefusal::Malformed);
         };
-        if !self.signatures.verify(&signed(&body), &signature) {
+        if !self.signatures.verify(&body, &signature) {
             return Err(TokenRefusal::BadSignature);
         }
         let claims: TurnTokenClaims =
@@ -150,7 +146,7 @@ impl TurnTokenVerifier for TokenVerifier {
             return Err(TokenRefusal::Expired);
         }
         if claims.deployment != self.deployment
-            || workload_deployment(&claims.workload) != Some(claims.deployment.as_str())
+            || workload_deployment(&claims.workload).as_deref() != Some(claims.deployment.as_str())
         {
             return Err(TokenRefusal::ForeignDeployment);
         }

@@ -192,7 +192,9 @@ export function rejectedBeforeDispatch(code: ConversationErrorCode): boolean {
       return true
     case ConversationErrorCode.ProfileRequired:
     case ConversationErrorCode.ProfileNotUsable:
+    case ConversationErrorCode.ModelAccountMissing:
     case ConversationErrorCode.OwnerRequired:
+    case ConversationErrorCode.SandboxResetDenied:
       return true
     // `temporarily_unavailable` is the one worth naming: a supervising task
     // also reports it when work it had already admitted was lost, so it is not

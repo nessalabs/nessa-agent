@@ -5,7 +5,7 @@
  * list is read again (TeamOwners.tla). The projects a team owns are the
  * index's, as the gateway listed them; moving one is `owner.transfer`.
  */
-import { useCallback, useContext, useMemo, useState } from "react"
+import { useCallback, useContext, useMemo, useState, type ReactNode } from "react"
 import {
   MoveOwnerDialog,
   ProfilesSection,
@@ -16,7 +16,9 @@ import {
   refusalText,
   sameOwner,
   teamTree,
+  useInvites,
   useTeamRead,
+  type InviteSent,
   type OwnedWork,
   type OwnerChoice,
   type PeopleList,
@@ -33,8 +35,10 @@ import {
 import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import { moveRefusal } from "../../workspace/ui/move-refusal"
 import { groupRefusal } from "@nessa/client"
+import { useNow } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
-import { TeamsContext } from "./teams-context"
+import { CostLimitSection, useLimitEditor, type LimitScope } from "../../usage"
+import { LimitsContext, TeamsContext } from "./teams-context"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 
 /** What a just-made team is called until it is renamed. */
@@ -50,6 +54,21 @@ export function TeamsTab() {
       </div>
     )
   return <Teams gateway={gateway} />
+}
+
+type Invites = ReturnType<typeof useInvites>
+
+function WithInvites({
+  gateway,
+  children,
+}: {
+  gateway: TeamsGateway
+  children: (invites: Invites) => ReactNode
+}) {
+  const read = useCallback(() => gateway.invited(), [gateway])
+  const send = useCallback((sent: InviteSent) => gateway.sendInvite(sent), [gateway])
+  const now = Math.floor(useNow(60_000) / 1000)
+  return children(useInvites({ read, send, now }))
 }
 
 function Teams({ gateway }: { gateway: TeamsGateway }) {
@@ -121,6 +140,25 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
     },
     [gateway, open, profilesRevision, rereadProfiles],
   )
+  const atRoot = open !== undefined && open.id === rootId
+  const limits = useContext(LimitsContext)
+  const limitNameOf = useCallback(
+    (scope: LimitScope): string => {
+      if (scope.kind === "organization") return tree?.root.name ?? ""
+      if (scope.kind === "team") return tree?.byId.get(scope.id)?.name ?? scope.id
+      const listed = [people, everyone].flatMap((read) =>
+        read.kind === "read" ? read.value : [],
+      )
+      return listed.find((each) => each.principalId === scope.id)?.name ?? scope.id
+    },
+    [tree, people, everyone],
+  )
+  const limitEditor = useLimitEditor({
+    limits: limits.limits,
+    nameOf: limitNameOf,
+    onChange: limits.change,
+  })
+  const limitsShown = limits.known
   const changed = (revision?: number) => {
     if (revision !== undefined) setLearned((was) => Math.max(was, revision))
     reread()
@@ -136,29 +174,58 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
   const movingWork = moving
     ? channels.find((channel) => channel.id === moving)
     : undefined
+  const pageWith = (invites?: Invites) =>
+    team && open ? (
+      <TeamPage
+        tree={tree}
+        teamId={team.id}
+        people={listedPeople(people)}
+        everyone={everyone}
+        owned={owned.get(team.id) ?? []}
+        startRenaming={open.made}
+        profiles={<ProfilesSection profiles={profiles} onChange={changeProfile} />}
+        {...(invites ? { inviteAction: invites.action, invites: invites.section } : {})}
+        {...(limitsShown
+          ? {
+              onPersonLimit: (person, anchor) =>
+                limitEditor.open({ kind: "person", id: person.principalId }, anchor),
+            }
+          : {})}
+        {...((limitsShown || limits.failure) && team.parentId !== null
+          ? {
+              costLimit: (
+                <CostLimitSection
+                  scope={{ kind: "team", id: team.id }}
+                  name={team.name}
+                  limits={limits.limits}
+                  busy={limitEditor.sending}
+                  failure={limits.failure}
+                  onLimit={limitEditor.open}
+                />
+              ),
+            }
+          : {})}
+        onOpenTeam={(id) => setOpen(id === undefined ? undefined : { id })}
+        onMoveWork={setMoving}
+        onChange={async (change) => {
+          let left: number | undefined
+          try {
+            left = await gateway.change(revision, team.id, change)
+            if (change.kind === "delete") setOpen(undefined)
+          } finally {
+            changed(left)
+          }
+        }}
+      />
+    ) : null
   return (
     <div className="settings-teams" data-settings-teams="">
       {team && open ? (
-        <TeamPage
-          tree={tree}
-          teamId={team.id}
-          people={listedPeople(people)}
-          everyone={everyone}
-          owned={owned.get(team.id) ?? []}
-          startRenaming={open.made}
-          profiles={<ProfilesSection profiles={profiles} onChange={changeProfile} />}
-          onOpenTeam={(id) => setOpen(id === undefined ? undefined : { id })}
-          onMoveWork={setMoving}
-          onChange={async (change) => {
-            let left: number | undefined
-            try {
-              left = await gateway.change(revision, team.id, change)
-              if (change.kind === "delete") setOpen(undefined)
-            } finally {
-              changed(left)
-            }
-          }}
-        />
+        atRoot ? (
+          <WithInvites gateway={gateway}>{pageWith}</WithInvites>
+        ) : (
+          pageWith()
+        )
       ) : (
         <TeamsList
           tree={tree}
@@ -182,6 +249,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
           }}
         />
       )}
+      {limitEditor.element}
       {movingWork ? (
         <MoveWork
           channelId={movingWork.id}

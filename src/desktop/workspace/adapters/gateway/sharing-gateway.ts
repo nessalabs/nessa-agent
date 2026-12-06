@@ -69,6 +69,7 @@ const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
   // Cedar denied the capabilities this share would write. Nothing was
   // written. The dialog has no sentence of its own for which set was refused.
   [ConversationErrorCode.CapabilitiesRefused]: "other",
+  [ConversationErrorCode.SandboxResetDenied]: "other",
   [ConversationErrorCode.ShareGrantChanged]: "changed",
   [ConversationErrorCode.InvalidRequest]: "invalid",
   [ConversationErrorCode.ConversationDeleted]: "deleted",
@@ -143,6 +144,7 @@ const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
   [ConversationErrorCode.UnavailableAfterSave]: "other",
   [ConversationErrorCode.ProfileRequired]: "other",
   [ConversationErrorCode.ProfileNotUsable]: "other",
+  [ConversationErrorCode.ModelAccountMissing]: "other",
   [ConversationErrorCode.OwnerRequired]: "other",
 }
 

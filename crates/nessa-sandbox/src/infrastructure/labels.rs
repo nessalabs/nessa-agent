@@ -5,10 +5,10 @@ use nessa_deployment::{CellId, DeploymentId, StoreIncarnation};
 use crate::domain::{Generation, InstanceKey, SandboxId, SandboxSpec, SecretRef};
 
 pub(crate) const KEY: &str = "nessa_key";
-const SANDBOX: &str = "nessa_sandbox";
+pub(crate) const SANDBOX: &str = "nessa_sandbox";
 const STORE: &str = "nessa_store";
 const GENERATION: &str = "nessa_generation";
-const DEPLOYMENT: &str = "nessa_deployment";
+pub(crate) const DEPLOYMENT: &str = "nessa_deployment";
 const CELL: &str = "nessa_cell";
 const SPEC: &str = "nessa_spec";
 
@@ -81,7 +81,7 @@ pub fn secret_variable_name(secret: &SecretRef) -> String {
     format!("NESSA_{}__{}", part(&secret.scope), part(&secret.name))
 }
 
-pub(crate) fn snapshot_id(key: &InstanceKey) -> Result<String, crate::application::SandboxError> {
+pub fn snapshot_id(key: &InstanceKey) -> Result<String, crate::application::SandboxError> {
     let mut nonce = [0u8; 8];
     getrandom::fill(&mut nonce).map_err(|error| {
         crate::application::SandboxError::Unavailable(format!("no randomness: {error}"))

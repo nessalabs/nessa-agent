@@ -27,6 +27,8 @@ pub enum Held {
     Lapsed,
 }
 
+pub const MAX_PROVIDER_REQUEST_ID_BYTES: usize = 256;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RowEnd {
     pub outcome: LedgerOutcome,
@@ -48,7 +50,8 @@ impl Attribution {
         LedgerRow {
             request_id,
             run: run.clone(),
-            provider_request_id,
+            provider_request_id: provider_request_id
+                .filter(|id| (1..=MAX_PROVIDER_REQUEST_ID_BYTES).contains(&id.len())),
             organization: self.organization.clone(),
             owning_group: self.owning_group.clone(),
             initiator: self.initiator.clone(),
@@ -88,11 +91,16 @@ impl AdmitRequest {
 }
 
 #[async_trait]
-pub trait EgressStore: Send + Sync + 'static {
-    async fn admit(&self, request: &AdmitRequest) -> Result<Admission, EgressStoreError>;
-    async fn settle(&self, row: &LedgerRow) -> Result<(), EgressStoreError>;
+pub trait UsageRead: Send + Sync + 'static {
     async fn rows(&self, query: &RowQuery) -> Result<RowPage, EgressStoreError>;
     async fn accounts(&self) -> Result<AccountsAt, EgressStoreError>;
+    async fn spend(&self) -> Result<AccountsAt, EgressStoreError>;
+}
+
+#[async_trait]
+pub trait EgressStore: UsageRead {
+    async fn admit(&self, request: &AdmitRequest) -> Result<Admission, EgressStoreError>;
+    async fn settle(&self, row: &LedgerRow) -> Result<(), EgressStoreError>;
     async fn hold(&self, ttl_ms: u64) -> Result<Held, EgressStoreError>;
     async fn revoked(&self, run: &RunRef) -> Result<bool, EgressStoreError>;
     async fn reconcile(&self) -> Result<u64, EgressStoreError>;
@@ -117,6 +125,8 @@ pub struct RowQuery {
     pub from_ms: u64,
     pub to_ms: u64,
     pub conversation: Option<String>,
+    pub owning_group: Option<String>,
+    pub organization: Option<String>,
     pub cursor: Option<String>,
     pub limit: u16,
 }

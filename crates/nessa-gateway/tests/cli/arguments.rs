@@ -484,3 +484,191 @@ fn call_and_mcp_take_a_method_or_only_a_credential_file() {
         assert!(parse(&args(&words)).is_err(), "{words:?}");
     }
 }
+
+#[test]
+fn spec_cellsettings_003_cell_commands_parse_and_anything_else_prints_their_help() {
+    use crate::cli::entrypoint::{CellCommand, CELL_HELP};
+    assert_eq!(
+        parse(&args(&["cell", "serve"])).unwrap(),
+        Command::Cell(CellCommand::Serve)
+    );
+    assert_eq!(
+        parse(&args(&["cell", "tenancy", "list"])).unwrap(),
+        Command::Cell(CellCommand::TenancyList)
+    );
+    let put = [
+        "cell",
+        "tenancy",
+        "put",
+        "acme",
+        "--organization",
+        "org_1",
+        "--state",
+        "serving",
+        "--placement-epoch",
+        "4",
+    ];
+    assert_eq!(
+        parse(&args(&put)).unwrap(),
+        Command::Cell(CellCommand::TenancyPut {
+            deployment: "acme".into(),
+            organization: "org_1".into(),
+            state: "serving".into(),
+            placement_epoch: 4,
+            expected_revision: None,
+        })
+    );
+    let mut again = put.to_vec();
+    again.extend(["--expected-revision", "2"]);
+    assert!(matches!(
+        parse(&args(&again)).unwrap(),
+        Command::Cell(CellCommand::TenancyPut {
+            expected_revision: Some(2),
+            ..
+        })
+    ));
+    for help in [vec!["cell"], vec!["cell", "--help"]] {
+        assert_eq!(
+            parse(&args(&help)).unwrap(),
+            Command::Cell(CellCommand::Help)
+        );
+    }
+    let mut extra = again.clone();
+    extra.push("more");
+    let mut unnumbered = put.to_vec();
+    unnumbered[9] = "four";
+    for words in [
+        vec!["cell", "serve", "now"],
+        vec!["cell", "tenancy"],
+        vec!["cell", "tenancy", "put", "acme"],
+        extra,
+        unnumbered,
+    ] {
+        assert_eq!(parse(&args(&words)).unwrap_err(), CELL_HELP, "{words:?}");
+    }
+}
+
+#[test]
+fn deployment_commands_parse_and_anything_else_prints_their_help() {
+    use crate::cli::entrypoint::{DeploymentCommand, DEPLOYMENT_HELP};
+    assert_eq!(
+        parse(&args(&["deployment", "check"])).unwrap(),
+        Command::Deployment(DeploymentCommand::Check)
+    );
+    assert_eq!(
+        parse(&args(&["deployment", "recreate", "--confirm", "acme"])).unwrap(),
+        Command::Deployment(DeploymentCommand::Recreate {
+            confirm: "acme".into()
+        })
+    );
+    assert_eq!(
+        parse(&args(&[
+            "deployment",
+            "adopt-restore",
+            "--source-url",
+            "postgres://scratch",
+            "--confirm",
+            "acme"
+        ]))
+        .unwrap(),
+        Command::Deployment(DeploymentCommand::AdoptRestore {
+            source_url: "postgres://scratch".into(),
+            confirm: "acme".into()
+        })
+    );
+    assert_eq!(
+        parse(&args(&[
+            "deployment",
+            "import-sandbox-ca",
+            "--cert",
+            "/run/root.pem",
+            "--key",
+            "/run/root.key"
+        ]))
+        .unwrap(),
+        Command::Deployment(DeploymentCommand::ImportSandboxCa {
+            cert: "/run/root.pem".into(),
+            key: "/run/root.key".into(),
+            if_absent: false,
+        })
+    );
+    assert_eq!(
+        parse(&args(&[
+            "deployment",
+            "import-sandbox-ca",
+            "--cert",
+            "/run/root.pem",
+            "--key",
+            "/run/root.key",
+            "--if-absent"
+        ]))
+        .unwrap(),
+        Command::Deployment(DeploymentCommand::ImportSandboxCa {
+            cert: "/run/root.pem".into(),
+            key: "/run/root.key".into(),
+            if_absent: true,
+        })
+    );
+    for more in [vec!["--replace"], vec!["--if-absent", "--if-absent"]] {
+        let mut asked = vec![
+            "deployment",
+            "import-sandbox-ca",
+            "--cert",
+            "/run/root.pem",
+            "--key",
+            "/run/root.key",
+        ];
+        asked.extend(more);
+        assert!(parse(&args(&asked)).is_err(), "{asked:?}");
+    }
+    for help in [vec!["deployment"], vec!["deployment", "--help"]] {
+        assert_eq!(
+            parse(&args(&help)).unwrap(),
+            Command::Deployment(DeploymentCommand::Help)
+        );
+    }
+    for refused in [
+        vec!["deployment", "recreate"],
+        vec!["deployment", "recreate", "acme"],
+        vec!["deployment", "recreate", "--confirm", "--yes"],
+        vec!["deployment", "check", "now"],
+        vec!["deployment", "destroy"],
+        vec!["deployment", "adopt-restore", "--confirm", "acme"],
+        vec!["deployment", "import-sandbox-ca"],
+        vec!["deployment", "import-sandbox-ca", "--cert", "/run/root.pem"],
+        vec![
+            "deployment",
+            "import-sandbox-ca",
+            "--key",
+            "/run/root.key",
+            "--cert",
+            "/run/root.pem",
+        ],
+        vec![
+            "deployment",
+            "import-sandbox-ca",
+            "--cert",
+            "--key",
+            "--key",
+            "/run/root.key",
+        ],
+        vec![
+            "deployment",
+            "adopt-restore",
+            "--source-url",
+            "--confirm",
+            "--confirm",
+            "acme",
+        ],
+        vec![
+            "deployment",
+            "adopt-restore",
+            "--confirm",
+            "acme",
+            "--source-url",
+            "postgres://scratch",
+        ],
+    ] {
+        assert_eq!(parse(&args(&refused)).unwrap_err(), DEPLOYMENT_HELP);
+    }
+}

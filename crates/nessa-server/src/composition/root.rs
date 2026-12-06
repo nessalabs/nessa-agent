@@ -168,6 +168,21 @@ impl CompositionRoot {
                 Err(RunError::Agent("MCP stand-ins require Unix sockets".into()))
             }
             Command::EgressServe { help } => super::egress::execute(help).await,
+            #[cfg(unix)]
+            Command::TokenHelper { provider } => {
+                std::process::exit(nessa_gateway::local_team::print_token(&provider))
+            }
+            #[cfg(not(unix))]
+            Command::TokenHelper { .. } => Err(RunError::Agent(
+                "the token helper requires Unix sockets".into(),
+            )),
+            Command::Deployment(command) => super::deployment_command::execute(command).await,
+            #[cfg(unix)]
+            Command::Cell(command) => super::cell::execute(command).await,
+            #[cfg(not(unix))]
+            Command::Cell(_) => Err(RunError::Agent(
+                "nessa cell: a cell runs on a unix machine".into(),
+            )),
             Command::RelayServe { listen, org } => {
                 super::relay_command::execute(&listen, org).await
             }
@@ -306,6 +321,9 @@ impl CompositionRoot {
             native,
             #[cfg(unix)]
             restart,
+            sandboxes,
+            deployment_secrets,
+            github_app,
         } = composed;
         let conversations = product.conversation.service.clone();
         // Shared with the retirement below, which asks whether any of them may
@@ -368,6 +386,28 @@ impl CompositionRoot {
             );
             RunError::Serve(error)
         })?;
+        let product = super::team_connectors::compose(
+            product,
+            &leader,
+            &config,
+            bound_address,
+            deployment_secrets.as_ref(),
+            github_app.as_ref(),
+        )
+        .await?;
+        #[cfg(unix)]
+        if let (Some(mcp), Some(sandboxes)) = (&mcp, &sandboxes) {
+            sandboxes.serve_mcp(mcp.relay.clone());
+        }
+        #[cfg(unix)]
+        if let (Some(mcp), Some(service)) = (&mcp, product.conversation.service.clone()) {
+            super::team_relay::fill(
+                &mcp.team,
+                (*service).clone(),
+                mcp.servers.clone(),
+                product.mcp.team.clone(),
+            );
+        }
         #[cfg(unix)]
         let socket = match config.gateway_socket() {
             Some(path) => Some(GatewaySocket::bind(path).map_err(RunError::Serve)?),
@@ -480,6 +520,9 @@ impl CompositionRoot {
             });
         let shutdown_product = product.clone();
         let mut router = http::router(product);
+        if let Some(sandboxes) = &sandboxes {
+            router = router.merge(sandboxes.router(served.clone()));
+        }
         let mut serves_window = false;
         if let Some(web) = options.web.clone().or_else(|| {
             bundle
@@ -490,7 +533,7 @@ impl CompositionRoot {
                 Ok(mut app) => {
                     if let Some(origin) = config
                         .hosted_identity()
-                        .and_then(|hosted| reqwest::Url::parse(&hosted.issuer).ok())
+                        .and_then(|hosted| reqwest::Url::parse(hosted.issuer()).ok())
                         .map(|issuer| issuer.origin().ascii_serialization())
                     {
                         app = app.with_identity_provider(origin);
@@ -559,6 +602,9 @@ impl CompositionRoot {
         // when their turn finished, reported interrupted when it did not.
         // Only the leader runs these, and each ends with its term.
         let scheduler = leader.scheduler();
+        if let Some(sandboxes) = &sandboxes {
+            sandboxes.run(&scheduler);
+        }
         if let Some(service) = conversations.clone() {
             scheduler.spawn("resume", Box::pin(async move {
                 if let Err(error) = service.resume_background_tasks().await {
@@ -916,6 +962,25 @@ async fn serve_with_cleanup(
 }
 
 #[cfg(unix)]
+pub(super) fn private_directory(directory: &std::path::Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(directory)?;
+    let metadata = std::fs::symlink_metadata(directory)?;
+    // SAFETY: geteuid has no preconditions and cannot fail.
+    let user = unsafe { libc::geteuid() };
+    if !metadata.is_dir() || metadata.uid() != user {
+        return Err(Error::other(format!(
+            "{} is not a directory this user owns",
+            directory.display()
+        )));
+    }
+    std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))
+}
+
+#[cfg(unix)]
 struct GatewaySocket {
     path: std::path::PathBuf,
     listener: std::sync::Mutex<Option<std::os::unix::net::UnixListener>>,
@@ -924,24 +989,11 @@ struct GatewaySocket {
 #[cfg(unix)]
 impl GatewaySocket {
     fn bind(path: std::path::PathBuf) -> std::io::Result<Self> {
-        use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+        use std::os::unix::fs::PermissionsExt;
         let directory = path
             .parent()
             .ok_or_else(|| Error::other("gateway socket has no directory"))?;
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(directory)?;
-        let metadata = std::fs::symlink_metadata(directory)?;
-        // SAFETY: geteuid has no preconditions and cannot fail.
-        let user = unsafe { libc::geteuid() };
-        if !metadata.is_dir() || metadata.uid() != user {
-            return Err(Error::other(format!(
-                "{} is not a directory this user owns",
-                directory.display()
-            )));
-        }
-        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))?;
+        private_directory(directory)?;
         match std::fs::remove_file(&path) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}

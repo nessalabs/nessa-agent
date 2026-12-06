@@ -80,7 +80,7 @@ pub trait ResumeStore: Send + Sync {
     /// The kept settings; off when none were kept or they cannot be read.
     fn settings(&self) -> ResumeSettings;
     fn save_settings(&self, settings: &ResumeSettings) -> Result<(), String>;
-    /// Every saved terminal that can be read.
+    /// Every readable saved terminal, oldest first, with equal times ordered by id.
     fn saved(&self) -> Vec<SavedTerminal>;
     fn save(&self, terminal: &SavedTerminal) -> Result<(), String>;
     /// Forget `id`'s record; forgetting one not kept is not an error.
@@ -167,7 +167,7 @@ impl ResumeStore for FileResumeStore {
             .filter_map(|bytes| serde_json::from_slice::<SavedTerminal>(&bytes).ok())
             .filter(|terminal| self.record(&terminal.id).is_some())
             .collect();
-        saved.sort_by_key(|terminal| terminal.record.saved_at_ms);
+        sort_saved(&mut saved);
         saved
     }
 
@@ -191,6 +191,15 @@ impl ResumeStore for FileResumeStore {
     }
 }
 
+fn sort_saved(programs: &mut [SavedTerminal]) {
+    programs.sort_unstable_by(|left, right| {
+        left.record
+            .saved_at_ms
+            .cmp(&right.record.saved_at_ms)
+            .then_with(|| left.id.cmp(&right.id))
+    });
+}
+
 /// Settings and records in memory, for tests and a gateway with no folder.
 #[derive(Default)]
 pub struct MemoryResumeStore {
@@ -209,7 +218,9 @@ impl ResumeStore for MemoryResumeStore {
     }
 
     fn saved(&self) -> Vec<SavedTerminal> {
-        self.saved.lock().map(|s| s.clone()).unwrap_or_default()
+        let mut saved = self.saved.lock().map(|s| s.clone()).unwrap_or_default();
+        sort_saved(&mut saved);
+        saved
     }
 
     fn save(&self, terminal: &SavedTerminal) -> Result<(), String> {
@@ -257,6 +268,21 @@ mod tests {
                 saved_at_ms: 1,
                 resumed: false,
             },
+        }
+    }
+
+    #[test]
+    fn resume_stores_list_oldest_first_with_a_stable_order_for_equal_times() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = FileResumeStore::new(dir.path().join("terminals"));
+        let memory = MemoryResumeStore::default();
+        for store in [&file as &dyn ResumeStore, &memory] {
+            let mut newer = terminal("t_0");
+            newer.record.saved_at_ms += 1;
+            store.save(&newer).unwrap();
+            store.save(&terminal("t_2")).unwrap();
+            store.save(&terminal("t_1")).unwrap();
+            assert_eq!(store.saved(), vec![terminal("t_1"), terminal("t_2"), newer]);
         }
     }
 

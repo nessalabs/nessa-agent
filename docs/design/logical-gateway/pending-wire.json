@@ -2,100 +2,8 @@
   "$comment": "Wire that waits for its handler. Owned by P2-0. The pull request that builds a method's handler moves that method's entries, and the edits its handler needs, into protocol/product/manifest.json (methods), protocol/product/surface-hints.json (surfaceHints) and protocol/product/v1.json (edits), together with the dispatch arm, and deletes them here in the same pull request (enterprise-contracts.md section 15). Nobody adds to this file after P2-0 PR B. The file is deleted when it is empty.",
   "phases": {
     "P2-5": {
-      "methods": {
-        "budget.list": {
-          "params": null,
-          "grant": "budget.manage",
-          "lane": "requests",
-          "result": "BudgetListResult"
-        },
-        "budget.remove": {
-          "params": "BudgetRemoveParams",
-          "grant": "budget.manage",
-          "lane": "requests",
-          "result": "BudgetChangeResult"
-        },
-        "budget.set": {
-          "params": "BudgetSetParams",
-          "grant": "budget.manage",
-          "lane": "requests",
-          "result": "BudgetChangeResult"
-        },
-        "connector.authorize": {
-          "params": "ConnectorRefParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ConnectorAuthorizeResult"
-        },
-        "connector.revoke": {
-          "params": "ConnectorRefParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ConnectorChangeResult"
-        },
-        "modelAccount.clearKey": {
-          "params": "ModelAccountClearKeyParams",
-          "grant": "credential.manage",
-          "lane": "requests",
-          "result": "ModelAccountChangeResult"
-        },
-        "modelAccount.get": {
-          "params": "ModelAccountParams",
-          "grant": "credential.manage",
-          "lane": "requests",
-          "result": "ModelAccountView"
-        },
-        "modelAccount.setKey": {
-          "params": "ModelAccountSetKeyParams",
-          "grant": "credential.manage",
-          "lane": "requests",
-          "result": "ModelAccountChangeResult"
-        },
-        "modelUsage.list": {
-          "params": "ModelUsageListParams",
-          "grant": "usage.read",
-          "lane": "requests",
-          "result": "ModelUsageListResult"
-        }
-      },
-      "surfaceHints": {
-        "budget.list": {
-          "readOnly": true,
-          "destructive": false
-        },
-        "budget.remove": {
-          "readOnly": false,
-          "destructive": true
-        },
-        "budget.set": {
-          "readOnly": false,
-          "destructive": false
-        },
-        "connector.authorize": {
-          "readOnly": false,
-          "destructive": false
-        },
-        "connector.revoke": {
-          "readOnly": false,
-          "destructive": true
-        },
-        "modelAccount.clearKey": {
-          "readOnly": false,
-          "destructive": true
-        },
-        "modelAccount.get": {
-          "readOnly": true,
-          "destructive": false
-        },
-        "modelAccount.setKey": {
-          "readOnly": false,
-          "destructive": false
-        },
-        "modelUsage.list": {
-          "readOnly": true,
-          "destructive": false
-        }
-      },
+      "methods": {},
+      "surfaceHints": {},
       "edits": [
         {
           "def": "ConversationMessage",
@@ -105,78 +13,12 @@
             "$ref": "#/$defs/ConversationBudgetExhausted",
             "description": "A cost-limit refusal on this failed turn. Absent otherwise. Sibling of usageLimit."
           }
-        },
-        {
-          "def": "ConversationMessage",
-          "op": "addProperty",
-          "name": "turnFacts",
-          "schema": {
-            "$ref": "#/$defs/ConversationTurnFacts",
-            "description": "The turn record's facts. Present on the messages of a turn in a group-owned conversation."
-          }
-        },
-        {
-          "def": "BudgetListResult",
-          "op": "setListWhole",
-          "list": "limits",
-          "whole": "crates/nessa-model-egress/src/domain/budget.rs#MAX_COST_LIMITS"
-        },
-        {
-          "def": "ConversationErrorCode",
-          "op": "appendEnum",
-          "values": ["model_account_missing"],
-          "descriptionAppend": "model_account_missing: neither the owning group nor the organization has a key for the profile's provider."
-        }
-      ]
-    },
-    "P2-6": {
-      "methods": {
-        "conversation.resetSandbox": {
-          "params": "ConversationResetSandboxParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ConversationResetSandboxResult"
-        }
-      },
-      "surfaceHints": {
-        "conversation.resetSandbox": {
-          "readOnly": false,
-          "destructive": true
-        }
-      },
-      "edits": [
-        {
-          "def": "ConversationView",
-          "op": "addProperty",
-          "name": "sandbox",
-          "schema": {
-            "$ref": "#/$defs/ConversationSandbox",
-            "description": "The org sandbox this conversation runs in, carried by the existing conversation.view event. Absent for a conversation that does not run in an org sandbox."
-          }
-        },
-        {
-          "def": "ConversationErrorCode",
-          "op": "appendEnum",
-          "values": ["sandbox_reset_denied"],
-          "descriptionAppend": "sandbox_reset_denied: the caller may not reset this conversation's sandbox (Cedar sandbox.reset); nothing changed. A failed wake is answered environment_unavailable, as today."
         }
       ]
     },
     "P3-3": {
-      "methods": {
-        "usage.summary": {
-          "params": "UsageSummaryParams",
-          "grant": "usage.read",
-          "lane": "requests",
-          "result": "UsageSummaryResult"
-        }
-      },
-      "surfaceHints": {
-        "usage.summary": {
-          "readOnly": true,
-          "destructive": false
-        }
-      },
+      "methods": {},
+      "surfaceHints": {},
       "edits": []
     }
   }

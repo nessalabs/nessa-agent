@@ -64,15 +64,26 @@ pub(super) async fn dispatch(
         frame.method.as_str(),
         "issue.list" | "issue.read" | "issue.readText" | "issue.readGithub"
     );
-    let held = if reads {
+    use nessa_auth::application::ports::AccessError;
+    let held: Result<Option<Box<dyn Send>>, wire::IssueErrorCode> = if reads {
         Ok(None)
     } else if shared_action(frame.method.as_str()).is_some() {
-        state.admission_hold(context.credential_id()).await
+        let moves = frame.method == "issue.comment";
+        match state.shared_hold(session, moves).await {
+            Ok(held) => Ok(Some(held)),
+            Err(AccessError::InvalidCredential) => Err(wire::IssueErrorCode::IssueNotPermitted),
+            Err(_) => Err(wire::IssueErrorCode::IssuesUnavailable),
+        }
     } else {
-        state.group_hold(context.credential_id(), &owner).await
+        state
+            .group_hold(context.credential_id(), &owner)
+            .await
+            .map(|hold| hold.map(|hold| Box::new(hold) as Box<dyn Send>))
+            .map_err(|_| wire::IssueErrorCode::IssuesUnavailable)
     };
-    let Ok(_held) = held else {
-        return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
+    let _held = match held {
+        Ok(held) => held,
+        Err(code) => return failure(&frame.id, code.as_str()),
     };
     let access = match board_access(&service, session, &owner, frame.method.as_str()) {
         Ok(Some(access)) => access,
@@ -80,10 +91,6 @@ pub(super) async fn dispatch(
             return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str());
         }
         Err(_) => return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str()),
-    };
-    let _steady = match frame.method.as_str() {
-        "issue.comment" => Some(state.owner_moves().steady().await),
-        _ => None,
     };
     let call = Call {
         state,
@@ -968,6 +975,7 @@ pub(super) fn requested_owner(
 ) -> Option<Owner> {
     let context = session.context();
     let subject = match named {
+        None if super::socket::is_guest(session) => return None,
         None => OwnerRef::Person(context.principal_id().clone()),
         Some((kind, id)) => match kind.as_str() {
             "person" => OwnerRef::Person(PrincipalId::new(id.clone()).ok()?),
@@ -985,7 +993,9 @@ pub(super) fn board_access(
     method: &str,
 ) -> Result<Option<BoardAccess>, nessa_issues::application::PolicyUnavailable> {
     let context = session.context();
-    if service.admits_board(context.organization_id(), context.principal_id(), owner)? {
+    if !super::socket::is_guest(session)
+        && service.admits_board(context.organization_id(), context.principal_id(), owner)?
+    {
         return Ok(Some(BoardAccess::Owner));
     }
     Ok(shared_action(method).map(BoardAccess::Shared))

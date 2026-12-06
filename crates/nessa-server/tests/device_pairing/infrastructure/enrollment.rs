@@ -1041,6 +1041,42 @@ async fn native_owner_discovers_unfinished_enrollments_through_current_policy() 
     fixture.gateway.shutdown().await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn native_pending_refuses_an_invitation_added_after_candidate_selection() {
+    let store = std::sync::OnceLock::new();
+    let fixture = Fixture::with_store(|registry| {
+        let faulty = FaultyStore::new(registry);
+        store.set(faulty.clone()).ok();
+        faulty
+    })
+    .await;
+    let (captured, release) = store.get().unwrap().park_next_read();
+    let gateway = fixture.gateway.clone();
+    let session = fixture.session.clone();
+    let list = tokio::spawn(async move { gateway.pending(&session).await });
+    tokio::time::timeout(WAIT, captured).await.unwrap().unwrap();
+    let added = fixture
+        .gateway
+        .create(
+            fixture.session.clone(),
+            ConsentClass::DeviceRead,
+            false,
+            OsEntropy,
+        )
+        .await
+        .unwrap();
+    release.send(()).unwrap();
+    assert_eq!(
+        list.await.unwrap().unwrap_err(),
+        PairingRuntimeError::Owner(OwnerError::Enrollment(PairingStoreError::StaleRevision))
+    );
+    assert_eq!(
+        &*fixture.gateway.pending(&fixture.session).await.unwrap(),
+        std::slice::from_ref(added.record())
+    );
+    fixture.gateway.shutdown().await;
+}
+
 /// The server's monotonic clock, frozen until a test moves it.
 struct Elapsed(AtomicU64);
 impl ServerClock for Elapsed {

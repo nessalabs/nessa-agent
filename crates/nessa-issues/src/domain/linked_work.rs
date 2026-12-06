@@ -2,7 +2,7 @@ use super::GithubIssueRef;
 
 pub const MAX_PULLS: usize = 10;
 pub const MAX_CHECKS: usize = 50;
-pub const MAX_LINKED_ISSUES: usize = 16;
+pub const MAX_LINKED_ISSUES: usize = super::Issue::MAX_EXTERNAL;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PullState {

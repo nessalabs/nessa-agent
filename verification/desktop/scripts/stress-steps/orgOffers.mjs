@@ -4,6 +4,7 @@ import { setWindowLinking } from "../lib/stress-shared.mjs"
 
 export const plan = {
   knob: "orgOffers",
+  needs: ["modelProvider"],
   default: 1,
   what: "the organization's gateway names its signing key (org.keys); a person registers a gateway only with that gateway's own fresh possession proof for them (gateway_proof_invalid for someone else's or a ten-minute-old one), offers work on it to a teammate (share.offer), who sees the offer (share.offers) and gets a guest session statement for it, signed by the organization's key, naming them and their guest key and lapsing within five minutes; someone the offer does not reach is refused no_offer, and once the offer is withdrawn the teammate is refused no_offer too",
   after: 340,

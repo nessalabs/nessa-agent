@@ -43,7 +43,7 @@ pub(super) fn running_turn(
 }
 
 /// The conversation's running turn, if one is.
-fn running_invocation(snapshot: &SessionSnapshot) -> Option<&InvocationRecord> {
+pub(super) fn running_invocation(snapshot: &SessionSnapshot) -> Option<&InvocationRecord> {
     snapshot.invocations.iter().rev().find(|record| {
         record.result.is_none()
             && record

@@ -168,6 +168,15 @@ pub trait LeaseHold: Send + Sync {
     /// running under it and answers what releasing it took. The caller bounds
     /// the wait.
     fn end(&self, cause: LeaseEndCause) -> EnvironmentFuture<'_, LeaseRelease>;
+    /// Resolves once an [`Self::end`] this hold left unanswered would answer:
+    /// the environment has since learned what the lease's cleanup took.
+    /// `None` when an unanswered end never becomes answerable by waiting.
+    fn accounted(&self) -> Option<EnvironmentFuture<'static, ()>> {
+        None
+    }
+    /// The turn `execution` is about to run under this lease. Environments
+    /// that mint per-turn credentials name the turn to the run here.
+    fn turn_starting(&self, _execution: &str) {}
 }
 
 /// An uploaded file's bytes, read from the conversation's hold of exactly
@@ -229,6 +238,7 @@ pub struct LeaseOpening {
     pub hold: Option<Arc<dyn LeaseHold>>,
     /// See [`EnvironmentLease::workspace`]; `None` when refused.
     pub workspace: Option<String>,
+    pub scope: LeaseScope,
 }
 
 /// Decide `request` against `environment` and, when admitted, open it there.
@@ -313,6 +323,7 @@ pub async fn open_lease(
             refusal: None,
             hold: Some(opened.hold),
             workspace: opened.workspace,
+            scope: declaration.lease_scope,
         },
         Err(refusal) => LeaseOpening {
             fence: LeaseFence::new(lease.clone(), binding, FencePhase::Closed),
@@ -321,6 +332,7 @@ pub async fn open_lease(
             refusal: Some(refusal),
             hold: None,
             workspace: None,
+            scope: declaration.lease_scope,
         },
     }
 }
@@ -811,6 +823,7 @@ pub struct LiveLease {
     hold: Option<Arc<dyn LeaseHold>>,
     release: tokio::sync::Mutex<Option<LeaseRelease>>,
     cleanup: Mutex<Option<LeaseCleanup>>,
+    scope: LeaseScope,
 }
 impl LiveLease {
     pub fn new(opening: &LeaseOpening) -> Self {
@@ -820,7 +833,12 @@ impl LiveLease {
             hold: opening.hold.clone(),
             release: tokio::sync::Mutex::new(None),
             cleanup: Mutex::new(None),
+            scope: opening.scope,
         }
+    }
+
+    pub fn scope(&self) -> LeaseScope {
+        self.scope
     }
 
     /// Join this hold's release owner. Unanswered attempts retain that owner;
@@ -854,6 +872,15 @@ impl LiveLease {
             }
         }
     }
+    /// The wait for this lease's hold to account for an end it left
+    /// unanswered, when its release is unanswered and the hold has one.
+    pub fn accounted(&self) -> Option<EnvironmentFuture<'static, ()>> {
+        if self.release_answered() {
+            return None;
+        }
+        self.hold.as_ref().and_then(|hold| hold.accounted())
+    }
+
     pub fn release_answered(&self) -> bool {
         self.release
             .try_lock()
@@ -985,12 +1012,10 @@ impl LiveLease {
         // Reconciliation shares End's original budget; it cannot extend it.
         let release_deadline = clock::now() + cleanup_deadline;
         let release = self.release(cause, cleanup_deadline).await;
-        if matches!(
-            release,
-            LeaseRelease::Released(LeaseCleanup::Confirmed { .. })
-        ) && result
-            .as_ref()
-            .is_ok_and(|report| !report.cleanup().is_confirmed())
+        if matches!(release, LeaseRelease::Released(_))
+            && result
+                .as_ref()
+                .is_ok_and(|report| !report.cleanup().is_confirmed())
         {
             let retry = match end {
                 AgentEnd::Close => agent.close_report(actor),

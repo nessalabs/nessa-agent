@@ -111,8 +111,12 @@ pub use change_watch::NessaRecordWatches;
 // `LaunchedDeletions` below is; the conversation tests build it on every host.
 #[cfg(any(unix, test, feature = "test-support"))]
 mod environment;
+mod sandbox_environment;
+mod team_environment;
 #[cfg(any(unix, test, feature = "test-support"))]
 pub use environment::in_process as in_process_environment;
+pub use sandbox_environment::{OrgSandboxEnvironment, OrgSandboxEnvironments, SandboxHold};
+pub use team_environment::{LocalTeamEnvironment, LocalTeamEnvironments};
 mod folder_files;
 #[cfg(any(unix, test, feature = "test-support"))]
 mod placements;
@@ -238,6 +242,8 @@ pub use record_read::TestReadGate;
 
 mod agent_tool_audit;
 pub use agent_tool_audit::DurableAgentToolAudit;
+mod connector_use_audit;
+pub use connector_use_audit::DurableConnectorUseAudit;
 
 mod changes_audit;
 pub use changes_audit::DurableChangesAudit;

@@ -12,6 +12,7 @@ use nessa_auth::domain::{AppNamespace, GroupId, MembershipRole, OwnerRef};
 use nessa_deployment::application::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorApplied, ConnectorChange, ConnectorId, ConnectorSet, TeamConnector, TeamStoreError,
+    GITHUB_APP_KIND,
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use std::collections::BTreeMap;
@@ -72,6 +73,8 @@ fn store(error: TeamStoreError) -> TeamRegistryError {
     tracing::warn!(%error, "team registry could not be read or saved");
     TeamRegistryError::Unavailable
 }
+
+const GITHUB_APP_RESOURCE: &str = "github-app";
 
 impl ConversationService {
     fn team(&self) -> Result<&TeamProfiles, TeamRegistryError> {
@@ -147,19 +150,71 @@ impl ConversationService {
         connector: &TeamConnector,
         groups: &OrganizationGroups,
     ) -> Result<bool, TeamRegistryError> {
-        let owner_ref = OwnerRef::Group(connector.owner.clone());
+        self.connector_shape_allowed(
+            who,
+            action,
+            (&connector.id, &connector.owner, connector.kind.name()),
+            groups,
+        )
+    }
+
+    fn connector_shape_allowed(
+        &self,
+        who: RegistryCaller<'_>,
+        action: AccessAction,
+        (id, owner, kind): (&ConnectorId, &GroupId, &'static str),
+        groups: &OrganizationGroups,
+    ) -> Result<bool, TeamRegistryError> {
+        let owner_ref = OwnerRef::Group(owner.clone());
         self.registry_ask(
             who,
             action,
             AccessResource::Connector {
                 organization: &who.caller.organization_id,
-                id: connector.id.as_str(),
+                id: id.as_str(),
                 owner: &owner_ref,
-                owner_is_root: connector.owner == groups.root,
-                kind: connector.kind.name(),
+                owner_is_root: *owner == groups.root,
+                kind,
             },
             None,
         )
+    }
+
+    pub async fn connector_made(
+        &self,
+        who: RegistryCaller<'_>,
+        id: &ConnectorId,
+    ) -> Result<Option<TeamConnector>, TeamRegistryError> {
+        let set = self
+            .team()?
+            .connectors
+            .read(&who.caller.organization_id)
+            .await
+            .map_err(store)?;
+        Ok(set.connectors.get(id).cloned())
+    }
+
+    pub async fn may_create_connector(
+        &self,
+        who: RegistryCaller<'_>,
+        id: &ConnectorId,
+        owner: &GroupId,
+        kind: &'static str,
+    ) -> Result<(), TeamRegistryError> {
+        let groups = self.organization_groups(who.caller).await?;
+        if !groups.live.contains(owner) {
+            return Err(TeamRegistryError::OwnerNotFound);
+        }
+        if self.connector_shape_allowed(
+            who,
+            AccessAction::ConnectorManage,
+            (id, owner, kind),
+            &groups,
+        )? {
+            Ok(())
+        } else {
+            Err(TeamRegistryError::Forbidden)
+        }
     }
 
     pub async fn list_profiles(
@@ -477,6 +532,73 @@ impl ConversationService {
         }
         self.connector_settled(organization, expected, request, change)
             .await
+    }
+
+    pub async fn connector_present(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        id: &ConnectorId,
+    ) -> Result<bool, TeamRegistryError> {
+        let set = self
+            .team()?
+            .connectors
+            .read(organization)
+            .await
+            .map_err(store)?;
+        Ok(set.connectors.contains_key(id))
+    }
+
+    pub async fn may_manage_github_app(
+        &self,
+        who: RegistryCaller<'_>,
+    ) -> Result<(), TeamRegistryError> {
+        let groups = self.organization_groups(who.caller).await?;
+        let root = OwnerRef::Group(groups.root.clone());
+        let allowed = self.registry_ask(
+            who,
+            AccessAction::ConnectorManage,
+            AccessResource::Connector {
+                organization: &who.caller.organization_id,
+                id: GITHUB_APP_RESOURCE,
+                owner: &root,
+                owner_is_root: true,
+                kind: GITHUB_APP_KIND,
+            },
+            None,
+        )?;
+        if allowed {
+            Ok(())
+        } else {
+            Err(TeamRegistryError::Forbidden)
+        }
+    }
+
+    pub async fn connector_to_manage(
+        &self,
+        who: RegistryCaller<'_>,
+        expected: Revision,
+        id: &ConnectorId,
+    ) -> Result<TeamConnector, TeamRegistryError> {
+        let team = self.team()?;
+        let groups = self.organization_groups(who.caller).await?;
+        let set = team
+            .connectors
+            .read(&who.caller.organization_id)
+            .await
+            .map_err(store)?;
+        if set.revision != expected {
+            return Err(TeamRegistryError::Stale(set.revision));
+        }
+        let Some(kept) = set.connectors.get(id) else {
+            return Err(TeamRegistryError::Refused("connector_not_found"));
+        };
+        if !self.connector_allowed(who, AccessAction::ConnectorRead, kept, &groups)? {
+            return Err(TeamRegistryError::Refused("connector_not_found"));
+        }
+        if !self.connector_allowed(who, AccessAction::ConnectorManage, kept, &groups)? {
+            return Err(TeamRegistryError::Forbidden);
+        }
+        Ok(kept.clone())
     }
 
     async fn connector_settled(

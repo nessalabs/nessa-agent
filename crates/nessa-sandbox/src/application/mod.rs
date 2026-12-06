@@ -2,6 +2,7 @@ mod admission;
 mod audit;
 mod controller;
 mod egress_policy;
+mod metering;
 mod provider;
 mod runner_tokens;
 mod secrets;
@@ -17,8 +18,9 @@ pub use admission::{
     egress_policy, Adoption, AdoptionConfig, Refused as AdmissionRefused, RunnerAdmission,
 };
 pub use audit::{
-    EffectKind, EffectOutcome, EgressDecisionEvent, Initiator, SandboxAction, SandboxAudit,
-    SandboxAuditError, SandboxAuditEvent, SandboxEffect,
+    EffectKind, EffectOutcome, EgressConnectionEvent, EgressDecisionEvent, Initiator,
+    SandboxAction, SandboxAudit, SandboxAuditError, SandboxAuditEvent, SandboxEffect, UploadEnd,
+    UploadEndedEvent,
 };
 pub use controller::{
     wall_clock, Admitted, Budgets, Clock, Closing, ControllerError, ControllerParts,
@@ -28,6 +30,9 @@ pub use controller::{
 pub use egress_policy::{
     AllowSet, EgressAllowSet, EgressCandidate, EgressError, EgressHostPolicy, EgressOrigin,
     EgressVerdict, NoProfileConnectors, ProfileGitHosts, GIT_PORT,
+};
+pub use metering::{
+    measures_of, MeteredAudit, MeteredProvider, SandboxMeasure, SandboxMeter, WakePhase,
 };
 pub use provider::{
     Asked, Created, Destroyed, EgressEnforcement, Idempotency, InstanceState, Listed,
@@ -39,6 +44,6 @@ pub use runner_tokens::{
     SESSION_RENEWAL, SESSION_TTL,
 };
 pub use secrets::{bootstrap_token, sandbox_root_ca, SandboxSecrets, SecretError};
-pub use snapshots::{PresignedDownload, SecretSource, SecretValue, SnapshotBlobs};
+pub use snapshots::{PresignedDownload, RunnerArchives, SecretSource, SecretValue, SnapshotBlobs};
 pub use store::{SandboxStore, SandboxStoreError, Stored};
 pub use workload::{IssueError, WorkloadCertificate, WorkloadIssuer, WORKLOAD_TTL};

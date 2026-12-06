@@ -1,8 +1,18 @@
 import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
+import { DesktopIcon } from "../../ui/icons"
+import { tooltip } from "../../ui/tooltip"
 import type { Viewer } from "../../workspace/model/viewer"
-import { dayLabel, reachingShare, type Share, type SharedWork } from "../model/shares"
-import { useReceivedShares } from "./shares-context"
+import {
+  dayLabel,
+  reachingShare,
+  subjectName,
+  type Candidates,
+  type Share,
+  type ShareSubject,
+  type SharedWork,
+} from "../model/shares"
+import { useSharedPlace, type SharedPlace } from "./shares-context"
 import "./shares.css"
 
 /**
@@ -11,17 +21,54 @@ import "./shares.css"
  * read of what is shared with them, complete and newer than the view, lists
  * no share reaching the work. A refused step reads again at once; the
  * refusal alone may be a share lowered under them, which that read shows.
+ * Only the gateway the work was opened from (`gatewayId`, the window's own
+ * when absent) is read, and work from a gateway the window no longer holds
+ * has ended (`docs/state/services/desktop/workspace/shared-reach.md`).
+ * Once ended, the view stays ended until a read of the same gateway, asked
+ * after it ended, lists a share reaching the work again: then it shows the
+ * work live again.
  */
-export function useEnded(work: SharedWork) {
-  const { read, reread, asked, askedAt } = useReceivedShares()
+export function useEnded(work: SharedWork, gatewayId?: string) {
+  const place = useSharedPlace(gatewayId)
+  const { read, reread, asked, askedAt } = place
   const [opened] = useState(asked)
   const value = read.kind === "read" ? read.value : undefined
-  const gone =
+  const unlisted =
     value !== undefined &&
     askedAt(value) > opened &&
     !value.more &&
     reachingShare(value, work) === undefined
-  return { ended: gone, refuse: reread }
+  const [endedAfter, setEndedAfter] = useState<number | undefined>(undefined)
+  const listedAgain =
+    endedAfter !== undefined &&
+    !place.gone &&
+    value !== undefined &&
+    askedAt(value) > endedAfter &&
+    reachingShare(value, work) !== undefined
+  const ended = place.gone || unlisted || (endedAfter !== undefined && !listedAgain)
+  if (ended && endedAfter === undefined) setEndedAfter(asked())
+  if (listedAgain) setEndedAfter(undefined)
+  return { ended, refuse: reread, away: place.away, place }
+}
+
+/**
+ * Names for shared work's owner and the people on it. A gateway other than
+ * the window's own names people in its own directory, which the window does
+ * not read: its owner is the person who offered it, and a guest is named by
+ * its organization id.
+ */
+export function placeNames(
+  place: SharedPlace,
+  owner: ShareSubject,
+  known: Candidates | undefined,
+): { owner: string; of: (personId: string) => string } {
+  const person = (id: string) => subjectName({ kind: "person", id }, known)
+  const from = place.from
+  if (from === undefined) return { owner: subjectName(owner, known), of: person }
+  return {
+    owner: person(from),
+    of: (id) => person(id === owner.id ? from : id.replace(/^org:[^/]+\//, "")),
+  }
 }
 
 /**
@@ -60,17 +107,47 @@ export function AccessEnded({
 }
 
 /**
+ * The note shared work shows while its gateway is away: what it showed
+ * stays, and it opens again when the gateway is back, as a shared chat says.
+ */
+export function SharedAway({
+  name,
+  what,
+}: {
+  name: string | undefined
+  what: "project" | "issue"
+}) {
+  const words = `${name ?? "This gateway"} is away. This ${what} opens again when it’s back.`
+  return (
+    <span
+      className="shared-away-mark"
+      role="status"
+      tabIndex={0}
+      data-shared-away
+      {...tooltip(words)}
+    >
+      <DesktopIcon name="disconnect" />
+      <span className="sr-only">{words}</span>
+    </span>
+  )
+}
+
+/**
  * Who views shared work in the one chat or issue view, and the share behind
  * it: the most a share in force gives by the newest read (or the share the
  * view was opened with, before any read), and whether access ended. The
  * viewer is the held share's access, so a read cut short that leaves the
  * work out keeps both, until a whole read ends it.
  */
-export function useSharedViewer(work: SharedWork, opened: Share | undefined) {
-  const { read: received } = useReceivedShares()
+export function useSharedViewer(
+  work: SharedWork,
+  opened: Share | undefined,
+  gatewayId?: string,
+) {
+  const { ended, refuse, away, place } = useEnded(work, gatewayId)
+  const received = place.read
   const reach = received.kind === "read" ? reachingShare(received.value, work) : opened
   const share = useLastShare(reach ?? opened)
-  const { ended, refuse } = useEnded(work)
   const viewer: Viewer | undefined = share?.access
-  return { share, viewer, ended, refuse }
+  return { share, viewer, ended, refuse, away, place }
 }

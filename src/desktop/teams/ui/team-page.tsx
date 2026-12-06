@@ -40,6 +40,10 @@ type TeamPageProps = {
   onChange: (change: TeamChange) => Promise<void>
   startRenaming?: boolean
   profiles?: ReactNode
+  inviteAction?: ReactNode
+  invites?: ReactNode
+  costLimit?: ReactNode
+  onPersonLimit?: (person: TeamPerson, anchor: HTMLElement) => void
 }
 
 function PersonActions({
@@ -48,6 +52,7 @@ function PersonActions({
   removable,
   onRename,
   onRemove,
+  onLimit,
   onClosed,
 }: {
   person: TeamPerson
@@ -55,13 +60,15 @@ function PersonActions({
   removable: boolean
   onRename: (revision: number, trigger: HTMLElement | null) => void
   onRemove: (membershipId: string) => void
+  onLimit?: (anchor: HTMLElement) => void
   onClosed: () => void
 }) {
   const renaming = useRef(false)
+  const limiting = useRef(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const { revision, membershipId } = person
   const canRemove = removable && membershipId !== undefined
-  if (revision === undefined && !canRemove) return null
+  if (revision === undefined && !canRemove && !onLimit) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -79,6 +86,11 @@ function PersonActions({
       <DropdownMenuContent
         align="end"
         onCloseAutoFocus={(event) => {
+          if (limiting.current) {
+            limiting.current = false
+            event.preventDefault()
+            return
+          }
           if (!renaming.current) return
           renaming.current = false
           event.preventDefault()
@@ -96,6 +108,17 @@ function PersonActions({
             Rename
           </MenuItem>
         )}
+        {onLimit ? (
+          <MenuItem
+            data-close-immediately
+            onSelect={() => {
+              limiting.current = true
+              if (trigger.current) onLimit(trigger.current)
+            }}
+          >
+            Set cost limit…
+          </MenuItem>
+        ) : null}
         {canRemove ? (
           <MenuItem data-close-immediately onSelect={() => onRemove(membershipId)}>
             Remove from team
@@ -139,6 +162,10 @@ function OneTeamPage({
   onChange,
   startRenaming,
   profiles,
+  inviteAction,
+  invites,
+  costLimit,
+  onPersonLimit,
 }: TeamPageProps) {
   const team = tree.byId.get(teamId)
   const [state, dispatch] = useReducer(teamPageReducer, initialTeamPage, (initial) =>
@@ -297,7 +324,9 @@ function OneTeamPage({
         people={pendingName(people, state)}
         empty="Nobody yet"
         action={
-          team.parentId === null ? undefined : (
+          team.parentId === null ? (
+            (inviteAction ?? undefined)
+          ) : (
             <IconButton
               icon="add"
               label="Add people"
@@ -352,6 +381,9 @@ function OneTeamPage({
                 })
               }}
               onRemove={(membershipId) => dispatch({ type: "remove", membershipId })}
+              {...(onPersonLimit
+                ? { onLimit: (anchor: HTMLElement) => onPersonLimit(person, anchor) }
+                : {})}
               onClosed={() => {
                 nameRef.current?.focus()
                 nameRef.current?.select()
@@ -360,6 +392,10 @@ function OneTeamPage({
           </>
         )}
       />
+
+      {team.parentId === null ? invites : null}
+
+      {costLimit}
 
       {profiles}
 

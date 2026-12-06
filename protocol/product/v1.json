@@ -597,17 +597,23 @@
           "maximum": 9007199254740991,
           "description": "Exclusive Unix seconds, or null for no expiry."
         },
+        "complete": {
+          "type": "boolean",
+          "const": true,
+          "x-continues": "grants",
+          "description": "Every restriction on the session credential is included. If the complete snapshot cannot fit, the gateway refuses the response."
+        },
         "grants": {
           "type": "array",
           "items": { "$ref": "#/$defs/ProductGrant" },
-          "maxItems": 16,
-          "description": "Current credential restrictions; not permanent authorization."
+          "description": "Every current credential restriction. The response must fit an ordinary frame.",
+          "maxItems": 65536
         },
         "methods": {
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 244,
+          "maxItems": 274,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -621,6 +627,7 @@
         "credentialId",
         "audienceId",
         "expiresAt",
+        "complete",
         "grants",
         "methods"
       ],
@@ -779,8 +786,7 @@
         "grants": {
           "type": "array",
           "items": { "$ref": "#/$defs/ProductGrant" },
-          "maxItems": 16,
-          "description": "Action/resource restrictions evaluated along with current server policy."
+          "description": "All action/resource restrictions evaluated along with current server policy."
         }
       },
       "required": [
@@ -834,9 +840,16 @@
     "CredentialListParams": {
       "type": "object",
       "additionalProperties": false,
-      "properties": {},
+      "properties": {
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The previous page's next cursor. Omit for the first page."
+        }
+      },
       "required": [],
-      "description": "Empty wire input for credential.list. The SDK list() method supplies this object."
+      "description": "Request one page of credential metadata."
     },
     "CredentialRevokeParams": {
       "type": "object",
@@ -902,6 +915,12 @@
           "items": { "$ref": "#/$defs/ProductCredentialMetadata" },
           "maxItems": 1000,
           "description": "Non-secret credential records returned by the gateway."
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Send as after to read the next page. Absent at the end."
         }
       },
       "required": ["credentials"],
@@ -1141,6 +1160,225 @@
       },
       "description": "A saved rename, recorded with who made it."
     },
+    "MembershipSource": {
+      "type": "string",
+      "enum": ["feed", "listing", "roster", "token"],
+      "description": "Who decides which people are members of a hosted organization. feed: the identity provider's membership events. listing: the identity provider's member list. roster: this gateway's own invite list. token: the identity provider's tokens alone. Whether organization admins manage people here with person.invite, person.withdrawInvite, person.remove, person.restore and person.setRole is PersonMembershipResult.managed, not the source: a roster is always managed, and a listing is managed when this gateway can write to the provider."
+    },
+    "PersonMembershipResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["managed"],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/MembershipSource",
+          "description": "Who decides membership on this gateway. Absent when the gateway has no identity provider: its people are the ones it issued credentials to."
+        },
+        "managed": {
+          "type": "boolean",
+          "description": "True when organization admins add and remove people here: person.invite, person.invites, person.withdrawInvite, person.remove, person.restore and person.setRole work. That is a roster, and a listing whose provider this gateway writes to (Amazon Cognito). False everywhere else: people come and go at the identity provider and those methods are refused membership_managed_by_provider."
+        }
+      },
+      "description": "How this gateway's people come and go, so a client offers inviting only where managed is true."
+    },
+    "PersonInviteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["email", "role"],
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254,
+          "x-utf8MaxBytes": 254,
+          "description": "The address to invite: one local part and one domain around a single @, at most 254 bytes. It is trimmed and ASCII lower-cased before it is stored and compared."
+        },
+        "role": {
+          "$ref": "#/$defs/MembershipRole",
+          "description": "The role the person gets when they first sign in."
+        },
+        "displayName": {
+          "$ref": "#/$defs/PersonName",
+          "description": "The name the person gets when they first sign in. Left out, the identity provider's profile names them."
+        }
+      },
+      "description": "An organization admin invites an email address. The first person who signs in with that verified address is let in with this role. An earlier waiting invite for the same address is replaced. An invite lapses after 14 days."
+    },
+    "PersonInviteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inviteId"],
+      "properties": {
+        "inviteId": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 132,
+          "pattern": "^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$",
+          "description": "The new invite, as person.invites lists it and person.withdrawInvite names it."
+        }
+      },
+      "description": "A stored invite."
+    },
+    "PersonWithdrawInviteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inviteId"],
+      "properties": {
+        "inviteId": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 132,
+          "pattern": "^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$",
+          "description": "A waiting invite, as person.invite answered or person.invites listed it."
+        }
+      },
+      "description": "An organization admin takes back a waiting invite. Nobody is let in by it afterwards."
+    },
+    "PersonRemoveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["principalId"],
+      "properties": {
+        "principalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A person the roster let in."
+        }
+      },
+      "description": "An organization admin removes a person. Their open sessions close with authorization_lost at the gateway's next re-check, and they stay out until an admin restores them or invites their address again."
+    },
+    "PersonRestoreParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["principalId", "role"],
+      "properties": {
+        "principalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A removed person."
+        },
+        "role": {
+          "$ref": "#/$defs/MembershipRole",
+          "description": "The role they come back with."
+        }
+      },
+      "description": "An organization admin lets a removed person back in as the same principal, so their groups and shares are theirs again."
+    },
+    "PersonSetRoleParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["principalId", "role"],
+      "properties": {
+        "principalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A person the roster let in who is not removed."
+        },
+        "role": {
+          "$ref": "#/$defs/MembershipRole",
+          "description": "Their role from now on."
+        }
+      },
+      "description": "An organization admin makes a person an admin or a member."
+    },
+    "PersonChangeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "description": "The change was saved, with who made it."
+    },
+    "PersonInvite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inviteId", "email", "role", "invitedAt"],
+      "properties": {
+        "inviteId": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 132,
+          "pattern": "^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$",
+          "description": "Names this invite to person.withdrawInvite."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254,
+          "x-utf8MaxBytes": 254,
+          "description": "The invited address, trimmed and ASCII lower-cased."
+        },
+        "role": {
+          "$ref": "#/$defs/MembershipRole",
+          "description": "The role the person gets when they first sign in."
+        },
+        "displayName": {
+          "$ref": "#/$defs/PersonName",
+          "description": "The name the invite gives the person, when it names one."
+        },
+        "invitedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The admin who invited. Absent for the first admin, whom the deployment's settings name, and for an invite the identity provider keeps, which does not say who made it."
+        },
+        "invitedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the invite was stored, in Unix seconds."
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the invite lapses, in Unix seconds. Absent for an invite the identity provider keeps: the provider decides how long its temporary password works, and inviting the address again sends a new one."
+        }
+      },
+      "description": "One invite nobody has signed in with yet."
+    },
+    "PersonInvitesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "after": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 132,
+          "pattern": "^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$",
+          "description": "The next of the page before. Left out, the list starts at the oldest waiting invite."
+        }
+      },
+      "description": "Read one page of the invites waiting on this gateway's roster."
+    },
+    "PersonInvitesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["invites"],
+      "properties": {
+        "invites": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/PersonInvite" },
+          "description": "Waiting invites in the order they were made, oldest first, at most 32 a page. At most one per address."
+        },
+        "next": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 132,
+          "pattern": "^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$",
+          "description": "Present when more invites wait after this page: pass it as after to read them. An invite made, used or withdrawn between two pages is never listed twice."
+        }
+      },
+      "description": "One page of the invites waiting on this gateway's roster."
+    },
     "GroupMoveParams": {
       "type": "object",
       "additionalProperties": false,
@@ -1281,9 +1519,13 @@
         "revision_conflict",
         "person_not_found",
         "person_capacity",
-        "person_store_unavailable"
+        "person_store_unavailable",
+        "membership_managed_by_provider",
+        "invite_not_found",
+        "person_standing_conflict",
+        "person_last_admin"
       ],
-      "description": "Why the gateway refused person.rename; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, or the id is not a principal id. revision_conflict: the registry moved past the revision the rename named (details: GroupRevisionConflictDetails). person_not_found: no active human of the caller's organization has that id. person_capacity: the registry keeps no more renames. person_store_unavailable: the registry could not be read or the rename saved."
+      "description": "Why the gateway refused a person method; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, the id is not a principal id or an invite id, or the email is not one address. revision_conflict: the registry moved past the revision the rename named (details: GroupRevisionConflictDetails). person_not_found: person.rename: no active human of the caller's organization has that id; person.remove, person.restore and person.setRole: the roster let no such person in. person_capacity: the registry keeps no more renames, or no more waiting invites. person_store_unavailable: the registry could not be read or the change saved, or this gateway no longer leads its deployment; asking again may succeed. membership_managed_by_provider: this gateway does not keep the roster, so people are invited, removed and given roles at the identity provider, or it has no identity provider at all (person.membership says which). invite_not_found: no waiting invite has that id; it was used, withdrawn, replaced or has lapsed. person_standing_conflict: person.restore named a person who is not removed, or person.setRole a person who is. person_last_admin: person.remove or person.setRole would leave the organization with no admin; make someone else an admin first."
     },
     "SessionCloseReason": {
       "type": "string",
@@ -2883,6 +3125,12 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes."
         },
+        "turn": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Where this turn sits in the conversation's history: how many turns came before it. A client lays out turns it has not read yet by it."
+        },
         "userText": {
           "type": "string",
           "minLength": 0,
@@ -2967,6 +3215,10 @@
           "$ref": "#/$defs/ConversationUsageLimit",
           "description": "A provider usage limit on this failed turn. Absent when the turn did not end in one. autoResuming is present only after a continuation has been scheduled."
         },
+        "turnFacts": {
+          "$ref": "#/$defs/ConversationTurnFacts",
+          "description": "The turn record's facts. Present on the messages of a turn in a group-owned conversation."
+        },
         "steeringTarget": {
           "type": "string",
           "minLength": 1,
@@ -2991,7 +3243,15 @@
           "description": "Where the first listed part starts in the whole turn, when the view begins partway through it. The person's message and the parts before it are read with conversation.readEarlier. Absent when the turn is listed from its start."
         }
       },
-      "required": ["executionId", "userText", "attachments", "files", "status", "parts"]
+      "required": [
+        "executionId",
+        "turn",
+        "userText",
+        "attachments",
+        "files",
+        "status",
+        "parts"
+      ]
     },
     "ConversationPending": {
       "type": "object",
@@ -3577,6 +3837,7 @@
           "description": "Current removable queue entries."
         },
         "permissions": {
+          "x-whole": "crates/nessa-protocol/src/product/generated.rs#MAX_LISTED_REVIEWS",
           "type": "array",
           "items": { "$ref": "#/$defs/ConversationReviewEntry" },
           "maxItems": 144,
@@ -3601,10 +3862,12 @@
           "description": "Current provider attachment lifecycle."
         },
         "truncated": {
+          "x-continues": "messages tools notes",
           "type": "boolean",
           "description": "Something no read gives back was omitted to bound this response: a gap between the turns listed, notes, artifacts, or whole interactions; interactionViewError explains omitted actionable units. Older turns that only come before the first one listed are earlier instead."
         },
         "earlier": {
+          "x-continues": "messages tools",
           "type": "boolean",
           "description": "Turns, or the start of the first turn listed, came before what this view lists. They are read with conversation.readEarlier, before the first message's start."
         },
@@ -3616,6 +3879,7 @@
           "description": "Why complete pending reviews or questions cannot safely be shown; do not infer omitted choices or question fields."
         },
         "queueComplete": {
+          "x-continues": "pending",
           "type": "boolean",
           "description": "All currently pending execution IDs are represented, so an exact reorder may be attempted."
         },
@@ -3636,6 +3900,7 @@
           "description": "Configured provider, model and working directory for this conversation."
         },
         "setup": {
+          "x-whole": "crates/nessa-conversation/src/application/setup_steps.rs#DISPLAYED_OPENINGS",
           "type": "array",
           "maxItems": 2,
           "items": { "$ref": "#/$defs/ConversationSetup" },
@@ -3652,6 +3917,7 @@
           "description": "Files its agent published under a lease that the conversation held when it recorded them, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the conversation does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response."
         },
         "artifactsTotal": {
+          "x-continues": "artifacts",
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295,
@@ -3664,6 +3930,7 @@
           "description": "Notes left in the conversation (conversation.message), the newest 64 in the order they were left; empty before any was. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response."
         },
         "handoffs": {
+          "x-whole": "crates/nessa-sdk/src/application/agent_execution/sessions/handoffs.rs#MAX_PER_CONVERSATION",
           "type": "array",
           "items": { "$ref": "#/$defs/ConversationHandoff" },
           "maxItems": 256,
@@ -3676,6 +3943,7 @@
           "description": "Records this read could not apply, oldest first, at most 32. Empty when every record could be read. A chat with no turns may still list these. Each is one line in the transcript. The line is where a future report action attaches; this view carries no report control."
         },
         "unreadableTruncated": {
+          "x-continues": "unreadable",
           "type": "boolean",
           "description": "True when more records could not be read than the 32 lines in unreadable. Those records were still skipped. The transcript ends with one line: More parts of this conversation couldn't be read."
         },
@@ -3687,6 +3955,7 @@
           "description": "Name the gateway derived from the conversation's first message, or the one a person renamed it to, the same one conversation.list shows; null before anything was said."
         },
         "questions": {
+          "x-whole": "crates/nessa-sdk/src/domain/agent_execution/questions/value_objects/question.rs#MAX_OPEN_QUESTIONS",
           "type": "array",
           "maxItems": 8,
           "items": { "$ref": "#/$defs/ConversationQuestionEntry" },
@@ -3697,6 +3966,7 @@
           "description": "Last durably committed preset."
         },
         "approvalModes": {
+          "x-whole": "crates/nessa-protocol/src/conversation/domain/conversation_selection.rs#ConversationApprovalMode",
           "type": "array",
           "items": { "$ref": "#/$defs/ApprovalModeChoice" },
           "maxItems": 3,
@@ -3724,6 +3994,10 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "The conversation's selected catalog model, present whether or not an agent is open."
+        },
+        "sandbox": {
+          "$ref": "#/$defs/ConversationSandbox",
+          "description": "The org sandbox this conversation runs in, carried by the existing conversation.view event. Absent for a conversation that does not run in an org sandbox."
         }
       },
       "required": [
@@ -3929,7 +4203,7 @@
     "ConversationReadEarlierParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Read what came before a point in the conversation's history: the turns nearest it that fit one frame. With after, only what comes after that point, to fill a gap between two points.",
+      "description": "Read what came before a point in the conversation's history: the turns nearest it that fit one frame. Its end is a point (before) or the start of a turn named by its place (beforeTurn), exactly one of the two. With after or fromTurn, at most one of them, only what comes after that point or from that turn's start, to fill a gap.",
       "properties": {
         "conversationId": {
           "type": "string",
@@ -3942,12 +4216,24 @@
           "$ref": "#/$defs/ConversationPoint",
           "description": "Where what is read ends: the first point the reader already holds."
         },
+        "beforeTurn": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Where what is read ends: the start of the turn at this place in the history, its turn."
+        },
         "after": {
           "$ref": "#/$defs/ConversationPoint",
           "description": "Where what is read starts, when the reader holds what comes before it; absent to read back toward the first turn."
+        },
+        "fromTurn": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Where what is read starts: the start of the turn at this place in the history."
         }
       },
-      "required": ["conversationId", "before"]
+      "required": ["conversationId"]
     },
     "ConversationEarlier": {
       "type": "object",
@@ -3980,10 +4266,12 @@
           "description": "The fork the conversation began as, with its copied turns, on the page that reaches the start; empty otherwise."
         },
         "more": {
+          "x-continues": "messages tools handoffs",
           "type": "boolean",
           "description": "Something comes before the first message's start (after the after point, when one was given)."
         },
         "truncated": {
+          "x-continues": "messages tools",
           "type": "boolean",
           "description": "The page left out something no read gives back, as a view's truncated says."
         }
@@ -4380,6 +4668,7 @@
           "description": "The caller's conversations, most recently updated first. Ownership is applied before the bound, so another principal's conversations never take a place in it."
         },
         "complete": {
+          "x-continues": "conversations",
           "type": "boolean",
           "description": "True when `conversations` names every conversation the caller has under this list's filter. False when the 500 bound left some out, or when a stored record or summary of the caller's own cannot be read back, which lasts until an operator repairs it. Nobody else's conversations are read to answer a list, so nobody else's damage makes it false. A conversation missing from a complete list is not there under that filter: deleted, listed under the other filter, or one the gateway has no summary for (nothing was said in it, or its summary was never written)."
         },
@@ -4390,6 +4679,7 @@
           "description": "The gateway's clock when the list was read, in Unix milliseconds. Pair it with when the list arrived to move `runningSinceMs` onto the reader's clock."
         },
         "sharedConversationIds": {
+          "x-whole": "scripts/generate-product-protocol.mjs#core.catalogue_max_entries",
           "type": "array",
           "items": {
             "type": "string",
@@ -7183,6 +7473,11 @@
       "additionalProperties": false,
       "description": "Result of mcpServers.list: the stored servers and the revision a save or remove must name.",
       "properties": {
+        "complete": {
+          "type": "boolean",
+          "const": true,
+          "description": "Includes the complete server configuration at this revision. A configuration that cannot fit produces an error."
+        },
         "revision": {
           "type": "string",
           "description": "A digest of the stored server list, keyed with a secret this gateway process mints at start: compare for equality only, and list again after a restart, since the same list has another revision then. A save or remove naming any other revision is refused mcp_servers_revision_conflict."
@@ -7193,7 +7488,7 @@
           "description": "The stored servers in stored order, then the managed one."
         }
       },
-      "required": ["revision", "servers"]
+      "required": ["complete", "revision", "servers"]
     },
     "McpServerEnvEntry": {
       "type": "object",
@@ -7575,9 +7870,11 @@
         "app_limit_reached",
         "profile_required",
         "profile_not_usable",
-        "owner_required"
+        "owner_required",
+        "sandbox_reset_denied",
+        "model_account_missing"
       ],
-      "description": "Typed rejection code carried by a conversation command the gateway dispatched and refused. Branch on these instead of message text. agent_sign_in_required means the agent could not start because it is not signed in where the conversation runs (the provider answered that it needs authentication): nothing was sent to it, and signing it in there is what changes the answer; a switchAgent refused so leaves the conversation on its agent. These are not every code a conversation request can receive: access and routing failures are answered by the session before a conversation command is dispatched, and carry their own codes. agent_startup_deadline means the agent was still starting when its budget expired, so nothing reached the provider and the same command is safe to repeat; it normally succeeds once the runtime is warm, but a launch whose process could not be confirmed stopped keeps that conversation blocked. invalid_request and agent_not_configured reject the command until their cause is addressed. agent_not_configured, agent_unsupported and conversations_not_configured are three different situations and only one of them is fixed by configuring an agent: the gateway runs no conversations at all, it names no runtime under the agent this conversation asked for, or no build here can open that conversation's agent. sandbox_unavailable means no lease could be granted to run the agent because the sandbox it asks for is not one both its agent binding and the place it would run can enforce; nothing ran, the refusal is in the conversation's records, and repeating the command fails the same way until that configuration changes. environment_not_configured is a create naming any environment other than here, or a command on a conversation an older build placed on another computer: every gateway runs only its own agents (ADR 1417), so nothing ran, and the conversation's history stays readable. environment_unavailable is a workspace that could not be opened: no lease was granted, the refusal is in the conversation's records, and the same command may succeed once it is available. A lease refusal an older build recorded for a conversation placed on another computer is read in its lease history (ConversationLeaseRefusal), not answered as a code here. The image codes answer `attachment.begin`, a message naming uploads, and `artifact.read`: image_input_unsupported is a model that takes no images, so no ticket and no message with one will ever be taken; attachment_not_found is an image or artifact this conversation does not hold — never uploaded or published into it, expired, or released when it closed — which also ends an artifact.read; attachment_unavailable is one it holds but could not read; attachment_capacity is no room for another upload right now; attachment_storage_unavailable is the gateway unable to keep the bytes. attachment.write answers four codes of its own, and each refusal of a piece ends that upload: upload_ticket_invalid is a ticket that cannot be used (never issued, expired, or already spent); upload_failed is an upload that stopped short of being kept (a piece out of order, bytes that did not match the declared size or digest, pieces that stopped past the upload deadline, or a conversation that let go of its files meanwhile), and beginning again is the whole remedy; unsupported_image is bytes that are not an image the gateway can read; image_too_large is an image past what the model takes even once reduced. attachment_cleanup_unavailable is a close that did happen, whose release of this conversation's uploads did not, and is the one image code that is not a refusal of the command. conversation_deleted refuses every command its owner sends on a conversation somebody deleted, except deleting it again; anyone else is told conversation_not_found. Its identity is never reused, so a surface still holding it should let it go. conversation_erasure_incomplete is a delete that did happen — the conversation is gone and every command on it is refused — whose erasure of stored data did not finish; repeating the delete, and each gateway start, tries again, but an agent that keeps refusing to delete its own session, or a damaged history, needs the operator. The mcp_ codes refuse an MCP App's request (mcp.callTool, mcp.readResource, mcp.sendMessage, mcp.updateModelContext): mcp_app_unknown, the app is not an MCP tool call with a UI in this conversation, or the resource is not an app's; mcp_server_mismatch, it names another server than the app's; mcp_tool_not_for_app, the tool is not listed with visibility including app; mcp_session_unavailable, the conversation has no open session of that server, or it ended; mcp_approval_denied and mcp_approval_expired, the person refused, or did not answer within x-mcpAppCallTiming.reviewDeadlineMs; mcp_cancelled, the review was withdrawn because the request was cancelled, the app was torn down, or the conversation ended, or, with no review withdrawn, the app's mount was released or the opening it was drawn in ended (closed, deleted, stopped, another begun, or the gateway stopping) before the request took effect, which for mcp.sendMessage sends nothing and opens nothing; mcp_request_too_large and mcp_result_too_large, past a request's bound (the arguments' 32 KiB, a message's input bound or its review's room, a context's 8 KiB) and a result's 56 KiB; turn_running also refuses an app's message while a turn runs or input waits; mcp_timed_out, the server did not answer in time; mcp_remote_error, the server answered with a JSON-RPC error (McpRemoteErrorDetails), or with something that is no MCP answer (no details). mcp_unauthorized, the remote endpoint refused the caller and the tool was not run; the answer carries no token. mcp_unreachable, the remote endpoint could not be reached and nothing was retained. mcp_insufficient_scope, the caller's scope was not enough and the call was not retried. These three are not mcp_session_unavailable: the session was not reported as ended. capabilities_refused: conversation.share asked Cedar's grant.comment or grant.drive before writing those capabilities and was denied. details.policies names the Cedar policy ids; it is empty when no permit matched. Nothing was written. The share does not match a gateway principal on its own. share_target_not_paired: conversation.share named a credential that is not an active paired device or peer gateway of the conversation's owner holding conversation.read. share_grant_changed: conversation.share or conversation.unshare named an expectedPolicyRevision the device's grant no longer holds: it was changed or revoked since that revision was read; nothing was changed, and conversation.shares says what it holds now. idempotency_conflict: conversation.message reused a requestId that already left another note (another text, delivery, surface or authority; the same grant at a later policy revision is the same authority); nothing was saved, and the first note stands. message_quota_exceeded: conversation.message found the conversation holding its most notes, or its author past its rate; nothing was saved. drive_policy_unenforceable: a Drive grant's conversation.send or conversation.steer where its tools cannot all be checked against the grant's tool policy (an OpenCode conversation, an approval mode other than ask, native hooks allowed, or the policy unreadable); nothing was saved or sent, and the same command fails the same way until the owner changes that. revoked: a Drive grant's conversation.send, or a steer that is queued rather than injected, whose grant was revoked or changed after the admitted revision was read and before the turn was saved; nothing was saved, the command receipt is settled as no_effect, and retrying that same request is answered revoked again. A new request is admitted only under the grant as it stands now. revoked_after_save: a native steer that was saved and then refused because the grant moved before injection; the saved attempt is settled as refused and nothing reached the agent. The command receipt is settled as refused_after_save, and retrying that same request is answered revoked_after_save again and is not admitted again. Retrying it as a different initiation is a submission conflict. unavailable_after_save: a native steer that was saved and then could not be checked because the grant record could not be read before injection; nothing reached the agent. The command receipt is settled as unavailable_after_save, and retrying that same request is answered unavailable_after_save again and is not admitted again. A new request is admitted only under the grant as it stands now. channel_not_found: conversation.create named a channelId the caller has no channel under; nothing was created. app_limit_reached: an installed app's conversation.create or a send or steer that would start work, refused because the app already keeps 10000 conversations or has 32 at work (Cedar app_use.limits); nothing was created or sent. A replay of a request that already took effect is answered from its receipt, never this. An app whose credential was revoked is answered revoked. deferred_source_unavailable: conversation.read of a restored conversation whose recorded version is no longer at its source. Nothing was fetched and no agent was started; other conversations are unchanged. deferred_source_changed: that recorded version no longer matches the source. Nothing was fetched and no agent was started; other conversations are unchanged. profile_required: a team-owned conversation has no profile; bind one with conversation.setProfile. profile_not_usable: the profile is owned by a group other than the conversation's owner, and not by the organization. owner_required: on a hosted organization gateway a conversation cannot be owned by a person; conversation.create or owner.transfer must name a team or the organization."
+      "description": "Typed rejection code carried by a conversation command the gateway dispatched and refused. Branch on these instead of message text. agent_sign_in_required means the agent could not start because it is not signed in where the conversation runs (the provider answered that it needs authentication): nothing was sent to it, and signing it in there is what changes the answer; a switchAgent refused so leaves the conversation on its agent. These are not every code a conversation request can receive: access and routing failures are answered by the session before a conversation command is dispatched, and carry their own codes. agent_startup_deadline means the agent was still starting when its budget expired, so nothing reached the provider and the same command is safe to repeat; it normally succeeds once the runtime is warm, but a launch whose process could not be confirmed stopped keeps that conversation blocked. invalid_request and agent_not_configured reject the command until their cause is addressed. agent_not_configured, agent_unsupported and conversations_not_configured are three different situations and only one of them is fixed by configuring an agent: the gateway runs no conversations at all, it names no runtime under the agent this conversation asked for, or no build here can open that conversation's agent. sandbox_unavailable means no lease could be granted to run the agent because the sandbox it asks for is not one both its agent binding and the place it would run can enforce; nothing ran, the refusal is in the conversation's records, and repeating the command fails the same way until that configuration changes. environment_not_configured is a create naming any environment other than here, or a command on a conversation an older build placed on another computer: every gateway runs only its own agents (ADR 1417), so nothing ran, and the conversation's history stays readable. environment_unavailable is a workspace that could not be opened: no lease was granted, the refusal is in the conversation's records, and the same command may succeed once it is available. A lease refusal an older build recorded for a conversation placed on another computer is read in its lease history (ConversationLeaseRefusal), not answered as a code here. The image codes answer `attachment.begin`, a message naming uploads, and `artifact.read`: image_input_unsupported is a model that takes no images, so no ticket and no message with one will ever be taken; attachment_not_found is an image or artifact this conversation does not hold — never uploaded or published into it, expired, or released when it closed — which also ends an artifact.read; attachment_unavailable is one it holds but could not read; attachment_capacity is no room for another upload right now; attachment_storage_unavailable is the gateway unable to keep the bytes. attachment.write answers four codes of its own, and each refusal of a piece ends that upload: upload_ticket_invalid is a ticket that cannot be used (never issued, expired, or already spent); upload_failed is an upload that stopped short of being kept (a piece out of order, bytes that did not match the declared size or digest, pieces that stopped past the upload deadline, or a conversation that let go of its files meanwhile), and beginning again is the whole remedy; unsupported_image is bytes that are not an image the gateway can read; image_too_large is an image past what the model takes even once reduced. attachment_cleanup_unavailable is a close that did happen, whose release of this conversation's uploads did not, and is the one image code that is not a refusal of the command. conversation_deleted refuses every command its owner sends on a conversation somebody deleted, except deleting it again; anyone else is told conversation_not_found. Its identity is never reused, so a surface still holding it should let it go. conversation_erasure_incomplete is a delete that did happen — the conversation is gone and every command on it is refused — whose erasure of stored data did not finish; repeating the delete, and each gateway start, tries again, but an agent that keeps refusing to delete its own session, or a damaged history, needs the operator. The mcp_ codes refuse an MCP App's request (mcp.callTool, mcp.readResource, mcp.sendMessage, mcp.updateModelContext): mcp_app_unknown, the app is not an MCP tool call with a UI in this conversation, or the resource is not an app's; mcp_server_mismatch, it names another server than the app's; mcp_tool_not_for_app, the tool is not listed with visibility including app; mcp_session_unavailable, the conversation has no open session of that server, or it ended; mcp_approval_denied and mcp_approval_expired, the person refused, or did not answer within x-mcpAppCallTiming.reviewDeadlineMs; mcp_cancelled, the review was withdrawn because the request was cancelled, the app was torn down, or the conversation ended, or, with no review withdrawn, the app's mount was released or the opening it was drawn in ended (closed, deleted, stopped, another begun, or the gateway stopping) before the request took effect, which for mcp.sendMessage sends nothing and opens nothing; mcp_request_too_large and mcp_result_too_large, past a request's bound (the arguments' 32 KiB, a message's input bound or its review's room, a context's 8 KiB) and a result's 56 KiB; turn_running also refuses an app's message while a turn runs or input waits; mcp_timed_out, the server did not answer in time; mcp_remote_error, the server answered with a JSON-RPC error (McpRemoteErrorDetails), or with something that is no MCP answer (no details). mcp_unauthorized, the remote endpoint refused the caller and the tool was not run; the answer carries no token. mcp_unreachable, the remote endpoint could not be reached and nothing was retained. mcp_insufficient_scope, the caller's scope was not enough and the call was not retried. These three are not mcp_session_unavailable: the session was not reported as ended. capabilities_refused: conversation.share asked Cedar's grant.comment or grant.drive before writing those capabilities and was denied. details.policies names the Cedar policy ids; it is empty when no permit matched. Nothing was written. The share does not match a gateway principal on its own. share_target_not_paired: conversation.share named a credential that is not an active paired device or peer gateway of the conversation's owner holding conversation.read. share_grant_changed: conversation.share or conversation.unshare named an expectedPolicyRevision the device's grant no longer holds: it was changed or revoked since that revision was read; nothing was changed, and conversation.shares says what it holds now. idempotency_conflict: conversation.message reused a requestId that already left another note (another text, delivery, surface or authority; the same grant at a later policy revision is the same authority); nothing was saved, and the first note stands. message_quota_exceeded: conversation.message found the conversation holding its most notes, or its author past its rate; nothing was saved. drive_policy_unenforceable: a Drive grant's conversation.send or conversation.steer where its tools cannot all be checked against the grant's tool policy (an OpenCode conversation, an approval mode other than ask, native hooks allowed, or the policy unreadable); nothing was saved or sent, and the same command fails the same way until the owner changes that. revoked: a Drive grant's conversation.send, or a steer that is queued rather than injected, whose grant was revoked or changed after the admitted revision was read and before the turn was saved; nothing was saved, the command receipt is settled as no_effect, and retrying that same request is answered revoked again. A new request is admitted only under the grant as it stands now. revoked_after_save: a native steer that was saved and then refused because the grant moved before injection; the saved attempt is settled as refused and nothing reached the agent. The command receipt is settled as refused_after_save, and retrying that same request is answered revoked_after_save again and is not admitted again. Retrying it as a different initiation is a submission conflict. unavailable_after_save: a native steer that was saved and then could not be checked because the grant record could not be read before injection; nothing reached the agent. The command receipt is settled as unavailable_after_save, and retrying that same request is answered unavailable_after_save again and is not admitted again. A new request is admitted only under the grant as it stands now. channel_not_found: conversation.create named a channelId the caller has no channel under; nothing was created. app_limit_reached: an installed app's conversation.create or a send or steer that would start work, refused because the app already keeps 10000 conversations or has 32 at work (Cedar app_use.limits); nothing was created or sent. A replay of a request that already took effect is answered from its receipt, never this. An app whose credential was revoked is answered revoked. deferred_source_unavailable: conversation.read of a restored conversation whose recorded version is no longer at its source. Nothing was fetched and no agent was started; other conversations are unchanged. deferred_source_changed: that recorded version no longer matches the source. Nothing was fetched and no agent was started; other conversations are unchanged. profile_required: a team-owned conversation has no profile; bind one with conversation.setProfile. profile_not_usable: the profile is owned by a group other than the conversation's owner, and not by the organization; also conversation.setModel and conversation.switchAgent in a team conversation, whose agent and model come from its profile. owner_required: on a hosted organization gateway a conversation cannot be owned by a person; conversation.create or owner.transfer must name a team or the organization. sandbox_reset_denied: the caller may not reset this conversation's sandbox (Cedar sandbox.reset); nothing changed. A failed wake is answered environment_unavailable, as today. model_account_missing: neither the owning group nor the organization has a key for the profile's provider."
     },
     "ConversationAnswerOption": {
       "type": "object",
@@ -7974,6 +8271,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentOption" },
           "maxItems": 4,
+          "x-whole": "crates/nessa-protocol/src/agents/agent_id.rs#AgentId",
           "description": "Configured agents."
         },
         "nativeHooks": {
@@ -8136,6 +8434,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentInstallOffer" },
           "maxItems": 4,
+          "x-whole": "crates/nessa-protocol/src/agents/agent_id.rs#AgentId",
           "description": "Supported native downloads; unsupported agents are absent."
         }
       },
@@ -8375,6 +8674,7 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 16,
+          "x-whole": "crates/nessa-protocol/src/product/generated.rs#MAX_RECORD_PAGE_RECORDS",
           "items": { "$ref": "#/$defs/RecordWireRecord" },
           "description": "One through sixteen contiguous physical records, validated before encoding."
         }
@@ -9198,13 +9498,18 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "complete": {
+          "type": "boolean",
+          "const": true,
+          "description": "All unfinished enrollments visible to the caller are included."
+        },
         "items": {
           "type": "array",
           "items": { "$ref": "#/$defs/PairingOwnerStatus" },
           "description": "The caller's unfinished enrollments, including ended ones still owed cleanup. Bounded by the registry's configured capacity rather than a wire constant."
         }
       },
-      "required": ["items"],
+      "required": ["complete", "items"],
       "description": "Result of pairing.pending: the enrollments an owner can still act on, without any code."
     },
     "PairingSetLinkingParams": {
@@ -9874,6 +10179,7 @@
           "items": { "type": "string", "minLength": 36, "maxLength": 36 },
           "minItems": 0,
           "maxItems": 256,
+          "x-whole": "crates/nessa-client-core/src/retained/follow.rs#FOLLOW_CONVERSATIONS",
           "description": "The conversations the stored rule replicates, in id order."
         },
         "keepBytes": {
@@ -11084,6 +11390,7 @@
                       "injected",
                       "settled",
                       "cancelled",
+                      "not_resumed",
                       "waiting_permission",
                       "permission_cancelled",
                       "permission_declined",
@@ -12739,6 +13046,341 @@
       "required": ["cloud"],
       "description": "The cloud new thread VMs are made on."
     },
+    "AwsSetupErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "aws_setup_unavailable",
+        "aws_setup_not_open",
+        "aws_setup_moved_on",
+        "aws_profile_unknown",
+        "aws_region_needed",
+        "aws_denied",
+        "aws_unavailable",
+        "aws_stack_stuck",
+        "aws_audit_unavailable"
+      ],
+      "description": "Typed refusals of the AWS setup methods. Unavailable: this gateway does not offer the setup. Not open: no setup is open. Moved on: the press named a setup or an attempt that is over. Denied, unavailable and stuck say why opening the profile's AWS clients or reading the release failed. Audit unavailable: the record of who asked for a change in AWS could not be kept, so the change was not asked for or its record is missing."
+    },
+    "AwsProfileKind": {
+      "type": "string",
+      "enum": ["keys", "singleSignOn", "assumedRole", "process", "other"],
+      "description": "How an AWS profile gets its keys."
+    },
+    "AwsProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Profile name as the AWS files spell it.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "region": {
+          "type": "string",
+          "description": "Region the profile names, when it names one.",
+          "minLength": 5,
+          "maxLength": 32
+        },
+        "kind": {
+          "$ref": "#/$defs/AwsProfileKind",
+          "description": "How the profile gets its keys."
+        }
+      },
+      "required": ["name", "kind"],
+      "description": "One AWS profile found on this computer."
+    },
+    "AwsProfilesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profiles": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AwsProfile" },
+          "maxItems": 64,
+          "description": "Profiles in the AWS config and credentials files, in file order. At most 64."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "True when the files hold more profiles than are listed."
+        }
+      },
+      "required": ["profiles", "truncated"],
+      "description": "The AWS profiles this computer has."
+    },
+    "AwsSetupStep": {
+      "type": "string",
+      "enum": [
+        "looking",
+        "foreign",
+        "offering",
+        "planning",
+        "shown",
+        "executing",
+        "following",
+        "protecting",
+        "verifying",
+        "removable",
+        "removing",
+        "ready",
+        "undone",
+        "notServing"
+      ],
+      "description": "Where the AWS team gateway setup stands."
+    },
+    "AwsSetupOffer": {
+      "type": "string",
+      "enum": ["create", "update"],
+      "description": "What the setup offers to do to the stack."
+    },
+    "AwsChangeAction": {
+      "type": "string",
+      "enum": ["add", "modify", "remove"],
+      "description": "What a change set does to one resource."
+    },
+    "AwsChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/AwsChangeAction",
+          "description": "What happens to the resource."
+        },
+        "logicalId": {
+          "type": "string",
+          "description": "The resource's name in the template."
+        },
+        "kind": {
+          "type": "string",
+          "description": "The resource's CloudFormation type."
+        },
+        "replaces": {
+          "type": "boolean",
+          "description": "True when the change replaces the resource instead of changing it in place."
+        }
+      },
+      "required": ["action", "logicalId", "kind", "replaces"],
+      "description": "One resource a change set would change."
+    },
+    "AwsSetupTrouble": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Stable code for the kind of trouble."
+        },
+        "message": { "type": "string", "description": "What AWS or this computer said." }
+      },
+      "required": ["code", "message"],
+      "description": "Why the setup's last step did not finish."
+    },
+    "AwsSetupView": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Names this setup; a press must carry it."
+        },
+        "run": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Names this attempt within the setup; a press must carry it."
+        },
+        "profile": { "type": "string", "description": "The AWS profile the setup uses." },
+        "region": {
+          "type": "string",
+          "description": "The AWS region the setup works in."
+        },
+        "release": {
+          "type": "string",
+          "description": "The Nessa release the setup installs."
+        },
+        "step": {
+          "$ref": "#/$defs/AwsSetupStep",
+          "description": "Where the setup stands."
+        },
+        "offer": {
+          "$ref": "#/$defs/AwsSetupOffer",
+          "description": "What is offered, planned or shown, when the step has one."
+        },
+        "changes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AwsChange" },
+          "maxItems": 256,
+          "description": "The changes of the change set being shown or applied. At most 256."
+        },
+        "truncated": {
+          "x-continues": "changes",
+          "type": "boolean",
+          "description": "True when the change set holds more changes than are listed."
+        },
+        "trouble": {
+          "$ref": "#/$defs/AwsSetupTrouble",
+          "description": "Why the last step did not finish, when it did not."
+        }
+      },
+      "required": [
+        "setup",
+        "run",
+        "profile",
+        "region",
+        "release",
+        "step",
+        "changes",
+        "truncated"
+      ],
+      "description": "The AWS team gateway setup as the gateway holds it."
+    },
+    "AwsSetupResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "$ref": "#/$defs/AwsSetupView",
+          "description": "The setup after the request was taken."
+        }
+      },
+      "required": ["setup"],
+      "description": "The setup after a request."
+    },
+    "AwsSetupReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "$ref": "#/$defs/AwsSetupView",
+          "description": "The open setup, absent when none is open."
+        }
+      },
+      "required": [],
+      "description": "The open AWS setup, when there is one."
+    },
+    "AwsSetupBeginParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "type": "string",
+          "description": "The AWS profile to use.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "region": {
+          "type": "string",
+          "description": "The region to work in when the profile names none or another is wanted.",
+          "minLength": 5,
+          "maxLength": 32
+        }
+      },
+      "required": ["profile"],
+      "description": "Open a setup for one AWS profile, leaving any earlier one."
+    },
+    "AwsSetupForm": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gatewayAddress": {
+          "type": "string",
+          "description": "The name the gateway will answer at.",
+          "minLength": 1,
+          "maxLength": 253
+        },
+        "adminEmail": {
+          "type": "string",
+          "description": "The first admin's email address.",
+          "minLength": 3,
+          "maxLength": 254
+        }
+      },
+      "required": ["gatewayAddress", "adminEmail"],
+      "description": "What the admin fills in for a first setup."
+    },
+    "AwsSetupPlanParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The setup the window saw."
+        },
+        "run": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The attempt the window saw."
+        },
+        "form": {
+          "$ref": "#/$defs/AwsSetupForm",
+          "description": "The form, for a first setup."
+        }
+      },
+      "required": ["setup", "run"],
+      "description": "Ask AWS for the change set of what is offered."
+    },
+    "AwsSetupPressParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The setup the window saw."
+        },
+        "run": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The attempt the window saw."
+        }
+      },
+      "required": ["setup", "run"],
+      "description": "A press on the setup the window saw."
+    },
+    "AwsSetupCloseParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": { "type": "integer", "minimum": 0, "description": "The setup to close." }
+      },
+      "required": ["setup"],
+      "description": "Close a setup; AWS keeps whatever it was doing."
+    },
+    "AwsSetupGatewayParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": { "type": "integer", "minimum": 0, "description": "The open setup." }
+      },
+      "required": ["setup"],
+      "description": "Ask where the gateway of the open setup answers."
+    },
+    "AwsSetupGatewayResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "origin": {
+          "type": "string",
+          "description": "The https origin the gateway answers at, absent while the stack names none.",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "pointAt": {
+          "type": "string",
+          "description": "The gateway's public address, absent while the stack names none.",
+          "minLength": 7,
+          "maxLength": 15
+        },
+        "recorded": {
+          "type": "boolean",
+          "description": "Whether the stack made the name's DNS record. When false, the name must be pointed at pointAt by hand."
+        }
+      },
+      "required": ["recorded"],
+      "description": "Where the team gateway answers."
+    },
     "CloudBoxState": {
       "type": "string",
       "enum": ["provisioning", "running", "sleeping", "refused", "deleted"],
@@ -12863,13 +13505,18 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "complete": {
+          "type": "boolean",
+          "const": true,
+          "description": "All active boxes are included."
+        },
         "boxes": {
           "type": "array",
           "items": { "$ref": "#/$defs/CloudBoxSummary" },
           "description": "Active persistent cloud gateway VMs ordered by creation time."
         }
       },
-      "required": ["boxes"],
+      "required": ["complete", "boxes"],
       "description": "All active persistent cloud gateway VMs."
     },
     "CloudBoxCreateResult": {
@@ -13809,10 +14456,14 @@
           "type": "array",
           "maxItems": 64,
           "items": { "$ref": "#/$defs/TerminalSavedProgram" },
-          "description": "The kept programs, oldest first."
+          "description": "The most recently kept programs, ordered oldest first."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "Whether older kept programs were omitted."
         }
       },
-      "required": ["settings", "saved"]
+      "required": ["settings", "saved", "more"]
     },
     "TerminalForgetSavedParams": {
       "type": "object",
@@ -14333,7 +14984,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -14415,7 +15066,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -14477,7 +15128,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -14525,7 +15176,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -14593,7 +15244,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -14632,7 +15283,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -14677,7 +15328,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -14722,7 +15373,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -14780,7 +15431,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -14921,7 +15572,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -14940,7 +15591,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -14992,7 +15643,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -15311,7 +15962,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -15363,7 +16014,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
           "type": "string",
@@ -15560,7 +16211,7 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
         "issue": {
           "type": "string",
@@ -15755,12 +16406,14 @@
           "description": "At most 10, open ones first."
         },
         "issues": {
+          "x-whole": "crates/nessa-issues/src/domain/issue.rs#MAX_EXTERNAL",
           "type": "array",
           "maxItems": 16,
           "items": { "$ref": "#/$defs/IssueGithubIssue" },
           "description": "The linked GitHub issues."
         },
         "truncated": {
+          "x-continues": "pullRequests",
           "type": "boolean",
           "description": "More pull requests are linked than shown."
         }
@@ -15961,16 +16614,36 @@
       },
       "required": ["receiverId", "revision", "capabilities"]
     },
+    "DirectoryGrantsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 258,
+          "description": "The previous page's next cursor. Omit for the first page."
+        }
+      },
+      "required": [],
+      "description": "Request one page of live and revoked folder grants."
+    },
     "DirectoryGrantsResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Result of directory.grants: every party that holds or held a folder grant on this computer.",
+      "description": "One page of parties that hold or held a folder grant on this computer.",
       "properties": {
         "grants": {
           "type": "array",
           "maxItems": 1000,
           "items": { "$ref": "#/$defs/DirectoryGrant" },
           "description": "The grants, live and revoked."
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 258,
+          "description": "Send as after to read the next page. Absent at the end."
         }
       },
       "required": ["grants"]
@@ -16985,6 +17658,7 @@
           "maximum": 9007199254740991
         },
         "limits": {
+          "x-whole": "crates/nessa-model-egress/src/domain/budget.rs#MAX_COST_LIMITS",
           "type": "array",
           "maxItems": 1024,
           "items": { "$ref": "#/$defs/BudgetLimitView" }
@@ -17064,6 +17738,92 @@
         "period": { "$ref": "#/$defs/BudgetPeriod" },
         "limitMicros": { "$ref": "#/$defs/CostMicros" }
       }
+    },
+    "GithubAppReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "No parameters.",
+      "properties": {}
+    },
+    "GithubAppReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The organization's own GitHub App, which every GitHub App connector is an installation of. Its private key never leaves the gateway.",
+      "properties": {
+        "registered": {
+          "type": "boolean",
+          "description": "Whether the organization registered its App."
+        },
+        "appId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Present when registered."
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Present when registered."
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The GitHub account or organization that owns the App. Present when registered."
+        },
+        "installUrl": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "Where an admin installs the App on repositories. Present when registered."
+        }
+      },
+      "required": ["registered"]
+    },
+    "GithubAppRegisterParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Start registering the organization's GitHub App through GitHub's manifest flow.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "githubOrganization": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$",
+          "description": "The GitHub organization to create the App in. Absent: the admin's own GitHub account."
+        }
+      },
+      "required": ["requestId"]
+    },
+    "GithubAppRegisterResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of githubApp.register. pending carries a start link on this gateway's own origin: the browser that opens it first is the attempt's session, creates the App on GitHub, and confirms the App GitHub names before it is kept. Starting again supersedes an open attempt.",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["pending", "registered"],
+          "description": "registered: the organization already has its App."
+        },
+        "startUrl": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "Present for pending."
+        },
+        "deadlineMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the attempt expires. Present for pending."
+        }
+      },
+      "required": ["status"]
     },
     "ConnectorAuthorizeResult": {
       "type": "object",
@@ -17192,9 +17952,12 @@
         "connector_capacity",
         "connector_store_unavailable",
         "audit_unavailable",
-        "connector_forbidden"
+        "connector_forbidden",
+        "github_app_not_registered",
+        "github_app_unavailable",
+        "github_installation_unknown"
       ],
-      "description": "Why the gateway refused a connector method; nothing changed. connector_in_use: a profile still attaches it (remove). connector_busy: a refresh or revoke of it is in flight. Others as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). connector_forbidden: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin)."
+      "description": "Why the gateway refused a connector method; nothing changed. github_app_not_registered: a github_app connector needs the organization's GitHub App (githubApp.register). github_installation_unknown: GitHub has no installation of the organization's App with that id. github_app_unavailable: the App's key or GitHub could not be reached. connector_in_use: a profile still attaches it (remove). connector_busy: a refresh or revoke of it is in flight. Others as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). connector_forbidden: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin)."
     },
     "ConnectorKind": {
       "type": "string",
@@ -17323,12 +18086,11 @@
           "x-utf8MaxBytes": 256,
           "description": "Identity of this deliberate control action; an uncertain acknowledgement requires a fresh read, not replay."
         },
-        "expectedRevision": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256,
-          "x-utf8MaxBytes": 256,
-          "description": "The conversation view revision the caller read. The reset is made only while the conversation is still at it (conversation_configuration_changed otherwise)."
+        "expectedLease": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision of the conversation's latest lease the caller read (its view's lease.revision; 0 when it showed none). Every turn takes a new lease, so the reset is made only while no turn has run since that read (conversation_configuration_changed otherwise). A view's own revision is not used: it is new on every read of a conversation with no live agent."
         }
       },
       "required": ["conversationId", "requestId"]
@@ -17376,12 +18138,6 @@
           "minimum": 1,
           "maximum": 600000,
           "description": "Present exactly while state is waking: how long after sinceMs the controller waits for the runner before it gives the wake up."
-        },
-        "snapshotAtMs": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991,
-          "description": "When the last committed snapshot was taken, on the gateway's clock. Absent before the first snapshot. A wake restores this snapshot."
         }
       },
       "required": ["state", "generation", "sinceMs"]
@@ -17462,12 +18218,6 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "The profile set's revision read at turn start."
-        },
-        "runEpoch": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "The leader epoch of the turn's current run."
         }
       },
       "required": [
@@ -17477,8 +18227,7 @@
         "payerId",
         "payerFallback",
         "profileId",
-        "profileRevision",
-        "runEpoch"
+        "profileRevision"
       ]
     },
     "CostMicros": {
@@ -17532,7 +18281,7 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "A live group of the caller's organization; the root group is the organization itself."
+          "description": "A group of the caller's organization, or a deleted one, so a key left behind can be removed; the root group is the organization itself."
         },
         "provider": { "$ref": "#/$defs/ModelProviderName" }
       },
@@ -17545,9 +18294,10 @@
         "revision_conflict",
         "group_not_found",
         "model_key_rejected",
+        "model_provider_unanswered",
         "model_account_store_unavailable"
       ],
-      "description": "Why the gateway refused a model account method; nothing changed. model_key_rejected: the provider refused the key on the probe. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails)."
+      "description": "Why the gateway refused a model account method; nothing changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails)."
     },
     "ModelAccountParams": {
       "type": "object",
@@ -17642,7 +18392,7 @@
         },
         "fallsBackToOrganization": {
           "type": "boolean",
-          "description": "True when this is a team account with no key for some provider."
+          "description": "True when this is a team account with no key for a provider the organization holds a key for, so that provider's turns are billed to the organization."
         }
       },
       "required": ["groupId", "revision", "keys", "fallsBackToOrganization"]
@@ -17655,7 +18405,7 @@
     "ModelUsageListParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Page through the organization's model usage ledger, oldest admission first. Organization admins only (grant usage.read).",
+      "description": "Page through the organization's model usage ledger, oldest admission first. A request still in flight holds back every row admitted after it, so no row is skipped: a page with rows then carries a cursor even when it is short, and the held-back rows appear after that cursor (or after the cursor you sent, if the page was empty) once the request ends. Organization admins only (grant usage.read).",
       "properties": {
         "sinceMs": {
           "type": "integer",
@@ -17762,7 +18512,7 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The provider's own id for the request (Anthropic request-id, OpenAI x-request-id). Absent when the provider sent none (refused before forwarding)."
+          "description": "The provider's own id for the request (Anthropic request-id, OpenAI x-request-id). Absent when the provider sent none (refused before forwarding) or sent one longer than 256 bytes."
         },
         "owningGroupId": {
           "type": "string",
@@ -17815,7 +18565,7 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The model the request named."
+          "description": "The model the request named, cut to 256 bytes. Absent when the request named none (a body the egress could not read, refused before forwarding)."
         },
         "usage": {
           "$ref": "#/$defs/ModelUsageTokens",
@@ -17867,7 +18617,6 @@
         "payerId",
         "payerFallback",
         "provider",
-        "model",
         "costMicros",
         "reservedMicros",
         "priceVersion",

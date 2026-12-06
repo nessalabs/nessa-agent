@@ -5,12 +5,14 @@
 //! socket's deadline, shared by every read the socket has open, becomes the
 //! new token's expiry; the socket's expiry wait reads it again when it wakes.
 //! A refused token changes nothing: the socket still ends at its old deadline.
-use super::socket::{failure, is_guest, session_ready, success, Standing};
+use super::socket::{bounded_success, failure, is_guest, session_ready, Standing};
 use super::state::ProductRouteState;
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession, RefreshSession};
 use nessa_protocol::product::generated::SessionRefreshParams;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+
+pub(super) const UNCONFIRMED: &str = "session_refresh_unconfirmed";
 
 pub(super) async fn answer(
     state: &ProductRouteState,
@@ -49,10 +51,17 @@ pub(super) async fn answer(
     .execute(session)
     .await
     {
-        Ok(snapshot) => success(
-            &frame.id,
-            &session_ready(state, session, &Standing::Registry(Box::new(snapshot))),
-        ),
-        Err(_) => failure(&frame.id, "unauthorized"),
+        Ok(snapshot) => {
+            let response = bounded_success(
+                &frame.id,
+                &session_ready(state, session, &Standing::Registry(Box::new(snapshot))),
+            );
+            if response.is_success() {
+                response
+            } else {
+                failure(&frame.id, UNCONFIRMED)
+            }
+        }
+        Err(_) => failure(&frame.id, UNCONFIRMED),
     }
 }

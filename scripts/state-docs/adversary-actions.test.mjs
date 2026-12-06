@@ -5,13 +5,23 @@ import { fileURLToPath } from "node:url"
 import { probes as cellRouting } from "./probes/cell-routing.mjs"
 import { probes as connectorRefresh } from "./probes/connector-refresh.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
+import { probes as usageReconcile } from "./probes/usage-reconcile.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
+import { probes as modelAccountKeys } from "./probes/model-account-keys.mjs"
+import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
+import { probes as githubAppRegistration } from "./probes/github-app-registration.mjs"
+import { probes as deploymentSecrets } from "./probes/deployment-secrets.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
 import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
 import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
+import { probes as sandboxLostLease } from "./probes/sandbox-lost-lease.mjs"
+import { probes as sandboxEgressRefresh } from "./probes/sandbox-egress-refresh.mjs"
+import { probes as sandboxMcpChannels } from "./probes/sandbox-mcp-channels.mjs"
+import { probes as sandboxEc2Key } from "./probes/sandbox-ec2-key.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
 import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
+import { probes as sandboxRuns } from "./probes/sandbox-runs.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as teamProfile } from "./probes/team-profile.mjs"
 
@@ -19,13 +29,23 @@ const probes = [
   ...cellRouting,
   ...connectorRefresh,
   ...costLimits,
+  ...usageReconcile,
   ...hostedRestore,
   ...egressLedgerHold,
+  ...modelAccountKeys,
+  ...githubInstallationTokens,
+  ...githubAppRegistration,
+  ...deploymentSecrets,
   ...modelEgress,
   ...sandboxController,
   ...sandboxLifecycle,
+  ...sandboxLostLease,
+  ...sandboxEgressRefresh,
+  ...sandboxMcpChannels,
+  ...sandboxEc2Key,
   ...sandboxProviderKey,
   ...sandboxRunner,
+  ...sandboxRuns,
   ...sandboxTurn,
   ...teamProfile,
 ]
@@ -34,17 +54,28 @@ const pages = [
   "services/cells/cell-routing.md",
   "services/gateway/connector-refresh.md",
   "services/gateway/cost-limits.md",
+  "services/gateway/usage-reconcile.md",
   "services/gateway/egress-ledger-hold.md",
+  "services/gateway/model-account-keys.md",
+  "services/gateway/github-installation-tokens.md",
+  "services/gateway/github-app-registration.md",
+  "services/gateway/deployment-secrets.md",
   "services/gateway/hosted-restore.md",
   "services/gateway/model-egress.md",
   "services/gateway/model-egress-budget.md",
   "services/gateway/sandbox-controller.md",
   "services/gateway/sandbox-controller-restore.md",
   "services/gateway/sandbox-controller-lost.md",
+  "services/gateway/sandbox-controller-forfeit.md",
+  "services/gateway/sandbox-ec2-key.md",
+  "services/gateway/sandbox-egress-refresh.md",
   "services/gateway/sandbox-lifecycle.md",
+  "services/gateway/sandbox-lost-lease.md",
   "services/gateway/sandbox-lost-wake.md",
+  "services/gateway/sandbox-mcp-channels.md",
   "services/gateway/sandbox-provider-key.md",
   "services/gateway/sandbox-runner.md",
+  "services/gateway/sandbox-runs.md",
   "services/gateway/sandbox-turn.md",
   "services/gateway/sandbox-turn-defences.md",
   "services/gateway/team-profile.md",

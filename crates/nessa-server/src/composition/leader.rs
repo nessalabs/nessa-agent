@@ -20,6 +20,7 @@ pub(crate) struct Leader {
     records: Records,
     relay: Option<Relay>,
     sql: std::collections::BTreeMap<&'static str, OpenedStore>,
+    key_wraps: Option<nessa_secrets::application::KeyWraps>,
 }
 
 #[derive(Clone)]
@@ -66,7 +67,58 @@ fn opening_sql(dataset: crate::core::Dataset, path: &Path, error: nessa_sql::Sql
     }
 }
 
-const SQL_STORES: [SqlStoreSpec; 3] = [BROWSER_SESSIONS, SANDBOXES, TEAM_PROFILES];
+pub(crate) const CONNECTOR_CREDENTIALS: SqlStoreSpec = SqlStoreSpec {
+    name: "connectorcredentials",
+    file: "connector-credentials.sqlite3",
+    schema: nessa_mcp_authorization::infrastructure::connector_credentials::SCHEMA,
+    opening: |path, error| opening_sql(crate::core::Dataset::ConnectorCredentials, path, error),
+};
+
+pub(crate) const SECRETS: SqlStoreSpec = SqlStoreSpec {
+    name: "secrets",
+    file: "secrets.sqlite3",
+    schema: nessa_secrets::infrastructure::SQL_SCHEMA,
+    opening: |path, error| opening_sql(crate::core::Dataset::Secrets, path, error),
+};
+
+const SQL_STORES: [SqlStoreSpec; 5] = [
+    BROWSER_SESSIONS,
+    SANDBOXES,
+    TEAM_PROFILES,
+    CONNECTOR_CREDENTIALS,
+    SECRETS,
+];
+
+pub(crate) fn administration(
+    shared: &nessa_gateway::env::DeploymentDatabase,
+) -> Result<nessa_postgres::PostgresAdministration, RunError> {
+    let refused = |error: &dyn std::fmt::Display| RunError::Runtime(error.to_string());
+    let pool =
+        nessa_postgres::Pool::new(&shared.database_url, nessa_postgres::PoolOptions::default())
+            .map_err(|error| refused(&error))?;
+    let stores = SQL_STORES
+        .iter()
+        .map(|spec| {
+            let schema = nessa_postgres::DeploymentSchemas::store(&shared.deployment, spec.name)
+                .map_err(|error| refused(&error))?;
+            nessa_sql::postgres_layout(schema, spec.schema).map_err(|error| refused(&error))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    nessa_postgres::PostgresAdministration::new(pool, shared.deployment.clone(), stores)
+        .map_err(|error| refused(&error))
+}
+
+pub(crate) async fn audit(
+    shared: &nessa_gateway::env::DeploymentDatabase,
+) -> Result<nessa_postgres::PostgresAudit, RunError> {
+    let refused = |error: &dyn std::fmt::Display| RunError::Runtime(error.to_string());
+    let pool =
+        nessa_postgres::Pool::new(&shared.database_url, nessa_postgres::PoolOptions::default())
+            .map_err(|error| refused(&error))?;
+    nessa_postgres::PostgresAudit::open(pool, &shared.deployment)
+        .await
+        .map_err(|error| refused(&error))
+}
 
 struct Relay {
     product: std::sync::Mutex<Option<tokio::net::TcpListener>>,
@@ -107,6 +159,13 @@ pub(crate) async fn lead_now(config: &Environment) -> Result<Leader, RunError> {
 async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError> {
     let Some(shared) = config.shared_deployment() else {
         return lead_locally(config.namespace(), config.auth_directory.as_deref()).await;
+    };
+    let key_wraps = match (wait, config.auth_directory.as_deref()) {
+        (Wait::UntilFree, Some(auth)) => {
+            let wraps = super::stores::secrets::key_wraps(config, auth)?;
+            Some(super::stores::secrets::checked(wraps).await?)
+        }
+        _ => None,
     };
     let pool =
         nessa_postgres::Pool::new(&shared.database_url, nessa_postgres::PoolOptions::default())
@@ -186,6 +245,7 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
         },
     );
     leader.relay = relay;
+    leader.key_wraps = key_wraps;
     leader.open_sql_stores(config.auth_directory.as_deref())?;
     Ok(leader)
 }
@@ -314,6 +374,12 @@ pub(crate) fn local_records(namespace: &Path) -> std::path::PathBuf {
     super::local_auth::conversation_root(namespace).join("sessions")
 }
 
+impl SqlStoreSpec {
+    pub(crate) fn file(&self) -> &'static str {
+        self.file
+    }
+}
+
 impl Leader {
     fn new(term: Term, records: Records) -> Self {
         Self {
@@ -322,6 +388,7 @@ impl Leader {
             records,
             relay: None,
             sql: std::collections::BTreeMap::new(),
+            key_wraps: None,
         }
     }
 
@@ -346,8 +413,29 @@ impl Leader {
         self.sql.get(spec.name).cloned()
     }
 
+    pub(crate) fn is_local(&self) -> bool {
+        matches!(self.records, Records::Local)
+    }
+
+    pub(crate) fn key_wraps(&self) -> Option<nessa_secrets::application::KeyWraps> {
+        self.key_wraps.clone()
+    }
+
     pub(crate) fn epoch(&self) -> Epoch {
         self.term.epoch()
+    }
+
+    pub(crate) fn leading(&self) -> impl Fn() -> bool + Send + Sync + 'static {
+        let standing = self.term.standing();
+        move || standing.leading_at().is_some()
+    }
+
+    pub(crate) fn grant(&self) -> &nessa_deployment::application::LeaseGrant {
+        self.term.grant()
+    }
+
+    pub(crate) fn store_incarnation(&self) -> nessa_deployment::StoreIncarnation {
+        self.term.grant().store
     }
 
     #[cfg(unix)]

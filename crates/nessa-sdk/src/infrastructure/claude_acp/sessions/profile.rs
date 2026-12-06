@@ -83,6 +83,8 @@ pub(crate) struct ClaudeProfile {
     /// Read once at each process start. Absent when the bool above is already
     /// this profile's choice, as on a deletion.
     native_hooks: Option<NativeHooksSwitch>,
+    /// The host's model credential helper, sent as the session's `apiKeyHelper`.
+    api_key_helper: Option<String>,
 }
 impl ClaudeProfile {
     pub(crate) fn new(
@@ -99,7 +101,13 @@ impl ClaudeProfile {
             mcp_prefixes: Vec::new(),
             native_hooks_allowed: false,
             native_hooks: None,
+            api_key_helper: None,
         }
+    }
+
+    pub(crate) fn with_api_key_helper(mut self, helper: Option<String>) -> Self {
+        self.api_key_helper = helper;
+        self
     }
 
     /// This profile reads `switch` once each time its process starts.
@@ -214,6 +222,9 @@ impl AcpProfile for ClaudeProfile {
                 .and_then(Value::as_object_mut)
                 .expect("claude settings are an object")
                 .remove("disableAllHooks");
+        }
+        if let Some(helper) = &self.api_key_helper {
+            params["_meta"]["claudeCode"]["options"]["settings"]["apiKeyHelper"] = json!(helper);
         }
         if let Some(prompt) = &self.system_prompt {
             params["_meta"]["systemPrompt"] = json!(prompt.text().as_str());

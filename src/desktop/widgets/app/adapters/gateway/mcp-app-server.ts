@@ -116,11 +116,13 @@ const outcomes: Readonly<Record<ConversationErrorCode, Outcome>> = {
   [ConversationErrorCode.UnavailableAfterSave]: "failed",
   [ConversationErrorCode.ProfileRequired]: "failed",
   [ConversationErrorCode.ProfileNotUsable]: "failed",
+  [ConversationErrorCode.ModelAccountMissing]: "failed",
   [ConversationErrorCode.OwnerRequired]: "failed",
   [ConversationErrorCode.ConversationCapacity]: "failed",
   // An installed app over what it may keep or run, refused before anything
   // was written: not this lane's room, so not "busy".
   [ConversationErrorCode.AppLimitReached]: "failed",
+  [ConversationErrorCode.SandboxResetDenied]: "failed",
   [ConversationErrorCode.ConversationConfigurationChanged]: "failed",
   [ConversationErrorCode.ConversationStateUnreadable]: "failed",
   [ConversationErrorCode.DeferredSourceUnavailable]: "failed",

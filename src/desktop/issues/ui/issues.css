@@ -270,6 +270,7 @@
 .issues-list {
   flex: 1;
   min-height: 0;
+  padding-top: 12px;
   outline: none;
 }
 
@@ -290,8 +291,13 @@
   font-weight: 500;
 }
 
-.issues-list-group .issues-column-ring,
+.issues-list-group .issues-column-ring {
+  margin-bottom: 2px;
+}
+
 .issues-list-group .issue-needs-you-mark {
+  box-sizing: content-box;
+  padding: 1px;
   margin-bottom: 2px;
 }
 

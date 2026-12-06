@@ -33,11 +33,13 @@ nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-ssh-forward = { path = "../nessa-ssh-forward" }
 nessa-backup = { path = "../nessa-backup" }
+nessa-aws-setup = { path = "../nessa-aws-setup" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-changes = { path = "../nessa-changes" }
 # Issues (nessa-agent#1540): only product/issues.rs and the IssueTools server use it.
 nessa-issues = { path = "../nessa-issues" }
 base64 = "0.22"
+ring = "=0.17.14"
 # The local-network announcement while native linking listens there
 # (device_pairing::infrastructure::announcer), so a phone that scanned the
 # desktop's code finds the gateway. No async runtime of its own.
@@ -54,6 +56,7 @@ nessa-deployment = { path = "../nessa-deployment" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-sandbox = { path = "../nessa-sandbox" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
+nessa-model-egress = { path = "../nessa-model-egress" }
 nessa-sync = { workspace = true }
 nessa-images = { path = "../nessa-images" }
 nessa-app-package = { path = "../nessa-app-package", features = ["disposable-store"] }
@@ -172,6 +175,7 @@ nessa-device-client = { path = "../nessa-device-client" }
 # Lets the gateway's tests watch a peer's read cycles and slow its audit writer.
 nessa-peer-gateways = { path = "../nessa-peer-gateways", features = ["test-support"] }
 nessa-webhooks = { path = "../nessa-webhooks", features = ["test-support"] }
+nessa-model-egress = { path = "../nessa-model-egress", features = ["contract-tests"] }
 nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
 nessa-backup = { path = "../nessa-backup", features = ["test-support"] }
 # Plants an unmarked session record. A production build of this crate does not

@@ -1061,11 +1061,8 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   padding: 0 16px;
 }
 
-.settings-skeleton span {
+.settings-skeleton > .desktop-skeleton-bar {
   width: 40%;
-  height: 10px;
-  border-radius: 5px;
-  background: color-mix(in oklab, var(--foreground) 9%, transparent);
 }
 
 /*
@@ -1758,6 +1755,23 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 .choice-menu > svg {
   flex: none;
   color: var(--desktop-muted, currentColor);
+}
+
+.choice-menu[data-tone="quiet"] {
+  min-width: 0;
+  margin-inline-start: -8px;
+  padding-inline: 8px;
+  color: var(--desktop-muted);
+}
+
+.choice-menu[data-tone="quiet"][data-state="open"] {
+  color: var(--foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .choice-menu[data-tone="quiet"]:hover {
+    color: var(--foreground);
+  }
 }
 
 /* Apps: an app row's buttons side by side. */

@@ -19,7 +19,7 @@ use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession}
 use nessa_auth::domain::{GroupId, MembershipRole, OwnerRef, PrincipalId, Resource};
 use nessa_projection::CommittedCursor;
 use nessa_protocol::conversation::view::{
-    ConversationList, ConversationModelChangeEffect, ConversationObservation,
+    ConversationBound, ConversationList, ConversationModelChangeEffect, ConversationObservation,
     ConversationObservationCursor, ConversationPartPosition, ConversationPoint,
     ConversationView as ApplicationConversationView,
 };
@@ -39,15 +39,16 @@ use nessa_protocol::product::generated::{
     ConversationPlanProgress, ConversationQuestionReviewParams, ConversationQuestionReviewResult,
     ConversationReadEarlierParams, ConversationReadParams, ConversationReceiptParams,
     ConversationReceiptResult, ConversationRemoveParams, ConversationRenameParams,
-    ConversationReorderParams, ConversationRevokePermissionRuleParams,
-    ConversationRevokePermissionRuleResult, ConversationSendParams,
-    ConversationSetApprovalModeParams, ConversationSetApprovalModeResult,
-    ConversationSetModelParams, ConversationSetModelResult, ConversationSetProfileParams,
-    ConversationSetUsageLimitAutoContinueParams, ConversationSetUsageLimitAutoContinueResult,
-    ConversationStopParams, ConversationSummary, ConversationSwitchAgentParams,
-    ConversationView as WireConversationView, DecisionSettings, ModelChangeEffect, OwnerAsk,
-    OwnerAskAccess, OwnerAskChoice, OwnerDecision, OwnerDecisionOutcome, OwnerDecisionState,
-    PermissionRule, PermissionRuleEffect, MAX_REVIEW_RANGE_BYTES,
+    ConversationReorderParams, ConversationResetSandboxParams, ConversationResetSandboxResult,
+    ConversationRevokePermissionRuleParams, ConversationRevokePermissionRuleResult,
+    ConversationSandbox, ConversationSendParams, ConversationSetApprovalModeParams,
+    ConversationSetApprovalModeResult, ConversationSetModelParams, ConversationSetModelResult,
+    ConversationSetProfileParams, ConversationSetUsageLimitAutoContinueParams,
+    ConversationSetUsageLimitAutoContinueResult, ConversationStopParams, ConversationSummary,
+    ConversationSwitchAgentParams, ConversationView as WireConversationView, DecisionSettings,
+    ModelChangeEffect, OwnerAsk, OwnerAskAccess, OwnerAskChoice, OwnerDecision,
+    OwnerDecisionOutcome, OwnerDecisionState, PermissionRule, PermissionRuleEffect,
+    MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
     ArtifactUnpublishParams, ConversationMessageDelivery, ConversationMessageParams,
@@ -314,8 +315,7 @@ async fn answer(
                 {
                     return Ok(failure(&frame.id, code));
                 }
-                let before = point(params.before)?;
-                let after = params.after.map(point).transpose()?;
+                let (before, after) = earlier_bounds(params)?;
                 if let Some(page) =
                     super::shared_chat::read_earlier(state, session, &id, &before, after.as_ref())
                         .await?
@@ -365,6 +365,26 @@ async fn answer(
                                 ModelChangeEffect::SubsequentResponses
                             }
                             ConversationModelChangeEffect::NextTurn => ModelChangeEffect::NextTurn,
+                        },
+                    },
+                ))
+            }
+            "conversation.resetSandbox" => {
+                let params = target_params!(ConversationResetSandboxParams);
+                let id = conversation_id(&params.conversation_id)?;
+                let sandbox = service
+                    .reset_sandbox(id, caller(params.request_id.clone()), params.expected_lease)
+                    .await?
+                    .ok_or(ConversationError::Unavailable)?;
+                Ok(success(
+                    &frame.id,
+                    &ConversationResetSandboxResult {
+                        request_id: params.request_id,
+                        sandbox: ConversationSandbox {
+                            state: sandbox.state.to_owned(),
+                            generation: sandbox.generation,
+                            since_ms: sandbox.since_ms,
+                            wake_budget_ms: sandbox.wake_budget_ms,
                         },
                     },
                 ))
@@ -1923,6 +1943,28 @@ fn mutation_failure(failure: MutationFailure<ConversationError>) -> Conversation
 
 pub(super) fn conversation_id(value: &str) -> Result<ConversationId, ConversationError> {
     ConversationId::new(value).map_err(|_| ConversationError::InvalidInput)
+}
+
+fn earlier_bounds(
+    params: ConversationReadEarlierParams,
+) -> Result<(ConversationBound, Option<ConversationBound>), ConversationError> {
+    let turn = |value: u64| {
+        usize::try_from(value)
+            .map(ConversationBound::Turn)
+            .map_err(|_| ConversationError::InvalidInput)
+    };
+    let before = match (params.before, params.before_turn) {
+        (Some(before), None) => ConversationBound::Point(point(before)?),
+        (None, Some(before)) => turn(before)?,
+        _ => return Err(ConversationError::InvalidInput),
+    };
+    let after = match (params.after, params.from_turn) {
+        (Some(after), None) => Some(ConversationBound::Point(point(after)?)),
+        (None, Some(from)) => Some(turn(from)?),
+        (None, None) => None,
+        _ => return Err(ConversationError::InvalidInput),
+    };
+    Ok((before, after))
 }
 
 /// A point in a conversation's history, as a reader names it.

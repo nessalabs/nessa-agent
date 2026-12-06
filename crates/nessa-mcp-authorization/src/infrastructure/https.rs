@@ -8,6 +8,7 @@ use async_trait::async_trait;
 
 use crate::application::{https_url, OAuthCallFailure, OAuthHttp, OAuthResponse};
 use nessa_agent_install::infrastructure::https_archives::install_tls_backend;
+use nessa_sdk::infrastructure::mcp::NEWEST_INITIALIZE_VERSION;
 
 /// Shorter than [`CALL_TIMEOUT`]. A connect that never completes has to fail
 /// on its own: the call timeout replaces that failure with a plain timeout,
@@ -52,6 +53,61 @@ impl HttpsOAuth {
 impl OAuthHttp for HttpsOAuth {
     async fn get(&self, url: &str) -> Result<OAuthResponse, OAuthCallFailure> {
         self.call(reqwest::Method::GET, url, None, None).await
+    }
+
+    async fn probe(&self, url: &str) -> Result<OAuthResponse, OAuthCallFailure> {
+        if !allowed(url) {
+            return Err(OAuthCallFailure::NotSent);
+        }
+        let initialize = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": NEWEST_INITIALIZE_VERSION,
+                "capabilities": {},
+                "clientInfo": {"name": "nessa-connector-probe", "version": env!("CARGO_PKG_VERSION")},
+            },
+        });
+        let response = match self
+            .client
+            .post(url)
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .header(
+                reqwest::header::ACCEPT,
+                "application/json, text/event-stream",
+            )
+            .body(initialize.to_string())
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => return Err(classify_send(&error)),
+        };
+        let status = response.status().as_u16();
+        let header = |name: &str| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned)
+        };
+        let www_authenticate = header(reqwest::header::WWW_AUTHENTICATE.as_str());
+        let session = header("mcp-session-id");
+        drop(response);
+        if let Some(session) = session {
+            let _closed = self
+                .client
+                .delete(url)
+                .header("mcp-session-id", session)
+                .send()
+                .await;
+        }
+        Ok(OAuthResponse {
+            status,
+            body: String::new(),
+            www_authenticate,
+        })
     }
 
     async fn post_form(&self, url: &str, body: &str) -> Result<OAuthResponse, OAuthCallFailure> {
@@ -257,6 +313,57 @@ mod tests {
         let client = HttpsOAuth::bounded(Duration::from_millis(500), 64);
         let result = client.get(&format!("http://127.0.0.1:{port}/probe")).await;
         assert_eq!(result, Err(OAuthCallFailure::NotSent));
+    }
+
+    async fn request_head(stream: &mut tokio::net::TcpStream) -> String {
+        let mut buf = Vec::new();
+        let mut tmp = [0_u8; 1024];
+        while !buf.windows(4).any(|mark| mark == b"\r\n\r\n") {
+            let read = stream.read(&mut tmp).await.unwrap();
+            if read == 0 {
+                break;
+            }
+            buf.extend_from_slice(&tmp[..read]);
+        }
+        String::from_utf8_lossy(&buf).to_lowercase()
+    }
+
+    #[tokio::test]
+    async fn a_probe_initializes_a_session_server_and_closes_its_session() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (closed, mut closes) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let closed = closed.clone();
+                tokio::spawn(async move {
+                    let head = request_head(&mut stream).await;
+                    if head.starts_with("post ") && head.contains("text/event-stream") {
+                        let answer = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nmcp-session-id: s-1\r\n\r\n: open\n\n";
+                        let _ = stream.write_all(answer.as_bytes()).await;
+                        std::future::pending::<()>().await;
+                    } else if head.starts_with("delete ") {
+                        let _ = closed.send(head.contains("mcp-session-id: s-1"));
+                        let answer =
+                            "HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+                        let _ = stream.write_all(answer.as_bytes()).await;
+                    } else {
+                        let answer = "HTTP/1.1 400 Bad Request\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+                        let _ = stream.write_all(answer.as_bytes()).await;
+                    }
+                });
+            }
+        });
+        let client = HttpsOAuth::bounded(Duration::from_secs(2), 64);
+        let started = std::time::Instant::now();
+        let probed = client
+            .probe(&format!("http://127.0.0.1:{port}/mcp"))
+            .await
+            .unwrap();
+        assert_eq!(probed.status, 200);
+        assert!(started.elapsed() < Duration::from_secs(1));
+        assert_eq!(closes.recv().await, Some(true));
     }
 
     #[tokio::test]

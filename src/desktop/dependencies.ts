@@ -1,5 +1,6 @@
 import { cloudPlaces } from "./workspace/adapters/gateway/cloud-places"
 import { gatewayPairing } from "./devices/adapters/gateway-pairing"
+import { awsSetupGateway } from "./devices/adapters/aws-setup-gateway"
 import { NessaClient } from "@nessa/client"
 import type { Stage } from "@nessa/client"
 import { agent37Gateway, type Agent37Gateway } from "./settings/adapters/agent37-gateway"
@@ -17,6 +18,11 @@ import {
   type TeamsClient,
   type TeamsGateway,
 } from "./settings/adapters/teams-gateway"
+import {
+  usageGateway,
+  type UsageClient,
+  type UsageGateway,
+} from "./settings/adapters/usage-gateway"
 import {
   reachedGateways,
   reachedPorts,
@@ -221,6 +227,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly installedApps: InstalledAppsGateway | undefined
   /** The organization's teams, for Settings › Teams (Advanced); absent without a gateway. */
   readonly teams: TeamsGateway | undefined
+  readonly usage: UsageGateway | undefined
   /** Sharing work with people and teams, and what others shared; absent without a gateway. */
   readonly shares: SharesGateway | undefined
   /** The Mac's link to an organization the window is signed in to, and its offers there; absent without a gateway. */
@@ -462,6 +469,16 @@ export function createDesktopDependencies(
           Awaited<ReturnType<DesktopGatewayRegistry["remoteClient"]>> | undefined) ??
         gatewayRegistry.remoteClient(gatewayId)
     : undefined
+  /**
+   * The one client of any gateway the window reaches, by id: the Mac's own,
+   * a reached gateway's bridged session, else the registry's. Shared work
+   * reads and writes through it whichever way its gateway is reached.
+   */
+  const clientOf = async (gatewayId: string) => {
+    if (gatewayId === LOCAL_GATEWAY_ID && source) return source.connected()
+    if (gatewayId !== LOCAL_GATEWAY_ID && remoteClient) return remoteClient(gatewayId)
+    throw new Error("This gateway is not connected.")
+  }
   const workspace =
     options.workspace ??
     (gatewayRegistry
@@ -511,6 +528,7 @@ export function createDesktopDependencies(
             newId,
             after,
           }),
+          awsSetup: awsSetupGateway({ connected: () => source.connected() }),
         })
       : undefined,
     nativeHooks: source
@@ -545,6 +563,9 @@ export function createDesktopDependencies(
         : undefined,
     installedApps: source ? installedAppsGateway(() => source.connected()) : undefined,
     teams: source ? teamsGateway({ connected: () => source.connected() }) : undefined,
+    usage: source
+      ? usageGateway({ connected: () => source.connected(), newId })
+      : undefined,
     shares: source
       ? sharesGateway({
           connected: () => source.connected(),
@@ -600,19 +621,13 @@ export function createDesktopDependencies(
       (source
         ? {
             gateway: (gatewayId, owner) =>
-              gatewayId === LOCAL_GATEWAY_ID
+              gatewayId === LOCAL_GATEWAY_ID || remoteClient
                 ? issueGateway(
-                    async () => asIssueClient(await source.connected()),
+                    async () => asIssueClient(await clientOf(gatewayId)),
                     gatewayId,
                     owner,
                   )
-                : remoteClient
-                  ? issueGateway(
-                      async () => asIssueClient(await remoteClient(gatewayId)),
-                      gatewayId,
-                      owner,
-                    )
-                  : undefined,
+                : undefined,
           }
         : samples?.issues),
     decisions: source
@@ -627,12 +642,7 @@ export function createDesktopDependencies(
           })
         : undefined),
     changes: source
-      ? changesGateway(async (gatewayId) => {
-          if (gatewayId === LOCAL_GATEWAY_ID)
-            return asChangesClient(await source.connected())
-          if (!remoteClient) throw new Error("This chat's gateway is not connected.")
-          return asChangesClient(await remoteClient(gatewayId))
-        })
+      ? changesGateway(async (gatewayId) => asChangesClient(await clientOf(gatewayId)))
       : samples?.changes,
     heldFiles: source
       ? (sessionId, file, signal) => {
@@ -752,6 +762,7 @@ type WindowGatewayClient = {
   WindowCommandClient &
   TerminalClient &
   TeamsClient &
+  UsageClient &
   SharesClient & {
     readonly org: OrgApi
   } & {

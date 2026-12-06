@@ -1,4 +1,24 @@
-import { css, keys, sharesPreview, teamsPreview } from "./selectors.mjs"
+import { awsSetupPage, openAwsSetup } from "./aws-setup-fixture.mjs"
+import { seededSearch } from "./seeded-load.mjs"
+import {
+  costLimits,
+  css,
+  keys,
+  names,
+  selectorFor,
+  sharesPreview,
+  teamsPreview,
+} from "./selectors.mjs"
+
+const longChatSpec = {
+  seed: 1795,
+  now: 1_700_000_000_000,
+  sessions: 3,
+  longTranscripts: 1,
+  messages: 12,
+  messageCharacters: 600,
+  unreadTurns: 60,
+}
 
 const TEAMS = "src/desktop/teams/ui/"
 
@@ -14,6 +34,20 @@ const teams = (view, files, query = "") => ({
     `${TEAMS}team-marks.tsx`,
     ...files.map((file) => (file.startsWith("src/") ? file : `${TEAMS}${file}`)),
   ],
+})
+
+const awsSetup = (state) => ({
+  name: `devices-aws-${state}`,
+  page: `/${awsSetupPage(state)}`,
+  ready: css.workspace,
+  size: { width: 1280, height: 860 },
+  sources: [
+    "verification/desktop/fixtures/aws-setup/",
+    "src/desktop/devices/ui/",
+    "src/desktop/devices/model/aws-setup.ts",
+    `${TEAMS}radio-list.tsx`,
+  ],
+  open: (page) => openAwsSetup(page, state),
 })
 
 const SHARES = "src/desktop/shares/"
@@ -63,6 +97,31 @@ export const screens = [
     ],
   },
   {
+    name: "long-chat",
+    page: `/desktop.html${seededSearch(longChatSpec)}`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(selectorFor.sessionListRowFor("load-00000")).click()
+      const scroller = page.locator(css.transcript)
+      await scroller.waitFor()
+      await page.locator(css.message).first().waitFor()
+      await scroller.evaluate((element) => {
+        element.scrollTop = Math.max(0, element.scrollTop - element.clientHeight * 3)
+      })
+      await page.locator(css.unreadTurn).first().waitFor()
+      await page.locator(`${css.transcriptToTop}:not([aria-hidden="true"])`).waitFor()
+      const box = await scroller.boundingBox()
+      if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    },
+    sources: [
+      "src/desktop/ui/skeleton.",
+      "src/desktop/workspace/ui/transcript/",
+      "src/desktop/workspace/adapters/in-memory/seeded-workspace.ts",
+      "nessa-ui-revision",
+    ],
+  },
+  {
     name: "team-chat-profile",
     page: "/desktop.html",
     ready: css.workspace,
@@ -100,6 +159,35 @@ export const screens = [
       "src/desktop/settings/ui/settings-tabs.tsx",
       "src/desktop/settings/ui/settings-view.tsx",
       "src/desktop/settings/ui/settings.css",
+    ],
+  },
+  {
+    name: "settings-terminal-overflow",
+    page: "/verification/desktop/fixtures/terminal-resume/index.html?older",
+    ready: ".settings",
+    size: { width: 1280, height: 900 },
+    open: async (page) => {
+      await page
+        .getByText("Older kept programs are hidden.", { exact: true })
+        .scrollIntoViewIfNeeded()
+    },
+    sources: [
+      "verification/desktop/fixtures/terminal-resume/",
+      "src/desktop/settings/ui/terminal-resume-rows.tsx",
+    ],
+  },
+  {
+    name: "settings-mcp-loading",
+    page: "/settings-preview.html",
+    ready:
+      '[data-mcp-servers="loading"][data-connection="connected"] [data-mcp-skeleton] .desktop-skeleton-bar',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "settings-preview.html",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/ui/integrations-tab.tsx",
+      "src/desktop/settings/ui/settings.css",
+      "src/desktop/ui/skeleton.",
     ],
   },
   {
@@ -155,6 +243,68 @@ export const screens = [
     ],
   },
   {
+    name: "shared-with-you-reached",
+    page: `${sharesPreview.page}?view=list&reached=1&away=1`,
+    ready: sharesPreview.ready,
+    size: { width: 1200, height: 800 },
+    sources: [
+      `${SHARES}ui/shared-with-you.tsx`,
+      `${SHARES}model/reached.ts`,
+      `${SHARES}ui/shares-context.tsx`,
+    ],
+  },
+  {
+    name: "shared-project-reached",
+    page: `${sharesPreview.page}?view=reached&reached=1`,
+    ready: sharesPreview.ready,
+    size: { width: 1200, height: 800 },
+    sources: [`${SHARES}ui/shared-project.tsx`, `${SHARES}ui/shared-access.tsx`],
+  },
+  {
+    name: "shared-project-reached-away",
+    page: `${sharesPreview.page}?view=reached&reached=1&away=1`,
+    ready: sharesPreview.ready,
+    size: { width: 1200, height: 800 },
+    sources: [
+      `${SHARES}ui/shared-project.tsx`,
+      `${SHARES}ui/shared-access.tsx`,
+      `${SHARES}ui/shares.css`,
+    ],
+  },
+  {
+    name: "shared-project-reached-tasks",
+    page: `${sharesPreview.page}?view=reached&reached=1`,
+    ready: sharesPreview.ready,
+    size: { width: 1200, height: 800 },
+    open: async (page) => {
+      await page.locator(sharesPreview.tasks).click()
+      await page.locator(sharesPreview.taskRow).first().waitFor()
+    },
+    sources: [
+      `${SHARES}ui/shared-project.tsx`,
+      "src/desktop/issues/ui/issues-view.tsx",
+      "src/desktop/issues/ui/issues-parts.tsx",
+      "src/desktop/issues/ui/issues-list.tsx",
+    ],
+  },
+  {
+    name: "shared-issue-reached-away",
+    page: `${sharesPreview.page}?view=issue&reached=1&away=1`,
+    ready: "[data-shared-issue] .issue-detail",
+    size: { width: 1200, height: 800 },
+    sources: [
+      `${SHARES}ui/shared-issue.tsx`,
+      `${SHARES}ui/shared-access.tsx`,
+      "src/desktop/ui/quiet-note.tsx",
+      "src/desktop/ui/quiet-note.css",
+      "src/desktop/issues/ui/issue-detail.tsx",
+      "src/desktop/issues/ui/issue-card.tsx",
+      "src/desktop/issues/ui/sections/question-entry.tsx",
+      "src/desktop/issues/ui/threads.ts",
+      "src/desktop/issues/ui/issue-page.tsx",
+    ],
+  },
+  {
     name: "project-new-tab",
     page: "/desktop.html",
     ready: css.workspace,
@@ -175,6 +325,46 @@ export const screens = [
       "src/desktop/issues/ui/new-tab.",
       "src/desktop/issues/ui/project-page.",
       "src/desktop/issues/ui/tab-keys.ts",
+    ],
+  },
+  {
+    name: "issues-all-tasks",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.keyboard.press(keys.settings)
+      await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
+      await page.locator(css.settingsTab, { hasText: "Layout" }).click()
+      await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
+      await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
+      await page.locator(css.settings).waitFor({ state: "detached" })
+      await page.locator(".issues-side-nav button", { hasText: "Tasks" }).first().click()
+      await page.locator(".issues-title", { hasText: "Tasks" }).waitFor()
+    },
+    sources: ["src/desktop/issues/ui/issues-all.tsx"],
+  },
+  {
+    name: "issues-task-page",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.keyboard.press(keys.settings)
+      await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
+      await page.locator(css.settingsTab, { hasText: "Layout" }).click()
+      await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
+      await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
+      await page.locator(css.settings).waitFor({ state: "detached" })
+      await page.locator(".issues-side-nav button", { hasText: "Tasks" }).first().click()
+      await page.locator(".issues-title", { hasText: "Tasks" }).waitFor()
+      await page.locator('[id^="issue-row-"]').first().click()
+      await page.locator(".issues-view[data-showing=page] .issue-detail").waitFor()
+    },
+    sources: [
+      "src/desktop/issues/ui/issue-page.tsx",
+      "src/desktop/issues/ui/issues-view.tsx",
+      "src/desktop/issues/ui/issue-detail.tsx",
     ],
   },
   teams("list", ["teams-list.tsx"]),
@@ -200,6 +390,186 @@ export const screens = [
       await page.getByRole("dialog", { name: "New profile" }).waitFor()
     },
   },
+  {
+    ...teams("invites", ["team-page.tsx", "invites-section.tsx"]),
+    page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
+  },
+  {
+    ...teams("invite-dialog", ["invites-section.tsx", "radio-list.tsx"]),
+    page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
+    open: async (page) => {
+      await page.getByRole("button", { name: "Invite someone" }).click()
+      await page.getByRole("dialog", { name: "Invite someone" }).waitFor()
+    },
+  },
   teams("access", ["project-access.tsx"]),
   teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
+  ...[
+    "cloud",
+    "listed",
+    "not-serving",
+    "profiles",
+    "create",
+    "review-update",
+    "working",
+    "verifying",
+    "stopped",
+    "ready",
+  ].map(awsSetup),
+  {
+    name: "usage-and-limits",
+    page: `/${costLimits.page}`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.tab)
+      await page.locator(costLimits.row).first().waitFor()
+    },
+    check: usageTableFindings,
+    sources: [
+      "src/desktop/usage/ui/usage-view.tsx",
+      "src/desktop/usage/ui/limit-cell.tsx",
+      "src/desktop/usage/ui/usage.css",
+      "src/desktop/settings/ui/usage-tab.tsx",
+      "src/desktop/settings/ui/settings.css",
+      "src/desktop/settings/ui/settings-tabs.tsx",
+      "src/desktop/settings/ui/teams-context.tsx",
+      "src/desktop/ui/choice-menu.tsx",
+      "src/desktop/main.tsx",
+    ],
+  },
+  {
+    name: "cost-limit-editor",
+    page: `/${costLimits.page}`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.tab)
+      await page.locator(`${costLimits.row} ${costLimits.cell}`).first().click()
+      await page.locator(costLimits.editor).getByRole("textbox").waitFor()
+    },
+    sources: ["src/desktop/usage/ui/limit-editor.tsx"],
+  },
+  {
+    name: "organization-cost-limit-editor",
+    page: `/${costLimits.page}`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.tab)
+      await page.locator(costLimits.row).first().waitFor()
+      await page.locator(costLimits.cap).click()
+      await page.locator(costLimits.editor).getByRole("textbox").waitFor()
+    },
+    sources: ["src/desktop/usage/ui/limit-editor.tsx"],
+  },
+  {
+    name: "team-cost-limit",
+    page: `/${costLimits.page}`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.allTeams)
+      await page
+        .locator(".settings-teams .teams-list")
+        .getByText("Design", { exact: true })
+        .click()
+      await page.locator(costLimits.section).waitFor()
+    },
+    sources: [
+      "src/desktop/usage/ui/cost-limit-section.tsx",
+      "src/desktop/teams/ui/team-page.tsx",
+      "src/desktop/settings/ui/teams-tab.tsx",
+    ],
+  },
+  {
+    name: "usage-limits-unread",
+    page: `/${costLimits.page}?state=limits-down`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.tab)
+      await page.locator(costLimits.row).first().waitFor()
+      await page.locator(costLimits.usage).getByText("Try again").waitFor()
+    },
+    sources: ["src/desktop/usage/ui/usage-view.tsx"],
+  },
+  {
+    name: "team-cost-limit-unread",
+    page: `/${costLimits.page}?state=limits-down`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.allTeams)
+      await page
+        .locator(".settings-teams .teams-list")
+        .getByText("Design", { exact: true })
+        .click()
+      await page.locator(costLimits.section).getByText("Try again").waitFor()
+    },
+    sources: ["src/desktop/usage/ui/cost-limit-section.tsx"],
+  },
+  {
+    name: "chat-cost-limit-line",
+    page: `/${costLimits.page}?state=chat`,
+    ready: costLimits.stop,
+    size: { width: 760, height: 300 },
+    sources: ["src/desktop/usage/ui/cost-limit-line.tsx"],
+  },
 ]
+
+const usageColumns = ["", "Cost", "Limit", ""]
+const usageCounts = /Chats started|Tasks created|Tasks closed/
+
+async function usageTable(page, view) {
+  const table = await page.locator(costLimits.usage).evaluate((usage) => {
+    const rows = [...usage.querySelectorAll('[role="row"]')]
+    const table = usage.querySelector('[role="table"]')
+    return {
+      text: usage.innerText,
+      overflow: table ? table.scrollWidth - table.clientWidth : -1,
+      rows: rows.map((row) => ({
+        cells: [...row.children].filter((cell) => cell.getAttribute("role")).length,
+        tracks: getComputedStyle(row).gridTemplateColumns.split(" ").length,
+        name: row.getAttribute("data-usage-row"),
+      })),
+      headers: [...usage.querySelectorAll('[role="columnheader"]')].map((each) =>
+        each.textContent.trim(),
+      ),
+    }
+  })
+  const findings = []
+  if (table.headers.join("|") !== usageColumns.join("|"))
+    findings.push(`${view}: columns are ${JSON.stringify(table.headers)}`)
+  if (usageCounts.test(table.text)) findings.push(`${view}: shows chat or task counts`)
+  for (const row of table.rows)
+    if (row.cells !== usageColumns.length || row.tracks !== usageColumns.length)
+      findings.push(
+        `${view}: row ${row.name ?? "head"} has ${row.cells} cells on ${row.tracks} tracks`,
+      )
+  if (table.overflow !== 0)
+    findings.push(`${view}: table overflows by ${table.overflow}px`)
+  return { findings, rows: table.rows.length }
+}
+
+async function usageTableFindings(page) {
+  const wide = await usageTable(page, "teams at 1180px")
+  const findings = [...wide.findings]
+  if (!wide.rows) findings.push("teams at 1180px: no rows")
+  await page.setViewportSize({ width: 760, height: 900 })
+  findings.push(...(await usageTable(page, "teams at 760px")).findings)
+  await page.setViewportSize({ width: 1180, height: 900 })
+  await page.locator(`${costLimits.row}[data-opens] button`).first().click()
+  await page
+    .locator(`${costLimits.usage}[data-usage-team]:not([data-usage-team=""])`)
+    .waitFor()
+  await page.locator(costLimits.row).first().waitFor()
+  findings.push(...(await usageTable(page, "people at 1180px")).findings)
+  return findings
+}
+
+async function openTeamsTab(page, tab) {
+  await page.keyboard.press(keys.settings)
+  await page.locator(css.settingsCategory, { hasText: names.teams }).click()
+  await page.locator(css.settingsTab, { hasText: tab }).click()
+}

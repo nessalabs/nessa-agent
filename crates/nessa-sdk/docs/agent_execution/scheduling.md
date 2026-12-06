@@ -354,7 +354,10 @@ answers as the successor, and a chain is resumed at most three times, counting
 shutdowns, crashes and failures alike. A turn that is not resumed is ended by
 one more edge, `Cancelled(NotResumed)`, recorded after its owed ending: the
 host's final decision, and the only edge that may follow a cancellation or a
-settlement, and only one that left work owed or ended with a failure. A spent
+settlement, and only one that left work owed or ended with a failure. It
+says that no successor follows, not how the turn ended: read that from the
+turn's ending edge, `InvocationRecord::ending`, so a failure that is not
+resumed is still a failure. A spent
 chain gets it and is audited `Exhausted`. The host checks who may resume a turn
 (a share grant still in force, say) before calling it; `decline_turn` gives one
 it will not resume the same edge and audits `Declined`, so each turn is decided

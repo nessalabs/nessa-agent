@@ -15,9 +15,9 @@ pub use linked_work::{
 pub use outbox::{NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed};
 pub use ports::{
     Appender, BoardFacts, CommitRefusal, Decided, DecisionRecord, GithubReadFacts, GithubReader,
-    IssueCursor, IssueFilter, IssueFuture, IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue,
-    NumberPage, Opening, PolicyAnswer, PolicyUnavailable, ProjectCount, SharedAction, SharedFacts,
-    StoreError, ThreadAction, ThreadFacts, WallClock,
+    IssueActivity, IssueCursor, IssueFilter, IssueFuture, IssuePage, IssuePolicyEvaluator,
+    IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer, PolicyUnavailable, ProjectCount,
+    SharedAction, SharedFacts, StoreError, ThreadAction, ThreadFacts, WallClock,
 };
 pub use service::{
     CommentFrom, CreateIssue, GithubReadRefused, IssueError, IssueRead, IssueRef, IssuesService,

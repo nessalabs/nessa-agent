@@ -29,6 +29,7 @@
     "audienceId": "gateway",
     "expiresAt": 200,
     "grants": [],
+    "complete": true,
     "methods": ["server.health"]
   },
   "CredentialRevokeParams": {
@@ -91,6 +92,7 @@
     "messages": [
       {
         "executionId": "execution-1",
+        "turn": 0,
         "userText": "Prepare a deployment",
         "attachments": [],
         "files": [],
@@ -223,6 +225,7 @@
     "messages": [
       {
         "executionId": "execution-1",
+        "turn": 0,
         "userText": "Prepare a deployment",
         "attachments": [],
         "files": [],

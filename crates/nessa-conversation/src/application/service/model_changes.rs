@@ -1,4 +1,5 @@
 //! A native acknowledgement and a correlated metadata commit select one model.
+use super::team_profiles::ChangedBy;
 use super::{
     agent_question_entries, agent_review_entries, contain_mode_terminal, initiator_may_act,
     lifecycle_view, load_conversation, provider_approval_mode, supervised, ActionContext,
@@ -50,13 +51,30 @@ impl ConversationService {
         caller: &ConversationCaller,
         model: ConversationModelId,
     ) -> Result<ConversationModelSelection, ConversationError> {
-        let _admission = self.admit().await?;
+        self.change_model_as(id, caller, model, ChangedBy::Person)
+            .await
+    }
+
+    pub(super) async fn change_model_as(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        model: ConversationModelId,
+        by: ChangedBy,
+    ) -> Result<ConversationModelSelection, ConversationError> {
+        let _admission = match by {
+            ChangedBy::Profile { admitted: true } => None,
+            _ => Some(self.admit().await?),
+        };
         let _selection = self.inner.records.mode_changes().lock(id).await;
         let actor = caller.actor()?;
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, caller)?;
+        if by == ChangedBy::Person {
+            self.may_choose_runtime(caller, &record)?;
+        }
         if let Some(saved) = self
             .inner
             .metadata
@@ -113,6 +131,9 @@ impl ConversationService {
         }
         if record.model() == &model {
             return Err(ConversationError::ModelChangeNotApplied);
+        }
+        if by != ChangedBy::Person && self.holds_work(id).await? {
+            return Err(ConversationError::TurnRunning);
         }
         let place = self.agent_brief(id).await?;
         let configured = self
@@ -667,6 +688,7 @@ impl ConversationService {
             view.questions.clear();
         }
         view.title = self.title(id).await;
+        view.sandbox = self.sandbox_view(id);
         self.check_view_access(id, caller).await?;
         if let Some(live) = live {
             let current = self.readable_slot(id).await?;

@@ -65,6 +65,7 @@ const wireView = conversationView(
     revision: "1",
     messages: [
       {
+        turn: 0,
         executionId: "run-1",
         userText: "Plan the release.",
         attachments: [],

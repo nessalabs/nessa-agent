@@ -1603,6 +1603,7 @@ async fn a_plaintext_sign_in_that_cannot_be_removed_fails_startup() {
 
 mod read_http;
 mod reads;
+mod team_app;
 
 #[tokio::test]
 async fn signing_in_again_as_the_same_account_is_a_new_sign_in() {

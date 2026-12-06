@@ -1850,7 +1850,7 @@ dependencies = [
 [[package]]
 name = "event-stream"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/event-stream?rev=c7b827c91732d71b64f67127111faba1a764a326#c7b827c91732d71b64f67127111faba1a764a326"
+source = "git+https://github.com/nessalabs/event-stream?rev=6fd3752517f5ddb7492fa897bf0e415ff20cf6b1#6fd3752517f5ddb7492fa897bf0e415ff20cf6b1"
 dependencies = [
  "async-trait",
  "fs2",
@@ -3913,6 +3913,7 @@ dependencies = [
  "fs2",
  "getrandom 0.3.4",
  "libc",
+ "nessa-auth",
  "nessa-deployment",
  "nessa-local-storage",
  "nessa-timer",
@@ -3928,6 +3929,41 @@ dependencies = [
  "tokio",
  "tracing",
  "zeroize",
+]
+
+[[package]]
+name = "nessa-aws"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-timer",
+ "reqwest 0.13.4",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "time",
+ "tokio",
+ "tracing",
+ "zeroize",
+]
+
+[[package]]
+name = "nessa-aws-setup"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "getrandom 0.3.4",
+ "nessa-aws",
+ "nessa-aws-setup",
+ "nessa-local-storage",
+ "nessa-timer",
+ "reqwest 0.13.4",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -4006,6 +4042,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-cognito-aws"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "nessa-auth",
+ "nessa-aws",
+ "nessa-cognito-aws",
+ "nessa-timer",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "nessa-conversation"
 version = "0.1.0"
 dependencies = [
@@ -4063,8 +4115,10 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "getrandom 0.3.4",
+ "jsonschema",
  "nessa-deployment",
  "nessa-timer",
+ "serde_json",
  "tokio",
 ]
 
@@ -4163,6 +4217,7 @@ dependencies = [
  "nessa-app-package",
  "nessa-attachments",
  "nessa-auth",
+ "nessa-aws-setup",
  "nessa-backup",
  "nessa-changes",
  "nessa-client-core",
@@ -4177,6 +4232,7 @@ dependencies = [
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-mcp-authorization",
+ "nessa-model-egress",
  "nessa-peer-gateways",
  "nessa-projection",
  "nessa-protocol",
@@ -4194,6 +4250,7 @@ dependencies = [
  "rcgen",
  "regex",
  "reqwest 0.13.4",
+ "ring",
  "rustls",
  "rustls-webpki",
  "ruzstd",
@@ -4275,6 +4332,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-kms-aws"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "nessa-aws",
+ "nessa-kms-aws",
+ "nessa-secrets",
+ "nessa-timer",
+ "serde",
+ "serde_json",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "nessa-local-database"
 version = "0.1.0"
 dependencies = [
@@ -4325,15 +4398,19 @@ dependencies = [
  "nessa-deployment",
  "nessa-local-storage",
  "nessa-sdk",
+ "nessa-sql",
  "nessa-timer",
  "reqwest 0.13.4",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "subtle",
  "tempfile",
  "tokio",
+ "tracing",
  "url",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -4346,13 +4423,16 @@ dependencies = [
  "bytes",
  "futures-util",
  "getrandom 0.3.4",
+ "hyper-util",
  "nessa-agent-launch",
  "nessa-deployment",
  "nessa-local-storage",
  "nessa-model-egress",
  "nessa-postgres",
+ "nessa-sandbox",
  "nessa-sql",
  "nessa-timer",
+ "rcgen",
  "reqwest 0.13.4",
  "ring",
  "rustls",
@@ -4360,7 +4440,9 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "tracing",
+ "x509-parser",
  "zeroize",
 ]
 
@@ -4391,12 +4473,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-placement"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "nessa-deployment",
+ "nessa-placement",
+ "regex",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "nessa-postgres"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "bytes",
  "event-stream",
+ "futures-util",
  "nessa-deployment",
+ "nessa-placement",
  "nessa-sdk",
  "nessa-timer",
  "sha2 0.10.9",
@@ -4409,6 +4508,7 @@ dependencies = [
 name = "nessa-projection"
 version = "0.1.0"
 dependencies = [
+ "nessa-agent-launch",
  "nessa-protocol",
  "nessa-sdk",
  "serde",
@@ -4446,7 +4546,10 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
+ "futures-util",
  "getrandom 0.3.4",
+ "nessa-agent-launch",
+ "nessa-aws",
  "nessa-deployment",
  "nessa-local-storage",
  "nessa-protocol",
@@ -4463,6 +4566,7 @@ dependencies = [
  "tempfile",
  "time",
  "tokio",
+ "tokio-tungstenite",
  "tracing",
  "tracing-subscriber",
  "x509-parser",
@@ -4481,6 +4585,7 @@ dependencies = [
  "libc",
  "nessa-agent-install",
  "nessa-agent-launch",
+ "nessa-deployment",
  "nessa-protocol",
  "nessa-timer",
  "rcgen",
@@ -4495,7 +4600,6 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite",
- "webpki-roots 1.0.9",
  "zstd",
 ]
 
@@ -4532,6 +4636,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-secrets"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "nessa-deployment",
+ "nessa-local-storage",
+ "nessa-secrets",
+ "nessa-sql",
+ "ring",
+ "tempfile",
+ "zeroize",
+]
+
+[[package]]
 name = "nessa-server"
 version = "0.1.0"
 dependencies = [
@@ -4546,9 +4664,12 @@ dependencies = [
  "nessa-agent-launch",
  "nessa-attachments",
  "nessa-auth",
+ "nessa-aws",
+ "nessa-aws-setup",
  "nessa-backup",
  "nessa-changes",
  "nessa-client-core",
+ "nessa-cognito-aws",
  "nessa-conversation",
  "nessa-deployment",
  "nessa-device-client",
@@ -4558,6 +4679,7 @@ dependencies = [
  "nessa-host-core",
  "nessa-images",
  "nessa-issues",
+ "nessa-kms-aws",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-mcp-authorization",
@@ -4568,6 +4690,7 @@ dependencies = [
  "nessa-protocol",
  "nessa-sandbox",
  "nessa-sdk",
+ "nessa-secrets",
  "nessa-sql",
  "nessa-ssh-forward",
  "nessa-sync",
@@ -4589,6 +4712,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tungstenite",
+ "url",
  "uuid",
  "workspace_sdk",
  "zeroize",
@@ -4598,6 +4722,7 @@ dependencies = [
 name = "nessa-sql"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "bytes",
  "nessa-deployment",
  "nessa-local-database",

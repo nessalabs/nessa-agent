@@ -205,7 +205,7 @@
     },
     {
       "name": "credential.list",
-      "params": null,
+      "params": "CredentialListParams",
       "grant": "credential.manage",
       "readOnly": true,
       "destructive": false
@@ -241,6 +241,55 @@
     {
       "name": "person.rename",
       "params": "PersonRenameParams",
+      "grant": "person.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "person.membership",
+      "params": null,
+      "grant": "person.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "person.invite",
+      "params": "PersonInviteParams",
+      "grant": "person.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "person.invites",
+      "params": "PersonInvitesParams",
+      "grant": "person.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "person.withdrawInvite",
+      "params": "PersonWithdrawInviteParams",
+      "grant": "person.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "person.remove",
+      "params": "PersonRemoveParams",
+      "grant": "person.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "person.restore",
+      "params": "PersonRestoreParams",
+      "grant": "person.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "person.setRole",
+      "params": "PersonSetRoleParams",
       "grant": "person.manage",
       "readOnly": false,
       "destructive": false
@@ -919,7 +968,7 @@
     },
     {
       "name": "directory.grants",
-      "params": null,
+      "params": "DirectoryGrantsParams",
       "grant": "credential.manage",
       "readOnly": true,
       "destructive": false
@@ -1184,6 +1233,76 @@
       "destructive": false
     },
     {
+      "name": "cloud.aws.profiles",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "cloud.aws.begin",
+      "params": "AwsSetupBeginParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.aws.read",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "cloud.aws.plan",
+      "params": "AwsSetupPlanParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.aws.back",
+      "params": "AwsSetupPressParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.aws.approve",
+      "params": "AwsSetupPressParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "cloud.aws.remove",
+      "params": "AwsSetupPressParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "cloud.aws.again",
+      "params": "AwsSetupPressParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.aws.close",
+      "params": "AwsSetupCloseParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.aws.gateway",
+      "params": "AwsSetupGatewayParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "cloud.boxes.list",
       "params": null,
       "grant": "credential.manage",
@@ -1243,6 +1362,13 @@
       "name": "conversation.webhook.reset",
       "params": "ConversationWebhookResetParams",
       "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "conversation.resetSandbox",
+      "params": "ConversationResetSandboxParams",
+      "grant": "conversation.write",
       "readOnly": false,
       "destructive": true
     },
@@ -1541,6 +1667,62 @@
       "destructive": false
     },
     {
+      "name": "budget.list",
+      "params": null,
+      "grant": "budget.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "budget.set",
+      "params": "BudgetSetParams",
+      "grant": "budget.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "budget.remove",
+      "params": "BudgetRemoveParams",
+      "grant": "budget.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "modelUsage.list",
+      "params": "ModelUsageListParams",
+      "grant": "usage.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "usage.summary",
+      "params": "UsageSummaryParams",
+      "grant": "usage.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "modelAccount.get",
+      "params": "ModelAccountParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "modelAccount.setKey",
+      "params": "ModelAccountSetKeyParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "modelAccount.clearKey",
+      "params": "ModelAccountClearKeyParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
       "name": "profile.list",
       "params": "ProfileListParams",
       "grant": "conversation.write",
@@ -1599,6 +1781,34 @@
     {
       "name": "conversation.setProfile",
       "params": "ConversationSetProfileParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "connector.authorize",
+      "params": "ConnectorRefParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "connector.revoke",
+      "params": "ConnectorRefParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "githubApp.read",
+      "params": "GithubAppReadParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "githubApp.register",
+      "params": "GithubAppRegisterParams",
       "grant": "conversation.write",
       "readOnly": false,
       "destructive": false

@@ -4,6 +4,8 @@ on:
   merge_group:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 */6 * * *"
   workflow_dispatch:
     inputs:
       rust-cache:
@@ -109,6 +111,9 @@ jobs:
       sdk: ${{ steps.decide.outputs.sdk }}
       platform_tests: ${{ steps.decide.outputs.platform_tests }}
       full: ${{ steps.decide.outputs.full }}
+      matrix: ${{ steps.decide.outputs.matrix }}
+      stress: ${{ steps.decide.outputs.stress }}
+      stress_shards: ${{ steps.decide.outputs.stress_shards }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -213,6 +218,39 @@ jobs:
       - run: cargo clippy -p nessa-deployment --all-targets -- -D warnings
       - run: cargo test -p nessa-sandbox
       - run: cargo clippy -p nessa-sandbox --all-targets -- -D warnings
+      - run: cargo test -p nessa-aws-setup
+      - run: cargo clippy -p nessa-aws-setup --all-targets -- -D warnings
+      - run: shellcheck deploy/aws/ami/build.sh deploy/aws/ami/provision.sh deploy/aws/ami/nessa-sandbox-boot
+      - uses: hashicorp/setup-packer@v3
+        with:
+          version: 1.11.2
+      - name: The sandbox AMI template is formatted and parses
+        working-directory: deploy/aws/ami
+        env:
+          PACKER_GITHUB_API_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          packer fmt -check -diff sandbox.pkr.hcl
+          packer init sandbox.pkr.hcl
+          packer validate -syntax-only sandbox.pkr.hcl
+      - name: Install the Nessa stack's own dependencies
+        uses: ./.github/actions/pnpm-install
+        with:
+          directory: deploy/aws/cdk
+      - name: The Nessa stack synthesizes under cdk-nag and keeps its rules
+        working-directory: deploy/aws/cdk
+        run: |
+          set -euo pipefail
+          pnpm format:check
+          pnpm typecheck
+          pnpm test
+          pipx install cfn-lint==1.61.0
+          cfn-lint template/nessa.template.json
+          shellcheck --shell=bash lib/boot/gateway-boot.sh
+      - run: cargo test -p nessa-secrets
+      - run: cargo clippy -p nessa-secrets --all-targets -- -D warnings
+      - run: cargo test -p nessa-aws -p nessa-kms-aws -p nessa-cognito-aws
+      - run: cargo clippy -p nessa-aws -p nessa-kms-aws -p nessa-cognito-aws --all-targets -- -D warnings
       - run: node scripts/check-architecture.mjs
       # The official client and protocol checks do not require the desktop UI's
       # separate repository. Install only their tooling in an isolated harness.
@@ -315,8 +353,11 @@ jobs:
   # the desktop window, with the scripted agent as the model, while other
   # conversations run beside it. Every feature a person reaches through a
   # conversation is flexed here (CODING_STANDARDS.md, "Conversation stress").
-  # The pull request runs its default numbers; the nightly load run in
-  # conversation-stress-load.yml raises them.
+  # It runs its default numbers every six hours on main and when started by
+  # hand, not on pull requests, queue entries or main pushes; the nightly load
+  # run in conversation-stress-load.yml raises them. The plan is split over
+  # shards that run side by side
+  # (docs/state/services/tooling/verification.md, "Stress shards").
   #
   # The scripted, browser, focused WebKit and chaos checks run beside it in
   # `conversation-checks`, on a runner of their own. In one job they ran
@@ -325,19 +366,23 @@ jobs:
   # the same gateway and installs the same browsers, so what is checked does
   # not change, only how many of the checks wait for each other.
   conversation-stress:
-    name: Conversation stress check
+    name: Conversation stress check (${{ matrix.shard }})
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.stress != 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.stress_shards || '["1/1"]') }}
     runs-on: ubuntu-latest
-    # Planning bound: a cold gateway build, the browser install, the stress
-    # check, and the chaos check's seeds (with a shrink if one fails).
-    # Run 42072698358 finished in 33 minutes, 38 seconds of that in the
-    # browser install and about 31 minutes after it. Run 42079903038 was
-    # still fetching apt packages when the install step's 30 minute bound
-    # fired. The install step now allows the 45 minutes a moving apt install
-    # is given in scripts/desktop/install-linux-build-deps.sh. 45 for it, 50
-    # for the stress check's own bound and the 15 the rest took is 110.
-    timeout-minutes: 110
+    # Planning bound: a cold gateway build, the browser install and one
+    # shard of the stress check. Run 42079903038 was still fetching apt
+    # packages when the install step's 30 minute bound fired, so the install
+    # step allows the 45 minutes a moving apt install is given in
+    # scripts/desktop/install-linux-build-deps.sh. Shard 1 adds the one-off
+    # checks: 45 for the install, 55 for the stress step, 45 for the host
+    # service, remote host, provider and sandbox steps' own bounds and 15 for
+    # the builds is 160.
+    timeout-minutes: 160
     env:
       STRESS_EVIDENCE: ${{ github.workspace }}-stress-evidence
     steps:
@@ -368,6 +413,7 @@ jobs:
         # moving. Run 42079903038 had not finished fetching at 30.
         timeout-minutes: 45
       - name: Verify row action hover ownership in pinned Chromium
+        if: startsWith(matrix.shard, '1/')
         run: NESSA_HOVER_BROWSER=bundled node --test verification/desktop/scripts/lib/hover-state.test.mjs
       # nessa-mcp: the stress check's `github` step runs commands through
       # Nessa's own shell tool.
@@ -383,12 +429,18 @@ jobs:
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
           # The local sandbox host and runner (stress step sandboxLifecycle).
           cargo build -p nessa-sandbox --features contract-tests --bins
+          cargo build -p nessa-sandbox-runner --bins
+          # The key service a replica pair seals its secrets with (stress fixture enterpriseOrg).
+          cargo build -p nessa-kms-aws --features fake --bins
+          # The CloudFormation stand-in (stress fixture awsAccount).
+          cargo build -p nessa-aws-setup --features fake --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # nessa service against this gateway in a temp HOME with a fake
       # systemctl: install, credentials, a broken update rolled back, a
       # second gateway refused, repair after kill -9, prune and uninstall.
       - name: Run the host service check
+        if: startsWith(matrix.shard, '1/')
         run: node verification/host-service/host-service.mjs target/debug/nessa
         timeout-minutes: 10
       # The app's held forward to an SSH host, without the app (ssh-forward.md):
@@ -397,6 +449,7 @@ jobs:
       - name: Build the SSH forward example
         run: cargo build -p nessa-ssh-forward --example hold
       - name: Run the remote host check
+        if: startsWith(matrix.shard, '1/')
         run: node verification/host-service/remote-host.mjs target/debug/nessa target/debug/examples/hold
         timeout-minutes: 10
       # The peer step enrolls through this example. It is not the gateway
@@ -418,13 +471,16 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$STRESS_EVIDENCE"
-          pnpm test:e2e:stress -- --inputFiles 0 --channel bundled --evidence "$STRESS_EVIDENCE" --out "$STRESS_EVIDENCE/result.json" 2>&1 | tee "$STRESS_EVIDENCE/stress.log"
+          pnpm test:e2e:stress -- --inputFiles 0 --channel bundled --shard "$SHARD" --evidence "$STRESS_EVIDENCE" --out "$STRESS_EVIDENCE/result.json" 2>&1 | tee "$STRESS_EVIDENCE/stress.log"
+        env:
+          SHARD: ${{ matrix.shard }}
         # The run builds its VM fixture gateway first (about 4 minutes, with
-        # terminals), then each planned step in about 12 seconds; 142 steps
-        # need 46. stress-plan.test.mjs keeps this at least 10 minutes plus
-        # 15 seconds a step of the plan this job runs.
-        timeout-minutes: 50
+        # terminals), then each planned step of its shard in about 12 seconds.
+        # stress-plan.test.mjs keeps this at least 10 minutes plus 15 seconds
+        # a step of the largest shard, and of the whole plan for one shard.
+        timeout-minutes: 55
       - name: Run the Codex and OpenCode conversation stress scenarios
+        if: startsWith(matrix.shard, '1/')
         shell: bash
         run: |
           set -euo pipefail
@@ -434,11 +490,23 @@ jobs:
             pnpm test:e2e:stress -- --agent "$agent" --accessScenario ask-only --only providerConversation --channel bundled "${zero[@]}" --evidence "$evidence" --out "$evidence/result.json" 2>&1 | tee "$evidence.log"
           done
         timeout-minutes: 10
+      - name: Run the sandbox isolation stress steps as root
+        if: startsWith(matrix.shard, '1/')
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends nftables iproute2
+          mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (!['seed', 'sandboxEgresses', 'teammatePlants'].includes(k)) console.log('--' + k + '\n0')")
+          evidence="$STRESS_EVIDENCE/sandbox-root"
+          mkdir -p "$evidence"
+          sudo env "PATH=$PATH" "HOME=$HOME" node verification/desktop/scripts/conversation-stress.mjs --channel bundled "${zero[@]}" --sandboxEgresses 1 --teammatePlants 1 --evidence "$evidence" --out "$evidence/result.json" 2>&1 | tee "$evidence.log"
+          sudo chown -R "$(id -u):$(id -g)" "$STRESS_EVIDENCE" "$HOME"
+        timeout-minutes: 15
       - name: Keep the evidence of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: conversation-stress-${{ github.run_id }}-${{ github.run_attempt }}
+          name: conversation-stress-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.STRESS_EVIDENCE }}
           if-no-files-found: ignore
           retention-days: 7
@@ -502,6 +570,11 @@ jobs:
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
           # The local sandbox host and runner (stress step sandboxLifecycle).
           cargo build -p nessa-sandbox --features contract-tests --bins
+          cargo build -p nessa-sandbox-runner --bins
+          # The key service a replica pair seals its secrets with (stress fixture enterpriseOrg).
+          cargo build -p nessa-kms-aws --features fake --bins
+          # The CloudFormation stand-in (stress fixture awsAccount).
+          cargo build -p nessa-aws-setup --features fake --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # The peer step enrolls through this example. It is not the gateway
@@ -833,7 +906,7 @@ jobs:
 
   local-auth:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.matrix != 'false' }}
     strategy:
       fail-fast: false
       # The Linux leg uses the shipping Linux baseline, the same image as
@@ -1272,7 +1345,7 @@ jobs:
           PROBE_ARGS: ${{ steps.scope.outputs.probes }}
         run: |
           read -ra probe_args <<< "$PROBE_ARGS"
-          node scripts/state-docs/probe-models.mjs "${probe_args[@]}" > probes.json || { cat probes.json; exit 1; }
+          node scripts/state-docs/probe-models.mjs --install "${probe_args[@]}" > probes.json || { cat probes.json; exit 1; }
       - uses: taiki-e/install-action@v2
         if: ${{ steps.scope.outputs.evidence == 'true' }}
         continue-on-error: true

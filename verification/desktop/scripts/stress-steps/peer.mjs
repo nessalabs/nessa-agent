@@ -260,6 +260,22 @@ async function drivenUnderChangedRules(
   }
 }
 
+export async function findDirectoryGrant(wire, matches) {
+  let after
+  for (;;) {
+    const page = await wire.request("directory.grants", after ? { after } : {})
+    const match = page.grants.find(matches)
+    if (match || page.next === undefined) return match
+    if (
+      typeof page.next !== "string" ||
+      !page.next ||
+      (after && Buffer.compare(Buffer.from(after), Buffer.from(page.next)) >= 0)
+    )
+      throw new Error("directory.grants returned an invalid continuation")
+    after = page.next
+  }
+}
+
 /**
  * The owner shares one folder with the paired peer. On Claude the peer's
  * next turn reads a file there, is refused the file beside the folder, and
@@ -332,17 +348,21 @@ async function sharedFolder(
   const written = join(folder, "reply.txt")
   if (!existsSync(written) || readFileSync(written, "utf8") !== `written ${text}`)
     failures.push("the owner-approved write did not reach the shared folder")
-  const before = await run.client.wire.request("directory.grants", {})
-  const live = before.grants?.find((each) => each.path === realpathSync(folder))
+  const path = realpathSync(folder)
+  const live = await findDirectoryGrant(run.client.wire, (each) => each.path === path)
   await run.client.wire.request("directory.revoke", {
     requestId: `folder-revoke-${step.index}`,
     credentialId: enrollment.credentialId,
   })
-  const listed = await run.client.wire.request("directory.grants", {})
-  const kept = listed.grants?.find((each) => each.receiverId === live?.receiverId)
+  const kept =
+    live &&
+    (await findDirectoryGrant(
+      run.client.wire,
+      (each) => each.receiverId === live.receiverId,
+    ))
   if (!live || !kept || kept.path !== undefined || kept.capabilities.length !== 0)
     failures.push(
-      `a revoked folder grant is not listed as revoked: ${JSON.stringify(listed)}`,
+      `a revoked folder grant is not listed as revoked: ${JSON.stringify(kept)}`,
     )
   else log(`folder ${folder} read, refused outside, written and revoked`)
 }

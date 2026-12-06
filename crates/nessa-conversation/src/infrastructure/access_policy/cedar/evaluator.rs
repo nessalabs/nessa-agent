@@ -767,6 +767,12 @@ fn context(
     if hosted {
         pairs.push(("hosted".to_owned(), RestrictedExpression::new_bool(true)));
     }
+    if ask.request.team_profiles {
+        pairs.push((
+            "teamProfiles".to_owned(),
+            RestrictedExpression::new_bool(true),
+        ));
+    }
     if let Some(role) = ask.request.actor_role {
         let role = match role {
             MembershipRole::Admin => "admin",
@@ -787,6 +793,15 @@ fn context(
                     "connectors",
                     RestrictedExpression::new_set(profile.connectors.iter().copied().map(string)),
                 ),
+            ])?,
+        ));
+    }
+    if let Some(owner) = ask.request.chat_owner {
+        pairs.push((
+            "chat".to_owned(),
+            record([
+                ("owner", reference(owner_uid(owner)?)),
+                ("ownerKind", string(owner.kind())),
             ])?,
         ));
     }

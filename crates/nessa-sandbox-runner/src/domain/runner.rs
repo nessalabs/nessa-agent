@@ -17,11 +17,11 @@ use nessa_protocol::{
 
 use crate::domain::egress::allows;
 
-pub const MAX_UNACKED_BYTES: u64 = 4 * 1024 * 1024;
+pub const MAX_UNACKED_BYTES: u64 = nessa_protocol::sandbox_runner::MAX_UNACKED_OUTPUT_BYTES;
 pub const KEEPALIVE_MS: u64 = nessa_protocol::lease::KEEPALIVE_INTERVAL.as_millis() as u64;
 pub const SILENCE_MS: u64 = nessa_protocol::lease::SILENCE_LIMIT.as_millis() as u64;
-pub const GRACE_MS: u64 = 2 * SILENCE_MS;
-pub const ACP_CHANNEL: &str = "acp";
+pub const GRACE_MS: u64 = nessa_protocol::sandbox_runner::RUN_GRACE.as_millis() as u64;
+pub use nessa_protocol::sandbox_runner::{ACP_CHANNEL, MCP_CHANNEL_PREFIX};
 pub const ROOT_UID: u32 = 0;
 pub const HELPER_V1: u8 = nessa_agent_launch::protocol::HELPER_VERSION;
 pub const OWED_RUNS: usize = 4;
@@ -237,6 +237,8 @@ struct OutStream {
     next_seq: u64,
     unacked: VecDeque<(u64, Data)>,
     closed: bool,
+    unread: bool,
+    answered: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -619,6 +621,10 @@ impl Runner {
                 if input.seq > *next {
                     return;
                 }
+                run.outputs
+                    .entry(input.channel.clone())
+                    .or_default()
+                    .answered = true;
                 if input.seq == *next {
                     *next += 1;
                     effects.push(Effect::WriteInput {
@@ -636,11 +642,22 @@ impl Runner {
                 self.send(RunnerFrame::Ack(ack), effects);
             }
             LeaderFrame::InputClosed(closed) => {
-                if self
+                if let Some(run) = self
                     .runs
-                    .get(&closed.run)
-                    .is_some_and(|run| run.cmd_epoch == closed.cmd_epoch)
+                    .get_mut(&closed.run)
+                    .filter(|run| run.cmd_epoch == closed.cmd_epoch)
                 {
+                    if closed.channel.starts_with(MCP_CHANNEL_PREFIX) {
+                        let stream = run.outputs.entry(closed.channel.clone()).or_default();
+                        stream.answered = true;
+                        stream.unread = true;
+                        let freed: u64 = stream
+                            .unacked
+                            .drain(..)
+                            .map(|(_, data)| data.0.len() as u64)
+                            .sum();
+                        run.unacked_bytes = run.unacked_bytes.saturating_sub(freed);
+                    }
                     effects.push(Effect::CloseInput {
                         run: closed.run,
                         channel: closed.channel,
@@ -662,6 +679,7 @@ impl Runner {
                         return;
                     }
                     if let Some(stream) = run.outputs.get_mut(&ack.channel) {
+                        stream.answered = true;
                         while stream
                             .unacked
                             .front()
@@ -836,6 +854,7 @@ impl Runner {
         if rose {
             self.owed.clear();
         } else {
+            self.settle_unanswered(effects);
             self.resume_streams(effects);
         }
         for frame in std::mem::take(&mut self.kept) {
@@ -860,6 +879,36 @@ impl Runner {
                 }),
                 effects,
             );
+        }
+    }
+
+    fn settle_unanswered(&mut self, effects: &mut Vec<Effect>) {
+        let adopted = self.adopted;
+        for (name, run) in &mut self.runs {
+            if run.cmd_epoch != adopted || !matches!(run.phase, Phase::Live | Phase::Stopping) {
+                continue;
+            }
+            let mut freed = 0u64;
+            for (channel, stream) in &mut run.outputs {
+                if !channel.starts_with(MCP_CHANNEL_PREFIX)
+                    || stream.answered
+                    || stream.closed
+                    || stream.unread
+                {
+                    continue;
+                }
+                stream.unread = true;
+                freed += stream
+                    .unacked
+                    .drain(..)
+                    .map(|(_, data)| data.0.len() as u64)
+                    .sum::<u64>();
+                effects.push(Effect::CloseInput {
+                    run: name.clone(),
+                    channel: channel.clone(),
+                });
+            }
+            run.unacked_bytes = run.unacked_bytes.saturating_sub(freed);
         }
     }
 
@@ -1146,7 +1195,7 @@ impl Runner {
             return;
         }
         let stream = run.outputs.entry(channel.to_owned()).or_default();
-        if stream.closed {
+        if stream.closed || stream.unread {
             return;
         }
         let mut frames = Vec::new();
@@ -1185,6 +1234,14 @@ impl Runner {
             return;
         }
         stream.closed = true;
+        if channel.starts_with(MCP_CHANNEL_PREFIX) {
+            let freed: u64 = stream
+                .unacked
+                .drain(..)
+                .map(|(_, data)| data.0.len() as u64)
+                .sum();
+            run.unacked_bytes = run.unacked_bytes.saturating_sub(freed);
+        }
         let closed = OutputClosed {
             run: name.to_owned(),
             cmd_epoch: run.cmd_epoch,
@@ -1294,7 +1351,7 @@ impl Runner {
         let Some(run) = self.runs.get_mut(&name) else {
             return;
         };
-        let channel = format!("mcp:{}", run.mcp_next);
+        let channel = format!("{MCP_CHANNEL_PREFIX}{}", run.mcp_next);
         run.mcp_next += 1;
         let opened = McpOpened {
             run: name.clone(),

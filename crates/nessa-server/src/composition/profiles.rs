@@ -5,12 +5,14 @@ use nessa_auth::domain::OrganizationId;
 use nessa_gateway::conversation::application::agent_profiles::{
     OrganizationGroups, OrganizationRoot, TeamProfiles,
 };
+use nessa_gateway::conversation::application::model_accounts::ModelAccountStore;
 use nessa_gateway::conversation::infrastructure::agent_profiles::TeamProfileStore;
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
 use std::sync::{Arc, Weak};
 
 pub(crate) struct ComposedProfiles {
     pub(crate) team: TeamProfiles,
+    pub(crate) accounts: Arc<dyn ModelAccountStore>,
     pub(crate) work: WorkStore,
 }
 
@@ -28,7 +30,9 @@ pub(crate) fn compose(
             bindings: store.clone(),
             connectors: store.clone(),
             roots: Arc::new(RegistryGroups(groups)),
+            accounts: store.clone(),
         },
+        accounts: store.clone(),
         work: WorkStore::Open(store),
     })
 }

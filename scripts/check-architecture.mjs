@@ -43,6 +43,7 @@ import { tsconfigTextViolations } from "./nessa-ui-paths.mjs"
 import { logicalGatewayFailures } from "./architecture/logical-gateway.mjs"
 import { storeOwnerFailures } from "./architecture/store-owners.mjs"
 import { radixIndexViolations } from "./architecture/radix-index.mjs"
+import { linkedPackages, tenantGlobalFailures } from "./architecture/tenant-globals.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const src = join(root, "src")
@@ -555,6 +556,14 @@ for (const crate of readdirSync(join(root, "crates"))) {
 
 for (const failure of logicalGatewayFailures(root, rustSources)) failures.push(failure)
 for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
+{
+  const linked = linkedPackages(metadata.packages)
+  const roots = metadata.packages
+    .filter((pkg) => linked.has(pkg.name))
+    .map((pkg) => `${rel(dirname(pkg.manifest_path))}/src`)
+  for (const failure of tenantGlobalFailures(rustSources, { roots, tests: rustTests }))
+    failures.push(failure)
+}
 
 {
   const product = (name) =>

@@ -97,19 +97,26 @@ the copied fences and would pass them. And `u_<D>` is not copied, so its rows
 outlive the restore while the ids they are keyed by (a successor turn's id is
 derived from its predecessor) are issued again.
 
+As built, the fenced SQL stores each have a schema of their own
+(`s<store>_<D>`), and the copy takes them with `d_<D>` and `r_<D>`. The copy
+leaves the three liveness tables of `d_<D>` alone (the lease row, the replica
+incarnations and the leader route): they hold nothing from T. So the lease row
+is never rolled back at all. It keeps the admin replica's live epoch and gets a
+fresh store incarnation, which is the model's `lease' = [inc, epoch]` step.
+
 ## Who owns what
 
 | Fact | Owner | Others |
 |---|---|---|
 | The term a leader holds: (store incarnation, epoch) | the lease row in `d_<D>` | runners, the egress proxy, every fence |
-| The store incarnation | the lease row (locally the file `deployment.incarnation`). Three writers: schema creation (the first incarnation; locally `LocalLease` when the file is absent), `nessa deployment recreate` with it, and a restore: `adopt_restore` for a hosted one, the accept step of a local `BackupRestore` | tokens, sandboxes and `u_<D>` keys carry it, never choose it |
+| The store incarnation | the lease row (locally the file `deployment.incarnation`). Three writers: schema creation (the first incarnation; locally `LocalLease` when the file is absent), `nessa deployment recreate` with it (at an epoch above the old lease epoch and every fence, so the epoch never goes back), and a restore: `adopt_restore` for a hosted one, the accept step of a local `BackupRestore` | tokens, sandboxes and `u_<D>` keys carry it, never choose it |
 | The restored epoch | `adopt_restore`: the epoch of the grant it took on the live lease row | every copied fence is raised to it in the copy transaction |
 | Which sandboxes exist | the `SandboxProvider`, listed by the deployment label | the leader's sandbox records |
 | Model usage, revocations, refusals | `u_<D>`, never copied by a restore; revocation and refusal keys carry the store incarnation | budgets, admin views, the leader's admission read |
 | Blob bytes | the blob store; deleted only by the attachments collector, never inside the restore window | restored references |
 | Browser sessions | `BrowserSessionStore` in `d_<D>` | cookies |
 | Membership | the identity provider; the registry copy follows the directory feed | sign-in admission |
-| The restore window | the cell manifest (`restore_window_hours`) | the provider's PITR retention, the blob collector's grace |
+| The restore window | the AWS stack (the database's backup retention, `deploy/aws/cdk/lib/data.ts`); `NESSA_RESTORE_WINDOW_HOURS` will carry it to the gateway once the collector reads it | the provider's PITR retention, the blob collector's grace |
 
 ## Steps
 

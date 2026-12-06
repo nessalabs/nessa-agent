@@ -199,11 +199,15 @@ pub enum AccessAction {
     SetProfile,
     Steer,
     ConnectorUse,
+    SandboxReset,
+    /// Choose the agent or model a conversation runs (`setModel`,
+    /// `switchAgent`): a team chat runs its profile's.
+    ChooseRuntime,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 45] = [
+    pub const ALL: [Self; 47] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -249,6 +253,8 @@ impl AccessAction {
         Self::SetProfile,
         Self::Steer,
         Self::ConnectorUse,
+        Self::SandboxReset,
+        Self::ChooseRuntime,
     ];
 
     /// The action's name, as the policy spells it.
@@ -298,7 +304,9 @@ impl AccessAction {
             Self::ConnectorManage => "connector.manage",
             Self::SetProfile => "conversation.set_profile",
             Self::Steer => "conversation.steer",
+            Self::ChooseRuntime => "conversation.choose_runtime",
             Self::ConnectorUse => "connector.use",
+            Self::SandboxReset => "sandbox.reset",
         }
     }
 }
@@ -439,6 +447,10 @@ pub struct RequestShape<'a> {
     pub actor_role: Option<MembershipRole>,
     pub profile: Option<ProfileFact<'a>>,
     pub connector: Option<ConnectorFact<'a>>,
+    /// For a turn's use of a connector, who owns the chat the turn runs in.
+    pub chat_owner: Option<&'a OwnerRef>,
+    /// The gateway binds team chats to team profiles.
+    pub team_profiles: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

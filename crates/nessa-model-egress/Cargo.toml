@@ -16,8 +16,10 @@ base64 = "0.22"
 bytes = "1"
 futures-util = "0.3"
 getrandom = "0.3"
+hyper-util = { version = "0.1", features = ["server-auto", "http1", "http2", "tokio", "service"] }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-deployment = { path = "../nessa-deployment" }
+nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-postgres = { path = "../nessa-postgres" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
@@ -25,14 +27,17 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 ring = "=0.17.14"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tokio = { version = "1", features = ["net", "rt", "sync", "time"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tracing = "0.1"
+x509-parser = "0.18"
 zeroize = "=1.9.0"
 
 [dev-dependencies]
-nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-model-egress = { path = ".", features = ["contract-tests"] }
+nessa-sandbox = { path = "../nessa-sandbox" }
+rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "net", "rt", "rt-multi-thread", "time"] }
 

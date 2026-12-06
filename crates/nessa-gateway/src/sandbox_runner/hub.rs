@@ -31,14 +31,19 @@ use tokio::{
 use super::{GitCredentialSource, TurnTokenMinter};
 
 pub trait RunnerFrames: Send + Sync + 'static {
-    fn frame(&self, key: &InstanceKey, frame: RunnerFrame);
+    fn frame(&self, key: &InstanceKey, connection: u64, frame: RunnerFrame);
+    fn closed(&self, key: &InstanceKey, connection: u64);
 }
 
 pub struct DropRunFrames;
 
 impl RunnerFrames for DropRunFrames {
-    fn frame(&self, key: &InstanceKey, frame: RunnerFrame) {
-        tracing::debug!(sandbox = %key, ?frame, "no conversation reads this sandbox's frames yet");
+    fn frame(&self, key: &InstanceKey, connection: u64, frame: RunnerFrame) {
+        tracing::debug!(sandbox = %key, connection, ?frame, "no conversation reads this sandbox's frames");
+    }
+
+    fn closed(&self, key: &InstanceKey, connection: u64) {
+        tracing::debug!(sandbox = %key, connection, "a runner connection closed");
     }
 }
 
@@ -98,6 +103,7 @@ struct Links {
     derivations: u64,
     derived: BTreeMap<SandboxId, u64>,
     holds: BTreeMap<SandboxId, u64>,
+    uploaded: BTreeMap<SandboxId, (InstanceKey, String, RunnerSnapshot)>,
 }
 
 impl Links {
@@ -147,6 +153,14 @@ impl RunnerHub {
         &self.admission
     }
 
+    pub fn uploaded(&self, key: &InstanceKey, upload: &str) -> Option<RunnerSnapshot> {
+        self.links()
+            .uploaded
+            .get(&key.sandbox)
+            .filter(|(of, id, _)| of == key && id == upload)
+            .map(|(_, _, taken)| taken.clone())
+    }
+
     fn links(&self) -> MutexGuard<'_, Links> {
         self.links
             .lock()
@@ -154,14 +168,38 @@ impl RunnerHub {
     }
 
     pub fn send(&self, key: &InstanceKey, frame: LeaderFrame) -> Result<(), NotSent> {
+        self.send_on(key, None, frame)
+    }
+
+    pub fn send_to(
+        &self,
+        key: &InstanceKey,
+        connection: u64,
+        frame: LeaderFrame,
+    ) -> Result<(), NotSent> {
+        self.send_on(key, Some(connection), frame)
+    }
+
+    fn send_on(
+        &self,
+        key: &InstanceKey,
+        connection: Option<u64>,
+        frame: LeaderFrame,
+    ) -> Result<(), NotSent> {
         let links = self.links();
         let live = links
             .live
             .get(&key.sandbox)
-            .filter(|live| &live.key == key && live.closing.get().is_none())
+            .filter(|live| {
+                &live.key == key
+                    && live.closing.get().is_none()
+                    && connection.is_none_or(|connection| live.connection == connection)
+            })
             .ok_or(NotSent::NotConnected)?;
-        if matches!(frame, LeaderFrame::Launch(_) | LeaderFrame::RunBound(_))
-            && (links.holds.contains_key(&key.sandbox) || !live.snapshots.is_empty())
+        if matches!(
+            frame,
+            LeaderFrame::Launch(_) | LeaderFrame::StartTask(_) | LeaderFrame::RunBound(_)
+        ) && (links.holds.contains_key(&key.sandbox) || !live.snapshots.is_empty())
         {
             return Err(NotSent::Snapshotting);
         }
@@ -170,15 +208,43 @@ impl RunnerHub {
             .map_err(|_| NotSent::NotConnected)
     }
 
+    pub async fn refresh_moved(&self, key: &InstanceKey, connection: u64) -> Result<(), NotSent> {
+        let (admitted, held) = {
+            let links = self.links();
+            let live = links
+                .live
+                .get(&key.sandbox)
+                .filter(|live| &live.key == key && live.connection == connection)
+                .ok_or(NotSent::NotConnected)?;
+            (live.admitted.clone(), live.allow.asked.clone())
+        };
+        if let Ok(asks) = self.admission.asks(&admitted).await {
+            let unmoved = self
+                .links()
+                .live
+                .get(&key.sandbox)
+                .filter(|live| &live.key == key && live.connection == connection)
+                .map(|live| live.allow.asked == held && held == asks);
+            match unmoved {
+                None => return Err(NotSent::NotConnected),
+                Some(true) => return Ok(()),
+                Some(false) => {}
+            }
+        }
+        self.refresh_on(key, Some(connection)).await
+    }
+
     pub async fn refresh_egress(&self, key: &InstanceKey) -> Result<(), NotSent> {
+        self.refresh_on(key, None).await
+    }
+
+    async fn refresh_on(&self, key: &InstanceKey, only: Option<u64>) -> Result<(), NotSent> {
         let (admitted, connection, revision) = {
             let mut links = self.links();
             links.derive(&key.sandbox);
-            if !links
-                .live
-                .get(&key.sandbox)
-                .is_some_and(|live| &live.key == key)
-            {
+            if !links.live.get(&key.sandbox).is_some_and(|live| {
+                &live.key == key && only.is_none_or(|only| live.connection == only)
+            }) {
                 return Err(NotSent::NotConnected);
             }
             let live = links
@@ -270,7 +336,8 @@ impl RunnerHub {
             self.unregister(&admitted.key, connection);
             return;
         }
-        self.frames.frame(&admitted.key, RunnerFrame::Hello(hello));
+        self.frames
+            .frame(&admitted.key, connection, RunnerFrame::Hello(hello));
         if stale {
             let hub = Arc::clone(&self);
             let key = admitted.key.clone();
@@ -353,6 +420,11 @@ impl RunnerHub {
     }
 
     fn unregister(&self, key: &InstanceKey, connection: u64) {
+        self.forget(key, connection);
+        self.frames.closed(key, connection);
+    }
+
+    fn forget(&self, key: &InstanceKey, connection: u64) {
         let mut links = self.links();
         let retired = match links.live.get(&key.sandbox) {
             Some(live) if live.connection == connection => live.retired,
@@ -595,7 +667,7 @@ impl RunnerHub {
                 reason: RefusedReason::ProtocolMismatch,
             })),
             other => {
-                self.frames.frame(&admitted.key, other);
+                self.frames.frame(&admitted.key, connection, other);
                 None
             }
         }
@@ -616,7 +688,7 @@ impl RunnerHub {
         if request.conversation_id != admitted.conversation {
             return refused(MintRefusal::RunNotLive);
         }
-        self.turn_tokens.mint(admitted, request).await
+        self.turn_tokens.mint(admitted, request, term).await
     }
 
     fn settle_snapshot(&self, key: &InstanceKey, request: String, answer: SnapshotAnswer) {
@@ -781,6 +853,7 @@ impl RunnerLink for RunnerHub {
     ) -> Result<RunnerSnapshot, ControllerError> {
         let epoch = self.admission.controller().term().epoch.get();
         let (sender, answer) = oneshot::channel();
+        let upload_id = upload.as_ref().map(|upload| upload.id.clone());
         let request = {
             let mut links = self.links();
             links.next += 1;
@@ -824,12 +897,24 @@ impl RunnerLink for RunnerHub {
             }
         };
         match answered {
-            Ok(snapshotted) if snapshotted.cmd_epoch == epoch => Ok(RunnerSnapshot {
-                bytes: snapshotted.bytes,
-                sha256: nessa_sandbox::domain::parse_hex(&snapshotted.sha256).ok_or_else(|| {
-                    ControllerError::Runner("a snapshot digest is not sha256 hex".to_owned())
-                })?,
-            }),
+            Ok(snapshotted) if snapshotted.cmd_epoch == epoch => {
+                let taken = RunnerSnapshot {
+                    bytes: snapshotted.bytes,
+                    sha256: nessa_sandbox::domain::parse_hex(&snapshotted.sha256).ok_or_else(
+                        || {
+                            ControllerError::Runner(
+                                "a snapshot digest is not sha256 hex".to_owned(),
+                            )
+                        },
+                    )?,
+                };
+                if let Some(id) = upload_id {
+                    self.links()
+                        .uploaded
+                        .insert(key.sandbox.clone(), (key.clone(), id, taken.clone()));
+                }
+                Ok(taken)
+            }
             Ok(_) => Err(ControllerError::Runner(
                 "a snapshot answered another epoch's request".to_owned(),
             )),

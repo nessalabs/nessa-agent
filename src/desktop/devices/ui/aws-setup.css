@@ -1,0 +1,103 @@
+.aws-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  transition:
+    opacity var(--nessa-motion-duration-normal) var(--nessa-motion-easing-standard),
+    transform var(--nessa-motion-duration-normal) var(--nessa-motion-easing-standard);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+:root[data-motion="reduced"] .aws-page {
+  transition: none;
+}
+
+.aws-page:focus {
+  outline: none;
+}
+
+.aws-profiles {
+  display: grid;
+  gap: 10px;
+}
+
+.aws-profile-words {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.aws-profile-name {
+  overflow: hidden;
+  font-size: var(--desktop-text-body);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aws-profile-detail {
+  font-size: var(--desktop-text-footnote);
+}
+
+.aws-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 16px;
+}
+
+.aws-field {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.aws-form > .aws-note,
+.aws-form > .devices-actions {
+  grid-column: 1 / -1;
+}
+
+.aws-field-label {
+  font-weight: 500;
+}
+
+.aws-field-note,
+.aws-note {
+  font-size: var(--desktop-text-footnote);
+}
+
+.aws-work-row[data-state="waiting"] {
+  opacity: 0.6;
+}
+
+.aws-done svg {
+  width: 14px;
+  height: 14px;
+}
+
+.aws-done {
+  display: flex;
+  color: var(--nessa-step-done);
+}
+
+.aws-said {
+  display: grid;
+  gap: 6px;
+}
+
+.aws-said:empty {
+  display: none;
+}
+
+.aws-said p {
+  margin: 0;
+}
+
+.aws-loading {
+  font-size: var(--desktop-text-body);
+}

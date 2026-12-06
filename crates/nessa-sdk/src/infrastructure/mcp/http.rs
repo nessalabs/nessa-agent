@@ -831,7 +831,7 @@ impl HttpSession {
             Err(error) => return SendOutcome::End(error),
         };
         let mut headers = vec![("Content-Type".into(), "application/json".into())];
-        if let Some(bearer) = bearer {
+        if let Some(bearer) = &bearer {
             headers.push(("Authorization".into(), format!("Bearer {}", bearer.token())));
         }
         match self
@@ -847,13 +847,19 @@ impl HttpSession {
             Ok(response) if response.status == 202 || (200..300).contains(&response.status) => {
                 SendOutcome::Done
             }
-            Ok(response) if response.status == 403 => self.refuse_scope(response).await,
+            Ok(response) if response.status == 403 => {
+                self.refuse_scope(response, bearer.as_ref()).await
+            }
             Ok(response) if response.status == 401 => {
                 let challenge = response
                     .header("www-authenticate")
                     .unwrap_or("Bearer")
                     .to_owned();
-                match self.authorization.rejected(self.server, &challenge).await {
+                match self
+                    .authorization
+                    .rejected_sent(self.server, bearer.as_ref(), &challenge)
+                    .await
+                {
                     Ok(Some(retry)) => {
                         let mut headers = vec![("Content-Type".into(), "application/json".into())];
                         headers.push(("Authorization".into(), format!("Bearer {}", retry.token())));
@@ -872,7 +878,9 @@ impl HttpSession {
                             {
                                 SendOutcome::Done
                             }
-                            Ok(again) if again.status == 403 => self.refuse_scope(again).await,
+                            Ok(again) if again.status == 403 => {
+                                self.refuse_scope(again, Some(&retry)).await
+                            }
                             Ok(again) if again.status >= 500 => {
                                 server_error(body_is_initialize(body), id)
                             }
@@ -895,13 +903,13 @@ impl HttpSession {
         }
     }
 
-    async fn refuse_scope(&self, response: HttpResponse) -> SendOutcome {
+    async fn refuse_scope(&self, response: HttpResponse, sent: Option<&Bearer>) -> SendOutcome {
         let challenge = response
             .header("www-authenticate")
             .unwrap_or("Bearer")
             .to_owned();
         self.authorization
-            .insufficient_scope(self.server, &challenge)
+            .insufficient_scope_sent(self.server, sent, &challenge)
             .await;
         SendOutcome::End(McpError::InsufficientScope)
     }
@@ -1837,7 +1845,9 @@ async fn authorized_modern_post(
                 .unwrap_or("Bearer")
                 .to_owned();
             drop(response);
-            bearer = authorization.rejected(server, &challenge).await?;
+            bearer = authorization
+                .rejected_sent(server, bearer.as_ref(), &challenge)
+                .await?;
             if bearer.is_some() {
                 continue;
             }
@@ -1849,7 +1859,9 @@ async fn authorized_modern_post(
                 .unwrap_or("Bearer")
                 .to_owned();
             drop(response);
-            authorization.insufficient_scope(server, &challenge).await;
+            authorization
+                .insufficient_scope_sent(server, bearer.as_ref(), &challenge)
+                .await;
             return Err(McpError::InsufficientScope);
         }
         if matches!(response.status, 400 | 404 | 405)

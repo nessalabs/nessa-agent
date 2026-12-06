@@ -485,6 +485,42 @@ async fn servers_that_cannot_be_launched_as_configured_are_an_agent_error_naming
 
 /// A hello for the server `name` with the digest `configuration`, naming
 /// `token`, is refused for `reason`.
+struct EveryChatPersonal;
+
+#[async_trait::async_trait]
+impl crate::mcp_servers::infrastructure::TeamRelay for EveryChatPersonal {
+    async fn session(
+        &self,
+        _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
+    ) -> crate::mcp_servers::application::TeamSession {
+        crate::mcp_servers::application::TeamSession::Personal
+    }
+    async fn admit(
+        &self,
+        _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
+        _: &nessa_mcp_authorization::application::team_connectors::ConnectorId,
+        _: &str,
+    ) -> Result<crate::mcp_servers::application::TeamStandIn, String> {
+        Err("no team".into())
+    }
+    async fn open(
+        &self,
+        _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
+        _: &crate::mcp_servers::application::TeamStandIn,
+        _: nessa_sdk::infrastructure::mcp::McpOwner,
+    ) -> Result<nessa_sdk::infrastructure::mcp::McpSession, nessa_sdk::infrastructure::mcp::McpError>
+    {
+        Err(nessa_sdk::infrastructure::mcp::McpError::Unreachable)
+    }
+}
+
+/// The composed relay, told every chat is a person's, as composition tells
+/// it once the conversation service is up.
+fn wired(composed: &super::McpComposition) {
+    let relay: Arc<dyn crate::mcp_servers::infrastructure::TeamRelay> = Arc::new(EveryChatPersonal);
+    assert!(composed.team.set(relay).is_ok());
+}
+
 async fn refused(
     composed: &super::McpComposition,
     name: &str,
@@ -532,6 +568,7 @@ async fn s18_with_no_server_configured_the_relay_exists_and_a_server_added_reach
     .await
     .unwrap()
     .expect("the relay is composed with no server configured");
+    wired(&composed);
     assert!(opened(&config).is_empty());
     let added = server("mcptest", &["/s.mjs"]);
     let (_grant, token) = token(&config);
@@ -570,6 +607,7 @@ async fn s11_to_s13_a_replaced_set_reaches_the_next_open_and_old_stand_ins_are_r
     .await
     .unwrap()
     .expect("composed");
+    wired(&composed);
     let (_grant, token) = token(&config);
     let before = handed_digest(&config, "mcptest");
     // S11: edited.

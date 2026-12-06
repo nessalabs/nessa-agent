@@ -304,7 +304,6 @@ test("a step names its file: a stress-steps module, or a path of its own", () =>
     stepPath("enterprise-chaos"),
     "verification/desktop/scripts/enterprise-chaos.mjs",
   )
-  assert.equal(stepPath("hosted-image"), ".github/workflows/hosted-gateway.yml")
   for (const inherited of ["constructor", "toString", "__proto__"])
     assert.equal(
       stepPath(inherited),
@@ -341,9 +340,7 @@ test("a done phase names no placeholder step, and every phase says whether it is
   assert.equal(doneViolations(done, read).length, 1)
   delete done.phases["P2-1"].done
   assert.match(doneViolations(done, read)[0], /P2-1: "done" must be true or false/)
-  assert.ok(
-    PLACEHOLDER.test('on: workflow_dispatch\nenv:\n  NESSA_PLACEHOLDER: "P2-H"\n'),
-  )
+  assert.ok(PLACEHOLDER.test('export const placeholder = "P2-H"\n'))
 })
 
 test("the outcome page is rendered from the table", () => {

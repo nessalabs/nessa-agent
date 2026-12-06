@@ -87,7 +87,6 @@
         "crates/nessa-agent-launch/src/lib.rs",
         "crates/nessa-agent-launch/src/spec.rs",
         "crates/nessa-agent-launch/src/protocol.rs",
-        ".github/workflows/hosted-gateway.yml",
         "verification/desktop/scripts/enterprise-chaos.mjs",
         "verification/desktop/scripts/stress-steps/connectorRefresh.mjs",
         "verification/desktop/scripts/stress-steps/costLimitHard.mjs",
@@ -319,6 +318,7 @@
       ],
       "creates": [
         "crates/nessa-sql/",
+        "crates/nessa-secrets/",
         "crates/nessa-conversation/src/infrastructure/postgres/",
         "crates/nessa-conversation/src/application/ports/",
         "crates/nessa-issues/src/infrastructure/postgres/",
@@ -456,6 +456,7 @@
         "verification/desktop/scripts/chaos-actions/",
         "verification/desktop/scripts/stress-steps/egressLedger.mjs",
         "verification/desktop/scripts/stress-steps/egressBudget.mjs",
+        "verification/desktop/scripts/stress-steps/modelAccountKeys.mjs",
         "verification/desktop/scripts/stress-steps/egressFailover.mjs",
         "verification/desktop/scripts/stress-steps/payerFixed.mjs",
         "verification/desktop/scripts/stress-steps/egressTokenRefused.mjs",
@@ -487,6 +488,7 @@
         "teamProfile",
         "egressLedger",
         "egressBudget",
+        "modelAccountKeys",
         "egressFailover",
         "payerFixed",
         "egressTokenRefused",
@@ -547,16 +549,14 @@
         "two-replica",
         "enterprise-chaos"
       ],
-      "done": false
+      "done": true
     },
     "P2-H": {
       "title": "First hosted team gateway",
       "repository": "nessalabs/nessa-agent",
       "owns": [],
       "creates": [
-        "deploy/hosted/",
         "docs/guides/hosted-gateway/",
-        ".github/workflows/hosted-gateway.yml",
         "crates/nessa-server/src/composition/hosted.rs",
         "crates/nessa-server/src/composition/deployment_command.rs",
         "crates/nessa-gateway/src/core/served_origin.rs",
@@ -564,11 +564,16 @@
         "crates/nessa-deployment/src/application/administration.rs",
         "crates/nessa-postgres/src/administration.rs",
         "crates/nessa-kms-aws/",
-        "verification/desktop/scripts/lib/oci-launcher.mjs",
+        "crates/nessa-aws/",
+        "verification/desktop/scripts/stress-steps/secretsFailover.mjs",
         "verification/desktop/scripts/stress-fixtures/publicOrigin.mjs",
         "verification/desktop/scripts/stress-steps/publicOrigin.mjs",
         "verification/desktop/scripts/stress-steps/schemaRefusal.mjs",
-        "verification/desktop/scripts/stress-steps/hostedRestore.mjs"
+        "verification/desktop/scripts/stress-steps/hostedRestore.mjs",
+        "verification/desktop/scripts/stress-steps/sandboxHosted.mjs",
+        "verification/desktop/scripts/stress-steps/sandboxRootImport.mjs",
+        "verification/desktop/scripts/lib/hosted-cell.mjs",
+        "verification/desktop/scripts/lib/run-authority.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-0", "P2-1", "P2-2", "P2-3", "P2-4", "P2-5", "P2-6"],
@@ -577,9 +582,10 @@
         "publicOrigin",
         "schemaRefusal",
         "hostedRestore",
+        "sandboxHosted",
+        "sandboxRootImport",
         "restore",
-        "two-replica",
-        "hosted-image"
+        "two-replica"
       ],
       "done": false
     },
@@ -604,7 +610,8 @@
         "verification/desktop/scripts/stress-steps/twoOrgIsolation.mjs",
         "verification/desktop/scripts/stress-steps/twoOrgAgents.mjs",
         "verification/desktop/scripts/stress-steps/twoOrgTelemetry.mjs",
-        "verification/desktop/scripts/stress-steps/orgRetire.mjs"
+        "verification/desktop/scripts/stress-steps/orgRetire.mjs",
+        "verification/desktop/scripts/stress-steps/tenancyRace.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-2", "P2-3", "P2-5", "P2-6", "P2-H"],
@@ -614,6 +621,7 @@
         "twoOrgAgents",
         "twoOrgTelemetry",
         "orgRetire",
+        "tenancyRace",
         "two-replica"
       ],
       "done": false

@@ -169,6 +169,24 @@ mod tests {
     }
 
     #[test]
+    fn a_follow_answer_can_include_the_entire_admitted_rule() {
+        let ids: Vec<_> = (0..=FOLLOW_CONVERSATIONS)
+            .map(|n| format!("00000000-0000-4000-8000-{n:012x}"))
+            .collect();
+        assert_eq!(
+            FollowRule::new(ids[..FOLLOW_CONVERSATIONS].to_vec(), FOLLOW_KEEP_MIN)
+                .unwrap()
+                .conversations()
+                .len(),
+            FOLLOW_CONVERSATIONS
+        );
+        assert_eq!(
+            FollowRule::new(ids, FOLLOW_KEEP_MIN).unwrap_err(),
+            FollowRuleError::TooMany
+        );
+    }
+
+    #[test]
     fn a_rule_stores_a_sorted_set_and_refuses_a_wider_keep() {
         let rule = FollowRule::new(vec![id(2), id(1)], FOLLOW_KEEP_MIN).unwrap();
         assert_eq!(rule.conversations(), &[id(1), id(2)]);

@@ -146,8 +146,9 @@
 //! the adapter.
 pub mod agent_profiles;
 mod app_reviews;
+pub mod model_accounts;
 mod team_turn;
-pub use team_turn::{FactsError, TeamTurnFacts};
+pub use team_turn::{FactsError, StartRefusal, TeamTurnFacts, TeamTurnStart};
 mod audit_records;
 mod change_watch;
 /// The room an app's review takes of a view, which the schema states too.
@@ -165,6 +166,8 @@ pub use agent_tools::{
     MAX_AGENT_TOOL_ADMISSIONS, MAX_EVENT_READERS,
 };
 mod app_call_policy;
+mod connector_use_audit;
+pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};
 mod catalogue_read;
 mod changes_audit;
 pub use changes_audit::{ChangesAudit, ChangesAuditRecord};
@@ -185,7 +188,14 @@ pub use ports::{ConversationAdmissionSnapshot, ConversationAdmissionToken, Revie
 mod passive_read;
 mod permission_rules;
 pub use passive_read::AdmittedCatalogueRead;
+mod local_team;
+mod org_sandbox;
+pub use local_team::LocalTeamRuns;
 mod placement;
+pub use org_sandbox::{
+    OrgSandboxes, SandboxFuture, SandboxOpen, SandboxPhase, SandboxResetError, SandboxRun,
+    SandboxView,
+};
 mod ports;
 mod publish_file;
 pub use publish_file::{
@@ -249,7 +259,6 @@ pub use workspace_windows::{
 };
 // Input resolution holds a lease on every host, independently of composition.
 pub use environment::LeaseHold;
-#[cfg(any(unix, test, feature = "test-support"))]
 pub use environment::{
     EnvironmentDeclaration, EnvironmentLease, GrantedTerms, LeaseRelease, LeaseScope,
 };
@@ -271,10 +280,7 @@ pub use app_call_policy::{
     admit_app_question, message_skips_review, AppCallPolicyEvaluator, AppQuestion,
     UnreviewedMessage,
 };
-#[cfg(any(unix, test, feature = "test-support"))]
-pub use placement::Environments;
-#[cfg(any(unix, test, feature = "test-support"))]
-pub use placement::{ConversationPlaces, PlacementError};
+pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
 pub use agent_switches::{ConversationAgentSwitch, ConversationAgentSwitchState};
 pub use drive_tools::MAX_ADMITTED_POLICIES;
@@ -292,15 +298,16 @@ pub use ports::{
     AttachmentRelease, AttachmentReleaseCause, ChangeCursor, Changed, ChangedConversations,
     ConversationAttachments, ConversationCreation, ConversationCreationAudit,
     ConversationCreationAuditRecord, ConversationCreationCause, ConversationCreationDisposition,
-    ConversationDeletionAudit, ConversationDeletionAuditRecord, ConversationDeletionCause,
-    ConversationFileLinkAudit, ConversationFileLinkAuditRecord, ConversationFileLinkCause,
-    ConversationFileLinkState, ConversationFuture, ConversationListing,
+    ConversationCreations, ConversationDeletionAudit, ConversationDeletionAuditRecord,
+    ConversationDeletionCause, ConversationFileLinkAudit, ConversationFileLinkAuditRecord,
+    ConversationFileLinkCause, ConversationFileLinkState, ConversationFuture, ConversationListing,
     ConversationModeApplication, ConversationModeAudit, ConversationModeAuditPhase,
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
-    ConversationRepository, ConversationSummaries, HeldRange, HeldRangeError, ListedConversation,
-    ListedConversations, ObservationCursor, ObservedConversations, OwnerTransfer, RuntimeReadiness,
-    SentFrom, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, TurnUsage,
-    UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, UsageLedger, WaitingAutoPick,
+    ConversationRepository, ConversationSummaries, CreationCount, HeldRange, HeldRangeError,
+    ListedConversation, ListedConversations, ObservationCursor, ObservedConversations,
+    OwnerTransfer, RuntimeReadiness, SentFrom, SubmittedFile, SubmittedImage, SubmittedMessage,
+    SubmittedUpload, TurnUsage, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, UsageLedger,
+    WaitingAutoPick,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use provider_sessions::{
@@ -350,7 +357,7 @@ pub use service::{CommandStanding, LinkOrgError, SharedRefusal, SharedUse, Share
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use service::{
     ConversationProfiles, ListedConnector, ListedProfile, ProfileTarget, RegistryApplied,
-    RegistryCaller, TeamRegistryError, TurnProfile,
+    RegistryCaller, TeamRegistryError,
 };
 pub use service::{
     DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,

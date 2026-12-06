@@ -89,6 +89,7 @@ fn ready() -> ProductSessionReady {
         audience_id: "gateway".into(),
         expires_at: None,
         grants: vec![],
+        complete: true,
         methods: vec![],
     }
 }
@@ -101,9 +102,11 @@ fn settled_view(conversation: &str) -> ConversationView {
         conversation_id: conversation.into(),
         revision: "rev".into(),
         server_now_ms: 1,
+        sandbox: None,
         messages: vec![ConversationMessage {
             uploads: None,
             execution_id: "exec".into(),
+            turn: 0,
             user_text: "settled".into(),
             retried: None,
             resumed_from: None,
@@ -118,6 +121,7 @@ fn settled_view(conversation: &str) -> ConversationView {
             error: None,
             authentication_required: None,
             usage_limit: None,
+            turn_facts: None,
             required_work_failed: None,
             steering_target: None,
             parts: Vec::new(),

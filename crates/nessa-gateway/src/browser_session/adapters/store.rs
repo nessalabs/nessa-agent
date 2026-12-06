@@ -46,6 +46,7 @@ enum Reason {
     IdentityMismatch,
     InvalidCredential,
     Replaced,
+    Restored,
 }
 impl From<RemovalReason> for Reason {
     fn from(reason: RemovalReason) -> Self {
@@ -58,6 +59,7 @@ impl From<RemovalReason> for Reason {
             RemovalReason::InactiveMembership => Self::InactiveMembership,
             RemovalReason::IdentityMismatch => Self::IdentityMismatch,
             RemovalReason::InvalidCredential => Self::InvalidCredential,
+            RemovalReason::Restored => Self::Restored,
         }
     }
 }
@@ -270,6 +272,7 @@ impl From<SqlError> for JournalOpenError {
             },
             SqlError::Deposed => Self::Deposed,
             SqlError::Unavailable(_)
+            | SqlError::Unopened
             | SqlError::NotFound
             | SqlError::Constraint(_)
             | SqlError::Invalid(_) => Self::Unavailable,
@@ -394,6 +397,28 @@ impl PersistentSessions {
             Arc::new(Mutex::new(state)),
             Arc::new(Semaphore::new(1)),
         ))
+    }
+    pub async fn remove_all(&self, now: u64, reason: RemovalReason) -> Result<usize, AccessError> {
+        if reason != RemovalReason::Restored {
+            return Err(AccessError::Unavailable);
+        }
+        self.run(move |state| {
+            let changes: Vec<Change> = state
+                .sessions
+                .iter()
+                .map(|(id, session)| Change {
+                    id: id.clone(),
+                    before: Some(session.clone()),
+                    after: None,
+                    reason: Reason::Restored,
+                    initiator: None,
+                })
+                .collect();
+            let ended = changes.len();
+            state.commit(now, changes)?;
+            Ok(ended)
+        })
+        .await
     }
     fn memory() -> Self {
         Self(
@@ -576,6 +601,14 @@ impl State {
                     Some(_),
                     None,
                 ) => change.initiator.is_none(),
+                (Reason::Restored, Some(_), None) => {
+                    change.initiator.is_none()
+                        && record.changes.len() == self.sessions.len()
+                        && record
+                            .changes
+                            .iter()
+                            .all(|each| matches!(each.reason, Reason::Restored))
+                }
                 (Reason::Replaced, Some(before), None) => record.changes.iter().any(|candidate| {
                     matches!(candidate.reason, Reason::SignIn)
                         && candidate.after.as_ref().is_some_and(|after| {

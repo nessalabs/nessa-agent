@@ -26,6 +26,11 @@ import { createWorkspaceApi, type WorkspaceApi } from "./workspace-api.js"
 import { createTerminalApi, type TerminalApi } from "./terminal-api.js"
 import { createChannelApi, type ChannelApi } from "./channel-api.js"
 import { createCredentialApi, type CredentialApi } from "./credential-api.js"
+import { createAwsSetupApi, type AwsSetupApi } from "./aws-setup-api.js"
+import { createBudgetApi, type BudgetApi } from "./budget-api.js"
+import { createUsageApi, type UsageApi } from "../application/usage-api.js"
+import { checkedRequests } from "./checked-requests.js"
+import { createModelAccountApi, type ModelAccountApi } from "./model-account-api.js"
 import { createGroupApi, type GroupApi } from "./group-api.js"
 import { createTeamApi, type TeamApi } from "./team-api.js"
 import { createPeopleApi, type PeopleApi } from "./people-api.js"
@@ -106,6 +111,8 @@ export class NessaClient {
   readonly agent37: Agent37Api
   /** The cloud new thread VMs are made on: Boat or Agent37. */
   readonly cloud: CloudApi
+  /** Setting up a team gateway in the admin's own AWS account. */
+  readonly awsSetup: AwsSetupApi
   /** The hub's devices: its own machine and the workers paired to it. */
   readonly devices: DevicesApi
   /** How agents talk, at the Nessa level and per channel. */
@@ -138,6 +145,13 @@ export class NessaClient {
   readonly credentials: CredentialApi
   /** The organization's groups, for an organization admin. */
   readonly groups: GroupApi
+  /** The organization's cost limits and model usage, for an organization admin. */
+  readonly budgets: BudgetApi
+  /** Spend and work per organization, team or person, for an organization admin. */
+  readonly usage: UsageApi
+  /** Which model providers each group holds a key for, for an organization admin. */
+  readonly modelAccounts: ModelAccountApi
+  /** A team's agent profiles and connectors, for its members to pick and its admins to manage. */
   readonly team: TeamApi
   /** The names of the organization's people, for an organization admin. */
   readonly people: PeopleApi
@@ -184,6 +198,7 @@ export class NessaClient {
     this.boat = createBoatApi(wire)
     this.agent37 = createAgent37Api(wire)
     this.cloud = createCloudApi(wire)
+    this.awsSetup = createAwsSetupApi(wire)
     this.devices = createDevicesApi(wire)
     this.replyStyle = createReplyStyleApi(wire)
     this.changes = createChangesApi(wire)
@@ -199,6 +214,9 @@ export class NessaClient {
     this.apps = createAppsApi(wire)
     this.credentials = createCredentialApi(wire, newRequestId)
     this.groups = createGroupApi(wire)
+    this.budgets = createBudgetApi(wire)
+    this.usage = createUsageApi(checkedRequests(wire))
+    this.modelAccounts = createModelAccountApi(wire)
     this.team = createTeamApi(wire, newRequestId)
     this.people = createPeopleApi(wire)
     this.shares = createShareApi(wire)

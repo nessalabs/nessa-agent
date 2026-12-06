@@ -11,23 +11,18 @@ import {
 } from "../../issues/ui/project-page"
 import "../../issues/ui/project-page.css"
 import { useWorkspaceSelector } from "../../workspace"
-import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
+import { LOCAL_GATEWAY_ID, qualifyEntityId } from "../../workspace/model/gateway-id"
 import { lostAccess } from "../adapters/shares-gateway"
 import { OwnerMark, ReadFailure } from "../../teams"
 import {
   accessLabels,
   listedChats,
-  subjectName,
   type Share,
   type ShareAccess,
   type ShareSubject,
 } from "../model/shares"
-import { AccessEnded, useSharedViewer } from "./shared-access"
-import {
-  useReceivedShares,
-  useSharedProjectChats,
-  useShareCandidates,
-} from "./shares-context"
+import { AccessEnded, placeNames, SharedAway, useSharedViewer } from "./shared-access"
+import { useShareCandidates, type SharedPlace } from "./shares-context"
 
 type SharedTab = "chats" | "tasks"
 
@@ -39,21 +34,27 @@ const tabs: readonly SharedTab[] = ["chats", "tasks"]
  * its coordinator, and Tasks, the owner's board for this project. Chats are
  * the guest chats `share.chats` listed and open in the window's one chat
  * view; tasks open in the one issue view at the share's access. New chats,
- * new tabs and browser tabs are the owner's and are not offered.
+ * new tabs and browser tabs are the owner's and are not offered. Everything
+ * is read from the gateway that shared it (`gatewayId`, the window's own
+ * when absent), whichever way the window reaches it.
  */
 export function SharedProject({
   channelId,
+  gatewayId,
   share: opened,
   onOpenChat,
   onClose,
 }: {
   channelId: string
+  gatewayId?: string
   share: Share | undefined
-  onOpenChat: (conversationId: string) => void
+  /** Opens one of its chats, by the session id the window holds it under. */
+  onOpenChat: (sessionId: string) => void
   onClose: () => void
 }) {
   const work = { kind: "channel", id: channelId } as const
-  const { share, viewer, ended, refuse } = useSharedViewer(work, opened)
+  const { share, viewer, ended, refuse, place } = useSharedViewer(work, opened, gatewayId)
+  const [front, setFront] = useState<SharedTab>("chats")
   if (ended)
     return (
       <AccessEnded title={share?.title} endsAtMs={share?.endsAtMs} onClose={onClose} />
@@ -65,6 +66,9 @@ export function SharedProject({
       share={share}
       owner={share.owner}
       viewer={viewer}
+      place={place}
+      front={front}
+      onFront={setFront}
       onRefused={refuse}
       onOpenChat={onOpenChat}
     />
@@ -77,6 +81,9 @@ function SharedProjectPage({
   share,
   owner,
   viewer,
+  place,
+  front,
+  onFront: setFront,
   onRefused,
   onOpenChat,
 }: {
@@ -84,19 +91,27 @@ function SharedProjectPage({
   share: Share
   owner: ShareSubject
   viewer: ShareAccess
+  place: SharedPlace
+  /** The tab in front, kept by the page's owner so it outlives an ended share given back. */
+  front: SharedTab
+  onFront: (tab: SharedTab) => void
   onRefused: () => void
-  onOpenChat: (conversationId: string) => void
+  onOpenChat: (sessionId: string) => void
 }) {
-  const listed = useSharedProjectChats(channelId)
-  const { reread } = useReceivedShares()
+  const listed = place.projectChats(channelId)
+  const { gatewayId, reread } = place
   const guests = useWorkspaceSelector((root) => root.workspace.guests)
-  const sessions = useMemo(
-    () => listedChats(guests, listed.read, share.lead),
-    [guests, listed.read, share.lead],
+  const qualified = useCallback(
+    (conversationId: string) => qualifyEntityId(gatewayId, conversationId),
+    [gatewayId],
   )
+  const sessions = useMemo(
+    () => listedChats(guests, listed.read, share.lead, qualified),
+    [guests, listed.read, share.lead, qualified],
+  )
+  const lead = share.lead === undefined ? undefined : qualified(share.lead)
   const candidates = useShareCandidates()
   const known = candidates.kind === "read" ? candidates.value : undefined
-  const [front, setFront] = useState<SharedTab>("chats")
   const [page, setPage] = useState<string | null>(null)
   const [sort, setSort] = useState<ChatsSort>("activity")
   const refused = useCallback(
@@ -112,9 +127,10 @@ function SharedProjectPage({
     if (tab === "tasks" && front === "tasks") setPage(null)
     setFront(tab)
   }
-  const board = sharedBoard(owner, LOCAL_GATEWAY_ID, channelId)
+  const board = sharedBoard(owner, gatewayId, channelId)
   const name = share.title ?? "Untitled project"
-  const ownerName = subjectName(owner, known)
+  const names = placeNames(place, owner, known)
+  const ownerName = names.owner
   const tabId = (tab: SharedTab) => `project-tab-${channelId}-${tab}`
   return (
     <div
@@ -122,6 +138,7 @@ function SharedProjectPage({
       data-shared-project={channelId}
       data-access={viewer}
       data-front={front}
+      data-shared-gateway={gatewayId === LOCAL_GATEWAY_ID ? undefined : gatewayId}
     >
       <ProjectTabList
         strip={strip}
@@ -142,6 +159,7 @@ function SharedProjectPage({
             </span>
             <span className="shared-project-title">{name}</span>
             <span className="shared-project-access">{accessLabels[viewer]}</span>
+            {place.away ? <SharedAway name={place.title} what="project" /> : null}
           </div>
         }
         after={<span className="project-tabs-space" data-tauri-drag-region />}
@@ -170,11 +188,11 @@ function SharedProjectPage({
         {front === "chats" ? (
           listed.read === undefined &&
           listed.failedSeq === undefined &&
-          share.lead === undefined ? null : (
+          lead === undefined ? null : (
             <ChatsList
-              project={channelId}
+              project={qualified(channelId)}
               sessions={sessions}
-              lead={share.lead}
+              lead={lead}
               sort={sort}
               onSort={setSort}
               onPick={onOpenChat}
@@ -195,7 +213,9 @@ function SharedProjectPage({
             project={board}
             page={page}
             viewer={viewer}
-            nameOf={(personId) => subjectName({ kind: "person", id: personId }, known)}
+            nameOf={names.of}
+            whose={name}
+            away={place.away}
             onOpenPage={setPage}
             onClosePage={() => setPage(null)}
             onOpenThread={onOpenChat}

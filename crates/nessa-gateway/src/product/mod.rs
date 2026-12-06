@@ -65,24 +65,30 @@ pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
-    GatewayProver, GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState,
-    SessionSettings,
+    GatewayProver, GuestRoutes, HostedPeopleRoutes, InvalidSessionSettings, ProductDependencies,
+    ProductRouteState, SessionSettings,
 };
 
 mod agent37;
 mod boat;
+mod budgets;
 mod changes;
 mod channel;
 mod cloud;
+mod cloud_aws;
 mod cloud_boxes;
 mod conversation;
 mod directory;
 mod github;
 mod groups;
+mod id_page;
 mod installed_apps;
 mod issue_github;
 mod issue_source;
 mod issues;
+mod model_accounts;
+pub use budgets::BudgetRoutes;
+pub use model_accounts::ModelAccountRoutes;
 mod people;
 mod remote;
 mod team_profiles;
@@ -90,6 +96,7 @@ pub use issues::{
     entry_preview as issue_entry_preview, error_code as issue_error_code,
     wire_entry as issue_entry_wire, wire_issue as issue_wire,
 };
+pub use team_profiles::RegistryPresence;
 mod guest;
 mod guest_bridge_route;
 mod guest_dial;
@@ -120,5 +127,7 @@ pub use conversation::dispatch as dispatch_conversation;
 pub use socket::HostProductFixture;
 
 mod trusted_apps;
+mod usage;
+pub use usage::UsageRoutes;
 mod vault;
 pub use vault::VaultRoutes;

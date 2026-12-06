@@ -1,8 +1,10 @@
 use std::path::{Component, Path, PathBuf};
 
+use sha2::{Digest, Sha256};
+
 use nessa_agent_launch::protocol::{GIT_CREDENTIAL_SOCKET, TOKEN_SOCKET};
 
-pub const WORKSPACE: &str = "/workspace";
+pub use nessa_protocol::sandbox_runner::WORKSPACE;
 pub const NATIVE_STORE: &str = "/var/lib/nessa-runner/native";
 pub const RUN_DIRECTORY: &str = "/run/nessa";
 pub const TURNS: &str = "/run/nessa/turns";
@@ -10,9 +12,10 @@ pub const MCP_SOCKET: &str = "/run/nessa/mcp.sock";
 pub const CONTROL_SOCKET: &str = "/run/nessa/runner-control.sock";
 pub const TOKEN_HELPER: &str = "/opt/nessa/bin/nessa-token-helper";
 pub const GIT_CREDENTIAL_HELPER: &str = "/opt/nessa/bin/nessa-git-credential";
-pub const MCP_STAND_IN: &str = "/opt/nessa/bin/nessa-mcp-stand-in";
+pub const MCP_STAND_IN: &str = nessa_protocol::mcp_stand_in::IMAGE_PATH;
 pub const ARCHIVE_WORKSPACE: &str = "workspace";
 pub const ARCHIVE_NATIVE: &str = "native";
+pub const REBASED_SOCKETS: &str = "/tmp";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RunnerPaths {
@@ -27,7 +30,9 @@ impl RunnerPaths {
     }
 
     pub fn under(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self {
+            root: root.into().components().collect(),
+        }
     }
 
     pub fn is_system(&self) -> bool {
@@ -86,19 +91,30 @@ impl RunnerPaths {
     }
 
     pub fn token_socket(&self) -> PathBuf {
-        self.at(TOKEN_SOCKET)
+        self.socket(TOKEN_SOCKET)
     }
 
     pub fn git_credential_socket(&self) -> PathBuf {
-        self.at(GIT_CREDENTIAL_SOCKET)
+        self.socket(GIT_CREDENTIAL_SOCKET)
     }
 
     pub fn mcp_socket(&self) -> PathBuf {
-        self.at(MCP_SOCKET)
+        self.socket(MCP_SOCKET)
     }
 
     pub fn control_socket(&self) -> PathBuf {
-        self.at(CONTROL_SOCKET)
+        self.socket(CONTROL_SOCKET)
+    }
+
+    pub fn socket(&self, fixed: &str) -> PathBuf {
+        if self.is_system() {
+            return PathBuf::from(fixed);
+        }
+        let digest = Sha256::digest(self.root.as_os_str().as_encoded_bytes());
+        let name = Path::new(fixed).file_name().unwrap_or_default();
+        Path::new(REBASED_SOCKETS)
+            .join(format!("nessa-runner-{}", hex::encode(&digest[..8])))
+            .join(name)
     }
 
     pub fn archive_roots(&self) -> [(&'static str, PathBuf); 2] {
@@ -112,6 +128,37 @@ impl RunnerPaths {
 #[cfg(test)]
 mod cwd_tests {
     use super::*;
+
+    #[test]
+    fn spec_ttoken_006_a_helper_and_the_runner_name_the_same_socket_under_any_root() {
+        for paths in [
+            RunnerPaths::system(),
+            RunnerPaths::under("/a/long/rebased/root"),
+        ] {
+            assert_eq!(paths.socket(TOKEN_SOCKET), paths.token_socket());
+            assert_eq!(
+                paths.socket(GIT_CREDENTIAL_SOCKET),
+                paths.git_credential_socket()
+            );
+            assert_eq!(paths.socket(MCP_SOCKET), paths.mcp_socket());
+            assert_eq!(paths.socket(CONTROL_SOCKET), paths.control_socket());
+        }
+        let runner = RunnerPaths::under("/a/long/rebased/root");
+        let helper = RunnerPaths::under(runner.at("/"));
+        assert_eq!(helper.token_socket(), runner.token_socket());
+        assert_eq!(
+            helper.git_credential_socket(),
+            runner.git_credential_socket()
+        );
+        assert_eq!(runner.mcp_socket(), helper.mcp_socket());
+        assert_eq!(
+            runner.mcp_socket(),
+            RunnerPaths::under("/a/long/rebased/root/").mcp_socket()
+        );
+        let rebased = RunnerPaths::under("/a/long/rebased/root").mcp_socket();
+        assert!(rebased.starts_with(REBASED_SOCKETS));
+        assert!(rebased.as_os_str().len() < 100);
+    }
 
     #[test]
     fn a_task_cwd_resolves_parents_and_stays_in_the_workspace() {

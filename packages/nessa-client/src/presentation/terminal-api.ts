@@ -1,5 +1,5 @@
 import type { RpcRequester } from "../application/session-port.js"
-import { ProductMethod } from "../generated/product.js"
+import { bounds, ProductMethod } from "../generated/product.js"
 import type {
   TerminalOpenParams,
   TerminalResumeSettings,
@@ -122,6 +122,10 @@ function resumeState(answer: unknown): TerminalResumeState {
     !answer.saved.every(isSavedProgram)
   )
     throw new Error("Invalid terminal resume settings response")
+  if (answer.more && answer.saved.length !== bounds.maxSavedTerminalPrograms)
+    throw new Error(
+      "Invalid terminal resume settings response: short page marked as truncated",
+    )
   return answer as unknown as TerminalResumeState
 }
 

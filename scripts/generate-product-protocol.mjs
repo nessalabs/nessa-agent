@@ -77,10 +77,15 @@ const readyMethods = Object.keys(productMethods).filter(
   (method) => method !== manifest.handshakeMethod,
 )
 const ownedSchema = JSON.stringify(schema)
-applyCoreWireBounds(schema, coreWireContract(root))
+const core = coreWireContract(root)
+applyCoreWireBounds(schema, core)
+schema.$defs.ConversationListResult.properties.sharedConversationIds.maxItems =
+  core.catalogue_max_entries
 // Pairing identity, key and code widths have one owner: Auth's wire-values.json.
 schema.$defs = derivePairingValues(schema, pairingValues).schema.$defs
 schema.$defs.ProductSessionReady.properties.methods.maxItems = readyMethods.length
+schema.$defs.ProductSessionReady.properties.grants.maxItems =
+  schema["x-frameBytes"].maxPayloadBytes
 let schemaOutput
 if (JSON.stringify(schema) !== ownedSchema) {
   if (process.argv.includes("--check"))
@@ -742,6 +747,9 @@ const bounds = {
     schema.$defs.AgentsSetNativeHooksParams.properties.requestId["x-utf8MaxBytes"],
     schema.$defs.AgentsSetNativeHooksResult.properties.requestId["x-utf8MaxBytes"],
   ]),
+  maxSavedTerminalPrograms: schema.$defs.TerminalResumeState.properties.saved.maxItems,
+  maxListedCredentials: schema.$defs.CredentialListResult.properties.credentials.maxItems,
+  maxListedDirectoryGrants: schema.$defs.DirectoryGrantsResult.properties.grants.maxItems,
   maxConfiguredAgents: schema.$defs.AgentsListResult.properties.agents.maxItems,
   // A drive grant's tool policy, as the share dialog budgets it: each list of
   // patterns.
@@ -937,6 +945,9 @@ for (const name of [
   "maxRecordPageRecords",
   "maxRecordPagePayloadBytes",
   "maxRecordResponseBytes",
+  "maxSavedTerminalPrograms",
+  "maxListedCredentials",
+  "maxListedDirectoryGrants",
   "maxSharePage",
   // The most of a review one conversation.permissionReview answers.
   "maxReviewRangeBytes",
@@ -1176,18 +1187,24 @@ for (const [path, contents] of outputs) {
  * a refusal, not a default.
  *
  * @param {unknown} methods
- * @returns {Record<string, { params: string | null, grant: string | null, lane: string, result: string | string[] | null }>}
+ * @returns {Record<string, { params: string | null, grant: string | null, lane: string, result: string | string[] | null, guest: boolean }>}
  */
 function methodCatalog(methods) {
   if (!methods || typeof methods !== "object" || Array.isArray(methods))
     throw new Error("Product manifest methods must be an object")
-  /** @type {Record<string, { params: string | null, grant: string | null, lane: string, result: string | string[] | null }>} */
+  /** @type {Record<string, { params: string | null, grant: string | null, lane: string, result: string | string[] | null, guest: boolean }>} */
   const catalog = {}
   for (const [method, spec] of Object.entries(methods)) {
     if (!spec || typeof spec !== "object" || Array.isArray(spec))
       throw new Error(`Product method ${method} must declare params, a grant and a lane`)
     for (const key of Object.keys(spec)) {
-      if (key !== "params" && key !== "grant" && key !== "lane" && key !== "result")
+      if (
+        key !== "params" &&
+        key !== "grant" &&
+        key !== "lane" &&
+        key !== "result" &&
+        key !== "guest"
+      )
         throw new Error(`Product method ${method} has unknown field ${key}`)
     }
     if (!Object.hasOwn(spec, "lane") || !productLanes.includes(spec.lane))
@@ -1208,7 +1225,15 @@ function methodCatalog(methods) {
       throw new Error(`Product method ${method} params must name a schema or be null`)
     if (grant !== null && (typeof grant !== "string" || grant.length === 0))
       throw new Error(`Product method ${method} has no declared grant`)
-    catalog[method] = { params, grant, lane: spec.lane, result: spec.result }
+    if (Object.hasOwn(spec, "guest") && spec.guest !== true)
+      throw new Error(`Product method ${method} guest must be true or absent`)
+    catalog[method] = {
+      params,
+      grant,
+      lane: spec.lane,
+      result: spec.result,
+      guest: spec.guest === true,
+    }
   }
   return catalog
 }
@@ -1252,7 +1277,7 @@ function rustVariant(method) {
  * a compile error. Each variant knows its wire name, its grant and its lane,
  * and [`ProductParams`] decodes each method's params into its declared type.
  *
- * @param {Record<string, { params: string | null, grant: string | null, lane: string }>} methods
+ * @param {Record<string, { params: string | null, grant: string | null, lane: string, guest: boolean }>} methods
  */
 function methodEnumRust(methods) {
   const entries = Object.entries(methods)
@@ -1318,6 +1343,15 @@ impl ProductMethod {
     pub const fn grant(self) -> Option<&'static str> {
         match self {
             ${entries.map(([method, spec]) => `ProductMethod::${rustVariant(method)} => ${spec.grant === null ? "None" : `Some(${JSON.stringify(spec.grant)})`},`).join("\n            ")}
+        }
+    }
+
+    /// Whether a guest session may call the method (manifest \`guest: true\`):
+    /// a teammate from another gateway, who reaches work here only through
+    /// a share, so the work's own admission still decides each call.
+    pub const fn guest(self) -> bool {
+        match self {
+            ${entries.map(([method, spec]) => `ProductMethod::${rustVariant(method)} => ${spec.guest},`).join("\n            ")}
         }
     }
 

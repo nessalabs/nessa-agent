@@ -154,7 +154,6 @@ test("the tree's hex decoders that already prove ASCII stay quiet", () => {
   for (const path of [
     "crates/nessa-auth/src/domain/pairing/value_objects/values.rs",
     "crates/nessa-gateway/src/product/org_attest.rs",
-    "crates/nessa-model-egress/src/infrastructure/signer.rs",
     "crates/nessa-protocol/src/sandbox_runner_cli.rs",
     "crates/nessa-sandbox-runner/src/domain/proxy_request.rs",
     "crates/nessa-sandbox/src/infrastructure/sql_store.rs",

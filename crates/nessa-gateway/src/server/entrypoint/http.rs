@@ -3,6 +3,8 @@ use crate::attachments::http as attachments_handler;
 use crate::browser_session::entrypoint as browser;
 use crate::core::served_origin::BearerOrigin;
 use crate::health::entrypoint::handler as health_handler;
+use crate::mcp_servers::entrypoint::consent;
+use crate::mcp_servers::entrypoint::github_app;
 use crate::mcp_servers::entrypoint::http as mcp_resources_handler;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::State;
@@ -32,6 +34,24 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
         .route("/browser/check", post(browser::check))
         .route("/browser/logout", post(browser::logout))
         .route("/browser/session", get(browser_upgrade))
+        .route(
+            "/oauth/start/{token}",
+            get(consent::start_page).post(consent::start),
+        )
+        .route("/oauth/callback", get(consent::callback))
+        .route(
+            "/oauth/confirm",
+            get(consent::confirm_page).post(consent::confirm_submit),
+        )
+        .route(
+            "/github-app/start/{token}",
+            get(github_app::start_page).post(github_app::start),
+        )
+        .route("/github-app/callback", get(github_app::callback))
+        .route(
+            "/github-app/confirm",
+            get(github_app::confirm_page).post(github_app::confirm_submit),
+        )
         .layer(axum::extract::DefaultBodyLimit::max(20 * 1024))
         // Added after the limit above so that limit does not apply to it. An
         // upload is bounded by its ticket instead: the body is streamed, and

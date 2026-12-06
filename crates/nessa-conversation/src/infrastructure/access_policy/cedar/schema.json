@@ -150,6 +150,10 @@
             "type": "String",
             "required": false
           },
+          "teamProfiles": {
+            "type": "Boolean",
+            "required": false
+          },
           "profile": {
             "type": "Record",
             "required": false,
@@ -192,6 +196,22 @@
               },
               "ownerIsRoot": {
                 "type": "Boolean",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          },
+          "chat": {
+            "type": "Record",
+            "required": false,
+            "attributes": {
+              "owner": {
+                "type": "Entity",
+                "name": "Owner",
+                "required": true
+              },
+              "ownerKind": {
+                "type": "String",
                 "required": true
               }
             },
@@ -871,6 +891,15 @@
           }
         }
       },
+      "sandbox.reset": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "profile.read": {
         "appliesTo": {
           "principalTypes": ["Person"],
@@ -926,6 +955,15 @@
         }
       },
       "conversation.steer": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "conversation.choose_runtime": {
         "appliesTo": {
           "principalTypes": ["Person"],
           "resourceTypes": ["Conversation"],

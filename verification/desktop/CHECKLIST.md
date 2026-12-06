@@ -1294,6 +1294,14 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
 
 ## Settings
 
+- [ ] **Usage & limits shows cost and limit only (USAGE-005).** The teams and
+  people tables have four columns (name, Cost, Limit, chevron) on every row,
+  "No team" included; no chat or task count shows anywhere on the tab; the
+  table does not overflow at a 760 px window. _Check:_ `coherence.mjs`
+  (`usage-and-limits` screen check).
+- [ ] **Kept terminal programs.** The `settings-terminal-overflow` coherence screen
+  shows the notice above the newest page when older programs were omitted.
+
 - [ ] **Live GitHub events are opt-in on the existing account.**
   `github-live-events.mjs` drives the real gateway through Settings in Chromium
   and WebKit: initially off, device sign-in, enable, reload, disable, provider
@@ -1463,6 +1471,8 @@ publish, and refuses nothing the gateway would judge.
 - [ ] **With no gateway, MCP servers is pending** — the sample preview,
   whose workspace is the in-memory one (U1); the app window and the
   `?gateway` preview have one. _Check:_ unit test `integrations-tab.test.tsx`.
+- [ ] **While the list loads, two shared skeleton bars hold its rows and Add is disabled**
+  (U3). _Check:_ `integrations-tab.test.tsx` and the `settings-mcp-loading` coherence screen.
 - [ ] **Each write is the gateway's, and the list is what is shown** (gate 16):
   added with a variable, one row, its switch on, "Local · 1 variable", and the
   variable's value nowhere in the page — markup or field — after the save

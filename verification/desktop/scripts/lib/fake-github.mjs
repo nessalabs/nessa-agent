@@ -23,7 +23,23 @@
  *   GET  /repos/nessalabs/nessa-agent/commits/{sha}/status  one commit
  *                                   status, for a repository that reports
  *                                   through the status API
+ *   POST /settings/apps/new?state=  GitHub's manifest flow (also under
+ *                                   /organizations/{org}/): a page whose
+ *                                   Create button posts to
+ *   POST /settings/apps/create      which sends the browser to the
+ *                                   manifest's redirect_url with a code and
+ *                                   the state
+ *   POST /app-manifests/{code}/conversions  the App, once per code, with a
+ *                                   new RSA key
+ *   GET  /app/installations/{id}    an installation of the App the JWT names
+ *   POST /app/installations/{id}/access_tokens  an installation token
  * ```
+ *
+ * The two App calls verify the RS256 JWT against the App's own public key
+ * and refuse it as GitHub does (401) when the signature, issuer or times are
+ * wrong. `install(account)` installs the last App made on an account and
+ * answers the installation id; `appOutage(true)` makes the App calls answer
+ * 503.
  *
  * Every answer carries GitHub's `Date` (its own clock, `clockBehindSeconds`
  * behind this machine's) and its rate-limit headers. A JSON answer carries
@@ -39,7 +55,13 @@
  * Each code is a new one and the last is the one approved; a token is only
  * ever handed out for an approved code, and `token` is the one it hands out.
  */
-import { createHash, randomBytes } from "node:crypto"
+import {
+  createHash,
+  createPublicKey,
+  generateKeyPairSync,
+  randomBytes,
+  verify,
+} from "node:crypto"
 import { createServer } from "node:http"
 import { writeFileSync } from "node:fs"
 
@@ -103,6 +125,42 @@ export async function startFakeGithub({
     issues: 0,
     linked: 0,
     notModified: 0,
+  }
+  const manifests = new Map()
+  const apps = new Map()
+  const installations = new Map()
+  let lastApp = null
+  let appOutage = false
+  const appCalls = { conversions: 0, installation: 0, tokens: 0, refused: 0 }
+  const installationTokens = []
+  const appFor = (request) => {
+    const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1]
+    const [header, claims, signature] = bearer?.split(".") ?? []
+    if (!signature) return null
+    let read
+    try {
+      const head = JSON.parse(Buffer.from(header, "base64url").toString())
+      read = JSON.parse(Buffer.from(claims, "base64url").toString())
+      if (head.alg !== "RS256") return null
+    } catch {
+      return null
+    }
+    const app = apps.get(Number(read.iss))
+    if (!app || typeof read.iss !== "string") return null
+    const signed = verify(
+      "sha256",
+      Buffer.from(`${header}.${claims}`),
+      app.publicKey,
+      Buffer.from(signature, "base64url"),
+    )
+    const at = githubNow()
+    const fresh =
+      Number.isInteger(read.iat) &&
+      Number.isInteger(read.exp) &&
+      read.iat <= at + 60 &&
+      read.exp > at &&
+      read.exp - read.iat <= 660
+    return signed && fresh ? app : null
   }
   const head = "a".repeat(40)
   let checksDone = false
@@ -184,6 +242,102 @@ export async function startFakeGithub({
           token_type: "bearer",
           scope: "",
         })
+      }
+      const manifestForm = /^(?:\/organizations\/([^/]+))?\/settings\/apps\/new$/.exec(
+        url.pathname,
+      )
+      if (request.method === "POST" && manifestForm) {
+        let manifest
+        try {
+          manifest = JSON.parse(form.get("manifest") ?? "")
+        } catch {
+          return json(response, 422, { message: "manifest is not JSON" })
+        }
+        const code = randomBytes(10).toString("hex")
+        manifests.set(code, {
+          manifest,
+          owner: manifestForm[1] ?? FAKE_ACCOUNT.login,
+          state: url.searchParams.get("state") ?? "",
+          created: false,
+        })
+        response.writeHead(200, { "content-type": "text/html; charset=utf-8" })
+        return response.end(
+          `<!doctype html><title>Create GitHub App</title><h1>Create GitHub App</h1><form method=post action="/settings/apps/create"><input type=hidden name=code value="${code}"><button>Create GitHub App</button></form>`,
+        )
+      }
+      if (request.method === "POST" && url.pathname === "/settings/apps/create") {
+        const code = form.get("code") ?? ""
+        const made = manifests.get(code)
+        if (!made || made.created) return json(response, 404, { message: "Not Found" })
+        made.created = true
+        const back = new URL(made.manifest.redirect_url)
+        back.searchParams.set("code", code)
+        back.searchParams.set("state", made.state)
+        response.writeHead(302, { location: back.toString() })
+        return response.end()
+      }
+      const conversion = /^\/app-manifests\/([^/]+)\/conversions$/.exec(url.pathname)
+      if (request.method === "POST" && conversion) {
+        appCalls.conversions += 1
+        const made = manifests.get(conversion[1])
+        if (!made?.created) return json(response, 404, { message: "Not Found" })
+        manifests.delete(conversion[1])
+        const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+          modulusLength: 2048,
+          privateKeyEncoding: { type: "pkcs1", format: "pem" },
+          publicKeyEncoding: { type: "spki", format: "pem" },
+        })
+        const id = 100_000 + apps.size + 1
+        const app = {
+          id,
+          slug: `nessa-team-${id}`,
+          owner: made.owner,
+          manifest: made.manifest,
+          publicKey: createPublicKey(publicKey),
+        }
+        apps.set(id, app)
+        lastApp = app
+        return json(response, 201, {
+          id,
+          slug: app.slug,
+          owner: { login: app.owner },
+          name: made.manifest.name,
+          client_id: `Iv23.${id}`,
+          client_secret: randomBytes(20).toString("hex"),
+          webhook_secret: null,
+          pem: privateKey,
+        })
+      }
+      const installed = /^\/app\/installations\/(\d+)(\/access_tokens)?$/.exec(
+        url.pathname,
+      )
+      if (installed) {
+        if (appOutage) return json(response, 503, { message: "Service Unavailable" })
+        const app = appFor(request)
+        if (!app) {
+          appCalls.refused += 1
+          return json(response, 401, { message: "A JSON web token could not be decoded" })
+        }
+        const installation = installations.get(Number(installed[1]))
+        if (!installation || installation.app !== app.id)
+          return json(response, 404, { message: "Not Found" })
+        if (!installed[2] && request.method === "GET") {
+          appCalls.installation += 1
+          return json(response, 200, {
+            id: installation.id,
+            app_id: app.id,
+            account: { login: installation.account },
+          })
+        }
+        if (installed[2] && request.method === "POST") {
+          appCalls.tokens += 1
+          const issued = `ghs_${randomBytes(18).toString("hex")}`
+          installationTokens.push({ installation: installation.id, token: issued })
+          return json(response, 201, {
+            token: issued,
+            expires_at: iso(githubNow() + 3600),
+          })
+        }
       }
       if (request.method === "GET" && url.pathname === "/user") {
         calls.user += 1
@@ -336,6 +490,7 @@ export async function startFakeGithub({
     },
     /** The code the last device-code call handed out, or null. */
     userCode: () => (latest ? codes.get(latest).userCode : null),
+    base,
     verificationUri: `${base}/login/device`,
     installUrl: `${base}/apps/${slug}/installations/new`,
     /** The person enters the last code on GitHub and approves the app. */
@@ -343,9 +498,31 @@ export async function startFakeGithub({
       if (!latest) throw new Error("no code was asked for")
       codes.get(latest).approved = true
     },
+    appCalls,
+    /** Every installation token handed out, oldest first. */
+    installationTokens: () => installationTokens.map((each) => ({ ...each })),
+    /** The App the last conversion made, as GitHub holds it, or null. */
+    lastApp: () =>
+      lastApp && {
+        id: lastApp.id,
+        slug: lastApp.slug,
+        owner: lastApp.owner,
+        manifest: lastApp.manifest,
+      },
+    /** Installs the last App made on `account`; answers the installation id. */
+    install(account) {
+      if (!lastApp) throw new Error("no App was made")
+      const id = 50_000 + installations.size + 1
+      installations.set(id, { id, app: lastApp.id, account })
+      return id
+    },
+    /** While on, every App call answers 503. */
+    appOutage(on) {
+      appOutage = on
+    },
     /** Writes the app description the gateway reads from `NESSA_GITHUB_APP`. */
-    app(file) {
-      writeFileSync(file, JSON.stringify({ clientId, slug, webUrl: base, apiUrl: base }))
+    app(file, { webUrl = base } = {}) {
+      writeFileSync(file, JSON.stringify({ clientId, slug, webUrl, apiUrl: base }))
       return file
     },
     close: () => new Promise((closed) => server.close(closed)),

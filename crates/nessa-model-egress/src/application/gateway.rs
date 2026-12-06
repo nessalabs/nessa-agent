@@ -37,9 +37,17 @@ pub enum UpstreamFailure {
     Lost,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum KeyProbe {
+    Accepted,
+    Rejected,
+    Unanswered,
+}
+
 #[async_trait]
 pub trait ModelGateway: Send + Sync + 'static {
     fn provider(&self) -> EgressProvider;
+    async fn probe(&self, key: &ProviderKey) -> KeyProbe;
     async fn forward(
         &self,
         request: UpstreamRequest,

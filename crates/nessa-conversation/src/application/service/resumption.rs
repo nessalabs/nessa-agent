@@ -524,7 +524,7 @@ impl ConversationService {
                 Ok(Resumed::Exhausted) => tracing::warn!(
                     conversation_id = %id,
                     execution_id = %turn.execution_id().as_str(),
-                    "a turn cut off on every start is left ended"
+                    "a turn with no resumes left is left ended"
                 ),
                 Ok(Resumed::NotOwed) => {}
                 Err(error) => {
@@ -626,7 +626,7 @@ impl ConversationService {
     /// Flush retained history before clearing the mark: a live terminal
     /// decision is not proof that its write was acknowledged. Called under
     /// the conversation's submission lock.
-    async fn clear_if_nothing_owed(
+    pub(super) async fn clear_if_nothing_owed(
         &self,
         id: &ConversationId,
         live: &LiveConversation,
@@ -686,6 +686,9 @@ impl ConversationService {
             super::scheduled_messages::ScheduleActor::system(),
         )
         .await;
+        let Some(live) = self.park_after_turn(id, live).await else {
+            return;
+        };
         if self.inner.unfinished_turns.get().is_none()
             || self.inner.retirement.get().is_some()
             || self.marked(id).is_none()
@@ -802,7 +805,7 @@ impl ConversationService {
         drop(live);
         if let (true, Some(slot)) = (ours, slot) {
             if !slot.stopping.load(std::sync::atomic::Ordering::SeqCst) {
-                self.reopen_ended(id, slot).await;
+                self.reopen_ended(id, slot, super::Reopen::Ended).await;
             }
         }
     }

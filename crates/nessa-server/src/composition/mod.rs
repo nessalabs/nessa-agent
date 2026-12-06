@@ -46,11 +46,15 @@ pub use root::CompositionRoot;
 
 mod app_credentials;
 mod auth_command;
+mod aws;
+#[cfg(unix)]
+mod cloud_aws;
 mod credential_registry;
 #[cfg(unix)]
 mod current_agent;
 #[cfg(unix)]
 mod github;
+mod github_app;
 mod github_relay;
 #[cfg(unix)]
 mod github_tools;
@@ -85,13 +89,24 @@ mod remote_gateways;
 mod tunnel;
 mod voice;
 
+#[cfg(unix)]
+mod cell;
+mod deployment_command;
+mod deployment_restore;
 mod egress;
 mod hosted;
 mod identity;
+#[cfg(unix)]
+mod local_team;
 mod profiles;
 mod runtime_config;
+mod sandbox_audit;
+mod sandbox_meter;
 mod sandboxes;
 mod stores;
+mod team_connectors;
+#[cfg(unix)]
+mod team_relay;
 // Which sinks telemetry sends to, from config.json; flushed at exit.
 pub(crate) mod telemetry;
 

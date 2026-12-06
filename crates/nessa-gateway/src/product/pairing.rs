@@ -6,7 +6,7 @@
 //! enrollment decision; nothing here decides one. Design rows O1–O4, O7 and W1
 //! in `docs/design/auth/device-pairing.md` ("Owner routes and mounting").
 use super::{
-    socket::{failure, success},
+    socket::{bounded_success, failure, success},
     state::ProductRouteState,
 };
 use nessa_auth::{
@@ -82,9 +82,10 @@ pub(super) async fn dispatch(
             }
             match pairing.pending(session).await {
                 Ok(records) => {
-                    return success(
+                    return bounded_success(
                         &id,
                         &PairingPendingResult {
+                            complete: true,
                             items: records.iter().map(owner_status).collect(),
                         },
                     )

@@ -52,10 +52,10 @@ use crate::{
         },
         infrastructure::{
             CedarToolPolicyEvaluator, DurableAgentToolAudit, DurableChangesAudit,
-            DurableConversationCreationAudit, DurableConversationDeletionAudit,
-            DurableConversationFileLinkAudit, DurableConversationModeAudit,
-            DurableConversationTurnOriginAudit, DurableDriveToolAudit, DurableMcpAppAudit,
-            DurableOwnershipAudit, DurableTrustedApps,
+            DurableConnectorUseAudit, DurableConversationCreationAudit,
+            DurableConversationDeletionAudit, DurableConversationFileLinkAudit,
+            DurableConversationModeAudit, DurableConversationTurnOriginAudit,
+            DurableDriveToolAudit, DurableMcpAppAudit, DurableOwnershipAudit, DurableTrustedApps,
         },
     },
 };
@@ -176,6 +176,9 @@ pub(super) struct LocalProduct {
     /// not match: the root stops this run and starts the gateway again.
     #[cfg(unix)]
     pub(super) restart: Arc<crate::core::self_restart::SelfRestart>,
+    pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
+    pub(super) deployment_secrets: Option<super::stores::secrets::DeploymentSecrets>,
+    pub(super) github_app: Option<super::github_app::TeamGithubApp>,
 }
 
 #[cfg(unix)]
@@ -289,7 +292,7 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     #[cfg(unix)]
-    let (workspace_service, cloud_boxes_service) = {
+    let (workspace_service, cloud_boxes_service, cloud_aws_service) = {
         let boat_app = boat_app();
         let boat_oauth: Option<Arc<dyn BoatAuthorization>> = BoatOAuthHttps::new(boat_app.clone())
             .map(|oauth| Arc::new(oauth) as Arc<dyn BoatAuthorization>);
@@ -348,6 +351,12 @@ pub(super) async fn product_state(
                 Arc::new(GitHubBoxReleases::default()),
             ),
         };
+        let cloud_aws = (config.hosted_identity().is_none()
+            && config.served_origin() == crate::core::served_origin::ServedOrigin::Loopback)
+            .then(|| {
+                super::cloud_aws::compose(box_releases.clone(), namespace.join("aws-setup-audit"))
+            })
+            .flatten();
         let cloud_boxes = Arc::new(CloudBoxes::new(
             vec![
                 CloudBoxBackend {
@@ -384,7 +393,7 @@ pub(super) async fn product_state(
             ])),
             audit,
         ));
-        (workspaces, cloud_boxes)
+        (workspaces, cloud_boxes, cloud_aws)
     };
     let inventory =
         Arc::new(CommittedInventory::open(namespace, Arc::new(SystemClock)).map_err(setup_error)?);
@@ -529,6 +538,31 @@ pub(super) async fn product_state(
     // Work a group owns is reached through the registry's closure, read for
     // every question about it.
     let share_rows = Arc::new(crate::conversation::infrastructure::LateShareRows::default());
+    let deployment_secrets =
+        super::stores::secrets::DeploymentSecrets::compose(config, leader).await?;
+    let ledger = super::egress::ledger_routes(config);
+    let github_app = super::github_app::TeamGithubApp::compose(deployment_secrets.as_ref());
+    let sandboxes = super::sandboxes::LeaderSandboxes::compose(
+        config,
+        leader,
+        organization.clone(),
+        deployment_secrets.as_ref(),
+        ledger.as_ref().map(|ledger| ledger.revocations.clone()),
+        github_app.as_ref(),
+        telemetry.clone(),
+    )?;
+    #[cfg(unix)]
+    let local_team = match &settings.agents {
+        Some(agents) => super::local_team::LocalTeamTurns::compose(
+            config,
+            namespace,
+            &agents.workspace,
+            deployment_secrets.as_ref(),
+            ledger.as_ref().map(|ledger| ledger.revocations.clone()),
+            leader.scheduler().as_ref(),
+        )?,
+        None => None,
+    };
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()
             .map_err(RunError::Agent)?
@@ -586,6 +620,9 @@ pub(super) async fn product_state(
             &(store.clone() as Arc<dyn nessa_auth::application::group_admin::GroupAdmin>),
         ),
     )?;
+    let mut creation_counts: Option<
+        Arc<dyn nessa_gateway::conversation::application::ConversationCreations>,
+    > = None;
     let (conversations, agent_probe, warm_ups, mcp, (conversation_work, channel_work)) =
         match (&settings.agents, receivers.clone()) {
             (Some(agents), Some(receivers)) => {
@@ -617,6 +654,9 @@ pub(super) async fn product_state(
                         github: github.as_ref().map(|github| github.connections.clone()),
                         telemetry: telemetry.clone(),
                         issues: issues.clone(),
+                        sandboxes: sandboxes.clone(),
+                        #[cfg(unix)]
+                        local_team: local_team.clone(),
                     },
                 )
                 .await?;
@@ -649,6 +689,7 @@ pub(super) async fn product_state(
                         Arc::new(SystemClock),
                     );
                 }
+                creation_counts = Some(built.metadata.clone());
                 let owner_work = (
                     WorkStore::Open(built.metadata.clone()),
                     WorkStore::Open(built.channels.clone()),
@@ -822,10 +863,33 @@ pub(super) async fn product_state(
     }
     product = product.with_served_origin(config.served_origin());
     if let Some(hosted) = &hosted {
-        product = product.with_hosted_sign_in(hosted.descriptor.clone());
+        hosted
+            .seed_first_admin(SystemClock.unix_seconds())
+            .await
+            .map_err(setup_error)?;
+        product = product.with_hosted_sign_in(hosted.descriptor.clone(), hosted.people());
         hosted.follow(leader.scheduler().as_ref(), Arc::new(SystemClock));
     }
     product = product.with_session_journal(session_journal);
+    if let Some(ledger) = ledger {
+        product = product.with_budgets(ledger.budgets.clone());
+        if let (Some(issues), Some(conversations)) = (&issues, creation_counts) {
+            product = product.with_usage(Arc::new(nessa_gateway::product::UsageRoutes {
+                usage: ledger.usage.clone(),
+                issues: issues.store.clone(),
+                conversations,
+            }));
+        }
+        ledger.reconcile(
+            leader.scheduler().as_ref(),
+            organization.as_str().to_owned(),
+        );
+    }
+    if let Some(accounts) =
+        super::egress::model_account_routes(profiles.accounts.clone(), deployment_secrets.as_ref())
+    {
+        product = product.with_model_accounts(accounts);
+    }
     if let Some(guests) = guest_routes {
         product = product.with_guests(guests);
     }
@@ -850,6 +914,9 @@ pub(super) async fn product_state(
         product = product
             .with_workspaces(workspace_service)
             .with_cloud_boxes(cloud_boxes_service);
+        if let Some(desk) = cloud_aws_service {
+            product = product.with_cloud_aws(desk);
+        }
     }
     #[cfg(unix)]
     if let Some(github) = github {
@@ -1067,6 +1134,9 @@ pub(super) async fn product_state(
         native,
         #[cfg(unix)]
         restart,
+        sandboxes,
+        deployment_secrets,
+        github_app,
     })
 }
 
@@ -1183,6 +1253,10 @@ struct ConversationSettings {
     telemetry: nessa_telemetry::Telemetry,
     /// The issues a thread works, when their store opened.
     issues: Option<super::issues::ComposedIssues>,
+    sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
+    /// Team chats here run their agents through the in-process egress.
+    #[cfg(unix)]
+    local_team: Option<Arc<super::local_team::LocalTeamTurns>>,
     /// The origin this gateway's records carry when another reads them.
     record_origin: RecordId,
 }
@@ -1535,6 +1609,8 @@ async fn conversations(
         telemetry,
         issues,
         record_origin,
+        sandboxes,
+        local_team,
     } = settings;
     let mut warm_ups = Vec::new();
     // The gateway holds the one connection to each MCP server (ADR 344), so
@@ -1725,6 +1801,9 @@ async fn conversations(
         &deferred,
         telemetry.clone(),
         agent_clock.clone(),
+        local_team
+            .as_ref()
+            .map(|local_team| local_team.team_homes()),
     )?;
     let permission_memory = built.permission_memory.clone();
     // One warm-up per configured agent, because each runs its own runtime
@@ -1861,6 +1940,9 @@ async fn conversations(
         warm_up: CurrentOpenCodeWarmUp::new(records.clone(), warm_up_audit.clone(), clock.clone()),
         telemetry: telemetry.clone(),
         agent_clock,
+        team_homes: local_team
+            .as_ref()
+            .map(|local_team| local_team.team_homes()),
     }));
     let selected = resolver.default_agent()?;
     // The one registry of how each agent deletes its own record of a session:
@@ -1876,7 +1958,14 @@ async fn conversations(
         )),
         None => Arc::new(NoMcpToolUis),
     };
-    let environment = environments(&root);
+    let environment = match &local_team {
+        Some(local_team) => local_team.environments(environments(&root)),
+        None => environments(&root),
+    };
+    let environment = match &sandboxes {
+        Some(sandboxes) => sandboxes.environments(environment),
+        None => environment,
+    };
     let dependencies = ConversationDependencies {
         input_files: Some(Arc::new(
             crate::conversation::application::InputFileDelivery {
@@ -1953,6 +2042,10 @@ async fn conversations(
     service.bind_commands(storage.clone());
     service.bind_agent_tool_audit(Arc::new(
         DurableAgentToolAudit::new(root.join("audit").join("agent-tools"), clock.clone())
+            .map_err(|error| RunError::Agent(error.to_string()))?,
+    ));
+    service.bind_connector_use_audit(Arc::new(
+        DurableConnectorUseAudit::new(root.join("audit").join("connector-use"), clock.clone())
             .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
     service.bind_changes_audit(Arc::new(
@@ -2071,13 +2164,26 @@ async fn conversations(
         super::mcp_servers::server_environment(|key| std::env::var_os(key))
             .into_iter()
             .collect();
+    let background_runner: Arc<
+        dyn crate::conversation::application::background_tasks::BackgroundRunner,
+    > = Arc::new(ShepherdBackgroundTasks::new(
+        shepherd::SupervisorBuilder::new().build(),
+        background_environment,
+        Arc::new(shepherd::SystemClock),
+    ));
+    if let Some(local_team) = &local_team {
+        local_team.attach(&service);
+    }
+    let background_runner = match &sandboxes {
+        Some(sandboxes) => {
+            sandboxes.attach(&service);
+            sandboxes.background(background_runner)
+        }
+        None => background_runner,
+    };
     service.bind_background_tasks(
         Arc::new(background_store),
-        Arc::new(ShepherdBackgroundTasks::new(
-            shepherd::SupervisorBuilder::new().build(),
-            background_environment,
-            Arc::new(shepherd::SystemClock),
-        )),
+        background_runner,
         Arc::new(super::background_tools::Arguments),
         Arc::new(crate::timer::TokioTimer::new()),
     );

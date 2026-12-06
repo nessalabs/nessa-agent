@@ -7,6 +7,8 @@
 //! Arrows show calls into the registry, which owns the filesystem lock and keeps
 //! each read or mutation inside one transaction boundary.
 
+#[cfg(feature = "contract-tests")]
+pub mod contract_store;
 mod registry;
 mod registry_refusal_audit;
 

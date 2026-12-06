@@ -1,4 +1,5 @@
 import { NessaRpcError, type GroupErrorCode, type PersonErrorCode } from "@nessa/client"
+import type { InviteRefusal } from "../model/team-invites"
 import type { TeamRefusal } from "../model/team-page"
 import type { ProfileRefusal } from "../model/team-profiles"
 
@@ -23,6 +24,10 @@ const texts: Readonly<Record<GroupErrorCode | PersonErrorCode, string>> = {
   person_not_found: "That person isn't in this organization any more.",
   person_capacity: "This organization can't take more renames.",
   person_store_unavailable: retry,
+  membership_managed_by_provider: "People are managed at your identity provider.",
+  invite_not_found: "That invite isn't waiting any more.",
+  person_standing_conflict: "That person changed just now. Try again.",
+  person_last_admin: "They’re the only admin. Make someone else an admin first.",
 }
 
 export function refusalText({ code, change }: TeamRefusal): string {
@@ -35,6 +40,25 @@ export function refusalText({ code, change }: TeamRefusal): string {
     return "Everyone in the organization is in the top team."
   return code !== undefined && Object.hasOwn(texts, code)
     ? texts[code as GroupErrorCode | PersonErrorCode]
+    : retry
+}
+
+const inviteTexts: Readonly<Record<string, string>> = {
+  forbidden: "Only an admin of this organization invites people.",
+  person_capacity: "This organization can’t take more invites.",
+  membership_managed_by_provider: texts.membership_managed_by_provider,
+  invite_not_found: texts.invite_not_found,
+}
+
+export function inviteRefusalText({ code, change }: InviteRefusal): string {
+  if (code === "invalid_request" && change === "invite")
+    return "That email or name can’t be used."
+  if (code === "person_standing_conflict")
+    return change === "invite"
+      ? "That email belongs to someone here or to someone who was removed."
+      : "They have already signed in."
+  return code !== undefined && Object.hasOwn(inviteTexts, code)
+    ? (inviteTexts[code] ?? retry)
     : retry
 }
 

@@ -1,3 +1,4 @@
+use super::turn_origins::TurnOrigin;
 use super::{ChannelError, ConversationCaller, ConversationError, ConversationService};
 use crate::application::agent_profiles::{
     profile_for_turn, AgentProfile, BindingApplied, TeamProfiles, TurnProfileRefusal,
@@ -6,16 +7,42 @@ use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     ProfileFact, RequestShape,
 };
+use crate::application::{StartRefusal, TeamTurnStart};
 use crate::domain::{Conversation, ProfileId};
 use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
-use nessa_deployment::application::Revision;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
+use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::domain::agent_execution::executions::{ExecutionId, HostTurnFacts};
+use sha2::{Digest, Sha256};
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct TurnProfile {
-    pub profile: AgentProfile,
-    pub revision: Revision,
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ChangedBy {
+    Person,
+    Profile { admitted: bool },
+}
+
+fn alignment_request(execution: &ExecutionId, from: &Conversation, to: &AgentProfile) -> String {
+    let mut digest = Sha256::new();
+    for part in [
+        execution.as_str(),
+        from.agent().map_or("", AgentId::name),
+        from.model().as_str(),
+        to.id.as_str(),
+        to.agent.name(),
+        to.model.as_str(),
+    ] {
+        digest.update((part.len() as u64).to_be_bytes());
+        digest.update(part.as_bytes());
+    }
+    let hex: String = digest
+        .finalize()
+        .iter()
+        .take(16)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("profile-{hex}")
 }
 
 #[derive(Debug)]
@@ -155,7 +182,7 @@ impl ConversationService {
     pub(super) async fn turn_profile(
         &self,
         record: &Conversation,
-    ) -> Result<Option<TurnProfile>, ConversationError> {
+    ) -> Result<Option<TeamTurnStart>, ConversationError> {
         let OwnerRef::Group(owner) = record.owner().subject() else {
             return Ok(None);
         };
@@ -180,13 +207,166 @@ impl ConversationService {
             .map_err(unavailable)?
             .root;
         match profile_for_turn(owner, bound.as_ref(), &set, &root) {
-            Ok(profile) => Ok(Some(TurnProfile {
+            Ok(profile) => Ok(Some(TeamTurnStart {
                 profile: profile.clone(),
                 revision: set.revision,
+                owner: owner.clone(),
+                root,
             })),
             Err(TurnProfileRefusal::Required) => Err(ConversationError::ProfileRequired),
             Err(TurnProfileRefusal::NotUsable) => Err(ConversationError::ProfileNotUsable),
         }
+    }
+
+    pub(super) fn may_choose_runtime(
+        &self,
+        caller: &ConversationCaller,
+        record: &Conversation,
+    ) -> Result<(), ConversationError> {
+        let decision = self.inner.access_policy.evaluate(&AccessAsk {
+            subject: AccessSubject::Person {
+                organization: &caller.organization_id,
+                principal: &caller.principal_id,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            action: AccessAction::ChooseRuntime,
+            resource: AccessResource::Conversation {
+                id: None,
+                owner: record.owner(),
+                app_namespace: record.app_namespace(),
+                deleted: record.deletion().is_some(),
+                created_by: None,
+                asked_of: None,
+                agent: None,
+            },
+            held: None,
+            request: RequestShape {
+                team_profiles: self.team_profiles().is_some(),
+                ..RequestShape::default()
+            },
+            target: None,
+        });
+        match decision {
+            AccessDecision::Allow { .. } => Ok(()),
+            AccessDecision::Deny(AccessDenial::Unavailable) => Err(ConversationError::Unavailable),
+            AccessDecision::Deny(_) => Err(ConversationError::ProfileNotUsable),
+        }
+    }
+
+    pub(super) fn profile_governs(&self, record: &Conversation) -> bool {
+        self.team_profiles().is_some() && matches!(record.owner().subject(), OwnerRef::Group(_))
+    }
+
+    pub(super) async fn align_to_profile(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        execution: &ExecutionId,
+        admitted: bool,
+    ) {
+        if let Err(error) = self.try_align(id, caller, execution, admitted).await {
+            tracing::warn!(conversation_id = %id, ?error, "a team chat was not moved to its profile's agent and model; the turn runs on what the chat runs");
+        }
+    }
+
+    async fn try_align(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        execution: &ExecutionId,
+        admitted: bool,
+    ) -> Result<(), ConversationError> {
+        if self.team_profiles().is_none() {
+            return Ok(());
+        }
+        let Some(record) = self.inner.metadata.load(id).await? else {
+            return Ok(());
+        };
+        let Ok(Some(start)) = self.turn_profile(&record).await else {
+            return Ok(());
+        };
+        let profile = &start.profile;
+        if start.runs(record.agent(), record.model())
+            || self.inner.metadata.pending_mode_change(id).await?.is_some()
+            || self
+                .inner
+                .metadata
+                .pending_model_change(id)
+                .await?
+                .is_some()
+            || self
+                .inner
+                .metadata
+                .pending_agent_switch(id)
+                .await?
+                .is_some()
+            || self.holds_work(id).await?
+        {
+            return Ok(());
+        }
+        self.prepare_restored_history(id).await?;
+        let aligning = ConversationCaller {
+            action_id: alignment_request(execution, &record, profile),
+            ..caller.clone()
+        };
+        let by = ChangedBy::Profile { admitted };
+        let changed = if record.agent() == Some(profile.agent) {
+            self.change_model_as(id, &aligning, profile.model.clone(), by)
+                .await
+                .map(|_| true)
+        } else {
+            self.switch(id, &aligning, profile.agent, profile.model.clone(), by)
+                .await
+        };
+        match changed {
+            Ok(true) | Err(ConversationError::TurnRunning) => Ok(()),
+            Ok(false) => Err(ConversationError::ModelChangeNotApplied),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub(super) async fn team_turn_facts(
+        &self,
+        start: &TeamTurnStart,
+        id: &ConversationId,
+        organization: &OrganizationId,
+        initiator: &PrincipalId,
+        origin: Option<&TurnOrigin>,
+    ) -> Result<HostTurnFacts, ConversationError> {
+        let team = self.team_profiles().ok_or(ConversationError::Unavailable)?;
+        let origin_kind = origin
+            .map(TurnOrigin::launch_kind)
+            .ok_or(ConversationError::Unavailable)?;
+        let record = self
+            .inner
+            .metadata
+            .load(id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        let agent = record.agent().ok_or(ConversationError::AgentUnsupported)?;
+        let accounts = team
+            .accounts
+            .read(organization)
+            .await
+            .map_err(unavailable)?;
+        start
+            .facts(
+                agent,
+                record.model(),
+                &accounts,
+                organization,
+                initiator,
+                origin_kind,
+            )
+            .map_err(|refused| match refused {
+                StartRefusal::AgentUnsupported => ConversationError::AgentUnsupported,
+                StartRefusal::ModelAccountMissing => ConversationError::ModelAccountMissing,
+            })?
+            .encode()
+            .map_err(|error| {
+                tracing::warn!(%error, "a team turn's facts could not be written");
+                ConversationError::Unavailable
+            })
     }
 
     pub(super) async fn plan_profile_moves(
@@ -372,5 +552,22 @@ impl ConversationService {
             Some(team) => team.bindings.unbind(id).await.map_err(unavailable),
             None => Ok(()),
         }
+    }
+}
+
+impl ConversationService {
+    pub async fn running_turn_facts(
+        &self,
+        conversation: &str,
+        execution: &str,
+    ) -> Option<nessa_agent_launch::protocol::TurnFactsRecord> {
+        let id = ConversationId::new(conversation).ok()?;
+        let live = self.live(&id).await?;
+        let snapshot = live.agent.session_manager().snapshot().await?;
+        let record = super::running::running_invocation(&snapshot)
+            .filter(|record| record.request.execution_id.as_str() == execution)?;
+        nessa_agent_launch::protocol::TurnFactsRecord::decode(
+            record.host_facts.as_ref()?.as_bytes(),
+        )
     }
 }

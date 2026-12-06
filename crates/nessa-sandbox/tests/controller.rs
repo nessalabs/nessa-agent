@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc, Mutex,
@@ -10,15 +10,18 @@ use std::{
 use async_trait::async_trait;
 use nessa_deployment::{CellId, DeploymentId, Epoch, StoreIncarnation};
 use nessa_protocol::sandbox_runner::{self, Hello, RefusedReason, Secret};
-use nessa_sandbox::application::{EffectKind, EffectOutcome, RunHold, SandboxEffect};
+use nessa_sandbox::application::{
+    EffectKind, EffectOutcome, RunHold, SandboxEffect, SandboxError, UploadEnd, UploadEndedEvent,
+};
 use nessa_sandbox::{
     application::{
         AdoptionConfig, Budgets, Closing, ControllerError, ControllerParts, ControllerTerm,
         EgressAllowSet, EgressCandidate, EgressError, EgressHostPolicy, EgressVerdict, Initiator,
-        InstanceState, NativeSnapshots, Presence, ProfileGitHosts, Refusal, RunnerAdmission,
-        RunnerLink, RunnerSnapshot, RunnerTokens, SandboxAction, SandboxController,
-        SandboxProvider, SandboxSecrets, SandboxState, SandboxStore, SpecTemplate, Woken,
-        BOOTSTRAP_TOKEN,
+        InstanceState, MeteredAudit, MeteredProvider, NativeSnapshots, Presence, PresignedUpload,
+        ProfileGitHosts, Refusal, RunnerAdmission, RunnerLink, RunnerSnapshot, RunnerTokens,
+        SandboxAction, SandboxAudit, SandboxController, SandboxMeasure, SandboxMeter,
+        SandboxProvider, SandboxSecrets, SandboxState, SandboxStore, SnapshotUploads, SpecTemplate,
+        WakePhase, Woken, BOOTSTRAP_TOKEN,
     },
     infrastructure::{
         write_test_root, MemoryProvider, MemoryRunnerTokenSigner, MemorySandboxAudit,
@@ -35,8 +38,9 @@ fn person() -> Initiator {
 
 struct OpenPolicy;
 
+#[async_trait]
 impl EgressHostPolicy for OpenPolicy {
-    fn decide(
+    async fn decide(
         &self,
         _conversation: &str,
         candidate: &EgressCandidate,
@@ -132,6 +136,63 @@ struct World {
     clock: Arc<AtomicU64>,
     root: String,
     audit: MemorySandboxAudit,
+    uploads: Arc<dyn SnapshotUploads>,
+    meter: Option<Arc<Measured>>,
+}
+
+#[derive(Default)]
+struct SignedUploads {
+    discarded: Mutex<Vec<String>>,
+    unnamed: Vec<String>,
+    refusing: bool,
+}
+
+#[async_trait]
+impl SnapshotUploads for SignedUploads {
+    async fn presign(&self, key: &InstanceKey) -> Result<Option<PresignedUpload>, ControllerError> {
+        Ok(Some(PresignedUpload {
+            id: format!("{}-upload", key.name()),
+            url: "https://bucket.example/upload".to_owned(),
+            expires_at_ms: u64::MAX,
+            max_bytes: 1 << 20,
+        }))
+    }
+
+    async fn discard(&self, upload: &str) -> Result<(), SandboxError> {
+        if self.refusing {
+            return Err(SandboxError::Unavailable("the bucket is away".to_owned()));
+        }
+        self.discarded.lock().unwrap().push(upload.to_owned());
+        Ok(())
+    }
+
+    async fn unnamed(
+        &self,
+        named: &BTreeSet<String>,
+        _now_ms: u64,
+    ) -> Result<Vec<String>, SandboxError> {
+        Ok(self
+            .unnamed
+            .iter()
+            .filter(|upload| !named.contains(*upload))
+            .cloned()
+            .collect())
+    }
+}
+
+#[derive(Default)]
+struct Measured(Mutex<Vec<SandboxMeasure>>);
+
+impl Measured {
+    fn take(&self) -> Vec<SandboxMeasure> {
+        std::mem::take(&mut self.0.lock().unwrap())
+    }
+}
+
+impl SandboxMeter for Measured {
+    fn measure(&self, measure: SandboxMeasure) {
+        self.0.lock().unwrap().push(measure);
+    }
 }
 
 fn incarnation(byte: u8) -> StoreIncarnation {
@@ -150,13 +211,43 @@ impl World {
             clock: Arc::new(AtomicU64::new(1_000_000)),
             root,
             audit: MemorySandboxAudit::new(),
+            uploads: Arc::new(NativeSnapshots),
+            meter: None,
         }
+    }
+
+    fn metered() -> (Self, Arc<Measured>) {
+        let measured = Arc::new(Measured::default());
+        let world = Self {
+            meter: Some(measured.clone()),
+            ..Self::new()
+        };
+        (world, measured)
     }
 
     fn controller(&self, epoch: u64, store: StoreIncarnation) -> Arc<SandboxController> {
         let deployment = DeploymentId::new("acme").unwrap();
         let cell = CellId::new("cell-1").unwrap();
         let clock = self.clock.clone();
+        let clock: nessa_sandbox::application::Clock =
+            Arc::new(move || clock.load(Ordering::SeqCst));
+        let (provider, audit): (Arc<dyn SandboxProvider>, Arc<dyn SandboxAudit>) = match &self.meter
+        {
+            Some(meter) => (
+                Arc::new(MeteredProvider::new(
+                    self.provider.clone(),
+                    meter.clone(),
+                    clock.clone(),
+                )),
+                Arc::new(MeteredAudit::new(
+                    self.audit.clone(),
+                    meter.clone(),
+                    self.provider.capabilities().kind,
+                    clock.clone(),
+                )),
+            ),
+            None => (self.provider.clone(), Arc::new(self.audit.clone())),
+        };
         let controller = SandboxController::new(ControllerParts {
             term: ControllerTerm {
                 epoch: Epoch::new(epoch).unwrap(),
@@ -165,7 +256,7 @@ impl World {
                 cell: cell.clone(),
             },
             store: Arc::new(self.store.same_database()),
-            provider: self.provider.clone(),
+            provider,
             secrets: self.secrets.clone(),
             tokens: RunnerTokens::new(self.signer.clone(), deployment, cell),
             egress: EgressAllowSet::new(
@@ -173,7 +264,7 @@ impl World {
                 Arc::new(OpenPolicy),
                 Arc::new(self.audit.clone()),
             ),
-            uploads: Arc::new(NativeSnapshots),
+            uploads: self.uploads.clone(),
             template: SpecTemplate {
                 image: ImageRef {
                     repository: "ghcr.io/nessalabs/sandbox".to_owned(),
@@ -191,8 +282,8 @@ impl World {
                 }],
             },
             budgets: Budgets::default(),
-            clock: Arc::new(move || clock.load(Ordering::SeqCst)),
-            audit: Arc::new(self.audit.clone()),
+            clock,
+            audit,
         });
         controller.acquire().unwrap();
         Arc::new(controller)
@@ -396,6 +487,126 @@ async fn sleep_commits_the_snapshot_and_the_next_wake_restores_it() {
     assert_eq!(second.generation.get(), 2);
     world.boot(&second).await;
     assert_eq!(world.provider.workspace_digest(&second).unwrap(), digest);
+}
+
+#[tokio::test]
+async fn spec_hcmp_003_an_upload_that_became_no_snapshot_is_abandoned() {
+    let uploads = Arc::new(SignedUploads::default());
+    let world = World {
+        uploads: uploads.clone(),
+        ..World::new()
+    };
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&first).await;
+    admission.admit(&world.hello(&first, 1)).await.unwrap();
+
+    struct SilentRunner(Link);
+    #[async_trait]
+    impl RunnerLink for SilentRunner {
+        fn presence(&self, key: &InstanceKey) -> Presence {
+            self.0.presence(key)
+        }
+        fn close(&self, key: &InstanceKey, why: Closing) {
+            self.0.close(key, why);
+        }
+        fn hold_runs(&self, key: &InstanceKey) -> Option<RunHold> {
+            self.0.hold_runs(key)
+        }
+        fn release_runs(&self, key: &InstanceKey, hold: RunHold) {
+            self.0.release_runs(key, hold);
+        }
+        async fn snapshot(
+            &self,
+            _key: &InstanceKey,
+            _hold: RunHold,
+            _upload: Option<PresignedUpload>,
+        ) -> Result<RunnerSnapshot, ControllerError> {
+            Err(ControllerError::Runner("no answer".to_owned()))
+        }
+    }
+    let link = SilentRunner(Link::default());
+    link.0.connect(&first);
+    assert!(matches!(
+        controller.sleep(CHAT, person(), &link).await,
+        Err(ControllerError::Runner(_))
+    ));
+    let upload = format!("{}-upload", first.name());
+    assert_eq!(*uploads.discarded.lock().unwrap(), vec![upload.clone()]);
+    assert_eq!(
+        world.audit.uploads_ended(),
+        vec![UploadEndedEvent {
+            upload,
+            end: UploadEnd::Abandoned {
+                instance: first.clone(),
+                why: ControllerError::Runner("no answer".to_owned()).to_string(),
+            },
+            initiator: person(),
+            epoch: Epoch::new(1).unwrap(),
+            outcome: EffectOutcome::Asked,
+        }]
+    );
+
+    world.audit.fail(true);
+    assert!(controller.sleep(CHAT, person(), &link).await.is_err());
+    assert_eq!(uploads.discarded.lock().unwrap().len(), 2);
+    assert!(matches!(world.record().state, SandboxState::Awake { .. }));
+}
+
+#[tokio::test]
+async fn spec_hcmp_004_the_sweep_ends_each_upload_no_record_names_and_audits_it() {
+    let left = |refusing| {
+        Arc::new(SignedUploads {
+            unnamed: vec!["left-behind".to_owned()],
+            refusing,
+            ..SignedUploads::default()
+        })
+    };
+    let ended = |outcome| UploadEndedEvent {
+        upload: "left-behind".to_owned(),
+        end: UploadEnd::Unnamed,
+        initiator: Initiator::Leader,
+        epoch: Epoch::new(1).unwrap(),
+        outcome,
+    };
+
+    let uploads = left(false);
+    let world = World {
+        uploads: uploads.clone(),
+        ..World::new()
+    };
+    let controller = world.controller(1, incarnation(1));
+    let swept = controller.sweep(&Link::default()).await.unwrap();
+    assert_eq!(swept.uploads_ended, ["left-behind"]);
+    assert_eq!(*uploads.discarded.lock().unwrap(), ["left-behind"]);
+    assert_eq!(world.audit.uploads_ended(), [ended(EffectOutcome::Asked)]);
+
+    world.audit.fail(true);
+    assert!(matches!(
+        controller.sweep(&Link::default()).await,
+        Err(ControllerError::Audit { .. })
+    ));
+    assert_eq!(
+        uploads.discarded.lock().unwrap().len(),
+        2,
+        "the object is deleted though its record could not be written"
+    );
+
+    let world = World {
+        uploads: left(true),
+        ..World::new()
+    };
+    let controller = world.controller(1, incarnation(1));
+    let swept = controller.sweep(&Link::default()).await.unwrap();
+    assert!(swept.uploads_ended.is_empty());
+    assert!(matches!(
+        world.audit.uploads_ended().as_slice(),
+        [UploadEndedEvent {
+            outcome: EffectOutcome::Failed(_),
+            ..
+        }]
+    ));
 }
 
 #[tokio::test]
@@ -611,6 +822,146 @@ async fn a_runner_lost_on_a_running_instance_sleeps_with_its_disk() {
     let second = asked(controller.wake(CHAT, person()).await.unwrap());
     world.boot(&second).await;
     assert_eq!(world.provider.workspace_digest(&second).unwrap(), digest);
+}
+
+fn only_the_runner_snapshots() -> World {
+    let world = World::new();
+    World {
+        provider: Arc::new(
+            MemoryProvider::with_secrets(1 << 20, world.secrets.clone())
+                .snapshotting_only_through_its_runner(),
+        ),
+        ..world
+    }
+}
+
+#[tokio::test]
+async fn a_lost_runner_only_it_could_snapshot_is_given_up_with_the_last_snapshot() {
+    let world = only_the_runner_snapshots();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&first).await;
+    admission.admit(&world.hello(&first, 1)).await.unwrap();
+    world
+        .provider
+        .write_workspace(&first, "src/lib.rs", b"kept by the sleep")
+        .unwrap();
+    let kept = world.provider.workspace_digest(&first).unwrap();
+    link.connect(&first);
+    controller.sleep(CHAT, person(), &link).await.unwrap();
+    for _ in 0..4 {
+        controller.sweep(&link).await.unwrap();
+    }
+    let snapshot = world.record().snapshot.unwrap();
+
+    let second = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&second).await;
+    admission.admit(&world.hello(&second, 1)).await.unwrap();
+    world
+        .provider
+        .write_workspace(&second, "src/lib.rs", b"lost with the runner")
+        .unwrap();
+
+    *link.absent.lock().unwrap() = Duration::from_secs(120);
+    world.advance(Duration::from_secs(120));
+    let swept = controller.sweep(&link).await.unwrap();
+    assert!(
+        swept.abandoned.is_empty(),
+        "the give-up waits its own, longer budget"
+    );
+    assert!(matches!(world.record().state, SandboxState::Awake { .. }));
+
+    *link.absent.lock().unwrap() = Duration::from_secs(400);
+    world.advance(Duration::from_secs(280));
+    let swept = controller.sweep(&link).await.unwrap();
+    assert_eq!(swept.abandoned, vec![second.sandbox.clone()]);
+    let record = world.record();
+    assert!(matches!(record.state, SandboxState::Stopping { .. }));
+    assert_eq!(record.snapshot, Some(snapshot.clone()));
+    assert!(
+        actions(&world).contains(&(SandboxAction::RunnerGivenUp, Initiator::Leader)),
+        "the give-up is audited as the leader's"
+    );
+    assert!(
+        effects(&world)
+            .iter()
+            .all(|(action, _, _)| *action != SandboxAction::RunnerGivenUp),
+        "the kept snapshot is not deleted"
+    );
+    for _ in 0..4 {
+        controller.sweep(&link).await.unwrap();
+    }
+    assert_eq!(world.record().state, SandboxState::Asleep);
+    assert_eq!(world.record().snapshot, Some(snapshot));
+    let third = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&third).await;
+    assert_eq!(world.provider.workspace_digest(&third).unwrap(), kept);
+}
+
+#[tokio::test]
+async fn a_failing_audit_fails_the_give_up_but_the_instance_is_still_stopped() {
+    let world = only_the_runner_snapshots();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&first).await;
+    admission.admit(&world.hello(&first, 1)).await.unwrap();
+    link.connect(&first);
+    controller.sleep(CHAT, person(), &link).await.unwrap();
+    for _ in 0..4 {
+        controller.sweep(&link).await.unwrap();
+    }
+    let snapshot = world.record().snapshot.unwrap();
+    let second = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&second).await;
+    admission.admit(&world.hello(&second, 1)).await.unwrap();
+
+    *link.absent.lock().unwrap() = Duration::from_secs(400);
+    world.advance(Duration::from_secs(400));
+    world.audit.fail(true);
+    assert!(matches!(
+        controller.sweep(&link).await,
+        Err(ControllerError::Audit { also: None, .. })
+    ));
+    let record = world.record();
+    assert!(matches!(record.state, SandboxState::Stopping { .. }));
+    assert_eq!(record.snapshot, Some(snapshot));
+    assert_eq!(
+        link.closed.lock().unwrap().last().cloned(),
+        Some((second.name(), Closing::Sleeping)),
+        "the lost runner's connection is closed although its audit failed"
+    );
+    assert_ne!(
+        world.provider.state(&second).await.unwrap(),
+        InstanceState::Running,
+        "the given-up instance is stopped although its audit failed"
+    );
+}
+
+#[tokio::test]
+async fn a_runner_that_dials_again_is_not_given_up() {
+    let world = only_the_runner_snapshots();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&first).await;
+    let mut session = world.hello(&first, 1);
+    session.credential = admission
+        .admit(&world.hello(&first, 1))
+        .await
+        .unwrap()
+        .adopt
+        .session;
+    world.advance(Duration::from_secs(400));
+    *link.absent.lock().unwrap() = Duration::from_secs(400);
+    admission.admit(&session).await.unwrap();
+    let swept = controller.sweep(&link).await.unwrap();
+    assert!(swept.abandoned.is_empty());
+    assert!(matches!(world.record().state, SandboxState::Awake { .. }));
 }
 
 #[tokio::test]
@@ -1101,4 +1452,108 @@ async fn one_sandbox_failing_its_sweep_does_not_stop_the_others() {
         swept.destroyed.contains(&other),
         "orphans are still collected"
     );
+}
+
+#[tokio::test]
+async fn a_wake_a_sleep_and_the_next_wake_are_each_measured_once() {
+    let (world, measured) = World::metered();
+    let provider = world.provider.capabilities().kind;
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    assert_eq!(
+        measured.take(),
+        vec![
+            SandboxMeasure::Wake { provider },
+            SandboxMeasure::WakePhase {
+                provider,
+                phase: WakePhase::ProviderStart,
+                millis: 0,
+            },
+        ]
+    );
+    world.boot(&first).await;
+    world.advance(Duration::from_millis(1_200));
+    admission.admit(&world.hello(&first, 1)).await.unwrap();
+    assert_eq!(
+        measured.take(),
+        vec![SandboxMeasure::WakePhase {
+            provider,
+            phase: WakePhase::Hello,
+            millis: 1_200,
+        }]
+    );
+    link.connect(&first);
+    world.advance(Duration::from_secs(90));
+    let snapshot = controller.sleep(CHAT, person(), &link).await.unwrap();
+    assert_eq!(
+        measured.take(),
+        vec![
+            SandboxMeasure::SnapshotTaken {
+                provider,
+                millis: 0,
+            },
+            SandboxMeasure::Awake {
+                provider,
+                millis: 90_000,
+            },
+            SandboxMeasure::Snapshot {
+                provider,
+                bytes: snapshot.bytes,
+            },
+        ]
+    );
+    for _ in 0..4 {
+        controller.sweep(&link).await.unwrap();
+    }
+    assert_eq!(world.record().state, SandboxState::Asleep);
+    assert_eq!(
+        measured.take(),
+        vec![SandboxMeasure::OrphanSwept { provider }]
+    );
+    asked(controller.wake(CHAT, person()).await.unwrap());
+    assert_eq!(
+        measured.take(),
+        vec![
+            SandboxMeasure::Wake { provider },
+            SandboxMeasure::WakePhase {
+                provider,
+                phase: WakePhase::ProviderStart,
+                millis: 0,
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_lost_wake_and_its_swept_orphan_are_measured() {
+    let (world, measured) = World::metered();
+    let provider = world.provider.capabilities().kind;
+    let controller = world.controller(1, incarnation(1));
+    let link = Link::default();
+    asked(controller.wake(CHAT, person()).await.unwrap());
+    measured.take();
+    world.advance(Duration::from_secs(200));
+    let swept = controller.sweep(&link).await.unwrap();
+    assert_eq!(swept.destroyed.len(), 1);
+    assert_eq!(
+        measured.take(),
+        vec![
+            SandboxMeasure::LostWake { provider },
+            SandboxMeasure::OrphanSwept { provider },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_write_the_audit_refuses_is_not_measured() {
+    let (world, measured) = World::metered();
+    let controller = world.controller(1, incarnation(1));
+    world.audit.fail(true);
+    assert!(controller.wake(CHAT, person()).await.is_err());
+    assert!(measured
+        .take()
+        .iter()
+        .all(|measure| !matches!(measure, SandboxMeasure::Wake { .. })));
 }

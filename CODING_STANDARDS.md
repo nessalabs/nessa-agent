@@ -1053,9 +1053,13 @@ first place, and a key laundered through a cast looks closed to the compiler
 and to any type-aware lint rule.
 
 `nessa/inherited-lookups` refuses `key in table` for a key that is not written
-out at the call site. It is not the whole rule — ESLint does not lint `scripts`,
-and nothing mechanical catches a plain read with a laundered key — so the
-reviewer still has to ask where the key came from.
+out at the call site. It runs on `src`, `packages`, and `verification` from
+`eslint.config.js`, and on `scripts` from
+`scripts/eslint/inherited-lookups.config.mjs` (`pnpm lint` runs both; the app
+config ignores `scripts` globally, so a later block cannot turn the rule on
+there). It is not the whole rule — nothing mechanical catches a plain read
+with a laundered key — so the reviewer still has to ask where the key came
+from.
 
 ## Value objects
 
@@ -1297,8 +1301,10 @@ failure is replayed by passing the same numbers again.
   every conversation is at rest: no turn left running, no review left open,
   nothing denied automatically or hidden behind a display limit.
 - **The numbers are knobs.** Each count is a flag (`--rounds 60`) or an
-  environment variable (`NESSA_STRESS_ROUNDS=60`). Pull requests run the
-  defaults in the `conversation-stress` job; `conversation-stress-load.yml`
+  environment variable (`NESSA_STRESS_ROUNDS=60`). The `conversation-stress`
+  job runs the defaults on `main` every six hours and when started by hand,
+  not on each pull request, so the step a pull request adds is run by its
+  author (`--only <kind>`) before review; `conversation-stress-load.yml`
   runs them raised every night, or by hand with any number changed.
 - **A failure is a bug until shown otherwise.** Fix it in the pull request
   that found it, with a test at the layer that owns it, and keep the step.

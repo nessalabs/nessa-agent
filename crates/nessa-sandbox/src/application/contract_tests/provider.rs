@@ -217,7 +217,15 @@ pub async fn provider_contract(
         "case 4: stop(g) never touches g+1"
     );
 
-    let filler = vec![b'x'; usize::try_from(harness.snapshot_max_bytes()).unwrap() + 1];
+    let mut noise = 0x9e37_79b9_7f4a_7c15_u64;
+    let filler: Vec<u8> = (0..=harness.snapshot_max_bytes())
+        .map(|_| {
+            noise ^= noise << 13;
+            noise ^= noise >> 7;
+            noise ^= noise << 17;
+            noise.to_le_bytes()[0]
+        })
+        .collect();
     harness.write_workspace(&a2, "big.bin", &filler).await;
     assert_eq!(
         provider.snapshot(&a2, SnapshotRequest::default()).await,
