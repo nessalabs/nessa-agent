@@ -70,7 +70,8 @@ export default async function schemaRefusalStep(pair, step, failures) {
       fail(`check did not report the other version: ${check.text}`)
 
     const stranger = cell.command("deployment", "recreate", "--confirm", pair.deployment)
-    if (stranger.status === 0) fail("recreate took another deployment's id")
+    if (stranger.status === 0 || !/another deployment/.test(stranger.text))
+      fail(`recreate did not refuse another deployment's id: ${stranger.text}`)
     const still = cell.command("deployment", "check")
     if (still.status === 0) fail("a refused recreate changed the schema")
 

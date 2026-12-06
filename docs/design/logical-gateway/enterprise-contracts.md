@@ -851,7 +851,7 @@ Guarantees, each a case in the contract suite (memory and Postgres):
 - **`recreate`**:
   - refuses `Held` while the lease row's store-side deadline is in the future;
   - refuses `NotThisDeployment` when `confirm` is not this deployment;
-  - drops every schema of the deployment and makes its registered components again in one transaction. The new lease row gets a fresh incarnation from the column default. `r_<D>` belongs to event-stream, which makes it again when the record store first opens;
+  - drops every schema of the deployment and makes its registered components again in one transaction. The new lease row gets a fresh incarnation from the column default. `r_<D>` belongs to event-stream: a record store of this build's format is emptied in place and its fence seeded, so it is never absent; one of another format is dropped and event-stream makes it again when the record store first opens (until then it has no fence, a known limit);
   - never lets the epoch go back, because every fence assumes it only rises. The new lease row starts at the highest of the old lease epoch and every fence it could read, plus one, and each fence it makes again is seeded to that epoch. A process of the old deployment is therefore refused by the new stores, and its `keep_alive` is `Lost`;
   - is followed, in the command, by `deployment.recreated` in `AuditSink`.
 - **`adopt_restore`** (§13):

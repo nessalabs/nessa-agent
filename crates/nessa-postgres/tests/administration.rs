@@ -336,19 +336,6 @@ impl AdministrationHarness for Cell {
     async fn neighbour_rows(&self) -> Vec<String> {
         rows(&self.pool, &self.neighbour, "probe").await
     }
-    async fn open(&self, epoch: Epoch) {
-        let schemas = DeploymentSchemas::for_deployment(&self.deployment);
-        let root = tempfile::tempdir().unwrap();
-        RecordStorage::shared(
-            root.path().join("sessions"),
-            record_store(&self.pool, &schemas),
-        )
-        .unwrap()
-        .fenced(epoch.get())
-        .initialize()
-        .await
-        .unwrap();
-    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -508,4 +495,46 @@ async fn spec_dadm_001_the_grant_outlives_a_copy_longer_than_its_ttl() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(cell.lease.keep_alive(&grant).await.unwrap(), Held::Yours);
     cell.drop_scratch().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_dadm_003_the_old_epoch_cannot_open_or_write_any_store_before_the_new_leader_does() {
+    let Some(url) = url() else { return };
+    let cell = Cell::open(&url).await;
+    let replica = cell
+        .lease
+        .join(&nessa_deployment::SlotId::new("old").unwrap())
+        .await
+        .unwrap();
+    let old = cell.lease.acquire(&replica).await.unwrap().unwrap();
+    for store in STORES {
+        assert_eq!(cell.write(store, old.epoch, "before").await, Fenced::Holds);
+    }
+    cell.lease.release(&old).await.unwrap();
+    cell.admin.recreate(&cell.deployment).await.unwrap();
+    let term = cell.term().await.unwrap();
+    assert!(term.epoch > old.epoch);
+
+    let schemas = DeploymentSchemas::for_deployment(&cell.deployment);
+    let root = tempfile::tempdir().unwrap();
+    let opened = RecordStorage::shared(
+        root.path().join("sessions"),
+        record_store(&cell.pool, &schemas),
+    )
+    .unwrap()
+    .fenced(old.epoch.get())
+    .initialize()
+    .await;
+    assert!(
+        opened.is_err(),
+        "the old epoch opened the recreated record store"
+    );
+    for store in STORES {
+        assert_eq!(
+            cell.write(store, old.epoch, "zombie").await,
+            Fenced::Deposed,
+            "store {store}"
+        );
+        assert!(cell.rows(store).await.is_empty(), "store {store}");
+    }
 }

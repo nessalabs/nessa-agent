@@ -18,6 +18,7 @@ use tokio_postgres::{GenericClient, IsolationLevel, Transaction};
 
 const RECORDS: &str = "event_stream";
 const LOCK_WAIT: &str = "SET LOCAL lock_timeout = '30s'";
+const SCRATCH_NAMES: &str = "SET LOCAL search_path = pg_catalog";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct FenceCell {
@@ -409,6 +410,25 @@ impl PostgresAdministration {
         }
 
         for (layout, found) in &copied {
+            for fence in layout.fences.iter().filter(|fence| fence.within(found)) {
+                let (table, column) = layout.fence(fence);
+                cell.batch_execute(&format!("LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE"))
+                    .await?;
+                let theirs = Fence::stored(scratch, &table, &column)
+                    .await
+                    .map_err(Refusal::Scratch)?;
+                if theirs.is_some_and(|epoch| {
+                    epoch > i64::try_from(grant.epoch.get()).unwrap_or(i64::MAX)
+                }) {
+                    return Err(AdminError::Source(format!(
+                        "{table} in the source is fenced above epoch {}: it is from another line of this deployment",
+                        grant.epoch.get()
+                    ))
+                    .into());
+                }
+            }
+        }
+        for (layout, found) in &copied {
             self.replace(cell, scratch, layout, found).await?;
         }
         for (layout, found) in &copied {
@@ -470,10 +490,10 @@ impl PostgresAdministration {
             .await?
             .iter()
             .map(|row| {
-                let home: String = row.get(2);
-                (home == schema).then(|| (row.get(0), row.get(1)))
+                let home: String = row.try_get(2)?;
+                Ok((home == schema).then_some((row.try_get(0)?, row.try_get(1)?)))
             })
-            .collect::<Option<_>>()
+            .collect::<Result<Option<_>, tokio_postgres::Error>>()?
             .ok_or_else(|| corrupt(format!("{schema} has a foreign key into another schema")))?;
         let order = load_order(&tables, &edges)
             .ok_or_else(|| corrupt(format!("{schema} has foreign keys in a cycle")))?;
@@ -507,9 +527,24 @@ impl PostgresAdministration {
             )
             .await
             .map_err(Refusal::Scratch)?;
+        let ours: BTreeSet<String> = cell
+            .query(
+                "SELECT sequencename::text FROM pg_sequences WHERE schemaname=$1",
+                &[&schema],
+            )
+            .await?
+            .iter()
+            .map(|row| row.try_get(0))
+            .collect::<Result<_, _>>()?;
         for row in sequences {
-            let sequence: String = row.get(0);
-            let last: i64 = row.get(1);
+            let sequence: String = row.try_get(0).map_err(Refusal::Scratch)?;
+            let last: i64 = row.try_get(1).map_err(Refusal::Scratch)?;
+            if !ours.contains(&sequence) {
+                return Err(AdminError::Source(format!(
+                    "the source has a sequence {sequence} in {schema} that the cell does not"
+                ))
+                .into());
+            }
             cell.execute(
                 "SELECT setval($1::text::regclass, $2, true)",
                 &[&quoted(schema, &sequence), &last],
@@ -563,24 +598,36 @@ impl DeploymentAdministration for PostgresAdministration {
                 floor = standing.epoch;
             }
         }
+        let mut standing = Vec::new();
         for layout in &self.layouts {
-            let Some(found) = found(&transaction, layout).await.map_err(unavailable)? else {
-                continue;
-            };
-            for fence in layout.fences.iter().filter(|fence| fence.within(&found)) {
-                let (table, column) = layout.fence(fence);
-                let stored = Fence::stored(&transaction, &table, &column)
-                    .await
-                    .map_err(unavailable)?;
-                floor = floor.max(stored.unwrap_or(0));
+            let found = found(&transaction, layout).await.map_err(unavailable)?;
+            if let Some(found) = &found {
+                for fence in layout.fences.iter().filter(|fence| fence.within(found)) {
+                    let (table, column) = layout.fence(fence);
+                    let stored = Fence::stored(&transaction, &table, &column)
+                        .await
+                        .map_err(unavailable)?;
+                    floor = floor.max(stored.unwrap_or(0));
+                }
             }
+            standing.push(found);
         }
-        let next = floor
-            .checked_add(1)
+        let seed = floor.checked_add(1);
+        let next = seed
             .and_then(|next| u64::try_from(next).ok())
             .and_then(|next| nessa_deployment::Epoch::new(next).ok())
             .ok_or_else(|| corrupt("the deployment's epoch cannot go further"))?;
-        for layout in &self.layouts {
+        for (layout, found) in self.layouts.iter().zip(&standing) {
+            if let (Some(stamp), Some(found)) = (layout.stamp, found) {
+                if found.stamp == Some(stamp.expected) {
+                    let tables: BTreeSet<&str> =
+                        found.shape.iter().map(|row| row.0.as_str()).collect();
+                    records::empty_at(&transaction, &layout.schema, &tables, next)
+                        .await
+                        .map_err(unavailable)?;
+                    continue;
+                }
+            }
             transaction
                 .batch_execute(&format!(
                     "DROP SCHEMA IF EXISTS {} CASCADE",
@@ -606,7 +653,7 @@ impl DeploymentAdministration for PostgresAdministration {
                     .map_err(unavailable)?;
             }
         }
-        lease::begin_at(&transaction, &self.home, floor + 1)
+        lease::begin_at(&transaction, &self.home, seed.unwrap_or(i64::MAX))
             .await
             .map_err(unavailable)?;
         transaction.commit().await.map_err(unavailable)
@@ -630,6 +677,10 @@ impl DeploymentAdministration for PostgresAdministration {
             .isolation_level(IsolationLevel::RepeatableRead)
             .read_only(true)
             .start()
+            .await
+            .map_err(|error| AdminError::Source(error.to_string()))?;
+        scratch
+            .batch_execute(SCRATCH_NAMES)
             .await
             .map_err(|error| AdminError::Source(error.to_string()))?;
         let term = self.copy(&cell, &scratch, grant).await?;

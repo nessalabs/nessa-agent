@@ -24,7 +24,7 @@ The restore order is the HostedRestore model
 - **DADM-002**: `schema_report` names every registered part of the deployment's database with the version found and the version this build needs, and writes nothing, not even for a deployment that never started. A part from another version is reported as a conflict, fails `nessa deployment check`, and refuses a restore as `Mismatch`.
   Required scenarios: a-new-deployment-reports-nothing-and-creates-nothing, another-version-is-reported-and-refuses-a-restore, check-lists-every-part-and-writes-nothing
 - **DADM-003**: `recreate` is refused unless it is confirmed with this deployment's id and no replica holds the lease. It then drops every schema of the deployment and makes the registered parts again in one transaction, on a new store incarnation. The epoch never goes back: the new lease starts above the old lease epoch and every fence, and the new fences start there too, so a process of the old deployment is refused by the new stores.
-  Required scenarios: recreate-needs-this-deployments-id-and-a-free-lease
+  Required scenarios: recreate-needs-this-deployments-id-and-a-free-lease, the-old-epoch-cannot-open-or-write-any-store-before-the-new-leader-does
 
 A gateway that finds a part from another version does not start and does not
 change the database. The stress step `schemaRefusal` (in `two-replica.mjs`)
@@ -44,7 +44,25 @@ owner facts (lock key, table names, fence cells) back to their owners, made the
 memory adapter's check and write one step under one lock, and added the source
 refusals and the deadline extension in DADM-001.
 
-Known limits, recorded in the tracking issue: `recreate` reads the old lease
+Round 2 found the same defect still open for one store. `recreate` dropped
+the record store's schema, and a store that does not exist has no fence: the
+first process to open it, at any epoch, set the fence. The contract hid this
+because its harness opened the store at the new epoch before the old writer
+tried. The cause is that a fence lives inside its store, so "empty" must never
+mean "absent". `recreate` now empties a record store of this build's format in
+place and seeds its fence, the harness hook is gone, and a test runs the old
+epoch first. Round 2 also made the gateway's start and `check` ask one rule
+whether a version fits (`SchemaVersion`), made a restore take every fence
+table's lock before it truncates (a writer in flight used to deadlock it),
+checks the source's fences before copying, and reads the scratch copy with
+`search_path = pg_catalog` and no panicking reads.
+
+Known limits, recorded in the tracking issue: a record store of another format,
+or one that was never made, is dropped by `recreate` and has no fence until the
+new leader opens it (closing this needs event-stream to make a store at a given
+fence inside the caller's transaction); the same holds for a store absent from
+both sides of a restore; a scratch copy that stalls holds the cell's locks until
+the operator stops the command; `recreate` reads the old lease
 through this build's columns, so a lease table whose columns changed must be
 dropped by hand; `recreate` does not destroy sandbox machines.
 

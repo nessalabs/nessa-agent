@@ -21,7 +21,8 @@
     "item": "Deployment administration: schema report, recreate and adopt-restore (`nessa-postgres`)",
     "sites": [
       "crates/nessa-postgres/src/administration.rs",
-      "crates/nessa-postgres/src/schema.rs"
+      "crates/nessa-postgres/src/schema.rs",
+      "crates/nessa-postgres/src/records.rs"
     ],
     "parts": [
       {

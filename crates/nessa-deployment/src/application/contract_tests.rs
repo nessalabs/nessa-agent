@@ -240,7 +240,6 @@ pub trait AdministrationHarness: Send + Sync {
     async fn snapshot(&self) -> RestoreSource;
     async fn snapshot_of_another_version(&self) -> RestoreSource;
     async fn neighbour_rows(&self) -> Vec<String>;
-    async fn open(&self, epoch: Epoch);
 }
 
 pub async fn administration_contract(harness: &dyn AdministrationHarness, ttl: Duration) {
@@ -383,7 +382,6 @@ pub async fn administration_contract(harness: &dyn AdministrationHarness, ttl: D
         Err(AdminError::Deposed),
         "a grant from before the recreate is never live again"
     );
-    harness.open(first.epoch).await;
     for store in &stores {
         assert_eq!(
             harness.write(store, successor.epoch, "zombie").await,

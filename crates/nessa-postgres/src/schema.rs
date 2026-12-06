@@ -116,8 +116,14 @@ pub(crate) async fn ensure_in(
         )
         .await?
         .map(|row| row.get(0));
+    let standing = nessa_deployment::application::SchemaVersion {
+        schema: schema.into(),
+        component: component.name,
+        found,
+        expected: component.version,
+    };
     match found {
-        Some(version) if version == component.version => {}
+        Some(_) if standing.matches() => {}
         Some(found) => {
             return Err(PostgresError::SchemaMismatch {
                 schema: schema.into(),
