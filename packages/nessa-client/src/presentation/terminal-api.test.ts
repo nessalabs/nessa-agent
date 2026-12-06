@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import type { TerminalSummary } from "../generated/product.js"
+import { bounds, type TerminalSummary } from "../generated/product.js"
 import { createTerminalApi, terminalInputLimit } from "./terminal-api.js"
 
 const shell: TerminalSummary = {
@@ -42,9 +42,25 @@ describe("terminal api", () => {
 
   it("requires the gateway to say whether older kept programs were omitted", async () => {
     const page = { settings: { enabled: true, rules: [] }, saved: [] }
-    for (const more of [false, true]) {
-      const response = { ...page, more }
+    const saved = Array.from({ length: bounds.maxSavedTerminalPrograms }, (_, index) => ({
+      terminalId: `t_${index.toString(16).padStart(32, "0")}`,
+      title: "zsh",
+      command: "nvim",
+      savedAtMs: index,
+      comesBack: true,
+      open: false,
+    }))
+    for (const response of [
+      { ...page, more: false },
+      { ...page, saved, more: false },
+      { ...page, saved, more: true },
+    ])
       await expect(requester(response).api.resumeSettings()).resolves.toEqual(response)
+    for (const short of [[], saved.slice(1)]) {
+      const response = { ...page, saved: short, more: true }
+      await expect(requester(response).api.resumeSettings()).rejects.toThrow(
+        /short page marked as truncated/,
+      )
     }
     for (const response of [page, { ...page, more: "false" }]) {
       await expect(requester(response).api.resumeSettings()).rejects.toThrow(

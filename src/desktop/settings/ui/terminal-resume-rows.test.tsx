@@ -3,7 +3,11 @@ import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { TerminalResumeSettings, TerminalResumeState } from "@nessa/client"
+import {
+  productBounds,
+  type TerminalResumeSettings,
+  type TerminalResumeState,
+} from "@nessa/client"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
 import { RuleRefused } from "../model/terminal-resume"
 import { TerminalResumeRows } from "./terminal-resume-rows"
@@ -143,10 +147,29 @@ it("says why the gateway refused a rule and keeps it to fix", async () => {
   expect(container.querySelector("[data-terminal-resume-rule]")).toBeNull()
 })
 
+it("shows the overflow notice with a full page of kept programs", async () => {
+  const saved = Array.from(
+    { length: productBounds.maxSavedTerminalPrograms },
+    (_, index) => ({
+      terminalId: `t_${index.toString(16).padStart(32, "0")}`,
+      title: "zsh",
+      command: "nvim",
+      savedAtMs: index,
+      comesBack: false,
+      open: false,
+    }),
+  )
+  await draw(keeping({ settings: { enabled: true, rules: [] }, more: true, saved }))
+  expect(container.textContent).toContain("Older kept programs are hidden.")
+  expect(container.querySelectorAll("[data-terminal-resume-kept]")).toHaveLength(
+    saved.length,
+  )
+})
+
 it("lists kept programs, whether each comes back, and forgets one", async () => {
   const gateway = keeping({
     settings: { enabled: true, rules: [{ program: "nvim", action: "allow" }] },
-    more: true,
+    more: false,
     saved: [
       {
         terminalId: "t_1",
@@ -168,7 +191,6 @@ it("lists kept programs, whether each comes back, and forgets one", async () => 
   })
   await draw(gateway)
   const kept = container.querySelector('[data-terminal-resume-kept="t_1"]')
-  expect(container.textContent).toContain("Older kept programs are hidden.")
   expect(kept?.getAttribute("data-terminal-resume-comes-back")).toBe("true")
   expect(kept?.textContent).toContain("nvim -S /tmp/s.vim · Comes back after a restart")
   expect(
