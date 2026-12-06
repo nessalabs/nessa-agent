@@ -5,7 +5,7 @@ use crate::application::{
     ConnectorUseAudit, ConnectorUseAuditRecord, ProfileFact, RequestShape,
 };
 use crate::mcp_servers::application::{TeamSession, TeamStandIn};
-use crate::mcp_servers::domain::team_server_name;
+use crate::mcp_servers::domain::{team_server_name, team_server_name_with_id};
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorId, ConnectorKind, TeamConnector,
@@ -121,12 +121,12 @@ impl ConversationService {
                 .filter_map(|connector| set.connectors.get(connector))
                 .filter(|connector| &connector.owner == chat_owner || connector.owner == root)
                 .filter_map(|connector| stand_in(organization, connector))
-                .fold(Vec::<TeamStandIn>::new(), |mut kept, stand_in| {
+                .fold(Vec::<TeamStandIn>::new(), |mut kept, mut stand_in| {
                     if kept.iter().any(|each| each.name == stand_in.name) {
-                        tracing::warn!(name = %stand_in.name, "two connectors on one profile share a name; only the first is offered");
-                    } else {
-                        kept.push(stand_in);
+                        stand_in.name =
+                            team_server_name_with_id(&stand_in.name, stand_in.connector.as_str());
                     }
+                    kept.push(stand_in);
                     kept
                 }),
         ))
