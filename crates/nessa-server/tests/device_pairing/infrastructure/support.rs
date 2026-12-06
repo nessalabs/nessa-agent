@@ -517,8 +517,9 @@ impl PairingStore for FaultyStore {
         self.inner.finish_no_receiver(proof, clock)
     }
     fn pending_pairings(&self) -> Result<Box<[PairingRecord]>, PairingStoreError> {
+        let snapshot = self.inner.pending_pairings()?;
         self.read()?;
-        self.inner.pending_pairings()
+        Ok(snapshot)
     }
     fn expire_pairing_if_due(
         &self,

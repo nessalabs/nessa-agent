@@ -259,6 +259,7 @@ pub(crate) fn protected_wire(transport: NativeTransport<TcpStream>) -> Wire {
         audience_id: "gateway".into(),
         expires_at: None,
         grants: vec![],
+        complete: true,
         methods: vec!["conversation.list".into()],
     };
     wire.send(OutgoingMessage::Response(

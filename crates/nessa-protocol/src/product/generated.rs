@@ -240,6 +240,7 @@ pub struct ProductSessionReady {
     pub audience_id: String,
     #[serde(deserialize_with = "Option::deserialize")]
     pub expires_at: Option<u64>,
+    pub complete: bool,
     pub grants: Vec<CredentialGrantDto>,
     pub methods: Vec<String>,
 }
@@ -256,7 +257,10 @@ pub struct CredentialIssueParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CredentialListParams {}
+pub struct CredentialListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CredentialRevokeParams {
@@ -279,6 +283,8 @@ pub struct ExistingCredentialResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CredentialListResult {
     pub credentials: Vec<CredentialMetadataDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2925,6 +2931,7 @@ pub struct McpServersAuthorizationHeldDetails {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersListResult {
+    pub complete: bool,
     pub revision: String,
     pub servers: Vec<McpServerListEntry>,
 }
@@ -3758,6 +3765,7 @@ pub struct PairingCreateResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PairingPendingResult {
+    pub complete: bool,
     pub items: Vec<PairingOwnerStatus>,
 }
 #[derive(Deserialize, Serialize)]
@@ -6011,6 +6019,7 @@ pub struct CloudBoxRenameParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloudBoxesListResult {
+    pub complete: bool,
     pub boxes: Vec<CloudBoxSummary>,
 }
 #[derive(Deserialize, Serialize)]
@@ -7318,8 +7327,16 @@ pub struct DirectoryGrant {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryGrantsParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DirectoryGrantsResult {
     pub grants: Vec<DirectoryGrant>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -8462,6 +8479,10 @@ pub const MAX_RECORD_RESPONSE_BYTES: usize = 131072;
 /// Published bound from the product schema.
 pub const MAX_SAVED_TERMINAL_PROGRAMS: usize = 64;
 /// Published bound from the product schema.
+pub const MAX_LISTED_CREDENTIALS: usize = 1000;
+/// Published bound from the product schema.
+pub const MAX_LISTED_DIRECTORY_GRANTS: usize = 1000;
+/// Published bound from the product schema.
 pub const MAX_SHARE_PAGE: usize = 8;
 /// Published bound from the product schema.
 pub const MAX_REVIEW_RANGE_BYTES: usize = 32768;
@@ -8969,10 +8990,13 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
                 || field
                     .as_u64()
                     .is_some_and(|number| number <= 9007199254740991)
+        }) && object.get("complete").is_some_and(|field| {
+            let _ = field;
+            field.as_bool() == Some(true)
         }) && object.get("grants").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 16 && items.iter().all(wire_shape_product_grant)
+                items.len() <= 65536 && items.iter().all(wire_shape_product_grant)
             })
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
@@ -8994,6 +9018,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
                 "credentialId",
                 "audienceId",
                 "expiresAt",
+                "complete",
                 "grants",
                 "methods",
             ]
@@ -11931,10 +11956,9 @@ impl ProductMethod {
             ProductMethod::CredentialIssue => ProductParams::CredentialIssue(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
-            ProductMethod::CredentialList => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::CredentialList,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::CredentialList => ProductParams::CredentialList(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::CredentialRevoke => ProductParams::CredentialRevoke(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -12343,10 +12367,9 @@ impl ProductMethod {
             ProductMethod::DirectoryRevoke => ProductParams::DirectoryRevoke(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
-            ProductMethod::DirectoryGrants => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::DirectoryGrants,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::DirectoryGrants => ProductParams::DirectoryGrants(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ConversationPermissionRules => {
                 ProductParams::ConversationPermissionRules(
                     serde_json::from_value(params).map_err(|_| ParamsRefused)?,
@@ -12811,7 +12834,7 @@ pub enum ProductParams {
     ServerDrain,
     ServerReopen,
     CredentialIssue(CredentialIssueParams),
-    CredentialList,
+    CredentialList(CredentialListParams),
     CredentialRevoke(CredentialRevokeParams),
     GroupList,
     GroupMembers(GroupMembersParams),
@@ -12937,7 +12960,7 @@ pub enum ProductParams {
     ConversationShares(ConversationSharesParams),
     DirectoryShare(DirectoryShareParams),
     DirectoryRevoke(DirectoryRevokeParams),
-    DirectoryGrants,
+    DirectoryGrants(DirectoryGrantsParams),
     ConversationPermissionRules(ConversationPermissionRulesParams),
     ConversationRevokePermissionRule(ConversationRevokePermissionRuleParams),
     WorkspacePublish(WorkspacePublishParams),
@@ -13092,7 +13115,7 @@ impl ProductParams {
             ProductParams::ServerDrain => ProductMethod::ServerDrain,
             ProductParams::ServerReopen => ProductMethod::ServerReopen,
             ProductParams::CredentialIssue(_) => ProductMethod::CredentialIssue,
-            ProductParams::CredentialList => ProductMethod::CredentialList,
+            ProductParams::CredentialList(_) => ProductMethod::CredentialList,
             ProductParams::CredentialRevoke(_) => ProductMethod::CredentialRevoke,
             ProductParams::GroupList => ProductMethod::GroupList,
             ProductParams::GroupMembers(_) => ProductMethod::GroupMembers,
@@ -13236,7 +13259,7 @@ impl ProductParams {
             ProductParams::ConversationShares(_) => ProductMethod::ConversationShares,
             ProductParams::DirectoryShare(_) => ProductMethod::DirectoryShare,
             ProductParams::DirectoryRevoke(_) => ProductMethod::DirectoryRevoke,
-            ProductParams::DirectoryGrants => ProductMethod::DirectoryGrants,
+            ProductParams::DirectoryGrants(_) => ProductMethod::DirectoryGrants,
             ProductParams::ConversationPermissionRules(_) => {
                 ProductMethod::ConversationPermissionRules
             }

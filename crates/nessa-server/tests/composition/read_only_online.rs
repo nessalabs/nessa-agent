@@ -335,7 +335,10 @@ fn online_product_aggregate_boundary_and_read_privilege_are_actual() {
     let refused = client.call(product_method::CONVERSATION_RECORDS_PAGE, &params);
     assert_eq!(refused["ok"], false, "{refused}");
     assert_eq!(refused["error"]["code"], "invalid_request");
-    let denied = client.call(product_method::CREDENTIAL_LIST, &CredentialListParams {});
+    let denied = client.call(
+        product_method::CREDENTIAL_LIST,
+        &CredentialListParams { after: None },
+    );
     assert_eq!(denied["ok"], false, "{denied}");
     assert_eq!(denied["error"]["code"], "forbidden");
     let denied = client.call(

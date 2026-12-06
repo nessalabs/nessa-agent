@@ -10,7 +10,7 @@ use crate::domain::{
     Actor, AgentMove, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
     Description, Entry, EntryId, EntryKind, ExternalIssue, GithubIssueRef, Intent, Issue,
     IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Labels, LinkedWork, PersonMove,
-    Priority, ProjectId, Role, Status, Tally, ThreadId, Title, MAX_LINKED_ISSUES,
+    Priority, ProjectId, Role, Status, Tally, ThreadId, Title,
 };
 use nessa_auth::application::owner_moves::OwnersSteady;
 use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
@@ -306,7 +306,6 @@ impl IssuesService {
             .map(|link| match link {
                 ExternalIssue::Github(reference) => reference.clone(),
             })
-            .take(MAX_LINKED_ISSUES)
             .collect();
         if links.is_empty() {
             return Ok(LinkedRead {
