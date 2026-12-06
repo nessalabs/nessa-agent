@@ -40,7 +40,7 @@ impl TeamGithubApp {
         origin: Url,
         audit: Arc<dyn nessa_mcp_authorization::application::team_credentials::TeamCredentialAudit>,
     ) -> Arc<AppRegistrations> {
-        Arc::new(AppRegistrations::new(
+        AppRegistrations::new(
             RegistrationSite {
                 origin,
                 github: self.github.clone(),
@@ -48,6 +48,6 @@ impl TeamGithubApp {
             self.api.clone(),
             self.registry.clone(),
             audit,
-        ))
+        )
     }
 }

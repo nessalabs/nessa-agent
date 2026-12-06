@@ -160,14 +160,14 @@ impl AppRegistrations {
         api: Arc<dyn GithubAppApi>,
         registry: Arc<dyn GithubAppRegistry>,
         audit: Arc<dyn TeamCredentialAudit>,
-    ) -> Self {
-        Self {
+    ) -> Arc<Self> {
+        Arc::new(Self {
             site,
             api,
             registry,
             audit,
             attempt: Mutex::new(None),
-        }
+        })
     }
 
     fn live<'a>(
@@ -354,12 +354,33 @@ impl AppRegistrations {
     }
 
     pub async fn deliver(
-        &self,
+        self: &Arc<Self>,
         nonce: &str,
         binder: Option<&str>,
         code: &str,
     ) -> Result<String, RegistrationRefusal> {
         let (organization_id, initiator) = self.take_open(nonce, binder)?;
+        let converting = self.clone();
+        let nonce = nonce.to_owned();
+        let binder = binder.map(str::to_owned);
+        let code = code.to_owned();
+        tokio::spawn(async move {
+            converting
+                .converted(organization_id, initiator, &nonce, binder.as_deref(), &code)
+                .await
+        })
+        .await
+        .unwrap_or(Err(RegistrationRefusal::Unavailable))
+    }
+
+    async fn converted(
+        &self,
+        organization_id: String,
+        initiator: String,
+        nonce: &str,
+        binder: Option<&str>,
+        code: &str,
+    ) -> Result<String, RegistrationRefusal> {
         let converted = self.api.convert_manifest(code).await;
         let mut held = self.attempt.lock().expect("registration attempt");
         let still = match self.live(&mut held, nonce, binder) {

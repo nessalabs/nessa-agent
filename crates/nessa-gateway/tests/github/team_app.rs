@@ -61,6 +61,7 @@ struct Api {
     mints: AtomicUsize,
     lifetime: Duration,
     hold: Option<Arc<Notify>>,
+    converting: Option<Arc<Notify>>,
     app_of_installation: u64,
     converted: Mutex<Option<ConvertedApp>>,
     jwts: Mutex<Vec<String>>,
@@ -74,6 +75,7 @@ impl Api {
             mints: AtomicUsize::new(0),
             lifetime,
             hold: None,
+            converting: None,
             app_of_installation: 7,
             converted: Mutex::new(None),
             jwts: Mutex::new(Vec::new()),
@@ -123,6 +125,9 @@ impl GithubAppApi for Api {
     async fn convert_manifest(&self, code: &str) -> Result<ConvertedApp, AppApiFailure> {
         if code != "good" {
             return Err(AppApiFailure::NotFound);
+        }
+        if let Some(converting) = &self.converting {
+            converting.notified().await;
         }
         self.converted
             .lock()
@@ -553,7 +558,10 @@ async fn spec_conn_010_a_new_start_supersedes_the_open_attempt() {
     );
 }
 
-async fn pending_attempt(registrations: &AppRegistrations, api: &Api) -> (String, String, String) {
+async fn pending_attempt(
+    registrations: &Arc<AppRegistrations>,
+    api: &Api,
+) -> (String, String, String) {
     *api.converted.lock().unwrap() = Some(converted("nessa-team"));
     let begun = registrations.begin(initiated(), None, 0).unwrap();
     let start = begun.start_url.rsplit('/').next().unwrap().to_owned();
@@ -955,4 +963,50 @@ mod git_credentials {
             Some(GitCredentialRefusal::GithubUnavailable)
         );
     }
+}
+
+#[tokio::test]
+async fn spec_conn_010_a_dropped_callback_still_keeps_the_conversion() {
+    let converting = Arc::new(Notify::new());
+    let api = Arc::new(Api {
+        converting: Some(converting.clone()),
+        ..Api::new(HOUR)
+    });
+    *api.converted.lock().unwrap() = Some(converted("nessa-team"));
+    let registrations = AppRegistrations::new(
+        site(),
+        api,
+        Arc::new(Registry::default()),
+        Arc::new(Audit::default()),
+    );
+    let begun = registrations.begin(initiated(), None, 0).unwrap();
+    let start = begun.start_url.rsplit('/').next().unwrap().to_owned();
+    let form = registrations.open_start(&start).unwrap();
+    let nonce = nonce_of(&form.action);
+    let callback = {
+        let registrations = registrations.clone();
+        let nonce = nonce.clone();
+        let binder = form.binder.clone();
+        tokio::spawn(async move { registrations.deliver(&nonce, Some(&binder), "good").await })
+    };
+    while registrations.pending(&nonce, Some(&form.binder)).is_none()
+        && Arc::strong_count(&registrations) < 3
+    {
+        tokio::task::yield_now().await;
+    }
+    callback.abort();
+    assert!(callback.await.unwrap_err().is_cancelled());
+    converting.notify_one();
+    for _ in 0..100 {
+        if registrations.pending(&nonce, Some(&form.binder)).is_some() {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        registrations
+            .pending(&nonce, Some(&form.binder))
+            .map(|pending| pending.slug),
+        Some("nessa-team".to_owned())
+    );
 }
