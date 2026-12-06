@@ -124,9 +124,15 @@ function Usage({ usage, teams }: { usage: UsageGateway; teams: TeamsGateway }) {
         today={today}
         summary={shown}
         days={days}
-        limits={limits.limits}
-        busy={editor.sending || limits.read.kind !== "read"}
-        failure={recoverable([summary, limits.read, days, list, everyone])}
+        limits={limits.read.kind === "read" ? limits.limits : undefined}
+        busy={editor.sending}
+        failure={recoverable([
+          ["usage", summary],
+          ["limits", limits.read],
+          ["usage", days],
+          ["usage", list],
+          ["usage", everyone],
+        ])}
         onLimit={editor.open}
       />
       {editor.element}

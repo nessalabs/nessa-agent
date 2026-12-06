@@ -7,7 +7,7 @@ import {
   type CostLimit,
   type LimitScope,
 } from "../model/limits"
-import { usageRefusalText } from "./refusal-text"
+import { unreadText } from "./refusal-text"
 import type { UsageReadFailure } from "./usage-view"
 import "../../teams/ui/teams.css"
 import "./usage.css"
@@ -35,7 +35,7 @@ export function CostLimitSection({
       </div>
       <div className="teams-card">
         {failure ? (
-          <ReadFailure text={usageRefusalText(failure.error)} retry={failure.retry} />
+          <ReadFailure text={unreadText(failure)} retry={failure.retry} />
         ) : (
           <div className="teams-item">
             <span className="teams-row-text">

@@ -27,3 +27,15 @@ export function usageRefusalText(error: unknown): string {
     ? "Only an admin of this organization sees usage."
     : "Usage couldn’t be read."
 }
+
+export function unreadText({
+  what,
+  error,
+}: {
+  readonly what: "usage" | "limits"
+  readonly error: unknown
+}): string {
+  return what === "limits" && !forbidden(error)
+    ? "Limits couldn’t be read."
+    : usageRefusalText(error)
+}

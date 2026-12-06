@@ -40,19 +40,23 @@ export function useLimits(gateway: UsageGateway | undefined): LimitsRead {
   return {
     read,
     limits: read.kind === "read" ? read.value.limits : none,
-    failure: recoverable([read]),
+    failure: recoverable([["limits", read]]),
     change,
   }
 }
 
 export function recoverable(
-  reads: readonly Shown<unknown>[],
+  reads: readonly (readonly [UsageReadFailure["what"], Shown<unknown>])[],
 ): UsageReadFailure | undefined {
-  const failed = reads.flatMap((read) =>
-    read.kind === "failed" && !forbidden(read.error) ? [read] : [],
+  const failed = reads.flatMap(([what, read]) =>
+    read.kind === "failed" && !forbidden(read.error) ? [{ what, read }] : [],
   )
   const [first] = failed
   return first
-    ? { error: first.error, retry: () => failed.forEach((read) => read.retry()) }
+    ? {
+        what: first.what,
+        error: first.read.error,
+        retry: () => failed.forEach(({ read }) => read.retry()),
+      }
     : undefined
 }

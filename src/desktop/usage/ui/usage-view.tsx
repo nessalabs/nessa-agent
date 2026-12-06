@@ -19,7 +19,7 @@ import {
 } from "../model/usage-summary"
 import { dayLabel, usageWindows, type UsageWindowId } from "../model/usage-window"
 import { LimitCell } from "./limit-cell"
-import { usageRefusalText } from "./refusal-text"
+import { unreadText } from "./refusal-text"
 import "../../teams/ui/teams.css"
 import "./usage.css"
 
@@ -41,6 +41,7 @@ export interface UsageViewSummary {
 }
 
 export interface UsageReadFailure {
+  readonly what: "usage" | "limits"
   readonly error: unknown
   readonly retry: () => void
 }
@@ -80,13 +81,13 @@ export function UsageView({
   today: string
   summary: Shown<UsageViewSummary>
   days: Shown<readonly DayCost[]>
-  limits: readonly CostLimit[]
+  limits: readonly CostLimit[] | undefined
   busy: boolean
   failure: UsageReadFailure | undefined
   onLimit: (scope: LimitScope, anchor: HTMLElement) => void
 }) {
   const read = summary.kind === "read" ? summary.value : undefined
-  const cap = fullestOf(limits, scope)
+  const cap = limits ? fullestOf(limits, scope) : undefined
   const listedDays = days.kind === "read" ? days.value : []
   const shares = barShares(listedDays)
   const lastDay = listedDays.at(-1)
@@ -130,7 +131,8 @@ export function UsageView({
           type="button"
           className="usage-cap-button"
           data-usage-cap=""
-          disabled={busy}
+          data-unread={limits ? undefined : ""}
+          disabled={busy || !limits}
           onClick={(event) => onLimit(scope, event.currentTarget)}
         >
           {cap ? `${shareText(cap)} of ${limitDollars(cap.limitMicros)}` : "Set limit"}
@@ -192,7 +194,7 @@ export function UsageView({
             <span role="columnheader" aria-hidden="true" />
           </div>
           {failure ? (
-            <ReadFailure text={usageRefusalText(failure.error)} retry={failure.retry} />
+            <ReadFailure text={unreadText(failure)} retry={failure.retry} />
           ) : null}
           {read && read.rows.length === 0 ? (
             <p className="teams-empty">Nothing yet</p>
@@ -279,12 +281,12 @@ function RowLimit({
   onLimit,
 }: {
   row: UsageViewRow
-  limits: readonly CostLimit[]
+  limits: readonly CostLimit[] | undefined
   busy: boolean
   onLimit: (scope: LimitScope, anchor: HTMLElement) => void
 }) {
   const scope = row.limitScope
-  if (!scope) return null
+  if (!scope || !limits) return null
   return (
     <LimitCell
       limit={fullestOf(limits, scope)}

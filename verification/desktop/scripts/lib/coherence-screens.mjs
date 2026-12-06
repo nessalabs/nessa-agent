@@ -414,6 +414,33 @@ export const screens = [
     ],
   },
   {
+    name: "usage-limits-unread",
+    page: `/${costLimits.page}?state=limits-down`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.tab)
+      await page.locator(costLimits.row).first().waitFor()
+      await page.locator(costLimits.usage).getByText("Try again").waitFor()
+    },
+    sources: ["src/desktop/usage/ui/usage-view.tsx"],
+  },
+  {
+    name: "team-cost-limit-unread",
+    page: `/${costLimits.page}?state=limits-down`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.allTeams)
+      await page
+        .locator(".settings-teams .teams-list")
+        .getByText("Design", { exact: true })
+        .click()
+      await page.locator(costLimits.section).getByText("Try again").waitFor()
+    },
+    sources: ["src/desktop/usage/ui/cost-limit-section.tsx"],
+  },
+  {
     name: "chat-cost-limit-line",
     page: `/${costLimits.page}?state=chat`,
     ready: costLimits.stop,
