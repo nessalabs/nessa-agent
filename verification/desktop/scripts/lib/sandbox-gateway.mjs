@@ -387,7 +387,30 @@ export async function startSandboxGateway(run, { name, instance, before, environ
   }
   return {
     gateway,
-    client,
+    get client() {
+      return client
+    },
+    async restart(signal) {
+      const old = client
+      await gateway.restart(signal)
+      old.close()
+      client = await connectClient(gateway, instance, "panel")
+    },
+    async stop(conversationId) {
+      if (!shown.has(conversationId)) {
+        await openStressConversation(page, conversationId, undefined)
+        shown.add(conversationId)
+      }
+      await dock(page)
+        .getByRole(...composerControls.stop)
+        .click({ timeout: 15_000 })
+    },
+    agentProcesses(generation) {
+      const runners = new Set(runnerPids())
+      return instanceFolders(generation)
+        .flatMap(processesUnder)
+        .filter((pid) => !runners.has(pid))
+    },
     page,
     type,
     startChat,
