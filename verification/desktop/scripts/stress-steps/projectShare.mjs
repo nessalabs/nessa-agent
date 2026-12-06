@@ -5,6 +5,7 @@ import { waitFor } from "../lib/gateway-stack.mjs"
 import { css } from "../lib/selectors.mjs"
 import { as, groupWithPeople } from "../lib/stress-groups.mjs"
 import { prompt, settled } from "../lib/stress-shared.mjs"
+import { clickSharedWithYou } from "../lib/shared-with-you.mjs"
 import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
@@ -38,18 +39,22 @@ const seen = (locator, timeout) =>
     )
 
 /** The shared project open from Shared with you in the person's window, or null. */
-async function openProject(page, channelId) {
+async function openProject(page, channelId, failures) {
   const entry = page.locator(".shared-with-you-entry")
   const row = page.locator(`[data-shared-row="channel:${channelId}"]`)
   const project = page.locator(`[data-shared-project="${channelId}"]`)
+  let blocked = null
   const opened = await waitFor(async () => {
+    blocked = null
     if (await project.isVisible()) return true
     await lookAgain(page)
     if (!(await entry.isVisible())) return false
-    await entry.click()
+    blocked = await clickSharedWithYou(page)
+    if (blocked) return false
     await row.click({ timeout: 5_000 }).catch(() => {})
     return project.isVisible()
   }, 45_000)
+  if (!opened && blocked) failures.push(blocked)
   return opened ? project : null
 }
 
@@ -60,7 +65,7 @@ async function openProject(page, channelId) {
  */
 async function projectInWindow(run, other, channelId, chats, issue, failures) {
   const page = other.page
-  const project = await openProject(page, channelId)
+  const project = await openProject(page, channelId, failures)
   if (!project) {
     failures.push(
       "the shared project does not open from Shared with you in the person's window",
@@ -113,7 +118,14 @@ async function projectInWindow(run, other, channelId, chats, issue, failures) {
   else if (await page.locator("[data-shared-with-you]").isVisible())
     failures.push("opening a chat of the shared project leaves Shared with you over it")
   await shot(run, page, "chat")
-  return openProject(page, channelId)
+  const again = await openProject(page, channelId, failures)
+  if (!again) {
+    failures.push(
+      "the shared project does not open again from Shared with you after one of its chats",
+    )
+    await shot(run, page, "no-project-again")
+  }
+  return again
 }
 const same = (left, right) =>
   JSON.stringify(sorted(left)) === JSON.stringify(sorted(right))

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { sharedBoard, sharedBoardOf } from "./board-key"
+import { qualifyEntityId } from "../../workspace/model/gateway-id"
+import { boardGateway, sharedBoard, sharedBoardOf } from "./board-key"
 
 describe("board keys", () => {
   it("names another owner's board on a gateway and reads it back", () => {
@@ -23,5 +24,13 @@ describe("board keys", () => {
     expect(sharedBoardOf("default")).toBeUndefined()
     expect(sharedBoardOf("gw:remote:c1")).toBeUndefined()
     expect(sharedBoardOf("shared:robot:x@local")).toBeUndefined()
+  })
+
+  it("names the gateway a shared board is on, and a qualified board's own", () => {
+    const owner = { kind: "person", id: "p" } as const
+    expect(boardGateway(sharedBoard(owner, "guest:k.1", "c"))).toBe("guest:k.1")
+    expect(boardGateway(sharedBoard(owner, "local"))).toBe("local")
+    expect(boardGateway(qualifyEntityId("box", "c"))).toBe("box")
+    expect(boardGateway("c")).toBe("local")
   })
 })

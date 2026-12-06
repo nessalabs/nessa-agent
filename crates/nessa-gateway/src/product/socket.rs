@@ -584,6 +584,7 @@ pub(super) fn guest_admits(
     guests.calls.admits(&GuestCallFacts {
         guest: session.context().principal_id().as_str(),
         method,
+        guest_method: ProductMethod::parse(method).is_some_and(ProductMethod::guest),
         active,
     })
 }
@@ -2717,6 +2718,17 @@ async fn dispatch_authorized(
             super::groups::dispatch(state, session, method, frame).await
         }
         ProductMethod::PersonRename => super::people::dispatch(state, session, frame).await,
+        ProductMethod::BudgetList
+        | ProductMethod::BudgetSet
+        | ProductMethod::BudgetRemove
+        | ProductMethod::ModelUsageList => {
+            super::budgets::dispatch(state, session, method, frame).await
+        }
+        ProductMethod::ModelAccountGet
+        | ProductMethod::ModelAccountSetKey
+        | ProductMethod::ModelAccountClearKey => {
+            super::model_accounts::dispatch(state, session, method, frame).await
+        }
         ProductMethod::ShareGrant
         | ProductMethod::ShareRevoke
         | ProductMethod::ShareList
@@ -2791,6 +2803,7 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationReorder
         | ProductMethod::ConversationSetApprovalMode
         | ProductMethod::ConversationSetUsageLimitAutoContinue
+        | ProductMethod::ConversationResetSandbox
         | ProductMethod::ConversationCatalogueHead
         | ProductMethod::ConversationCatalogueManifest
         | ProductMethod::ConversationCatalogueResolve

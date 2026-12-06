@@ -88,6 +88,7 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
         ConversationError::RequestConflict => ConversationErrorCode::ApprovalRequestConflict,
         ConversationError::ChildCreationRefused(cause) => error_code(cause),
         ConversationError::TurnRunning => ConversationErrorCode::TurnRunning,
+        ConversationError::SandboxResetDenied => ConversationErrorCode::SandboxResetDenied,
         ConversationError::ModelChangeNotApplied => ConversationErrorCode::ModelChangeNotApplied,
         ConversationError::ModelChangeUncertain => ConversationErrorCode::ModelChangeUncertain,
         ConversationError::ApprovalModeNotApplied => ConversationErrorCode::ApprovalModeNotApplied,
@@ -103,6 +104,7 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
             ConversationErrorCode::TemporarilyUnavailable
         }
         ConversationError::CatalogueIdentityChanged
+        | ConversationError::RevisionChanged
         | ConversationError::Storage(StorageError::IdentityMismatch)
         | ConversationError::Agent(AgentError::Storage(StorageError::IdentityMismatch)) => {
             ConversationErrorCode::ConversationConfigurationChanged

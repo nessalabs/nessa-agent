@@ -25,6 +25,7 @@ const wire = {
   ...view("panel-auth", {
     messages: [
       {
+        turn: 0,
         executionId: "refused",
         userText: "Hello",
         attachments: [],

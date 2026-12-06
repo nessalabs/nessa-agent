@@ -527,6 +527,98 @@ export const probes = [
   },
   ...[
     [
+      "Throw away the text cut from the view's first turn when nothing of it was held",
+      "NothingUnshown",
+      "       /\\ held' = [p \\in P |-> Cut(p, Known(p), l, v)]",
+      "       /\\ held' = [p \\in P |-> IF p = First(l) /\\ held[p] = {} THEN {} ELSE Cut(p, Known(p), l, v)]",
+    ],
+    [
+      "Join a head page wherever its turn's text starts now",
+      "OneCopy",
+      "Fits == ~flight.head \\/ (Known(flight.place) # {} /\\ flight.end = MinOf(Known(flight.place)))",
+      "Fits == TRUE",
+    ],
+    [
+      "Drop turns between two the view lists",
+      "ReadFills",
+      "  ELSE IF Final(bytes) THEN bytes ELSE {}",
+      "  ELSE IF p > First(l) THEN {} ELSE IF Final(bytes) THEN bytes ELSE {}",
+    ],
+    [
+      "Hold the cut of the view's first turn where its shown text never reached the new start",
+      "Contiguous",
+      "(IF Reaches(bytes, v) THEN {b \\in bytes : b < v} ELSE {})",
+      "{b \\in bytes : b < v}",
+    ],
+    [
+      "Keep a turn that left the view while it was still running",
+      "HeldFinal",
+      "  ELSE IF Final(bytes) THEN bytes ELSE {}",
+      "  ELSE bytes",
+    ],
+    [
+      "Keep the old history's turns when another incarnation arrives",
+      "OneHistory",
+      "  /\\ inc' = 1 /\\ gen' = gen + 1\n  /\\ held' = [p \\in P |-> {}]",
+      "  /\\ inc' = 1 /\\ gen' = gen + 1\n  /\\ held' = held",
+    ],
+    [
+      "Join a page asked of a history since let go",
+      "OneHistory",
+      "         joins == flight.gen = gen /\\ Fits",
+      "         joins == Fits",
+    ],
+  ].map(([name, rule, from, to]) => ({
+    document: "desktop-transcript-turn-text",
+    name,
+    expectedRules: [rule],
+    mutate: (spec) => {
+      if (!spec.includes(from)) throw new Error(`control text not found: ${from}`)
+      return spec.replace(from, to)
+    },
+  })),
+  ...[
+    [
+      "Leave the screen where it was when the anchored stand-in becomes its turn",
+      "PlaceHeld",
+      '         IN (IF a.edge = "bottom" THEN Pos(g[1], g[2]) + Hgt(g[1], g[2]) ELSE Pos(g[1], g[2])) - a.off',
+      "         IN top",
+    ],
+    [
+      "Hold the partial turn by its top while its head is read",
+      "PlaceHeld",
+      '              THEN [row |-> r, edge |-> "bottom", off |-> Pos(3, "body") + Hgt(3, "body") - top]',
+      '              THEN [row |-> r, edge |-> "top", off |-> Pos(3, "body") - top]',
+    ],
+    [
+      "Join a page asked of a history since let go",
+      "StaleDropped",
+      "  /\\ IF flight.gen = gen",
+      "  /\\ IF TRUE",
+    ],
+    [
+      "Hold the place even while following the end",
+      "EndFollowed",
+      "(IF pinned THEN Max ELSE Clamp(top))",
+      "(IF FALSE THEN Max ELSE Clamp(top))",
+    ],
+    [
+      "Keep the anchor from before a settle instead of taking it again",
+      "PlaceHeld",
+      "        /\\ anchor' = IF t2 # top THEN anchor ELSE Capture(t2)",
+      "        /\\ anchor' = anchor",
+    ],
+  ].map(([name, rule, from, to]) => ({
+    document: "desktop-transcript-paging",
+    name,
+    expectedRules: [rule],
+    mutate: (spec) => {
+      if (!spec.includes(from)) throw new Error(`control text not found: ${from}`)
+      return spec.replace(from, to)
+    },
+  })),
+  ...[
+    [
       "Hold the first item by its top while a read is under way",
       "PlaceHeld",
       'edge |-> IF TopItem(t) = first /\\ r THEN "bottom" ELSE "top"',

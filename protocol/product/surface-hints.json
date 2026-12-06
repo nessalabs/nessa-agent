@@ -653,6 +653,10 @@
     "readOnly": false,
     "destructive": true
   },
+  "conversation.resetSandbox": {
+    "readOnly": false,
+    "destructive": true
+  },
   "voice.status": {
     "readOnly": true,
     "destructive": false
@@ -749,6 +753,13 @@
     "readOnly": true,
     "destructive": false
   },
+  "budget.list": { "readOnly": true, "destructive": false },
+  "budget.set": { "readOnly": false, "destructive": false },
+  "budget.remove": { "readOnly": false, "destructive": true },
+  "modelUsage.list": { "readOnly": true, "destructive": false },
+  "modelAccount.get": { "readOnly": true, "destructive": false },
+  "modelAccount.setKey": { "readOnly": false, "destructive": false },
+  "modelAccount.clearKey": { "readOnly": false, "destructive": true },
   "profile.list": { "readOnly": true, "destructive": false },
   "profile.save": { "readOnly": false, "destructive": false },
   "profile.remove": { "readOnly": false, "destructive": true },

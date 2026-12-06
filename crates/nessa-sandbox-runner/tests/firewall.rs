@@ -7,6 +7,10 @@ fn can_check() -> bool {
 #[tokio::test]
 async fn nft_accepts_the_rendered_ruleset() {
     if !can_check() {
+        assert!(
+            std::env::var_os("NESSA_REQUIRE_ROOT_TESTS").is_none(),
+            "NESSA_REQUIRE_ROOT_TESTS is set, and this needs root and /usr/sbin/nft"
+        );
         eprintln!("skipped: needs root and nft");
         return;
     }

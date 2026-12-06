@@ -11,6 +11,7 @@ mod memory_workload;
 pub mod runner_cli;
 mod secret_workload;
 mod sql_store;
+mod stored_secrets;
 mod workload_signing;
 
 pub use file_blobs::{file_url, url_path, FileSnapshotBlobs};
@@ -25,3 +26,4 @@ pub use memory_store::MemorySandboxStore;
 pub use memory_workload::MemoryWorkloadIssuer;
 pub use secret_workload::{write_test_root, SecretWorkloadIssuer};
 pub use sql_store::{SqlSandboxStore, SCHEMA as SQL_SCHEMA};
+pub use stored_secrets::StoredSecrets;

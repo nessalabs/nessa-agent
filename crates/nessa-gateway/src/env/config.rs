@@ -58,6 +58,12 @@ pub mod key {
     /// its key (`key.pem`) and the deployment's trust roots (`ca.pem`);
     /// required with the database. Read again for every relayed socket.
     pub const WORKLOAD_IDENTITY_DIR: &str = "NESSA_WORKLOAD_IDENTITY_DIR";
+    /// Where every chat's turns run, each in its own org sandbox:
+    /// `local-process`, only with `NESSA_STAGE=ci` (`fly` is refused by this
+    /// build). Unset, chats run on this machine.
+    pub const SANDBOX_PROVIDER: &str = "NESSA_SANDBOX_PROVIDER";
+    /// The runner executable a `local-process` sandbox starts; required with it.
+    pub const SANDBOX_RUNNER: &str = "NESSA_SANDBOX_RUNNER";
 }
 
 /// Fallback values when a var is unset.

@@ -59,7 +59,6 @@ export default {
       NESSA_EGRESS_ANTHROPIC_URL: provider.url,
       NESSA_EGRESS_OPENAI_URL: `${provider.url}/v1`,
       NESSA_EGRESS_PRICE_BOOK: provider.prices,
-      ...(context.postgres ? { NESSA_LEDGER_DATABASE_URL: context.postgres } : {}),
     }
     const lines = []
     let child = null

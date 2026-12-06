@@ -9,7 +9,8 @@ use nessa_agent_launch::spec::EgressProvider;
 use tokio::sync::oneshot;
 
 use crate::application::{
-    ModelGateway, ProviderKey, UpstreamExchange, UpstreamFailure, UpstreamRequest, UpstreamUsage,
+    KeyProbe, ModelGateway, ProviderKey, UpstreamExchange, UpstreamFailure, UpstreamRequest,
+    UpstreamUsage,
 };
 use crate::domain::{Reported, RequestId, UsageReport};
 
@@ -38,6 +39,7 @@ pub struct FakeGateway {
     provider: EgressProvider,
     script: Mutex<VecDeque<FakeAnswer>>,
     seen: Mutex<Vec<FakeSeen>>,
+    probes: Mutex<Vec<(String, KeyProbe)>>,
 }
 
 pub fn plain_usage(input: u64, output: u64) -> UsageReport {
@@ -58,7 +60,19 @@ impl FakeGateway {
             provider,
             script: Mutex::new(VecDeque::new()),
             seen: Mutex::new(Vec::new()),
+            probes: Mutex::new(Vec::new()),
         }
+    }
+
+    pub fn refuse_key(&self, key: &str) {
+        self.answer_probe(key, KeyProbe::Rejected);
+    }
+
+    pub fn answer_probe(&self, key: &str, answer: KeyProbe) {
+        self.probes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push((key.to_owned(), answer));
     }
 
     pub fn then(&self, answer: FakeAnswer) {
@@ -80,6 +94,16 @@ impl FakeGateway {
 impl ModelGateway for FakeGateway {
     fn provider(&self) -> EgressProvider {
         self.provider
+    }
+
+    async fn probe(&self, key: &ProviderKey) -> KeyProbe {
+        self.probes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .iter()
+            .rev()
+            .find(|(each, _)| each == key.expose())
+            .map_or(KeyProbe::Accepted, |(_, answer)| *answer)
     }
 
     async fn forward(

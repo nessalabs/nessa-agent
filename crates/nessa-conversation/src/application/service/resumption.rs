@@ -626,7 +626,7 @@ impl ConversationService {
     /// Flush retained history before clearing the mark: a live terminal
     /// decision is not proof that its write was acknowledged. Called under
     /// the conversation's submission lock.
-    async fn clear_if_nothing_owed(
+    pub(super) async fn clear_if_nothing_owed(
         &self,
         id: &ConversationId,
         live: &LiveConversation,
@@ -686,6 +686,9 @@ impl ConversationService {
             super::scheduled_messages::ScheduleActor::system(),
         )
         .await;
+        let Some(live) = self.park_after_turn(id, live).await else {
+            return;
+        };
         if self.inner.unfinished_turns.get().is_none()
             || self.inner.retirement.get().is_some()
             || self.marked(id).is_none()

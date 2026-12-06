@@ -78,7 +78,15 @@ pub struct EgressDecisionEvent {
     pub verdict: EgressVerdict,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EgressConnectionEvent {
+    pub conversation: String,
+    pub run: String,
+    pub report: nessa_protocol::sandbox_runner::EgressConnection,
+}
+
 pub trait SandboxAudit: Send + Sync + 'static {
     fn record(&self, event: SandboxAuditEvent) -> Result<(), SandboxAuditError>;
     fn egress(&self, event: EgressDecisionEvent) -> Result<(), SandboxAuditError>;
+    fn connection(&self, event: EgressConnectionEvent) -> Result<(), SandboxAuditError>;
 }

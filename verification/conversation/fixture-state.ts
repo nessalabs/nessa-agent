@@ -58,6 +58,7 @@ export function publishedView(
         state === "complete"
           ? [
               {
+                turn: 0,
                 executionId: "exact-live-execution",
                 userText: "Read committed source",
                 attachments: [],

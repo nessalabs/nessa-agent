@@ -1,3 +1,5 @@
+import { parseQualifiedId } from "../../workspace/model/gateway-id"
+
 export interface BoardOwner {
   readonly kind: "person" | "group"
   readonly id: string
@@ -34,4 +36,8 @@ export function sharedBoardOf(board: string):
     gatewayId: decodeURIComponent(rest.slice(at + 1)),
     ...(hash < 0 ? {} : { project: decodeURIComponent(board.slice(hash + 1)) }),
   }
+}
+
+export function boardGateway(board: string): string {
+  return sharedBoardOf(board)?.gatewayId ?? parseQualifiedId(board).gatewayId
 }

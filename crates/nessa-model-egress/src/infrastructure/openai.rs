@@ -7,7 +7,8 @@ use serde_json::Value;
 use super::sse::SseEvent;
 use super::upstream::{self, count, UsageWire};
 use crate::application::{
-    ModelGateway, ProviderKey, UpstreamExchange, UpstreamFailure, UpstreamRequest, UpstreamUsage,
+    KeyProbe, ModelGateway, ProviderKey, UpstreamExchange, UpstreamFailure, UpstreamRequest,
+    UpstreamUsage,
 };
 use crate::domain::{RequestId, UsageReport};
 
@@ -65,6 +66,22 @@ impl UsageWire for OpenaiWire {
         ("authorization", format!("Bearer {}", key.expose()))
     }
 
+    fn probe_path(&self) -> &'static str {
+        "/models"
+    }
+
+    fn probe_headers(&self) -> &'static [(&'static str, &'static str)] {
+        &[]
+    }
+
+    fn probe_verdict(&self, status: u16) -> KeyProbe {
+        match status {
+            200..=299 | 403 => KeyProbe::Accepted,
+            401 => KeyProbe::Rejected,
+            _ => KeyProbe::Unanswered,
+        }
+    }
+
     fn request_id_header(&self) -> &'static str {
         "x-request-id"
     }
@@ -100,6 +117,10 @@ impl UsageWire for OpenaiWire {
 impl ModelGateway for OpenaiGateway {
     fn provider(&self) -> EgressProvider {
         EgressProvider::Openai
+    }
+
+    async fn probe(&self, key: &ProviderKey) -> KeyProbe {
+        upstream::probe(&self.client, &self.base, self.wire.as_ref(), key).await
     }
 
     async fn forward(

@@ -47,6 +47,7 @@ import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
 import { probes as orgOfferKeeper } from "./probes/org-offer-keeper.mjs"
 import { probes as teammateReach } from "./probes/teammate-reach.mjs"
+import { probes as sharedReach } from "./probes/shared-reach.mjs"
 import { probes as demoRun } from "./probes/demo-run.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
 import { probes as shareDialog } from "./probes/share-dialog.mjs"
@@ -60,6 +61,7 @@ import { probes as hostedTokenHolder } from "./probes/hosted-token-holder.mjs"
 import { probes as leaderRelay } from "./probes/leader-relay.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
+import { probes as modelAccountKeys } from "./probes/model-account-keys.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
 import { probes as connectorRefresh } from "./probes/connector-refresh.mjs"
 import { probes as teamProfile } from "./probes/team-profile.mjs"
@@ -67,6 +69,7 @@ import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
 import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
 import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
+import { probes as sandboxRuns } from "./probes/sandbox-runs.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as cellRouting } from "./probes/cell-routing.mjs"
@@ -118,6 +121,7 @@ const probes = [
   ...browserTabPreview,
   ...orgOfferKeeper,
   ...teammateReach,
+  ...sharedReach,
   ...demoRun,
   ...teamOwners,
   ...shareDialog,
@@ -131,6 +135,7 @@ const probes = [
   ...leaderRelay,
   ...sandboxTurn,
   ...egressLedgerHold,
+  ...modelAccountKeys,
   ...modelEgress,
   ...connectorRefresh,
   ...teamProfile,
@@ -138,6 +143,7 @@ const probes = [
   ...sandboxLifecycle,
   ...sandboxProviderKey,
   ...sandboxRunner,
+  ...sandboxRuns,
   ...hostedRestore,
   ...costLimits,
   ...cellRouting,
@@ -147,7 +153,8 @@ const probes = [
   ...personNames,
 ]
 async function main() {
-  const args = process.argv.slice(2)
+  const install = process.argv.includes("--install")
+  const args = process.argv.slice(2).filter((arg) => arg !== "--install")
   const selectPage = /^--page=([a-z0-9]+(?:-[a-z0-9]+)*)$/
   const registered = args.length === 1 && args[0] === "--registered"
   const requested = registered
@@ -158,7 +165,8 @@ async function main() {
     return {
       ok: false,
       error: "invalid-arguments",
-      usage: "node scripts/state-docs/probe-models.mjs [--registered | --page=<id>...]",
+      usage:
+        "node scripts/state-docs/probe-models.mjs [--install] [--registered | --page=<id>...]",
     }
   }
   if (!process.env.NESSA_DOCS_ROOT) {
@@ -209,15 +217,15 @@ async function main() {
     return { ok: false, error: "probe-coverage", missing, unknown }
   }
   const checker = createCheckerCache()
-  const status = await checker.status()
-  if (status.state !== "ready") {
-    process.exitCode = 2
-    return { ok: false, checker: status }
-  }
   const abort = new AbortController()
   const cancel = () => abort.abort()
   process.once("SIGINT", cancel)
   process.once("SIGTERM", cancel)
+  const status = install ? await checker.install(abort.signal) : await checker.status()
+  if (status.state !== "ready") {
+    process.exitCode = 2
+    return { ok: false, checker: status }
+  }
   const results = []
   try {
     const service = createModelCheckService({

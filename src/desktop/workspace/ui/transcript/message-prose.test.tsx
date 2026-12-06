@@ -33,6 +33,7 @@ async function drawn(parts: readonly string[]) {
     view("c", {
       messages: [
         {
+          turn: 0,
           executionId: "e1",
           userText: "Plan a day",
           attachments: [],

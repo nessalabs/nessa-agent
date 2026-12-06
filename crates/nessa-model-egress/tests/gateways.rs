@@ -3,12 +3,14 @@ use std::sync::{Arc, Mutex};
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, Response};
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::Router;
 use bytes::Bytes;
 use futures_util::StreamExt;
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_model_egress::application::{ModelGateway, ProviderKey, UpstreamRequest, UpstreamUsage};
+use nessa_model_egress::application::{
+    KeyProbe, ModelGateway, ProviderKey, UpstreamRequest, UpstreamUsage,
+};
 use nessa_model_egress::domain::{Reported, RequestId};
 use nessa_model_egress::infrastructure::anthropic::AnthropicGateway;
 use nessa_model_egress::infrastructure::openai::OpenaiGateway;
@@ -65,11 +67,33 @@ async fn responses(State(heard): State<Shared>, headers: HeaderMap) -> Response<
     answer("text/event-stream", OPENAI_STREAM)
 }
 
+async fn models(State(heard): State<Shared>, headers: HeaderMap) -> Response<Body> {
+    heard.lock().unwrap().headers.push(headers.clone());
+    let presented = headers
+        .get("x-api-key")
+        .or_else(|| headers.get("authorization"))
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .trim_start_matches("Bearer ")
+        .to_owned();
+    let status = match presented.as_str() {
+        "good" => 200,
+        "revoked" => 401,
+        "banned" => 403,
+        _ => 529,
+    };
+    Response::builder()
+        .status(status)
+        .body(Body::from("{}"))
+        .unwrap()
+}
+
 async fn stub() -> (String, Shared) {
     let heard = Shared::default();
     let router = Router::new()
         .route("/v1/messages", post(messages))
         .route("/v1/responses", post(responses))
+        .route("/v1/models", get(models))
         .with_state(heard.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -237,4 +261,117 @@ async fn a_body_dropped_before_its_end_reports_missing() {
         exchange.usage.await.unwrap(),
         UpstreamUsage::Missing
     ));
+}
+
+#[tokio::test]
+async fn spec_macc_003_a_key_probe_reads_only_the_answer_status() {
+    let (base, heard) = stub().await;
+    let anthropic = AnthropicGateway::new(base.clone());
+    let openai = OpenaiGateway::new(format!("{base}/v1"));
+    for gateway in [&anthropic as &dyn ModelGateway, &openai] {
+        let forbidden = match gateway.provider() {
+            EgressProvider::Anthropic => KeyProbe::Rejected,
+            EgressProvider::Openai => KeyProbe::Accepted,
+        };
+        for (key, expected) in [
+            ("good", KeyProbe::Accepted),
+            ("revoked", KeyProbe::Rejected),
+            ("banned", forbidden),
+            ("overloaded", KeyProbe::Unanswered),
+        ] {
+            assert_eq!(
+                gateway.probe(&ProviderKey::new(key.into())).await,
+                expected,
+                "{:?} {key}",
+                gateway.provider()
+            );
+        }
+    }
+    {
+        let heard = heard.lock().unwrap();
+        assert_eq!(heard.headers[0]["anthropic-version"], "2023-06-01");
+        assert_eq!(heard.headers[0]["x-api-key"], "good");
+        assert_eq!(heard.headers[4]["authorization"], "Bearer good");
+    }
+    let closed = AnthropicGateway::new("http://127.0.0.1:9");
+    assert_eq!(
+        closed.probe(&ProviderKey::new("good".into())).await,
+        KeyProbe::Unanswered
+    );
+}
+
+#[tokio::test]
+async fn the_key_file_keeps_each_key_until_it_is_cleared() {
+    use nessa_model_egress::application::{ModelKeyWriter, ModelKeys};
+    use nessa_model_egress::infrastructure::keys_file::FileModelKeys;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("egress").join("model-keys.json");
+    let keys = FileModelKeys::new(path.clone());
+    let read = |org: &'static str, group: &'static str| {
+        let keys = &keys;
+        async move {
+            keys.key(org, group, EgressProvider::Anthropic)
+                .await
+                .unwrap()
+                .map(|key| key.expose().to_owned())
+        }
+    };
+    assert_eq!(read("org", "red").await, None);
+    keys.clear("org", "red", EgressProvider::Anthropic)
+        .await
+        .unwrap();
+    assert!(!path.exists(), "clearing nothing writes nothing");
+    keys.set(
+        "org",
+        "red",
+        EgressProvider::Anthropic,
+        &ProviderKey::new("k1".into()),
+    )
+    .await
+    .unwrap();
+    keys.set(
+        "org",
+        "blue",
+        EgressProvider::Anthropic,
+        &ProviderKey::new("k2".into()),
+    )
+    .await
+    .unwrap();
+    let replaced = keys
+        .set(
+            "org",
+            "red",
+            EgressProvider::Anthropic,
+            &ProviderKey::new("k3".into()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        replaced.map(|key| key.expose().to_owned()).as_deref(),
+        Some("k1")
+    );
+    assert_eq!(read("org", "red").await.as_deref(), Some("k3"));
+    assert_eq!(read("org", "blue").await.as_deref(), Some("k2"));
+    assert_eq!(read("other", "red").await, None);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "the key file is private");
+    }
+    keys.clear("org", "red", EgressProvider::Anthropic)
+        .await
+        .unwrap();
+    assert_eq!(read("org", "red").await, None);
+    assert_eq!(read("org", "blue").await.as_deref(), Some("k2"));
+    std::fs::write(&path, b"not json").unwrap();
+    assert!(keys
+        .set(
+            "org",
+            "red",
+            EgressProvider::Anthropic,
+            &ProviderKey::new("k4".into())
+        )
+        .await
+        .is_err());
 }

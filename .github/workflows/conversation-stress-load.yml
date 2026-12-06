@@ -139,6 +139,7 @@ jobs:
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
           # The local sandbox host and runner (stress step sandboxLifecycle).
           cargo build -p nessa-sandbox --features contract-tests --bins
+          cargo build -p nessa-sandbox-runner --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # The peer step enrolls through this example.
