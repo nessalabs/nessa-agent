@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 pub const PROGRAM: &str = "nessa-mcp-stand-in";
 pub const IMAGE_PATH: &str = "/opt/nessa/bin/nessa-mcp-stand-in";
-pub const SESSION_VARIABLE: &str = "NESSA_MCP_SESSION";
+pub use nessa_types::mcp::SESSION_VARIABLE;
 pub const MAX_HELLO_BYTES: usize = 4096;
 
 #[derive(Serialize, Deserialize, PartialEq, Eq)]

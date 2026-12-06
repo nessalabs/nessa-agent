@@ -49,7 +49,7 @@ pub const MAX_TOOLS: usize = 1024;
 /// token in. A server process is never given it
 /// ([`McpServerProblem::ReservedEnvironmentName`]), so a server cannot read a
 /// token meant for the gateway, nor pass one on.
-pub const MCP_SESSION_VARIABLE: &str = "NESSA_MCP_SESSION";
+pub use nessa_types::mcp::SESSION_VARIABLE as MCP_SESSION_VARIABLE;
 
 /// The most bytes in the name of a variable a server is started with
 /// ([`McpServerLaunch::problem`]).

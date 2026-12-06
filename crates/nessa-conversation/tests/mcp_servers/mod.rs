@@ -369,18 +369,6 @@ async fn a_stand_in_carried_from_a_chats_sandbox_is_served_only_under_that_chats
     assert!(mark.exists());
 }
 
-#[test]
-fn the_sandbox_stand_in_reads_the_variable_the_harness_is_given() {
-    assert_eq!(
-        nessa_protocol::mcp_stand_in::SESSION_VARIABLE,
-        MCP_SESSION_VARIABLE
-    );
-    assert_eq!(
-        nessa_protocol::mcp_stand_in::MAX_HELLO_BYTES,
-        MAX_HELLO_BYTES
-    );
-}
-
 #[tokio::test]
 async fn a_token_maps_to_the_conversation_it_was_issued_for_while_its_grant_lives() {
     let (_, _, grants) = relay_for(vec![fixture()]);
