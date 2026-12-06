@@ -308,6 +308,7 @@ impl CompositionRoot {
             #[cfg(unix)]
             restart,
             sandboxes,
+            deployment_secrets,
         } = composed;
         let conversations = product.conversation.service.clone();
         // Shared with the retirement below, which asks whether any of them may
@@ -370,7 +371,14 @@ impl CompositionRoot {
             );
             RunError::Serve(error)
         })?;
-        let product = super::team_connectors::compose(product, &leader, &config, bound_address)?;
+        let product = super::team_connectors::compose(
+            product,
+            &leader,
+            &config,
+            bound_address,
+            deployment_secrets.as_ref(),
+        )
+        .await?;
         #[cfg(unix)]
         let socket = match config.gateway_socket() {
             Some(path) => Some(GatewaySocket::bind(path).map_err(RunError::Serve)?),
