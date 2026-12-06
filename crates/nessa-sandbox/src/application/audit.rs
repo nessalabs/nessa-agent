@@ -85,8 +85,24 @@ pub struct EgressConnectionEvent {
     pub report: nessa_protocol::sandbox_runner::EgressConnection,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum UploadEnd {
+    Abandoned { instance: InstanceKey, why: String },
+    Unnamed,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UploadEndedEvent {
+    pub upload: String,
+    pub end: UploadEnd,
+    pub initiator: Initiator,
+    pub epoch: Epoch,
+    pub outcome: EffectOutcome,
+}
+
 pub trait SandboxAudit: Send + Sync + 'static {
     fn record(&self, event: SandboxAuditEvent) -> Result<(), SandboxAuditError>;
+    fn upload_ended(&self, event: UploadEndedEvent) -> Result<(), SandboxAuditError>;
     fn egress(&self, event: EgressDecisionEvent) -> Result<(), SandboxAuditError>;
     fn connection(&self, event: EgressConnectionEvent) -> Result<(), SandboxAuditError>;
 }

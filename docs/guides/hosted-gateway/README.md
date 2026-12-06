@@ -147,7 +147,8 @@ role: it uploads and downloads its workspace through an address the gateway
 signed for that one object. A snapshot counts only when the bucket holds an
 object of the size the runner reported. Every fifteen minutes the leader deletes
 snapshot objects that no sandbox names and that are at least thirty minutes
-old, so an upload that was given up does not stay in the bucket.
+old, so an upload that was given up does not stay in the bucket. Each
+deletion is a sandbox audit record that says why the object was removed.
 
 After `adopt-restore`, snapshots written after the restore point are no
 longer named by any sandbox and are deleted by that sweep. If you may still

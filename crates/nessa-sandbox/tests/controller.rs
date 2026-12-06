@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc, Mutex,
@@ -10,7 +10,9 @@ use std::{
 use async_trait::async_trait;
 use nessa_deployment::{CellId, DeploymentId, Epoch, StoreIncarnation};
 use nessa_protocol::sandbox_runner::{self, Hello, RefusedReason, Secret};
-use nessa_sandbox::application::{EffectKind, EffectOutcome, RunHold, SandboxEffect};
+use nessa_sandbox::application::{
+    EffectKind, EffectOutcome, RunHold, SandboxEffect, SandboxError, UploadEnd, UploadEndedEvent,
+};
 use nessa_sandbox::{
     application::{
         AdoptionConfig, Budgets, Closing, ControllerError, ControllerParts, ControllerTerm,
@@ -140,7 +142,9 @@ struct World {
 
 #[derive(Default)]
 struct SignedUploads {
-    abandoned: Mutex<Vec<String>>,
+    discarded: Mutex<Vec<String>>,
+    unnamed: Vec<String>,
+    refusing: bool,
 }
 
 #[async_trait]
@@ -154,8 +158,25 @@ impl SnapshotUploads for SignedUploads {
         }))
     }
 
-    async fn abandon(&self, upload: &PresignedUpload) {
-        self.abandoned.lock().unwrap().push(upload.id.clone());
+    async fn discard(&self, upload: &str) -> Result<(), SandboxError> {
+        if self.refusing {
+            return Err(SandboxError::Unavailable("the bucket is away".to_owned()));
+        }
+        self.discarded.lock().unwrap().push(upload.to_owned());
+        Ok(())
+    }
+
+    async fn unnamed(
+        &self,
+        named: &BTreeSet<String>,
+        _now_ms: u64,
+    ) -> Result<Vec<String>, SandboxError> {
+        Ok(self
+            .unnamed
+            .iter()
+            .filter(|upload| !named.contains(*upload))
+            .cloned()
+            .collect())
     }
 }
 
@@ -511,11 +532,77 @@ async fn spec_hcmp_003_an_upload_that_became_no_snapshot_is_abandoned() {
         controller.sleep(CHAT, person(), &link).await,
         Err(ControllerError::Runner(_))
     ));
+    let upload = format!("{}-upload", first.name());
+    assert_eq!(*uploads.discarded.lock().unwrap(), vec![upload.clone()]);
     assert_eq!(
-        *uploads.abandoned.lock().unwrap(),
-        vec![format!("{}-upload", first.name())]
+        world.audit.uploads_ended(),
+        vec![UploadEndedEvent {
+            upload,
+            end: UploadEnd::Abandoned {
+                instance: first.clone(),
+                why: ControllerError::Runner("no answer".to_owned()).to_string(),
+            },
+            initiator: person(),
+            epoch: Epoch::new(1).unwrap(),
+            outcome: EffectOutcome::Asked,
+        }]
     );
     assert!(matches!(world.record().state, SandboxState::Awake { .. }));
+}
+
+#[tokio::test]
+async fn spec_hcmp_004_the_sweep_ends_each_upload_no_record_names_and_audits_it() {
+    let left = |refusing| {
+        Arc::new(SignedUploads {
+            unnamed: vec!["left-behind".to_owned()],
+            refusing,
+            ..SignedUploads::default()
+        })
+    };
+    let ended = |outcome| UploadEndedEvent {
+        upload: "left-behind".to_owned(),
+        end: UploadEnd::Unnamed,
+        initiator: Initiator::Leader,
+        epoch: Epoch::new(1).unwrap(),
+        outcome,
+    };
+
+    let uploads = left(false);
+    let world = World {
+        uploads: uploads.clone(),
+        ..World::new()
+    };
+    let controller = world.controller(1, incarnation(1));
+    let swept = controller.sweep(&Link::default()).await.unwrap();
+    assert_eq!(swept.uploads_ended, ["left-behind"]);
+    assert_eq!(*uploads.discarded.lock().unwrap(), ["left-behind"]);
+    assert_eq!(world.audit.uploads_ended(), [ended(EffectOutcome::Asked)]);
+
+    world.audit.fail(true);
+    assert!(matches!(
+        controller.sweep(&Link::default()).await,
+        Err(ControllerError::Audit { .. })
+    ));
+    assert_eq!(
+        uploads.discarded.lock().unwrap().len(),
+        2,
+        "the object is deleted though its record could not be written"
+    );
+
+    let world = World {
+        uploads: left(true),
+        ..World::new()
+    };
+    let controller = world.controller(1, incarnation(1));
+    let swept = controller.sweep(&Link::default()).await.unwrap();
+    assert!(swept.uploads_ended.is_empty());
+    assert!(matches!(
+        world.audit.uploads_ended().as_slice(),
+        [UploadEndedEvent {
+            outcome: EffectOutcome::Failed(_),
+            ..
+        }]
+    ));
 }
 
 #[tokio::test]

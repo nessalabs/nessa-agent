@@ -1,6 +1,9 @@
 use std::{
     collections::BTreeSet,
-    sync::{Arc, OnceLock},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, OnceLock,
+    },
     time::Duration,
 };
 
@@ -17,8 +20,8 @@ use nessa_gateway::{
 use nessa_sandbox::{
     application::{
         ControllerError, PresignedDownload, PresignedUpload, RunnerArchives, RunnerSnapshot,
-        SandboxError, SandboxProvider, SandboxSecrets, SandboxStore, SnapshotBlobs,
-        SnapshotUploads, SpecTemplate,
+        SandboxError, SandboxProvider, SandboxSecrets, SnapshotBlobs, SnapshotUploads,
+        SpecTemplate,
     },
     infrastructure::{
         ec2::default_sizes, snapshot_id, Ec2Config, Ec2SandboxProvider, Ec2Size, StoredSecrets,
@@ -31,8 +34,9 @@ use crate::core::RunError;
 const SNAPSHOTS: &str = "sandbox-snapshots/";
 const UPLOAD_TTL: Duration = Duration::from_secs(15 * 60);
 const DOWNLOAD_TTL: Duration = Duration::from_secs(15 * 60);
-const RECLAIM_AFTER: Duration = Duration::from_secs(2 * 15 * 60);
-const RECLAIM_EVERY: Duration = Duration::from_secs(15 * 60);
+const UNNAMED_AFTER: Duration = Duration::from_secs(2 * 15 * 60);
+const LIST_EVERY: Duration = Duration::from_secs(15 * 60);
+const NEVER_LISTED: u64 = u64::MAX;
 const AWS_CALL: Duration = Duration::from_secs(60);
 const DISK_GIB: u32 = 20;
 
@@ -48,6 +52,7 @@ pub(crate) struct S3Snapshots {
     bucket: S3Bucket,
     prefix: String,
     max_bytes: u64,
+    listed_ms: AtomicU64,
 }
 
 impl S3Snapshots {
@@ -106,59 +111,26 @@ impl SnapshotUploads for S3Snapshots {
             .map_err(ControllerError::Provider)
     }
 
-    async fn abandon(&self, upload: &PresignedUpload) {
-        self.discard(&upload.id).await;
+    async fn discard(&self, upload: &str) -> Result<(), SandboxError> {
+        self.bucket
+            .delete(&self.key(upload))
+            .await
+            .map_err(unavailable)
     }
-}
 
-pub(crate) trait Uploaded: Send + Sync + 'static {
-    fn uploaded(&self, key: &InstanceKey, upload: &str) -> Option<RunnerSnapshot>;
-}
-
-impl Uploaded for RunnerHub {
-    fn uploaded(&self, key: &InstanceKey, upload: &str) -> Option<RunnerSnapshot> {
-        RunnerHub::uploaded(self, key, upload)
-    }
-}
-
-#[async_trait]
-pub(crate) trait Stored: Send + Sync + 'static {
-    async fn size(&self, id: &str) -> Result<Option<u64>, SandboxError>;
-    async fn discard(&self, id: &str) -> bool;
-    async fn held(&self) -> Result<Vec<Held>, SandboxError>;
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Held {
-    pub id: String,
-    pub modified_ms: u64,
-}
-
-pub(crate) async fn reclaim(
-    stored: &dyn Stored,
-    named: &BTreeSet<String>,
-    now_ms: u64,
-) -> Result<Vec<String>, SandboxError> {
-    let settled = u64::try_from(RECLAIM_AFTER.as_millis()).unwrap_or(u64::MAX);
-    let mut reclaimed = Vec::new();
-    for held in stored.held().await? {
-        let left = !named.contains(&held.id) && held.modified_ms.saturating_add(settled) <= now_ms;
-        if left && stored.discard(&held.id).await {
-            reclaimed.push(held.id);
+    async fn unnamed(
+        &self,
+        named: &BTreeSet<String>,
+        now_ms: u64,
+    ) -> Result<Vec<String>, SandboxError> {
+        let every = u64::try_from(LIST_EVERY.as_millis()).unwrap_or(u64::MAX);
+        let listed = self.listed_ms.load(Ordering::SeqCst);
+        if listed != NEVER_LISTED && now_ms < listed.saturating_add(every) {
+            return Ok(Vec::new());
         }
-    }
-    Ok(reclaimed)
-}
-
-#[async_trait]
-impl Stored for S3Snapshots {
-    async fn size(&self, id: &str) -> Result<Option<u64>, SandboxError> {
-        self.bucket.size(&self.key(id)).await.map_err(unavailable)
-    }
-
-    async fn held(&self) -> Result<Vec<Held>, SandboxError> {
+        self.listed_ms.store(now_ms, Ordering::SeqCst);
         let folder = self.key("");
-        Ok(self
+        let held = self
             .bucket
             .list(&folder)
             .await
@@ -174,17 +146,46 @@ impl Stored for S3Snapshots {
                     modified_ms: object.modified_ms,
                 })
             })
-            .collect())
+            .collect();
+        Ok(unnamed_of(held, named, now_ms))
     }
+}
 
-    async fn discard(&self, id: &str) -> bool {
-        match self.bucket.delete(&self.key(id)).await {
-            Ok(()) => true,
-            Err(error) => {
-                tracing::warn!(snapshot = id, %error, "a snapshot upload that was not kept was not deleted");
-                false
-            }
-        }
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Held {
+    id: String,
+    modified_ms: u64,
+}
+
+fn unnamed_of(held: Vec<Held>, named: &BTreeSet<String>, now_ms: u64) -> Vec<String> {
+    let settled = u64::try_from(UNNAMED_AFTER.as_millis()).unwrap_or(u64::MAX);
+    held.into_iter()
+        .filter(|held| {
+            !named.contains(&held.id) && held.modified_ms.saturating_add(settled) <= now_ms
+        })
+        .map(|held| held.id)
+        .collect()
+}
+
+pub(crate) trait Uploaded: Send + Sync + 'static {
+    fn uploaded(&self, key: &InstanceKey, upload: &str) -> Option<RunnerSnapshot>;
+}
+
+impl Uploaded for RunnerHub {
+    fn uploaded(&self, key: &InstanceKey, upload: &str) -> Option<RunnerSnapshot> {
+        RunnerHub::uploaded(self, key, upload)
+    }
+}
+
+#[async_trait]
+pub(crate) trait Stored: Send + Sync + 'static {
+    async fn size(&self, id: &str) -> Result<Option<u64>, SandboxError>;
+}
+
+#[async_trait]
+impl Stored for S3Snapshots {
+    async fn size(&self, id: &str) -> Result<Option<u64>, SandboxError> {
+        self.bucket.size(&self.key(id)).await.map_err(unavailable)
     }
 }
 
@@ -212,7 +213,6 @@ impl RunnerArchives for RunnerUploads {
                 ))
             })?;
         if upload.expires_at_ms <= wall_ms() {
-            self.stored.discard(&upload.id).await;
             return Err(SandboxError::Unavailable(format!(
                 "the address of snapshot {} ran out before the snapshot was confirmed",
                 upload.id
@@ -220,11 +220,9 @@ impl RunnerArchives for RunnerUploads {
         }
         let stored = self.stored.size(&upload.id).await?;
         if stored.is_some_and(|bytes| bytes > max_bytes) {
-            self.stored.discard(&upload.id).await;
             return Err(SandboxError::SnapshotTooLarge { max_bytes });
         }
         if stored != Some(taken.bytes) {
-            self.stored.discard(&upload.id).await;
             return Err(SandboxError::Unavailable(format!(
                 "snapshot {} is {stored:?} bytes in the bucket, the runner reported {}",
                 upload.id, taken.bytes
@@ -239,50 +237,11 @@ pub(crate) struct Hosted {
     pub uploads: Arc<dyn SnapshotUploads>,
     pub template: SpecTemplate,
     runners: Arc<OnceLock<Arc<dyn Uploaded>>>,
-    stored: Arc<dyn Stored>,
 }
 
 impl Hosted {
     pub(crate) fn attach(&self, hub: Arc<RunnerHub>) {
         let _ = self.runners.set(hub);
-    }
-
-    pub(crate) fn reclaiming(
-        &self,
-        records: Arc<dyn SandboxStore>,
-    ) -> impl std::future::Future<Output = ()> + Send + 'static {
-        let stored = self.stored.clone();
-        async move {
-            loop {
-                let named = records.list().map(|records| {
-                    records
-                        .into_iter()
-                        .filter_map(|stored| stored.record.snapshot.map(|snapshot| snapshot.id))
-                        .collect::<BTreeSet<_>>()
-                });
-                match named {
-                    Ok(named) => match reclaim(stored.as_ref(), &named, wall_ms()).await {
-                        Ok(reclaimed) if reclaimed.is_empty() => {}
-                        Ok(reclaimed) => {
-                            tracing::info!(
-                                ?reclaimed,
-                                "snapshot objects no sandbox names were deleted"
-                            );
-                        }
-                        Err(error) => {
-                            tracing::warn!(%error, "the snapshot bucket was not listed");
-                        }
-                    },
-                    Err(error) => {
-                        tracing::warn!(
-                            ?error,
-                            "the sandbox records were not read; no snapshot object is deleted"
-                        );
-                    }
-                }
-                nessa_timer::clock::sleep(RECLAIM_EVERY).await;
-            }
-        }
     }
 }
 
@@ -368,6 +327,7 @@ pub(crate) fn compose(
         bucket,
         prefix: ec2.blob_prefix.clone(),
         max_bytes: launch.snapshot_max_bytes,
+        listed_ms: AtomicU64::new(NEVER_LISTED),
     });
     let runners = Arc::new(OnceLock::new());
     let provider = Ec2SandboxProvider::new(
@@ -399,7 +359,6 @@ pub(crate) fn compose(
     };
     Ok(Hosted {
         provider: Arc::new(provider),
-        stored: snapshots.clone(),
         uploads: snapshots,
         template: SpecTemplate {
             image: ec2.image.clone(),
@@ -422,7 +381,6 @@ pub(crate) fn compose(
 mod tests {
     use super::*;
     use nessa_sandbox::{Generation, SandboxId};
-    use std::sync::Mutex;
 
     struct Runners(Option<(String, RunnerSnapshot)>);
 
@@ -435,26 +393,12 @@ mod tests {
         }
     }
 
-    #[derive(Default)]
-    struct Bucket {
-        size: Option<u64>,
-        held: Vec<Held>,
-        discarded: Mutex<Vec<String>>,
-    }
+    struct Bucket(Option<u64>);
 
     #[async_trait]
     impl Stored for Bucket {
         async fn size(&self, _: &str) -> Result<Option<u64>, SandboxError> {
-            Ok(self.size)
-        }
-
-        async fn discard(&self, id: &str) -> bool {
-            self.discarded.lock().unwrap().push(id.to_owned());
-            true
-        }
-
-        async fn held(&self) -> Result<Vec<Held>, SandboxError> {
-            Ok(self.held.clone())
+            Ok(self.0)
         }
     }
 
@@ -478,7 +422,7 @@ mod tests {
     async fn archived(
         reported: Option<(&str, u64)>,
         stored: Option<u64>,
-    ) -> (Result<RunnerSnapshot, SandboxError>, Vec<String>) {
+    ) -> Result<RunnerSnapshot, SandboxError> {
         archived_by(reported, stored, u64::MAX).await
     }
 
@@ -486,11 +430,7 @@ mod tests {
         reported: Option<(&str, u64)>,
         stored: Option<u64>,
         expires_at_ms: u64,
-    ) -> (Result<RunnerSnapshot, SandboxError>, Vec<String>) {
-        let bucket = Arc::new(Bucket {
-            size: stored,
-            ..Bucket::default()
-        });
+    ) -> Result<RunnerSnapshot, SandboxError> {
         let runners: Arc<OnceLock<Arc<dyn Uploaded>>> = Arc::default();
         let _ = runners.set(Arc::new(Runners(reported.map(|(id, bytes)| {
             (
@@ -503,78 +443,77 @@ mod tests {
         }))));
         let archives = RunnerUploads {
             runners,
-            stored: bucket.clone(),
+            stored: Arc::new(Bucket(stored)),
         };
-        let answer = archives
+        archives
             .archive(&key(), &upload("s1", expires_at_ms), 100)
-            .await;
-        let discarded = bucket.discarded.lock().unwrap().clone();
-        (answer, discarded)
+            .await
     }
 
     #[tokio::test]
     async fn spec_hcmp_003_a_snapshot_is_what_the_runner_reported_and_the_bucket_holds() {
-        let (answer, discarded) = archived(Some(("s1", 40)), Some(40)).await;
         assert_eq!(
-            answer,
+            archived(Some(("s1", 40)), Some(40)).await,
             Ok(RunnerSnapshot {
                 bytes: 40,
                 sha256: [7; 32]
             })
         );
-        assert!(discarded.is_empty());
     }
 
     #[tokio::test]
     async fn spec_hcmp_003_an_upload_the_runner_never_reported_is_not_a_snapshot() {
         for reported in [None, Some(("another", 40))] {
-            let (answer, discarded) = archived(reported, Some(40)).await;
-            assert!(matches!(answer, Err(SandboxError::Unavailable(_))));
-            assert!(discarded.is_empty());
+            assert!(matches!(
+                archived(reported, Some(40)).await,
+                Err(SandboxError::Unavailable(_))
+            ));
         }
     }
 
     #[tokio::test]
-    async fn spec_hcmp_003_an_object_larger_or_other_than_reported_is_refused_and_deleted() {
-        let (answer, discarded) = archived(Some(("s1", 40)), Some(101)).await;
+    async fn spec_hcmp_003_an_object_larger_or_other_than_reported_is_refused() {
         assert_eq!(
-            answer,
+            archived(Some(("s1", 40)), Some(101)).await,
             Err(SandboxError::SnapshotTooLarge { max_bytes: 100 })
         );
-        assert_eq!(discarded, ["s1"]);
         for stored in [Some(41), None] {
-            let (answer, discarded) = archived(Some(("s1", 40)), stored).await;
-            assert!(matches!(answer, Err(SandboxError::Unavailable(_))));
-            assert_eq!(discarded, ["s1"]);
+            assert!(matches!(
+                archived(Some(("s1", 40)), stored).await,
+                Err(SandboxError::Unavailable(_))
+            ));
         }
     }
 
     #[tokio::test]
-    async fn spec_hcmp_004_an_upload_confirmed_after_its_address_ran_out_is_refused_and_deleted() {
-        let (answer, discarded) = archived_by(Some(("s1", 40)), Some(40), wall_ms()).await;
-        assert!(matches!(answer, Err(SandboxError::Unavailable(_))));
-        assert_eq!(discarded, ["s1"]);
+    async fn spec_hcmp_004_an_upload_confirmed_after_its_address_ran_out_is_refused() {
+        assert!(matches!(
+            archived_by(Some(("s1", 40)), Some(40), wall_ms()).await,
+            Err(SandboxError::Unavailable(_))
+        ));
     }
 
-    #[tokio::test]
-    async fn spec_hcmp_004_an_object_no_record_names_is_deleted_once_no_address_can_write_it() {
-        let settled = u64::try_from(RECLAIM_AFTER.as_millis()).unwrap();
+    #[test]
+    fn spec_hcmp_004_an_object_is_unnamed_once_no_record_names_it_and_no_address_can_write_it() {
+        let settled = u64::try_from(UNNAMED_AFTER.as_millis()).unwrap();
         let now = 10 * settled;
         let held = |id: &str, modified_ms| Held {
             id: id.to_owned(),
             modified_ms,
         };
-        let bucket = Bucket {
-            held: vec![
-                held("named-old", 0),
-                held("late-old", now - settled),
-                held("late-new", now - settled + 1),
-            ],
-            ..Bucket::default()
-        };
         let named = BTreeSet::from(["named-old".to_owned()]);
-        assert_eq!(reclaim(&bucket, &named, now).await.unwrap(), ["late-old"]);
-        assert_eq!(*bucket.discarded.lock().unwrap(), ["late-old"]);
+        assert_eq!(
+            unnamed_of(
+                vec![
+                    held("named-old", 0),
+                    held("late-old", now - settled),
+                    held("late-new", now - settled + 1),
+                ],
+                &named,
+                now
+            ),
+            ["late-old"]
+        );
     }
 
     #[test]
