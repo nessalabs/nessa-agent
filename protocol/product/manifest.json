@@ -92,6 +92,48 @@
       "lane": "requests",
       "result": "PersonRenameResult"
     },
+    "person.membership": {
+      "params": null,
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonMembershipResult"
+    },
+    "person.invite": {
+      "params": "PersonInviteParams",
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonInviteResult"
+    },
+    "person.invites": {
+      "params": "PersonInvitesParams",
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonInvitesResult"
+    },
+    "person.withdrawInvite": {
+      "params": "PersonWithdrawInviteParams",
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonChangeResult"
+    },
+    "person.remove": {
+      "params": "PersonRemoveParams",
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonChangeResult"
+    },
+    "person.restore": {
+      "params": "PersonRestoreParams",
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonChangeResult"
+    },
+    "person.setRole": {
+      "params": "PersonSetRoleParams",
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonChangeResult"
+    },
     "group.rename": {
       "params": "GroupRenameParams",
       "grant": "group.manage",
@@ -1031,6 +1073,60 @@
     },
     "preview.open": {
       "params": "PreviewOpenParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": null
+    },
+    "cloud.aws.profiles": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsProfilesResult"
+    },
+    "cloud.aws.begin": {
+      "params": "AwsSetupBeginParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "cloud.aws.read": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsSetupReadResult"
+    },
+    "cloud.aws.plan": {
+      "params": "AwsSetupPlanParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "cloud.aws.back": {
+      "params": "AwsSetupPressParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "cloud.aws.approve": {
+      "params": "AwsSetupPressParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "cloud.aws.remove": {
+      "params": "AwsSetupPressParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "cloud.aws.again": {
+      "params": "AwsSetupPressParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "cloud.aws.close": {
+      "params": "AwsSetupCloseParams",
       "grant": "credential.manage",
       "lane": "requests",
       "result": null

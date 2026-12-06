@@ -1,6 +1,6 @@
 use super::*;
-use crate::application::identity_verifier::{Admission, ExternalIdentity};
-use crate::domain::{AudienceId, CredentialId};
+use crate::application::identity_verifier::{Admission, Admitted, ExternalIdentity};
+use crate::domain::AudienceId;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -16,6 +16,7 @@ fn fact(subject: &str, organization: &str, change: MembershipChange, at: &str) -
         subject: subject.into(),
         organization: organization.into(),
         change,
+        profile: ExternalProfile::default(),
         cursor: cursor(at),
     }
 }
@@ -23,7 +24,7 @@ fn fact(subject: &str, organization: &str, change: MembershipChange, at: &str) -
 struct Feed {
     facts: Vec<DirectoryFact>,
     expired: bool,
-    members: Vec<(String, ExternalRole)>,
+    members: Vec<DirectoryMember>,
 }
 
 impl DirectoryFeed for Feed {
@@ -54,6 +55,7 @@ impl DirectoryFeed for Feed {
             Ok(DirectorySnapshot {
                 issuer: "https://idp.example".into(),
                 organization: organization.into(),
+                kind: SnapshotKind::Resync,
                 members: self.members.clone(),
                 cursor: self.facts.last().map(|fact| fact.cursor.clone()),
                 taken_at: now,
@@ -77,7 +79,7 @@ impl ExternalMembers for Registry {
         _identity: &'a ExternalIdentity,
         _audience: &'a AudienceId,
         _admission: &'a Admission,
-    ) -> PortFuture<'a, CredentialId> {
+    ) -> PortFuture<'a, Admitted> {
         Box::pin(async { Err(AccessError::Unavailable) })
     }
     fn feed_state(&self) -> PortFuture<'_, FeedState> {
@@ -126,10 +128,11 @@ impl ExternalMembers for Registry {
             for change in state.1.values_mut() {
                 *change = MembershipChange::Removed;
             }
-            for (subject, role) in &snapshot.members {
-                state
-                    .1
-                    .insert(subject.clone(), MembershipChange::Active(*role));
+            for member in &snapshot.members {
+                state.1.insert(
+                    member.subject.clone(),
+                    MembershipChange::Active(member.role),
+                );
             }
             state.0 = FeedState {
                 cursor: snapshot.cursor.clone(),
@@ -223,7 +226,11 @@ async fn an_expired_cursor_reconciles_with_a_snapshot_and_records_when() {
             "e7",
         )],
         expired: true,
-        members: vec![("u2".into(), ExternalRole::Admin)],
+        members: vec![DirectoryMember {
+            subject: "u2".into(),
+            role: ExternalRole::Admin,
+            profile: ExternalProfile::default(),
+        }],
     };
     let registry = Registry::default();
     registry
@@ -249,4 +256,30 @@ fn a_cursor_is_never_empty_or_unbounded() {
     assert!(FeedCursor::new("").is_err());
     assert!(FeedCursor::new("x".repeat(513)).is_err());
     assert_eq!(FeedCursor::new("evt_1").unwrap().as_str(), "evt_1");
+}
+
+#[tokio::test]
+async fn a_deposed_leaders_write_is_refused_though_the_cursor_never_moved() {
+    let feed = Feed {
+        facts: vec![fact("u1", ORG, MembershipChange::Removed, "e1")],
+        expired: false,
+        members: vec![],
+    };
+    let registry = Registry::default();
+    registry.state.lock().unwrap().2 = 2;
+    assert_eq!(registry.state.lock().unwrap().0.cursor, None);
+    let report = follow(&feed, &registry, 1).poll(10).await.unwrap();
+    assert_eq!(report.refused, Some(ApplyOutcome::Deposed));
+    let expired = Feed {
+        facts: vec![],
+        expired: true,
+        members: vec![],
+    };
+    let report = follow(&expired, &registry, 1).poll(11).await.unwrap();
+    assert_eq!(report.refused, Some(ApplyOutcome::Deposed));
+    assert!(registry.state.lock().unwrap().1.is_empty());
+    assert_eq!(
+        follow(&feed, &registry, 2).poll(12).await.unwrap().applied,
+        1
+    );
 }

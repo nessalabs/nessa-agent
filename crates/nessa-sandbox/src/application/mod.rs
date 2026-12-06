@@ -19,7 +19,8 @@ pub use admission::{
 };
 pub use audit::{
     EffectKind, EffectOutcome, EgressConnectionEvent, EgressDecisionEvent, Initiator,
-    SandboxAction, SandboxAudit, SandboxAuditError, SandboxAuditEvent, SandboxEffect,
+    SandboxAction, SandboxAudit, SandboxAuditError, SandboxAuditEvent, SandboxEffect, UploadEnd,
+    UploadEndedEvent,
 };
 pub use controller::{
     wall_clock, Admitted, Budgets, Clock, Closing, ControllerError, ControllerParts,

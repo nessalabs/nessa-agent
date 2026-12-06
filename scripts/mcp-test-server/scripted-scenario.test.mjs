@@ -6,7 +6,7 @@
 import { strict as assert } from "node:assert"
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { createInterface } from "node:readline"
@@ -1406,6 +1406,42 @@ test("a turn that names the credentials is told the GitHub sign-in as fingerprin
   const print = createHash("sha256").update("ghu_scripted").digest("hex").slice(0, 16)
   assert.equal(await said(signedIn), `token=${print} git=${print}`)
   assert.equal(await said(bare), "token=none git=none")
+})
+
+test("a run step runs the scenario's fixed script in the session's folder and takes nothing from the prompt", async () => {
+  const parsed = parseScenario({
+    turns: [
+      {
+        steps: [
+          { do: "run", script: "pwd; echo second >&2; exit 3", save: "ran" },
+          { do: "text", chunks: ["${ran.code}:${ran.stdout}:${ran.stderr}"] },
+        ],
+      },
+    ],
+  })
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "scripted-run-")))
+  try {
+    const said = []
+    const outcome = await runSteps(parsed.turns[0].steps, {
+      agent: "claude",
+      saved: new Map([["session", { cwd: folder }]]),
+      cancelled: () => false,
+      messageId: () => "m",
+      update: (frame) => said.push(frame),
+    })
+    assert.equal(outcome.stopReason, "end_turn")
+    assert.equal(said[0].content.text, `3:${folder}\n:second\n`)
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+  for (const script of ["", "echo ${prompt.text}", 1])
+    assert.throws(
+      () => parseScenario({ turns: [{ steps: [{ do: "run", script, save: "ran" }] }] }),
+      /fixed text/,
+    )
+  assert.throws(() =>
+    parseScenario({ turns: [{ steps: [{ do: "run", script: "true" }] }] }),
+  )
 })
 
 test("a write step saves text under the session's folder and refuses a path that leaves it", async () => {

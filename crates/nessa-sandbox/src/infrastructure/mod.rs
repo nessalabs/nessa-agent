@@ -18,7 +18,7 @@ mod workload_signing;
 pub use ec2::{Ec2Config, Ec2SandboxProvider, Ec2Size};
 pub use file_blobs::{file_url, url_path, FileSnapshotBlobs};
 pub use fly::{FlyConfig, FlyMachinesProvider};
-pub use labels::secret_variable_name;
+pub use labels::{secret_variable_name, snapshot_id};
 pub use local_process::{LocalProcessConfig, LocalProcessProvider};
 pub use memory_audit::MemorySandboxAudit;
 pub use memory_provider::MemoryProvider;
@@ -26,6 +26,8 @@ pub use memory_secrets::MemorySandboxSecrets;
 pub use memory_signer::MemoryRunnerTokenSigner;
 pub use memory_store::MemorySandboxStore;
 pub use memory_workload::MemoryWorkloadIssuer;
-pub use secret_workload::{write_test_root, SecretWorkloadIssuer};
+pub use secret_workload::{
+    import_root, write_test_root, ImportError, ImportedRoot, SecretWorkloadIssuer,
+};
 pub use sql_store::{SqlSandboxStore, SCHEMA as SQL_SCHEMA};
 pub use stored_secrets::StoredSecrets;

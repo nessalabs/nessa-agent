@@ -14,14 +14,16 @@
 #[cfg(test)]
 mod tests;
 
-use super::oidc::OidcSettings;
+use super::oidc::{default_name_claims, EmailTrust, OidcSettings, Tenancy};
 use crate::adapters::provider_json;
 use crate::application::directory_feed::{
-    DirectoryFact, DirectoryFeed, DirectoryRead, DirectorySnapshot, FeedCursor, MembershipChange,
+    DirectoryFact, DirectoryFeed, DirectoryMember, DirectoryRead, DirectorySnapshot, FeedCursor,
+    MembershipChange, SnapshotKind,
 };
-use crate::application::identity_verifier::{ExternalRole, PresentedToken};
+use crate::application::identity_verifier::{ExternalProfile, ExternalRole, PresentedToken};
 use crate::application::ports::{AccessError, PortFuture};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 const EVENTS: &str =
@@ -56,6 +58,7 @@ pub struct WorkosSettings {
     pub organization: String,
     /// The role slug that means admin.
     pub admin_role: String,
+    pub scopes: Vec<String>,
 }
 
 impl WorkosSettings {
@@ -70,11 +73,15 @@ impl WorkosSettings {
             client_id: self.client_id.clone(),
             token_audience: self.token_audience.clone(),
             audience: self.audience.clone(),
-            organization_claim: "org_id".into(),
-            organization: self.organization.clone(),
+            tenancy: Tenancy::Claim {
+                name: "org_id".into(),
+                value: self.organization.clone(),
+            },
             role_claim: Some("role".into()),
             admin_role: self.admin_role.clone(),
-            scopes: vec!["profile".into(), "email".into(), "offline_access".into()],
+            name_claims: default_name_claims(),
+            email_trust: EmailTrust::Claim,
+            scopes: self.scopes.clone(),
             authorize_parameters: vec![("organization_id".into(), self.organization.clone())],
             presented_token: PresentedToken::AccessToken,
         }
@@ -139,10 +146,87 @@ impl WorkosDirectory {
             subject,
             organization,
             change,
+            profile: ExternalProfile::default(),
             cursor,
         }))
     }
 
+    async fn profile_of(&self, user: &str) -> Result<ExternalProfile, AccessError> {
+        match self
+            .json(&format!("/user_management/users/{}", encode(user)))
+            .await?
+        {
+            Ok(user) => Ok(profile(&user)),
+            Err(404) => Ok(ExternalProfile::default()),
+            Err(_) => Err(AccessError::Unavailable),
+        }
+    }
+
+    async fn profiles(
+        &self,
+        organization: &str,
+    ) -> Result<HashMap<String, ExternalProfile>, AccessError> {
+        let mut profiles = HashMap::new();
+        let mut after: Option<String> = None;
+        for _ in 0..MAX_PAGES {
+            let mut path = format!(
+                "/user_management/users?organization_id={}&limit=100&order=asc",
+                encode(organization)
+            );
+            if let Some(after) = &after {
+                path.push_str(&format!("&after={}", encode(after)));
+            }
+            let page = self
+                .json(&path)
+                .await?
+                .map_err(|_| AccessError::Unavailable)?;
+            for user in page
+                .get("data")
+                .and_then(Value::as_array)
+                .ok_or(AccessError::Unavailable)?
+            {
+                let id = user
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .ok_or(AccessError::Unavailable)?;
+                profiles.insert(id.to_owned(), profile(user));
+            }
+            after = next_page(&page);
+            if after.is_none() {
+                return Ok(profiles);
+            }
+        }
+        Err(AccessError::Unavailable)
+    }
+}
+
+fn next_page(page: &Value) -> Option<String> {
+    page.get("list_metadata")
+        .and_then(|meta| meta.get("after"))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+fn profile(user: &Value) -> ExternalProfile {
+    let text = |name: &str| {
+        user.get(name)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+    };
+    let name = [text("first_name"), text("last_name")]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let verified = user.get("email_verified").and_then(Value::as_bool) == Some(true);
+    ExternalProfile {
+        display_name: (!name.is_empty()).then_some(name),
+        email: text("email").filter(|_| verified).map(str::to_owned),
+    }
+}
+
+impl WorkosDirectory {
     async fn json(&self, path: &str) -> Result<Result<Value, u16>, AccessError> {
         let answer = self.api.get(path).await?;
         if !(200..300).contains(&answer.status) {
@@ -191,7 +275,7 @@ fn iso8601(seconds: u64) -> String {
 impl DirectoryFeed for WorkosDirectory {
     fn read<'a>(&'a self, after: Option<&'a FeedCursor>) -> PortFuture<'a, DirectoryRead> {
         Box::pin(async move {
-            let Some(after) = after else {
+            let Some(after) = after.filter(|after| !after.is_listing()) else {
                 return Ok(DirectoryRead::CursorExpired);
             };
             let position = match after.as_str().strip_prefix(SINCE) {
@@ -217,6 +301,17 @@ impl DirectoryFeed for WorkosDirectory {
                 if let Some(fact) = self.fact(event)? {
                     facts.push(fact);
                 }
+            }
+            let mut read: HashMap<String, ExternalProfile> = HashMap::new();
+            for fact in &mut facts {
+                if !matches!(fact.change, MembershipChange::Active(_)) {
+                    continue;
+                }
+                if !read.contains_key(&fact.subject) {
+                    let profile = self.profile_of(&fact.subject).await?;
+                    read.insert(fact.subject.clone(), profile);
+                }
+                fact.profile = read[&fact.subject].clone();
             }
             Ok(DirectoryRead::Facts(facts))
         })
@@ -254,17 +349,24 @@ impl DirectoryFeed for WorkosDirectory {
                         .get("user_id")
                         .and_then(Value::as_str)
                         .ok_or(AccessError::Unavailable)?;
-                    members.push((user.to_owned(), self.role(membership)));
+                    members.push(DirectoryMember {
+                        subject: user.to_owned(),
+                        role: self.role(membership),
+                        profile: ExternalProfile::default(),
+                    });
                 }
-                after = page
-                    .get("list_metadata")
-                    .and_then(|meta| meta.get("after"))
-                    .and_then(Value::as_str)
-                    .map(str::to_owned);
+                after = next_page(&page);
                 if after.is_none() {
+                    let mut profiles = self.profiles(organization).await?;
+                    for member in &mut members {
+                        if let Some(profile) = profiles.remove(&member.subject) {
+                            member.profile = profile;
+                        }
+                    }
                     return Ok(DirectorySnapshot {
                         issuer: self.settings.issuer.clone(),
                         organization: organization.to_owned(),
+                        kind: SnapshotKind::Resync,
                         members,
                         cursor: Some(FeedCursor::new(format!("{SINCE}{}", iso8601(now)))?),
                         taken_at: now,

@@ -817,6 +817,31 @@ async fn spec_esbx_008_a_snapshot_goes_into_the_supplied_upload() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_esbx_009_a_lost_runners_disk_cannot_be_snapshotted() {
+    let setup = setup().await;
+    let key = Fixture::new().key(A, 1);
+    setup.provider.create(&key, &spec_for(&key)).await.unwrap();
+    running(&setup.provider, &key).await;
+    assert!(
+        setup
+            .provider
+            .capabilities()
+            .snapshots
+            .needs_a_connected_runner(),
+        "the controller reads this to give a lost runner's generation up"
+    );
+    setup.ec2.lock().lost_runners.insert(key.name());
+    assert!(matches!(
+        setup
+            .provider
+            .snapshot(&key, SnapshotRequest::default())
+            .await,
+        Err(SandboxError::Unavailable(_))
+    ));
+    setup.provider.stop(&key).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_ami_is_found_by_its_image_tag() {
     let setup = setup().await;
     let key = Fixture::new().key(A, 1);

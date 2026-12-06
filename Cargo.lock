@@ -3913,6 +3913,7 @@ dependencies = [
  "fs2",
  "getrandom 0.3.4",
  "libc",
+ "nessa-auth",
  "nessa-deployment",
  "nessa-local-storage",
  "nessa-timer",
@@ -3957,9 +3958,11 @@ dependencies = [
  "getrandom 0.3.4",
  "nessa-aws",
  "nessa-aws-setup",
+ "nessa-local-storage",
  "nessa-timer",
  "reqwest 0.13.4",
  "serde_json",
+ "tempfile",
  "tokio",
 ]
 
@@ -4036,6 +4039,22 @@ dependencies = [
  "url",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "nessa-cognito-aws"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "nessa-auth",
+ "nessa-aws",
+ "nessa-cognito-aws",
+ "nessa-timer",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -4198,6 +4217,7 @@ dependencies = [
  "nessa-app-package",
  "nessa-attachments",
  "nessa-auth",
+ "nessa-aws-setup",
  "nessa-backup",
  "nessa-changes",
  "nessa-client-core",
@@ -4640,9 +4660,11 @@ dependencies = [
  "nessa-attachments",
  "nessa-auth",
  "nessa-aws",
+ "nessa-aws-setup",
  "nessa-backup",
  "nessa-changes",
  "nessa-client-core",
+ "nessa-cognito-aws",
  "nessa-conversation",
  "nessa-deployment",
  "nessa-device-client",

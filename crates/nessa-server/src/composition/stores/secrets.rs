@@ -1,8 +1,8 @@
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{path::Path, sync::Arc};
 
 use async_trait::async_trait;
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_aws::{AwsCredentials, AwsKeys, InstanceRoleKeys, SecretValue, StaticKeys};
+use nessa_aws::AwsCredentials;
 use nessa_deployment::Epoch;
 use nessa_gateway::env::Environment;
 use nessa_kms_aws::{Kms, KmsConfig, DEFAULT_CALL_TIMEOUT};
@@ -19,6 +19,7 @@ use nessa_secrets::{
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
+use super::super::aws;
 use super::super::leader::{Leader, SECRETS};
 use crate::core::RunError;
 
@@ -48,24 +49,7 @@ pub(crate) fn principal(config: &Environment) -> String {
 }
 
 fn aws_keys() -> Result<Arc<dyn AwsCredentials>, RunError> {
-    match (
-        variable("AWS_ACCESS_KEY_ID"),
-        variable("AWS_SECRET_ACCESS_KEY"),
-    ) {
-        (Some(access_key), Some(secret)) => Ok(Arc::new(StaticKeys(AwsKeys {
-            access_key,
-            secret_key: SecretValue::new(secret),
-            session_token: variable("AWS_SESSION_TOKEN").map(SecretValue::new),
-            expires_at_ms: None,
-        }))),
-        (None, None) => Ok(Arc::new(
-            InstanceRoleKeys::new(nessa_aws::METADATA_SERVICE, Duration::from_secs(5))
-                .map_err(|error| failed("instance role")(&error))?,
-        )),
-        _ => Err(failed("AWS keys")(
-            &"AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are set together or not at all",
-        )),
-    }
+    aws::credentials().map_err(|none| failed(none.what)(&none.why))
 }
 
 type Wraps = (Arc<dyn KeyWrap>, Arc<dyn KeyWrap>);
@@ -697,16 +681,50 @@ mod tests {
     }
 
     #[test]
+    fn spec_srca_004_a_shared_deployment_outside_ci_starts_only_with_an_imported_root() {
+        use crate::composition::sandboxes::{ensure_root, RootSource};
+        use nessa_gateway::env::Stage;
+        for (shared, stage, source) in [
+            (true, Stage::Prod, RootSource::Imported),
+            (true, Stage::Dev, RootSource::Imported),
+            (true, Stage::Ci, RootSource::MadeHere),
+            (false, Stage::Prod, RootSource::MadeHere),
+            (false, Stage::Ci, RootSource::MadeHere),
+        ] {
+            assert_eq!(RootSource::of(shared, stage), source, "{shared} {stage:?}");
+        }
+        let (rows, wraps) = (MemorySealedRows::new(), wraps());
+        let secrets = leader(&rows, &wraps, 2).sandbox_secrets();
+        let refused = ensure_root(secrets.as_ref(), RootSource::Imported).unwrap_err();
+        assert!(refused.contains("import-sandbox-ca"), "{refused}");
+        assert!(secrets.read(&sandbox_root_ca()).unwrap().is_none());
+        ensure_root(secrets.as_ref(), RootSource::MadeHere).unwrap();
+        ensure_root(secrets.as_ref(), RootSource::Imported).unwrap();
+    }
+
+    #[test]
     fn spec_dsec_007_the_sandbox_root_is_made_once() {
         let (rows, wraps) = (MemorySealedRows::new(), wraps());
         let first = leader(&rows, &wraps, 2).sandbox_secrets();
         assert!(first.read(&sandbox_root_ca()).unwrap().is_none());
-        crate::composition::sandboxes::ensure_root(first.as_ref()).unwrap();
+        crate::composition::sandboxes::ensure_root(
+            first.as_ref(),
+            crate::composition::sandboxes::RootSource::MadeHere,
+        )
+        .unwrap();
         let made = first.read(&sandbox_root_ca()).unwrap().unwrap();
-        crate::composition::sandboxes::ensure_root(first.as_ref()).unwrap();
+        crate::composition::sandboxes::ensure_root(
+            first.as_ref(),
+            crate::composition::sandboxes::RootSource::MadeHere,
+        )
+        .unwrap();
 
         let second = leader(&rows, &wraps, 3).sandbox_secrets();
-        crate::composition::sandboxes::ensure_root(second.as_ref()).unwrap();
+        crate::composition::sandboxes::ensure_root(
+            second.as_ref(),
+            crate::composition::sandboxes::RootSource::MadeHere,
+        )
+        .unwrap();
         assert_eq!(
             second.read(&sandbox_root_ca()).unwrap().unwrap().as_slice(),
             made.as_slice()

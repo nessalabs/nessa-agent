@@ -62,6 +62,7 @@ const pages = [
   "services/gateway/sandbox-controller.md",
   "services/gateway/sandbox-controller-restore.md",
   "services/gateway/sandbox-controller-lost.md",
+  "services/gateway/sandbox-controller-forfeit.md",
   "services/gateway/sandbox-ec2-key.md",
   "services/gateway/sandbox-lifecycle.md",
   "services/gateway/sandbox-lost-lease.md",

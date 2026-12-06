@@ -60,6 +60,23 @@ export type ProductShapeName =
   | "AttachmentWriteParams"
   | "AttachmentWriteResult"
   | "AuthorizeParameter"
+  | "AwsChange"
+  | "AwsChangeAction"
+  | "AwsProfile"
+  | "AwsProfileKind"
+  | "AwsProfilesResult"
+  | "AwsSetupBeginParams"
+  | "AwsSetupCloseParams"
+  | "AwsSetupErrorCode"
+  | "AwsSetupForm"
+  | "AwsSetupOffer"
+  | "AwsSetupPlanParams"
+  | "AwsSetupPressParams"
+  | "AwsSetupReadResult"
+  | "AwsSetupResult"
+  | "AwsSetupStep"
+  | "AwsSetupTrouble"
+  | "AwsSetupView"
   | "BoatErrorCode"
   | "BoatRuntimeSelection"
   | "BoatSaveParams"
@@ -483,6 +500,7 @@ export type ProductShapeName =
   | "McpUiPermissions"
   | "McpUpdateModelContextParams"
   | "MembershipRole"
+  | "MembershipSource"
   | "MembershipState"
   | "ModelAccountChangeResult"
   | "ModelAccountClearKeyParams"
@@ -570,10 +588,21 @@ export type ProductShapeName =
   | "PermissionReviewWaiting"
   | "PermissionRule"
   | "PermissionRuleEffect"
+  | "PersonChangeResult"
   | "PersonErrorCode"
+  | "PersonInvite"
+  | "PersonInviteParams"
+  | "PersonInviteResult"
+  | "PersonInvitesParams"
+  | "PersonInvitesResult"
+  | "PersonMembershipResult"
   | "PersonName"
+  | "PersonRemoveParams"
   | "PersonRenameParams"
   | "PersonRenameResult"
+  | "PersonRestoreParams"
+  | "PersonSetRoleParams"
+  | "PersonWithdrawInviteParams"
   | "PhoneAuthorizationStatus"
   | "PhoneAuthorizeParams"
   | "PhoneConsent"
@@ -766,6 +795,13 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "group.members": ["GroupMembersResult"],
   "group.create": ["GroupChangeResult"],
   "person.rename": ["PersonRenameResult"],
+  "person.membership": ["PersonMembershipResult"],
+  "person.invite": ["PersonInviteResult"],
+  "person.invites": ["PersonInvitesResult"],
+  "person.withdrawInvite": ["PersonChangeResult"],
+  "person.remove": ["PersonChangeResult"],
+  "person.restore": ["PersonChangeResult"],
+  "person.setRole": ["PersonChangeResult"],
   "group.rename": ["GroupChangeResult"],
   "group.move": ["GroupChangeResult"],
   "group.delete": ["GroupChangeResult"],
@@ -922,6 +958,15 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "cloud.read": ["CloudChoice"],
   "cloud.choose": ["CloudChoice"],
   "preview.open": null,
+  "cloud.aws.profiles": ["AwsProfilesResult"],
+  "cloud.aws.begin": ["AwsSetupResult"],
+  "cloud.aws.read": ["AwsSetupReadResult"],
+  "cloud.aws.plan": ["AwsSetupResult"],
+  "cloud.aws.back": ["AwsSetupResult"],
+  "cloud.aws.approve": ["AwsSetupResult"],
+  "cloud.aws.remove": ["AwsSetupResult"],
+  "cloud.aws.again": ["AwsSetupResult"],
+  "cloud.aws.close": null,
   "cloud.boxes.list": ["CloudBoxesListResult"],
   "cloud.boxes.create": ["CloudBoxCreateResult"],
   "cloud.boxes.ensure": ["CloudBoxCreateResult"],
@@ -1149,6 +1194,38 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"received":{"type":["integer"],"minimum":0},"digest":{"type":["string","null"],"minLength":71,"maxLength":71,"pattern":"^sha256:[0-9a-f]{64}$"},"mimeType":{"type":["string","null"],"minLength":3,"maxLength":127},"size":{"type":["integer","null"],"minimum":1}},"required":["received","digest","mimeType","size"]}',
   AuthorizeParameter:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64},"value":{"type":["string"],"minLength":1,"maxLength":256}},"required":["name","value"]}',
+  AwsChange:
+    '{"type":["object"],"additionalProperties":false,"properties":{"action":{"$ref":"AwsChangeAction"},"logicalId":{"type":["string"]},"kind":{"type":["string"]},"replaces":{"type":["boolean"]}},"required":["action","logicalId","kind","replaces"]}',
+  AwsChangeAction: '{"type":["string"],"enum":["add","modify","remove"]}',
+  AwsProfile:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":128},"region":{"type":["string"],"minLength":5,"maxLength":32},"kind":{"$ref":"AwsProfileKind"}},"required":["name","kind"]}',
+  AwsProfileKind:
+    '{"type":["string"],"enum":["keys","singleSignOn","assumedRole","process","other"]}',
+  AwsProfilesResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"profiles":{"type":["array"],"items":{"$ref":"AwsProfile"},"maxItems":64},"truncated":{"type":["boolean"]}},"required":["profiles","truncated"]}',
+  AwsSetupBeginParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"profile":{"type":["string"],"minLength":1,"maxLength":128},"region":{"type":["string"],"minLength":5,"maxLength":32}},"required":["profile"]}',
+  AwsSetupCloseParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"type":["integer"],"minimum":0}},"required":["setup"]}',
+  AwsSetupErrorCode:
+    '{"type":["string"],"enum":["invalid_request","aws_setup_unavailable","aws_setup_not_open","aws_setup_moved_on","aws_profile_unknown","aws_region_needed","aws_denied","aws_unavailable","aws_stack_stuck","aws_audit_unavailable"]}',
+  AwsSetupForm:
+    '{"type":["object"],"additionalProperties":false,"properties":{"gatewayAddress":{"type":["string"],"minLength":1,"maxLength":253},"hostedZoneId":{"type":["string"],"minLength":1,"maxLength":64},"adminEmail":{"type":["string"],"minLength":3,"maxLength":254}},"required":["gatewayAddress","adminEmail"]}',
+  AwsSetupOffer: '{"type":["string"],"enum":["create","update"]}',
+  AwsSetupPlanParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"type":["integer"],"minimum":0},"run":{"type":["integer"],"minimum":0},"form":{"$ref":"AwsSetupForm"}},"required":["setup","run"]}',
+  AwsSetupPressParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"type":["integer"],"minimum":0},"run":{"type":["integer"],"minimum":0}},"required":["setup","run"]}',
+  AwsSetupReadResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"$ref":"AwsSetupView"}},"required":[]}',
+  AwsSetupResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"$ref":"AwsSetupView"}},"required":["setup"]}',
+  AwsSetupStep:
+    '{"type":["string"],"enum":["looking","foreign","offering","planning","shown","executing","following","protecting","verifying","removable","removing","ready","undone","notServing"]}',
+  AwsSetupTrouble:
+    '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["string"]},"message":{"type":["string"]}},"required":["code","message"]}',
+  AwsSetupView:
+    '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"type":["integer"],"minimum":0},"run":{"type":["integer"],"minimum":0},"profile":{"type":["string"]},"region":{"type":["string"]},"release":{"type":["string"]},"step":{"$ref":"AwsSetupStep"},"offer":{"$ref":"AwsSetupOffer"},"changes":{"type":["array"],"items":{"$ref":"AwsChange"},"maxItems":256},"truncated":{"type":["boolean"]},"trouble":{"$ref":"AwsSetupTrouble"}},"required":["setup","run","profile","region","release","step","changes","truncated"]}',
   BoatErrorCode:
     '{"type":["string"],"enum":["vault_locked","boat_not_configured","invalid_request","boat_storage_unavailable","boat_resource_missing","boat_unreachable","boat_worker_unavailable","boat_environment_blocks_credentials","boat_provisioning_uncertain","boat_cleanup_uncertain","boat_sign_in_unavailable"]}',
   BoatRuntimeSelection: '{"type":["string"],"enum":["default","never","after"]}',
@@ -1972,6 +2049,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   McpUpdateModelContextParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"app":{"$ref":"McpAppReference"},"server":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"text":{"type":["string"],"maxLength":8192,"x-utf8MaxBytes":8192},"structuredContentJson":{"type":["string"],"maxLength":8192,"x-utf8MaxBytes":8192}},"required":["conversationId","requestId","app","server"]}',
   MembershipRole: '{"type":["string"],"enum":["admin","member"]}',
+  MembershipSource: '{"type":["string"],"enum":["feed","listing","roster","token"]}',
   MembershipState: '{"type":["string"],"enum":["active","disabled"]}',
   ModelAccountChangeResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"applied":{"type":["boolean"]},"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["requestId","applied","revision"]}',
@@ -2133,13 +2211,35 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   PermissionRule:
     '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"revision":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"workspace":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"source":{"type":["string"],"enum":["claude","codex"]},"tool":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"effect":{"$ref":"PermissionRuleEffect"}},"required":["id","revision","workspace","source","tool","effect"]}',
   PermissionRuleEffect: '{"type":["string"],"enum":["allow","deny"]}',
+  PersonChangeResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{},"required":[]}',
   PersonErrorCode:
-    '{"type":["string"],"enum":["invalid_request","revision_conflict","person_not_found","person_capacity","person_store_unavailable"]}',
+    '{"type":["string"],"enum":["invalid_request","revision_conflict","person_not_found","person_capacity","person_store_unavailable","membership_managed_by_provider","invite_not_found","person_standing_conflict","person_last_admin"]}',
+  PersonInvite:
+    '{"type":["object"],"additionalProperties":false,"required":["inviteId","email","role","invitedAt"],"properties":{"inviteId":{"type":["string"],"minLength":5,"maxLength":132,"pattern":"^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$"},"email":{"type":["string"],"minLength":3,"maxLength":254,"x-utf8MaxBytes":254},"role":{"$ref":"MembershipRole"},"displayName":{"$ref":"PersonName"},"invitedBy":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"invitedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"expiresAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
+  PersonInviteParams:
+    '{"type":["object"],"additionalProperties":false,"required":["email","role"],"properties":{"email":{"type":["string"],"minLength":3,"maxLength":254,"x-utf8MaxBytes":254},"role":{"$ref":"MembershipRole"},"displayName":{"$ref":"PersonName"}}}',
+  PersonInviteResult:
+    '{"type":["object"],"additionalProperties":false,"required":["inviteId"],"properties":{"inviteId":{"type":["string"],"minLength":5,"maxLength":132,"pattern":"^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$"}}}',
+  PersonInvitesParams:
+    '{"type":["object"],"additionalProperties":false,"required":[],"properties":{"after":{"type":["string"],"minLength":5,"maxLength":132,"pattern":"^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$"}}}',
+  PersonInvitesResult:
+    '{"type":["object"],"additionalProperties":false,"required":["invites"],"properties":{"invites":{"type":["array"],"maxItems":32,"items":{"$ref":"PersonInvite"}},"next":{"type":["string"],"minLength":5,"maxLength":132,"pattern":"^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$"}}}',
+  PersonMembershipResult:
+    '{"type":["object"],"additionalProperties":false,"required":["managed"],"properties":{"source":{"$ref":"MembershipSource"},"managed":{"type":["boolean"]}}}',
   PersonName: '{"type":["string"],"minLength":1,"maxLength":64}',
+  PersonRemoveParams:
+    '{"type":["object"],"additionalProperties":false,"required":["principalId"],"properties":{"principalId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
   PersonRenameParams:
     '{"type":["object"],"additionalProperties":false,"required":["revision","principalId","displayName"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"principalId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"displayName":{"$ref":"PersonName"}}}',
   PersonRenameResult:
     '{"type":["object"],"additionalProperties":false,"required":["revision"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
+  PersonRestoreParams:
+    '{"type":["object"],"additionalProperties":false,"required":["principalId","role"],"properties":{"principalId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"role":{"$ref":"MembershipRole"}}}',
+  PersonSetRoleParams:
+    '{"type":["object"],"additionalProperties":false,"required":["principalId","role"],"properties":{"principalId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"role":{"$ref":"MembershipRole"}}}',
+  PersonWithdrawInviteParams:
+    '{"type":["object"],"additionalProperties":false,"required":["inviteId"],"properties":{"inviteId":{"type":["string"],"minLength":5,"maxLength":132,"pattern":"^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$"}}}',
   PhoneAuthorizationStatus:
     '{"type":["object"],"additionalProperties":false,"properties":{"original":{"$ref":"PhoneOriginal"},"originalDigest":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"minItems":32,"maxItems":32},"invitationId":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"minItems":16,"maxItems":16},"consentId":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"minItems":16,"maxItems":16},"generation":{"type":["integer"],"minimum":1},"createdAtMs":{"type":["integer"],"minimum":0},"expiresAtMs":{"type":["integer"],"minimum":0},"phase":{"$ref":"PairingOwnerPhase"},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"receiver":{"$ref":"PairingReceiver"},"terminal":{"$ref":"PairingTerminal"},"cleanupPending":{"type":["boolean"]},"activationStopped":{"$ref":"PairingActivationStop"}},"required":["original","originalDigest","invitationId","consentId","generation","createdAtMs","expiresAtMs","phase","cleanupPending"]}',
   PhoneAuthorizeParams:
@@ -2178,7 +2278,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ProductResource:
     '{"type":["object"],"additionalProperties":false,"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"id":{"type":["string"],"minLength":1,"maxLength":256}},"required":["organizationId","id"]}',
   ProductSessionReady:
-    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":16},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":257}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","grants","methods"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":16},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":273}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","grants","methods"]}',
   ProductSurface:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ProductSurfaceKind"},"instance":{"type":["string"],"minLength":1,"maxLength":256}},"required":["kind","instance"]}',
   ProductSurfaceKind: '{"type":["string"],"enum":["panel","web","desktop","cli"]}',

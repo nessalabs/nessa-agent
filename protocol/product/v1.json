@@ -607,7 +607,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 257,
+          "maxItems": 273,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -1141,6 +1141,225 @@
       },
       "description": "A saved rename, recorded with who made it."
     },
+    "MembershipSource": {
+      "type": "string",
+      "enum": ["feed", "listing", "roster", "token"],
+      "description": "Who decides which people are members of a hosted organization. feed: the identity provider's membership events. listing: the identity provider's member list. roster: this gateway's own invite list. token: the identity provider's tokens alone. Whether organization admins manage people here with person.invite, person.withdrawInvite, person.remove, person.restore and person.setRole is PersonMembershipResult.managed, not the source: a roster is always managed, and a listing is managed when this gateway can write to the provider."
+    },
+    "PersonMembershipResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["managed"],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/MembershipSource",
+          "description": "Who decides membership on this gateway. Absent when the gateway has no identity provider: its people are the ones it issued credentials to."
+        },
+        "managed": {
+          "type": "boolean",
+          "description": "True when organization admins add and remove people here: person.invite, person.invites, person.withdrawInvite, person.remove, person.restore and person.setRole work. That is a roster, and a listing whose provider this gateway writes to (Amazon Cognito). False everywhere else: people come and go at the identity provider and those methods are refused membership_managed_by_provider."
+        }
+      },
+      "description": "How this gateway's people come and go, so a client offers inviting only where managed is true."
+    },
+    "PersonInviteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["email", "role"],
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254,
+          "x-utf8MaxBytes": 254,
+          "description": "The address to invite: one local part and one domain around a single @, at most 254 bytes. It is trimmed and ASCII lower-cased before it is stored and compared."
+        },
+        "role": {
+          "$ref": "#/$defs/MembershipRole",
+          "description": "The role the person gets when they first sign in."
+        },
+        "displayName": {
+          "$ref": "#/$defs/PersonName",
+          "description": "The name the person gets when they first sign in. Left out, the identity provider's profile names them."
+        }
+      },
+      "description": "An organization admin invites an email address. The first person who signs in with that verified address is let in with this role. An earlier waiting invite for the same address is replaced. An invite lapses after 14 days."
+    },
+    "PersonInviteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inviteId"],
+      "properties": {
+        "inviteId": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 132,
+          "pattern": "^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$",
+          "description": "The new invite, as person.invites lists it and person.withdrawInvite names it."
+        }
+      },
+      "description": "A stored invite."
+    },
+    "PersonWithdrawInviteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inviteId"],
+      "properties": {
+        "inviteId": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 132,
+          "pattern": "^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$",
+          "description": "A waiting invite, as person.invite answered or person.invites listed it."
+        }
+      },
+      "description": "An organization admin takes back a waiting invite. Nobody is let in by it afterwards."
+    },
+    "PersonRemoveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["principalId"],
+      "properties": {
+        "principalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A person the roster let in."
+        }
+      },
+      "description": "An organization admin removes a person. Their open sessions close with authorization_lost at the gateway's next re-check, and they stay out until an admin restores them or invites their address again."
+    },
+    "PersonRestoreParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["principalId", "role"],
+      "properties": {
+        "principalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A removed person."
+        },
+        "role": {
+          "$ref": "#/$defs/MembershipRole",
+          "description": "The role they come back with."
+        }
+      },
+      "description": "An organization admin lets a removed person back in as the same principal, so their groups and shares are theirs again."
+    },
+    "PersonSetRoleParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["principalId", "role"],
+      "properties": {
+        "principalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A person the roster let in who is not removed."
+        },
+        "role": {
+          "$ref": "#/$defs/MembershipRole",
+          "description": "Their role from now on."
+        }
+      },
+      "description": "An organization admin makes a person an admin or a member."
+    },
+    "PersonChangeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "description": "The change was saved, with who made it."
+    },
+    "PersonInvite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inviteId", "email", "role", "invitedAt"],
+      "properties": {
+        "inviteId": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 132,
+          "pattern": "^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$",
+          "description": "Names this invite to person.withdrawInvite."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254,
+          "x-utf8MaxBytes": 254,
+          "description": "The invited address, trimmed and ASCII lower-cased."
+        },
+        "role": {
+          "$ref": "#/$defs/MembershipRole",
+          "description": "The role the person gets when they first sign in."
+        },
+        "displayName": {
+          "$ref": "#/$defs/PersonName",
+          "description": "The name the invite gives the person, when it names one."
+        },
+        "invitedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The admin who invited. Absent for the first admin, whom the deployment's settings name, and for an invite the identity provider keeps, which does not say who made it."
+        },
+        "invitedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the invite was stored, in Unix seconds."
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the invite lapses, in Unix seconds. Absent for an invite the identity provider keeps: the provider decides how long its temporary password works, and inviting the address again sends a new one."
+        }
+      },
+      "description": "One invite nobody has signed in with yet."
+    },
+    "PersonInvitesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "after": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 132,
+          "pattern": "^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$",
+          "description": "The next of the page before. Left out, the list starts at the oldest waiting invite."
+        }
+      },
+      "description": "Read one page of the invites waiting on this gateway's roster."
+    },
+    "PersonInvitesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["invites"],
+      "properties": {
+        "invites": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/PersonInvite" },
+          "description": "Waiting invites in the order they were made, oldest first, at most 32 a page. At most one per address."
+        },
+        "next": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 132,
+          "pattern": "^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$",
+          "description": "Present when more invites wait after this page: pass it as after to read them. An invite made, used or withdrawn between two pages is never listed twice."
+        }
+      },
+      "description": "One page of the invites waiting on this gateway's roster."
+    },
     "GroupMoveParams": {
       "type": "object",
       "additionalProperties": false,
@@ -1281,9 +1500,13 @@
         "revision_conflict",
         "person_not_found",
         "person_capacity",
-        "person_store_unavailable"
+        "person_store_unavailable",
+        "membership_managed_by_provider",
+        "invite_not_found",
+        "person_standing_conflict",
+        "person_last_admin"
       ],
-      "description": "Why the gateway refused person.rename; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, or the id is not a principal id. revision_conflict: the registry moved past the revision the rename named (details: GroupRevisionConflictDetails). person_not_found: no active human of the caller's organization has that id. person_capacity: the registry keeps no more renames. person_store_unavailable: the registry could not be read or the rename saved."
+      "description": "Why the gateway refused a person method; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, the id is not a principal id or an invite id, or the email is not one address. revision_conflict: the registry moved past the revision the rename named (details: GroupRevisionConflictDetails). person_not_found: person.rename: no active human of the caller's organization has that id; person.remove, person.restore and person.setRole: the roster let no such person in. person_capacity: the registry keeps no more renames, or no more waiting invites. person_store_unavailable: the registry could not be read or the change saved, or this gateway no longer leads its deployment; asking again may succeed. membership_managed_by_provider: this gateway does not keep the roster, so people are invited, removed and given roles at the identity provider, or it has no identity provider at all (person.membership says which). invite_not_found: no waiting invite has that id; it was used, withdrawn, replaced or has lapsed. person_standing_conflict: person.restore named a person who is not removed, or person.setRole a person who is. person_last_admin: person.remove or person.setRole would leave the organization with no admin; make someone else an admin first."
     },
     "SessionCloseReason": {
       "type": "string",
@@ -12775,6 +12998,314 @@
       },
       "required": ["cloud"],
       "description": "The cloud new thread VMs are made on."
+    },
+    "AwsSetupErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "aws_setup_unavailable",
+        "aws_setup_not_open",
+        "aws_setup_moved_on",
+        "aws_profile_unknown",
+        "aws_region_needed",
+        "aws_denied",
+        "aws_unavailable",
+        "aws_stack_stuck",
+        "aws_audit_unavailable"
+      ],
+      "description": "Typed refusals of the AWS setup methods. Unavailable: this gateway does not offer the setup. Not open: no setup is open. Moved on: the press named a setup or an attempt that is over. Denied, unavailable and stuck say why opening the profile's AWS clients or reading the release failed. Audit unavailable: the record of who asked for a change in AWS could not be kept, so the change was not asked for or its record is missing."
+    },
+    "AwsProfileKind": {
+      "type": "string",
+      "enum": ["keys", "singleSignOn", "assumedRole", "process", "other"],
+      "description": "How an AWS profile gets its keys."
+    },
+    "AwsProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Profile name as the AWS files spell it.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "region": {
+          "type": "string",
+          "description": "Region the profile names, when it names one.",
+          "minLength": 5,
+          "maxLength": 32
+        },
+        "kind": {
+          "$ref": "#/$defs/AwsProfileKind",
+          "description": "How the profile gets its keys."
+        }
+      },
+      "required": ["name", "kind"],
+      "description": "One AWS profile found on this computer."
+    },
+    "AwsProfilesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profiles": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AwsProfile" },
+          "maxItems": 64,
+          "description": "Profiles in the AWS config and credentials files, in file order. At most 64."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "True when the files hold more profiles than are listed."
+        }
+      },
+      "required": ["profiles", "truncated"],
+      "description": "The AWS profiles this computer has."
+    },
+    "AwsSetupStep": {
+      "type": "string",
+      "enum": [
+        "looking",
+        "foreign",
+        "offering",
+        "planning",
+        "shown",
+        "executing",
+        "following",
+        "protecting",
+        "verifying",
+        "removable",
+        "removing",
+        "ready",
+        "undone",
+        "notServing"
+      ],
+      "description": "Where the AWS team gateway setup stands."
+    },
+    "AwsSetupOffer": {
+      "type": "string",
+      "enum": ["create", "update"],
+      "description": "What the setup offers to do to the stack."
+    },
+    "AwsChangeAction": {
+      "type": "string",
+      "enum": ["add", "modify", "remove"],
+      "description": "What a change set does to one resource."
+    },
+    "AwsChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/AwsChangeAction",
+          "description": "What happens to the resource."
+        },
+        "logicalId": {
+          "type": "string",
+          "description": "The resource's name in the template."
+        },
+        "kind": {
+          "type": "string",
+          "description": "The resource's CloudFormation type."
+        },
+        "replaces": {
+          "type": "boolean",
+          "description": "True when the change replaces the resource instead of changing it in place."
+        }
+      },
+      "required": ["action", "logicalId", "kind", "replaces"],
+      "description": "One resource a change set would change."
+    },
+    "AwsSetupTrouble": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Stable code for the kind of trouble."
+        },
+        "message": { "type": "string", "description": "What AWS or this computer said." }
+      },
+      "required": ["code", "message"],
+      "description": "Why the setup's last step did not finish."
+    },
+    "AwsSetupView": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Names this setup; a press must carry it."
+        },
+        "run": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Names this attempt within the setup; a press must carry it."
+        },
+        "profile": { "type": "string", "description": "The AWS profile the setup uses." },
+        "region": {
+          "type": "string",
+          "description": "The AWS region the setup works in."
+        },
+        "release": {
+          "type": "string",
+          "description": "The Nessa release the setup installs."
+        },
+        "step": {
+          "$ref": "#/$defs/AwsSetupStep",
+          "description": "Where the setup stands."
+        },
+        "offer": {
+          "$ref": "#/$defs/AwsSetupOffer",
+          "description": "What is offered, planned or shown, when the step has one."
+        },
+        "changes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AwsChange" },
+          "maxItems": 256,
+          "description": "The changes of the change set being shown or applied. At most 256."
+        },
+        "truncated": {
+          "x-continues": "changes",
+          "type": "boolean",
+          "description": "True when the change set holds more changes than are listed."
+        },
+        "trouble": {
+          "$ref": "#/$defs/AwsSetupTrouble",
+          "description": "Why the last step did not finish, when it did not."
+        }
+      },
+      "required": [
+        "setup",
+        "run",
+        "profile",
+        "region",
+        "release",
+        "step",
+        "changes",
+        "truncated"
+      ],
+      "description": "The AWS team gateway setup as the gateway holds it."
+    },
+    "AwsSetupResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "$ref": "#/$defs/AwsSetupView",
+          "description": "The setup after the request was taken."
+        }
+      },
+      "required": ["setup"],
+      "description": "The setup after a request."
+    },
+    "AwsSetupReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "$ref": "#/$defs/AwsSetupView",
+          "description": "The open setup, absent when none is open."
+        }
+      },
+      "required": [],
+      "description": "The open AWS setup, when there is one."
+    },
+    "AwsSetupBeginParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "type": "string",
+          "description": "The AWS profile to use.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "region": {
+          "type": "string",
+          "description": "The region to work in when the profile names none or another is wanted.",
+          "minLength": 5,
+          "maxLength": 32
+        }
+      },
+      "required": ["profile"],
+      "description": "Open a setup for one AWS profile, leaving any earlier one."
+    },
+    "AwsSetupForm": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gatewayAddress": {
+          "type": "string",
+          "description": "The name the gateway will answer at.",
+          "minLength": 1,
+          "maxLength": 253
+        },
+        "hostedZoneId": {
+          "type": "string",
+          "description": "The Route 53 zone that holds the name, when AWS should make the record.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "adminEmail": {
+          "type": "string",
+          "description": "The first admin's email address.",
+          "minLength": 3,
+          "maxLength": 254
+        }
+      },
+      "required": ["gatewayAddress", "adminEmail"],
+      "description": "What the admin fills in for a first setup."
+    },
+    "AwsSetupPlanParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The setup the window saw."
+        },
+        "run": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The attempt the window saw."
+        },
+        "form": {
+          "$ref": "#/$defs/AwsSetupForm",
+          "description": "The form, for a first setup."
+        }
+      },
+      "required": ["setup", "run"],
+      "description": "Ask AWS for the change set of what is offered."
+    },
+    "AwsSetupPressParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The setup the window saw."
+        },
+        "run": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The attempt the window saw."
+        }
+      },
+      "required": ["setup", "run"],
+      "description": "A press on the setup the window saw."
+    },
+    "AwsSetupCloseParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": { "type": "integer", "minimum": 0, "description": "The setup to close." }
+      },
+      "required": ["setup"],
+      "description": "Close a setup; AWS keeps whatever it was doing."
     },
     "CloudBoxState": {
       "type": "string",

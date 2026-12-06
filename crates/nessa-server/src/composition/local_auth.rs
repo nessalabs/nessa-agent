@@ -292,7 +292,7 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     #[cfg(unix)]
-    let (workspace_service, cloud_boxes_service) = {
+    let (workspace_service, cloud_boxes_service, cloud_aws_service) = {
         let boat_app = boat_app();
         let boat_oauth: Option<Arc<dyn BoatAuthorization>> = BoatOAuthHttps::new(boat_app.clone())
             .map(|oauth| Arc::new(oauth) as Arc<dyn BoatAuthorization>);
@@ -351,6 +351,12 @@ pub(super) async fn product_state(
                 Arc::new(GitHubBoxReleases::default()),
             ),
         };
+        let cloud_aws = (config.hosted_identity().is_none()
+            && config.served_origin() == crate::core::served_origin::ServedOrigin::Loopback)
+            .then(|| {
+                super::cloud_aws::compose(box_releases.clone(), namespace.join("aws-setup-audit"))
+            })
+            .flatten();
         let cloud_boxes = Arc::new(CloudBoxes::new(
             vec![
                 CloudBoxBackend {
@@ -387,7 +393,7 @@ pub(super) async fn product_state(
             ])),
             audit,
         ));
-        (workspaces, cloud_boxes)
+        (workspaces, cloud_boxes, cloud_aws)
     };
     let inventory =
         Arc::new(CommittedInventory::open(namespace, Arc::new(SystemClock)).map_err(setup_error)?);
@@ -841,7 +847,11 @@ pub(super) async fn product_state(
     }
     product = product.with_served_origin(config.served_origin());
     if let Some(hosted) = &hosted {
-        product = product.with_hosted_sign_in(hosted.descriptor.clone());
+        hosted
+            .seed_first_admin(SystemClock.unix_seconds())
+            .await
+            .map_err(setup_error)?;
+        product = product.with_hosted_sign_in(hosted.descriptor.clone(), hosted.people());
         hosted.follow(leader.scheduler().as_ref(), Arc::new(SystemClock));
     }
     product = product.with_session_journal(session_journal);
@@ -888,6 +898,9 @@ pub(super) async fn product_state(
         product = product
             .with_workspaces(workspace_service)
             .with_cloud_boxes(cloud_boxes_service);
+        if let Some(desk) = cloud_aws_service {
+            product = product.with_cloud_aws(desk);
+        }
     }
     #[cfg(unix)]
     if let Some(github) = github {

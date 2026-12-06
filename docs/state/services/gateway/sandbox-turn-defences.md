@@ -11,6 +11,7 @@ sources:
   - docs/state/tla/services/gateway/SandboxTurn.tla
   - docs/adr/todo/1705-logical-gateway-per-organization.md
   - crates/nessa-conversation/src/application/service/turn_origins.rs
+  - verification/desktop/scripts/stress-steps/teammatePlantsAgentConfig.mjs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SandboxTurnDefences.tla
@@ -114,3 +115,56 @@ cap. The narrowing is named in the probe.
 | `ideal` | Leave workspace git hooks on (one epoch) | `IdealNoForeignAuthorship` |
 | `ideal` | Let the agent user write its native config (one epoch) | `IdealNoForeignAuthorship` |
 | `ideal` | Writable native config and open egress (one epoch) | `TokenNotSentByOthersConfig`, `TokenOnlyToProxy`, `IdealNoForeignAuthorship` |
+
+## Checked on a running sandbox
+
+The stress step `teammatePlantsAgentConfig` runs the `Plant` rows for git
+hooks and native config against the real runner. One turn of a sandbox chat
+leaves behind each thing in `PLANTS`
+(`scripts/mcp-test-server/scenarios/stress.mjs`): hooks in the agent's
+settings file, shell start files, a git hook, a hooks path in the repository
+and in the user's git config, another agent's config, and a file in the
+runner's kept agent files. The next turn starts a shell, checks out a branch
+and reports what it finds.
+
+- None of the planted code ran, and the next turn's settings file, shell
+  start files and git config are not there: each run gets a new home, and the
+  agent's native folder is made again from the kept session files only.
+- The next turn's git reads an empty hooks path, whatever the repository says.
+- The same checkout made outside the sandbox does run the planted hook. This
+  is the control: the plants were live, and only the sandbox stopped them.
+- When the runner gives each run its own Unix user (it runs as root), the
+  writes to another agent's config and to the runner's kept files are
+  refused. A later run may get the same user number again: the runner frees a
+  user once nothing of its run is left, so the step does not ask for
+  different numbers. An unprivileged runner shares one user with its turns,
+  so the step does not ask for those refusals there.
+
+As root the stress helper starts the runner in a network namespace of its own
+(`startSandboxGateway(..., { isolated: true })` in
+`verification/desktop/scripts/lib/sandbox-gateway.mjs`), because a root runner
+binds fixed ports and installs its firewall in the namespace it runs in. The
+leader's port is forwarded into the namespace over a unix socket.
+
+The stress step `sandboxEgress` runs there too. The package registry and a
+host outside the chat's policy are both named at an address inside the
+namespace, with a certificate the turn trusts, so only the runner's decision
+tells them apart.
+
+- `npm install` of a package succeeds through the runner's proxy, and the
+  registry cannot be reached without the proxy (the firewall drops it).
+- The proxy answers 403 for the outside host, no request reaches it, and it
+  cannot be reached without the proxy either.
+- The gateway records both connections: the registry's as allowed and the
+  outside host's as refused. Locally the audit is kept in memory, and
+  `composition/sandbox_audit.rs` also writes one log line per connection,
+  which is what the step reads.
+
+Two checks of that step are not made yet, and are listed as `waiting` in
+`stress-steps/sandboxEgress.mjs`: `gitFetchUsesInstallationToken` (P2-5b
+wires the GitHub installation tokens) and `turnTokenNeedsWorkloadIdentity`
+(P2-5a wires the turn token mint).
+
+The scripted agent's `run` step is what lets a turn do this: it runs a script
+the scenario fixed, as the agent's own process, and takes nothing from the
+prompt.
