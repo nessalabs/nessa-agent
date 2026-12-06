@@ -121,7 +121,7 @@ window drives it through `cloud.aws.*`. That holder is its own small machine
 
 | Event | What happens |
 | --- | --- |
-| Begin | A new setup gets the next name. The earlier one, if any, is left: it takes no more presses, and its calls stop, including one that is under way. |
+| Begin | A new setup gets the next name, from a range this start of the gateway drew at random, so a name from before a restart is not given again unless two starts draw the same number out of four billion. The earlier one, if any, is left: it takes no more presses, and its calls stop, including one that is under way. |
 | Press | Taken only when it names the open setup and that setup's current run. Otherwise it is refused and nothing is called. The answer is the setup as it stands right after the press; the calls run behind it. |
 | Close | Leaves the setup it names, when that is the open one. |
 

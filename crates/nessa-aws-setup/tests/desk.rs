@@ -4,7 +4,7 @@ use nessa_aws_setup::application::{
     ReleaseSource, Releases, StackError, Stacks, Stage, Write,
 };
 use nessa_aws_setup::domain::{
-    ChangeSetId, ExecuteAnswer, Offer, Profile, ProfileKind, Run, Seen, Settled, Step,
+    ChangeSetId, ExecuteAnswer, Lifetime, Offer, Profile, ProfileKind, Run, Seen, Settled, Step,
 };
 use nessa_aws_setup::infrastructure::{MemoryAudit, MemoryCloud, Outcome};
 use std::collections::BTreeMap;
@@ -101,6 +101,7 @@ fn audited(
         Arc::new(Shipped),
         Arc::new(audit.clone()),
         Duration::from_millis(2),
+        Lifetime::new(1),
     )
 }
 
@@ -319,6 +320,7 @@ async fn spec_awsdep_016_a_setup_that_is_left_stops_asking_at_once() {
         Arc::new(Shipped),
         Arc::new(MemoryAudit::default()),
         Duration::from_millis(2),
+        Lifetime::new(1),
     );
     let begun = desk.begin("team", None, "admin").await.expect("a setup");
     until(&desk, "the gateway being asked", |view| {
@@ -609,6 +611,7 @@ async fn spec_awsdep_017_a_refused_and_a_lost_apply_and_a_discard_are_kept() {
         Arc::new(Shipped),
         Arc::new(audit.clone()),
         Duration::from_millis(2),
+        Lifetime::new(1),
     );
     let view = shown(&desk, "admin").await;
     let set = shown_set(&view);
@@ -790,6 +793,7 @@ async fn spec_awsdep_017_leaving_while_aws_is_being_asked_is_kept_once_and_never
         Arc::new(Shipped),
         Arc::new(audit.clone()),
         Duration::from_millis(2),
+        Lifetime::new(1),
     );
     let view = shown(&desk, "admin").await;
     let set = shown_set(&view);
@@ -957,6 +961,7 @@ async fn spec_awsdep_017_an_answer_that_comes_after_a_later_call_is_kept_under_i
         Arc::new(Shipped),
         Arc::new(audit.clone()),
         Duration::from_millis(2),
+        Lifetime::new(1),
     );
     desk.begin("team", None, "first").await.expect("a setup");
     let offered = until(&desk, "the offer", |view| {
@@ -1039,6 +1044,7 @@ async fn spec_awsdep_017_a_change_set_that_cannot_be_shown_is_deleted_under_its_
         Arc::new(Shipped),
         Arc::new(audit.clone()),
         Duration::from_millis(2),
+        Lifetime::new(1),
     );
     desk.begin("team", None, "admin").await.expect("a setup");
     let offered = until(&desk, "the offer", |view| {
@@ -1103,6 +1109,7 @@ async fn spec_awsdep_017_a_late_word_on_an_earlier_change_does_not_end_the_recor
         Arc::new(Shipped),
         Arc::new(audit.clone()),
         Duration::from_millis(2),
+        Lifetime::new(1),
     );
     let view = shown(&desk, "first").await;
     let earlier = shown_set(&view);
@@ -1191,6 +1198,7 @@ async fn spec_awsdep_017_a_late_answer_to_an_earlier_apply_is_not_followed_with_
         Arc::new(Shipped),
         Arc::new(audit.clone()),
         Duration::from_millis(2),
+        Lifetime::new(1),
     );
     let view = shown(&desk, "first").await;
     let earlier = shown_set(&view);
@@ -1268,4 +1276,50 @@ async fn spec_awsdep_017_a_late_answer_to_an_earlier_apply_is_not_followed_with_
             ),
         ]
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_016_a_press_kept_from_before_a_restart_is_refused_by_the_gateway_that_came_after(
+) {
+    let cloud = MemoryCloud::empty();
+    let started = |life: u32| {
+        Desk::new(
+            Arc::new(Clouds(
+                [("team", (Some("eu-west-1"), cloud.clone()))]
+                    .into_iter()
+                    .collect(),
+            )),
+            Arc::new(Shipped),
+            Arc::new(MemoryAudit::default()),
+            Duration::from_millis(2),
+            Lifetime::new(life),
+        )
+    };
+    let before = started(7);
+    let kept = shown(&before, "admin").await;
+    drop(before);
+
+    let after = started(8);
+    after.begin("team", None, "other").await.expect("a setup");
+    let offered = until(&after, "the offer", |view| {
+        view.view.step == Step::Offering(Offer::Create)
+    })
+    .await;
+    let (setup, run) = at(&offered);
+    after
+        .press(setup, run, Press::Plan(Some(form())), "other")
+        .expect("the press is taken");
+    let now = until(&after, "the change set", |view| {
+        matches!(view.view.step, Step::Shown { .. })
+    })
+    .await;
+    assert_eq!(kept.view.run, now.view.run, "both are at the same attempt");
+    assert_ne!(kept.setup, now.setup);
+    assert_eq!(
+        after.press(kept.setup, kept.view.run.get(), Press::Approve, "admin"),
+        Err(DeskError::Stale)
+    );
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert!(cloud.executions().is_empty());
+    assert_eq!(after.read().expect("open").view.step, now.view.step);
 }

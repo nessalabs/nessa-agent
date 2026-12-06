@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use nessa_aws_setup::application::{Desk, Release, ReleaseSource, StackError};
 use nessa_aws_setup::infrastructure::{
-    AwsCli, FileSetupAudit, ProfileAccounts, Reach, Template, Timing,
+    lifetime, AwsCli, FileSetupAudit, ProfileAccounts, Reach, Template, Timing,
 };
 use nessa_conversation::workspaces::infrastructure::BoxReleases;
 use std::path::PathBuf;
@@ -114,5 +114,6 @@ pub(super) fn compose(releases: Arc<dyn BoxReleases>, audit_folder: PathBuf) -> 
         source,
         Arc::new(FileSetupAudit::new(audit_folder)),
         poll,
+        lifetime().ok()?,
     )))
 }

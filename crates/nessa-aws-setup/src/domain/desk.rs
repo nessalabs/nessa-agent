@@ -1,4 +1,15 @@
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+const NAMES_IN_A_LIFETIME: u32 = 20;
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct Lifetime(u32);
+
+impl Lifetime {
+    pub const fn new(seed: u32) -> Self {
+        Self(seed)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct OpenSetup {
     made: u64,
     open: Option<u64>,
@@ -18,6 +29,13 @@ pub struct Begun {
 }
 
 impl OpenSetup {
+    pub fn of(life: Lifetime) -> Self {
+        Self {
+            made: u64::from(life.0) << NAMES_IN_A_LIFETIME,
+            open: None,
+        }
+    }
+
     pub fn open(&self) -> Option<u64> {
         self.open
     }
@@ -117,7 +135,7 @@ mod tests {
     #[test]
     fn spec_awsdep_016_every_walk_keeps_one_open_setup_and_refuses_presses_for_any_other() {
         let mut frontier = vec![Walk {
-            desk: OpenSetup::default(),
+            desk: OpenSetup::of(Lifetime::new(0)),
             ever: BTreeSet::new(),
             left: BTreeSet::new(),
         }];
@@ -133,5 +151,31 @@ mod tests {
         }
         frontier.iter().for_each(check);
         assert!(walked > 500, "{walked} walks");
+    }
+
+    #[test]
+    fn spec_awsdep_016_setups_of_two_gateway_lifetimes_never_share_a_name() {
+        let named = |seed: u32| -> BTreeSet<u64> {
+            let mut desk = OpenSetup::of(Lifetime::new(seed));
+            (0..2000)
+                .map(|_| {
+                    let (next, begun) = desk.begin();
+                    desk = next;
+                    begun.setup
+                })
+                .collect()
+        };
+        let seeds = [0, 1, 2, 77, u32::MAX - 1, u32::MAX];
+        for (at, one) in seeds.iter().enumerate() {
+            let names = named(*one);
+            assert_eq!(names.len(), 2000);
+            assert!(
+                names.iter().all(|name| *name < (1 << 53)),
+                "a window can hold every name exactly"
+            );
+            for other in &seeds[at + 1..] {
+                assert!(names.is_disjoint(&named(*other)), "{one} and {other}");
+            }
+        }
     }
 }

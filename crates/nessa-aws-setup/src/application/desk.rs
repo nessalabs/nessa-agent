@@ -1,7 +1,7 @@
 use super::ledger::Audited;
 use super::ports::{Release, Releases, SetupAudit, StackError, Stacks, Subject};
 use super::session::{Press, SetupSession, View};
-use crate::domain::{is_region, Admission, OpenSetup, Profile};
+use crate::domain::{is_region, Admission, Lifetime, OpenSetup, Profile};
 use async_trait::async_trait;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -76,7 +76,6 @@ impl Open {
     }
 }
 
-#[derive(Default)]
 struct Held {
     desk: OpenSetup,
     open: Option<Open>,
@@ -96,13 +95,17 @@ impl Desk {
         source: Arc<dyn ReleaseSource>,
         audit: Arc<dyn SetupAudit>,
         poll: Duration,
+        life: Lifetime,
     ) -> Self {
         Self {
             accounts,
             source,
             audit,
             poll,
-            held: Mutex::new(Held::default()),
+            held: Mutex::new(Held {
+                desk: OpenSetup::of(life),
+                open: None,
+            }),
         }
     }
 

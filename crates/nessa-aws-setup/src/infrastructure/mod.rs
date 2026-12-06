@@ -10,7 +10,7 @@ mod memory;
 mod profile_keys;
 
 pub use accounts::{ProfileAccounts, Reach, Timing};
-pub use audit::FileSetupAudit;
+pub use audit::{lifetime, FileSetupAudit};
 pub use aws_cli::AwsCli;
 pub use cloudformation::{
     Capability, CloudFormationStacks, Template, API_VERSION, CELL_TAG, DEPLOYMENT_TAG,

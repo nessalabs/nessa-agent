@@ -1,5 +1,5 @@
 use crate::application::{Answer, Evidence, SetupAudit, StackError, Stage, Write};
-use crate::domain::{ChangeSetId, ExecuteAnswer, Offer, Settled};
+use crate::domain::{ChangeSetId, ExecuteAnswer, Lifetime, Offer, Settled};
 use nessa_local_storage::{create_directory, OpenMode, PrivateDirectory};
 use std::ffi::OsStr;
 use std::io::{Seek, SeekFrom, Write as _};
@@ -75,6 +75,12 @@ fn stage_words(stage: &Stage) -> (&'static str, serde_json::Value) {
             text("the setup was left before the outcome was known"),
         ),
     }
+}
+
+pub fn lifetime() -> Result<Lifetime, String> {
+    let mut bytes = [0u8; 4];
+    getrandom::fill(&mut bytes).map_err(|error| error.to_string())?;
+    Ok(Lifetime::new(u32::from_be_bytes(bytes)))
 }
 
 fn record_id() -> Result<String, String> {
