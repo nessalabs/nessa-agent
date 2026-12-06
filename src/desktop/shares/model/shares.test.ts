@@ -84,19 +84,19 @@ describe("shares as the window reads them", () => {
     const organization = { organizationId: "studio", name: "Studio" }
     const candidates = {
       people: [
-        { id: "ka\u2028i\u2029", name: "Local Kai", you: false },
-        { id: "ka\u2028i\u2029", name: "Studio Kai", you: false, organization },
+        { id: "ka\u2028i\u2029x", name: "Local Kai", you: false },
+        { id: "ka\u2028i\u2029x", name: "Studio Kai", you: false, organization },
       ],
       teams: [],
       complete: true,
     }
-    expect(subjectName(personSubject("org:studio/ka\u2028i\u2029"), candidates)).toBe(
+    expect(subjectName(personSubject("org:studio/ka\u2028i\u2029x"), candidates)).toBe(
       "Studio Kai",
     )
-    expect(subjectName(personSubject("org:other/ka\u2028i\u2029"), candidates)).toBe(
+    expect(subjectName(personSubject("org:other/ka\u2028i\u2029x"), candidates)).toBe(
       "Someone",
     )
-    expect(subjectName(personSubject("ka\u2028i\u2029"), candidates)).toBe("Local Kai")
+    expect(subjectName(personSubject("ka\u2028i\u2029x"), candidates)).toBe("Local Kai")
   })
 
   it("offers end dates after now, each at the end of its day", () => {

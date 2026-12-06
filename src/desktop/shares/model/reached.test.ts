@@ -149,7 +149,7 @@ describe("the gateways the window reaches", () => {
     const read = reachedAnswered(live, "k", 1, 1, { shares: [chat], nowMs: 1 })
     expect(reachedReading(read)).toBe(false)
     expect(reachedReading(reachedShown(offered, "k", "ended"))).toBe(false)
-    expect(reachedWork(read)[0]?.from).toBe("saurav")
+    expect(reachedWork(read)[0]?.from).toEqual(offered.get("k")?.from)
   })
 
   it("drops an older read, one of another generation, and one taken while not live", () => {
