@@ -674,9 +674,7 @@ async fn spec_conn_008_profile_stand_ins() {
     assert_eq!(service.team_session(&own).await, TeamSession::Personal);
     assert!(
         matches!(
-            service
-                .connector_use(&chat, &linear.id, "tools/call")
-                .await,
+            service.connector_use(&chat, &linear.id, "tools/call").await,
             Err(ConversationError::Audit)
         ),
         "a decision that cannot be recorded is refused"
