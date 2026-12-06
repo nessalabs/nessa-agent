@@ -538,3 +538,52 @@ async fn spec_dadm_003_the_old_epoch_cannot_open_or_write_any_store_before_the_n
         assert!(cell.rows(store).await.is_empty(), "store {store}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_dadm_005_audit_records_outlive_a_recreate_and_a_restore() {
+    use nessa_deployment::application::{
+        AuditEvent, AuditSink, DEPLOYMENT_RECREATED, DEPLOYMENT_RESTORED,
+    };
+    let Some(url) = url() else { return };
+    let cell = Cell::open(&url).await;
+    let audit = nessa_postgres::PostgresAudit::open(cell.pool.clone(), &cell.deployment)
+        .await
+        .unwrap();
+    audit
+        .record(&AuditEvent::new(DEPLOYMENT_RECREATED).with("epoch", "4"))
+        .await
+        .unwrap();
+    let source = cell.snapshot().await;
+    cell.admin.recreate(&cell.deployment).await.unwrap();
+    let replica = cell
+        .lease
+        .join(&nessa_deployment::SlotId::new("admin").unwrap())
+        .await
+        .unwrap();
+    let grant = cell.lease.acquire(&replica).await.unwrap().unwrap();
+    cell.admin.adopt_restore(&grant, &source).await.unwrap();
+    audit
+        .record(
+            &AuditEvent::new(DEPLOYMENT_RESTORED)
+                .with("epoch", "9")
+                .with("store", "s"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        audit.events().await.unwrap(),
+        [
+            (
+                DEPLOYMENT_RECREATED.to_owned(),
+                r#"{"epoch": "4"}"#.to_owned()
+            ),
+            (
+                DEPLOYMENT_RESTORED.to_owned(),
+                r#"{"epoch": "9", "store": "s"}"#.to_owned()
+            ),
+        ]
+    );
+    let report = cell.admin.schema_report().await.unwrap();
+    assert!(!report.iter().any(SchemaVersion::conflicts), "{report:?}");
+    cell.drop_scratch().await;
+}

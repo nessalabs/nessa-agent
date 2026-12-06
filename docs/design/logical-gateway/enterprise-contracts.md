@@ -835,7 +835,7 @@ pub enum AdminError { Held { until_lease_expiry: bool }, Deposed, NotThisDeploym
 #[async_trait]
 pub trait DeploymentAdministration: Send + Sync + 'static {
     async fn schema_report(&self) -> Result<Vec<SchemaVersion>, AdminError>;
-    async fn recreate(&self, confirm: &DeploymentId) -> Result<(), AdminError>;
+    async fn recreate(&self, confirm: &DeploymentId) -> Result<LeaseTerm, AdminError>;
     async fn adopt_restore(&self, grant: &LeaseGrant, source: &RestoreSource) -> Result<LeaseTerm, AdminError>;
 }
 ```
@@ -853,7 +853,7 @@ Guarantees, each a case in the contract suite (memory and Postgres):
   - refuses `NotThisDeployment` when `confirm` is not this deployment;
   - drops every schema of the deployment and makes its registered components again in one transaction. The new lease row gets a fresh incarnation from the column default. `r_<D>` belongs to event-stream: a record store of this build's format is emptied in place and its fence seeded, so it is never absent; one of another format is dropped and event-stream makes it again when the record store first opens (until then it has no fence, a known limit);
   - never lets the epoch go back, because every fence assumes it only rises. The new lease row starts at the highest of the old lease epoch and every fence it could read, plus one, and each fence it makes again is seeded to that epoch. A process of the old deployment is therefore refused by the new stores, and its `keep_alive` is `Lost`;
-  - is followed, in the command, by `deployment.recreated` in `AuditSink`.
+  - returns the new `LeaseTerm`, which the command writes as `deployment.recreated` in `AuditSink`. As built (H-B), `AuditSink` is a port in `nessa-deployment` (`record(&AuditEvent { kind, fields })`); its hosted adapter appends to `a_<D>.audit_events`, a schema no restore copies and no recreate drops. An audit write that fails after the recreate fails the command and says the recreate happened.
 - **`adopt_restore`** (§13):
   - refuses `Deposed` unless `grant` is the live lease;
   - refuses `Source` when the scratch copy's schema versions, tables or columns differ from the cell's, when the scratch copy is the cell's own database, and when a fence in it is above `grant.epoch` (it is from another line, not from this deployment's past), and `Mismatch` when the cell's own versions are not this build's;

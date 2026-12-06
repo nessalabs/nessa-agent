@@ -574,7 +574,7 @@ impl DeploymentAdministration for PostgresAdministration {
         Ok(versions)
     }
 
-    async fn recreate(&self, confirm: &DeploymentId) -> Result<(), AdminError> {
+    async fn recreate(&self, confirm: &DeploymentId) -> Result<LeaseTerm, AdminError> {
         if *confirm != self.deployment {
             return Err(AdminError::NotThisDeployment);
         }
@@ -653,10 +653,15 @@ impl DeploymentAdministration for PostgresAdministration {
                     .map_err(unavailable)?;
             }
         }
-        lease::begin_at(&transaction, &self.home, seed.unwrap_or(i64::MAX))
+        let store = lease::begin_at(&transaction, &self.home, seed.unwrap_or(i64::MAX))
             .await
             .map_err(unavailable)?;
-        transaction.commit().await.map_err(unavailable)
+        let term = LeaseTerm {
+            store: StoreIncarnation::parse(&store).map_err(corrupt)?,
+            epoch: next,
+        };
+        transaction.commit().await.map_err(unavailable)?;
+        Ok(term)
     }
 
     async fn adopt_restore(

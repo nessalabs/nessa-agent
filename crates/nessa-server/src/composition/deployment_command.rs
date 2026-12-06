@@ -1,5 +1,8 @@
 use crate::{core::RunError, env::Environment};
-use nessa_deployment::application::{AdminError, DeploymentAdministration, SchemaVersion};
+use nessa_deployment::application::{
+    AdminError, AuditEvent, AuditSink, DeploymentAdministration, SchemaVersion,
+    DEPLOYMENT_RECREATED,
+};
 use nessa_deployment::DeploymentId;
 use nessa_gateway::cli::entrypoint::{DeploymentCommand, DEPLOYMENT_HELP};
 use std::io::Write;
@@ -50,11 +53,12 @@ pub(crate) async fn check(
 pub(crate) async fn recreate(
     confirm: &str,
     administration: &dyn DeploymentAdministration,
+    audit: &dyn AuditSink,
     out: &mut dyn Write,
 ) -> Result<(), RunError> {
     let confirm =
         DeploymentId::new(confirm).map_err(|_| refused(&AdminError::NotThisDeployment))?;
-    administration
+    let term = administration
         .recreate(&confirm)
         .await
         .map_err(|error| refused(&error))?;
@@ -63,7 +67,28 @@ pub(crate) async fn recreate(
         "deployment {} was recreated: its records are gone and its next start begins a new store at a higher epoch",
         confirm.as_str()
     );
-    Ok(())
+    let event = AuditEvent::new(DEPLOYMENT_RECREATED)
+        .with("deployment", confirm.as_str())
+        .with("epoch", term.epoch.get().to_string())
+        .with("store", term.store.to_string());
+    audit.record(&event).await.map_err(|error| {
+        refused(&format!(
+            "the deployment was recreated, but the audit record was not written: {error}"
+        ))
+    })
+}
+
+struct SharedAudit<'a>(&'a nessa_gateway::env::SharedDeployment);
+
+#[async_trait::async_trait]
+impl AuditSink for SharedAudit<'_> {
+    async fn record(&self, event: &AuditEvent) -> std::io::Result<()> {
+        super::leader::audit(self.0)
+            .await
+            .map_err(std::io::Error::other)?
+            .record(event)
+            .await
+    }
 }
 
 pub(super) async fn execute(command: DeploymentCommand) -> Result<(), RunError> {
@@ -81,7 +106,7 @@ pub(super) async fn execute(command: DeploymentCommand) -> Result<(), RunError> 
         DeploymentCommand::Help => Ok(()),
         DeploymentCommand::Check => check(&shared.deployment, &administration, &mut out).await,
         DeploymentCommand::Recreate { confirm } => {
-            recreate(&confirm, &administration, &mut out).await
+            recreate(&confirm, &administration, &SharedAudit(shared), &mut out).await
         }
     }
 }
@@ -90,7 +115,8 @@ pub(super) async fn execute(command: DeploymentCommand) -> Result<(), RunError> 
 mod tests {
     use super::{check, recreate};
     use nessa_deployment::application::DeploymentLease;
-    use nessa_deployment::infrastructure::{MemoryDeployment, MemoryLease};
+    use nessa_deployment::application::DEPLOYMENT_RECREATED;
+    use nessa_deployment::infrastructure::{MemoryAudit, MemoryDeployment, MemoryLease};
     use nessa_deployment::{DeploymentId, Epoch, Fenced, SlotId};
     use std::{sync::Arc, time::Duration};
 
@@ -118,8 +144,9 @@ mod tests {
         let (_, cell) = cell();
         cell.write("records", Epoch::FIRST, "kept");
         let mut out = Vec::new();
+        let audit = MemoryAudit::default();
         for other in ["globex", "not an id"] {
-            let refused = recreate(other, &cell, &mut out).await.unwrap_err();
+            let refused = recreate(other, &cell, &audit, &mut out).await.unwrap_err();
             assert!(
                 refused.to_string().contains("another deployment"),
                 "{refused}"
@@ -127,16 +154,32 @@ mod tests {
         }
         let replica = cell.lease().join(&SlotId::new("a").unwrap()).await.unwrap();
         let grant = cell.lease().acquire(&replica).await.unwrap().unwrap();
-        let held = recreate("acme", &cell, &mut out).await.unwrap_err();
+        let held = recreate("acme", &cell, &audit, &mut out).await.unwrap_err();
         assert!(held.to_string().contains("still holds"), "{held}");
         assert_eq!(cell.rows("records"), ["kept"]);
         assert!(out.is_empty());
 
         cell.lease().release(&grant).await.unwrap();
-        recreate("acme", &cell, &mut out).await.unwrap();
+        recreate("acme", &cell, &audit, &mut out).await.unwrap();
         assert!(cell.rows("records").is_empty());
         assert!(String::from_utf8(out)
             .unwrap()
             .starts_with("deployment acme was recreated"));
+        let events = audit.events();
+        assert_eq!(
+            events.len(),
+            1,
+            "only the recreate that happened is recorded"
+        );
+        assert_eq!(events[0].kind, DEPLOYMENT_RECREATED);
+        let term = cell.lease().term().unwrap();
+        assert_eq!(
+            events[0].fields,
+            [
+                ("deployment", "acme".to_owned()),
+                ("epoch", term.epoch.get().to_string()),
+                ("store", term.store.to_string()),
+            ]
+        );
     }
 }

@@ -23,6 +23,10 @@ impl DeploymentSchemas {
         }
     }
 
+    pub fn audit(id: &DeploymentId) -> String {
+        name("a", id)
+    }
+
     pub fn usage(id: &DeploymentId) -> String {
         name("u", id)
     }

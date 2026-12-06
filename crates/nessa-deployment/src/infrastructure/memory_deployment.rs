@@ -128,7 +128,7 @@ impl DeploymentAdministration for MemoryDeployment {
             .collect())
     }
 
-    async fn recreate(&self, confirm: &DeploymentId) -> Result<(), AdminError> {
+    async fn recreate(&self, confirm: &DeploymentId) -> Result<LeaseTerm, AdminError> {
         if *confirm != self.id {
             return Err(AdminError::NotThisDeployment);
         }
@@ -149,7 +149,9 @@ impl DeploymentAdministration for MemoryDeployment {
                 rows: Vec::new(),
             };
         }
-        Ok(())
+        self.lease
+            .term()
+            .ok_or_else(|| AdminError::Unavailable("the recreated lease has no term".into()))
     }
 
     async fn adopt_restore(

@@ -76,14 +76,16 @@ pub(crate) async fn begin_at(
     transaction: &Transaction<'_>,
     schema: &str,
     epoch: i64,
-) -> Result<(), tokio_postgres::Error> {
+) -> Result<String, tokio_postgres::Error> {
     transaction
-        .execute(
-            &format!("UPDATE \"{schema}\".{LEASE_TABLE} SET epoch = $1"),
+        .query_one(
+            &format!(
+                "UPDATE \"{schema}\".{LEASE_TABLE} SET epoch = $1 RETURNING store_incarnation::text"
+            ),
             &[&epoch],
         )
-        .await
-        .map(drop)
+        .await?
+        .try_get(0)
 }
 
 pub(crate) async fn live_store(

@@ -87,6 +87,18 @@ pub(crate) fn administration(
         .map_err(|error| refused(&error))
 }
 
+pub(crate) async fn audit(
+    shared: &nessa_gateway::env::SharedDeployment,
+) -> Result<nessa_postgres::PostgresAudit, RunError> {
+    let refused = |error: &dyn std::fmt::Display| RunError::Runtime(error.to_string());
+    let pool =
+        nessa_postgres::Pool::new(&shared.database_url, nessa_postgres::PoolOptions::default())
+            .map_err(|error| refused(&error))?;
+    nessa_postgres::PostgresAudit::open(pool, &shared.deployment)
+        .await
+        .map_err(|error| refused(&error))
+}
+
 struct Relay {
     product: std::sync::Mutex<Option<tokio::net::TcpListener>>,
     serving: tokio::sync::watch::Sender<Serving>,

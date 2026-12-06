@@ -26,6 +26,11 @@ The restore order is the HostedRestore model
 - **DADM-003**: `recreate` is refused unless it is confirmed with this deployment's id and no replica holds the lease. It then drops every schema of the deployment and makes the registered parts again in one transaction, on a new store incarnation. The epoch never goes back: the new lease starts above the old lease epoch and every fence, and the new fences start there too, so a process of the old deployment is refused by the new stores.
   Required scenarios: recreate-needs-this-deployments-id-and-a-free-lease, the-old-epoch-cannot-open-or-write-any-store-before-the-new-leader-does
 
+- **DADM-004**: A restore ends every browser session of the deployment in one journal record with the reason `Restored`. Replay refuses a `Restored` record that leaves any session standing, and `remove_all` takes no other reason.
+  Required scenarios: a-restore-ends-every-session-in-one-journal-record, a-restored-record-that-keeps-a-session-is-refused-on-replay
+- **DADM-005**: `deployment.recreated` and `deployment.restored` go to `AuditSink`, whose hosted rows live in `a_<D>`. No restore copies that schema and no recreate drops it. `nessa deployment recreate` writes its event, with the new epoch and store incarnation, only after the recreate happened; a refused recreate writes none.
+  Required scenarios: audit-records-outlive-a-recreate-and-a-restore, recreate-needs-this-deployments-id-and-a-free-lease
+
 A gateway that finds a part from another version does not start and does not
 change the database. The stress step `schemaRefusal` (in `two-replica.mjs`)
 holds that end to end with `check` and `recreate`.
@@ -76,4 +81,5 @@ dropped by hand; `recreate` does not destroy sandbox machines.
 - [x] `stress` `schemaRefusal`.
 - [ ] `restore-command` `nessa deployment adopt-restore` (§13.1 order) and the `hostedRestore` step.
 - [ ] `notify` the copy's commit wakes the deployment's lease scope, with the hosted egress that listens for it.
-- [ ] `audit` `deployment.recreated` and `deployment.restored` in `AuditSink` (P2-3 stage 3).
+- [x] `audit` `AuditSink` with memory and Postgres adapters; `recreate` writes `deployment.recreated`. `deployment.restored` comes with the restore command.
+- [x] `sessions` `PersistentSessions::remove_all(RemovalReason::Restored)`.

@@ -74,7 +74,7 @@ impl std::error::Error for AdminError {}
 pub trait DeploymentAdministration: Send + Sync + 'static {
     async fn schema_report(&self) -> Result<Vec<SchemaVersion>, AdminError>;
 
-    async fn recreate(&self, confirm: &DeploymentId) -> Result<(), AdminError>;
+    async fn recreate(&self, confirm: &DeploymentId) -> Result<LeaseTerm, AdminError>;
 
     async fn adopt_restore(
         &self,

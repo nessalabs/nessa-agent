@@ -17,20 +17,31 @@ async function until(check, ms) {
 const leading = (replica) => async () =>
   replica.running() && replica.leads() && (await replica.healthy())
 
-function setVersion(postgres, deployment, version) {
-  const schema = `d_${deployment.replaceAll("-", "_")}`
-  execFileSync(
+function sql(postgres, statement) {
+  return execFileSync(
     "psql",
-    [
-      postgres,
-      "-v",
-      "ON_ERROR_STOP=1",
-      "-qAt",
-      "-c",
-      `UPDATE "${schema}".nessa_schema_versions SET version=${version} WHERE component='deployment_lease'`,
-    ],
-    { stdio: "pipe" },
+    [postgres, "-v", "ON_ERROR_STOP=1", "-qAt", "-c", statement],
+    { stdio: "pipe", encoding: "utf8" },
+  ).trim()
+}
+
+const schemaOf = (prefix, deployment) => `${prefix}_${deployment.replaceAll("-", "_")}`
+
+function setVersion(postgres, deployment, version) {
+  sql(
+    postgres,
+    `UPDATE "${schemaOf("d", deployment)}".nessa_schema_versions SET version=${version} WHERE component='deployment_lease'`,
   )
+}
+
+function recreations(postgres, deployment) {
+  return sql(
+    postgres,
+    `SELECT fields->>'epoch' FROM "${schemaOf("a", deployment)}".audit_events WHERE kind='deployment.recreated' ORDER BY sequence`,
+  )
+    .split("\n")
+    .filter(Boolean)
+    .map(Number)
 }
 
 export default async function schemaRefusalStep(pair, step, failures) {
@@ -80,6 +91,11 @@ export default async function schemaRefusalStep(pair, step, failures) {
     if (recreated.status !== 0) fail(`recreate failed: ${recreated.text}`)
     const after = cell.command("deployment", "check")
     if (after.status !== 0) fail(`check failed after recreate: ${after.text}`)
+    const audited = recreations(cell.postgres, cell.deployment)
+    if (audited.length !== 1 || !(audited[0] > started))
+      fail(
+        `the audit holds ${JSON.stringify(audited)}, not one recreate above epoch ${started}`,
+      )
 
     const fresh = cell.provision()
     if (fresh.status !== 0)
@@ -95,6 +111,7 @@ export default async function schemaRefusalStep(pair, step, failures) {
       deployment: cell.deployment,
       refusedExit: refusedStart.child.exitCode,
       epochs: [started, again.epoch()],
+      audited,
       check: check.text.trim().split("\n"),
     }
   } catch (error) {
