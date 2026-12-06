@@ -27,7 +27,7 @@ PR. The write order is the DeploymentSecrets model
 - **DSEC-003** [model]: The deployment has one signing key. A leader makes it only when the row is absent, at its own epoch, and every later leader adopts the stored one, so all leaders sign with the same key. The private half and the public half are two sealed rows that no caller of `SecretStore` can write or remove, and the private half is handed to no caller, a reader included (the sealed-rows port beneath is the adapter's and is not a caller's handle); a public row that does not open or names another key is replaced from the private half the next time a leader starts. A signature covers the length of its domain, the domain and the body, so a signature made for one domain never checks under another, a longer one that starts with it included.
   Model rules: gateway-deployment-secrets#OneSigner
   Required scenarios: racing-signers-memory, racing-signers-sqlite, a-deposed-leader-makes-no-signing-key
-- **DSEC-004**: A reader reads rows and the public signing key without holding the lease. Nothing it runs is kept: its handle refuses writes and its transaction is never committed. It never creates the schema or moves the fence. On every read, in the transaction that reads, it tells three cases apart by what the store states at that moment: a store no leader has opened yet (the file, the fence table or the schema's version record is absent) reads as no row; a store at another schema version is refused; anything else that fails is an outage. A reader keeps no verdict or connection from an earlier read, so a store replaced or moved to another version is seen on the next read.
+- **DSEC-004**: A reader reads rows and the public signing key without holding the lease. Nothing it runs is kept: its handle runs one `SELECT` statement at a time and nothing else, inside a read-only transaction that is never committed, so no statement can end that transaction or write outside it. It never creates the schema or moves the fence. On every read, in the transaction that reads, it tells three cases apart by what the store states at that moment: a store no leader has opened yet (the file, the fence table or the schema's version record is absent) reads as no row; a store at another schema version is refused; anything else that fails is an outage. A reader keeps no verdict or connection from an earlier read, so a store replaced or moved to another version is seen on the next read.
   Required scenarios: a-reader-neither-writes-nor-opens-the-store
 - **DSEC-005**: The local key wrap keeps one key file per scope class in a private folder. The file is made once, published without replacing one already there, and every open flushes the folder before it uses the key, whichever process made the file, so two processes starting together and a crash after the first write end with one key that opens everything wrapped under it.
   Required scenarios: a-key-file-is-made-once, racing-opens-share-one-key
@@ -86,6 +86,14 @@ adapter); the SQLite reader opens only a private file and follows no link;
 the writer race runs one store handle per writer; racing key file opens are
 tested. Kept: the Postgres contract reports "did not run" without
 `NESSA_POSTGRES_URL` (the `store-contract` workflow sets it).
+
+Codex round 1 (after the three local rounds). One finding: a Postgres reader
+could run `COMMIT` through `query` and then write in a new transaction. The
+cause is the round 3 cause once more, from the other side: read-only was kept
+by refusing the writes that were thought of, not by admitting only what cannot
+write. A reader's `query` now admits a single `SELECT` on both engines, and
+the reader contract tries every transaction-control statement, a writing
+`WITH`, `SELECT INTO` and two statements in one.
 
 ## Verification
 

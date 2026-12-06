@@ -224,6 +224,9 @@ impl Tx for SqliteTx<'_> {
     }
 
     fn query(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<Row>, SqlError> {
+        if self.1 {
+            crate::selects(sql)?;
+        }
         let params = bound(params)?;
         let mut statement = self.0.prepare(sql)?;
         let columns = statement.column_count();

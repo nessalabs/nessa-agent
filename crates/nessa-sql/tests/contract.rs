@@ -38,15 +38,41 @@ fn reader_contract(early: SqlReader, newer: SqlReader, open: &Open<'_>) {
     );
     assert_eq!(count(&store.reader()).unwrap(), 0);
     for reader in [&early, &store.reader()] {
-        let sneaked: Result<Vec<nessa_sql::Row>, SqlError> = reader.read(|tx| {
-            let _ = tx.query("SET TRANSACTION READ WRITE", params![]);
-            tx.query(
-                "INSERT INTO items(id, n, f) VALUES('sneaked', 1, 0) RETURNING id",
-                params![],
-            )
+        let insert = "INSERT INTO items(id, n, f) VALUES('sneaked', 1, 0) RETURNING id";
+        for escape in [
+            "SET TRANSACTION READ WRITE",
+            "COMMIT",
+            "END",
+            "ROLLBACK",
+            "/* */ COMMIT",
+            "BEGIN",
+        ] {
+            let sneaked: Result<Vec<nessa_sql::Row>, SqlError> = reader.read(|tx| {
+                let left = tx.query(escape, params![]);
+                assert!(
+                    matches!(left, Err(SqlError::Invalid(_))),
+                    "{escape}: {left:?}"
+                );
+                tx.query(insert, params![])
+            });
+            assert!(matches!(sneaked, Err(SqlError::Invalid(_))), "{sneaked:?}");
+        }
+        for write in [
+            "WITH made AS (INSERT INTO items(id, n, f) VALUES('cte', 1, 0) RETURNING id) SELECT id FROM made",
+            "SELECTED",
+            "SELECT 1; COMMIT",
+            "SELECT",
+            "select id into copied from items",
+        ] {
+            let refused: Result<Vec<nessa_sql::Row>, SqlError> =
+                reader.read(|tx| tx.query(write, params![]));
+            assert!(refused.is_err(), "{write}");
+        }
+        let lower: Result<i64, SqlError> = reader.read(|tx| {
+            tx.query_one("  select count(*) FROM items", params![])?
+                .get(0)
         });
-        drop(sneaked);
-        assert_eq!(count(reader).unwrap(), 0, "nothing a reader ran is kept");
+        assert_eq!(lower.unwrap(), 0, "nothing a reader ran is kept");
     }
     let moved = match store.dialect() {
         Dialect::Sqlite => "PRAGMA user_version = 2",

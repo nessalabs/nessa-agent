@@ -186,6 +186,22 @@ impl SqlStore {
     }
 }
 
+pub(crate) fn selects(sql: &str) -> Result<(), SqlError> {
+    let first = sql.trim_start().get(..6).unwrap_or_default();
+    let ends = sql.trim_start().as_bytes().get(6).copied();
+    let one = !sql.contains(';');
+    if one
+        && first.eq_ignore_ascii_case("select")
+        && ends.is_some_and(|byte| byte.is_ascii_whitespace())
+    {
+        Ok(())
+    } else {
+        Err(SqlError::Invalid(
+            "a read-only handle runs one SELECT statement at a time".into(),
+        ))
+    }
+}
+
 fn run<T, E: From<SqlError>>(
     engine: &dyn Engine,
     fenced: Option<Epoch>,

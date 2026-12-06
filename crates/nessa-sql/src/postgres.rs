@@ -344,6 +344,9 @@ impl Tx for PostgresTx {
     }
 
     fn query(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<Row>, SqlError> {
+        if self.read_only {
+            crate::selects(sql)?;
+        }
         let params = values(params)?;
         let sql = numbered(sql);
         self.ask(|reply| Command::Query(sql, params, reply))
