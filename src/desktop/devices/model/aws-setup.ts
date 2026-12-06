@@ -5,7 +5,43 @@
  * a view is, which of two answers is the later one, and how a change set
  * reads. Pure.
  */
-import type { AwsChange, AwsProfile, AwsSetupView } from "@nessa/client"
+
+/** One resource a change set touches, as far as the page reads it. */
+export interface AwsChange {
+  readonly kind: string
+  readonly action: "add" | "modify" | "remove"
+  readonly replaces: boolean
+}
+
+/** An AWS profile on the gateway's computer, as far as the page reads it. */
+export interface AwsProfile {
+  readonly region?: string
+  readonly kind: "keys" | "singleSignOn" | "assumedRole" | "process" | "other"
+}
+
+/** Where the gateway says the open setup stands. */
+export type AwsStep =
+  | "looking"
+  | "foreign"
+  | "offering"
+  | "planning"
+  | "shown"
+  | "executing"
+  | "following"
+  | "protecting"
+  | "verifying"
+  | "removable"
+  | "removing"
+  | "ready"
+  | "undone"
+  | "notServing"
+
+/** The open setup, as far as the page reads it. */
+export interface AwsSetupView {
+  readonly step: AwsStep
+  readonly offer?: "create" | "update"
+  readonly release: string
+}
 
 /** What the stack is made of, as the admin is told before creating it. */
 export const awsParts = [

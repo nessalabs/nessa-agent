@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
-import type { AwsChange, AwsSetupView } from "@nessa/client"
 import {
+  type AwsChange,
+  type AwsSetupView,
   awsMoving,
   awsPage,
   changesByPart,
@@ -32,15 +33,9 @@ const steps = [
 
 function view(step: AwsSetupView["step"], offer?: AwsSetupView["offer"]): AwsSetupView {
   return {
-    setup: 1,
-    run: 1,
-    profile: "team",
-    region: "eu-west-1",
     release: "1.2.0",
     step,
     ...(offer ? { offer } : {}),
-    changes: [],
-    truncated: false,
   }
 }
 
@@ -146,10 +141,10 @@ it("shows the step being worked on, the ones done and the ones waiting", () => {
 })
 
 it("says a profile's region and how it signs in", () => {
-  expect(profileDetail({ name: "a", region: "us-west-2", kind: "singleSignOn" })).toBe(
+  expect(profileDetail({ region: "us-west-2", kind: "singleSignOn" })).toBe(
     "us-west-2 · signs in with SSO",
   )
-  expect(profileDetail({ name: "a", kind: "keys" })).toBe("No region set · access keys")
+  expect(profileDetail({ kind: "keys" })).toBe("No region set · access keys")
 })
 
 it("sends a form only once its needed fields are filled, trimmed", () => {
