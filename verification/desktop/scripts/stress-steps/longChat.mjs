@@ -14,7 +14,7 @@ export const DRAWN_MESSAGES = LONG_CHAT_TURNS
 export const plan = {
   knob: "longChats",
   default: 1,
-  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the whole chat is laid out from the start with a stand-in for each turn not read yet, wheeling up ends on the first turn with the heading shown once, the page draws only the turns near the screen, every turn shows once and in order on the way down, the reader's place holds as turns are read around it, a diff opens to its changes and takes its colours and is still open after scrolling away and back, Jump to Top lands on the first turn, Jump to Latest lands on the newest turn and holds there against a trackpad's momentum still running when it was pressed, a turn that is shorter for a moment at the end leaves the reader following it, and so does the screen getting taller, for a moment or for good, as a turn grows, and so does what sits before the turns getting taller or shorter`,
+  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the whole chat is laid out from the start with a stand-in for each turn not read yet, wheeling up ends on the first turn with the heading shown once, the page draws only the turns near the screen, every turn shows once and in order on the way down, the reader's place holds as turns are read around it, a diff opens to its changes and takes its colours and is still open after scrolling away and back, Jump to Top lands on the first turn, Jump to Latest lands on the newest turn and holds there against a trackpad's momentum still running when it was pressed, a fresh wheel moves away after either jump from idle, a turn that is shorter for a moment at the end leaves the reader following it, and so does the screen getting taller, for a moment or for good, as a turn grows, and so does what sits before the turns getting taller or shorter`,
   after: 320,
 }
 
@@ -238,6 +238,38 @@ export default async function longChatStep(run, step, failures) {
     if (!landed || !(await atEnd(transcript)))
       failures.push(`Jump to Latest did not land and stay at the long chat's end ${when}`)
   }
+  const wheelAfterJump = async (button, edge, delta) => {
+    await page.waitForTimeout(300)
+    await transcript.evaluate((element) =>
+      element.style.setProperty("--desktop-slow", "0ms"),
+    )
+    try {
+      await button.evaluate((element) => element.click())
+      const distance = () =>
+        transcript.evaluate(
+          (element, target) =>
+            target === "top"
+              ? element.scrollTop
+              : element.scrollHeight - element.clientHeight - element.scrollTop,
+          edge,
+        )
+      const landed = await distance()
+      await wheelStream(page, transcript, { from: delta, frames: 3, decay: 1 })
+      const moved = await waitFor(async () => (await distance()) > 24, 1500)
+      const traveled = await distance()
+      log(
+        `${run.engine} Jump to ${edge} from idle: landed ${landed}px from edge, wheeled ${traveled}px away`,
+      )
+      if (landed > 2 || !moved)
+        failures.push(
+          `Jump to ${edge} from idle landed ${landed}px from the edge and wheeled ${traveled}px away`,
+        )
+    } finally {
+      await transcript.evaluate((element) =>
+        element.style.removeProperty("--desktop-slow"),
+      )
+    }
+  }
   const startLaidOut = await transcript.evaluate(
     async (element, { unread, heading, message }) => {
       element.scrollTop = 0
@@ -456,7 +488,11 @@ export default async function longChatStep(run, step, failures) {
         )
     }
   }
-  await toLatest("after the diff turn")
+  await wheelAfterJump(
+    page.getByRole("button", { name: "Jump to Latest" }).first(),
+    "latest",
+    -120,
+  )
   await wheelStream(page, transcript, { from: -600, frames: 12, decay: 1 })
   const toTop = page.locator(css.transcriptToTop).first()
   const offered = await waitFor(
@@ -474,6 +510,9 @@ export default async function longChatStep(run, step, failures) {
       15_000,
     )
     if (!top) failures.push("Jump to Top did not land on the long chat's first turn")
+    await toLatest("before checking a fresh wheel after Jump to Top")
+    await wheelStream(page, transcript, { from: -600, frames: 12, decay: 1 })
+    await wheelAfterJump(toTop, "top", 120)
   }
   await toLatest("at the close")
   const shortened = await transcript.evaluate(async (element) => {
