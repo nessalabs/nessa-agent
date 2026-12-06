@@ -9,6 +9,31 @@
 //! gateway stop  ── freeze ──▶ nothing kept is forgotten while every terminal ends
 //! ```
 use super::*;
+use std::collections::HashMap;
+
+pub(super) fn actor(owner: &TerminalOwner) -> String {
+    format!("{}:{}", owner.organization, owner.principal)
+}
+
+pub(super) fn evidence(
+    at_ms: u64,
+    fact: ResumeFact,
+    target: &str,
+    before: &str,
+    after: &str,
+    cause: ResumeCause,
+    initiator: &str,
+) -> ResumeAudit {
+    ResumeAudit {
+        at_ms,
+        fact,
+        target: target.to_owned(),
+        before: before.to_owned(),
+        after: after.to_owned(),
+        cause,
+        initiator: initiator.to_owned(),
+    }
+}
 
 /// Why a kept terminal is not opened again.
 #[derive(Debug)]
@@ -30,10 +55,22 @@ impl TerminalHub {
     }
 
     /// The record kept for `id` as it would be written now.
-    pub(super) fn saved_terminal(&self, id: &str) -> Option<SavedTerminal> {
+    /// `generation` is the helper revision this commit stores. `None` keeps
+    /// the generation already on the file.
+    pub(super) fn saved_terminal(
+        &self,
+        id: &str,
+        generation: Option<u64>,
+    ) -> Option<SavedTerminal> {
         let hub = self.lock();
         let live = hub.terminals.iter().find(|live| live.entry.id == id)?;
         let record = live.saved.clone()?;
+        let generation = generation.unwrap_or_else(|| {
+            self.resume
+                .as_ref()
+                .and_then(|resume| resume.file_generation(&live.entry.id))
+                .unwrap_or(0)
+        });
         Some(SavedTerminal {
             id: live.entry.id.clone(),
             request_id: live.entry.request_id.clone(),
@@ -52,22 +89,39 @@ impl TerminalHub {
             cols: live.size.cols,
             rows: live.size.rows,
             record,
+            generation,
         })
     }
 
-    /// The engine took or dropped `terminal`'s record.
-    pub(super) fn resume_changed(&self, terminal: &str, change: ResumeChange) {
+    /// The engine took or dropped `terminal`'s record at `revision`.
+    pub(super) fn resume_changed(&self, terminal: &str, change: ResumeChange, revision: u64) {
+        let _ = revision;
         let Some(resume) = &self.resume else {
             return;
         };
-        // Checked under the write lock `freeze` takes, so a change that
-        // passed the check cannot land after the freeze.
-        let _writing = resume.writing();
-        if resume.frozen.load(Ordering::Acquire) {
+        let _hold = resume.hold();
+        if resume.frozen() {
             return;
         }
         let now = self.clock.now_ms();
-        let command = {
+        if matches!(change, ResumeChange::Saved(_)) && !resume.stores_saves() {
+            return;
+        }
+        let keeping = match &change {
+            ResumeChange::Saved(record) => Some(SavedRecord {
+                pid: record.pid,
+                started: record.started,
+                uid: record.uid,
+                argv: record.argv.clone(),
+                cwd: record.cwd.clone(),
+                owner_cwd: record.owner_cwd.clone(),
+                time: record.time,
+                saved_at_ms: now,
+                resumed: false,
+            }),
+            ResumeChange::Forget => None,
+        };
+        let (previous, previous_command) = if let Some(record) = &keeping {
             let mut hub = self.lock();
             let Some(live) = hub
                 .terminals
@@ -76,56 +130,110 @@ impl TerminalHub {
             else {
                 return;
             };
-            let command = match &change {
-                ResumeChange::Saved(record) => {
-                    if !resume.settings().enabled {
-                        return;
-                    }
-                    live.saved = Some(SavedRecord {
-                        pid: record.pid,
-                        started: record.started,
-                        uid: record.uid,
-                        argv: record.argv.clone(),
-                        cwd: record.cwd.clone(),
-                        owner_cwd: record.owner_cwd.clone(),
-                        time: record.time,
-                        saved_at_ms: now,
-                        resumed: false,
-                    });
-                    Some(display_command(&record.argv))
-                }
-                ResumeChange::Forget => {
-                    live.saved = None;
-                    None
-                }
-            };
+            let previous = live.saved.clone();
+            let previous_command = live.entry.resume_command.clone();
+            live.saved = Some(record.clone());
+            let command = Some(display_command(&record.argv));
             if live.entry.resume_command != command {
-                live.entry.resume_command = command.clone();
+                live.entry.resume_command = command;
                 let owner = live.owner.clone();
                 self.announce(&mut hub, &owner);
             }
-            command
+            (previous, previous_command)
+        } else {
+            (None, None)
         };
-        match command {
+        match keeping {
             Some(_) => {
-                if let Some(saved) = self.saved_terminal(terminal) {
-                    match resume.store.save(&saved) {
-                        Ok(()) => tracing::info!(
-                            target: "nessa::terminal",
-                            terminal = %terminal,
-                            program = %saved.record.argv.first().map(String::as_str).unwrap_or(""),
-                            "terminal program will be kept across restarts"
-                        ),
-                        Err(error) => tracing::warn!(
+                let next = resume
+                    .file_generation(terminal)
+                    .map(|held| held + 1)
+                    .unwrap_or(1);
+                let Some(saved) = self.saved_terminal(terminal, Some(next)) else {
+                    return;
+                };
+                let pending = resume.pending_for_save(terminal, next, false);
+                match resume.commit(ResumeWrite {
+                    settings: None,
+                    phase: None,
+                    pending: Some(pending),
+                    save: vec![saved.clone()],
+                    remove: Vec::new(),
+                    audits: vec![evidence(
+                        now,
+                        ResumeFact::Saved,
+                        terminal,
+                        "absent",
+                        "saved",
+                        ResumeCause::Helper,
+                        "program",
+                    )],
+                }) {
+                    Ok(()) => tracing::info!(
+                        target: "nessa::terminal",
+                        terminal = %terminal,
+                        program = %saved.record.argv.first().map(String::as_str).unwrap_or(""),
+                        "terminal program will be kept across restarts"
+                    ),
+                    Err(error) => {
+                        let mut hub = self.lock();
+                        if let Some(live) = hub
+                            .terminals
+                            .iter_mut()
+                            .find(|live| live.entry.id == terminal)
+                        {
+                            live.saved = previous;
+                            live.entry.resume_command = previous_command;
+                        }
+                        tracing::warn!(
                             target: "nessa::terminal",
                             terminal = %terminal,
                             %error,
                             "resume record not kept"
-                        ),
+                        );
                     }
                 }
             }
-            None => resume.forget(terminal),
+            None => {
+                if matches!(
+                    resume.pending_of(terminal),
+                    Some(ResumePending::Forget { .. })
+                ) {
+                    return;
+                }
+                if resume.file_generation(terminal).is_none() {
+                    return;
+                }
+                let removed = resume
+                    .forget(
+                        terminal,
+                        evidence(
+                            now,
+                            ResumeFact::Forget,
+                            terminal,
+                            "saved",
+                            "gone",
+                            ResumeCause::Helper,
+                            "program",
+                        ),
+                    )
+                    .is_ok();
+                if !removed {
+                    return;
+                }
+                let mut hub = self.lock();
+                if let Some(live) = hub
+                    .terminals
+                    .iter_mut()
+                    .find(|live| live.entry.id == terminal)
+                {
+                    live.saved = None;
+                    if live.entry.resume_command.take().is_some() {
+                        let owner = live.owner.clone();
+                        self.announce(&mut hub, &owner);
+                    }
+                }
+            }
         }
     }
 
@@ -133,23 +241,24 @@ impl TerminalHub {
     /// none of that is the person ending a program, so nothing kept goes.
     pub fn freeze(&self) {
         if let Some(resume) = &self.resume {
-            let _writing = resume.writing();
-            resume.frozen.store(true, Ordering::Release);
+            let _hold = resume.hold();
+            resume.set_frozen(true);
         }
     }
 
     /// For tests: hold the write lock `freeze` takes, so a change can be made
     /// to wait on it while the freeze lands.
     #[cfg(test)]
-    pub(crate) fn hold_resume_writes(&self) -> std::sync::MutexGuard<'_, ()> {
-        self.resume.as_ref().expect("resume is set").writing()
+    pub(crate) fn hold_resume_writes(&self) -> ResumeHold<'_> {
+        self.resume.as_ref().expect("resume is set").hold()
     }
 
-    /// For tests: what `freeze` does once it holds the write lock.
+    /// For tests: what `freeze` does once it holds the lock.
     #[cfg(test)]
     pub(crate) fn mark_frozen(&self) {
         if let Some(resume) = &self.resume {
-            resume.frozen.store(true, Ordering::Release);
+            let _hold = resume.hold();
+            resume.set_frozen(true);
         }
     }
 
@@ -158,50 +267,566 @@ impl TerminalHub {
         self.resume.as_ref().map(Resume::settings)
     }
 
-    /// Keep `settings` and answer what is kept. Turning resume off forgets
-    /// every kept program; terminals already open keep their token, but
-    /// nothing they report is kept.
+    /// Keep `settings` and answer what is kept. Turning resume off commits the
+    /// settings, the file removals, and that person's audit together. A failed
+    /// commit leaves the records and the files as they were.
     pub fn set_resume_settings(
         &self,
+        initiator: &TerminalOwner,
         settings: ResumeSettings,
     ) -> Result<ResumeSettings, ResumeSettingsError> {
         let resume = self
             .resume
             .as_ref()
             .ok_or(ResumeSettingsError::Unavailable)?;
-        let settings = settings.checked().map_err(ResumeSettingsError::Invalid)?;
-        let _writing = resume.writing();
-        resume
-            .store
-            .save_settings(&settings)
-            .map_err(ResumeSettingsError::Storage)?;
-        if let Ok(mut held) = resume.settings.lock() {
-            *held = settings.clone();
-        }
+        let requested = settings.checked().map_err(ResumeSettingsError::Invalid)?;
+        let _hold = resume.hold();
+        let was = resume.settings();
         tracing::info!(
             target: "nessa::terminal",
-            enabled = settings.enabled,
-            rules = settings.rules.len(),
+            enabled = requested.enabled,
+            rules = requested.rules.len(),
             "terminal resume settings changed"
         );
-        if !settings.enabled {
-            for saved in resume.store.saved() {
-                resume.forget(&saved.id);
-            }
-            let mut hub = self.lock();
-            let mut owners = Vec::new();
-            for live in &mut hub.terminals {
-                live.saved = None;
-                if live.entry.resume_command.take().is_some() {
-                    owners.push(live.owner.clone());
-                }
-            }
-            owners.dedup();
-            for owner in owners {
-                self.announce(&mut hub, &owner);
+        let phase = resume.phase();
+        let bit_changes = requested.enabled != was.enabled;
+        let retrying = matches!(phase, ResumePhase::Reconciling { .. });
+        if !bit_changes && !retrying {
+            let mut kept = requested.clone();
+            kept.enabled = was.enabled;
+            resume
+                .commit(ResumeWrite {
+                    settings: Some(kept.clone()),
+                    phase: None,
+                    pending: None,
+                    save: Vec::new(),
+                    remove: Vec::new(),
+                    audits: vec![evidence(
+                        self.clock.now_ms(),
+                        ResumeFact::Settings,
+                        "gateway",
+                        if was.enabled { "on" } else { "off" },
+                        if was.enabled { "on" } else { "off" },
+                        ResumeCause::Person,
+                        &actor(initiator),
+                    )],
+                })
+                .map_err(ResumeSettingsError::Storage)?;
+            return Ok(kept);
+        }
+        let toward_on = if bit_changes {
+            requested.enabled
+        } else if let ResumePhase::Reconciling { toward_on, .. } = phase {
+            toward_on
+        } else {
+            requested.enabled
+        };
+        let left = match &phase {
+            ResumePhase::Reconciling { left, .. } => *left,
+            ResumePhase::On => LeftPhase::On,
+            ResumePhase::Off => LeftPhase::Off,
+            ResumePhase::Starting => LeftPhase::Starting,
+        };
+        let who = actor(initiator);
+        let already = matches!(
+            phase,
+            ResumePhase::Reconciling {
+                toward_on: current, ..
+            } if current == toward_on
+        );
+        if !already {
+            let entered = ResumePhase::Reconciling {
+                toward_on,
+                initiator: who.clone(),
+                left,
+            };
+            resume
+                .commit(ResumeWrite {
+                    settings: Some(was.clone()),
+                    phase: Some(entered),
+                    pending: None,
+                    save: Vec::new(),
+                    remove: Vec::new(),
+                    audits: vec![evidence(
+                        self.clock.now_ms(),
+                        ResumeFact::Settings,
+                        "gateway",
+                        if was.enabled { "on" } else { "off" },
+                        if was.enabled { "on" } else { "off" },
+                        ResumeCause::Person,
+                        &who,
+                    )],
+                })
+                .map_err(ResumeSettingsError::Storage)?;
+        }
+        if toward_on {
+            let mut on = requested;
+            on.enabled = true;
+            resume
+                .commit(ResumeWrite {
+                    settings: Some(on.clone()),
+                    phase: Some(ResumePhase::On),
+                    pending: None,
+                    save: Vec::new(),
+                    remove: Vec::new(),
+                    audits: vec![evidence(
+                        self.clock.now_ms(),
+                        ResumeFact::Settings,
+                        "gateway",
+                        if was.enabled { "on" } else { "off" },
+                        "on",
+                        ResumeCause::Person,
+                        &who,
+                    )],
+                })
+                .map_err(ResumeSettingsError::Storage)?;
+            return Ok(on);
+        }
+        self.commit_resume_off(resume, &requested, &who)
+    }
+
+    /// Helper accepted retention off. Files, other pending entries, `enabled`,
+    /// and the phase become `Off` in one commit. A live save the helper did
+    /// not mark forgotten stays as that terminal's forget pending.
+    fn commit_resume_off(
+        &self,
+        resume: &Resume,
+        requested: &ResumeSettings,
+        who: &str,
+    ) -> Result<ResumeSettings, ResumeSettingsError> {
+        let files: Vec<String> = resume
+            .store
+            .saved()
+            .into_iter()
+            .map(|saved| saved.id)
+            .collect();
+        let mut owed = files.clone();
+        for id in self
+            .lock()
+            .terminals
+            .iter()
+            .filter(|live| live.saved.is_some() || live.entry.resume_command.is_some())
+            .map(|live| live.entry.id.clone())
+        {
+            if !owed.iter().any(|held| held == &id) {
+                owed.push(id);
             }
         }
-        Ok(settings)
+        for (id, pending) in resume.pending_entries() {
+            if matches!(pending, ResumePending::Save { .. }) && !owed.iter().any(|held| held == &id)
+            {
+                owed.push(id);
+            }
+        }
+        let pending = HashMap::new();
+        let mut off = requested.clone();
+        off.enabled = false;
+        let at_ms = self.clock.now_ms();
+        let mut audits = vec![evidence(
+            at_ms,
+            ResumeFact::Settings,
+            "gateway",
+            "on",
+            "off",
+            ResumeCause::Person,
+            who,
+        )];
+        for id in &files {
+            audits.push(evidence(
+                at_ms,
+                ResumeFact::Forget,
+                id,
+                "saved",
+                "gone",
+                ResumeCause::Person,
+                who,
+            ));
+        }
+        resume
+            .commit(ResumeWrite {
+                settings: Some(off.clone()),
+                phase: Some(ResumePhase::Off),
+                pending: Some(Resume::pending_list(&pending)),
+                save: Vec::new(),
+                remove: files,
+                audits,
+            })
+            .map_err(ResumeSettingsError::Storage)?;
+        self.clear_saved_rows(&owed);
+        Ok(off)
+    }
+
+    fn clear_saved_rows(&self, ids: &[String]) {
+        if ids.is_empty() {
+            return;
+        }
+        let mut owners = Vec::new();
+        let mut hub = self.lock();
+        for id in ids {
+            let Some(live) = hub.terminals.iter_mut().find(|live| live.entry.id == *id) else {
+                continue;
+            };
+            live.saved = None;
+            if live.entry.resume_command.take().is_some() {
+                owners.push(live.owner.clone());
+            }
+        }
+        owners.dedup();
+        for owner in owners {
+            self.announce(&mut hub, &owner);
+        }
+    }
+
+    /// One inventory input. Rows are bound before retention is asked, and
+    /// before a later exit input runs. The apply does not mark a bound row
+    /// running again when an exit already landed.
+    pub(super) fn sync_retention_after_inventory(
+        &self,
+        sessions: Vec<crate::terminal::ipc::InventorySession>,
+        omitted: Vec<String>,
+    ) {
+        self.bind_inventory_rows(&sessions, &omitted);
+        self.snapshot_applied
+            .store(true, std::sync::atomic::Ordering::Release);
+        self.reconcile_retention();
+        for session in &sessions {
+            let bound = self
+                .lock()
+                .terminals
+                .iter()
+                .any(|live| live.entry.id == session.id);
+            if bound {
+                self.reconcile_session(session);
+            }
+        }
+        self.reconcile_records();
+    }
+
+    fn reconcile_records(&self) {
+        let Some(resume) = &self.resume else {
+            return;
+        };
+        let entries = {
+            let _hold = resume.hold();
+            resume.pending_entries()
+        };
+        for (id, pending) in entries {
+            match pending {
+                ResumePending::Forget {
+                    generation,
+                    cause,
+                    initiator,
+                } => {
+                    let _hold = resume.hold();
+                    self.reconcile_forget(resume, &id, generation, cause, &initiator);
+                }
+                ResumePending::Title { generation } => self.reconcile_title(&id, generation),
+                ResumePending::Save { generation } => {
+                    let _hold = resume.hold();
+                    self.reconcile_save(resume, &id, generation);
+                }
+            }
+        }
+    }
+
+    fn clear_pending(&self, resume: &Resume, id: &str) {
+        let pending = resume.pending_replacing(id, None);
+        let _ = resume.commit(ResumeWrite {
+            settings: None,
+            phase: None,
+            pending: Some(pending),
+            save: Vec::new(),
+            remove: Vec::new(),
+            audits: Vec::new(),
+        });
+    }
+
+    fn reconcile_forget(
+        &self,
+        resume: &Resume,
+        id: &str,
+        generation: u64,
+        cause: ResumeCause,
+        initiator: &str,
+    ) {
+        let still = matches!(
+            resume.pending_of(id),
+            Some(ResumePending::Forget {
+                generation: owed, ..
+            }) if owed == generation
+        );
+        if !still {
+            return;
+        }
+        let still = matches!(
+            resume.pending_of(id),
+            Some(ResumePending::Forget {
+                generation: owed, ..
+            }) if owed == generation
+        );
+        if !still {
+            return;
+        }
+        let live = self
+            .lock()
+            .terminals
+            .iter()
+            .any(|live| live.entry.id == id && live.entry.ended.is_none());
+        if live {
+            if let Some(engine) = &self.engine {
+                engine.retry_close(id);
+            }
+            return;
+        }
+        let _ = resume.forget_generation(
+            id,
+            generation,
+            evidence(
+                self.clock.now_ms(),
+                ResumeFact::Forget,
+                id,
+                "saved",
+                "gone",
+                cause,
+                initiator,
+            ),
+        );
+    }
+
+    fn reconcile_save(&self, resume: &Resume, id: &str, generation: u64) {
+        if resume
+            .file_generation(id)
+            .is_some_and(|file| !save_still_applies(file, generation))
+        {
+            self.clear_pending(resume, id);
+            return;
+        }
+        let Some(mut saved) = self.saved_terminal(id, Some(generation)) else {
+            return;
+        };
+        saved.generation = generation;
+        if !matches!(
+            resume.pending_of(id),
+            Some(ResumePending::Save {
+                generation: owed
+            }) if owed == generation
+        ) {
+            return;
+        }
+        let pending = resume.pending_for_save(id, generation, false);
+        let _ = resume.commit(ResumeWrite {
+            settings: None,
+            phase: None,
+            pending: Some(pending),
+            save: vec![saved],
+            remove: Vec::new(),
+            audits: vec![evidence(
+                self.clock.now_ms(),
+                ResumeFact::Saved,
+                id,
+                "absent",
+                "saved",
+                ResumeCause::Helper,
+                "program",
+            )],
+        });
+    }
+
+    /// A title the store still owes the helper. The helper's answer is a lane
+    /// input, so the wait never runs on the lane.
+    fn reconcile_title(&self, id: &str, generation: u64) {
+        if super::lane::on_this_thread() {
+            let Some(me) = self.me.upgrade() else {
+                return;
+            };
+            let id = id.to_owned();
+            let started = std::thread::Builder::new()
+                .name("terminal-title".into())
+                .spawn(move || me.reconcile_title_now(&id, generation));
+            #[cfg(test)]
+            if let Ok(started) = started {
+                *self
+                    .title_reconcile
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(started);
+            }
+            #[cfg(not(test))]
+            drop(started);
+            return;
+        }
+        self.reconcile_title_now(id, generation);
+    }
+
+    fn reconcile_title_now(&self, id: &str, generation: u64) {
+        let id = id.to_owned();
+        self.with_terminal_tx(&id, || {
+            #[cfg(test)]
+            if let Some(hook) = self
+                .before_title_reconcile
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .take()
+            {
+                hook();
+            }
+            let Some(resume) = &self.resume else {
+                return;
+            };
+            let Some(engine) = &self.engine else {
+                return;
+            };
+            let _hold = resume.hold();
+            if !matches!(
+                resume.pending_of(&id),
+                Some(ResumePending::Title {
+                    generation: owed
+                }) if owed == generation
+            ) {
+                return;
+            }
+            let Some(saved) = resume
+                .store
+                .saved()
+                .into_iter()
+                .find(|saved| saved.id == id)
+            else {
+                self.clear_pending(resume, &id);
+                return;
+            };
+            if saved.generation != generation {
+                self.clear_pending(resume, &id);
+                return;
+            }
+            if engine.rename_session(&id, &saved.title).is_err() {
+                return;
+            }
+            let unchanged = resume
+                .store
+                .saved()
+                .into_iter()
+                .find(|held| held.id == id)
+                .is_some_and(|held| held.title == saved.title && held.generation == generation);
+            if unchanged {
+                self.clear_pending(resume, &id);
+            }
+        });
+    }
+
+    /// First inventory, or a tell left in `Reconciling`. A phase that is
+    /// already `On` or `Off` is not told again.
+    fn reconcile_retention(&self) {
+        let Some(resume) = &self.resume else {
+            return;
+        };
+        let _hold = resume.hold();
+        let phase = resume.phase();
+        let (toward_on, left, initiator) = match phase {
+            ResumePhase::On | ResumePhase::Off => return,
+            ResumePhase::Starting => (
+                resume.settings().enabled,
+                LeftPhase::Starting,
+                "gateway".to_owned(),
+            ),
+            ResumePhase::Reconciling {
+                toward_on,
+                left,
+                ref initiator,
+            } => (toward_on, left, initiator.clone()),
+        };
+        if !matches!(phase, ResumePhase::Reconciling { .. }) {
+            let was = resume.settings();
+            if resume
+                .commit(ResumeWrite {
+                    settings: Some(was.clone()),
+                    phase: Some(ResumePhase::Reconciling {
+                        toward_on,
+                        initiator: initiator.clone(),
+                        left,
+                    }),
+                    pending: None,
+                    save: Vec::new(),
+                    remove: Vec::new(),
+                    audits: vec![evidence(
+                        self.clock.now_ms(),
+                        ResumeFact::Settings,
+                        "gateway",
+                        if was.enabled { "on" } else { "off" },
+                        if was.enabled { "on" } else { "off" },
+                        ResumeCause::Reconnect,
+                        &initiator,
+                    )],
+                })
+                .is_err()
+            {
+                return;
+            }
+        }
+        if toward_on {
+            let mut on = resume.settings();
+            on.enabled = true;
+            let _ = resume.commit(ResumeWrite {
+                settings: Some(on),
+                phase: Some(ResumePhase::On),
+                pending: None,
+                save: Vec::new(),
+                remove: Vec::new(),
+                audits: vec![evidence(
+                    self.clock.now_ms(),
+                    ResumeFact::Settings,
+                    "gateway",
+                    "on",
+                    "on",
+                    ResumeCause::Reconnect,
+                    &initiator,
+                )],
+            });
+        } else {
+            let _ = self.commit_resume_off_reconnect(resume, &initiator);
+        }
+    }
+
+    fn commit_resume_off_reconnect(&self, resume: &Resume, initiator: &str) -> Result<(), String> {
+        let files: Vec<String> = resume
+            .store
+            .saved()
+            .into_iter()
+            .map(|saved| saved.id)
+            .collect();
+        let pending = HashMap::new();
+        let owed = files.clone();
+        let mut off = resume.settings();
+        off.enabled = false;
+        let at_ms = self.clock.now_ms();
+        let mut audits = vec![evidence(
+            at_ms,
+            ResumeFact::Settings,
+            "gateway",
+            "off",
+            "off",
+            ResumeCause::Reconnect,
+            initiator,
+        )];
+        for id in &files {
+            audits.push(evidence(
+                at_ms,
+                ResumeFact::Forget,
+                id,
+                "saved",
+                "gone",
+                ResumeCause::Reconnect,
+                initiator,
+            ));
+        }
+        resume.commit(ResumeWrite {
+            settings: Some(off),
+            phase: Some(ResumePhase::Off),
+            pending: Some(Resume::pending_list(&pending)),
+            save: Vec::new(),
+            remove: files,
+            audits,
+        })?;
+        self.clear_saved_rows(&owed);
+        Ok(())
     }
 
     /// `owner`'s kept programs, oldest first, and whether each comes back.
@@ -236,8 +861,15 @@ impl TerminalHub {
 
     /// Forget one of `owner`'s kept programs; it does not come back.
     pub fn forget_saved(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
+        if super::super::lane::on_this_thread() {
+            return self.forget_saved_in(owner, id);
+        }
+        self.with_terminal_tx(id, || self.forget_saved_in(owner, id))
+    }
+
+    fn forget_saved_in(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
         let resume = self.resume.as_ref().ok_or(TerminalError::Unavailable)?;
-        let _writing = resume.writing();
+        let _hold = resume.hold();
         let held = resume.store.saved().into_iter().any(|saved| {
             saved.id == id
                 && saved.organization == owner.organization
@@ -246,9 +878,22 @@ impl TerminalHub {
         if !held {
             return Err(TerminalError::NotFound);
         }
-        // An explicit forget answers only once the file is gone; otherwise
-        // the program would still come back.
-        resume.store.remove(id).map_err(TerminalError::Storage)?;
+        let generation = resume.file_generation(id).unwrap_or(0);
+        resume
+            .forget_generation(
+                id,
+                generation,
+                evidence(
+                    self.clock.now_ms(),
+                    ResumeFact::Forget,
+                    id,
+                    "saved",
+                    "gone",
+                    ResumeCause::Person,
+                    &actor(owner),
+                ),
+            )
+            .map_err(TerminalError::Storage)?;
         let mut hub = self.lock();
         if let Some(live) = hub.terminals.iter_mut().find(|live| live.entry.id == id) {
             live.saved = None;
@@ -267,69 +912,58 @@ impl TerminalHub {
         let Some(resume) = &self.resume else {
             return 0;
         };
-        let settings = resume.settings();
-        let own_uid = resume.processes.own_uid();
-        let mut resumed = 0;
-        for saved in resume.store.saved() {
-            let shell = host.login_shell();
-            let planned =
-                decide(&settings, own_uid, &saved).and_then(|()| plan(&saved, host, &shell));
-            let (folder, start) = match planned {
-                Ok(planned) => planned,
-                Err(skip) => {
-                    tracing::info!(
-                        target: "nessa::terminal",
-                        terminal = %saved.id,
-                        reason = ?skip,
-                        "kept terminal program not resumed"
-                    );
-                    let _writing = resume.writing();
-                    resume.forget(&saved.id);
-                    continue;
-                }
+        let ids: Vec<String> = resume
+            .store
+            .saved()
+            .into_iter()
+            .map(|saved| saved.id)
+            .collect();
+        #[cfg(test)]
+        if let Some(window) = resume
+            .resume_window
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
+        {
+            window();
+        }
+        ids.into_iter()
+            .map(|id| self.admit_restored(host, &id))
+            .sum()
+    }
+
+    /// Re-read one saved record and launch it without letting a forget or a
+    /// settings change commit between those two steps.
+    fn admit_restored(&self, host: &dyn TerminalHost, id: &str) -> usize {
+        let Some(resume) = &self.resume else {
+            return 0;
+        };
+        self.with_terminal_tx(id, || {
+            let _hold = resume.hold();
+            if matches!(
+                resume.pending_of(id),
+                Some(ResumePending::Forget {
+                    cause: ResumeCause::Person,
+                    ..
+                })
+            ) {
+                return 0;
+            }
+            let Some((request, shell, marked)) = self.restore_current(host, id) else {
+                return 0;
             };
-            // Marked started before it starts: a gateway that dies while it
-            // runs does not start it again on the next start.
-            let mut marked = saved.clone();
-            marked.record.resumed = true;
-            let request = OpenRequest {
-                owner: TerminalOwner {
-                    organization: saved.organization.clone(),
-                    principal: saved.principal.clone(),
-                },
-                request_id: saved.request_id.clone(),
-                channel_id: saved.channel_id.clone(),
-                conversation_id: saved.conversation_id.clone(),
-                folder,
-                runs_on: "here".into(),
-                // The same kind it was; what runs is `start`, not a Run's
-                // command, so nothing is run twice.
-                kind: match &saved.kind {
-                    SavedKind::Shell => TerminalKind::Shell,
-                    SavedKind::Run { command } => TerminalKind::Run {
-                        command: command.clone(),
-                    },
-                },
-                size: GridSize::new(u64::from(saved.cols), u64::from(saved.rows))
-                    .unwrap_or(GridSize { cols: 80, rows: 24 }),
-                reopen: Some(Reopened {
-                    id: saved.id.clone(),
-                    title: saved.title.clone(),
-                    start,
-                    saved: marked.record.clone(),
-                }),
-            };
+            #[cfg(test)]
+            if let Some(window) = resume
+                .admission_window
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .take()
             {
-                let _writing = resume.writing();
-                if let Err(error) = resume.store.save(&marked) {
-                    tracing::warn!(target: "nessa::terminal", terminal = %saved.id, %error, "kept terminal not marked; not resumed");
-                    resume.forget(&saved.id);
-                    continue;
-                }
+                window();
             }
             match self.open(request, shell) {
+                Err(TerminalError::Unavailable) => 0,
                 Ok(entry) => {
-                    resumed += 1;
                     tracing::info!(
                         target: "nessa::terminal",
                         terminal = %entry.id,
@@ -337,15 +971,180 @@ impl TerminalHub {
                         program = %marked.record.argv.first().map(String::as_str).unwrap_or(""),
                         "terminal program resumed after restart"
                     );
+                    1
                 }
                 Err(error) => {
-                    tracing::warn!(target: "nessa::terminal", terminal = %saved.id, ?error, "kept terminal program did not start");
-                    let _writing = resume.writing();
-                    resume.forget(&saved.id);
+                    tracing::warn!(target: "nessa::terminal", terminal = %id, ?error, "kept terminal program did not start");
+                    let _hold = resume.hold();
+                    let _ = resume.forget(
+                        id,
+                        evidence(
+                            self.clock.now_ms(),
+                            ResumeFact::Forget,
+                            id,
+                            "saved",
+                            "gone",
+                            ResumeCause::Reconnect,
+                            "gateway",
+                        ),
+                    );
+                    0
                 }
             }
+        })
+    }
+
+    /// For a test: run `window` after the saved ids are listed and before
+    /// each record is read again under the writing lock.
+    #[cfg(test)]
+    pub(crate) fn arm_resume_window(&self, window: impl FnOnce() + Send + 'static) {
+        let resume = self.resume.as_ref().expect("resume is set");
+        *resume
+            .resume_window
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Box::new(window));
+    }
+
+    /// For a test: run `window` after one record is re-read and before its
+    /// command is launched. The admission still holds the terminal
+    /// transaction and the retention lock.
+    #[cfg(test)]
+    pub(crate) fn arm_admission_window(&self, window: impl FnOnce() + Send + 'static) {
+        let resume = self.resume.as_ref().expect("resume is set");
+        *resume
+            .admission_window
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Box::new(window));
+    }
+
+    fn restore_current(
+        &self,
+        host: &dyn TerminalHost,
+        id: &str,
+    ) -> Option<(OpenRequest, std::path::PathBuf, SavedTerminal)> {
+        let resume = self.resume.as_ref()?;
+        let _hold = resume.hold();
+        let saved = resume
+            .store
+            .saved()
+            .into_iter()
+            .find(|saved| saved.id == id)?;
+        if self.lock().omitted.contains(&saved.id) {
+            return None;
         }
-        resumed
+        let ended = {
+            let hub = self.lock();
+            hub.terminals
+                .iter()
+                .find(|live| live.entry.id == saved.id)
+                .map(|live| live.entry.ended.is_some())
+        };
+        if let Some(ended) = ended {
+            if ended {
+                let _ = resume.forget(
+                    &saved.id,
+                    evidence(
+                        self.clock.now_ms(),
+                        ResumeFact::Forget,
+                        &saved.id,
+                        "saved",
+                        "gone",
+                        ResumeCause::Reconnect,
+                        "gateway",
+                    ),
+                );
+            }
+            return None;
+        }
+        let settings = resume.settings();
+        let own_uid = resume.processes.own_uid();
+        let shell = host.login_shell();
+        let planned = decide(&settings, own_uid, &saved).and_then(|()| plan(&saved, host, &shell));
+        let (folder, start) = match planned {
+            Ok(planned) => planned,
+            Err(skip) => {
+                tracing::info!(
+                    target: "nessa::terminal",
+                    terminal = %saved.id,
+                    reason = ?skip,
+                    "kept terminal program not resumed"
+                );
+                let _ = resume.forget(
+                    &saved.id,
+                    evidence(
+                        self.clock.now_ms(),
+                        ResumeFact::Forget,
+                        &saved.id,
+                        "saved",
+                        "gone",
+                        ResumeCause::Reconnect,
+                        "gateway",
+                    ),
+                );
+                return None;
+            }
+        };
+        let mut marked = saved.clone();
+        marked.record.resumed = true;
+        marked.generation = 0;
+        let pending = resume.pending_for_save(&saved.id, 0, false);
+        if let Err(error) = resume.commit(ResumeWrite {
+            settings: None,
+            phase: None,
+            pending: Some(pending),
+            save: vec![marked.clone()],
+            remove: Vec::new(),
+            audits: vec![evidence(
+                self.clock.now_ms(),
+                ResumeFact::Saved,
+                &saved.id,
+                "kept",
+                "resumed",
+                ResumeCause::Reconnect,
+                "gateway",
+            )],
+        }) {
+            tracing::warn!(target: "nessa::terminal", terminal = %saved.id, %error, "kept terminal not marked; not resumed");
+            let _ = resume.forget(
+                &saved.id,
+                evidence(
+                    self.clock.now_ms(),
+                    ResumeFact::Forget,
+                    &saved.id,
+                    "saved",
+                    "gone",
+                    ResumeCause::Reconnect,
+                    "gateway",
+                ),
+            );
+            return None;
+        }
+        let request = OpenRequest {
+            owner: TerminalOwner {
+                organization: saved.organization.clone(),
+                principal: saved.principal.clone(),
+            },
+            request_id: saved.request_id.clone(),
+            channel_id: saved.channel_id.clone(),
+            conversation_id: saved.conversation_id.clone(),
+            folder,
+            runs_on: "here".into(),
+            kind: match &saved.kind {
+                SavedKind::Shell => TerminalKind::Shell,
+                SavedKind::Run { command } => TerminalKind::Run {
+                    command: command.clone(),
+                },
+            },
+            size: GridSize::new(u64::from(saved.cols), u64::from(saved.rows))
+                .unwrap_or(GridSize { cols: 80, rows: 24 }),
+            reopen: Some(Reopened {
+                id: saved.id.clone(),
+                title: saved.title.clone(),
+                start,
+                saved: marked.record.clone(),
+            }),
+        };
+        Some((request, shell, marked))
     }
 }
 

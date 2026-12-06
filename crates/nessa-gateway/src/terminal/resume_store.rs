@@ -30,6 +30,11 @@ pub struct SavedTerminal {
     pub cols: u16,
     pub rows: u16,
     pub record: SavedRecord,
+    /// Helper revision this file was written for. A forget names the revision
+    /// it is removing; a newer revision stays. A file written before revisions
+    /// reads as `0`.
+    #[serde(default)]
+    pub generation: u64,
 }
 
 /// A kept terminal's kind, as written to its file. Always written, never
@@ -75,16 +80,137 @@ impl SavedRecord {
     }
 }
 
+/// Why a kept record changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ResumeCause {
+    Person,
+    Reconnect,
+    Helper,
+}
+
+/// Which kept fact a commit changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ResumeFact {
+    Settings,
+    Retention,
+    Title,
+    Forget,
+    Saved,
+}
+
+/// Evidence of one committed change. Written in the same commit as the
+/// files it describes. A commit that cannot write this does not keep the files.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResumeAudit {
+    pub at_ms: u64,
+    pub fact: ResumeFact,
+    pub target: String,
+    pub before: String,
+    pub after: String,
+    pub cause: ResumeCause,
+    pub initiator: String,
+}
+
+/// Where a retention tell sits. `enabled` changes only in the commit that
+/// arrives at `On` or `Off`. `Reconciling` is the tell that has not been
+/// accepted yet; `left` is the phase that tell moved out of.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ResumePhase {
+    Off,
+    #[default]
+    Starting,
+    Reconciling {
+        toward_on: bool,
+        initiator: String,
+        left: LeftPhase,
+    },
+    On,
+}
+
+/// The phase a retention tell moved out of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LeftPhase {
+    Starting,
+    On,
+    Off,
+}
+
+/// One debt for one terminal. A commit writes it or clears it. The commit
+/// that removes a file writes the audit and clears a close's pending entry.
+/// A failed commit writes none of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum ResumePending {
+    Save {
+        generation: u64,
+    },
+    Forget {
+        generation: u64,
+        cause: ResumeCause,
+        initiator: String,
+    },
+    Title {
+        generation: u64,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingEntry {
+    pub id: String,
+    pub pending: ResumePending,
+}
+
+/// The phase and the one pending entry per terminal, stored on the settings file.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResumeRecord {
+    #[serde(default)]
+    pub phase: ResumePhase,
+    #[serde(default)]
+    pub pending: Vec<PendingEntry>,
+}
+
+impl Default for ResumeRecord {
+    fn default() -> Self {
+        Self {
+            phase: ResumePhase::Starting,
+            pending: Vec::new(),
+        }
+    }
+}
+
+/// Files and the audit rows that land together, or not at all.
+/// `phase` and `pending` change in this same commit. `None` leaves that part.
+pub struct ResumeWrite {
+    pub settings: Option<ResumeSettings>,
+    pub phase: Option<ResumePhase>,
+    pub pending: Option<Vec<PendingEntry>>,
+    pub save: Vec<SavedTerminal>,
+    pub remove: Vec<String>,
+    pub audits: Vec<ResumeAudit>,
+}
+
 /// What keeps settings and records.
 pub trait ResumeStore: Send + Sync {
     /// The kept settings; off when none were kept or they cannot be read.
     fn settings(&self) -> ResumeSettings;
+    /// The phase and pending entries on the settings file.
+    fn record(&self) -> ResumeRecord;
     fn save_settings(&self, settings: &ResumeSettings) -> Result<(), String>;
     /// Every saved terminal that can be read.
     fn saved(&self) -> Vec<SavedTerminal>;
     fn save(&self, terminal: &SavedTerminal) -> Result<(), String>;
     /// Forget `id`'s record; forgetting one not kept is not an error.
     fn remove(&self, id: &str) -> Result<(), String>;
+    /// Write `write`'s files and its audit rows as one commit.
+    /// A failed audit restores the files this commit replaced.
+    fn commit(&self, write: &ResumeWrite) -> Result<(), String>;
 }
 
 /// Settings and records in `dir`.
@@ -120,6 +246,10 @@ impl FileResumeStore {
             .writing
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.write_unlocked(path, bytes)
+    }
+
+    fn write_unlocked(&self, path: &Path, bytes: &[u8]) -> Result<(), String> {
         let parent = path.parent().ok_or("no folder")?;
         private_dir(&self.dir)?;
         private_dir(parent)?;
@@ -128,6 +258,17 @@ impl FileResumeStore {
         file.as_file().sync_all().map_err(|e| e.to_string())?;
         file.persist(path).map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    fn restore_file(path: &Path, previous: &Option<Vec<u8>>) {
+        match previous {
+            Some(bytes) => {
+                let _ = std::fs::write(path, bytes);
+            }
+            None => {
+                let _ = std::fs::remove_file(path);
+            }
+        }
     }
 }
 
@@ -143,17 +284,71 @@ fn private_dir(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-impl ResumeStore for FileResumeStore {
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SettingsDocument {
+    #[serde(default)]
+    enabled: bool,
+    #[serde(default)]
+    rules: Vec<crate::terminal::ResumeRule>,
+    #[serde(default)]
+    phase: ResumePhase,
+    #[serde(default)]
+    pending: Vec<PendingEntry>,
+}
+
+impl Default for SettingsDocument {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            rules: Vec::new(),
+            phase: ResumePhase::Starting,
+            pending: Vec::new(),
+        }
+    }
+}
+
+impl SettingsDocument {
     fn settings(&self) -> ResumeSettings {
+        ResumeSettings {
+            enabled: self.enabled,
+            rules: self.rules.clone(),
+        }
+        .checked()
+        .unwrap_or_default()
+    }
+
+    fn record(&self) -> ResumeRecord {
+        ResumeRecord {
+            phase: self.phase.clone(),
+            pending: self.pending.clone(),
+        }
+    }
+}
+
+impl FileResumeStore {
+    fn read_document(&self) -> SettingsDocument {
         std::fs::read(self.dir.join("settings.json"))
             .ok()
-            .and_then(|bytes| serde_json::from_slice::<ResumeSettings>(&bytes).ok())
-            .and_then(|settings| settings.checked().ok())
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default()
+    }
+}
+
+impl ResumeStore for FileResumeStore {
+    fn settings(&self) -> ResumeSettings {
+        self.read_document().settings()
+    }
+
+    fn record(&self) -> ResumeRecord {
+        self.read_document().record()
     }
 
     fn save_settings(&self, settings: &ResumeSettings) -> Result<(), String> {
-        let bytes = serde_json::to_vec_pretty(settings).map_err(|e| e.to_string())?;
+        let mut document = self.read_document();
+        document.enabled = settings.enabled;
+        document.rules = settings.rules.clone();
+        let bytes = serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?;
         self.write(&self.dir.join("settings.json"), &bytes)
     }
 
@@ -183,6 +378,92 @@ impl ResumeStore for FileResumeStore {
             .writing
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        Self::remove_unlocked(&path)
+    }
+
+    fn commit(&self, write: &ResumeWrite) -> Result<(), String> {
+        let _held = self
+            .writing
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let settings_path = self.dir.join("settings.json");
+        let previous_settings = std::fs::read(&settings_path).ok();
+        let mut replaced = Vec::new();
+        for saved in &write.save {
+            let path = self.record(&saved.id).ok_or("invalid id")?;
+            replaced.push((path.clone(), std::fs::read(&path).ok()));
+        }
+        for id in &write.remove {
+            let path = self.record(id).ok_or("invalid id")?;
+            if !replaced.iter().any(|(held, _)| held == &path) {
+                replaced.push((path.clone(), std::fs::read(&path).ok()));
+            }
+        }
+        let rollback = |settings: &Option<Vec<u8>>, files: &[(PathBuf, Option<Vec<u8>>)]| {
+            Self::restore_file(&settings_path, settings);
+            for (path, previous) in files {
+                Self::restore_file(path, previous);
+            }
+        };
+        if write.settings.is_some() || write.phase.is_some() || write.pending.is_some() {
+            let mut document = self.read_document();
+            if let Some(settings) = &write.settings {
+                document.enabled = settings.enabled;
+                document.rules = settings.rules.clone();
+            }
+            if let Some(phase) = &write.phase {
+                document.phase = phase.clone();
+            }
+            if let Some(pending) = &write.pending {
+                document.pending = pending.clone();
+            }
+            let bytes = serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?;
+            if let Err(error) = self.write_unlocked(&settings_path, &bytes) {
+                rollback(&previous_settings, &replaced);
+                return Err(error);
+            }
+        }
+        for saved in &write.save {
+            let path = self.record(&saved.id).ok_or("invalid id")?;
+            let bytes = serde_json::to_vec_pretty(saved).map_err(|e| e.to_string())?;
+            if let Err(error) = self.write_unlocked(&path, &bytes) {
+                rollback(&previous_settings, &replaced);
+                return Err(error);
+            }
+        }
+        for id in &write.remove {
+            let path = self.record(id).ok_or("invalid id")?;
+            if let Err(error) = Self::remove_unlocked(&path) {
+                rollback(&previous_settings, &replaced);
+                return Err(error);
+            }
+        }
+        let mut lines = Vec::new();
+        for audit in &write.audits {
+            let mut line = serde_json::to_vec(audit).map_err(|e| e.to_string())?;
+            line.push(b'\n');
+            lines.extend(line);
+        }
+        let audit_path = self.dir.join("audit.jsonl");
+        if let Err(error) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&audit_path)
+            .and_then(|mut file| {
+                use std::io::Write;
+                file.write_all(&lines)?;
+                file.sync_all()
+            })
+        {
+            rollback(&previous_settings, &replaced);
+            return Err(error.to_string());
+        }
+        Ok(())
+    }
+}
+
+impl FileResumeStore {
+    fn remove_unlocked(path: &Path) -> Result<(), String> {
         match std::fs::remove_file(path) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -192,15 +473,50 @@ impl ResumeStore for FileResumeStore {
 }
 
 /// Settings and records in memory, for tests and a gateway with no folder.
-#[derive(Default)]
 pub struct MemoryResumeStore {
     settings: Mutex<ResumeSettings>,
+    phase: Mutex<ResumePhase>,
+    pending: Mutex<Vec<PendingEntry>>,
     saved: Mutex<Vec<SavedTerminal>>,
+    audits: Mutex<Vec<ResumeAudit>>,
+    /// When set, `commit` restores the files and returns an error.
+    pub fail_audit: std::sync::atomic::AtomicBool,
+    /// Fail this many commits, then succeed. Each failed commit counts as one.
+    pub fail_commits: std::sync::atomic::AtomicUsize,
+}
+
+impl Default for MemoryResumeStore {
+    fn default() -> Self {
+        Self {
+            settings: Mutex::new(ResumeSettings::default()),
+            phase: Mutex::new(ResumePhase::Starting),
+            pending: Mutex::new(Vec::new()),
+            saved: Mutex::new(Vec::new()),
+            audits: Mutex::new(Vec::new()),
+            fail_audit: std::sync::atomic::AtomicBool::new(false),
+            fail_commits: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
 }
 
 impl ResumeStore for MemoryResumeStore {
     fn settings(&self) -> ResumeSettings {
         self.settings.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+
+    fn record(&self) -> ResumeRecord {
+        ResumeRecord {
+            phase: self
+                .phase
+                .lock()
+                .map(|phase| phase.clone())
+                .unwrap_or_default(),
+            pending: self
+                .pending
+                .lock()
+                .map(|pending| pending.clone())
+                .unwrap_or_default(),
+        }
     }
 
     fn save_settings(&self, settings: &ResumeSettings) -> Result<(), String> {
@@ -225,6 +541,76 @@ impl ResumeStore for MemoryResumeStore {
             .map_err(|e| e.to_string())?
             .retain(|each| each.id != id);
         Ok(())
+    }
+
+    fn commit(&self, write: &ResumeWrite) -> Result<(), String> {
+        let previous_settings = self.settings();
+        let previous_record = self.record();
+        let previous_saved = self.saved();
+        if let Some(settings) = &write.settings {
+            self.save_settings(settings)?;
+        }
+        if let Some(phase) = &write.phase {
+            if let Ok(mut held) = self.phase.lock() {
+                *held = phase.clone();
+            }
+        }
+        if let Some(pending) = &write.pending {
+            if let Ok(mut held) = self.pending.lock() {
+                *held = pending.clone();
+            }
+        }
+        for saved in &write.save {
+            self.save(saved)?;
+        }
+        for id in &write.remove {
+            self.remove(id)?;
+        }
+        let fail_one = loop {
+            let left = self.fail_commits.load(std::sync::atomic::Ordering::SeqCst);
+            if left == 0 {
+                break false;
+            }
+            if self
+                .fail_commits
+                .compare_exchange(
+                    left,
+                    left - 1,
+                    std::sync::atomic::Ordering::SeqCst,
+                    std::sync::atomic::Ordering::SeqCst,
+                )
+                .is_ok()
+            {
+                break true;
+            }
+        };
+        if fail_one || self.fail_audit.load(std::sync::atomic::Ordering::SeqCst) {
+            let _ = self.save_settings(&previous_settings);
+            if let Ok(mut phase) = self.phase.lock() {
+                *phase = previous_record.phase;
+            }
+            if let Ok(mut pending) = self.pending.lock() {
+                *pending = previous_record.pending;
+            }
+            if let Ok(mut saved) = self.saved.lock() {
+                *saved = previous_saved;
+            }
+            return Err("audit".into());
+        }
+        self.audits
+            .lock()
+            .map_err(|e| e.to_string())?
+            .extend(write.audits.iter().cloned());
+        Ok(())
+    }
+}
+
+impl MemoryResumeStore {
+    pub fn audits(&self) -> Vec<ResumeAudit> {
+        self.audits
+            .lock()
+            .map(|audits| audits.clone())
+            .unwrap_or_default()
     }
 }
 
@@ -257,6 +643,7 @@ mod tests {
                 saved_at_ms: 1,
                 resumed: false,
             },
+            generation: 0,
         }
     }
 

@@ -61,9 +61,10 @@ test("entitlements are passed when the binary has any", () => {
 /** Only Node compiles code at runtime, so only Node is owed an exception. */
 test("node is the only executable with entitlements", () => {
   assert.equal(runtimeEntitlements("node"), "Entitlements.node.plist")
-  for (const name of Object.values(runtimeExecutables("darwin")).filter(
-    (name) => name !== "node",
-  ))
+  for (const name of [
+    ...Object.values(runtimeExecutables("darwin")),
+    "nessa-terminal-helper",
+  ].filter((name) => name !== "node"))
     assert.equal(runtimeEntitlements(name), undefined, name)
 })
 

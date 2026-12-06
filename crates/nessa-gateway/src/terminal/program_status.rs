@@ -22,6 +22,7 @@
 //! inspected solely to recognize Claude Code or Codex while open.
 
 use base64::Engine;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// Maximum total byte length of a single OSC 7501 sequence (including `ESC ]` and `ST`).
@@ -47,7 +48,7 @@ pub const FEATURE_DETECTION_REPLY: &[u8] =
     b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\";
 
 /// Program state reported via OSC 7501.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProgramStatusState {
     Idle,
     Working,
@@ -85,7 +86,7 @@ impl ProgramStatusState {
 }
 
 /// Reason a program is `blocked` waiting on the person.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProgramBlockedKind {
     Permission,
     Question,
@@ -103,7 +104,7 @@ impl ProgramBlockedKind {
 }
 
 /// The single most urgent active program status for a terminal.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProgramStatus {
     pub state: ProgramStatusState,
     pub kind: Option<ProgramBlockedKind>,
