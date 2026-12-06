@@ -8,10 +8,7 @@ use nessa_deployment::Fenced;
 use nessa_postgres::{ensure_schema, BlockingDatabase, Fence, SchemaComponent};
 use std::{
     error::Error,
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc, Arc,
-    },
+    sync::{mpsc, Arc},
 };
 use tokio_postgres::types::{self, IsNull, Type};
 
@@ -39,7 +36,7 @@ pub(crate) struct PostgresEngine {
     fence: Fence,
     component: &'static str,
     version: i32,
-    reads: Option<Arc<AtomicBool>>,
+    read_only: bool,
 }
 
 fn stated(schema: SqlSchema) -> Result<i32, SqlError> {
@@ -97,7 +94,7 @@ impl PostgresEngine {
             fence: Fence::new(FENCE_TABLE),
             component: schema.name,
             version: stated(schema)?,
-            reads: None,
+            read_only: false,
         };
         let version = engine.version;
         let component = SchemaComponent {
@@ -147,7 +144,7 @@ impl PostgresEngine {
             fence: Fence::new(FENCE_TABLE),
             component,
             version,
-            reads: Some(Arc::new(AtomicBool::new(false))),
+            read_only: true,
         }
     }
 }
@@ -172,7 +169,7 @@ enum Command {
 
 impl Engine for PostgresEngine {
     fn transaction(&self, fenced: Option<Epoch>, body: Body<'_>) -> Result<(), SqlError> {
-        if self.reads.is_some() && fenced.is_some() {
+        if self.read_only && fenced.is_some() {
             return Err(SqlError::Invalid(READ_ONLY.into()));
         }
         let (commands, mut receiver) = tokio::sync::mpsc::unbounded_channel::<Command>();
@@ -180,7 +177,7 @@ impl Engine for PostgresEngine {
         let pool = self.database.pool().clone();
         let search_path = self.search_path.clone();
         let fence = self.fence.clone();
-        let reads = self.reads.clone();
+        let read_only = self.read_only;
         let (schema, component, version) = (self.schema.clone(), self.component, self.version);
         self.database.spawn(async move {
             let mut client = match pool.get().await {
@@ -198,9 +195,8 @@ impl Engine for PostgresEngine {
                 }
             };
             let opened = async {
-                if let Some(seen) = reads.as_ref().filter(|seen| !seen.load(Ordering::Acquire)) {
+                if read_only {
                     opened(&transaction, &schema, component, version).await?;
-                    seen.store(true, Ordering::Release);
                 }
                 transaction.batch_execute(&search_path).await?;
                 if let Some(epoch) = fenced {
@@ -262,10 +258,10 @@ impl Engine for PostgresEngine {
         let mut tx = PostgresTx {
             commands: commands.clone(),
             failed: false,
-            read_only: self.reads.is_some(),
+            read_only: self.read_only,
         };
         let outcome = body(&mut tx);
-        let commit = matches!(outcome, Ok(true)) && !tx.failed;
+        let commit = matches!(outcome, Ok(true)) && !tx.failed && !self.read_only;
         let (reply, answer) = mpsc::sync_channel(1);
         commands
             .send(Command::Finish(commit, reply))
@@ -282,7 +278,7 @@ impl Engine for PostgresEngine {
     }
 
     fn raise(&self, epoch: Epoch) -> Result<(), SqlError> {
-        if self.reads.is_some() {
+        if self.read_only {
             return Err(SqlError::Invalid(READ_ONLY.into()));
         }
         let pool = self.database.pool().clone();

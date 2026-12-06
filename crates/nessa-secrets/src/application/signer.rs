@@ -102,7 +102,7 @@ fn made() -> Result<SecretBody, SignerError> {
 fn stored_or_made(store: &SecretStore, epoch: Epoch) -> Result<Ed25519KeyPair, SignerError> {
     let at = signer_key();
     for _ in 0..ATTEMPTS {
-        if let Some(stored) = store.load(&at)? {
+        if let Some(stored) = store.signing_key()? {
             return parsed(&stored.body);
         }
         let body = made()?;

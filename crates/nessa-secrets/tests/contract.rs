@@ -128,6 +128,38 @@ fn spec_dsec_005_a_key_file_is_made_once() {
     assert!(other.unwrap(&context, &wrapped).is_err());
 }
 
+#[test]
+fn spec_dsec_005_racing_opens_share_one_key() {
+    let directory = tempfile::tempdir().unwrap();
+    let keys = private(&directory);
+    let at = SecretRef::new(SecretScope::Cell, "sandbox-root-ca").unwrap();
+    let context = WrapContext::new("cell-1", &at);
+    let key = DataKey::generate().unwrap();
+    let opened: Vec<FileKeyWrap> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..8)
+            .map(|_| scope.spawn(|| FileKeyWrap::open(&keys, ScopeClass::Cell).unwrap()))
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().unwrap())
+            .collect()
+    });
+    for wrap in &opened {
+        let wrapped = wrap.wrap(&context, &key).unwrap();
+        for other in &opened {
+            assert_eq!(
+                other.unwrap(&context, &wrapped).unwrap().expose(),
+                key.expose()
+            );
+        }
+    }
+    let left: Vec<_> = std::fs::read_dir(&keys)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(left, ["cell.key"], "no draft of a losing key is left");
+}
+
 struct LooseWrap(ScopeClass);
 
 impl KeyWrap for LooseWrap {

@@ -4,7 +4,7 @@ use nessa_deployment::Epoch;
 
 use super::{
     seal::{open, seal, SealedRow},
-    signer::reserved,
+    signer::{reserved, signer_key},
     wrap::{KeyWraps, WrapError},
 };
 use crate::domain::{SecretApplied, SecretBody, SecretRef, SecretRevision, Stored};
@@ -66,6 +66,13 @@ impl SecretReader {
     }
 
     pub fn load(&self, at: &SecretRef) -> Result<Option<Stored>, SecretError> {
+        if *at == signer_key() {
+            return Err(SecretError::Reserved(at.clone()));
+        }
+        self.sealed(at)
+    }
+
+    pub(crate) fn sealed(&self, at: &SecretRef) -> Result<Option<Stored>, SecretError> {
         let Some((revision, row)) = self.rows.load(at)? else {
             return Ok(None);
         };
@@ -118,6 +125,10 @@ impl SecretStore {
     ) -> Result<SecretApplied, SecretError> {
         let row = seal(&self.reader.wraps, at, body)?;
         self.rows.apply(epoch, at, expected, Some(&row))
+    }
+
+    pub(crate) fn signing_key(&self) -> Result<Option<Stored>, SecretError> {
+        self.reader.sealed(&signer_key())
     }
 
     pub(crate) fn revision(&self, at: &SecretRef) -> Result<SecretRevision, SecretError> {

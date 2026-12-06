@@ -24,13 +24,13 @@ PR. The write order is the DeploymentSecrets model
   Required scenarios: store-memory, store-sqlite, store-postgres, racing-writers-memory, racing-writers-sqlite
 - **DSEC-002**: A row holds only ciphertext. Its body is sealed with a data key made for that write, and the data key is wrapped by the key of the scope's class: the organization key for deployment, organization, person and profile secrets, the cell key for cell secrets. The class, the owning principal, the scope and the subject are bound into both the seal and the wrap, so a row copied to another place, a wrap from the other class, a damaged byte, or another key does not open. A key service that binds nothing does not weaken this, because the seal binds the same context itself.
   Required scenarios: key-wraps-memory, key-wraps-file, a-moved-row-does-not-open, another-key-does-not-read-the-rows
-- **DSEC-003** [model]: The deployment has one signing key. A leader makes it only when the row is absent, at its own epoch, and every later leader adopts the stored one, so all leaders sign with the same key. The private half and the public half are two sealed rows that no caller of the store can write or remove; a public row that does not open or names another key is replaced from the private half the next time a leader starts. A signature covers the length of its domain, the domain and the body, so a signature made for one domain never checks under another, a longer one that starts with it included.
+- **DSEC-003** [model]: The deployment has one signing key. A leader makes it only when the row is absent, at its own epoch, and every later leader adopts the stored one, so all leaders sign with the same key. The private half and the public half are two sealed rows that no caller of `SecretStore` can write or remove, and the private half is handed to no caller, a reader included (the sealed-rows port beneath is the adapter's and is not a caller's handle); a public row that does not open or names another key is replaced from the private half the next time a leader starts. A signature covers the length of its domain, the domain and the body, so a signature made for one domain never checks under another, a longer one that starts with it included.
   Model rules: gateway-deployment-secrets#OneSigner
   Required scenarios: racing-signers-memory, racing-signers-sqlite, a-deposed-leader-makes-no-signing-key
-- **DSEC-004**: A reader reads rows and the public signing key without holding the lease. It cannot write through its handle, it never creates the schema or moves the fence, and it tells three cases apart by what the store states: a store no leader has opened yet (the file, the fence table or the schema's version record is absent) reads as no row; a store at another schema version is refused; anything else that fails is an outage.
+- **DSEC-004**: A reader reads rows and the public signing key without holding the lease. Nothing it runs is kept: its handle refuses writes and its transaction is never committed. It never creates the schema or moves the fence. On every read, in the transaction that reads, it tells three cases apart by what the store states at that moment: a store no leader has opened yet (the file, the fence table or the schema's version record is absent) reads as no row; a store at another schema version is refused; anything else that fails is an outage. A reader keeps no verdict or connection from an earlier read, so a store replaced or moved to another version is seen on the next read.
   Required scenarios: a-reader-neither-writes-nor-opens-the-store
-- **DSEC-005**: The local key wrap keeps one key file per scope class in a private folder. The file is made once, published without replacing one already there, and the folder is flushed before the key is used, so two processes starting together and a crash after the first write end with one key that opens everything wrapped under it.
-  Required scenarios: a-key-file-is-made-once
+- **DSEC-005**: The local key wrap keeps one key file per scope class in a private folder. The file is made once, published without replacing one already there, and every open flushes the folder before it uses the key, whichever process made the file, so two processes starting together and a crash after the first write end with one key that opens everything wrapped under it.
+  Required scenarios: a-key-file-is-made-once, racing-opens-share-one-key
 
 ## Plan
 
@@ -71,9 +71,25 @@ a public key row that does not open is replaced from the private half; the key
 folder is flushed after the key file is published; the SQL rows keep one
 reader.
 
+Round 3. No must-fix. The structural cause, the second core rule: a check
+holds only for what it looked at, and three checks were stretched. The reader
+judged the store once and kept the verdict (and, on SQLite, the connection)
+for later reads; read-only was a statement the same transaction could undo;
+the folder flush was done by the process that made the key file and assumed by
+the one that found it. Rebuilt so each guarantee is kept at every use: a
+reader opens and judges the store inside each read transaction, a reader's
+transaction is rolled back whatever ran in it, and every open flushes the key
+folder. Also: no caller is handed the private signing key (a verifier still
+holds the organization key wrap, so on AWS the verifier's KMS grant must deny
+Decrypt for the `deployment-signer` subject; that condition ships with the KMS
+adapter); the SQLite reader opens only a private file and follows no link;
+the writer race runs one store handle per writer; racing key file opens are
+tested. Kept: the Postgres contract reports "did not run" without
+`NESSA_POSTGRES_URL` (the `store-contract` workflow sets it).
+
 ## Verification
 
-- `spec_dsec_001_store_memory`, `spec_dsec_001_store_sqlite`, `spec_dsec_001_store_postgres`, `spec_dsec_001_racing_writers_memory`, `spec_dsec_001_racing_writers_sqlite`, `spec_dsec_002_key_wraps_memory`, `spec_dsec_002_key_wraps_file`, `spec_dsec_002_a_moved_row_does_not_open`, `spec_dsec_002_another_key_does_not_read_the_rows`, `spec_dsec_003_racing_signers_memory`, `spec_dsec_003_racing_signers_sqlite`, `spec_dsec_003_a_deposed_leader_makes_no_signing_key`, `spec_dsec_005_a_key_file_is_made_once` in `crates/nessa-secrets/tests/contract.rs`. The Postgres store also runs the signer and writer races when `NESSA_POSTGRES_URL` is set (the `store-contract` workflow).
+- `spec_dsec_001_store_memory`, `spec_dsec_001_store_sqlite`, `spec_dsec_001_store_postgres`, `spec_dsec_001_racing_writers_memory`, `spec_dsec_001_racing_writers_sqlite`, `spec_dsec_002_key_wraps_memory`, `spec_dsec_002_key_wraps_file`, `spec_dsec_002_a_moved_row_does_not_open`, `spec_dsec_002_another_key_does_not_read_the_rows`, `spec_dsec_003_racing_signers_memory`, `spec_dsec_003_racing_signers_sqlite`, `spec_dsec_003_a_deposed_leader_makes_no_signing_key`, `spec_dsec_005_a_key_file_is_made_once`, `spec_dsec_005_racing_opens_share_one_key` in `crates/nessa-secrets/tests/contract.rs`. The Postgres store also runs the signer and writer races when `NESSA_POSTGRES_URL` is set (the `store-contract` workflow).
 - `spec_dsec_004_a_reader_neither_writes_nor_opens_the_store` in `crates/nessa-sql/tests/contract.rs`.
 - Model `gateway-deployment-secrets` with probes in `scripts/state-docs/probes/deployment-secrets.mjs`.
 - The stress step arrives with the leader's use of the store (hosted gateway PR); this PR adds no product behavior a conversation can reach.

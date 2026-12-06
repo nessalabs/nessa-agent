@@ -262,6 +262,11 @@ pub fn secret_store_contract(harness: &dyn StoreHarness) {
     let signer = DeploymentSigner::ensure(&first, first_epoch).expect("the first signer");
     let again = DeploymentSigner::ensure(&first, first_epoch).expect("the same signer");
     assert_eq!(signer.public(), again.public());
+    assert!(
+        matches!(reader.load(&signer_key()), Err(SecretError::Reserved(_)))
+            && matches!(first.load(&signer_key()), Err(SecretError::Reserved(_))),
+        "no caller is handed the private signing key"
+    );
     let checker = SignerPublic::read(&reader).expect("a reader checks signatures");
     assert_eq!(checker, signer.public());
     let signature = signer.sign(DOMAIN, b"body");
@@ -367,14 +372,16 @@ pub fn signer_race_contract(harness: &dyn StoreHarness) {
 
 pub fn writer_race_contract(harness: &dyn StoreHarness) {
     let epoch = Epoch::new(7).expect("an epoch");
-    let (store, _) = harness.open(epoch);
+    let stores: Vec<_> = (0..6u8).map(|_| harness.open(epoch).0).collect();
     let place = at(SecretScope::Org, "contract:race");
     let mut expected = SecretRevision::ABSENT;
     for round in 0..6u8 {
         let answers: Vec<_> = std::thread::scope(|scope| {
-            let handles: Vec<_> = (0..6u8)
-                .map(|writer| {
-                    let (store, place) = (&store, &place);
+            let handles: Vec<_> = stores
+                .iter()
+                .zip(0u8..)
+                .map(|(store, writer)| {
+                    let place = &place;
                     scope.spawn(move || {
                         store
                             .apply(epoch, place, expected, &SecretBody::new(&[round, writer]))

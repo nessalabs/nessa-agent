@@ -26,7 +26,6 @@ pub(crate) struct SqliteEngine {
 pub(crate) struct SqliteReader {
     path: PathBuf,
     version: u32,
-    connection: Mutex<Option<Connection>>,
 }
 
 const READ_ONLY: &str = "a read-only handle does not write";
@@ -40,21 +39,26 @@ impl SqliteReader {
         Self {
             path: path.to_path_buf(),
             version,
-            connection: Mutex::new(None),
         }
     }
 
-    fn opened(&self) -> Result<Connection, SqlError> {
-        match self.path.symlink_metadata() {
+    fn connection(&self) -> Result<Connection, SqlError> {
+        match nessa_local_storage::open(&self.path, nessa_local_storage::OpenMode::ReadNonblocking)
+        {
             Ok(_) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 return Err(SqlError::Unopened)
             }
             Err(error) => return Err(SqlError::Unavailable(error.to_string())),
         }
-        let connection =
-            Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        let fenced: i64 = connection.query_row(
+        Ok(Connection::open_with_flags(
+            &self.path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?)
+    }
+
+    fn opened(&self, transaction: &rusqlite::Transaction<'_>) -> Result<(), SqlError> {
+        let fenced: i64 = transaction.query_row(
             "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'nessa_store_fence'",
             [],
             |row| row.get(0),
@@ -62,14 +66,14 @@ impl SqliteReader {
         if fenced == 0 {
             return Err(SqlError::Unopened);
         }
-        let found: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        let found: i64 = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
         if found != i64::from(self.version) {
             return Err(SqlError::SchemaMismatch {
                 found,
                 expected: self.version,
             });
         }
-        Ok(connection)
+        Ok(())
     }
 }
 
@@ -78,15 +82,9 @@ impl Engine for SqliteReader {
         if fenced.is_some() {
             return Err(SqlError::Invalid(READ_ONLY.into()));
         }
-        let mut held = self
-            .connection
-            .lock()
-            .map_err(|_| SqlError::Unavailable("a store read panicked".into()))?;
-        let connection = match held.as_mut() {
-            Some(connection) => connection,
-            None => held.insert(self.opened()?),
-        };
+        let mut connection = self.connection()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
+        self.opened(&transaction)?;
         let mut tx = SqliteTx(&transaction, true);
         body(&mut tx)?;
         Ok(())

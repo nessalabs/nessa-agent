@@ -48,11 +48,11 @@ impl FileKeyWrap {
                     Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                     Err(error) => return Err(unavailable(error)),
                 }
-                nessa_local_storage::sync_directory(directory).map_err(unavailable)?;
                 stored(&path).map_err(unavailable)?
             }
             Err(error) => return Err(unavailable(error)),
         };
+        nessa_local_storage::sync_directory(directory).map_err(unavailable)?;
         Ok(Self {
             class,
             key: DataKey::from_bytes(&bytes)

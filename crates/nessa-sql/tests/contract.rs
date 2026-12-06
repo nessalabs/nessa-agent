@@ -37,6 +37,36 @@ fn reader_contract(early: SqlReader, newer: SqlReader, open: &Open<'_>) {
         "a table an opened store lacks is a fault, not an unopened store: {absent:?}"
     );
     assert_eq!(count(&store.reader()).unwrap(), 0);
+    for reader in [&early, &store.reader()] {
+        let sneaked: Result<Vec<nessa_sql::Row>, SqlError> = reader.read(|tx| {
+            let _ = tx.query("SET TRANSACTION READ WRITE", params![]);
+            tx.query(
+                "INSERT INTO items(id, n, f) VALUES('sneaked', 1, 0) RETURNING id",
+                params![],
+            )
+        });
+        drop(sneaked);
+        assert_eq!(count(reader).unwrap(), 0, "nothing a reader ran is kept");
+    }
+    let moved = match store.dialect() {
+        Dialect::Sqlite => "PRAGMA user_version = 2",
+        Dialect::Postgres => {
+            "UPDATE nessa_schema_versions SET version = 2 WHERE component = 'contract_items'"
+        }
+    };
+    store
+        .write(|tx| -> Result<(), SqlError> { tx.execute_batch(moved) })
+        .unwrap();
+    assert!(
+        matches!(
+            count(&early),
+            Err(SqlError::SchemaMismatch {
+                found: 2,
+                expected: 1
+            })
+        ),
+        "a reader that has read before still checks the version it reads"
+    );
 }
 
 const SCHEMA: SqlSchema = SqlSchema {
@@ -240,6 +270,33 @@ fn spec_dsec_004_a_reader_neither_writes_nor_opens_the_store() {
     let through: Result<u64, SqlError> =
         shared.read(|tx| tx.execute("DELETE FROM items", params![]));
     assert!(matches!(through, Err(SqlError::Invalid(_))), "{through:?}");
+    let replaced = private.join("replaced.sqlite3");
+    let seen = SqlReader::sqlite(&replaced, SCHEMA).unwrap();
+    let rows = |reader: &SqlReader| -> Result<i64, SqlError> {
+        reader.read(|tx| {
+            tx.query_one("SELECT count(*) FROM items", params![])?
+                .get(0)
+        })
+    };
+    let before = SqlStore::sqlite(&replaced, SCHEMA, epoch(1)).unwrap();
+    before
+        .write(|tx| -> Result<u64, SqlError> {
+            tx.execute("INSERT INTO items(id, n, f) VALUES('old', 1, 0)", params![])
+        })
+        .unwrap();
+    assert_eq!(rows(&seen).unwrap(), 1);
+    drop(before);
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(private.join(format!("replaced.sqlite3{suffix}")));
+    }
+    assert!(matches!(rows(&seen), Err(SqlError::Unopened)));
+    let after = SqlStore::sqlite(&replaced, SCHEMA, epoch(1)).unwrap();
+    assert_eq!(
+        rows(&seen).unwrap(),
+        0,
+        "a reader reads the file that is there"
+    );
+    drop(after);
     drop(SqlStore::sqlite(&path, SCHEMA, epoch(9)).unwrap());
     assert_eq!(read(&reader), 7);
     assert_eq!(SqlStore::sqlite_fence(&path).unwrap(), 9);
