@@ -783,6 +783,9 @@ impl DeploymentAdministration for PostgresAdministration {
             .start()
             .await
             .map_err(|error| AdminError::Source(error.to_string()))?;
+        self.owner(&scratch)
+            .await
+            .map_err(|error| AdminError::Source(detail(&error)))?;
         scratch
             .batch_execute(SCRATCH_NAMES)
             .await

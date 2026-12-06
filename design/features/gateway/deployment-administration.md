@@ -24,7 +24,7 @@ The restore order is the HostedRestore model
 - **DADM-002**: `schema_report` names every registered part of the deployment's database with the version found and the version this build needs, and writes nothing, not even for a deployment that never started. A part from another version is reported as a conflict, fails `nessa deployment check`, and refuses a restore as `Mismatch`. The commands need only `NESSA_DEPLOYMENT_DATABASE_URL` and `NESSA_DEPLOYMENT_ID`, never a replica's slot or identity.
   Required scenarios: a-new-deployment-reports-nothing-and-creates-nothing, another-version-is-reported-and-refuses-a-restore, check-lists-every-part-and-writes-nothing, administration-needs-only-the-database-and-the-deployment-id
 - **DADM-003**: `recreate` is refused unless it is confirmed with this deployment's id and no replica holds the lease. It then drops every schema of the deployment and makes the registered parts again in one transaction, on a new store incarnation. The epoch never goes back: the new lease starts above the old lease epoch and every fence, and the new fences start there too, so a process of the old deployment is refused by the new stores. When the deployment has its own database role, every call acts as that role and a recreate leaves every schema and table owned by it.
-  Required scenarios: recreate-needs-this-deployments-id-and-a-free-lease, the-old-epoch-cannot-open-or-write-any-store-before-the-new-leader-does, a-recreate-waits-for-a-write-in-flight-instead-of-deadlocking, a-deployment-under-its-own-role-is-reported-recreated-and-reopened
+  Required scenarios: recreate-needs-this-deployments-id-and-a-free-lease, the-old-epoch-cannot-open-or-write-any-store-before-the-new-leader-does, a-recreate-waits-for-a-write-in-flight-instead-of-deadlocking, a-deployment-under-its-own-role-is-reported-recreated-reopened-and-restored
 
 - **DADM-004**: A restore ends every browser session of the deployment in one journal record with the reason `Restored`. Replay refuses a `Restored` record that leaves any session standing, and `remove_all` takes no other reason.
   Required scenarios: a-restore-ends-every-session-in-one-journal-record, a-restored-record-that-keeps-a-session-is-refused-on-replay
@@ -118,6 +118,11 @@ whole transaction acts as it. `make_schema` is the only place a schema is made:
 the login creates it for the role, then the role makes the tables. The record
 store keeps its schema and drops only its tables (event-stream), so its owner
 never changes. The test runs under a real login that is not a superuser.
+The next round found the scratch side of a restore still read as the login:
+it is a copy of the same cell, so it has the same role, and it now enters
+through the same `owner` call. Every transaction that reads or writes a
+deployment's tables starts there, and the test restores from a scratch
+database owned by the role.
 
 Known limits, recorded in the tracking issue: a store absent from both sides of
 a restore has no fence until its first open; a scratch copy that stalls holds the cell's locks until

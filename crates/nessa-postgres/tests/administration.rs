@@ -635,7 +635,8 @@ async fn spec_dadm_003_a_recreate_waits_for_a_write_in_flight_instead_of_deadloc
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn spec_dadm_003_a_deployment_under_its_own_role_is_reported_recreated_and_reopened() {
+async fn spec_dadm_003_a_deployment_under_its_own_role_is_reported_recreated_reopened_and_restored()
+{
     use nessa_postgres::DeploymentRole;
     let Some(url) = url() else { return };
     let admin = Pool::new(&url, PoolOptions::default()).unwrap();
@@ -655,11 +656,8 @@ async fn spec_dadm_003_a_deployment_under_its_own_role_is_reported_recreated_and
     let (_, rest) = url.split_once("://").unwrap();
     let host = rest.rsplit_once('@').map_or(rest, |(_, host)| host);
     let host = host.split_once('/').map_or(host, |(host, _)| host);
-    let cell = Pool::new(
-        &format!("postgres://{login}:cell@{host}/{login}"),
-        PoolOptions::default(),
-    )
-    .unwrap();
+    let cell_url = format!("postgres://{login}:cell@{host}/{login}");
+    let cell = Pool::new(&cell_url, PoolOptions::default()).unwrap();
     let deployment = DeploymentId::new(unique("owned")).unwrap();
     let role = DeploymentRole::ensure(&cell, &deployment).await.unwrap();
     let tenant = role.pool(&cell, 2).unwrap();
@@ -743,10 +741,84 @@ async fn spec_dadm_003_a_deployment_under_its_own_role_is_reported_recreated_and
         .await
         .unwrap();
 
-    drop((tenant, administration, cell));
+    let scratch_name = unique("scratch");
+    admin
+        .get()
+        .await
+        .unwrap()
+        .batch_execute(&format!(
+            "CREATE DATABASE \"{scratch_name}\" OWNER \"{login}\""
+        ))
+        .await
+        .unwrap();
+    let scratch_url = format!("postgres://{login}:cell@{host}/{scratch_name}");
+    let scratch = Pool::new(&scratch_url, PoolOptions::default()).unwrap();
+    PostgresAdministration::new(
+        scratch.clone(),
+        deployment.clone(),
+        vec![probe_layout(&deployment)],
+    )
+    .unwrap()
+    .recreate(&deployment)
+    .await
+    .unwrap();
+    role.pool(&scratch, 2)
+        .unwrap()
+        .get()
+        .await
+        .unwrap()
+        .batch_execute(&format!(
+            "INSERT INTO \"{probe}\".probe_parents(body) VALUES('restored')"
+        ))
+        .await
+        .unwrap();
+    drop(scratch);
+
+    let lease = PostgresLease::open(
+        LeaseConnections::open_as(&cell_url, &role).unwrap(),
+        &schemas.deployment,
+        TTL,
+    )
+    .await
+    .unwrap();
+    let replica = lease
+        .join(&nessa_deployment::SlotId::new("restorer").unwrap())
+        .await
+        .unwrap();
+    let grant = lease.acquire(&replica).await.unwrap().unwrap();
+    let term = administration
+        .adopt_restore(
+            &grant,
+            &RestoreSource {
+                database_url: scratch_url,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(term.epoch, grant.epoch);
+    let bodies: Vec<String> = tenant
+        .get()
+        .await
+        .unwrap()
+        .query(&format!("SELECT body FROM \"{probe}\".probe_parents"), &[])
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    assert_eq!(bodies, ["restored"]);
+    lease.release(&grant).await.unwrap();
+
+    drop((tenant, administration, cell, lease));
     let client = admin.get().await.unwrap();
     client
-        .batch_execute(&format!("DROP DATABASE \"{login}\" WITH (FORCE)"))
+        .batch_execute(&format!(
+            "DROP DATABASE IF EXISTS \"{scratch_name}\" WITH (FORCE)"
+        ))
+        .await
+        .unwrap();
+    client
+        .batch_execute(&format!("DROP DATABASE IF EXISTS \"{login}\" WITH (FORCE)"))
         .await
         .unwrap();
     client
