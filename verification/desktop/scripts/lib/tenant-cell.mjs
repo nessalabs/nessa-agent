@@ -193,7 +193,9 @@ export async function startTenantCell({ deployments }) {
     if (!listening) throw new Error("the cell never listened")
   } catch (error) {
     await close()
-    throw new Error(`${error.message}:\n${output.join("").slice(-2000)}`)
+    throw new Error(`${error.message}:\n${output.join("").slice(-2000)}`, {
+      cause: error,
+    })
   }
   return {
     directory,
