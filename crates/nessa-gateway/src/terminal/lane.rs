@@ -63,17 +63,13 @@ pub(super) fn drain(hub: &TerminalHub) {
 /// A host borrowed by a caller that waits until the lane finishes the input.
 pub(super) struct Paused(*const (dyn TerminalHost + 'static));
 
-// SAFETY: `resume_saved` keeps the host borrowed on the calling thread until
-// the lane job returns, and that thread does not use the host during the wait.
-// The lane is the only reader of the pointer.
+// SAFETY: resume_saved keeps the host borrowed until the lane job returns, and that thread does not use the host during the wait.
 unsafe impl Send for Paused {}
 
 impl Paused {
     pub(super) fn new(host: &dyn TerminalHost) -> Self {
         let ptr = host as *const dyn TerminalHost;
-        // SAFETY: the caller of `resume_saved` waits until the lane job returns.
-        // The pointed-to host outlives that wait. The `'static` lifetime is the
-        // bound the queue requires; it is not a claim that the host is static.
+        // SAFETY: the caller of resume_saved waits until the lane job returns, so the host outlives the pointer. The static lifetime is only the queue's bound.
         Self(unsafe {
             std::mem::transmute::<*const (dyn TerminalHost + '_), *const (dyn TerminalHost + 'static)>(
                 ptr,
