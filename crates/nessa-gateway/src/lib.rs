@@ -27,6 +27,7 @@ pub mod host_install;
 pub mod installed_apps;
 pub mod leader_relay;
 pub mod limits;
+pub mod local_team;
 pub mod mcp_servers;
 pub mod org_attest;
 pub mod product;

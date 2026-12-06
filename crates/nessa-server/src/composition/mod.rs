@@ -94,6 +94,8 @@ mod deployment_restore;
 mod egress;
 mod hosted;
 mod identity;
+#[cfg(unix)]
+mod local_team;
 mod profiles;
 mod runtime_config;
 mod sandbox_audit;

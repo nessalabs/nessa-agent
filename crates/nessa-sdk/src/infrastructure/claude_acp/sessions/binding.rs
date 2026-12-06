@@ -8,7 +8,7 @@ use crate::application::agent_execution::agents::AgentError;
 use crate::application::agent_execution::executions::ExecutionAudit;
 use crate::application::agent_execution::providers::{
     AgentProvider, ApprovalMode, ApprovalModeChoice, HarnessHost, HarnessHostIdentity,
-    HarnessLaunch, NativeHooksSwitch, ProviderIdentity, ProviderOpenFuture, ProviderOpenRequest,
+    NativeHooksSwitch, ProviderIdentity, ProviderOpenFuture, ProviderOpenRequest,
 };
 use crate::application::agent_execution::traces::LocalTraceStore;
 use crate::domain::agent_execution::permissions::PermissionScope;
@@ -317,9 +317,7 @@ impl AgentProvider for ClaudeAcpProvider {
         &self.capabilities
     }
     fn on_host(&self, host: Arc<dyn HarnessHost>) -> Result<Arc<dyn AgentProvider>, AgentError> {
-        let config = self
-            .config
-            .on_host(host.workspace().to_path_buf(), host.mcp_relay());
+        let config = self.config.for_host(host.as_ref());
         config.validate()?;
         Ok(Arc::new(Self {
             config,
@@ -373,9 +371,9 @@ impl ClaudeAcpProvider {
             Some(host) => {
                 let host = host.clone();
                 Arc::new(move || {
-                    let launch = HarnessLaunch {
-                        environment: factory.launch_environment(),
-                    };
+                    let launch = factory
+                        .config
+                        .host_launch(host.as_ref(), factory.launch_environment());
                     Ok(ProcessScope::remote(host.start(launch)?))
                 })
             }

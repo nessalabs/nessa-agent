@@ -32,6 +32,12 @@ up to its depth). The contract is
 - **TTOKEN-007** [model]: A token is good only for the turn it was minted for, even while the agent still caches it. When a run is bound to a new turn, the run table asks the egress to revoke the turn it leaves (`TurnRevocations::revoke`) and holds the run's input until that revocation is confirmed, so the next turn's prompt never reaches the agent while the old token still works; a failed revocation is asked again on the next tick. A cached token of the old turn is then refused 401, and the agent's helper asks the runner for the new turn's token.
   Model rules: gateway-model-egress#NoForeignToken
   Required scenarios: the-next-turn-reaches-the-sandbox-only-after-the-last-turn-is-revoked
+- **TTOKEN-008**: A local team chat's agent gets a turn's message only after the egress confirmed the previous turn's revocation. The local run's `TurnGate` owns which turn the run is bound to and which revocations are open: a turn starting binds the run and asks to revoke the turn it leaves, the agent's stdin stays shut while any revocation is open, a failed revocation is asked again, and the run's end revokes the bound turn. Stand-in MCP channels are not held.
+  Required scenarios: a-local-team-turn-reaches-the-agent-only-after-the-last-turn-is-revoked, a-failed-revoke-is-asked-again-and-the-end-revokes-the-bound-turn
+- **TTOKEN-009**: A local team chat's token helper gets a token only for the turn its run is bound to, minted as the `local:local` workload of deployment `local`, from the running invocation's `TeamTurnFacts`; with no bound turn it is refused `no_live_turn`. Only a group-owned chat is run by the local team host.
+  Required scenarios: a-local-team-turn-gets-a-token-for-its-own-turn-only
+- **TTOKEN-010**: A team chat on a local gateway with no sandbox provider runs its agent here with the gateway's own in-process egress as its model endpoint and the token helper as its credential, never a provider key: the binding's credentials are left behind, while its MCP servers stay the ones the chat's session is offered. The team's key pays.
+  Required scenarios: a-host-here-keeps-each-sessions-own-servers-and-leaves-the-credentials-behind, the-token-helper-runs-this-executable-with-its-provider
 
 ## Plan
 
@@ -40,7 +46,8 @@ up to its depth). The contract is
 - [x] `run-bound` `RunTable::bind`, sent with launch, adopt and tick; `LeaseTurnHook` binds when a turn starts.
 - [x] `listener` `NESSA_EGRESS_WORKLOAD_LISTEN` mTLS listener; `NESSA_MODEL_EGRESS_URL` gives the runner its egress.
 - [x] `stress` `sandboxEgress` runs a real sandboxed team turn through the egress, then shows the turn's token refused without a certificate and on the loopback listener.
-- [ ] Local turns through the egress, revoke at turn end, `budgetExhausted` (P2-5a PR 2c-2b).
+- [x] `local` Local team turns through the in-process egress, token helper socket, `TurnGate` (P2-5a PR 2c-2b).
+- [ ] `budget` `budgetExhausted`, `egressTokenRefused`, `egressLedger`, `egressFailover` (P2-5a PR 2c-2c).
 
 ## Adversarial review
 
@@ -55,4 +62,8 @@ Round 1 (Codex, head 5029e4e). One finding: the agent caches its credential (Cla
 - `spec_ttoken_007_the_next_turn_reaches_the_sandbox_only_after_the_last_turn_is_revoked` and the exhaustive table walk (`NoInputPastAnUnrevokedTurn`, `RevokeRetried`) in `crates/nessa-sandbox/tests/run_table.rs`; with the hold removed the walk fails at `[Launch, Started, Bind, Rebind, Write]`.
 - Model `gateway-model-egress` (`TokenTurnBound`, `PayerFromToken`, `EndTurn` revokes).
 - `spec_ttoken_006_a_session_on_a_host_names_the_hosts_credential_helper` (a host run with the same events, approvals and close, and the session's `apiKeyHelper`) in `crates/nessa-sdk/tests/infrastructure/acp/contracts/harness_host.rs`; `spec_ttoken_006_a_helper_and_the_runner_name_the_same_socket_under_any_root` in `crates/nessa-sandbox-runner/src/domain/paths.rs`.
+- `spec_ttoken_008_a_local_team_turn_reaches_the_agent_only_after_the_last_turn_is_revoked` (every sequence of the gate's events to depth 6), its negative control `spec_ttoken_008_without_the_hold_the_walk_finds_input_past_an_unrevoked_turn`, and `spec_ttoken_008_a_failed_revoke_is_asked_again_and_the_end_revokes_the_bound_turn` in `crates/nessa-gateway/src/local_team/gate.rs`.
+- `spec_ttoken_009_a_local_team_turn_gets_a_token_for_its_own_turn_only` in `crates/nessa-gateway/src/local_team/infrastructure/run.rs` (through the real socket).
+- `spec_ttoken_010_a_host_here_keeps_each_sessions_own_servers_and_leaves_the_credentials_behind` in `crates/nessa-sdk/tests/infrastructure/acp/contracts/stand_ins.rs`; `spec_ttoken_010_the_token_helper_runs_this_executable_with_its_provider` in `crates/nessa-server/src/composition/local_team.rs`.
+- Stress step `enterpriseSmoke` (default 1): a team project made in the window, two smoke turns typed there; each model call answered 200 through the stack gateway's in-process egress, paid with the team's key, with a `nt1.` token naming its own turn, the second turn's token not the first's, and the agent's own credential never at the provider. Run locally with the other team steps (connectorRefresh, groupAsk, groupChannel, groups, teamProfile, teamConnectorsOnly, teams, teamChatProfile, teammateReach, modelAccountKeys, payerFixed): 16/16 held.
 - Stress step `sandboxEgress`: a team project made in the sandbox gateway's window, its first message typed there and a second one queued behind it (which calls the model with a token naming its own turn), the sandboxed turn's model call answered 200 through runner, workload certificate and egress, paid with the team's key, and the turn's token then refused without a certificate (no HTTP answer) and on the loopback listener (401). Run locally as root: 5/5 held.

@@ -85,6 +85,63 @@ fn hosted_stand_ins_require_an_explicit_relay_and_keep_only_its_mapped_commands(
     assert!(hosted.credential_environment.is_empty());
 }
 
+struct HereHost(PathBuf);
+impl crate::application::agent_execution::providers::HarnessHost for HereHost {
+    fn paths_here(&self) -> bool {
+        true
+    }
+    fn workspace(&self) -> &std::path::Path {
+        &self.0
+    }
+    fn start(
+        &self,
+        _: crate::application::agent_execution::providers::HarnessLaunch,
+    ) -> Result<crate::application::agent_execution::providers::HarnessProcess, AgentError> {
+        Err(AgentError::InvalidInput("not started in this test".into()))
+    }
+}
+
+struct PerSession;
+impl McpServerSource for PerSession {
+    fn servers(&self) -> Vec<StdioMcpServer> {
+        Vec::new()
+    }
+    fn servers_for<'a>(
+        &'a self,
+        session: &'a SessionId,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Vec<StdioMcpServer>> + Send + 'a>> {
+        Box::pin(async move {
+            vec![StdioMcpServer {
+                name: session.as_str().into(),
+                command: "/bin/stand-in".into(),
+                args: vec![],
+            }]
+        })
+    }
+}
+
+#[tokio::test]
+async fn spec_ttoken_010_a_host_here_keeps_each_sessions_own_servers_and_leaves_the_credentials_behind(
+) {
+    let (root, config, _) = test_acp_configuration("stand-ins", 16);
+    let mut config = with_stand_ins(config);
+    config.mcp_servers = McpServerList::read_from(Arc::new(PerSession));
+    config
+        .credential_environment
+        .insert("ANTHROPIC_API_KEY".into(), "the-key".into());
+    let workspace = root.path().join("team");
+    let here = config.for_host(&HereHost(workspace.clone()));
+    let session = SessionId::new("team-chat").unwrap();
+    let opened = here.mcp_servers.opened_for(Some(&session)).await.current();
+    assert_eq!(opened.len(), 1);
+    assert_eq!(opened[0].name, "team-chat");
+    assert_eq!(opened[0].command, std::path::Path::new("/bin/stand-in"));
+    let (_, held) = here.stand_ins.opened(Some(&session));
+    assert!(held.is_some());
+    assert!(here.credential_environment.is_empty());
+    assert_eq!(here.workspace, workspace);
+}
+
 /// The entries the fixture recorded for `method` (`new` or `resume`).
 fn recorded(root: &tempfile::TempDir, method: &str) -> Value {
     let path = root.path().join(format!("mcp-servers-{method}"));
