@@ -3,12 +3,11 @@ id: "gateway-directory-grants"
 title: "Let a remote agent use one folder on this computer"
 kind: "operation"
 status: "implemented"
-summary: "The owner grants a paired peer one folder. Every read, write, command
-  and native tool of that peer's turns is decided by this computer's Cedar and
-  recorded first. A write waits for the owner, and commands stay refused until
-  there is an OS sandbox."
+summary: "The owner grants a paired peer one folder. This computer checks and
+  records calls the harness submits before they run. Writes require the owner’s
+  approval. Commands require an enforced sandbox."
 parent: "gateway"
-sourceRevision: "7d28b848dcc7dd71d8e3fc0710f61734f2fe8d5b"
+sourceRevision: "c72858ece0525f7b2047278075dd1d12125c56eb"
 sources:
   - "crates/nessa-conversation/src/domain/directory_grants.rs"
   - "crates/nessa-conversation/src/application/directory_grants.rs"
@@ -65,7 +64,7 @@ modelCheck:
 ---
 # Let a remote agent use one folder on this computer
 
-A paired peer that drives a chat on this computer can be given one folder here: a directory grant. The grant is a row in this computer's grant store, keyed by the peer's receiver, naming the folder's environment and canonical path, its capabilities (`read`, `write`, `exec`) and an ordered list of command rules. There is no marker file in the folder. This computer's Cedar is the only thing that decides, and every decision is recorded before anything happens.
+A paired peer that drives a chat on this computer can be given one folder here: a directory grant. The grant is a row in this computer's grant store, keyed by the peer's receiver, naming the folder's environment and canonical path, its capabilities (`read`, `write`, `exec`) and an ordered list of command rules. Through `directory.share`, the owner can grant read and write. The gateway stores an empty command-rule list for these shares. Cedar decides each operation that reaches the folder gate, which requires a recorded allow before it acts.
 
 A subject is one of three things: it never held a directory grant, it holds a live one, or it held one that was revoked. A revoked subject keeps its row, so it never goes back to being unconstrained.
 
@@ -87,15 +86,15 @@ stateDiagram-v2
 | A command (`Bash`, Codex `shell`, `exec_command`, a Codex MCP envelope) | Parsed to a literal argv where it can be. Cedar refuses it: `exec` needs an enforced sandbox boundary, which no host has yet. |
 | Any native file or search tool (`Read`, `Write`, `Edit`, `Grep`, `apply_patch`, …) and any other tool | Refused by Cedar. The harness cannot be bounded to the folder. |
 
-Every one of these goes through `decide_and_audit`: it takes the subject's read guard, asks Cedar, and writes the decision record before returning. Share and revoke take the write guard, so a revoke can never land between a decision and its effect. A record the log could not take is kept and written on the next use; the call is refused and says so. A file swapped for a symlink after the walk is refused at the open, and a folder on the path moved out of the granted folder after the walk is refused when the effect runs: the held parent must still be the one the folder's path reaches. Both refusals are decided and recorded too.
+Every one of these goes through `decide_and_audit`: it takes the subject's read guard, asks Cedar, and writes the decision record before returning. Share and revoke take the write guard, so a revoke can never land between a decision and its effect. If the log cannot take a record, the call is refused. The gateway holds up to 256 unwritten records in memory and retries them oldest first on later calls. At capacity it drops the oldest. A file swapped for a symlink after the walk is refused at the open, and a folder on the path moved out of the granted folder after the walk is refused when the effect runs: the held parent must still be the one the folder's path reaches. Both refusals are decided and recorded too.
 
 A subject that never held a directory grant is unchanged: its turns keep today's Drive checks. For a constrained subject the directory tools are not also put to the Drive tool preset: the folder grant is what decides them. Only a Claude turn is admitted under a folder grant: Codex runs commands in its own sandbox without asking, so a constrained subject's turn on Codex, or on any other harness, is refused `drive_policy_unenforceable` before it starts. Claude in Ask mode can still read some files without asking; such a call is outside this gate, and it is recorded as refused after the turn, not prevented.
 
-The owner shares, revokes and lists with `directory.share`, `directory.revoke` and `directory.grants` (credential.manage). A list includes live and revoked grants. When a page includes `next`, send it as `after` to read the next page. Each page reads the current grants and checks the caller again. Whether the caller may is decided by the same Cedar policy and recorded: never from a paired session, and a share or revoke only for the caller's own pairing. A share then stops every open conversation of that receiver whose agent cannot keep the grant, under its submission lock, so a message admitted on its way is stopped with it. A revoke that found nothing is kept with its request id, so its retry after a later share answers the same and revokes nothing. Share names a credential, and the grant's subject is that credential's paired receiver, the same id a turn it starts here carries. Share needs the pairing active; revoke does not, so a grant can be taken back from a pairing that already ended.
+The owner shares, revokes and lists with `directory.share`, `directory.revoke` and `directory.grants` (credential.manage). A list includes live and revoked grants. Start with `{}`. When a page includes `next`, send that value as `after` to read the next page. The last page omits `next`. Each request checks the caller again and reads the current grants, so a grant added before an already returned cursor appears on a fresh listing. Whether the caller may is decided by the same Cedar policy and recorded: never from a paired session, and a share or revoke only for the caller's own pairing. After saving a share, the gateway asks each open conversation of that receiver whose agent cannot keep the grant to stop under its submission lock. A stop failure is logged. The share result acknowledges the saved revision. A revoke that found nothing is kept with its request id, so its retry after a later share answers the same and revokes nothing. Share names a credential, and the grant's subject is that credential's paired receiver, the same id a turn it starts here carries. Share needs the pairing active; revoke does not, so a grant can be taken back from a pairing that already ended.
 
 ## Model coverage
 
-The model follows one subject, its turn, and one call at a time through share, revoke, a review, the decision, a swapped path and the effect, with the decision log going down and up. A turn is on a harness that asks before every command (Claude) or one that runs commands unasked (Codex). Deadlock checking is off so a run may end after its last event. These are safety rules within those bounds; it does not model the file system walk itself or Cedar's text.
+The model follows one subject, its turn, and one call at a time through share, revoke, a review, the decision, a swapped path and the effect, with the decision log going down and up. A turn is on a harness that asks before every command (Claude) or one that runs commands unasked (Codex). Deadlock checking is off so a run may end after its last event. The model assumes a share stops an incompatible turn. The filesystem walk, policy text, failed stop attempts and reads of the grant list are outside its scope.
 
 | Invariant | Holds that |
 | --- | --- |
