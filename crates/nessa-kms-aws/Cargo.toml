@@ -30,3 +30,8 @@ nessa-secrets = { path = "../nessa-secrets", features = ["contract-tests"] }
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "nessa-fake-kms"
+path = "src/bin/fake_kms.rs"
+required-features = ["fake"]

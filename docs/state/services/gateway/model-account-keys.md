@@ -4,7 +4,7 @@ title: "A model key change is in force once it is answered"
 kind: statechart
 status: proposed
 parent: gateway
-summary: "modelAccount.setKey and clearKey change two stores, the key file the
+summary: "modelAccount.setKey and clearKey change two stores, the key row the
   egress reads and the account flags the leader reads at turn admission. One
   change of an organization runs at a time, and each writes or deletes the key
   before it records its request, so an answered change is the key in use and a
@@ -53,8 +53,8 @@ modelCheck:
 A team or the organization pays for its chats' model requests with its own
 provider key. The leader keeps which providers each group has a key for in
 the `model_accounts` document of the leader's `team_profiles` store (read at turn admission to fix the payer), and the
-key itself in the key store the egress reads (until P2-3's `SecretStore`, the
-private file `<namespace>/egress/model-keys.json`). A change writes both, and
+key itself in the key store the egress reads (the deployment's secrets store,
+one sealed row per group and provider). A change writes both, and
 the two writes are not one transaction.
 
 ```mermaid

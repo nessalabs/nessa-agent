@@ -1,14 +1,17 @@
 use std::{path::Path, sync::Arc, time::Duration};
 
+use async_trait::async_trait;
+use nessa_agent_launch::spec::EgressProvider;
 use nessa_aws::{AwsCredentials, AwsKeys, InstanceRoleKeys, SecretValue, StaticKeys};
 use nessa_deployment::Epoch;
 use nessa_gateway::env::Environment;
 use nessa_kms_aws::{Kms, KmsConfig, DEFAULT_CALL_TIMEOUT};
+use nessa_model_egress::application::{EgressStoreError, ModelKeyWriter, ModelKeys, ProviderKey};
 use nessa_sandbox::application::{RunnerTokenSigner, SandboxSecrets, SignError};
 use nessa_secrets::{
     application::{
         DeploymentSigner, KeyWrap, KeyWraps, SecretError, SecretReader, SecretStore, SignerPublic,
-        SigningDomain,
+        SigningDomain, WrapError,
     },
     infrastructure::{FileKeyWrap, SqlSealedReads, SqlSealedRows, SQL_SCHEMA},
     ScopeClass, SecretApplied, SecretBody, SecretRef, SecretRevision, SecretScope,
@@ -62,7 +65,9 @@ fn aws_keys() -> Result<Arc<dyn AwsCredentials>, RunError> {
     }
 }
 
-fn kms_wraps(org_key: &str) -> Result<(Arc<dyn KeyWrap>, Arc<dyn KeyWrap>), RunError> {
+type Wraps = (Arc<dyn KeyWrap>, Arc<dyn KeyWrap>);
+
+fn kms_wraps(org_key: &str) -> Result<Wraps, RunError> {
     let need = |name: &str| {
         variable(name).ok_or_else(|| failed("key service")(&format!("{name} is not set")))
     };
@@ -89,7 +94,7 @@ fn kms_wraps(org_key: &str) -> Result<(Arc<dyn KeyWrap>, Arc<dyn KeyWrap>), RunE
 }
 
 pub(crate) fn key_wraps(config: &Environment, auth: &Path) -> Result<KeyWraps, RunError> {
-    let (org, cell): (Arc<dyn KeyWrap>, Arc<dyn KeyWrap>) = match variable("NESSA_KMS_KEY_ID") {
+    let (org, cell): Wraps = match variable("NESSA_KMS_KEY_ID") {
         Some(org_key) => kms_wraps(&org_key)?,
         None if config.shared_deployment().is_some() => {
             return Err(failed("key service")(
@@ -110,28 +115,18 @@ pub(crate) fn key_wraps(config: &Environment, auth: &Path) -> Result<KeyWraps, R
 }
 
 pub(crate) fn reader(config: &Environment) -> Result<SecretReader, RunError> {
+    if config.shared_deployment().is_some() {
+        return Err(failed("store")(
+            &"a shared deployment's secrets are read with the database its caller owns",
+        ));
+    }
     let auth = config
         .auth_directory
         .as_deref()
         .ok_or_else(|| failed("store")(&"no private directory is configured"))?;
     let wraps = key_wraps(config, auth)?;
-    let rows = match config.shared_deployment() {
-        None => nessa_sql::SqlReader::sqlite(&auth.join(SECRETS.file()), SQL_SCHEMA),
-        Some(shared) => {
-            let database = nessa_sql::BlockingDatabase::open(
-                &shared.database_url,
-                nessa_sql::PoolOptions::default(),
-            )
-            .map_err(|error| failed("database")(&error))?;
-            let schema = nessa_postgres::DeploymentSchemas::store(&shared.deployment, SECRETS.name)
-                .map_err(|error| failed("schema")(&error))?;
-            nessa_sql::SqlReader::postgres(
-                &nessa_sql::PostgresTarget { database, schema },
-                SQL_SCHEMA,
-            )
-        }
-    }
-    .map_err(|error| failed("store")(&error))?;
+    let rows = nessa_sql::SqlReader::sqlite(&auth.join(SECRETS.file()), SQL_SCHEMA)
+        .map_err(|error| failed("store")(&error))?;
     Ok(SecretReader::new(
         Arc::new(SqlSealedReads::new(rows)),
         wraps,
@@ -182,19 +177,23 @@ impl DeploymentSecrets {
         })
     }
 
-    fn put(&self, at: &SecretRef, body: Option<&SecretBody>) -> Result<(), SecretError> {
+    fn swap(
+        &self,
+        at: &SecretRef,
+        body: Option<&SecretBody>,
+    ) -> Result<Option<SecretBody>, SecretError> {
         for _ in 0..ATTEMPTS {
-            let expected = self
-                .store
-                .load(at)?
+            let found = self.store.load(at)?;
+            let expected = found
+                .as_ref()
                 .map_or(SecretRevision::ABSENT, |stored| stored.revision);
             let applied = match body {
                 Some(body) => self.store.apply(self.epoch, at, expected, body)?,
-                None if expected == SecretRevision::ABSENT => return Ok(()),
+                None if found.is_none() => return Ok(None),
                 None => self.store.remove(self.epoch, at, expected)?,
             };
             match applied {
-                SecretApplied::Applied(_) => return Ok(()),
+                SecretApplied::Applied(_) => return Ok(found.map(|stored| stored.body)),
                 SecretApplied::Stale(_) => {}
                 SecretApplied::Deposed => {
                     return Err(SecretError::Unavailable(
@@ -206,6 +205,98 @@ impl DeploymentSecrets {
         Err(SecretError::Unavailable(format!(
             "{at} kept changing while it was written"
         )))
+    }
+
+    async fn change_model_key(
+        &self,
+        at: SecretRef,
+        key: Option<SecretBody>,
+    ) -> Result<Option<ProviderKey>, EgressStoreError> {
+        let secrets = self.clone();
+        let previous = tokio::task::spawn_blocking(move || secrets.swap(&at, key.as_ref()))
+            .await
+            .map_err(|error| EgressStoreError::Unavailable(error.to_string()))?
+            .map_err(egress)?;
+        previous.as_ref().map(provider_key).transpose()
+    }
+}
+
+fn model_key(
+    org: &str,
+    group: &str,
+    provider: EgressProvider,
+) -> Result<SecretRef, EgressStoreError> {
+    let provider = match provider {
+        EgressProvider::Anthropic => "anthropic",
+        EgressProvider::Openai => "openai",
+    };
+    SecretRef::new(
+        SecretScope::Org,
+        &format!("model-key:{org}:{group}:{provider}"),
+    )
+    .map_err(|error| EgressStoreError::Unavailable(error.to_string()))
+}
+
+fn egress(error: SecretError) -> EgressStoreError {
+    match error {
+        SecretError::Corrupt(_) | SecretError::Wrap(WrapError::Damaged(_)) => {
+            EgressStoreError::Corrupt("a stored model key".into())
+        }
+        other => EgressStoreError::Unavailable(other.to_string()),
+    }
+}
+
+fn provider_key(body: &SecretBody) -> Result<ProviderKey, EgressStoreError> {
+    std::str::from_utf8(body.expose())
+        .map(|key| ProviderKey::new(key.to_owned()))
+        .map_err(|_| EgressStoreError::Corrupt("a stored model key".into()))
+}
+
+#[async_trait]
+impl ModelKeyWriter for DeploymentSecrets {
+    async fn set(
+        &self,
+        org: &str,
+        group: &str,
+        provider: EgressProvider,
+        key: &ProviderKey,
+    ) -> Result<Option<ProviderKey>, EgressStoreError> {
+        let body = SecretBody::new(key.expose().as_bytes());
+        self.change_model_key(model_key(org, group, provider)?, Some(body))
+            .await
+    }
+
+    async fn clear(
+        &self,
+        org: &str,
+        group: &str,
+        provider: EgressProvider,
+    ) -> Result<Option<ProviderKey>, EgressStoreError> {
+        self.change_model_key(model_key(org, group, provider)?, None)
+            .await
+    }
+}
+
+pub(crate) struct StoredModelKeys(pub(crate) SecretReader);
+
+#[async_trait]
+impl ModelKeys for StoredModelKeys {
+    async fn key(
+        &self,
+        org: &str,
+        group: &str,
+        provider: EgressProvider,
+    ) -> Result<Option<ProviderKey>, EgressStoreError> {
+        let at = model_key(org, group, provider)?;
+        let reader = self.0.clone();
+        let found = tokio::task::spawn_blocking(move || reader.load(&at))
+            .await
+            .map_err(|error| EgressStoreError::Unavailable(error.to_string()))?
+            .map_err(egress)?;
+        found
+            .as_ref()
+            .map(|stored| provider_key(&stored.body))
+            .transpose()
     }
 }
 
@@ -249,7 +340,9 @@ impl SandboxSecrets for DeploymentSecrets {
         value: &[u8],
     ) -> Result<(), nessa_sandbox::application::SecretError> {
         let at = place(at)?;
-        blocking(|| self.put(&at, Some(&SecretBody::new(value)))).map_err(sandbox)
+        blocking(|| self.swap(&at, Some(&SecretBody::new(value))))
+            .map(|_| ())
+            .map_err(sandbox)
     }
 
     fn delete(
@@ -257,7 +350,9 @@ impl SandboxSecrets for DeploymentSecrets {
         at: &nessa_sandbox::SecretRef,
     ) -> Result<(), nessa_sandbox::application::SecretError> {
         let at = place(at)?;
-        blocking(|| self.put(&at, None)).map_err(sandbox)
+        blocking(|| self.swap(&at, None))
+            .map(|_| ())
+            .map_err(sandbox)
     }
 }
 
@@ -273,5 +368,131 @@ impl RunnerTokenSigner for SignedRunnerTokens {
 
     fn verify(&self, bytes: &[u8], signature: &[u8]) -> bool {
         self.public.verify(RUNNER_TOKENS, bytes, signature)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_sandbox::application::{bootstrap_token, sandbox_root_ca};
+    use nessa_secrets::infrastructure::{MemoryKeyWrap, MemorySealedRows};
+
+    fn wraps() -> KeyWraps {
+        KeyWraps::new(
+            "deployment-1",
+            Arc::new(MemoryKeyWrap::generate(ScopeClass::Org).unwrap()),
+            LOCAL,
+            Arc::new(MemoryKeyWrap::generate(ScopeClass::Cell).unwrap()),
+        )
+        .unwrap()
+    }
+
+    fn leader(rows: &MemorySealedRows, wraps: &KeyWraps, epoch: u64) -> DeploymentSecrets {
+        let epoch = Epoch::new(epoch).unwrap();
+        rows.raise(epoch);
+        let store = SecretStore::new(Arc::new(rows.clone()), wraps.clone());
+        let signer = DeploymentSigner::ensure(&store, epoch).unwrap();
+        DeploymentSecrets {
+            store,
+            signer: Arc::new(signer),
+            epoch,
+        }
+    }
+
+    #[test]
+    fn spec_dsec_007_sandbox_secrets_and_runner_tokens_outlive_their_leader() {
+        let (rows, wraps) = (MemorySealedRows::new(), wraps());
+        let first = leader(&rows, &wraps, 2);
+        let secrets = first.sandbox_secrets();
+        let token = bootstrap_token("instance-1");
+        assert!(secrets.read(&token).unwrap().is_none());
+        secrets.delete(&token).unwrap();
+        secrets.write(&sandbox_root_ca(), b"root").unwrap();
+        secrets.write(&token, b"one").unwrap();
+        secrets.write(&token, b"two").unwrap();
+        let signed = first.runner_tokens().sign(b"claims").unwrap();
+
+        let second = leader(&rows, &wraps, 3);
+        let inherited = second.sandbox_secrets();
+        assert_eq!(inherited.read(&token).unwrap().unwrap().as_slice(), b"two");
+        assert_eq!(
+            inherited
+                .read(&sandbox_root_ca())
+                .unwrap()
+                .unwrap()
+                .as_slice(),
+            b"root"
+        );
+        assert!(second.runner_tokens().verify(b"claims", &signed));
+        assert!(!second.runner_tokens().verify(b"other", &signed));
+        inherited.delete(&token).unwrap();
+        assert!(inherited.read(&token).unwrap().is_none());
+
+        assert!(
+            secrets.write(&token, b"late").is_err(),
+            "a deposed leader's write is refused"
+        );
+        assert!(inherited.read(&token).unwrap().is_none());
+        let unknown = nessa_sandbox::SecretRef {
+            scope: "galaxy".to_owned(),
+            name: "x".to_owned(),
+        };
+        assert!(inherited.read(&unknown).is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn spec_dsec_007_a_model_key_change_answers_the_key_it_replaced() {
+        let (rows, wraps) = (MemorySealedRows::new(), wraps());
+        let first = leader(&rows, &wraps, 2);
+        let reader = StoredModelKeys(first.store.reader());
+        let read = |group: &'static str| {
+            let reader = &reader;
+            async move {
+                reader
+                    .key("org", group, EgressProvider::Anthropic)
+                    .await
+                    .unwrap()
+                    .map(|key| key.expose().to_owned())
+            }
+        };
+        let anthropic = EgressProvider::Anthropic;
+        assert!(read("team").await.is_none());
+        assert!(first
+            .clear("org", "team", anthropic)
+            .await
+            .unwrap()
+            .is_none());
+        let key = |text: &str| ProviderKey::new(text.to_owned());
+        assert!(first
+            .set("org", "team", anthropic, &key("sk-one"))
+            .await
+            .unwrap()
+            .is_none());
+        assert_eq!(read("team").await.as_deref(), Some("sk-one"));
+        assert!(read("other").await.is_none());
+        assert!(reader
+            .key("org", "team", EgressProvider::Openai)
+            .await
+            .unwrap()
+            .is_none());
+
+        let second = leader(&rows, &wraps, 3);
+        let replaced = second
+            .set("org", "team", anthropic, &key("sk-two"))
+            .await
+            .unwrap();
+        assert_eq!(replaced.unwrap().expose(), "sk-one");
+        assert!(first
+            .set("org", "team", anthropic, &key("sk-late"))
+            .await
+            .is_err());
+        assert_eq!(read("team").await.as_deref(), Some("sk-two"));
+        let cleared = second.clear("org", "team", anthropic).await.unwrap();
+        assert_eq!(cleared.unwrap().expose(), "sk-two");
+        assert!(read("team").await.is_none());
+        assert!(second
+            .set("org", "team\n", anthropic, &key("sk"))
+            .await
+            .is_err());
     }
 }

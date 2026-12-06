@@ -12,8 +12,8 @@ and nothing else.
 
 This feature is the ports and their local adapters: `SecretStore`,
 `SecretReader`, `KeyWrap` and `DeploymentSigner` in `crates/nessa-secrets`.
-The AWS KMS adapter and the leader's use of them follow in the hosted gateway
-PR. The write order is the DeploymentSecrets model
+The AWS KMS adapter is `crates/nessa-kms-aws`, and the leader composes them
+in `crates/nessa-server/src/composition/stores/secrets.rs`. The write order is the DeploymentSecrets model
 (`docs/state/services/gateway/deployment-secrets.md`). The contract is
 `docs/design/logical-gateway/enterprise-contracts.md` §18 asks 1, 2 and 7.
 
@@ -32,14 +32,20 @@ PR. The write order is the DeploymentSecrets model
 - **DSEC-005**: The local key wrap keeps one key file per scope class in a private folder. The file is made once, published without replacing one already there, and every open flushes the folder before it uses the key, whichever process made the file, so two processes starting together and a crash after the first write end with one key that opens everything wrapped under it.
   Required scenarios: a-key-file-is-made-once, racing-opens-share-one-key
 
+- **DSEC-006**: On a hosted deployment the key of each scope class is an AWS KMS key. A data key is wrapped with KMS Encrypt and opened with Decrypt, the wrap context is the encryption context, and Decrypt names the key, so a blob made under another key or another context does not open (`Damaged`). An outage (no connection, a 5xx, throttling) is tried once more and reported as unavailable; a refusal by policy or key state is reported as refused and not retried. A grant that denies Decrypt for the `deployment-signer` subject can still open the public half. Requests are signed with Signature Version 4 from static keys or the instance role, and a key id, region or endpoint that is not plain is refused before any call.
+  Required scenarios: key-wraps-kms, a-wrap-opens-only-under-the-key-that-made-it, an-outage-and-a-refusal-are-told-apart, a-verifier-grant-cannot-open-the-signing-key
+- **DSEC-007**: The leader keeps sandbox secrets (the sandbox root CA at cell scope, bootstrap tokens), the runner token signing key and model provider keys in this store, so the next leader reads what the last one saved and checks the runner tokens it signed. A shared deployment seals with a key service and does not start without one; a local one seals with key files. A model key change answers the key it replaced; while the key service does not answer, a change is refused `model_account_store_unavailable` and nothing is saved. A deposed leader's write is refused. The stress pair step `secretsFailover` runs this on two replicas with a fake key service.
+  Required scenarios: sandbox-secrets-and-runner-tokens-outlive-their-leader, a-model-key-change-answers-the-key-it-replaced
+
 ## Plan
 
 - [x] `model` DeploymentSecrets: compare-and-set on the revision, the fence, fresh revisions, the signer adopted from the row; four negative controls and three witnesses.
 - [x] `ports` `KeyWrap` per scope class with `WrapContext`, `SecretStore`/`SecretReader` over `SealedRows`/`SealedReads`, `DeploymentSigner`/`SignerPublic` with `SigningDomain`.
 - [x] `adapters` SQL rows on SQLite and Postgres, memory rows, the key file wrap and a memory wrap; `SqlReader` in `nessa-sql`.
 - [x] `contract` Suites any adapter runs under the `contract-tests` feature: `key_wrap_contract`, `secret_store_contract`, `signer_race_contract`, `writer_race_contract`.
-- [ ] `kms` `nessa-kms-aws` `KeyWrap` over KMS Encrypt/Decrypt with the wrap context as the encryption context (hosted gateway PR).
-- [ ] `compose` The leader opens the store, the sandbox runner tokens, turn tokens, model keys and sandbox secrets move onto it, with stress step coverage (hosted gateway PR).
+- [x] `kms` `nessa-kms-aws` `KeyWrap` over KMS Encrypt/Decrypt with the wrap context as the encryption context; `nessa-aws` owns Signature Version 4 and AWS keys; a fake KMS that checks signatures, key ids and contexts.
+- [x] `compose` The leader opens the store; sandbox secrets, runner tokens and model keys move onto it; stress step `secretsFailover`.
+- [ ] `turn-tokens` Turn tokens are signed with `DeploymentSigner` when a leader mints them (the turn launch change); until then the egress keeps its signer files.
 
 ## Adversarial review
 
@@ -99,5 +105,7 @@ the reader contract tries every transaction-control statement, a writing
 
 - `spec_dsec_001_store_memory`, `spec_dsec_001_store_sqlite`, `spec_dsec_001_store_postgres`, `spec_dsec_001_racing_writers_memory`, `spec_dsec_001_racing_writers_sqlite`, `spec_dsec_002_key_wraps_memory`, `spec_dsec_002_key_wraps_file`, `spec_dsec_002_a_moved_row_does_not_open`, `spec_dsec_002_another_key_does_not_read_the_rows`, `spec_dsec_003_racing_signers_memory`, `spec_dsec_003_racing_signers_sqlite`, `spec_dsec_003_a_deposed_leader_makes_no_signing_key`, `spec_dsec_005_a_key_file_is_made_once`, `spec_dsec_005_racing_opens_share_one_key` in `crates/nessa-secrets/tests/contract.rs`. The Postgres store also runs the signer and writer races when `NESSA_POSTGRES_URL` is set (the `store-contract` workflow).
 - `spec_dsec_004_a_reader_neither_writes_nor_opens_the_store` in `crates/nessa-sql/tests/contract.rs`.
+- `spec_dsec_002_key_wraps_kms`, `spec_dsec_006_a_wrap_opens_only_under_the_key_that_made_it`, `spec_dsec_006_an_outage_and_a_refusal_are_told_apart`, `spec_dsec_006_a_verifier_grant_cannot_open_the_signing_key` in `crates/nessa-kms-aws/tests/kms.rs`.
+- `spec_dsec_007_sandbox_secrets_and_runner_tokens_outlive_their_leader`, `spec_dsec_007_a_model_key_change_answers_the_key_it_replaced` in `crates/nessa-server/src/composition/stores/secrets.rs`.
+- Stress pair step `secretsFailover` (`verification/desktop/scripts/stress-steps/secretsFailover.mjs`), run by the `store-contract` workflow's two-replica check.
 - Model `gateway-deployment-secrets` with probes in `scripts/state-docs/probes/deployment-secrets.mjs`.
-- The stress step arrives with the leader's use of the store (hosted gateway PR); this PR adds no product behavior a conversation can reach.

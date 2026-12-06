@@ -222,13 +222,15 @@ async fn serve(State(service): State<Shared>, headers: HeaderMap, body: Bytes) -
     }
 }
 
-async fn switch(State(service): State<Shared>, body: Bytes) -> StatusCode {
+async fn switch(State(service): State<Shared>, body: Bytes) -> Response {
+    let mut service = held(&service);
     match body.as_ref() {
-        b"down" => held(&service).down = true,
-        b"up" => held(&service).down = false,
-        _ => return StatusCode::BAD_REQUEST,
+        b"down" => service.down = true,
+        b"up" => service.down = false,
+        b"calls" => {}
+        _ => return StatusCode::BAD_REQUEST.into_response(),
     }
-    StatusCode::NO_CONTENT
+    (StatusCode::OK, service.calls.to_string()).into_response()
 }
 
 impl FakeKms {

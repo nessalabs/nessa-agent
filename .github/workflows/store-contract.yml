@@ -51,13 +51,15 @@ jobs:
           node-version: 24
       - uses: ./.github/actions/pnpm-install
       - name: Lease contract on memory and Postgres, record store fenced on Postgres
-        run: cargo test -p nessa-deployment -p nessa-postgres -p nessa-sql -p nessa-secrets
+        run: cargo test -p nessa-deployment -p nessa-postgres -p nessa-sql -p nessa-secrets -p nessa-aws -p nessa-kms-aws
       - name: Browser sessions on the fenced Postgres store
         run: cargo test -p nessa-gateway --lib browser_session
       - name: Build the gateway
-        run: cargo build -p nessa-server --bin nessa
+        run: |
+          cargo build -p nessa-server --bin nessa
+          cargo build -p nessa-kms-aws --features fake --bins
       - name: Run the two-replica check
-        run: node verification/desktop/scripts/two-replica.mjs --only leaderKill,leaderKillMidSave,leaderRelay,leaderZombie,hostedFailover --rounds 3 --out "${{ runner.temp }}/two-replica.json"
+        run: node verification/desktop/scripts/two-replica.mjs --only leaderKill,leaderKillMidSave,leaderRelay,leaderZombie,hostedFailover,secretsFailover --rounds 3 --out "${{ runner.temp }}/two-replica.json"
         timeout-minutes: 10
       - if: ${{ always() }}
         uses: actions/upload-artifact@v4
