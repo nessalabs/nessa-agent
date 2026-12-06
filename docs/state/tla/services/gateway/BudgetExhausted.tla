@@ -5,7 +5,7 @@ CONSTANTS N, None
 
 Turns == 1..N
 
-CheckAtSettle == TRUE \* FALSE: only a refusal the leader is told about marks the turn
+RecordBeforeAnswer == TRUE \* FALSE: the egress answers the agent before the leader records the refusal on the turn
 KeyByTurn == TRUE     \* FALSE: a refusal marks whichever turn is running when it is read
 ControlScope == TRUE
 
@@ -17,7 +17,7 @@ Before(t) == 1..(t - 1)
 
 TypeOK ==
   /\ running \in Turns \cup {None}
-  /\ ended \in [Turns -> {"no", "ok", "failed"}]
+  /\ ended \in [Turns -> {"no", "ok", "failed", "stopped"}]
   /\ refused \subseteq Turns
   /\ marked \subseteq Turns
 
@@ -37,7 +37,8 @@ Start(t) ==
 Refuse(t) ==
   /\ running = t
   /\ refused' = refused \cup {t}
-  /\ UNCHANGED <<running, ended, marked>>
+  /\ marked' = IF RecordBeforeAnswer THEN marked \cup {t} ELSE marked
+  /\ UNCHANGED <<running, ended>>
 
 Complete(t) ==
   /\ running = t
@@ -49,8 +50,7 @@ GiveUp(t) ==
   /\ running = t
   /\ running' = None
   /\ ended' = [ended EXCEPT ![t] = "failed"]
-  /\ marked' = IF CheckAtSettle /\ t \in refused THEN marked \cup {t} ELSE marked
-  /\ UNCHANGED refused
+  /\ UNCHANGED <<refused, marked>>
 
 Notice(t) ==
   /\ t \in refused
@@ -64,7 +64,7 @@ Stop(t) ==
   /\ running = t
   /\ t \in marked
   /\ running' = None
-  /\ ended' = [ended EXCEPT ![t] = "failed"]
+  /\ ended' = [ended EXCEPT ![t] = "stopped"]
   /\ UNCHANGED <<refused, marked>>
 
 Next == \E t \in Turns :
@@ -72,10 +72,10 @@ Next == \E t \in Turns :
 
 Spec == Init /\ [][Next]_vars
 
-Shown(t) == ended[t] = "failed" /\ t \in marked
+Shown(t) == ended[t] \in {"failed", "stopped"} /\ t \in marked
 
 BudgetRefusedEndsExhausted ==
-  \A t \in Turns : (ended[t] = "failed" /\ t \in refused) => t \in marked
+  \A t \in Turns : (ended[t] \in {"failed", "stopped"} /\ t \in refused) => t \in marked
 
 NoExhaustedWithoutRefusal ==
   \A t \in Turns : t \in marked => t \in refused

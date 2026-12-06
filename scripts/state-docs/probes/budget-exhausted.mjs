@@ -7,9 +7,9 @@ const witness = (spec, claim) =>
 export const probes = [
   {
     document: "gateway-budget-exhausted",
-    name: "Mark a turn only when told of its refusal",
+    name: "Answer the agent before recording the refusal on the turn",
     expectedRules: ["BudgetRefusedEndsExhausted"],
-    mutate: (spec) => replaceOnce(spec, "\nCheckAtSettle == TRUE", "\nCheckAtSettle == FALSE"),
+    mutate: (spec) => replaceOnce(spec, "\nRecordBeforeAnswer == TRUE", "\nRecordBeforeAnswer == FALSE"),
   },
   {
     document: "gateway-budget-exhausted",

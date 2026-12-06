@@ -2223,9 +2223,12 @@ impl Projection {
             }
         }
         self.view.messages[index].error = failure_notice(record);
-        let budget = (self.view.messages[index].status == ConversationMessageStatus::Failed)
-            .then(|| self.budget_refusals.get(id).cloned())
-            .flatten();
+        let budget = matches!(
+            self.view.messages[index].status,
+            ConversationMessageStatus::Failed | ConversationMessageStatus::Cancelled
+        )
+        .then(|| self.budget_refusals.get(id).cloned())
+        .flatten();
         let budget_refused = budget.is_some();
         self.view.messages[index].budget_exhausted = budget;
         self.view.messages[index].authentication_required = (self.view.messages[index].status

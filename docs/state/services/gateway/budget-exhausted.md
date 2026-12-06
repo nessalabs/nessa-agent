@@ -5,12 +5,13 @@ kind: statechart
 status: proposed
 parent: gateway
 summary: "The egress's refusal row is the one fact that a turn ran out of
-  budget. The leader copies it onto that turn's own record, either as soon as it
-  hears of it or when the turn settles failed, so the chat shows the budget line
-  whatever the agent's own failure was, and never on another turn."
+  budget. Before it answers the agent, the egress tells the leader, which
+  records the refusal on that turn's own record, so the chat shows the budget
+  line whatever the agent's own failure was, and never on another turn."
 sources:
   - crates/nessa-model-egress/src/application/store.rs
-  - crates/nessa-conversation/src/application/service/budget_refusals.rs
+  - crates/nessa-conversation/src/application/service/turn_outcomes.rs
+  - crates/nessa-model-egress/src/application/proxy.rs
   - crates/nessa-projection/src/projection.rs
   - docs/design/logical-gateway/enterprise-contracts.md
 diagramLinks: {}
@@ -19,19 +20,20 @@ model:
   config: tla/services/gateway/BudgetExhausted.cfg
   steps:
     Start: "The next turn of the chat starts once every earlier one ended."
-    Refuse: "The egress refuses one of the running turn's model requests for budget
-      and writes the refusal row for that turn."
+    Refuse: "The egress refuses one of the running turn's model requests for budget,
+      writes the refusal row for that turn and tells the leader, which records
+      it on that turn before the egress answers the agent."
     Complete: "The turn finishes: an admin raised the limit and a retry went through."
-    GiveUp: "The agent ends the turn failed after its own retries; the leader
-      settles it and looks the turn up in the refusal rows."
-    Notice: "The leader hears of a refusal row and records it on the turn it names."
+    GiveUp: "The agent ends the turn failed after its own retries."
+    Notice: "The leader hears of a refusal row late (a retry tells it again) and
+      records it on the turn the row names."
     Stop: "The leader stops a running turn it recorded as refused."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-06T21:32:06.425Z
+  date: 2026-12-06T22:08:19.318Z
   config: tla/services/gateway/BudgetExhausted.cfg
-  modelDigest: baa01892237c5fdda5e20251d8dca253887185fff7334f952b0409c3bc0dfe68
-  states: 49
+  modelDigest: 185e82f55761a192a0cb26d36194fd98b56a6d3a02ad0b2a7d783d02d8e8d0a7
+  states: 43
   held:
     - TypeOK
     - BudgetRefusedEndsExhausted
@@ -53,22 +55,23 @@ never reads that failure text.
 stateDiagram-v2
     [*] --> Running: Start
     Running --> Refused: Refuse (egress row for this turn)
-    Refused --> Marked: Notice (leader records the row on this turn)
-    Refused --> Failed: GiveUp (settle looks the turn up: marked)
+    Running --> Marked: Refuse (egress row, leader records it, then 403)
     Marked --> Failed: Stop / GiveUp
     Running --> Done: Complete
-    Refused --> Done: Complete (limit raised, retry admitted)
+    Marked --> Done: Complete (limit raised, retry admitted)
     Failed --> [*]
     Done --> [*]
 ```
 
-The chat shows `budgetExhausted` on a turn that ended failed and is marked.
+The chat shows `budgetExhausted` on a turn that ended failed or stopped and is
+marked. The egress waits at most five seconds for the leader; past that it
+answers anyway, and the agent's retry tells the leader again (the record is
+idempotent for the same refusal).
 
 ## Rules
 
 - `BudgetRefusedEndsExhausted`: a turn that ended failed with a refusal row
-  is marked, whichever came first, the leader hearing of the row or the
-  agent giving up.
+  is marked, because the refusal is on the turn before the agent can hear of it.
 - `NoExhaustedWithoutRefusal`: only a turn the egress refused is marked.
 
 ## Scenario
@@ -81,7 +84,7 @@ time, including after the turn ended or while the next turn runs.
 
 | Adversary action | Defence | Control | Breaks |
 | --- | --- | --- | --- |
-| `GiveUp`: the agent gives up before the leader hears of the refusal | `CheckAtSettle` | Mark a turn only when told of its refusal | `BudgetRefusedEndsExhausted` |
+| `GiveUp`: the agent gives up before the leader hears of the refusal | `RecordBeforeAnswer` | Answer the agent before recording the refusal on the turn | `BudgetRefusedEndsExhausted` |
 | `Notice`: the leader hears of a refusal late, while the next turn runs | `KeyByTurn` | Mark whichever turn is running when the refusal is read | `NoExhaustedWithoutRefusal` |
 
 ## Negative controls and witnesses
@@ -91,7 +94,7 @@ spec in memory.
 
 | Probe | Expected to break |
 | --- | --- |
-| Mark a turn only when told of its refusal | `BudgetRefusedEndsExhausted` |
+| Answer the agent before recording the refusal on the turn | `BudgetRefusedEndsExhausted` |
 | Mark whichever turn is running when the refusal is read | `NoExhaustedWithoutRefusal` |
 | Witness: a turn ends showing budgetExhausted | `Witness` |
 | Witness: a refused turn completes after the limit is raised | `Witness` |

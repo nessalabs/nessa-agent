@@ -40,6 +40,8 @@ up to its depth). The contract is
   Required scenarios: a-host-here-keeps-each-sessions-own-servers-and-folder-and-leaves-the-credentials-behind, the-token-helper-runs-this-executable-with-its-provider
 - **TTOKEN-011**: Deleting a chat deletes its agent's native session from the home it ran in: the team home local team turns use and the agent's own are asked at once, so the deletion stays within the one exchange budget clients wait for.
   Required scenarios: a-team-chats-session-is-deleted-from-the-team-home, a-persons-session-not-in-the-team-home-is-deleted-from-its-own, a-session-in-neither-home-is-not-listed, both-homes-are-asked-at-once-within-one-exchanges-budget, a-deletion-in-a-context-launches-the-agent-in-that-home
+- **TTOKEN-012**: A team turn the egress refuses for budget ends showing `budgetExhausted` (scope, period, period end), whatever failure the agent gave up with, and no other turn shows it. The egress's refusal row is the fact; before it answers the agent 403 it tells the leader, which records the refusal on that turn's session record (once, the first outcome stays) and stops the turn. Model `gateway-budget-exhausted` (`RecordBeforeAnswer`, `KeyByTurn`).
+  Required scenarios: the-leader-is-told-before-the-agent-is-answered, a-turn-keeps-its-first-outcome-saved-once, an-outcome-for-an-unknown-turn-records-nothing, a-refused-turn-shows-budget-exhausted-in-place-of-its-own-failure, a-typed-turn-over-its-teams-limit-shows-the-budget-line
 
 ## Plan
 
@@ -49,7 +51,8 @@ up to its depth). The contract is
 - [x] `listener` `NESSA_EGRESS_WORKLOAD_LISTEN` mTLS listener; `NESSA_MODEL_EGRESS_URL` gives the runner its egress.
 - [x] `stress` `sandboxEgress` runs a real sandboxed team turn through the egress, then shows the turn's token refused without a certificate and on the loopback listener.
 - [x] `local` Local team turns through the in-process egress, token helper socket, `TurnGate` (P2-5a PR 2c-2b).
-- [ ] `budget` `budgetExhausted`, `egressTokenRefused`, `egressLedger`, `egressFailover` (P2-5a PR 2c-2c).
+- [x] `budget` `budgetExhausted` on the turn the egress refused (P2-5a PR 2c-2c); local team turns tell the leader in process, a hosted egress tells nobody yet.
+- [ ] `egress-steps` `egressTokenRefused`, `egressLedger`, `egressFailover` stress steps.
 
 ## Adversarial review
 

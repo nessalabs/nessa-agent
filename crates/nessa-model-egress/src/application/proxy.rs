@@ -107,7 +107,10 @@ pub struct EgressParts {
     pub keys: Arc<dyn ModelKeys>,
     pub gateways: Vec<Arc<dyn ModelGateway>>,
     pub prices: Arc<PriceTable>,
+    pub refusals: Arc<dyn super::BudgetRefusalWatch>,
 }
+
+pub const REFUSAL_WATCH_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 pub struct Egress {
     parts: Arc<EgressParts>,
@@ -460,8 +463,28 @@ impl Egress {
         };
         let permit = match self.parts.store.admit(&admit).await {
             Ok(Admission::Admitted { .. }) => Permit::new(settle, reserve),
-            Ok(Admission::Refused { .. }) => {
-                return Answer::error(provider, 403, "permission_error", "nessa_budget_exhausted")
+            Ok(Admission::Refused {
+                scope,
+                period,
+                period_end_ms,
+            }) => {
+                let refusal = super::BudgetRefusal {
+                    scope,
+                    period,
+                    period_end_ms,
+                };
+                let told =
+                    self.parts
+                        .refusals
+                        .refused(&claims.conversation, &claims.turn, &refusal);
+                let in_time = tokio::select! {
+                    () = told => true,
+                    () = nessa_timer::clock::sleep(REFUSAL_WATCH_WAIT) => false,
+                };
+                if !in_time {
+                    tracing::warn!(conversation = %claims.conversation, turn = %claims.turn, "the leader was not told of a budget refusal in time");
+                }
+                return Answer::error(provider, 403, "permission_error", "nessa_budget_exhausted");
             }
             Ok(Admission::Revoked) => {
                 refused_metric(TokenRefusal::Revoked);

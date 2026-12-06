@@ -42,7 +42,34 @@ impl ModelKeys for Keys {
     }
 }
 
+#[derive(Default)]
+struct Told(
+    std::sync::Mutex<
+        Vec<(
+            String,
+            String,
+            nessa_model_egress::application::BudgetRefusal,
+        )>,
+    >,
+);
+
+#[async_trait::async_trait]
+impl nessa_model_egress::application::BudgetRefusalWatch for Told {
+    async fn refused(
+        &self,
+        conversation: &str,
+        turn: &str,
+        refusal: &nessa_model_egress::application::BudgetRefusal,
+    ) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((conversation.to_owned(), turn.to_owned(), refusal.clone()));
+    }
+}
+
 struct Harness {
+    told: Arc<Told>,
     egress: std::sync::Arc<Egress>,
     mint: TokenMint,
     ledger: Ledger,
@@ -71,7 +98,9 @@ fn harness(key: Option<&'static str>) -> Harness {
     let check = signer.check();
     let read: TermRead = Arc::new(|| Box::pin(async { Ok(Some(cached(1, 2))) }));
     let anthropic = Arc::new(FakeGateway::new(EgressProvider::Anthropic));
+    let told = Arc::new(Told::default());
     let egress = Arc::new(Egress::new(EgressParts {
+        refusals: told.clone(),
         deployment: DEPLOYMENT.into(),
         term: Arc::new(CachedTerm::new(read, Duration::ZERO, None)),
         verifier: Arc::new(TokenVerifier::new(Arc::new(check), DEPLOYMENT)),
@@ -96,6 +125,7 @@ fn harness(key: Option<&'static str>) -> Harness {
         })
     });
     Harness {
+        told,
         egress,
         mint: TokenMint::new(Arc::new(signer)),
         ledger,
@@ -319,7 +349,7 @@ fn token_for(harness: &Harness, provider: EgressProvider) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_exhausted_budget_and_a_revoked_run_stop_the_next_request() {
+async fn spec_ttoken_012_an_exhausted_budget_and_a_revoked_run_stop_the_next_request() {
     let harness = harness(Some("sk-team"));
     let token = token(&harness, &live_claims());
     let limit = CostLimit {
@@ -331,7 +361,23 @@ async fn an_exhausted_budget_and_a_revoked_run_stop_the_next_request() {
         revision: 0,
     };
     harness.ledger.put("limit-1", 0, &limit).await.unwrap();
-    let (status, body) = drain(harness.egress.handle(messages(&token, "m")).await).await;
+    let answer = harness.egress.handle(messages(&token, "m")).await;
+    let told = harness.told.0.lock().unwrap().clone();
+    let day_end = told.first().map(|(_, _, refusal)| refusal.period_end_ms);
+    assert_eq!(
+        told,
+        vec![(
+            "conv_1".to_owned(),
+            "turn_1".to_owned(),
+            nessa_model_egress::application::BudgetRefusal {
+                scope: BudgetScope::Person("user_alice".into()),
+                period: LimitPeriod::Day,
+                period_end_ms: day_end.unwrap_or_default(),
+            }
+        )],
+        "the leader is told of the refusal before the agent is answered"
+    );
+    let (status, body) = drain(answer).await;
     assert_eq!(status, 403);
     assert!(body.contains("nessa_budget_exhausted"), "{body}");
     assert!(harness.anthropic.seen().is_empty());
