@@ -14,7 +14,7 @@ export const DRAWN_MESSAGES = LONG_CHAT_TURNS
 export const plan = {
   knob: "longChats",
   default: 1,
-  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the whole chat is laid out from the start with a stand-in for each turn not read yet, wheeling up ends on the first turn with the heading shown once, the page draws only the turns near the screen, every turn shows once and in order on the way down, the reader's place holds as turns are read around it, a diff opens to its changes and takes its colours and is still open after scrolling away and back, Jump to Top lands on the first turn, Jump to Latest lands on the newest turn and holds there against a trackpad's momentum still running when it was pressed, a turn that is shorter for a moment at the end leaves the reader following it, and so does the screen getting taller, for a moment or for good, as a turn grows`,
+  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the whole chat is laid out from the start with a stand-in for each turn not read yet, wheeling up ends on the first turn with the heading shown once, the page draws only the turns near the screen, every turn shows once and in order on the way down, the reader's place holds as turns are read around it, a diff opens to its changes and takes its colours and is still open after scrolling away and back, Jump to Top lands on the first turn, Jump to Latest lands on the newest turn and holds there against a trackpad's momentum still running when it was pressed, a turn that is shorter for a moment at the end leaves the reader following it, and so does the screen getting taller, for a moment or for good, as a turn grows, and so does what sits before the turns getting shorter`,
   after: 320,
 }
 
@@ -544,6 +544,39 @@ export default async function longChatStep(run, step, failures) {
         `a screen ${how} at the long chat's end left it ${Math.round(taller.fromEnd)}px from the end once the turn had grown, ${Math.round(taller.settled)}px at rest`,
       )
   }
+  const lifted = await transcript.evaluate(async (element) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    const stack = element.querySelector('[data-slot="virtual-stack"]')
+    const rows = element.querySelectorAll("[data-virtual-row]")
+    const last = rows[rows.length - 1]
+    const height = last.getBoundingClientRect().height
+    const above = document.createElement("div")
+    above.style.height = "42px"
+    stack.before(above)
+    element.scrollTop = element.scrollHeight
+    for (let frames = 0; frames < 4; frames += 1) await frame()
+    const held = element.scrollHeight - element.scrollTop - element.clientHeight
+    const before = element.scrollTop
+    above.remove()
+    const lowered = before - element.scrollTop
+    last.style.overflow = "hidden"
+    last.style.height = `${height + 200}px`
+    for (let frames = 0; frames < 4; frames += 1) await frame()
+    const fromEnd = element.scrollHeight - element.scrollTop - element.clientHeight
+    last.style.height = ""
+    last.style.overflow = ""
+    for (let frames = 0; frames < 4; frames += 1) await frame()
+    const settled = element.scrollHeight - element.scrollTop - element.clientHeight
+    return { held, lowered, fromEnd, settled }
+  })
+  if (lifted.held > 2 || lifted.lowered < 30)
+    failures.push(
+      `a 42px block before the long chat's turns left it ${Math.round(lifted.held)}px from the end, and taking it away lowered the position ${Math.round(lifted.lowered)}px`,
+    )
+  else if (lifted.fromEnd > 2 || lifted.settled > 2)
+    failures.push(
+      `a block before the long chat's turns going away at its end left it ${Math.round(lifted.fromEnd)}px from the end once the turn had grown, ${Math.round(lifted.settled)}px at rest`,
+    )
   await backToMain(run)
   log(
     `long chat: ${seeded.turns} turns, ${shown.length} read on the way down, at most ${most} messages in the page, ${moves.length} place moves, heading shown ${headings} times`,
