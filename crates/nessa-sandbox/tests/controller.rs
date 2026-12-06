@@ -15,9 +15,10 @@ use nessa_sandbox::{
     application::{
         AdoptionConfig, Budgets, Closing, ControllerError, ControllerParts, ControllerTerm,
         EgressAllowSet, EgressCandidate, EgressError, EgressHostPolicy, EgressVerdict, Initiator,
-        InstanceState, NativeSnapshots, Presence, ProfileGitHosts, Refusal, RunnerAdmission,
-        RunnerLink, RunnerSnapshot, RunnerTokens, SandboxAction, SandboxController,
-        SandboxProvider, SandboxSecrets, SandboxState, SandboxStore, SpecTemplate, Woken,
+        InstanceState, MeteredAudit, MeteredProvider, NativeSnapshots, Presence, ProfileGitHosts,
+        Refusal, RunnerAdmission, RunnerLink, RunnerSnapshot, RunnerTokens, SandboxAction,
+        SandboxAudit, SandboxController, SandboxMeasure, SandboxMeter, SandboxProvider,
+        SandboxSecrets, SandboxState, SandboxStore, SpecTemplate, WakePhase, Woken,
         BOOTSTRAP_TOKEN,
     },
     infrastructure::{
@@ -133,6 +134,22 @@ struct World {
     clock: Arc<AtomicU64>,
     root: String,
     audit: MemorySandboxAudit,
+    meter: Option<Arc<Measured>>,
+}
+
+#[derive(Default)]
+struct Measured(Mutex<Vec<SandboxMeasure>>);
+
+impl Measured {
+    fn take(&self) -> Vec<SandboxMeasure> {
+        std::mem::take(&mut self.0.lock().unwrap())
+    }
+}
+
+impl SandboxMeter for Measured {
+    fn measure(&self, measure: SandboxMeasure) {
+        self.0.lock().unwrap().push(measure);
+    }
 }
 
 fn incarnation(byte: u8) -> StoreIncarnation {
@@ -151,13 +168,42 @@ impl World {
             clock: Arc::new(AtomicU64::new(1_000_000)),
             root,
             audit: MemorySandboxAudit::new(),
+            meter: None,
         }
+    }
+
+    fn metered() -> (Self, Arc<Measured>) {
+        let measured = Arc::new(Measured::default());
+        let world = Self {
+            meter: Some(measured.clone()),
+            ..Self::new()
+        };
+        (world, measured)
     }
 
     fn controller(&self, epoch: u64, store: StoreIncarnation) -> Arc<SandboxController> {
         let deployment = DeploymentId::new("acme").unwrap();
         let cell = CellId::new("cell-1").unwrap();
         let clock = self.clock.clone();
+        let clock: nessa_sandbox::application::Clock =
+            Arc::new(move || clock.load(Ordering::SeqCst));
+        let (provider, audit): (Arc<dyn SandboxProvider>, Arc<dyn SandboxAudit>) = match &self.meter
+        {
+            Some(meter) => (
+                Arc::new(MeteredProvider::new(
+                    self.provider.clone(),
+                    meter.clone(),
+                    clock.clone(),
+                )),
+                Arc::new(MeteredAudit::new(
+                    self.audit.clone(),
+                    meter.clone(),
+                    self.provider.capabilities().kind,
+                    clock.clone(),
+                )),
+            ),
+            None => (self.provider.clone(), Arc::new(self.audit.clone())),
+        };
         let controller = SandboxController::new(ControllerParts {
             term: ControllerTerm {
                 epoch: Epoch::new(epoch).unwrap(),
@@ -166,7 +212,7 @@ impl World {
                 cell: cell.clone(),
             },
             store: Arc::new(self.store.same_database()),
-            provider: self.provider.clone(),
+            provider,
             secrets: self.secrets.clone(),
             tokens: RunnerTokens::new(self.signer.clone(), deployment, cell),
             egress: EgressAllowSet::new(
@@ -192,8 +238,8 @@ impl World {
                 }],
             },
             budgets: Budgets::default(),
-            clock: Arc::new(move || clock.load(Ordering::SeqCst)),
-            audit: Arc::new(self.audit.clone()),
+            clock,
+            audit,
         });
         controller.acquire().unwrap();
         Arc::new(controller)
@@ -1102,4 +1148,108 @@ async fn one_sandbox_failing_its_sweep_does_not_stop_the_others() {
         swept.destroyed.contains(&other),
         "orphans are still collected"
     );
+}
+
+#[tokio::test]
+async fn a_wake_a_sleep_and_the_next_wake_are_each_measured_once() {
+    let (world, measured) = World::metered();
+    let provider = world.provider.capabilities().kind;
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    assert_eq!(
+        measured.take(),
+        vec![
+            SandboxMeasure::Wake { provider },
+            SandboxMeasure::WakePhase {
+                provider,
+                phase: WakePhase::ProviderStart,
+                millis: 0,
+            },
+        ]
+    );
+    world.boot(&first).await;
+    world.advance(Duration::from_millis(1_200));
+    admission.admit(&world.hello(&first, 1)).await.unwrap();
+    assert_eq!(
+        measured.take(),
+        vec![SandboxMeasure::WakePhase {
+            provider,
+            phase: WakePhase::Hello,
+            millis: 1_200,
+        }]
+    );
+    link.connect(&first);
+    world.advance(Duration::from_secs(90));
+    let snapshot = controller.sleep(CHAT, person(), &link).await.unwrap();
+    assert_eq!(
+        measured.take(),
+        vec![
+            SandboxMeasure::SnapshotTaken {
+                provider,
+                millis: 0,
+            },
+            SandboxMeasure::Awake {
+                provider,
+                millis: 90_000,
+            },
+            SandboxMeasure::Snapshot {
+                provider,
+                bytes: snapshot.bytes,
+            },
+        ]
+    );
+    for _ in 0..4 {
+        controller.sweep(&link).await.unwrap();
+    }
+    assert_eq!(world.record().state, SandboxState::Asleep);
+    assert_eq!(
+        measured.take(),
+        vec![SandboxMeasure::OrphanSwept { provider }]
+    );
+    asked(controller.wake(CHAT, person()).await.unwrap());
+    assert_eq!(
+        measured.take(),
+        vec![
+            SandboxMeasure::Wake { provider },
+            SandboxMeasure::WakePhase {
+                provider,
+                phase: WakePhase::ProviderStart,
+                millis: 0,
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_lost_wake_and_its_swept_orphan_are_measured() {
+    let (world, measured) = World::metered();
+    let provider = world.provider.capabilities().kind;
+    let controller = world.controller(1, incarnation(1));
+    let link = Link::default();
+    asked(controller.wake(CHAT, person()).await.unwrap());
+    measured.take();
+    world.advance(Duration::from_secs(200));
+    let swept = controller.sweep(&link).await.unwrap();
+    assert_eq!(swept.destroyed.len(), 1);
+    assert_eq!(
+        measured.take(),
+        vec![
+            SandboxMeasure::LostWake { provider },
+            SandboxMeasure::OrphanSwept { provider },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_write_the_audit_refuses_is_not_measured() {
+    let (world, measured) = World::metered();
+    let controller = world.controller(1, incarnation(1));
+    world.audit.fail(true);
+    assert!(controller.wake(CHAT, person()).await.is_err());
+    assert!(measured
+        .take()
+        .iter()
+        .all(|measure| !matches!(measure, SandboxMeasure::Wake { .. })));
 }

@@ -9,6 +9,18 @@ pub enum ProviderKind {
     Ec2,
 }
 
+impl ProviderKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Memory => "memory",
+            Self::LocalProcess => "local-process",
+            Self::Cloudflare => "cloudflare",
+            Self::FlyMachines => "fly",
+            Self::Ec2 => "ec2",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum InstanceState {
     Absent,

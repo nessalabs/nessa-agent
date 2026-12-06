@@ -1889,7 +1889,9 @@ async fn observe(
                         event.kind == "turn.ended"
                             || matches!(
                                 event.status,
-                                Some("cancelled" | "settled" | "settlement_updated")
+                                Some(
+                                    "cancelled" | "not_resumed" | "settled" | "settlement_updated"
+                                )
                             )
                     });
                     if looks.due(signal) {

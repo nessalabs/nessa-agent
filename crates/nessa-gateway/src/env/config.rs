@@ -70,6 +70,10 @@ pub mod key {
     /// How often orphaned `local-process` instances are swept, in
     /// milliseconds. Unset, the built-in interval.
     pub const SANDBOX_SWEEP_MS: &str = "NESSA_SANDBOX_SWEEP_MS";
+    /// The `ws://` address a `local-process` runner dials, when runners
+    /// reach the leader through something in front of it. Unset, this
+    /// server's own listening address.
+    pub const SANDBOX_RUNNER_URL: &str = "NESSA_SANDBOX_RUNNER_URL";
 }
 
 /// Fallback values when a var is unset.

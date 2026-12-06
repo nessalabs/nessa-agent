@@ -383,11 +383,26 @@ pub enum TenancyError { Unavailable(String), Corrupt(String) }
 pub fn decide(stored: Option<&OrgTenancy>, expected: Option<Revision>, next: &OrgTenancy) -> TenancyApplied;  // the one rule, called by every adapter
 
 // crates/nessa-gateway/src/cell/ (no vendor code)
-pub struct DeploymentHost { /* tenancy: Arc<dyn TenancyStore>, factory: Arc<dyn RuntimeFactory>, live: Mutex<HashMap<DeploymentId, Weak<DeploymentRuntime>>> */ }
-impl DeploymentHost {
-    pub async fn admit(&self, host: &DeploymentId) -> Result<Arc<DeploymentRuntime>, Refusal>;  // Serving -> runtime (started if idle); else Refusal::Misdirected { placement_epoch }
+pub struct Generation(u64);                                 // one per factory start, never reused in a process
+pub enum Slot { Idle, Starting(Generation), Running(Generation), Closing { generation: Generation, flight: bool, runtime: bool } }
+pub enum Event { Serving { next: Generation }, NotServing, Started(Generation), StartFailed(Generation), Stopped(Generation) }
+pub fn step(slot: Slot, event: Event) -> (Slot, Effect);    // the one rule for a slot (model DeploymentHost)
+#[async_trait]
+pub trait Runtime: Send + Sync + 'static {
+    fn close(&self);                                         // trips the runtime's closing flag; cheap, called under the host's lock
+    async fn stopped(&self);                                 // resolves once the runtime has let go of every store of the deployment
 }
-pub struct DeploymentRuntime { pub deployment: DeploymentId, pub route_state: ProductRouteState, /* leadership, stores */ }
+#[async_trait]
+pub trait RuntimeFactory<R: Runtime>: Send + Sync + 'static {   // implemented in nessa-server composition (cell.rs)
+    async fn start(&self, tenancy: &OrgTenancy) -> Result<Arc<R>, StartError>;
+}
+pub enum Refusal { Misdirected { placement_epoch: Epoch }, Unavailable }
+pub struct DeploymentHost<R: Runtime> { /* tenancy: Arc<dyn TenancyStore>, factory: Arc<dyn RuntimeFactory<R>>, one slot per deployment */ }
+impl<R: Runtime> DeploymentHost<R> {
+    pub async fn admit(&self, deployment: &DeploymentId) -> Result<Arc<R>, Refusal>;  // reads the row; Serving -> the runtime (started if idle); else Misdirected with the row's placement epoch (1 for no row)
+    pub async fn observe(&self) -> Result<(), TenancyError>;                          // lists the rows and closes the runtime of each deployment that left Serving
+}
+// cell.rs (with the hosted composition): R = DeploymentRuntime { deployment: DeploymentId, route_state: ProductRouteState, /* leadership, stores */ }
 ```
 
 ### 1.8 Placement (P3-2; new crate `nessa-placement`)
@@ -853,30 +868,37 @@ pub struct SchemaVersion { pub schema: String, pub component: &'static str, pub 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RestoreSource { pub database_url: String }        // the scratch database the operator restored to point T
 #[derive(Debug)]
-pub enum AdminError { Held { until_lease_expiry: bool }, Deposed, Mismatch(Vec<SchemaVersion>), Source(String), Unavailable(String) }
+pub enum AdminError { Held { until_lease_expiry: bool }, Deposed, NotThisDeployment, Mismatch(Vec<SchemaVersion>), Source(String), Unavailable(String) }
 #[async_trait]
 pub trait DeploymentAdministration: Send + Sync + 'static {
     async fn schema_report(&self) -> Result<Vec<SchemaVersion>, AdminError>;
-    async fn recreate(&self, confirm: &DeploymentId) -> Result<(), AdminError>;
+    async fn recreate(&self, confirm: &DeploymentId) -> Result<Recreated, AdminError>; // Recreated { before: Option<LeaseTerm>, after: LeaseTerm }
+    async fn restorable(&self, grant: &LeaseGrant, source: &RestoreSource) -> Result<(), AdminError>;
     async fn adopt_restore(&self, grant: &LeaseGrant, source: &RestoreSource) -> Result<LeaseTerm, AdminError>;
 }
 ```
 
 It uses §1.1's `StoreIncarnation` and `LeaseTerm`, and declares no type of its own for them.
 
+As built (H-B), "the deployment's schemas" are `d_<D>`, `r_<D>` and one schema per fenced SQL store (`s<store>_<D>`, the leader's `SQL_STORES`). The Postgres adapter is given that list, as a `SchemaLayout` for each schema: its components, where its fence is, and its liveness tables. It never finds a deployment's schemas by a name pattern, because one deployment's name can end another's. `u_<D>` is in no layout.
+
+The liveness tables of `d_<D>` (`deployment_lease`, `deployment_replicas`, `leader_route`) hold no fact of the point T. A restore does not copy them: it keeps the live lease row at `grant.epoch`, gives it a fresh `store_incarnation`, and empties `leader_route`. The replica incarnations therefore never go back.
+
 Guarantees, each a case in the contract suite (memory and Postgres):
 - **`schema_report`** lists every registered `SchemaComponent` and writes nothing.
 - **`recreate`**:
   - refuses `Held` while the lease row's store-side deadline is in the future;
-  - refuses when `confirm` is not this deployment;
-  - drops and recreates both schemas in one transaction. The new lease row gets a fresh incarnation from the column default.
-  - is followed, in the command, by `deployment.recreated` in `AuditSink`.
+  - refuses `NotThisDeployment` when `confirm` is not this deployment;
+  - drops every schema of the deployment and makes its registered components again in one transaction. The new lease row gets a fresh incarnation from the column default. `r_<D>` belongs to event-stream: `recreate` calls its `PostgresStore::recreate_in` in the same transaction, which leaves an empty store whose fence is already at the new epoch, so the record store is never absent;
+  - never lets the epoch go back, because every fence assumes it only rises. The new lease row starts at the highest of the old lease epoch and every fence it could read, plus one, and each fence it makes again is seeded to that epoch. A process of the old deployment is therefore refused by the new stores, and its `keep_alive` is `Lost`;
+  - returns the term it ended and the new one (`Recreated`), which the command writes as `deployment.recreated` in `AuditSink`. As built (H-B), `AuditSink` is a port in `nessa-deployment` (`record(&AuditEvent { kind, initiator, fields })`, where an event cannot be built without its initiator; for an operator's command that is `operator:<login>` of the machine that ran it); its hosted adapter appends to `a_<D>.audit_events` (with the database user and client address the database saw), a schema no restore copies and no recreate drops. An audit write that fails, or does not answer within 30 seconds, fails the command, which says the recreate happened and reports no success.
+- **`restorable`** answers every refusal `adopt_restore` would give for this grant and source, and writes nothing. It is the same code as `adopt_restore` without the copy. The command asks it before it destroys any sandbox (§13.1 step 3), so a source that does not fit costs nothing; `adopt_restore` still checks again in its own transaction.
 - **`adopt_restore`** (§13):
   - refuses `Deposed` unless `grant` is the live lease;
-  - refuses `Source` when the scratch copy's schema versions differ from the cell's;
-  - in one transaction, replaces `d_<D>` and `r_<D>` with the scratch copies, writes the lease row as `(fresh incarnation, grant.epoch)`, raises every fence in the copied schemas to `grant.epoch`, and clears `leader_route`;
+  - refuses `Source` when the scratch copy's schema versions, tables or columns differ from the cell's, when the scratch copy is the cell's own running database (it can see a lock the cell's transaction holds; a point-in-time copy of the same cluster cannot, and is accepted), and when a fence in it is above `grant.epoch` (it is from another line, not from this deployment's past), and `Mismatch` when the cell's own versions are not this build's;
+  - in one transaction, replaces the rows of every schema of the deployment with the scratch copy's (the liveness tables excepted), sets every sequence to the scratch copy's value, writes the lease row as `(fresh incarnation, grant.epoch)` with its deadline moved one ttl ahead (a copy may take longer than one ttl), raises every fence in the copied schemas to `grant.epoch`, and clears `leader_route`;
   - returns the new `LeaseTerm`;
-  - is idempotent on `grant.epoch`: a second call with the same grant returns the term the first one wrote.
+  - is idempotent on `grant.epoch`: a second call with the same grant returns the term the first one wrote and copies nothing, whatever source it names. One grant restores once; another restore takes another grant.
 
 Further cases:
 - A replica that still holds epoch `grant.epoch - 1` is refused by every fence afterwards.
@@ -890,10 +912,6 @@ pub trait TenancyStore: Send + Sync + 'static {
     async fn read(&self, deployment: &DeploymentId) -> Result<Option<OrgTenancy>, TenancyError>;
     async fn list(&self) -> Result<Vec<OrgTenancy>, TenancyError>;
     async fn put(&self, expected: Option<Revision>, next: OrgTenancy) -> Result<TenancyApplied, TenancyError>;
-}
-#[async_trait]
-pub trait RuntimeFactory: Send + Sync + 'static {            // implemented in nessa-server composition (cell.rs)
-    async fn start(&self, tenancy: &OrgTenancy) -> Result<Arc<DeploymentRuntime>, StartError>;
 }
 ```
 
@@ -915,6 +933,20 @@ Guarantees:
 Runtime rules:
 - The runtime is the only holder of its deployment's stores. Nothing in a runtime holds another deployment's handle.
 - Every request re-checks `tenancy == Serving` through the runtime's `closing` watch. `DeploymentHost` trips that watch when the tenancy row leaves Serving (`ChangeNotify` on scope `tenancy`: wake, then read; plus a poll).
+
+Cell host rules (model `DeploymentHost`, page `docs/state/services/cells/deployment-host.md`; feature `design/features/gateway/cell-host.md`):
+- The host keeps one slot per deployment, changed only by `step`. A deployment has at most one factory start in flight or one runtime holding its stores in a process.
+- `admit` reads the tenancy row every time. A runtime is handed out only on a row read as Serving. Requests that arrive while a start is in flight wait for it; none starts a second one.
+- When `admit` or `observe` reads a row that is not Serving, the host calls `close` on the runtime and the slot is Closing. The slot is Idle again only after an unwanted start has come back and `stopped` has resolved, so a deployment that is resumed starts its next runtime after the last one let go of its stores.
+- A start runs in its own task, so a request that goes away does not cancel it. A start that fails or panics refuses with `Unavailable` every request that asked for it or waited while it was in flight, whether or not the row left Serving in between; the next request starts again. Each start has its own outcome, marked from the start's result alone. A request keeps the outcome of the start it asked for or joined until it is answered, and the host checks it, under the lock that marks outcomes, whenever that request is about to start, join or wait: a request whose start failed never starts or waits for another, whatever happened to the row or the slot in between. It is still handed a runtime that is already running, and still refused `Misdirected` when the row is not Serving. A start that comes back unwanted is closed and its waiters read the row again. A request that waits for an old runtime to stop is not refused by that runtime's fate; it reads the row again.
+- The host starts tasks and calls `close` only after it has released its lock, so a task dropped at process shutdown cannot wait on the host. A runtime whose `stopped` panics counts as stopped. A runtime whose `close` panics leaves its slot Closing for the life of the process.
+- The host puts no time bound on a start or a stop. The factory must bound `start`, a runtime must bound `stopped`, and a caller puts its own deadline on `admit`.
+- A runtime keeps running when its row is replaced by another Serving row (a higher placement epoch, or a suspend and resume the host never read). A runtime therefore must not keep the row's placement epoch or revision; `admit` answers from the row it has just read.
+- A panic in a runtime's `close` stays with that deployment: every other deployment found by the same observation is still closed, and the host still waits for the one that panicked to stop before its slot is free.
+- A read is applied only if its revision is not below the last one applied to that slot (no row counts as below every revision). An older read is read again, three times at most, then refused `Unavailable`. A failed read is refused `Unavailable` and changes nothing.
+- No slot is made for a deployment whose row is not Serving, so requests for unknown deployments hold no memory. A slot, once made, is kept for the life of the process: it holds the last revision applied.
+- The composition calls `observe` on each wake of `ChangeNotify` (scope `tenancy`) and on a poll. The host does not read the clock.
+- Idle runtimes are not stopped: a deployment's runtime does background work without requests. Stopping an idle one is a later policy with its own model.
 
 Postgres isolation, in the adapter only (`nessa-postgres/src/roles.rs`):
 - Each deployment has a role `nd_<id>` (`NOLOGIN`, `NOINHERIT`, no other attribute, member of nothing). `DeploymentRole::ensure` makes it and marks it (`COMMENT ON ROLE`). It refuses a role of that name that carries no mark, since it cannot show what such a role owns or was granted, and a marked role that has since gained an attribute, a membership, `CREATE` on the database, or that the login role inherits, directly or through another role (`pg_has_role(current_user, role, 'USAGE')`).
@@ -992,14 +1024,24 @@ pub struct UsageTotals { pub rows: Vec<UsageTotal>, pub total: UsageTotal, pub a
 #[async_trait]
 pub trait UsageQuery: Send + Sync + 'static {
     async fn summary(&self, window: &UsageWindow, by: &UsageGrouping) -> Result<UsageTotals, EgressStoreError>;
-    // P3-3c adds reconciled_through() and the unattributed total with their table
 }
+// UsageTotals also carries reconciled_through: Option<UtcDay> and unattributed: CostMicros (the window's provider_days)
 // crates/nessa-model-egress/src/application/reconcile.rs
+pub struct ReportAccess { pub provider: EgressProvider, pub key: ProviderKey, pub scope: String }   // admin credential, and the workspace (Anthropic) or project (OpenAI) only Nessa uses
+pub struct ReportAccount { pub payer_kind: PayerKind, pub payer_group: String, pub access: ReportAccess }
 #[async_trait]
-pub trait ProviderUsageReport: Send + Sync + 'static {       // adapters: Anthropic Usage & Cost Admin API, OpenAI usage API; fake for tests
-    async fn day(&self, payer: &Payer, provider: EgressProvider, day: UtcDay) -> Result<Option<ProviderDay>, ReportError>;  // None = not final yet
+pub trait ProviderUsageReport: Send + Sync + 'static {       // adapters in infrastructure/usage_reports/: Anthropic cost report, OpenAI costs, fake
+    async fn day(&self, access: &ReportAccess, day: UtcDay) -> Result<Option<ProviderDay>, ReportError>;  // None = not final yet
 }
-pub struct ProviderDay { pub cost: CostMicros, pub requests: u64 }
+pub struct ProviderDay { pub cost: CostMicros }
+#[async_trait]
+pub trait ReportAccounts: Send + Sync + 'static { async fn accounts(&self) -> Result<Vec<ReportAccount>, EgressStoreError>; }
+#[async_trait]
+pub trait ProviderDays: Send + Sync + 'static {              // on Ledger; the reconciler is the only writer
+    async fn last_day(&self, days: &PayerDays) -> Result<Option<UtcDay>, EgressStoreError>;
+    async fn first_day(&self, days: &PayerDays, proposed: UtcDay) -> Result<UtcDay, EgressStoreError>;  // kept once in provider_day_starts; an account with no row starts there
+    async fn record(&self, days: &PayerDays, day: UtcDay, provider: CostMicros) -> Result<DayRecorded, EgressStoreError>;  // Written(DayRecord) | Already | Open | Ahead
+}
 // nessa-issues::application::ports::IssueStore gains:
 fn activity(&self, organization: OrganizationId, from_ms: i64, to_ms: i64) -> IssueFuture<'_, Vec<IssueActivity>>;
 pub struct IssueActivity { pub owner: Owner, pub actor: Actor, pub created: u32, pub closed: u32 }  // closed = StatusChanged to done|canceled in the window
@@ -1018,11 +1060,14 @@ pub struct CreationCount { pub owner: Owner, pub creator: PrincipalId, pub count
 - Refusals: `invalid_request`, `usage_window_too_long`, `budget_subject_not_found` (the team filter), `budget_store_unavailable` (any of the three sources).
 - Feature file: `design/features/gateway/usage-summary.md`.
 
-**Reconciliation.** A `Scheduler` job runs on the leader of each deployment, daily, after the provider's day is final. For each payer and UTC day, it compares `ProviderUsageReport::day` with the ledger's `SUM(cost_micros)`.
-- It writes `provider_days(payer_kind, payer_id, provider, day, provider_micros, ledger_micros, unattributed_micros, checked_at_ms)`. The reconciler is the only writer.
-- It records an audit event and the metric `nessa.egress.reconcile_drift_micros`. Drift above max(1 %, $1) alerts.
-- Positive drift is written as `unattributed_micros` and, in the same transaction, added to the **organization** account's `settled` for the current period. For the org account, `CountersMatchLedger` is `settled == SUM(cost_micros) + SUM(unattributed_micros)` over that period.
-- Each payer account needs one provider key that only Nessa uses.
+**Reconciliation (P3-3c).** A `Scheduler` job (`reconcile_provider_days`) runs on the leader, hourly. For each report account it takes the UTC days from the day after its last written day (at most 31 a run; an account with no day yet starts at the last final day, which the ledger keeps as its first day until it is written) to the last day over for 48 hours, in order, and asks `ProviderUsageReport::day`; a day with no final report, an open permit or a failed report stops that account until the next run. Model: [UsageReconcile](../../state/services/gateway/usage-reconcile.md). Feature file: `design/features/gateway/usage-reconcile.md`.
+- `ProviderDays::record` is one transaction: refuse (`Open`) while the store clock is inside the day or any permit admitted in the day is open, and (`Ahead`) a day that is not the one after the account's last row; read the ledger's `SUM(cost_micros)` for the payer, provider and day; insert `provider_days(organization_id, payer_kind, payer_id, provider, day, provider_micros, ledger_micros, unattributed_micros, carried_micros, checked_at_ms)`; only if the insert landed, add `unattributed_micros = max(0, provider - ledger - carried in)` to the **organization** account's `settled` for the day and month the store clock gives. Carried in is the day before's `carried_micros`, and the day's own is `min(ledger, max(0, ledger + carried in - provider))`: the ledger counts a request on the day it was admitted and the provider may bill it on the next. A row is written once and never rewritten. Both tables are in `provider_days.sql`, part of the ledger schema and also run when a local ledger is opened, so a ledger made before them gets them.
+- For the org account, `CountersMatchLedger` is `settled == SUM(cost_micros) + SUM(unattributed_micros)`, the second sum over the rows whose `checked_at_ms` is in that period.
+- It records the metric `nessa.egress.reconcile_drift_micros` (provider minus ledger) per written day and warns when the drift is over max(1 %, $1). The audit event waits for `AuditSink` (P2-3 stage 3).
+- Report accounts are an operator file until the secret store carries them: `<namespace>/egress/report-accounts.json` (or `NESSA_EGRESS_REPORT_ACCOUNTS`), `{"finalAfterMs"?, "everyMs"?, "accounts": [{"payerKind": "team"|"organization", "payerGroup", "provider": "anthropic"|"openai", "adminKey", "scope"?}]}`, unknown fields refused, and so are a payer and provider named twice, one workspace or project named for two payers whatever their keys, and one admin key's default scope named for two payers (for OpenAI also the whole organization beside a project). Each payer needs a provider scope only Nessa uses: an Anthropic workspace (cost is reported per workspace, not per key; `""` is the default workspace) or an OpenAI project (`""` is the whole organization).
+- Adapters: Anthropic `GET /v1/organizations/cost_report` (`x-api-key` admin key, `group_by[]=workspace_id`, amounts in cents as decimal text), OpenAI `GET {base}/organization/costs` (admin key as bearer, `project_ids`, amounts in dollars). Both use the egress's provider base URLs. Amounts are parsed as decimal text and rounded up to the micro-dollar; a credit is taken off the day's sum, which is never under zero.
+- `usage.summary` answers `reconciledThrough` (the earliest of the last written days of the report accounts the file names now, null when there is none or one has no day yet; the composition gives the ledger the accounts in `UsageWindow::payers`) and `unattributedMicros` (the window's days, absent under a team filter).
+- The job runs where the leader opens the ledger, which today is a local deployment; a shared deployment gets it with its ledger (P2-H).
 
 ## 3. The ledger row
 
@@ -1303,6 +1348,8 @@ The cell manifest `deploy/hosted/cells/<cell>.toml` is non-secret. `render.mjs` 
 6. The egress starts (P2-H), or resumes D (P3), before the replicas. Every egress that serves D drops its cached term for D on the `ChangeNotify` wake on D's lease scope that the copy's commit sends, and reads it again before it forwards for D. The ledger `u_<D>` keeps the spend after T (`LedgerKeepsSpend`). Its refusal and revocation rows carry the old incarnation, so they never apply to restored turns (`NoStaleRowApplies`).
 7. The blob collector's grace is at least the restore window (`BlobsResolve`).
 8. The replicas start. The first acquire takes `grant.epoch + 1`.
+
+As built (H-B): the command checks the source with `restorable` between steps 2 and 3. It keeps the lease through step 5, because ending the sessions is a write to a fenced store at `grant.epoch`, and releases it last; `deployment.restored` is written right after the copy.
 
 Smoke: `deployment check`, then one sign-in and one turn. The HostedRestore baseline is 1059 states, with 16 probes.
 

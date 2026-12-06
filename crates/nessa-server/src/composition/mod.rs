@@ -86,11 +86,14 @@ mod remote_gateways;
 mod tunnel;
 mod voice;
 
+mod deployment_command;
+mod deployment_restore;
 mod egress;
 mod hosted;
 mod identity;
 mod profiles;
 mod runtime_config;
+mod sandbox_meter;
 mod sandboxes;
 mod stores;
 mod team_connectors;

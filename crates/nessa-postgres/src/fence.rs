@@ -10,9 +10,15 @@ pub struct Fence {
 
 impl Fence {
     pub fn new(table: &str) -> Self {
+        Self::at(table, "epoch")
+    }
+
+    pub(crate) fn at(table: &str, column: &str) -> Self {
         Self {
-            raise: format!("UPDATE {table} SET epoch = greatest(epoch, $1) RETURNING epoch"),
-            read: format!("SELECT epoch FROM {table} FOR SHARE"),
+            raise: format!(
+                "UPDATE {table} SET {column} = greatest({column}, $1) RETURNING {column}"
+            ),
+            read: format!("SELECT {column} FROM {table} FOR SHARE"),
         }
     }
 
@@ -26,6 +32,17 @@ impl Fence {
             .await?
             .get(0);
         Ok(epoch.against(read(fence)?))
+    }
+
+    pub(crate) async fn stored(
+        client: &(impl GenericClient + Sync),
+        table: &str,
+        column: &str,
+    ) -> Result<Option<i64>, tokio_postgres::Error> {
+        client
+            .query_one(&format!("SELECT max({column}) FROM {table}"), &[])
+            .await?
+            .try_get(0)
     }
 
     pub async fn check(

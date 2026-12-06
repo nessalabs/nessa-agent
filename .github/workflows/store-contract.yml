@@ -58,14 +58,20 @@ jobs:
         run: |
           cargo build -p nessa-server --bin nessa
           cargo build -p nessa-kms-aws --features fake --bins
+          cargo build -p nessa-sandbox-runner --bins
       - name: Build the tenancy race example
         run: cargo build -p nessa-postgres --example tenancy_chaos
       - name: Run the two-replica check
-        run: node verification/desktop/scripts/two-replica.mjs --only leaderKill,leaderKillMidSave,leaderRelay,leaderZombie,hostedFailover,tenancyRace,secretsFailover --rounds 3 --out "${{ runner.temp }}/two-replica.json"
+        run: node verification/desktop/scripts/two-replica.mjs --only leaderKill,leaderKillMidSave,leaderRelay,leaderZombie,hostedFailover,schemaRefusal,hostedRestore,tenancyRace,secretsFailover,sandboxAdopt --rounds 3 --out "${{ runner.temp }}/two-replica.json"
+        timeout-minutes: 10
+      - name: Run sandbox chaos on two replicas
+        run: node verification/desktop/scripts/enterprise-chaos.mjs --only leaderKill,sandboxCrash,runnerZombie,lostStart --waves 12 --seed "${{ github.run_number }}" --out "${{ runner.temp }}/sandbox-chaos.json"
         timeout-minutes: 10
       - if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: two-replica-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/two-replica.json
+          path: |
+            ${{ runner.temp }}/two-replica.json
+            ${{ runner.temp }}/sandbox-chaos.json
           if-no-files-found: ignore

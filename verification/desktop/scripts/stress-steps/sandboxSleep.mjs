@@ -78,13 +78,41 @@ export default async function sandboxSleepStep(run, step, failures) {
         : null
     if (found !== text)
       say(`the woken workspace holds ${JSON.stringify(found)} for the first turn's file`)
+    const measures = stack.measures()
+    const read = (measure, phase = null) =>
+      measures
+        .filter((each) => each.measure === measure && each.phase === phase)
+        .map((each) => each.value)
+    const hello = read("nessa.sandbox.wake.duration", "hello")
+    const providerStart = read("nessa.sandbox.wake.duration", "provider_start")
+    const snapshotBytes = read("nessa.sandbox.snapshot.bytes")
+    const awakeSeconds = read("nessa.sandbox.awake.seconds")
+    if (read("nessa.sandbox.wakes").length !== 2 || hello.length !== 2)
+      say(
+        `two wakes were measured as ${read("nessa.sandbox.wakes").length} wakes and ${hello.length} hellos`,
+      )
+    if (
+      providerStart.length !== 2 ||
+      hello.some((seconds, at) => seconds < providerStart[at])
+    )
+      say(
+        `the wakes' provider starts ${JSON.stringify(providerStart)} do not fit inside their hellos ${JSON.stringify(hello)}`,
+      )
+    if (snapshotBytes.length !== 1 || !(snapshotBytes[0] > 0))
+      say(`the sleep's snapshot was measured as ${JSON.stringify(snapshotBytes)} bytes`)
+    if (read("nessa.sandbox.snapshot.duration").length !== 1)
+      say("the sleep's snapshot was not timed once")
+    if (awakeSeconds.length !== 1 || !(awakeSeconds[0] * 1000 >= IDLE_MS))
+      say(
+        `the first generation's awake time was measured as ${JSON.stringify(awakeSeconds)} s, under its ${IDLE_MS} ms idle budget`,
+      )
     log(
       `sandboxSleep: generation ${first} slept, ${first + 1} woke and answered in ${woke} ms`,
     )
     if (run.evidence)
       writeFileSync(
         join(run.evidence, "sandbox-sleep.json"),
-        `${JSON.stringify({ idleMs: IDLE_MS, states: [...seen], wakeAndTurnMs: woke }, null, 2)}\n`,
+        `${JSON.stringify({ idleMs: IDLE_MS, states: [...seen], wakeAndTurnMs: woke, hello, providerStart, snapshotBytes, awakeSeconds }, null, 2)}\n`,
       )
   } catch (error) {
     say(`the sandbox sleep check failed: ${explain(error)}`)

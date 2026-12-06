@@ -12,10 +12,18 @@ impl Element {
         self.children.iter().find(|child| child.name == name)
     }
 
-    pub fn items<'a>(&'a self, set: &str) -> impl Iterator<Item = &'a Element> {
+    fn listed<'a>(&'a self, set: &str, entry: &'static str) -> impl Iterator<Item = &'a Element> {
         self.child(set)
             .into_iter()
-            .flat_map(|set| set.children.iter().filter(|child| child.name == "item"))
+            .flat_map(move |set| set.children.iter().filter(move |child| child.name == entry))
+    }
+
+    pub fn items<'a>(&'a self, set: &str) -> impl Iterator<Item = &'a Element> {
+        self.listed(set, "item")
+    }
+
+    pub fn members<'a>(&'a self, set: &str) -> impl Iterator<Item = &'a Element> {
+        self.listed(set, "member")
     }
 
     pub fn text_of(&self, name: &str) -> &str {
@@ -50,7 +58,6 @@ fn unescape(text: &str) -> Option<String> {
     Some(plain)
 }
 
-#[cfg(feature = "contract-tests")]
 pub fn escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {

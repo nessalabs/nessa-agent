@@ -1,0 +1,53 @@
+# Usage and cost limits in the desktop
+
+## User intent
+
+An organization admin opens Settings › Teams › Usage & limits and sees what
+the organization spent in a period, by team and by person, with the chats
+started and the tasks created and closed. The admin sets, changes or removes
+a cost limit on the organization, a team or a person, from that table or
+from a team's page. When a limit ends a turn, the chat says so in one line.
+A member sees none of the amounts.
+
+The limits, their counters and who may read them are the gateway's
+(`design/features/gateway/budget-limits.md`,
+`docs/state/services/gateway/cost-limits.md`). The window reads
+`budget.list` and `usage.summary`, shows what they answer, and sends
+`budget.set` and `budget.remove` naming the revision it read. The mock Saurav
+approved on 2026-12-06 is `claude.ai/artifact/KBKmxmKdrysJJpBZJhL8Bj`; the
+window's own chart is
+[the state page](../../../docs/state/services/desktop/workspace/usage-limits.md).
+
+## Requirements
+
+- **USAGE-001** [property]: The limit editor sends one change at a time. An answer to an older change moves nothing, a refusal keeps the scope, the period and what was typed, a change is sent only for an amount that parses to cents, nothing but its own answer moves a change in flight, and every limit the gateway holds opens as an amount Save accepts.
+- **USAGE-002**: A change names the revision the window last read or learned and a request id minted once for that change; after a refusal or a settle the limits are read again, and `revision_conflict` shows as "changed just now".
+  Required scenarios: names-revision-and-one-request-id, rereads-after-refusal
+- **USAGE-003**: A limit shows only its share as a percent; the amount, what was spent and the reset day show in the editor. A scope with a day and a month limit shows the fuller one.
+  Required scenarios: quiet-limit-cell, editor-shows-detail
+- **USAGE-004**: The period and the grouping are each one button that names the current choice and opens the others; picking one reads that window or grouping, and an answer to an older pick is not shown.
+  Required scenarios: one-button-filters, older-read-dropped
+- **USAGE-005**: Rows are the gateway's: cost, chats started, tasks created and tasks closed per team or person, sorted by cost, a team row opening its people; the days of the period are drawn as bars from one organization total per UTC day.
+  Required scenarios: rows-as-answered, team-opens-people, bars-per-day
+- **USAGE-006**: When the gateway refuses the reads as forbidden the tab says only an admin sees usage, and the team page shows no cost limit section and no cost limit item.
+  Required scenarios: member-sees-no-amounts
+- **USAGE-007**: A turn the gateway ended as `budgetExhausted` shows one line naming whose limit it was, with Change limit only where the window may open Usage & limits.
+  Required scenarios: chat-line
+- **USAGE-008**: A read the tab or the team page's cost limit section depends on that fails for any reason but forbidden shows one line with Try again, which asks again for every read that failed; limits cannot be changed until the limits read answers. Limits that could not be read again after a change are treated as unread, not shown as they were.
+  Required scenarios: limits-read-retried, team-limit-read-retried, limits-reread-retried
+
+## Plan
+
+- [x] `model` Money, limits, the editor step and the UTC windows as pure functions in `src/desktop/usage/model`.
+- [x] `filter` A quiet tone for `ChoiceMenu`, the one button-then-menu control.
+- [x] `tab` `usage-gateway.ts`, the Usage & limits tab and the limit editor.
+- [x] `team-page` Cost limit section and the person menu item.
+- [x] `chat-line` `CostLimitLine`, the line a chat shows.
+- [ ] `chat-wire` Show the line in a chat once `ConversationMessage.budgetExhausted` leaves `docs/design/logical-gateway/pending-wire.json`.
+- [x] `stress` Step `usageTab`.
+
+## Verification
+
+- `src/desktop/usage/model/*.test.ts`, `src/desktop/usage/ui/usage-ui.test.tsx`, `src/desktop/settings/ui/usage-tab.test.tsx`, `src/desktop/settings/adapters/usage-gateway.test.ts`.
+- Stress step `usageTab` (`verification/desktop/scripts/stress-steps/usageTab.mjs`).
+- The window over a fake gateway for screenshots: `verification/desktop/fixtures/cost-limits/`.

@@ -154,6 +154,73 @@ async fn a_sweep_journals_a_hosted_session_past_its_token_end_as_credential_expi
 }
 
 #[tokio::test]
+async fn spec_dadm_004_a_restore_ends_every_session_in_one_journal_record() {
+    let directory = private_directory();
+    let path = directory.path().join("restored.jsonl");
+    let store = PersistentSessions::open(journal(&path), 100).unwrap();
+    for (id, credential) in [("a", "first"), ("b", "second")] {
+        let session = BrowserSessionState::new(
+            CredentialId::new(credential).unwrap(),
+            session_origin("https://127.0.0.1:1443"),
+            100,
+        )
+        .unwrap();
+        store.insert(id.repeat(64), session, None, 100).await.unwrap();
+    }
+    assert!(matches!(
+        store.remove_all(150, RemovalReason::SignOut).await,
+        Err(AccessError::Unavailable)
+    ));
+    assert_eq!(
+        store.remove_all(150, RemovalReason::Restored).await.unwrap(),
+        2
+    );
+    assert_eq!(
+        store.remove_all(160, RemovalReason::Restored).await.unwrap(),
+        0
+    );
+    for id in ["a", "b"] {
+        assert!(store.get(id.repeat(64)).await.unwrap().is_none());
+    }
+    drop(store);
+
+    let text = journal_text(&path).unwrap();
+    assert_eq!(text.matches("\"Restored\"").count(), 2, "{text}");
+    assert_eq!(text.lines().count(), 3, "{text}");
+    let reopened = PersistentSessions::open(journal(&path), 200).unwrap();
+    assert!(reopened.get("a".repeat(64)).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn spec_dadm_004_a_restored_record_that_keeps_a_session_is_refused_on_replay() {
+    let directory = private_directory();
+    let path = directory.path().join("partly-restored.jsonl");
+    let store = PersistentSessions::open(journal(&path), 100).unwrap();
+    for (id, credential) in [("a", "first"), ("b", "second")] {
+        let session = BrowserSessionState::new(
+            CredentialId::new(credential).unwrap(),
+            session_origin("https://127.0.0.1:1443"),
+            100,
+        )
+        .unwrap();
+        store.insert(id.repeat(64), session, None, 100).await.unwrap();
+    }
+    drop(store);
+    let text = journal_text(&path).unwrap();
+    let first: serde_json::Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
+    let partial = serde_json::json!({
+        "at": 150,
+        "changes": [{
+            "id": "a".repeat(64),
+            "before": first["changes"][0]["after"].clone(),
+            "reason": "Restored"
+        }]
+    });
+    write_journal(&path, format!("{text}{partial}\n")).unwrap();
+    assert!(PersistentSessions::open(journal(&path), 200).is_err());
+}
+
+#[tokio::test]
 async fn public_verifier_admits_only_sessions_bound_to_the_public_origin() {
     let credential_id = CredentialId::new("credential").unwrap();
     let store = MemorySessions::default();

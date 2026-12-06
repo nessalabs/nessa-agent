@@ -36,10 +36,35 @@ pub struct Environment {
     sandbox_provider: Option<SandboxProviderConfig>,
 }
 
+/// Where a `local-process` runner dials the leader, read once from
+/// `NESSA_SANDBOX_RUNNER_URL`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SandboxRunnerAddress {
+    pub url: String,
+    pub host: String,
+    pub port: u16,
+}
+
+impl SandboxRunnerAddress {
+    fn parse(url: String) -> Option<Self> {
+        let authority = url.strip_prefix("ws://")?.split('/').next()?;
+        let (host, port) = authority.rsplit_once(':')?;
+        if host.is_empty() {
+            return None;
+        }
+        Some(Self {
+            host: host.to_owned(),
+            port: port.parse().ok()?,
+            url,
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SandboxProviderConfig {
     LocalProcess {
         runner: PathBuf,
+        runner_address: Option<SandboxRunnerAddress>,
         timing: SandboxTimingConfig,
     },
 }
@@ -72,6 +97,51 @@ impl std::fmt::Debug for SharedDeployment {
             .field("lease_ttl", &self.lease_ttl)
             .finish_non_exhaustive()
     }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct DeploymentDatabase {
+    pub database_url: String,
+    pub deployment: nessa_deployment::DeploymentId,
+}
+
+impl std::fmt::Debug for DeploymentDatabase {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("DeploymentDatabase")
+            .field("deployment", &self.deployment)
+            .finish_non_exhaustive()
+    }
+}
+
+impl DeploymentDatabase {
+    pub fn from_system() -> Result<Option<Self>, EnvironmentError> {
+        Self::load(&super::source::SystemEnv)
+    }
+
+    pub fn load(source: &impl EnvSource) -> Result<Option<Self>, EnvironmentError> {
+        deployment_database(
+            source,
+            "NESSA_DEPLOYMENT_DATABASE_URL needs NESSA_DEPLOYMENT_ID",
+        )
+    }
+}
+
+fn deployment_database(
+    source: &impl EnvSource,
+    incomplete: &'static str,
+) -> Result<Option<DeploymentDatabase>, EnvironmentError> {
+    let Some(database_url) = read_optional(source, key::DEPLOYMENT_DATABASE_URL)? else {
+        return Ok(None);
+    };
+    let deployment =
+        read_optional(source, key::DEPLOYMENT_ID)?.ok_or(EnvironmentError::Backend(incomplete))?;
+    let deployment = nessa_deployment::DeploymentId::new(deployment)
+        .map_err(|_| EnvironmentError::Backend("NESSA_DEPLOYMENT_ID is not a valid id"))?;
+    Ok(Some(DeploymentDatabase {
+        database_url,
+        deployment,
+    }))
 }
 
 impl Environment {
@@ -259,6 +329,13 @@ fn load_sandbox_provider(
             Some(runner) if std::path::Path::new(&runner).is_absolute() => {
                 Ok(Some(SandboxProviderConfig::LocalProcess {
                     runner: PathBuf::from(runner),
+                    runner_address: read_optional(source, key::SANDBOX_RUNNER_URL)?
+                        .map(|url| {
+                            SandboxRunnerAddress::parse(url).ok_or(EnvironmentError::Backend(
+                                "NESSA_SANDBOX_RUNNER_URL must be ws://host:port/path",
+                            ))
+                        })
+                        .transpose()?,
                     timing: SandboxTimingConfig {
                         idle_sleep: read_millis(source, key::SANDBOX_IDLE_SLEEP_MS)?,
                         wake: read_millis(source, key::SANDBOX_WAKE_MS)?,
@@ -298,7 +375,12 @@ fn read_millis(
 fn load_shared_deployment(
     source: &impl EnvSource,
 ) -> Result<Option<SharedDeployment>, EnvironmentError> {
-    let Some(database_url) = read_optional(source, key::DEPLOYMENT_DATABASE_URL)? else {
+    const INCOMPLETE: &str = "NESSA_DEPLOYMENT_DATABASE_URL needs NESSA_DEPLOYMENT_ID, NESSA_REPLICA_SLOT and NESSA_WORKLOAD_IDENTITY_DIR";
+    let Some(DeploymentDatabase {
+        database_url,
+        deployment,
+    }) = deployment_database(source, INCOMPLETE)?
+    else {
         for variable in [
             key::DEPLOYMENT_ID,
             key::REPLICA_SLOT,
@@ -316,12 +398,8 @@ fn load_shared_deployment(
         return Ok(None);
     };
     let required = |variable: &'static str| -> Result<String, EnvironmentError> {
-        read_optional(source, variable)?.ok_or(EnvironmentError::Backend(
-            "NESSA_DEPLOYMENT_DATABASE_URL needs NESSA_DEPLOYMENT_ID, NESSA_REPLICA_SLOT and NESSA_WORKLOAD_IDENTITY_DIR",
-        ))
+        read_optional(source, variable)?.ok_or(EnvironmentError::Backend(INCOMPLETE))
     };
-    let deployment = nessa_deployment::DeploymentId::new(required(key::DEPLOYMENT_ID)?)
-        .map_err(|_| EnvironmentError::Backend("NESSA_DEPLOYMENT_ID is not a valid id"))?;
     let slot = nessa_deployment::SlotId::new(required(key::REPLICA_SLOT)?)
         .map_err(|_| EnvironmentError::Backend("NESSA_REPLICA_SLOT is not a valid id"))?;
     let lease_ttl = match read_optional(source, key::LEASE_TTL_MS)? {
@@ -465,6 +543,41 @@ mod tests {
     use crate::env::{MockEnv, HOST, PORT, STAGE, VERSION};
 
     #[test]
+    fn spec_dadm_002_administration_needs_only_the_database_and_the_deployment_id() {
+        let source = MockEnv::new()
+            .set(key::DEPLOYMENT_DATABASE_URL, "postgres://cell/nessa")
+            .set(key::DEPLOYMENT_ID, "team-a");
+        let settings = DeploymentDatabase::load(&source)
+            .expect("the two settings are enough")
+            .expect("a deployment is named");
+        assert_eq!(settings.database_url, "postgres://cell/nessa");
+        assert_eq!(settings.deployment.as_str(), "team-a");
+        assert!(!format!("{settings:?}").contains("postgres://"));
+        assert_eq!(
+            Environment::load(&source).err(),
+            Some(EnvironmentError::Backend(
+                "NESSA_DEPLOYMENT_DATABASE_URL needs NESSA_DEPLOYMENT_ID, NESSA_REPLICA_SLOT and NESSA_WORKLOAD_IDENTITY_DIR"
+            ))
+        );
+        assert_eq!(DeploymentDatabase::load(&MockEnv::new()), Ok(None));
+        assert_eq!(
+            DeploymentDatabase::load(
+                &MockEnv::new().set(key::DEPLOYMENT_DATABASE_URL, "postgres://cell/nessa")
+            ),
+            Err(EnvironmentError::Backend(
+                "NESSA_DEPLOYMENT_DATABASE_URL needs NESSA_DEPLOYMENT_ID"
+            ))
+        );
+        let replica = source
+            .set(key::REPLICA_SLOT, "a")
+            .set(key::WORKLOAD_IDENTITY_DIR, "/run/nessa/workload");
+        let serving = Environment::load(&replica).expect("a replica's settings");
+        let shared = serving.shared_deployment().expect("shared");
+        assert_eq!(shared.database_url, settings.database_url);
+        assert_eq!(shared.deployment, settings.deployment);
+    }
+
+    #[test]
     fn dev_stage_defaults_when_env_unset() {
         let config = Environment::load(&MockEnv::new()).expect("defaults");
         let expected = if cfg!(debug_assertions) {
@@ -534,6 +647,24 @@ mod tests {
             Environment::load(&local).unwrap().sandbox_provider(),
             Some(&SandboxProviderConfig::LocalProcess {
                 runner: runner.clone(),
+                runner_address: None,
+                timing: SandboxTimingConfig::default(),
+            })
+        );
+        assert_eq!(
+            Environment::load(&local.clone().set(
+                key::SANDBOX_RUNNER_URL,
+                "ws://127.0.0.1:9/v1/sandbox-runner"
+            ))
+            .unwrap()
+            .sandbox_provider(),
+            Some(&SandboxProviderConfig::LocalProcess {
+                runner: runner.clone(),
+                runner_address: Some(SandboxRunnerAddress {
+                    url: "ws://127.0.0.1:9/v1/sandbox-runner".to_owned(),
+                    host: "127.0.0.1".to_owned(),
+                    port: 9,
+                }),
                 timing: SandboxTimingConfig::default(),
             })
         );
@@ -547,6 +678,7 @@ mod tests {
             Environment::load(&timed).unwrap().sandbox_provider(),
             Some(&SandboxProviderConfig::LocalProcess {
                 runner: runner.clone(),
+                runner_address: None,
                 timing: SandboxTimingConfig {
                     idle_sleep: Some(Duration::from_millis(2000)),
                     wake: Some(Duration::from_millis(3000)),
@@ -558,6 +690,13 @@ mod tests {
         for refused in [
             local.clone().set(key::SANDBOX_IDLE_SLEEP_MS, "0"),
             local.clone().set(key::SANDBOX_WAKE_MS, "soon"),
+            local
+                .clone()
+                .set(key::SANDBOX_RUNNER_URL, "https://team.test/runner"),
+            local
+                .clone()
+                .set(key::SANDBOX_RUNNER_URL, "ws://team.test/runner"),
+            local.clone().set(key::SANDBOX_RUNNER_URL, "ws://:9/runner"),
             MockEnv::new()
                 .set(STAGE, "alpha")
                 .set(SANDBOX_PROVIDER, "local-process")

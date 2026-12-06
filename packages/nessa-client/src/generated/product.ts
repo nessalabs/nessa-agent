@@ -7550,6 +7550,7 @@ export const conversationEventMetadataRules = [
         "injected",
         "settled",
         "cancelled",
+        "not_resumed",
         "waiting_permission",
         "permission_cancelled",
         "permission_declined",
