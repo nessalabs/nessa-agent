@@ -1,11 +1,7 @@
-/* Devices › Add a cloud › AWS (`aws-setup.tsx`): one reading column of the
-   kit's flat settings rows, a short form, and one line of actions. */
-
 .aws-setup {
   gap: 24px;
 }
 
-/* Each page of the setup arrives once: a short rise, never on a poll. */
 .aws-page {
   display: flex;
   flex-direction: column;
@@ -53,7 +49,6 @@
   opacity: 0.6;
 }
 
-/* The radio is the control; the row's check is how it shows. */
 .aws-profile-radio {
   position: absolute;
   width: 1px;
@@ -120,7 +115,6 @@
   font-size: var(--desktop-text-footnote);
 }
 
-/* A step not reached yet waits quietly under the one being worked on. */
 .aws-work-row[data-state="waiting"] {
   opacity: 0.45;
 }
