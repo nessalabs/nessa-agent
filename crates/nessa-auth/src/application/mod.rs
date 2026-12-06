@@ -38,14 +38,18 @@
 //! says “admin” is never permission to update a membership.
 
 pub mod app_credential;
+#[cfg(feature = "contract-tests")]
+pub mod contract_tests;
 pub mod credential_admin;
 mod credential_journal;
 pub mod credential_registry;
 pub mod directory_feed;
 pub mod dto;
 pub mod group_admin;
+pub mod hosted_people;
 /// Hosted sign-in: identity tokens from an OpenID Connect provider.
 pub mod identity_verifier;
+pub mod managed_people;
 mod mapping;
 pub mod org_link;
 pub mod org_offers;

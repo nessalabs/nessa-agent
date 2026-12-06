@@ -1,8 +1,8 @@
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{path::Path, sync::Arc};
 
 use async_trait::async_trait;
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_aws::{AwsCredentials, AwsKeys, InstanceRoleKeys, SecretValue, StaticKeys};
+use nessa_aws::AwsCredentials;
 use nessa_deployment::Epoch;
 use nessa_gateway::env::Environment;
 use nessa_kms_aws::{Kms, KmsConfig, DEFAULT_CALL_TIMEOUT};
@@ -19,6 +19,7 @@ use nessa_secrets::{
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
+use super::super::aws;
 use super::super::leader::{Leader, SECRETS};
 use crate::core::RunError;
 
@@ -48,24 +49,7 @@ pub(crate) fn principal(config: &Environment) -> String {
 }
 
 fn aws_keys() -> Result<Arc<dyn AwsCredentials>, RunError> {
-    match (
-        variable("AWS_ACCESS_KEY_ID"),
-        variable("AWS_SECRET_ACCESS_KEY"),
-    ) {
-        (Some(access_key), Some(secret)) => Ok(Arc::new(StaticKeys(AwsKeys {
-            access_key,
-            secret_key: SecretValue::new(secret),
-            session_token: variable("AWS_SESSION_TOKEN").map(SecretValue::new),
-            expires_at_ms: None,
-        }))),
-        (None, None) => Ok(Arc::new(
-            InstanceRoleKeys::new(nessa_aws::METADATA_SERVICE, Duration::from_secs(5))
-                .map_err(|error| failed("instance role")(&error))?,
-        )),
-        _ => Err(failed("AWS keys")(
-            &"AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are set together or not at all",
-        )),
-    }
+    aws::credentials().map_err(|none| failed(none.what)(&none.why))
 }
 
 type Wraps = (Arc<dyn KeyWrap>, Arc<dyn KeyWrap>);
