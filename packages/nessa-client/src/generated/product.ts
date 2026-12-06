@@ -5130,6 +5130,157 @@ export interface CloudChoice {
   /** The cloud chosen for new thread VMs. */
   cloud: Cloud
 }
+/** Typed refusals of the AWS setup methods. Unavailable: this gateway does not offer the setup. Not open: no setup is open. Moved on: the press named a setup or an attempt that is over. Denied, unavailable and stuck say why opening the profile's AWS clients or reading the release failed. Audit unavailable: the record of who asked for a change in AWS could not be kept, so the change was not asked for or its record is missing. */
+export const AwsSetupErrorCode = {
+  InvalidRequest: "invalid_request",
+  AwsSetupUnavailable: "aws_setup_unavailable",
+  AwsSetupNotOpen: "aws_setup_not_open",
+  AwsSetupMovedOn: "aws_setup_moved_on",
+  AwsProfileUnknown: "aws_profile_unknown",
+  AwsRegionNeeded: "aws_region_needed",
+  AwsDenied: "aws_denied",
+  AwsUnavailable: "aws_unavailable",
+  AwsStackStuck: "aws_stack_stuck",
+  AwsAuditUnavailable: "aws_audit_unavailable",
+} as const
+export type AwsSetupErrorCode = (typeof AwsSetupErrorCode)[keyof typeof AwsSetupErrorCode]
+/** How an AWS profile gets its keys. */
+export const AwsProfileKind = {
+  Keys: "keys",
+  SingleSignOn: "singleSignOn",
+  AssumedRole: "assumedRole",
+  Process: "process",
+  Other: "other",
+} as const
+export type AwsProfileKind = (typeof AwsProfileKind)[keyof typeof AwsProfileKind]
+/** One AWS profile found on this computer. */
+export interface AwsProfile {
+  /** Profile name as the AWS files spell it. */
+  name: string
+  /** Region the profile names, when it names one. */
+  region?: string
+  /** How the profile gets its keys. */
+  kind: AwsProfileKind
+}
+/** The AWS profiles this computer has. */
+export interface AwsProfilesResult {
+  /** Profiles in the AWS config and credentials files, in file order. At most 64. */
+  profiles: AwsProfile[]
+  /** True when the files hold more profiles than are listed. */
+  truncated: boolean
+}
+/** Where the AWS team gateway setup stands. */
+export const AwsSetupStep = {
+  Looking: "looking",
+  Foreign: "foreign",
+  Offering: "offering",
+  Planning: "planning",
+  Shown: "shown",
+  Executing: "executing",
+  Following: "following",
+  Protecting: "protecting",
+  Verifying: "verifying",
+  Removable: "removable",
+  Removing: "removing",
+  Ready: "ready",
+  Undone: "undone",
+  NotServing: "notServing",
+} as const
+export type AwsSetupStep = (typeof AwsSetupStep)[keyof typeof AwsSetupStep]
+/** What the setup offers to do to the stack. */
+export const AwsSetupOffer = { Create: "create", Update: "update" } as const
+export type AwsSetupOffer = (typeof AwsSetupOffer)[keyof typeof AwsSetupOffer]
+/** What a change set does to one resource. */
+export const AwsChangeAction = { Add: "add", Modify: "modify", Remove: "remove" } as const
+export type AwsChangeAction = (typeof AwsChangeAction)[keyof typeof AwsChangeAction]
+/** One resource a change set would change. */
+export interface AwsChange {
+  /** What happens to the resource. */
+  action: AwsChangeAction
+  /** The resource's name in the template. */
+  logicalId: string
+  /** The resource's CloudFormation type. */
+  kind: string
+  /** True when the change replaces the resource instead of changing it in place. */
+  replaces: boolean
+}
+/** Why the setup's last step did not finish. */
+export interface AwsSetupTrouble {
+  /** Stable code for the kind of trouble. */
+  code: string
+  /** What AWS or this computer said. */
+  message: string
+}
+/** The AWS team gateway setup as the gateway holds it. */
+export interface AwsSetupView {
+  /** Names this setup; a press must carry it. */
+  setup: number
+  /** Names this attempt within the setup; a press must carry it. */
+  run: number
+  /** The AWS profile the setup uses. */
+  profile: string
+  /** The AWS region the setup works in. */
+  region: string
+  /** The Nessa release the setup installs. */
+  release: string
+  /** Where the setup stands. */
+  step: AwsSetupStep
+  /** What is offered, planned or shown, when the step has one. */
+  offer?: AwsSetupOffer
+  /** The changes of the change set being shown or applied. At most 256. */
+  changes: AwsChange[]
+  /** True when the change set holds more changes than are listed. */
+  truncated: boolean
+  /** Why the last step did not finish, when it did not. */
+  trouble?: AwsSetupTrouble
+}
+/** The setup after a request. */
+export interface AwsSetupResult {
+  /** The setup after the request was taken. */
+  setup: AwsSetupView
+}
+/** The open AWS setup, when there is one. */
+export interface AwsSetupReadResult {
+  /** The open setup, absent when none is open. */
+  setup?: AwsSetupView
+}
+/** Open a setup for one AWS profile, leaving any earlier one. */
+export interface AwsSetupBeginParams {
+  /** The AWS profile to use. */
+  profile: string
+  /** The region to work in when the profile names none or another is wanted. */
+  region?: string
+}
+/** What the admin fills in for a first setup. */
+export interface AwsSetupForm {
+  /** The name the gateway will answer at. */
+  gatewayAddress: string
+  /** The Route 53 zone that holds the name, when AWS should make the record. */
+  hostedZoneId?: string
+  /** The first admin's email address. */
+  adminEmail: string
+}
+/** Ask AWS for the change set of what is offered. */
+export interface AwsSetupPlanParams {
+  /** The setup the window saw. */
+  setup: number
+  /** The attempt the window saw. */
+  run: number
+  /** The form, for a first setup. */
+  form?: AwsSetupForm
+}
+/** A press on the setup the window saw. */
+export interface AwsSetupPressParams {
+  /** The setup the window saw. */
+  setup: number
+  /** The attempt the window saw. */
+  run: number
+}
+/** Close a setup; AWS keeps whatever it was doing. */
+export interface AwsSetupCloseParams {
+  /** The setup to close. */
+  setup: number
+}
 /** Lifecycle state of a persistent cloud gateway VM. */
 export const CloudBoxState = {
   Provisioning: "provisioning",
@@ -7348,7 +7499,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 262,
+  maxReadyMethods: 271,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7749,6 +7900,15 @@ export const ProductMethod = {
   CloudRead: "cloud.read",
   CloudChoose: "cloud.choose",
   PreviewOpen: "preview.open",
+  CloudAwsProfiles: "cloud.aws.profiles",
+  CloudAwsBegin: "cloud.aws.begin",
+  CloudAwsRead: "cloud.aws.read",
+  CloudAwsPlan: "cloud.aws.plan",
+  CloudAwsBack: "cloud.aws.back",
+  CloudAwsApprove: "cloud.aws.approve",
+  CloudAwsRemove: "cloud.aws.remove",
+  CloudAwsAgain: "cloud.aws.again",
+  CloudAwsClose: "cloud.aws.close",
   CloudBoxesList: "cloud.boxes.list",
   CloudBoxesCreate: "cloud.boxes.create",
   CloudBoxesEnsure: "cloud.boxes.ensure",
@@ -8034,6 +8194,15 @@ export const productReadyMethods = [
   "cloud.read",
   "cloud.choose",
   "preview.open",
+  "cloud.aws.profiles",
+  "cloud.aws.begin",
+  "cloud.aws.read",
+  "cloud.aws.plan",
+  "cloud.aws.back",
+  "cloud.aws.approve",
+  "cloud.aws.remove",
+  "cloud.aws.again",
+  "cloud.aws.close",
   "cloud.boxes.list",
   "cloud.boxes.create",
   "cloud.boxes.ensure",
@@ -8300,6 +8469,15 @@ export const productMethodGrants = {
   "cloud.read": "credential.manage",
   "cloud.choose": "credential.manage",
   "preview.open": "credential.manage",
+  "cloud.aws.profiles": "credential.manage",
+  "cloud.aws.begin": "credential.manage",
+  "cloud.aws.read": "credential.manage",
+  "cloud.aws.plan": "credential.manage",
+  "cloud.aws.back": "credential.manage",
+  "cloud.aws.approve": "credential.manage",
+  "cloud.aws.remove": "credential.manage",
+  "cloud.aws.again": "credential.manage",
+  "cloud.aws.close": "credential.manage",
   "cloud.boxes.list": "credential.manage",
   "cloud.boxes.create": "credential.manage",
   "cloud.boxes.ensure": "credential.manage",
