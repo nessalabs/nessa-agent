@@ -53,7 +53,6 @@ break the audit store between two statements of one command.
 - [x] `start` `RootSource` in `composition/sandboxes.rs`: who may make up a root.
 - [x] `stress` step `sandboxRootImport`.
 - [ ] `egress` After a replacement, certificates signed by the old root stay valid for at most a day. The sandbox egress has to trust both roots for that long (§11.1); today it trusts the stored one. Owner: the sandbox egress listener (P2-6).
-- [ ] `offline` `deploy/hosted/workload/issue.sh`, the offline script that makes the root next to the replica CA, comes with the hosted image.
 - [x] `owed` The import's evidence is stored with the root until its audit record is written (SRCA-006): `stored_root`, `import_recorded`, and the start check in `ensure_root`.
 - [x] `stack` The AWS stack's gateway brings a root in before it starts with a sandbox provider: its unit makes one on the instance and imports it with `--if-absent` (AWSDEP-006 in `aws-team-gateway.md`).
 
