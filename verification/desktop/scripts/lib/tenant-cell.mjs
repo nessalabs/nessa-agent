@@ -198,6 +198,26 @@ export async function startTenantCell({ deployments }) {
       cause: error,
     })
   }
+  const seen = new Set()
+  const gateways = () => {
+    const now = childrenOf(server.pid)
+    for (const pid of now) seen.add(pid)
+    return now
+  }
+  const alive = (pid) => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const shutdown = async (ms) => {
+    gateways()
+    server.kill("SIGTERM")
+    const stopped = await exited(server, ms)
+    return { stopped, left: [...seen].filter(alive) }
+  }
   return {
     directory,
     data,
@@ -207,9 +227,8 @@ export async function startTenantCell({ deployments }) {
     send,
     login,
     close,
-    stop: (signal = "SIGTERM") => server.kill(signal),
-    stopped: (ms) => exited(server, ms),
-    gateways: () => childrenOf(server.pid),
+    shutdown,
+    gateways,
     log: () => output.join("").slice(-4000),
   }
 }

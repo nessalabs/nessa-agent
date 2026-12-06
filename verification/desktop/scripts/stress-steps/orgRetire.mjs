@@ -58,7 +58,11 @@ export default async function orgRetireStep(_pair, step, failures) {
       )
     if (cell.gateways().length !== 1 || cell.gateways()[0] !== left)
       return fail("retiring one organization disturbed the other's gateway")
-    step.evidence = { rows: cell.rows() }
+    const rows = cell.rows()
+    const { stopped, left: alive } = await cell.shutdown(90_000)
+    if (!stopped) return fail("the cell did not stop on SIGTERM")
+    if (alive.length) return fail(`gateway processes outlived the cell: ${alive}`)
+    step.evidence = { rows }
   } catch (error) {
     fail(`${error.message}\n${cell?.log() ?? ""}`)
   } finally {

@@ -72,16 +72,8 @@ export default async function twoOrgIsolationStep(_pair, step, failures) {
     if (!cell.gateways().includes(owner.bolt))
       return fail("the other organization's gateway did not keep running")
 
-    cell.stop()
-    if (!(await cell.stopped(90_000))) return fail("the cell did not stop on SIGTERM")
-    const left = started.concat(cell.gateways()).filter((pid) => {
-      try {
-        process.kill(pid, 0)
-        return true
-      } catch {
-        return false
-      }
-    })
+    const { stopped, left } = await cell.shutdown(90_000)
+    if (!stopped) return fail("the cell did not stop on SIGTERM")
     if (left.length) return fail(`gateway processes outlived the cell: ${left}`)
     step.evidence = { logins: answers, gateways: started.length }
   } catch (error) {
