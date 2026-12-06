@@ -177,6 +177,20 @@ export const screens = [
     ],
   },
   {
+    name: "settings-mcp-loading",
+    page: "/settings-preview.html",
+    ready:
+      '[data-mcp-servers="loading"][data-connection="connected"] [data-mcp-skeleton] .desktop-skeleton-bar',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "settings-preview.html",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/ui/integrations-tab.tsx",
+      "src/desktop/settings/ui/settings.css",
+      "src/desktop/ui/skeleton.",
+    ],
+  },
+  {
     name: "shared-with-you",
     page: `${sharesPreview.page}?view=list`,
     ready: sharesPreview.ready,
