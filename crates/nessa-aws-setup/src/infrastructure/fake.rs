@@ -85,6 +85,7 @@ pub struct Cloud {
     pub execute_asks: u32,
     pub lose_execute_answers: u32,
     pub refuse_executes: u32,
+    pub lose_plan_answers: u32,
     pub slow_sets: u32,
     pub slow_deletes: u32,
     pub denied: Vec<String>,
@@ -527,6 +528,14 @@ impl Cloud {
             changes,
             pending: self.slow_sets,
         });
+        if self.lose_plan_answers > 0 {
+            self.lose_plan_answers -= 1;
+            return failure(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "InternalFailure",
+                "the answer was lost",
+            );
+        }
         success(
             "CreateChangeSet",
             &format!(

@@ -900,3 +900,28 @@ async fn spec_awsdep_010_going_back_never_deletes_a_stack() {
     );
     assert!(cloud.lock().sets.is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_013_a_change_set_whose_answer_was_lost_is_found_by_its_name() {
+    for created in [false, true] {
+        let cloud = serve().await;
+        if created {
+            put_created(&cloud, "1.0.0", true);
+        }
+        cloud.lock().lose_plan_answers = 1;
+        let offer = if created {
+            Offer::Update
+        } else {
+            Offer::Create
+        };
+        let plan = client(&cloud)
+            .plan(Run::FIRST, offer, Some(&form()), &release("1.1.0"))
+            .await
+            .expect("the plan is made")
+            .expect("the stack takes a plan");
+        let sets = cloud.lock().sets.clone();
+        assert_eq!(sets.len(), 1, "no second change set was made");
+        assert_eq!(sets[0].id, plan.set.as_str());
+        assert!(!plan.changes.is_empty());
+    }
+}

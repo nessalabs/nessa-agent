@@ -520,6 +520,30 @@ impl CloudFormationStacks {
         }
     }
 
+    async fn named(&self, name: &str, stack: &str) -> Result<ChangeSetId, StackError> {
+        let lost = || StackError::Unavailable("the change set's answer was lost".to_owned());
+        let answer = self
+            .api
+            .call(
+                "DescribeChangeSet",
+                vec![pair("ChangeSetName", name), pair("StackName", stack)],
+            )
+            .await
+            .map_err(|error| {
+                if is(&error, &["ChangeSetNotFound", "ValidationError"]) {
+                    lost()
+                } else {
+                    refused(error)
+                }
+            })?;
+        answer
+            .child("DescribeChangeSetResult")
+            .map(|result| result.text_of("ChangeSetId"))
+            .filter(|id| !id.is_empty())
+            .map(ChangeSetId::new)
+            .ok_or_else(lost)
+    }
+
     async fn shown(&self, set: &ChangeSetId) -> Result<Vec<Change>, StackError> {
         let mut waits = 0;
         let (mut all, mut next) = loop {
@@ -677,11 +701,12 @@ impl Stacks for CloudFormationStacks {
             _ => return Ok(None),
         };
         let name = format!("nessa-{}-{}", run.get(), token()?);
+        let target = stack
+            .as_ref()
+            .map_or(STACK_NAME, |stack| stack.id.as_str())
+            .to_owned();
         let mut pairs = vec![
-            pair(
-                "StackName",
-                stack.as_ref().map_or(STACK_NAME, |stack| stack.id.as_str()),
-            ),
+            pair("StackName", target.as_str()),
             pair("ChangeSetName", name.as_str()),
             pair("ClientToken", name.as_str()),
             pair(
@@ -695,17 +720,19 @@ impl Stacks for CloudFormationStacks {
         }
         pairs.extend(self.parameters(stack.as_ref(), form, release).await?);
         pairs.extend(self.tags(stack.as_ref())?);
-        let answer = self
-            .api
-            .call("CreateChangeSet", pairs)
-            .await
-            .map_err(refused)?;
-        let id = answer
-            .child("CreateChangeSetResult")
-            .map(|result| result.text_of("Id"))
-            .filter(|id| !id.is_empty())
-            .ok_or_else(|| unreadable("CreateChangeSet"))?;
-        let set = ChangeSetId::new(id);
+        let made = match self.api.call("CreateChangeSet", pairs).await {
+            Ok(answer) => answer
+                .child("CreateChangeSetResult")
+                .map(|result| result.text_of("Id").to_owned())
+                .filter(|id| !id.is_empty()),
+            Err(CallError::Lost(_)) => None,
+            Err(CallError::Api { status, .. }) if status >= 500 => None,
+            Err(error) => return Err(refused(error)),
+        };
+        let set = match made {
+            Some(id) => ChangeSetId::new(id),
+            None => self.named(&name, &target).await?,
+        };
         match self.shown(&set).await {
             Ok(changes) => Ok(Some(Plan { set, changes })),
             Err(error) => {
