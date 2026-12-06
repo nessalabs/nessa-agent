@@ -17,6 +17,7 @@ export const cleanRust = [
   "crates/nessa-protocol/src/sandbox_runner.rs",
   "crates/nessa-protocol/tests/sandbox_runner.rs",
   "crates/nessa-postgres/",
+  "crates/nessa-secrets/",
   "crates/nessa-server/src/composition/leader.rs",
   "crates/nessa-ssh-forward/",
   "crates/nessa-gateway/src/host_client/",
