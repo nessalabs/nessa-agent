@@ -43,7 +43,7 @@ const change = (
   kind: string,
   action: AwsChange["action"] = "add",
   replaces = false,
-): AwsChange => ({ action, logicalId: kind, kind, replaces })
+): AwsChange => ({ action, kind, replaces })
 
 it("gives every step of every offer one page, and no setup the profile list", () => {
   expect(awsPage(undefined)).toBe("profiles")
