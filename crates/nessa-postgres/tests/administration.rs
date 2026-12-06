@@ -542,7 +542,7 @@ async fn spec_dadm_003_the_old_epoch_cannot_open_or_write_any_store_before_the_n
 #[tokio::test(flavor = "multi_thread")]
 async fn spec_dadm_005_audit_records_outlive_a_recreate_and_a_restore() {
     use nessa_deployment::application::{
-        AuditEvent, AuditSink, DEPLOYMENT_RECREATED, DEPLOYMENT_RESTORED,
+        AuditEvent, AuditSink, Initiator, DEPLOYMENT_RECREATED, DEPLOYMENT_RESTORED,
     };
     let Some(url) = url() else { return };
     let cell = Cell::open(&url).await;
@@ -550,7 +550,10 @@ async fn spec_dadm_005_audit_records_outlive_a_recreate_and_a_restore() {
         .await
         .unwrap();
     audit
-        .record(&AuditEvent::new(DEPLOYMENT_RECREATED).with("epoch", "4"))
+        .record(
+            &AuditEvent::new(DEPLOYMENT_RECREATED, Initiator::operator("dana").unwrap())
+                .with("epoch", "4"),
+        )
         .await
         .unwrap();
     let source = cell.snapshot().await;
@@ -564,22 +567,26 @@ async fn spec_dadm_005_audit_records_outlive_a_recreate_and_a_restore() {
     cell.admin.adopt_restore(&grant, &source).await.unwrap();
     audit
         .record(
-            &AuditEvent::new(DEPLOYMENT_RESTORED)
+            &AuditEvent::new(DEPLOYMENT_RESTORED, Initiator::operator("lee").unwrap())
                 .with("epoch", "9")
                 .with("store", "s"),
         )
         .await
         .unwrap();
+    let stored = |kind: &str, initiator: &str, fields: &str| nessa_postgres::StoredEvent {
+        kind: kind.to_owned(),
+        initiator: initiator.to_owned(),
+        database_user: "postgres".to_owned(),
+        fields: fields.to_owned(),
+    };
     assert_eq!(
         audit.events().await.unwrap(),
         [
-            (
-                DEPLOYMENT_RECREATED.to_owned(),
-                r#"{"epoch": "4"}"#.to_owned()
-            ),
-            (
-                DEPLOYMENT_RESTORED.to_owned(),
-                r#"{"epoch": "9", "store": "s"}"#.to_owned()
+            stored(DEPLOYMENT_RECREATED, "operator:dana", r#"{"epoch": "4"}"#),
+            stored(
+                DEPLOYMENT_RESTORED,
+                "operator:lee",
+                r#"{"epoch": "9", "store": "s"}"#
             ),
         ]
     );

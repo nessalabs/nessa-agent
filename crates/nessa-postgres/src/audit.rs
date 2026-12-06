@@ -11,8 +11,19 @@ const AUDIT: SchemaComponent = SchemaComponent {
                sequence bigserial PRIMARY KEY,
                at timestamptz NOT NULL DEFAULT clock_timestamp(),
                kind text NOT NULL,
+               initiator text NOT NULL CHECK (initiator <> ''),
+               database_user text NOT NULL DEFAULT session_user,
+               client inet DEFAULT inet_client_addr(),
                fields jsonb NOT NULL);",
 };
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StoredEvent {
+    pub kind: String,
+    pub initiator: String,
+    pub database_user: String,
+    pub fields: String,
+}
 
 pub struct PostgresAudit {
     pool: Pool,
@@ -27,22 +38,30 @@ impl PostgresAudit {
         Ok(Self {
             pool,
             insert: format!(
-                "INSERT INTO \"{schema}\".audit_events(kind, fields)
-                 VALUES($1, jsonb_object($2::text[], $3::text[]))"
+                "INSERT INTO \"{schema}\".audit_events(kind, initiator, fields)
+                 VALUES($1, $2, jsonb_object($3::text[], $4::text[]))"
             ),
             read: format!(
-                "SELECT kind, fields::text FROM \"{schema}\".audit_events ORDER BY sequence"
+                "SELECT kind, initiator, database_user, fields::text
+                   FROM \"{schema}\".audit_events ORDER BY sequence"
             ),
         })
     }
 
-    pub async fn events(&self) -> Result<Vec<(String, String)>, PostgresError> {
+    pub async fn events(&self) -> Result<Vec<StoredEvent>, PostgresError> {
         let client = self.pool.get().await?;
         client
             .query(&self.read, &[])
             .await?
             .iter()
-            .map(|row| Ok((row.try_get(0)?, row.try_get(1)?)))
+            .map(|row| {
+                Ok(StoredEvent {
+                    kind: row.try_get(0)?,
+                    initiator: row.try_get(1)?,
+                    database_user: row.try_get(2)?,
+                    fields: row.try_get(3)?,
+                })
+            })
             .collect()
     }
 }
@@ -58,7 +77,10 @@ impl AuditSink for PostgresAudit {
             .collect();
         let client = self.pool.get().await.map_err(io::Error::other)?;
         client
-            .execute(&self.insert, &[&event.kind, &names, &values])
+            .execute(
+                &self.insert,
+                &[&event.kind, &event.initiator.as_str(), &names, &values],
+            )
             .await
             .map(drop)
             .map_err(io::Error::other)

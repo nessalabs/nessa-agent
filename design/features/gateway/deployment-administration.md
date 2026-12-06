@@ -28,7 +28,7 @@ The restore order is the HostedRestore model
 
 - **DADM-004**: A restore ends every browser session of the deployment in one journal record with the reason `Restored`. Replay refuses a `Restored` record that leaves any session standing, and `remove_all` takes no other reason.
   Required scenarios: a-restore-ends-every-session-in-one-journal-record, a-restored-record-that-keeps-a-session-is-refused-on-replay
-- **DADM-005**: `deployment.recreated` and `deployment.restored` go to `AuditSink`, whose hosted rows live in `a_<D>`. No restore copies that schema and no recreate drops it. `nessa deployment recreate` writes its event, with the new epoch and store incarnation, only after the recreate happened; a refused recreate writes none.
+- **DADM-005**: `deployment.recreated` and `deployment.restored` go to `AuditSink`, whose hosted rows live in `a_<D>`. No restore copies that schema and no recreate drops it. Every event names its initiator: an `AuditEvent` cannot be made without one, and the hosted row also stores the database user and client address the database itself saw. `nessa deployment recreate` reads the operator's login before it changes anything and refuses when there is none. It writes its event, with the new epoch and store incarnation, only after the recreate happened; a refused recreate writes none.
   Required scenarios: audit-records-outlive-a-recreate-and-a-restore, recreate-needs-this-deployments-id-and-a-free-lease
 
 A gateway that finds a part from another version does not start and does not
@@ -77,6 +77,13 @@ cell's own transaction holds, which is true only for the same running database.
 `PostgresStore::recreate_in` (event-stream#12), in the same transaction and at
 the new fence, whatever was there before, so no record store is ever absent
 after a recreate.
+
+Codex round 2 found that the audit row for a recreate did not say who ran it.
+The cause was the port: an event could be built with no initiator. `AuditEvent`
+now takes an `Initiator` to exist at all, so a later event cannot repeat this.
+The command has no signed-in principal (it holds only the database's
+credentials), so the initiator is the operator's login on the machine that ran
+it, and the row also keeps what the database saw: its user and client address.
 
 Known limits, recorded in the tracking issue: a store absent from both sides of
 a restore has no fence until its first open; a scratch copy that stalls holds the cell's locks until

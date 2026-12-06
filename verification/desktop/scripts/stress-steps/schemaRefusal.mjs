@@ -37,11 +37,14 @@ function setVersion(postgres, deployment, version) {
 function recreations(postgres, deployment) {
   return sql(
     postgres,
-    `SELECT fields->>'epoch' FROM "${schemaOf("a", deployment)}".audit_events WHERE kind='deployment.recreated' ORDER BY sequence`,
+    `SELECT fields->>'epoch' || ' ' || initiator FROM "${schemaOf("a", deployment)}".audit_events WHERE kind='deployment.recreated' ORDER BY sequence`,
   )
     .split("\n")
     .filter(Boolean)
-    .map(Number)
+    .map((line) => {
+      const [epoch, initiator] = line.split(" ")
+      return { epoch: Number(epoch), initiator }
+    })
 }
 
 export default async function schemaRefusalStep(pair, step, failures) {
@@ -92,9 +95,13 @@ export default async function schemaRefusalStep(pair, step, failures) {
     const after = cell.command("deployment", "check")
     if (after.status !== 0) fail(`check failed after recreate: ${after.text}`)
     const audited = recreations(cell.postgres, cell.deployment)
-    if (audited.length !== 1 || !(audited[0] > started))
+    if (
+      audited.length !== 1 ||
+      !(audited[0].epoch > started) ||
+      !/^operator:.+/.test(audited[0].initiator ?? "")
+    )
       fail(
-        `the audit holds ${JSON.stringify(audited)}, not one recreate above epoch ${started}`,
+        `the audit holds ${JSON.stringify(audited)}, not one recreate above epoch ${started} with the operator who ran it`,
       )
 
     const fresh = cell.provision()

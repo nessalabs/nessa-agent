@@ -12,7 +12,7 @@ mod registry;
 mod schema;
 
 pub use administration::{FenceCell, PostgresAdministration, SchemaLayout};
-pub use audit::PostgresAudit;
+pub use audit::{PostgresAudit, StoredEvent};
 pub use blocking::BlockingDatabase;
 pub use error::PostgresError;
 pub use fence::Fence;

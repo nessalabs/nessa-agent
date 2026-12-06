@@ -11,7 +11,7 @@ mod scheduler;
 pub mod contract_tests;
 
 pub use administration::{AdminError, DeploymentAdministration, RestoreSource, SchemaVersion};
-pub use audit::{AuditEvent, AuditSink, DEPLOYMENT_RECREATED, DEPLOYMENT_RESTORED};
+pub use audit::{AuditEvent, AuditSink, Initiator, DEPLOYMENT_RECREATED, DEPLOYMENT_RESTORED};
 pub use identity::{IdentityUnavailable, WorkloadCredentials, WorkloadIdentity};
 pub use leadership::{Leadership, LeadershipEnd, Standing, Term};
 pub use lease::{DeploymentLease, Held, LeaseError, LeaseGrant, DEFAULT_LEASE_TTL};
