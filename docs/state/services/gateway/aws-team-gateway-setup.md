@@ -1,0 +1,182 @@
+---
+id: gateway-aws-team-gateway-setup
+title: "Set up a team gateway in the team's AWS account: find the stack, show
+  the change, apply what was shown"
+kind: statechart
+status: proposed
+parent: gateway
+summary: "The app looks for the CloudFormation stack named Nessa with the
+  profile the admin picked, shows a change set, executes exactly that change
+  set, turns on termination protection and answers ready only once the gateway
+  serves the app's release. CloudFormation decides whether a change set still
+  fits the stack; the app never deletes a stack that was created."
+sources:
+  - docs/state/tla/services/gateway/AwsTeamGatewaySetup.tla
+  - design/features/gateway/aws-team-gateway.md
+  - deploy/aws/cdk/README.md
+  - deploy/aws/cdk/lib/nessa-stack.ts
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/AwsTeamGatewaySetup.tla
+  config: tla/services/gateway/AwsTeamGatewaySetup.cfg
+  steps:
+    Look: "The app reads the stack named Nessa and its deployment tag with the
+      admin's profile, and turns termination protection on if a created stack
+      lacks it."
+    Plan: "The app asks CloudFormation for a change set for the form on screen; a
+      first one leaves an empty stack in review."
+    PlanAnswer: "The plan's answer arrives, named by the run that asked; an answer
+      for an earlier run is dropped."
+    Again: "The admin goes back, the app restarts, or the admin tries again: a new
+      run. Going back from a shown change set deletes it and the empty stack it
+      left."
+    Approve: "The admin approves the change set on screen."
+    Execute: "The app executes that change set; CloudFormation refuses one that no
+      longer fits the stack or that already ran. A lost answer is asked again."
+    Rival: "Someone else changes the stack, and CloudFormation marks the app's
+      waiting change set obsolete."
+    Settle: "CloudFormation finishes the change or undoes it, and the gateway boots
+      the release or fails to."
+    Follow: "The app watches the stack until its own change ends."
+    Protect: "The app turns on termination protection."
+    Verify: "The app asks the gateway which release it serves."
+    Remove: "The admin removes a stack whose first creation failed."
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-06T09:26:22.263Z
+  config: tla/services/gateway/AwsTeamGatewaySetup.cfg
+  modelDigest: ea2ddb2f635b8fc9cdc95cf2a807acdbacfcd4d22756aa885bc02d258523f4c0
+  states: 972
+  held:
+    - TypeOK
+    - AppliedIsShown
+    - OneExecute
+    - ShownMatchesForm
+    - NeverDeleteHeld
+    - ForeignUntouched
+    - ReadyIsReal
+    - Witness
+  broke: []
+  unchecked: []
+---
+# Set up a team gateway in the team's AWS account
+
+An admin adds AWS as a cloud in the app, picks an AWS profile, and the app
+puts one CloudFormation stack named `Nessa` in that account
+([the stack](../../../../deploy/aws/cdk/README.md)). This page follows one
+admin's setup flow against one account and region, from looking for the stack
+to a gateway people can sign in to.
+
+CloudFormation owns the stack. The app owns only the flow: which screen the
+admin is on and which change set that screen shows. The gateway owns which
+release it serves. The app keeps no copy of the stack's state between looks.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Look: profile picked
+    Look --> Refused: a stack named Nessa without the deployment tag
+    Look --> Offer: no stack, an empty one in review, or one to update
+    Look --> Follow: the stack is changing
+    Look --> Remove: the first creation failed
+    Look --> Verify: created and on this release
+    Offer --> Plan: Create or Update pressed / make a change set
+    Plan --> Shown: the answer for this run
+    Shown --> Look: Back / delete the change set and the empty stack
+    Shown --> Execute: the admin approves
+    Execute --> Follow: CloudFormation started it, or had already
+    Execute --> Execute: the answer was lost
+    Execute --> Look: the change set no longer fits the stack
+    Follow --> Protect: this app's change finished
+    Follow --> Failed: this app's change was undone
+    Follow --> Look: someone else's change finished
+    Protect --> Verify: termination protection on
+    Verify --> Ready: the gateway serves this release
+    Verify --> Failed: it serves something else
+    Remove --> Look: the failed stack is deleted
+    Failed --> Look: Try again
+    Ready --> [*]
+    Refused --> [*]
+```
+
+## The event contract
+
+| Question | Answer |
+| --- | --- |
+| Owner and identity | One flow per window, account and region. Each time the admin goes back, the app restarts or the admin tries again, the flow starts a new run with a fresh run id. The change set is named after the run. |
+| Where events come from | The admin's presses, CloudFormation's answers, the stack's status as the app reads it, and the gateway's answer to "which release". |
+| Stale answers | Every answer carries the run that asked. An answer for another run changes nothing. |
+| Lost answers | A lost plan answer is asked again under the same run and names the same change set. A lost execute answer is asked again; CloudFormation refuses the second one, and the app then follows the stack. |
+| After a restart | The app remembers nothing. It looks again. A stack that is changing is followed until it settles and then looked at again, since the app cannot tell the change was its own. |
+
+## Why each step is there
+
+- **A stack named Nessa is ours only with the deployment tag.** The app finds
+  the stack by name and reads the tag `nessa_deployment`. Without the tag the
+  flow ends at Refused and the app plans nothing against it.
+- **An empty stack in review is not a setup.** A first change set makes
+  CloudFormation create the stack in `REVIEW_IN_PROGRESS` with nothing in it.
+  The app reads that as "not created" and offers Create. Going back from the
+  change screen deletes the change set and that empty stack.
+- **The app applies by executing the change set it showed.** It never sends
+  the template a second time to apply it. CloudFormation computed the change
+  set against one state of the stack, marks it obsolete if the stack changes,
+  and runs it once. So what was approved is what is applied, even when a
+  second admin updates the stack between the two screens, and even when the
+  execute is retried.
+- **A change set that no longer fits sends the flow back to Look.** The admin
+  sees a fresh change set before anything is applied.
+- **Termination protection is turned on after the first execute, and again
+  on every look.** It is not a template property. If the app stops between
+  the execute and the call, the next look repairs it.
+- **Ready waits for the gateway.** CloudFormation finishes an update when the
+  instance has restarted. It does not see the boot script fail. The app asks
+  the gateway which release it serves and reports an update that did not
+  take.
+- **Only a stack whose first creation failed is deleted.** That is the status
+  `ROLLBACK_COMPLETE`, which CloudFormation gives only to a stack that was
+  never created and which allows nothing but a delete. An update that fails
+  is undone by CloudFormation and leaves the stack as it was; the app offers
+  Try again and nothing else.
+
+## Rules
+
+| Rule | What it means |
+| --- | --- |
+| `AppliedIsShown` | Every change the app applies is the change set the admin was shown, computed against the stack as it is and for the form as it is. |
+| `OneExecute` | A change set is applied at most once, however often the execute is retried. |
+| `ShownMatchesForm` | The change set on screen was planned for the form on screen. |
+| `NeverDeleteHeld` | The app never deletes a stack that was ever created. |
+| `ForeignUntouched` | The app plans nothing against a stack named Nessa that Nessa did not make. |
+| `ReadyIsReal` | Ready means termination protection is on and the gateway serves the release. |
+
+## What the model leaves out
+
+- **Progress.** The model makes no claim that a flow ends. CloudFormation may
+  take as long as it takes, and the admin may leave.
+- **The contents of a change.** A change set is one opaque thing. Which
+  resources it replaces is CloudFormation's answer, shown to the admin as
+  given.
+- **Credentials.** A profile that stops working is a failed call, and the
+  flow stays where it is until the admin tries again.
+- **Two apps racing through the same account** are covered as "someone
+  else": each app's change set is its own, and CloudFormation marks the
+  loser's obsolete.
+- **CloudFormation's own rules** (obsolete change sets, one execution, the
+  delete-only state after a failed creation) are assumed from its
+  documentation. The first live run checks them, along with whether
+  termination protection can be set while a first creation is still running.
+
+## Negative controls
+
+Each design choice in the model is one definition. Turning one off breaks the
+rule it is there for:
+
+| Turned off | Breaks |
+| --- | --- |
+| The deployment tag is read | `ForeignUntouched` |
+| The app executes the shown change set (it sends the template again instead) | `AppliedIsShown`, `OneExecute` |
+| Answers for an earlier run are dropped | `ShownMatchesForm` |
+| Only a never-created stack is deleted | `NeverDeleteHeld` |
+| Protection before ready | `ReadyIsReal` |
+| Protection repaired on look | `ReadyIsReal` |
+| Ready waits for the gateway | `ReadyIsReal` |
