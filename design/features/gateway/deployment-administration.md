@@ -21,8 +21,8 @@ The restore order is the HostedRestore model
 - **DADM-001** [model]: `adopt_restore` runs only for the grant that is the live lease, and refuses a scratch copy whose versions, tables or columns differ from the cell's. In one transaction it replaces the rows of every schema of the deployment with the scratch copy's, keeps the lease at the grant's epoch with a fresh store incarnation, raises every copied fence to that epoch, moves the lease deadline one ttl ahead and empties the leader route. It refuses a source that is the cell itself or that holds a fence above the grant's epoch. A writer at any lower epoch is then refused by every store, the grant still holds until it is released, a second call with the same grant changes nothing and answers the same term, the next leader takes the next epoch on the new incarnation, and another deployment in the same database is untouched.
   Model rules: gateway-hosted-restore#NoZombieAfterCutover, gateway-hosted-restore#OneControllerPerEpoch
   Required scenarios: memory-contract, postgres-contract, a-source-that-is-the-cell-or-another-line-is-refused, the-grant-outlives-a-copy-longer-than-its-ttl, a-real-sql-store-is-restored-and-refuses-the-older-epoch
-- **DADM-002**: `schema_report` names every registered part of the deployment's database with the version found and the version this build needs, and writes nothing, not even for a deployment that never started. A part from another version is reported as a conflict, fails `nessa deployment check`, and refuses a restore as `Mismatch`.
-  Required scenarios: a-new-deployment-reports-nothing-and-creates-nothing, another-version-is-reported-and-refuses-a-restore, check-lists-every-part-and-writes-nothing
+- **DADM-002**: `schema_report` names every registered part of the deployment's database with the version found and the version this build needs, and writes nothing, not even for a deployment that never started. A part from another version is reported as a conflict, fails `nessa deployment check`, and refuses a restore as `Mismatch`. The commands need only `NESSA_DEPLOYMENT_DATABASE_URL` and `NESSA_DEPLOYMENT_ID`, never a replica's slot or identity.
+  Required scenarios: a-new-deployment-reports-nothing-and-creates-nothing, another-version-is-reported-and-refuses-a-restore, check-lists-every-part-and-writes-nothing, administration-needs-only-the-database-and-the-deployment-id
 - **DADM-003**: `recreate` is refused unless it is confirmed with this deployment's id and no replica holds the lease. It then drops every schema of the deployment and makes the registered parts again in one transaction, on a new store incarnation. The epoch never goes back: the new lease starts above the old lease epoch and every fence, and the new fences start there too, so a process of the old deployment is refused by the new stores.
   Required scenarios: recreate-needs-this-deployments-id-and-a-free-lease, the-old-epoch-cannot-open-or-write-any-store-before-the-new-leader-does, a-recreate-waits-for-a-write-in-flight-instead-of-deadlocking
 
@@ -95,6 +95,17 @@ its audit record. Durability: the row is committed by Postgres in `a_<D>`. The
 gap that remains: the row is written after the recreate commits, so a command
 killed between the two leaves a recreated deployment with no row. The new
 store incarnation on the lease row still shows that it happened.
+
+Codex round 4 found that the commands loaded a replica's whole settings, so a
+machine with only the database address and the deployment id, which is what
+the guide promises, was refused for a missing replica slot. Rounds 2 to 4 share
+a cause: the command was checked through its port with stand-ins, and the
+stress step ran it with a replica's environment and identity, so nothing ran
+it the way an operator does. Two changes close that. `DeploymentDatabase` is
+the one statement of what administration needs, and the replica's settings are
+built from the same parse. The `schemaRefusal` step now runs every
+`nessa deployment` command with only those two settings and `PATH` in its
+environment.
 
 Known limits, recorded in the tracking issue: a store absent from both sides of
 a restore has no fence until its first open; a scratch copy that stalls holds the cell's locks until

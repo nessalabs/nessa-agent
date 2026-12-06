@@ -81,7 +81,7 @@ const SQL_STORES: [SqlStoreSpec; 4] = [
 ];
 
 pub(crate) fn administration(
-    shared: &nessa_gateway::env::SharedDeployment,
+    shared: &nessa_gateway::env::DeploymentDatabase,
 ) -> Result<nessa_postgres::PostgresAdministration, RunError> {
     let refused = |error: &dyn std::fmt::Display| RunError::Runtime(error.to_string());
     let pool =
@@ -100,7 +100,7 @@ pub(crate) fn administration(
 }
 
 pub(crate) async fn audit(
-    shared: &nessa_gateway::env::SharedDeployment,
+    shared: &nessa_gateway::env::DeploymentDatabase,
 ) -> Result<nessa_postgres::PostgresAudit, RunError> {
     let refused = |error: &dyn std::fmt::Display| RunError::Runtime(error.to_string());
     let pool =

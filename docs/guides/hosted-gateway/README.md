@@ -2,8 +2,9 @@
 
 A hosted team gateway keeps one organization's records in a Postgres database
 that all of its replicas share. The `nessa deployment` commands administer that
-database from any machine that has the gateway's settings
-(`NESSA_DEPLOYMENT_DATABASE_URL` and `NESSA_DEPLOYMENT_ID`). They are not for a
+database from any machine that can reach it. They read two settings,
+`NESSA_DEPLOYMENT_DATABASE_URL` and `NESSA_DEPLOYMENT_ID`, and need none of a
+replica's other settings such as its slot or identity files. They are not for a
 laptop gateway, which has no shared deployment and refuses them.
 
 This page covers the two commands that exist today. Restoring to a point in

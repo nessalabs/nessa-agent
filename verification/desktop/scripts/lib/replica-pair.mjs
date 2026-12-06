@@ -131,6 +131,21 @@ export async function startReplicaPair({
             throw new Error(`nessa ${args.join(" ")} did not finish: ${text}`)
           return { status: ran.status, text }
         },
+        administer(...args) {
+          const ran = spawnSync(first.executable, ["deployment", ...args], {
+            env: {
+              PATH: process.env.PATH,
+              NESSA_DEPLOYMENT_DATABASE_URL: env.NESSA_DEPLOYMENT_DATABASE_URL,
+              NESSA_DEPLOYMENT_ID: name,
+            },
+            encoding: "utf8",
+            timeout: 60_000,
+          })
+          const text = `${ran.stdout ?? ""}${ran.stderr ?? ""}`
+          if (ran.status === null)
+            throw new Error(`nessa deployment ${args.join(" ")} did not finish: ${text}`)
+          return { status: ran.status, text }
+        },
         async close() {
           for (const replica of started) await replica.stop()
           rmSync(certificates, { recursive: true, force: true })

@@ -1,4 +1,4 @@
-use crate::{core::RunError, env::Environment};
+use crate::{core::RunError, env::DeploymentDatabase};
 use nessa_deployment::application::{
     AdminError, AuditEvent, AuditSink, DeploymentAdministration, Initiator, SchemaVersion,
     DEPLOYMENT_RECREATED,
@@ -97,7 +97,7 @@ pub(crate) async fn recreate(
     Ok(())
 }
 
-struct SharedAudit<'a>(&'a nessa_gateway::env::SharedDeployment);
+struct SharedAudit<'a>(&'a nessa_gateway::env::DeploymentDatabase);
 
 #[async_trait::async_trait]
 impl AuditSink for SharedAudit<'_> {
@@ -116,10 +116,10 @@ pub(super) async fn execute(command: DeploymentCommand) -> Result<(), RunError> 
         let _ = out.write_all(DEPLOYMENT_HELP.as_bytes());
         return Ok(());
     }
-    let config = Environment::from_system()?;
-    let shared = config.shared_deployment().ok_or_else(|| {
+    let shared = DeploymentDatabase::from_system()?.ok_or_else(|| {
         refused(&"this gateway has no shared deployment (NESSA_DEPLOYMENT_DATABASE_URL is not set)")
     })?;
+    let shared = &shared;
     let administration = super::leader::administration(shared)?;
     match command {
         DeploymentCommand::Help => Ok(()),
