@@ -757,6 +757,7 @@
   "budget.set": { "readOnly": false, "destructive": false },
   "budget.remove": { "readOnly": false, "destructive": true },
   "modelUsage.list": { "readOnly": true, "destructive": false },
+  "usage.summary": { "readOnly": true, "destructive": false },
   "modelAccount.get": { "readOnly": true, "destructive": false },
   "modelAccount.setKey": { "readOnly": false, "destructive": false },
   "modelAccount.clearKey": { "readOnly": false, "destructive": true },
@@ -768,5 +769,7 @@
   "connector.list": { "readOnly": true, "destructive": false },
   "connector.create": { "readOnly": false, "destructive": false },
   "connector.remove": { "readOnly": false, "destructive": true },
+  "connector.authorize": { "readOnly": false, "destructive": false },
+  "connector.revoke": { "readOnly": false, "destructive": true },
   "conversation.setProfile": { "readOnly": false, "destructive": false }
 }

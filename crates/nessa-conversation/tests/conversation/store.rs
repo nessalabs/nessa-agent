@@ -5662,6 +5662,78 @@ async fn a_cancelled_grant_change_keeps_its_permit_until_the_write_finishes() {
     );
 }
 
+#[tokio::test]
+async fn creations_count_each_creators_new_conversations_under_the_owner_they_were_made_for() {
+    use crate::application::{ConversationCreations, CreationCount};
+    use nessa_auth::domain::{Owner, OwnerRef};
+    let Opened { store, path, .. } = &opened();
+    let own = |name: &str| Owner::person(org(), PrincipalId::new(name).unwrap());
+    let red = Owner::new(org(), OwnerRef::parse("group", "grp_red").unwrap());
+    let made = |owner: &Owner, creator: &str, at: u64| {
+        Conversation::new(
+            new_id(),
+            Creation::new(
+                owner.clone(),
+                PrincipalId::new(creator).unwrap(),
+                "panel".into(),
+                "create".into(),
+                at,
+            )
+            .unwrap(),
+            AgentId::Claude,
+            ConversationModelId::new("test-model").unwrap(),
+            ConversationApprovalMode::Ask,
+        )
+    };
+    for (owner, creator, at) in [
+        (own("alice"), "alice", 100),
+        (own("alice"), "alice", 150),
+        (red.clone(), "alice", 160),
+        (red.clone(), "bob", 199),
+        (own("alice"), "alice", 99),
+        (own("alice"), "alice", 200),
+    ] {
+        store.create(made(&owner, creator, at)).await.unwrap();
+    }
+    store
+        .create(owned_by(&new_id(), "other", "alice", 120))
+        .await
+        .unwrap();
+    let moved = made(&own("bob"), "bob", 130);
+    let moved_id = moved.id().to_string();
+    store.create(moved).await.unwrap();
+    let elsewhere = made(&own("bob"), "bob", 131);
+    let elsewhere_id = elsewhere.id().to_string();
+    store.create(elsewhere).await.unwrap();
+    let raw = raw(path);
+    raw.execute(
+        "UPDATE conversations SET owner_kind = 'group', owner_id = 'grp_red' WHERE id = ?1",
+        [moved_id],
+    )
+    .unwrap();
+    raw.execute(
+        "UPDATE conversations SET app_namespace = 'ext.app' WHERE id = ?1",
+        [elsewhere_id],
+    )
+    .unwrap();
+    let counted = store.creations(&org(), 100, 200).await.unwrap();
+    let count = |owner: &Owner, creator: &str, count| CreationCount {
+        owner: owner.clone(),
+        creator: PrincipalId::new(creator).unwrap(),
+        count,
+    };
+    assert_eq!(
+        counted,
+        vec![
+            count(&red, "alice", 1),
+            count(&red, "bob", 1),
+            count(&own("alice"), "alice", 2),
+            count(&own("bob"), "bob", 1),
+        ]
+    );
+    assert!(store.creations(&org(), 201, 300).await.unwrap().is_empty());
+}
+
 #[path = "store/model_changes.rs"]
 mod model_changes;
 

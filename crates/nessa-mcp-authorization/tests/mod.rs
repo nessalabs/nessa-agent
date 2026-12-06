@@ -1877,3 +1877,6 @@ async fn refresh_refuses_mismatched_secret_generation_before_dispatch() {
         }
     }
 }
+
+#[path = "team/mod.rs"]
+mod team;

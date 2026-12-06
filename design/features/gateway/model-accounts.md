@@ -54,8 +54,8 @@ key; the request fingerprint binds organization, group and provider; OpenAI 403
 accepts. Kept as designed: the schema CHECK changes in place (no release
 carried the store; no version bumps); a crash leftover waits for a retry (the
 model's `leftover`); key changes reach an audit record with P2-3's `AuditSink`;
-both processes read `NESSA_EGRESS_MODEL_KEYS` until the egress runs in-process
-(next PR); one key lock serves every organization.
+the keys are rows of the deployment secrets store (DSEC-007), written by the
+leader and read by the egress process; one key lock serves every organization.
 
 Round 2. No P1. Fixed: an `apply` error reads the request record again and
 puts the key back only when the request is not recorded; a failed put-back is

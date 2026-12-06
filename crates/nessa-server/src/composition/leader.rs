@@ -20,6 +20,7 @@ pub(crate) struct Leader {
     records: Records,
     relay: Option<Relay>,
     sql: std::collections::BTreeMap<&'static str, OpenedStore>,
+    key_wraps: Option<nessa_secrets::application::KeyWraps>,
 }
 
 #[derive(Clone)]
@@ -66,7 +67,27 @@ fn opening_sql(dataset: crate::core::Dataset, path: &Path, error: nessa_sql::Sql
     }
 }
 
-const SQL_STORES: [SqlStoreSpec; 3] = [BROWSER_SESSIONS, SANDBOXES, TEAM_PROFILES];
+pub(crate) const CONNECTOR_CREDENTIALS: SqlStoreSpec = SqlStoreSpec {
+    name: "connectorcredentials",
+    file: "connector-credentials.sqlite3",
+    schema: nessa_mcp_authorization::infrastructure::connector_credentials::SCHEMA,
+    opening: |path, error| opening_sql(crate::core::Dataset::ConnectorCredentials, path, error),
+};
+
+pub(crate) const SECRETS: SqlStoreSpec = SqlStoreSpec {
+    name: "secrets",
+    file: "secrets.sqlite3",
+    schema: nessa_secrets::infrastructure::SQL_SCHEMA,
+    opening: |path, error| opening_sql(crate::core::Dataset::Secrets, path, error),
+};
+
+const SQL_STORES: [SqlStoreSpec; 5] = [
+    BROWSER_SESSIONS,
+    SANDBOXES,
+    TEAM_PROFILES,
+    CONNECTOR_CREDENTIALS,
+    SECRETS,
+];
 
 struct Relay {
     product: std::sync::Mutex<Option<tokio::net::TcpListener>>,
@@ -107,6 +128,13 @@ pub(crate) async fn lead_now(config: &Environment) -> Result<Leader, RunError> {
 async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError> {
     let Some(shared) = config.shared_deployment() else {
         return lead_locally(config.namespace(), config.auth_directory.as_deref()).await;
+    };
+    let key_wraps = match (wait, config.auth_directory.as_deref()) {
+        (Wait::UntilFree, Some(auth)) => {
+            let wraps = super::stores::secrets::key_wraps(config, auth)?;
+            Some(super::stores::secrets::checked(wraps).await?)
+        }
+        _ => None,
     };
     let pool =
         nessa_postgres::Pool::new(&shared.database_url, nessa_postgres::PoolOptions::default())
@@ -186,6 +214,7 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
         },
     );
     leader.relay = relay;
+    leader.key_wraps = key_wraps;
     leader.open_sql_stores(config.auth_directory.as_deref())?;
     Ok(leader)
 }
@@ -314,6 +343,12 @@ pub(crate) fn local_records(namespace: &Path) -> std::path::PathBuf {
     super::local_auth::conversation_root(namespace).join("sessions")
 }
 
+impl SqlStoreSpec {
+    pub(crate) fn file(&self) -> &'static str {
+        self.file
+    }
+}
+
 impl Leader {
     fn new(term: Term, records: Records) -> Self {
         Self {
@@ -322,6 +357,7 @@ impl Leader {
             records,
             relay: None,
             sql: std::collections::BTreeMap::new(),
+            key_wraps: None,
         }
     }
 
@@ -344,6 +380,14 @@ impl Leader {
 
     pub(crate) fn sql(&self, spec: &SqlStoreSpec) -> Option<OpenedStore> {
         self.sql.get(spec.name).cloned()
+    }
+
+    pub(crate) fn is_local(&self) -> bool {
+        matches!(self.records, Records::Local)
+    }
+
+    pub(crate) fn key_wraps(&self) -> Option<nessa_secrets::application::KeyWraps> {
+        self.key_wraps.clone()
     }
 
     pub(crate) fn epoch(&self) -> Epoch {

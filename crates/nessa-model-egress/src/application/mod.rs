@@ -6,6 +6,7 @@ pub mod request;
 pub mod store;
 pub mod term;
 pub mod token;
+pub mod usage_query;
 pub mod work;
 
 #[cfg(feature = "contract-tests")]
@@ -28,4 +29,5 @@ pub use token::{
     claims_term, MintError, SignatureCheck, TokenMint, TokenSigner, TokenVerifier, TurnTokenMint,
     TurnTokenVerifier,
 };
+pub use usage_query::{UsageGrouping, UsageQuery, UsageTotal, UsageTotals, UsageWindow};
 pub use work::{Work, Working};

@@ -32,6 +32,7 @@ path = "src/backup_restore_main.rs"
 terminals = ["nessa-gateway/terminals"]
 
 [dependencies]
+url = "2"
 nessa-host-core = { path = "../nessa-host-core" }
 nessa-timer = { path = "../nessa-timer" }
 # The request path this crate composes and starts.
@@ -95,6 +96,10 @@ sha2 = "0.10"
 # One leader per deployment (ADR 1705): its ports, and their Postgres adapters.
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-postgres = { path = "../nessa-postgres" }
+nessa-agent-launch = { path = "../nessa-agent-launch" }
+nessa-secrets = { path = "../nessa-secrets" }
+nessa-kms-aws = { path = "../nessa-kms-aws" }
+nessa-aws = { path = "../nessa-aws" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-sandbox = { path = "../nessa-sandbox" }
 
@@ -107,7 +112,6 @@ libc = "0.2"
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 
 [dev-dependencies]
-nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-gateway = { path = "../nessa-gateway", features = ["test-support"] }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }

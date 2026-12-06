@@ -64,6 +64,18 @@ pub mod key {
     pub const SANDBOX_PROVIDER: &str = "NESSA_SANDBOX_PROVIDER";
     /// The runner executable a `local-process` sandbox starts; required with it.
     pub const SANDBOX_RUNNER: &str = "NESSA_SANDBOX_RUNNER";
+    /// How long a `local-process` sandbox stays awake with no turn, in
+    /// milliseconds. Unset, the built-in window.
+    pub const SANDBOX_IDLE_SLEEP_MS: &str = "NESSA_SANDBOX_IDLE_SLEEP_MS";
+    /// How long a `local-process` wake may take before it is given up, in
+    /// milliseconds. Unset, the built-in budget.
+    pub const SANDBOX_WAKE_MS: &str = "NESSA_SANDBOX_WAKE_MS";
+    /// How long a `local-process` runner may stay silent before its sandbox
+    /// is counted lost, in milliseconds. Unset, the built-in budget.
+    pub const SANDBOX_LOST_RUNNER_MS: &str = "NESSA_SANDBOX_LOST_RUNNER_MS";
+    /// How often orphaned `local-process` instances are swept, in
+    /// milliseconds. Unset, the built-in interval.
+    pub const SANDBOX_SWEEP_MS: &str = "NESSA_SANDBOX_SWEEP_MS";
 }
 
 /// Fallback values when a var is unset.

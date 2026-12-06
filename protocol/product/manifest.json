@@ -1477,6 +1477,12 @@
       "lane": "requests",
       "result": "ModelUsageListResult"
     },
+    "usage.summary": {
+      "params": "UsageSummaryParams",
+      "grant": "usage.read",
+      "lane": "requests",
+      "result": "UsageSummaryResult"
+    },
     "modelAccount.get": {
       "params": "ModelAccountParams",
       "grant": "credential.manage",
@@ -1548,6 +1554,18 @@
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ConversationMutationResult"
+    },
+    "connector.authorize": {
+      "params": "ConnectorRefParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ConnectorAuthorizeResult"
+    },
+    "connector.revoke": {
+      "params": "ConnectorRefParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ConnectorChangeResult"
     }
   },
   "events": {
