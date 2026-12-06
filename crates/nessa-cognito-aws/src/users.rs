@@ -16,16 +16,15 @@ use serde_json::{json, Value};
 
 use crate::{
     answers::{created, page, PoolUser, Refusal, FORCE_CHANGE_PASSWORD},
-    calls::Calls,
+    calls::{Calls, CALL_SPACING},
 };
 
 const PAGE_USERS: usize = 60;
 const MAX_PAGES: usize = 50;
 pub const MAX_POOL_USERS: usize = PAGE_USERS * MAX_PAGES;
-pub const PAGE_SPACING: Duration = Duration::from_millis(50);
-pub const MAX_LIST_CALLS_PER_SECOND: u64 = 1000 / PAGE_SPACING.as_millis() as u64;
+pub const MAX_CALLS_PER_SECOND: u64 = 1000 / CALL_SPACING.as_millis() as u64;
 pub const USER_LIST_QUOTA_PER_SECOND: u64 = 30;
-const _: () = assert!(MAX_LIST_CALLS_PER_SECOND < USER_LIST_QUOTA_PER_SECOND);
+const _: () = assert!(MAX_CALLS_PER_SECOND < USER_LIST_QUOTA_PER_SECOND);
 const MAX_NAME_BYTES: usize = 128;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -116,7 +115,6 @@ impl CognitoUsers {
                 return Ok(users);
             };
             ask[token_field] = Value::String(next);
-            nessa_timer::clock::sleep(PAGE_SPACING).await;
         }
         Err(too_many(operation))
     }
@@ -290,7 +288,23 @@ impl CognitoUsers {
         if !user.is_invited() {
             return Err(HostedPeopleError::NotFound);
         }
-        match self.change("AdminDeleteUser", &user.username).await {
+        match self.change("AdminDisableUser", &user.username).await {
+            Ok(()) => {}
+            Err(Refusal::NoSuchUser) => return Ok(()),
+            Err(other) => return Err(refused(other)),
+        }
+        let held = match self.by_subject(subject).await {
+            Ok(held) => held,
+            Err(HostedPeopleError::NotFound) => return Ok(()),
+            Err(other) => return Err(other),
+        };
+        if !held.is_invited() {
+            self.change("AdminEnableUser", &held.username)
+                .await
+                .map_err(refused)?;
+            return Err(HostedPeopleError::Conflict);
+        }
+        match self.change("AdminDeleteUser", &held.username).await {
             Ok(()) | Err(Refusal::NoSuchUser) => Ok(()),
             Err(other) => Err(refused(other)),
         }
@@ -391,7 +405,7 @@ mod tests {
 
     #[test]
     fn spec_idp_005_the_list_rate_stays_under_the_user_list_quota() {
-        assert_eq!(MAX_LIST_CALLS_PER_SECOND, 20);
+        assert_eq!(MAX_CALLS_PER_SECOND, 20);
         assert_eq!(USER_LIST_QUOTA_PER_SECOND, 30);
         assert_eq!(MAX_POOL_USERS, 3000);
     }

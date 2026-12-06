@@ -14,8 +14,11 @@ const SERVICE: &str = "cognito-idp";
 const CONTENT_TYPE: &str = "application/x-amz-json-1.1";
 const TARGET_PREFIX: &str = "AWSCognitoIdentityProviderService.";
 
+pub const CALL_SPACING: Duration = Duration::from_millis(50);
+
 pub(crate) struct Calls {
     post: SignedPost,
+    next_call: tokio::sync::Mutex<Option<tokio::time::Instant>>,
 }
 
 fn unavailable(what: &str) -> Refusal {
@@ -67,7 +70,10 @@ impl Calls {
             call_timeout,
         )?
         .reading_at_most(MAX_ANSWER_BYTES);
-        Ok(Self { post })
+        Ok(Self {
+            post,
+            next_call: tokio::sync::Mutex::new(None),
+        })
     }
 
     pub(crate) async fn call(
@@ -75,12 +81,21 @@ impl Calls {
         operation: &'static str,
         ask: &Value,
     ) -> Result<Vec<u8>, Refusal> {
+        self.turn().await;
         let answer = self.send(operation, ask).await;
         match &answer {
             Ok(_) => tracing::debug!(call = operation, "cognito call"),
             Err(refused) => tracing::warn!(call = operation, ?refused, "cognito call refused"),
         }
         answer
+    }
+
+    async fn turn(&self) {
+        let mut next_call = self.next_call.lock().await;
+        if let Some(at) = *next_call {
+            nessa_timer::clock::sleep_until(at).await;
+        }
+        *next_call = Some(nessa_timer::clock::now() + CALL_SPACING);
     }
 
     async fn send(&self, operation: &'static str, ask: &Value) -> Result<Vec<u8>, Refusal> {

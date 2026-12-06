@@ -6,7 +6,5 @@ mod calls;
 pub mod fake;
 mod users;
 
-pub use calls::DEFAULT_CALL_TIMEOUT;
-pub use users::{
-    CognitoConfig, CognitoUsers, MAX_LIST_CALLS_PER_SECOND, MAX_POOL_USERS, PAGE_SPACING,
-};
+pub use calls::{CALL_SPACING, DEFAULT_CALL_TIMEOUT};
+pub use users::{CognitoConfig, CognitoUsers, MAX_CALLS_PER_SECOND, MAX_POOL_USERS};

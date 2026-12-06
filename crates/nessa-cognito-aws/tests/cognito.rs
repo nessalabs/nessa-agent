@@ -31,7 +31,7 @@ use nessa_aws::{
 };
 use nessa_cognito_aws::{
     fake::{FakeCognito, ACCESS_KEY, SECRET_KEY, SERVICE},
-    CognitoConfig, CognitoUsers, DEFAULT_CALL_TIMEOUT, MAX_POOL_USERS, PAGE_SPACING,
+    CognitoConfig, CognitoUsers, CALL_SPACING, DEFAULT_CALL_TIMEOUT, MAX_POOL_USERS,
 };
 use serde_json::{json, Map, Value};
 
@@ -721,7 +721,7 @@ async fn spec_idp_005_a_pool_past_the_cap_is_unavailable_and_pages_are_spaced() 
     assert_eq!(listed(&users).await.unwrap().len(), MAX_POOL_USERS);
     let pages = u32::try_from(MAX_POOL_USERS / 60).unwrap();
     assert!(
-        started.elapsed() >= PAGE_SPACING * (pages - 1),
+        started.elapsed() >= CALL_SPACING * (pages - 1),
         "{pages} pages took {:?}",
         started.elapsed()
     );
@@ -971,6 +971,104 @@ async fn spec_idp_008_only_a_waiting_invite_is_withdrawn() {
         .unwrap();
     assert!(fake.change_user(&disabled, |user| user.enabled = false));
     assert!(users.invited().await.unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_idp_008_an_invite_accepted_while_it_is_withdrawn_keeps_its_account() {
+    let fake = pool();
+    let users = users(&fake);
+    let early = users
+        .invite(&asks("early@example.com", ExternalRole::Member, None))
+        .await
+        .unwrap();
+    fake.accept_invite_before("AdminDisableUser", "early@example.com");
+    assert_eq!(
+        users.withdraw(&early).await,
+        Err(HostedPeopleError::Conflict)
+    );
+    let kept = fake.user(&early).expect("the accepted account is kept");
+    assert!(kept.enabled);
+    assert_eq!(kept.status, "CONFIRMED");
+    assert_eq!(subjects(&users).await, vec![early.clone()]);
+
+    let late = users
+        .invite(&asks("late@example.com", ExternalRole::Member, None))
+        .await
+        .unwrap();
+    fake.accept_invite_before("AdminDeleteUser", "late@example.com");
+    users.withdraw(&late).await.unwrap();
+    assert_eq!(
+        fake.user(&late),
+        None,
+        "a disabled invite cannot be accepted, so the delete removes only an invite"
+    );
+    assert_eq!(fake.accept_invite("late@example.com"), None);
+
+    let half = users
+        .invite(&asks("half@example.com", ExternalRole::Member, None))
+        .await
+        .unwrap();
+    fake.fail_next("AdminDeleteUser", 500, "InternalErrorException");
+    assert_eq!(
+        users.withdraw(&half).await,
+        Err(HostedPeopleError::Unavailable)
+    );
+    assert_eq!(fake.accept_invite("half@example.com"), None);
+    assert!(users.invited().await.unwrap().is_empty());
+    assert_eq!(
+        users
+            .invite(&asks("half@example.com", ExternalRole::Member, None))
+            .await
+            .as_ref(),
+        Ok(&half),
+        "asking again repairs a half withdrawn invite"
+    );
+    assert!(fake.user(&half).unwrap().enabled);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_idp_005_every_call_from_every_caller_waits_its_turn() {
+    let fake = pool();
+    for number in 0..3 {
+        fake.put_user(&format!("user-{number}"), None, None);
+    }
+    let users = Arc::new(users(&fake));
+    let subject = users
+        .invite(&asks("ned@example.com", ExternalRole::Member, None))
+        .await
+        .unwrap();
+    fake.forget_calls();
+    let started = std::time::Instant::now();
+    let mut callers = Vec::new();
+    for _ in 0..4 {
+        let users = Arc::clone(&users);
+        callers.push(tokio::spawn(async move { listed(&users).await.map(drop) }));
+    }
+    for role in [ExternalRole::Admin, ExternalRole::Member] {
+        let users = Arc::clone(&users);
+        let subject = subject.clone();
+        callers.push(tokio::spawn(async move {
+            users
+                .set_role(&subject, role)
+                .await
+                .map_err(|_| AccessError::Unavailable)
+        }));
+    }
+    for caller in callers {
+        caller.await.unwrap().unwrap();
+    }
+    let calls = u32::try_from(fake.calls().len()).unwrap();
+    assert!(calls >= 12, "{calls} calls");
+    assert!(
+        started.elapsed() >= CALL_SPACING * (calls - 1),
+        "{calls} calls took {:?}",
+        started.elapsed()
+    );
+    let shortest = fake.shortest_gap_between_calls().unwrap();
+    assert!(
+        shortest >= CALL_SPACING - Duration::from_millis(15),
+        "two calls arrived {shortest:?} apart"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

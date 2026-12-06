@@ -67,6 +67,8 @@ struct Service {
     throttled: bool,
     failing: Vec<(String, u16, String)>,
     calls: Vec<String>,
+    call_times: Vec<std::time::Instant>,
+    accepting: Vec<(String, String)>,
     invitations: Vec<String>,
 }
 
@@ -621,6 +623,16 @@ impl Service {
         }
     }
 
+    fn accept(&mut self, email: &str) -> Option<String> {
+        let user = self.users.iter_mut().find(|user| {
+            user.enabled
+                && user.status == FORCE_CHANGE_PASSWORD
+                && user.attributes.get("email").map(String::as_str) == Some(email)
+        })?;
+        user.status = "CONFIRMED".to_owned();
+        Some(user.subject.clone())
+    }
+
     fn serve(&mut self, headers: &HeaderMap, body: &[u8]) -> Result<Value, (StatusCode, String)> {
         let named = |(status, kind): Refused| (status, kind.to_owned());
         signed(&self.region, headers, body).map_err(named)?;
@@ -632,6 +644,15 @@ impl Service {
             .and_then(|target| target.strip_prefix(TARGET_PREFIX))
             .ok_or_else(|| named(UNKNOWN_OPERATION))?;
         self.calls.push(operation.to_owned());
+        self.call_times.push(nessa_timer::clock::os::now());
+        if let Some(at) = self
+            .accepting
+            .iter()
+            .position(|(before, _)| before == operation)
+        {
+            let (_, email) = self.accepting.remove(at);
+            self.accept(&email);
+        }
         if self.throttled {
             return Err(named(THROTTLED));
         }
@@ -676,6 +697,8 @@ impl FakeCognito {
             throttled: false,
             failing: Vec::new(),
             calls: Vec::new(),
+            call_times: Vec::new(),
+            accepting: Vec::new(),
             invitations: Vec::new(),
         }));
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
@@ -758,14 +781,21 @@ impl FakeCognito {
     }
 
     pub fn accept_invite(&self, email: &str) -> Option<String> {
-        let mut service = held(&self.service);
-        let user = service.users.iter_mut().find(|user| {
-            user.enabled
-                && user.status == FORCE_CHANGE_PASSWORD
-                && user.attributes.get("email").map(String::as_str) == Some(email)
-        })?;
-        user.status = "CONFIRMED".to_owned();
-        Some(user.subject.clone())
+        held(&self.service).accept(email)
+    }
+
+    pub fn accept_invite_before(&self, operation: &str, email: &str) {
+        held(&self.service)
+            .accepting
+            .push((operation.to_owned(), email.to_owned()));
+    }
+
+    pub fn shortest_gap_between_calls(&self) -> Option<std::time::Duration> {
+        held(&self.service)
+            .call_times
+            .windows(2)
+            .map(|pair| pair[1].duration_since(pair[0]))
+            .min()
     }
 
     pub fn user(&self, subject: &str) -> Option<FakeUser> {
@@ -799,7 +829,9 @@ impl FakeCognito {
     }
 
     pub fn forget_calls(&self) {
-        held(&self.service).calls.clear();
+        let mut service = held(&self.service);
+        service.calls.clear();
+        service.call_times.clear();
     }
 
     pub fn invitations(&self) -> Vec<String> {

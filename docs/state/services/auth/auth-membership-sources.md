@@ -175,7 +175,7 @@ A managed action can stop halfway, because most are two provider calls. Each one
 | Action | Provider calls, in order | If it stops halfway | Asking again |
 |---|---|---|---|
 | invite | find the user by email; create them (or send the invitation again when they are still invited); add to the admin group for an admin | the user is invited as a member, not yet an admin | sends the invitation again and adds them to the group. The person gets a second email. |
-| withdraw an invite | find by subject; delete, only while they have never signed in | nothing is half done: it is one write | answers "not found" once the user is gone, which is the outcome that was asked for. A user that goes between the read and the delete counts as withdrawn. |
+| withdraw an invite | find by subject, only while they have never signed in; disable; read again; delete if they still have never signed in, otherwise enable and answer a conflict | a disabled invite that was not deleted: it is not listed as waiting and nobody can accept it | inviting the same email again enables it and sends the invitation again. A user that is gone at any step counts as withdrawn. |
 | remove | find by subject; disable; sign out everywhere | the user is disabled but their refresh tokens still work at the provider. Nessa already refuses them at the next list. | disables again (no change) and signs out |
 | restore | find by subject; set the group for the role; enable | the group is set and the user is still disabled, so nobody is let in with the wrong role | sets the group (no change) and enables |
 | set role | find by subject; read the admin group; add or remove only when it differs | nothing is half done: it is one write | reads the group first, so it never removes someone who is not in it |
@@ -184,7 +184,7 @@ An invite for an email that an existing member already holds, or that two users 
 
 Known gaps:
 
-- Withdrawing an invite reads the user's status and then deletes. A person who completes their first sign-in between the two is deleted as a member. The window is one provider call.
+- Withdrawing an invite never deletes an account. Cognito refuses a disabled user's sign-in, so the invite is disabled first and read again: a person who completed their first sign-in before the disable is found confirmed, is enabled again and the withdrawal answers a conflict; after the disable nobody can accept, so the delete removes only an invite.
 - An admin who removes the last enabled user leaves an empty list, which is unreadable, so everyone keeps the standing they had until someone is enabled at the provider. Nessa does not refuse the removal: who may remove whom is policy, and the policy says an admin may.
 
 ## In the code
@@ -274,7 +274,7 @@ Bounds, and why each number:
 | Users a page | 60 | the most `ListUsers` returns |
 | Pages a read | 50 for the users, and 50 more for the admin group | so a read ends. A pool of more than 3000 users is unreadable, not cut short: a list cut short would remove real members. |
 | One answer | 1 MiB, read a chunk at a time | 60 users with every attribute fit many times over |
-| Time between two list pages | 50 ms | at most 20 list calls a second from one gateway. Cognito allows 30 a second for `ListUsers` and `ListUsersInGroup` together, for the whole account in a region, and that quota cannot be raised. |
+| Time between two calls to the pool | 50 ms | one limiter in the adapter, taken before every call by every caller (the follow loop, sign-in nudges, admin actions), so one gateway makes at most 20 calls a second. Cognito allows 30 a second for `ListUsers` and `ListUsersInGroup` together, for the whole account in a region, and that quota cannot be raised. |
 | Listing interval | 5 s | unchanged. A pool of 60 users costs 2 calls a read, so 0.4 calls a second; a pool of 3000 costs about 51 calls over 2.5 s of every 5 s. |
 | Nudge floor | 1 s | unchanged |
 
