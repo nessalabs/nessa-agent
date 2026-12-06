@@ -1294,6 +1294,9 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
 
 ## Settings
 
+- [ ] **Kept terminal programs.** The `settings-terminal-overflow` coherence screen
+  shows the notice above the newest page when older programs were omitted.
+
 - [ ] **Live GitHub events are opt-in on the existing account.**
   `github-live-events.mjs` drives the real gateway through Settings in Chromium
   and WebKit: initially off, device sign-in, enable, reload, disable, provider
