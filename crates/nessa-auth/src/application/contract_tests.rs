@@ -274,6 +274,12 @@ const LATE: Person<'static> = Person {
     name: None,
     email: "late@example.com",
 };
+const UNSEEN: Person<'static> = Person {
+    subject: "contract_unseen",
+    role: ProviderRole::Member,
+    name: None,
+    email: "unseen@example.com",
+};
 
 async fn members_admins_and_names(world: &World<'_>) -> CredentialId {
     world.enroll(&MEMBER, 1).await;
@@ -421,16 +427,10 @@ async fn removal_ends_access_and_return_keeps_the_person(world: &World<'_>, memb
 }
 
 async fn a_deposed_leader_writes_nothing(world: &World<'_>) {
-    world.enroll(&LATE, 1).await;
-    assert_eq!(
-        world.store.members.claim(2).await,
-        Ok(ApplyOutcome::Applied),
-        "a new leader claims the registry"
-    );
-    assert_eq!(
-        world.store.members.claim(1).await,
-        Ok(ApplyOutcome::Deposed)
-    );
+    world.enroll(&LATE, 2).await;
+    if world.source == MembershipSource::Token {
+        assert!(world.sign_in(&LATE, 2).await.is_ok());
+    }
     match world.source {
         MembershipSource::Feed | MembershipSource::Listing => {
             world.harness.change(ADMIN.subject, ProviderChange::Removed);
@@ -438,23 +438,33 @@ async fn a_deposed_leader_writes_nothing(world: &World<'_>) {
             assert_eq!(world.poll(2).await, None);
         }
         MembershipSource::Roster => {
+            let waiting = world
+                .store
+                .people
+                .list_invites(&world.act(2))
+                .await
+                .expect("a roster lists its invites");
+            let late = waiting
+                .iter()
+                .find(|invite| invite.email.as_str() == LATE.email)
+                .expect("the invite waits");
             assert_eq!(
-                world
-                    .store
-                    .people
-                    .withdraw(&NormalizedEmail::parse(LATE.email).unwrap(), &world.act(1))
-                    .await,
+                world.store.people.withdraw(&late.id, &world.act(1)).await,
                 Err(HostedPeopleError::Deposed)
             );
         }
         MembershipSource::Token => {}
     }
+    let unseen = match world.source {
+        MembershipSource::Token => &UNSEEN,
+        MembershipSource::Feed | MembershipSource::Listing | MembershipSource::Roster => &LATE,
+    };
     assert_eq!(
-        world.sign_in(&LATE, 1).await,
+        world.sign_in(unseen, 1).await,
         Err(AccessError::Unavailable),
-        "a deposed leader creates nobody"
+        "a deposed leader admits nobody new"
     );
-    assert!(world.sign_in(&LATE, 2).await.is_ok());
+    assert!(world.sign_in(unseen, 2).await.is_ok());
 }
 
 pub async fn identity_provider_contract(harness: &dyn ProviderHarness) {
@@ -465,10 +475,6 @@ pub async fn identity_provider_contract(harness: &dyn ProviderHarness) {
         nudges: Arc::new(CountedNudge::default()),
         operator: PrincipalId::new("contract-operator").unwrap(),
     };
-    assert_eq!(
-        world.store.members.claim(1).await,
-        Ok(ApplyOutcome::Applied)
-    );
     assert_eq!(world.poll(1).await, None);
     let member = members_admins_and_names(&world).await;
     strangers_stay_out(&world).await;

@@ -57,6 +57,18 @@ fn field(hash: &mut Sha256, value: Option<&str>) {
     }
 }
 
+async fn listed(
+    list: &dyn MemberList,
+    organization: &str,
+    now: u64,
+) -> Result<Vec<ListedMember>, AccessError> {
+    let members = list.list(organization, now).await?;
+    if members.is_empty() {
+        return Err(AccessError::Unavailable);
+    }
+    Ok(members)
+}
+
 pub fn digest(members: &[ListedMember]) -> Result<String, AccessError> {
     let mut sorted: Vec<&ListedMember> = members.iter().collect();
     sorted.sort_by(|left, right| left.subject.cmp(&right.subject));
@@ -90,7 +102,7 @@ async fn read_listing(
     now: u64,
     after: Option<&FeedCursor>,
 ) -> Result<DirectoryRead, AccessError> {
-    let members = list.list(organization, now).await?;
+    let members = listed(list, organization, now).await?;
     let current = FeedCursor::listing(&digest(&members)?)?;
     if after == Some(&current) {
         Ok(DirectoryRead::Facts(Vec::new()))
@@ -104,9 +116,9 @@ async fn agreed_listing(
     organization: &str,
     now: u64,
 ) -> Result<DirectorySnapshot, AccessError> {
-    let mut held_digest = digest(&list.list(organization, now).await?)?;
+    let mut held_digest = digest(&listed(list, organization, now).await?)?;
     for _ in 0..AGREEING_READS {
-        let again = list.list(organization, now).await?;
+        let again = listed(list, organization, now).await?;
         let again_digest = digest(&again)?;
         if again_digest == held_digest {
             return Ok(DirectorySnapshot {

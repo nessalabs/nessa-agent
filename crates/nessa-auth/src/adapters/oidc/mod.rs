@@ -47,7 +47,6 @@ pub enum Tenancy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EmailTrust {
     Claim,
-    Issuer,
     None,
 }
 
@@ -80,7 +79,6 @@ fn name_of(claims: &Map<String, Value>, name_claims: &[String]) -> Option<String
 fn email_of(claims: &Map<String, Value>, trust: EmailTrust) -> Option<String> {
     let trusted = match trust {
         EmailTrust::Claim => claims.get("email_verified") == Some(&Value::Bool(true)),
-        EmailTrust::Issuer => true,
         EmailTrust::None => false,
     };
     if !trusted {

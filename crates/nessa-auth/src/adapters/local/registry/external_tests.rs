@@ -693,58 +693,6 @@ fn under_a_listing_a_sign_in_never_creates_standing_and_a_listed_row_admits_with
 }
 
 #[test]
-fn a_claim_raises_the_fence_so_a_deposed_write_is_refused_though_the_cursor_is_unchanged() {
-    let directory = tempfile::tempdir().unwrap();
-    let store = store(&directory);
-    let list = listing(
-        vec![listed("user_1", ExternalRole::Member, None)],
-        "aa",
-        1_000,
-    );
-    assert_eq!(ready(store.claim(1)).unwrap(), ApplyOutcome::Applied);
-    assert_eq!(
-        ready(store.resync(None, &list, 1)).unwrap(),
-        ApplyOutcome::Applied
-    );
-    let cursor = FeedCursor::listing("aa").unwrap();
-    let revision = store.registry().unwrap().as_ref().unwrap().revision;
-    assert_eq!(ready(store.claim(1)).unwrap(), ApplyOutcome::Applied);
-    assert_eq!(
-        store.registry().unwrap().as_ref().unwrap().revision,
-        revision,
-        "claiming the epoch already held writes nothing"
-    );
-    assert_eq!(ready(store.claim(2)).unwrap(), ApplyOutcome::Applied);
-    assert_eq!(
-        ready(store.feed_state()).unwrap().cursor,
-        Some(cursor.clone()),
-        "the claim moved no cursor"
-    );
-    assert_eq!(ready(store.claim(1)).unwrap(), ApplyOutcome::Deposed);
-    let stale = listing(vec![], "bb", 900);
-    assert_eq!(
-        ready(store.resync(Some(&cursor), &stale, 1)).unwrap(),
-        ApplyOutcome::Deposed
-    );
-    let late = fact("user_1", ORG, MembershipChange::Removed, "e1");
-    assert_eq!(
-        ready(store.apply(Some(&cursor), &late, ORG, 1, 8_000)).unwrap(),
-        ApplyOutcome::Deposed
-    );
-    let credential = admit_as(
-        &store,
-        &identity("user_1", ExternalRole::Member, 100),
-        2,
-        MembershipSource::Listing,
-    )
-    .unwrap();
-    assert!(membership(&store, &credential).is_active());
-    drop(store);
-    let reopened = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
-    assert_eq!(ready(reopened.claim(1)).unwrap(), ApplyOutcome::Deposed);
-}
-
-#[test]
 fn a_first_name_comes_from_the_profile_and_is_never_overwritten() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory);

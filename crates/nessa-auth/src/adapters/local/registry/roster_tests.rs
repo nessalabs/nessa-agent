@@ -36,7 +36,7 @@ fn invite(
     role: ExternalRole,
     name: Option<&str>,
     at: u64,
-) -> Result<(), HostedPeopleError> {
+) -> Result<InviteId, HostedPeopleError> {
     ready(HostedPeople::invite(
         store,
         InviteRequest {
@@ -225,12 +225,16 @@ fn an_invite_lapses_after_fourteen_days_and_a_new_one_replaces_the_old() {
 fn a_withdrawn_invite_lets_nobody_in() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory);
-    invite(&store, "ada@example.com", ExternalRole::Member, None, 1_000).unwrap();
+    let first = invite(&store, "ada@example.com", ExternalRole::Member, None, 1_000).unwrap();
+    let again = invite(&store, "Ada@example.com", ExternalRole::Member, None, 1_000).unwrap();
+    assert_ne!(first, again, "inviting an email again is a new invite");
     assert_eq!(
-        ready(store.withdraw(&email("eve@example.com"), &act(1_001))),
-        Err(HostedPeopleError::NotFound)
+        ready(store.withdraw(&first, &act(1_001))),
+        Err(HostedPeopleError::NotFound),
+        "the replaced invite is gone, and its id withdraws nothing"
     );
-    ready(store.withdraw(&email("Ada@example.com"), &act(1_001))).unwrap();
+    assert_eq!(ready(store.list_invites(&act(1_001))).unwrap()[0].id, again);
+    ready(store.withdraw(&again, &act(1_001))).unwrap();
     assert_eq!(
         sign_in(
             &store,
@@ -426,7 +430,7 @@ fn roster_operations_are_refused_for_another_source_and_below_the_fence() {
             Err(HostedPeopleError::NotRoster)
         );
         assert_eq!(
-            ready(store.withdraw(&email("ada@example.com"), &other)),
+            ready(store.withdraw(&InviteId::numbered(1), &other)),
             Err(HostedPeopleError::NotRoster)
         );
         assert_eq!(
@@ -454,7 +458,7 @@ fn roster_operations_are_refused_for_another_source_and_below_the_fence() {
         Err(HostedPeopleError::Deposed)
     );
     assert_eq!(
-        ready(store.withdraw(&email("ada@example.com"), &act(1_001))),
+        ready(store.withdraw(&InviteId::numbered(1), &act(1_001))),
         Err(HostedPeopleError::Deposed)
     );
     assert_eq!(

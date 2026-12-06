@@ -144,10 +144,6 @@ pub struct FollowDirectory<'a> {
 }
 
 impl FollowDirectory<'_> {
-    pub async fn claim(&self) -> Result<ApplyOutcome, AccessError> {
-        self.members.claim(self.epoch).await
-    }
-
     pub async fn poll(&self, now: u64) -> Result<PollReport, AccessError> {
         let state = self.members.feed_state().await?;
         let mut report = PollReport::default();

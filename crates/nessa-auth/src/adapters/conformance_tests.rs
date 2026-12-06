@@ -362,6 +362,7 @@ async fn workos_conforms_as_a_feed_source() {
 #[tokio::test]
 async fn a_member_list_with_a_list_valued_role_claim_conforms_as_a_listing_source() {
     let list = Arc::new(MemoryList::default());
+    list.set(listed("first_admin", ExternalRole::Admin, None));
     let harness = Groups {
         base: Base::new(oidc(
             Tenancy::WholeIssuer {

@@ -113,8 +113,6 @@ pub trait ExternalMembers: Send + Sync {
         admission: &'a Admission,
     ) -> PortFuture<'a, Admitted>;
 
-    fn claim(&self, epoch: u64) -> PortFuture<'_, ApplyOutcome>;
-
     /// How far the registry applied the feed.
     fn feed_state(&self) -> PortFuture<'_, FeedState>;
 

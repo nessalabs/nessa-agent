@@ -1,7 +1,8 @@
 use super::test_support::{listed, FixedClock, MemoryList, Scripted, LIST_ISSUER};
 use super::*;
-use crate::adapters::local::contract_store::{fresh_store, FreshStore};
-use crate::application::directory_feed::{ApplyOutcome, FollowDirectory, PollReport};
+use crate::adapters::local::contract_store::{fresh_store, shared_stores, FreshStore};
+use crate::adapters::local::LocalCredentialStore;
+use crate::application::directory_feed::{FollowDirectory, PollReport};
 use crate::application::identity_verifier::{
     Admission, Admitted, ExternalIdentity, ExternalMembers, MembershipSource,
 };
@@ -193,42 +194,71 @@ async fn no_cursor_or_another_sources_cursor_counts_as_expired() {
     );
 }
 
+fn leader<'a>(
+    feed: &'a ListingFeed<Arc<MemoryList>>,
+    store: &'a Arc<LocalCredentialStore>,
+    epoch: u64,
+) -> FollowDirectory<'a> {
+    FollowDirectory {
+        feed,
+        members: store.as_ref(),
+        organization: ORG,
+        epoch,
+    }
+}
+
 #[tokio::test]
 async fn a_list_that_returned_to_an_earlier_content_does_not_let_a_deposed_leader_write() {
-    let world = listing(&[("a", ExternalRole::Member)]);
-    assert_eq!(world.follow(1).claim().await, Ok(ApplyOutcome::Applied));
-    world.poll(1).await;
-    let read_by_old_leader = world.cursor().await;
-    world.list.set(listed("b", ExternalRole::Admin, None));
-    let held_by_old_leader = world.feed.snapshot(ORG, NOW).await.unwrap();
-    world.list.remove("b");
+    let list = Arc::new(MemoryList::default());
+    list.set(listed("a", ExternalRole::Member, None));
+    let feed = ListingFeed::new(list.clone(), ORG, Arc::new(FixedClock(NOW)));
+    let stores = shared_stores();
+    let old = stores.lead(1);
+    let feed = &feed;
+    assert!(leader(feed, &old, 1).poll(NOW).await.unwrap().resynced);
+    let read_by_old_leader = old.feed_state().await.unwrap().cursor;
+    list.set(listed("b", ExternalRole::Admin, None));
+    let held_by_old_leader = feed.snapshot(ORG, NOW).await.unwrap();
+    list.remove("b");
 
-    assert_eq!(world.follow(2).claim().await, Ok(ApplyOutcome::Applied));
+    let new = stores.lead(2);
     assert_eq!(
-        world.poll(2).await,
+        leader(feed, &new, 2).poll(NOW).await.unwrap(),
         PollReport::default(),
         "the new leader finds the list unchanged and writes no list"
     );
-    assert_eq!(world.cursor().await, read_by_old_leader);
-    assert_eq!(
-        world
-            .fresh
-            .store
-            .resync(read_by_old_leader.as_ref(), &held_by_old_leader, 1)
-            .await,
-        Ok(ApplyOutcome::Deposed),
-        "the cursor is the one the old leader read, and its write is still refused"
+    assert_eq!(new.feed_state().await.unwrap().cursor, read_by_old_leader);
+    assert!(
+        old.resync(read_by_old_leader.as_ref(), &held_by_old_leader, 1)
+            .await
+            .is_err(),
+        "the cursor is the one the old leader read, and the store still refuses its write"
     );
-    assert_eq!(world.admit("b", 2).await, Ok(Admitted::Unlisted));
-    let late = world.poll(1).await;
-    assert_eq!(late, PollReport::default());
-    world.list.set(listed("c", ExternalRole::Member, None));
-    assert_eq!(
-        world.poll(1).await.refused,
-        Some(ApplyOutcome::Deposed),
+    list.set(listed("c", ExternalRole::Member, None));
+    assert!(
+        leader(feed, &old, 1).poll(NOW).await.is_err(),
         "the old leader's next changed list is refused too"
     );
-    assert!(world.poll(2).await.resynced);
+    assert!(leader(feed, &new, 2).poll(NOW).await.unwrap().resynced);
+    let members = new.feed_state().await.unwrap();
+    assert!(members.cursor.is_some_and(|cursor| cursor.is_listing()));
+}
+
+#[tokio::test]
+async fn an_empty_list_is_unreadable_and_removes_nobody() {
+    let world = listing(&[("a", ExternalRole::Member)]);
+    world.poll(1).await;
+    assert!(world.active("a", 1).await);
+    world.list.remove("a");
+    assert_eq!(
+        world.follow(1).poll(NOW).await,
+        Err(AccessError::Unavailable)
+    );
+    assert_eq!(
+        world.feed.snapshot(ORG, NOW).await,
+        Err(AccessError::Unavailable)
+    );
+    assert!(world.active("a", 1).await);
 }
 
 #[tokio::test]

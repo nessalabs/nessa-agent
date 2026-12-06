@@ -82,16 +82,6 @@ impl ExternalMembers for Registry {
     ) -> PortFuture<'a, Admitted> {
         Box::pin(async { Err(AccessError::Unavailable) })
     }
-    fn claim(&self, epoch: u64) -> PortFuture<'_, ApplyOutcome> {
-        Box::pin(async move {
-            let mut state = self.state.lock().unwrap();
-            if epoch < state.2 {
-                return Ok(ApplyOutcome::Deposed);
-            }
-            state.2 = epoch;
-            Ok(ApplyOutcome::Applied)
-        })
-    }
     fn feed_state(&self) -> PortFuture<'_, FeedState> {
         Box::pin(async { Ok(self.state.lock().unwrap().0.clone()) })
     }
@@ -269,26 +259,15 @@ fn a_cursor_is_never_empty_or_unbounded() {
 }
 
 #[tokio::test]
-async fn a_deposed_leaders_write_is_refused_after_a_claim_though_the_cursor_never_moved() {
+async fn a_deposed_leaders_write_is_refused_though_the_cursor_never_moved() {
     let feed = Feed {
         facts: vec![fact("u1", ORG, MembershipChange::Removed, "e1")],
         expired: false,
         members: vec![],
     };
     let registry = Registry::default();
-    assert_eq!(
-        follow(&feed, &registry, 1).claim().await,
-        Ok(ApplyOutcome::Applied)
-    );
-    assert_eq!(
-        follow(&feed, &registry, 2).claim().await,
-        Ok(ApplyOutcome::Applied)
-    );
+    registry.state.lock().unwrap().2 = 2;
     assert_eq!(registry.state.lock().unwrap().0.cursor, None);
-    assert_eq!(
-        follow(&feed, &registry, 1).claim().await,
-        Ok(ApplyOutcome::Deposed)
-    );
     let report = follow(&feed, &registry, 1).poll(10).await.unwrap();
     assert_eq!(report.refused, Some(ApplyOutcome::Deposed));
     let expired = Feed {

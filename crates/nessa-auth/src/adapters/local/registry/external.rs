@@ -99,6 +99,7 @@ impl InvitedRole {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Invite {
+    id: String,
     email: String,
     role: InvitedRole,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -206,6 +207,8 @@ pub(super) struct ExternalState {
     transitions: Vec<ExternalTransition>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     invites: Vec<Invite>,
+    #[serde(default)]
+    invites_issued: u64,
 }
 
 impl ExternalState {
@@ -708,20 +711,6 @@ impl LocalCredentialStore {
         Ok(admitted)
     }
 
-    fn claim_fence(&self, epoch: u64) -> Result<ApplyOutcome, LocalStoreError> {
-        let mut slot = self.slot()?;
-        let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
-        let mut next = next_of(current)?;
-        if !fenced(&mut next, epoch) {
-            return Ok(ApplyOutcome::Deposed);
-        }
-        if next.external == current.external {
-            return Ok(ApplyOutcome::Applied);
-        }
-        self.commit_external(&mut slot, next)?;
-        Ok(ApplyOutcome::Applied)
-    }
-
     fn apply_fact(
         &self,
         expected: Option<&FeedCursor>,
@@ -857,10 +846,6 @@ impl ExternalMembers for LocalCredentialStore {
         admission: &'a Admission,
     ) -> PortFuture<'a, Admitted> {
         Box::pin(async move { self.admit_external(identity, audience, admission) })
-    }
-
-    fn claim(&self, epoch: u64) -> PortFuture<'_, ApplyOutcome> {
-        Box::pin(async move { self.claim_fence(epoch).map_err(access) })
     }
 
     fn feed_state(&self) -> PortFuture<'_, FeedState> {

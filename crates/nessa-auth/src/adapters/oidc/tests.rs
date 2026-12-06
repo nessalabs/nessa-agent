@@ -492,10 +492,6 @@ async fn an_email_counts_only_under_the_deployments_email_rule() {
     ] {
         assert_eq!(email(EmailTrust::Claim, unverified).await, None);
     }
-    assert_eq!(
-        email(EmailTrust::Issuer, address.clone()).await.as_deref(),
-        Some("ada@example.com")
-    );
     assert_eq!(email(EmailTrust::None, verified).await, None);
     let malformed = with(
         with(claims(), "email", json!("ada@@example.com")),

@@ -1,12 +1,12 @@
 use super::*;
 use crate::application::hosted_people::{
-    HostedAct, HostedPeople, HostedPeopleError, InviteRequest, InvitedBy, WaitingInvite,
+    HostedAct, HostedPeople, HostedPeopleError, InviteId, InviteRequest, InvitedBy, WaitingInvite,
     INVITE_LIFETIME_SECONDS, MAX_WAITING_INVITES,
 };
 
 enum Command<'a> {
     Invite(InviteRequest),
-    Withdraw(&'a NormalizedEmail),
+    Withdraw(&'a InviteId),
     Remove(&'a PrincipalId),
     Restore(&'a PrincipalId, ExternalRole),
     SetRole(&'a PrincipalId, ExternalRole),
@@ -28,7 +28,7 @@ fn store_invite(
     request: InviteRequest,
     invited_by: ExternalInitiator,
     at: u64,
-) -> Result<(), HostedPeopleError> {
+) -> Result<InviteId, HostedPeopleError> {
     drop_lapsed(external, at);
     external
         .invites
@@ -36,7 +36,13 @@ fn store_invite(
     if external.invites.len() >= MAX_WAITING_INVITES {
         return Err(HostedPeopleError::Capacity);
     }
+    external.invites_issued = external
+        .invites_issued
+        .checked_add(1)
+        .ok_or(HostedPeopleError::Capacity)?;
+    let id = InviteId::numbered(external.invites_issued);
     external.invites.push(Invite {
+        id: id.as_str().to_owned(),
         email: request.email.as_str().to_owned(),
         role: InvitedRole::of(request.role),
         display_name: request.display_name.map(|name| name.as_str().to_owned()),
@@ -44,7 +50,7 @@ fn store_invite(
         at,
         expires_at: at.saturating_add(INVITE_LIFETIME_SECONDS),
     });
-    Ok(())
+    Ok(id)
 }
 
 fn hosted_person(
@@ -110,40 +116,46 @@ fn run(
     registry: &mut Registry,
     act: &HostedAct,
     command: Command<'_>,
-) -> Result<(), HostedPeopleError> {
+) -> Result<Option<InviteId>, HostedPeopleError> {
     match command {
-        Command::Invite(request) => store_invite(
-            &mut registry.external,
-            request,
-            ExternalInitiator::Principal {
-                id: act.by.as_str().to_owned(),
-            },
-            act.at,
-        ),
-        Command::Withdraw(email) => {
+        Command::Invite(request) => {
+            return store_invite(
+                &mut registry.external,
+                request,
+                ExternalInitiator::Principal {
+                    id: act.by.as_str().to_owned(),
+                },
+                act.at,
+            )
+            .map(Some)
+        }
+        Command::Withdraw(id) => {
             drop_lapsed(&mut registry.external, act.at);
             let before = registry.external.invites.len();
             registry
                 .external
                 .invites
-                .retain(|invite| invite.email != email.as_str());
+                .retain(|invite| invite.id != id.as_str());
             if registry.external.invites.len() == before {
                 return Err(HostedPeopleError::NotFound);
             }
-            Ok(())
         }
-        Command::Remove(person) => change_standing(registry, person, act, any, Standing::Removed),
+        Command::Remove(person) => {
+            change_standing(registry, person, act, any, Standing::Removed)?;
+        }
         Command::Restore(person, role) => {
-            change_standing(registry, person, act, only_removed, Standing::role(role))
+            change_standing(registry, person, act, only_removed, Standing::role(role))?;
         }
         Command::SetRole(person, role) => {
-            change_standing(registry, person, act, only_active, Standing::role(role))
+            change_standing(registry, person, act, only_active, Standing::role(role))?;
         }
     }
+    Ok(None)
 }
 
 fn waiting(invite: &Invite) -> Option<WaitingInvite> {
     Some(WaitingInvite {
+        id: InviteId::parse(&invite.id)?,
         email: NormalizedEmail::parse(&invite.email).ok()?,
         role: invite.role.role(),
         display_name: invite
@@ -164,7 +176,11 @@ fn waiting(invite: &Invite) -> Option<WaitingInvite> {
 }
 
 impl LocalCredentialStore {
-    fn roster_write(&self, act: &HostedAct, command: Command<'_>) -> Result<(), HostedPeopleError> {
+    fn roster_write(
+        &self,
+        act: &HostedAct,
+        command: Command<'_>,
+    ) -> Result<Option<InviteId>, HostedPeopleError> {
         if act.source != MembershipSource::Roster {
             return Err(HostedPeopleError::NotRoster);
         }
@@ -174,8 +190,9 @@ impl LocalCredentialStore {
         if !fenced(&mut next, act.epoch) {
             return Err(HostedPeopleError::Deposed);
         }
-        run(&mut next, act, command)?;
-        self.commit_external(&mut slot, next).map_err(refusal)
+        let issued = run(&mut next, act, command)?;
+        self.commit_external(&mut slot, next).map_err(refusal)?;
+        Ok(issued)
     }
 
     fn waiting_invites(&self, act: &HostedAct) -> Result<Vec<WaitingInvite>, HostedPeopleError> {
@@ -229,16 +246,19 @@ impl HostedPeople for LocalCredentialStore {
         &'a self,
         request: InviteRequest,
         act: &'a HostedAct,
-    ) -> PortFuture<'a, (), HostedPeopleError> {
-        Box::pin(async move { self.roster_write(act, Command::Invite(request)) })
+    ) -> PortFuture<'a, InviteId, HostedPeopleError> {
+        Box::pin(async move {
+            self.roster_write(act, Command::Invite(request))?
+                .ok_or(HostedPeopleError::Unavailable)
+        })
     }
 
     fn withdraw<'a>(
         &'a self,
-        email: &'a NormalizedEmail,
+        invite: &'a InviteId,
         act: &'a HostedAct,
     ) -> PortFuture<'a, (), HostedPeopleError> {
-        Box::pin(async move { self.roster_write(act, Command::Withdraw(email)) })
+        Box::pin(async move { self.roster_write(act, Command::Withdraw(invite)).map(drop) })
     }
 
     fn remove<'a>(
@@ -246,7 +266,7 @@ impl HostedPeople for LocalCredentialStore {
         person: &'a PrincipalId,
         act: &'a HostedAct,
     ) -> PortFuture<'a, (), HostedPeopleError> {
-        Box::pin(async move { self.roster_write(act, Command::Remove(person)) })
+        Box::pin(async move { self.roster_write(act, Command::Remove(person)).map(drop) })
     }
 
     fn restore<'a>(
@@ -255,7 +275,10 @@ impl HostedPeople for LocalCredentialStore {
         role: ExternalRole,
         act: &'a HostedAct,
     ) -> PortFuture<'a, (), HostedPeopleError> {
-        Box::pin(async move { self.roster_write(act, Command::Restore(person, role)) })
+        Box::pin(async move {
+            self.roster_write(act, Command::Restore(person, role))
+                .map(drop)
+        })
     }
 
     fn set_role<'a>(
@@ -264,7 +287,10 @@ impl HostedPeople for LocalCredentialStore {
         role: ExternalRole,
         act: &'a HostedAct,
     ) -> PortFuture<'a, (), HostedPeopleError> {
-        Box::pin(async move { self.roster_write(act, Command::SetRole(person, role)) })
+        Box::pin(async move {
+            self.roster_write(act, Command::SetRole(person, role))
+                .map(drop)
+        })
     }
 
     fn list_invites<'a>(

@@ -5,6 +5,24 @@ use crate::domain::{NormalizedEmail, PersonName, PrincipalId};
 pub const INVITE_LIFETIME_SECONDS: u64 = 14 * 24 * 60 * 60;
 pub const MAX_WAITING_INVITES: usize = 4096;
 
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct InviteId(String);
+
+impl InviteId {
+    pub fn numbered(sequence: u64) -> Self {
+        Self(format!("inv_{sequence}"))
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        let sequence = value.strip_prefix("inv_")?.parse::<u64>().ok()?;
+        (Self::numbered(sequence).0 == value).then(|| Self(value.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HostedAct {
     pub by: PrincipalId,
@@ -28,6 +46,7 @@ pub enum InvitedBy {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WaitingInvite {
+    pub id: InviteId,
     pub email: NormalizedEmail,
     pub role: ExternalRole,
     pub display_name: Option<PersonName>,
@@ -51,11 +70,11 @@ pub trait HostedPeople: Send + Sync {
         &'a self,
         request: InviteRequest,
         act: &'a HostedAct,
-    ) -> PortFuture<'a, (), HostedPeopleError>;
+    ) -> PortFuture<'a, InviteId, HostedPeopleError>;
 
     fn withdraw<'a>(
         &'a self,
-        email: &'a NormalizedEmail,
+        invite: &'a InviteId,
         act: &'a HostedAct,
     ) -> PortFuture<'a, (), HostedPeopleError>;
 
