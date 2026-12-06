@@ -211,42 +211,48 @@ async function inTheWindow(page, { say, cloud, account, ask }) {
       return false
     }
   }
-  await openDevices(page)
-  await page.locator(css.devicesAddAction).click()
-  await page.locator('[data-devices-add="cloud"]').click()
-  await page.locator('[data-devices-add-cloud="aws"]').click()
-  if (!(await shows("profiles"))) return
-  await page.locator(`[data-aws-profile="${AWS_PROFILE}"]`).click()
-  await page.locator('[data-aws-action="continue"]').click()
-  if (!(await shows("create"))) return
-  await page.locator('[data-aws-field="gateway-address"]').fill(FORM.gatewayAddress)
-  await page.locator('[data-aws-field="admin-email"]').fill(FORM.adminEmail)
-  const before = (await account.state()).executions
-  await page.locator('[data-aws-action="plan"]').click()
-  if (!(await shows("review"))) return
-  if ((await page.locator("[data-aws-part]").count()) === 0)
-    say("the window shows no part of what will be made")
-  if ((await account.state()).executions !== before)
-    say("the window applied a change before it was approved")
-  await page.locator('[data-aws-action="approve"]').click()
-  if (!(await shows("working"))) return
-  await cloud((state) => state.executions === before + 1, "the window's execution")
-  if (!(await account.settle("done"))) say("the stand-in had nothing to finish")
-  if (!(await shows("ready"))) return
-  const address = page.locator("[data-aws-address]")
-  const named = await waitFor(
-    async () => !(await address.innerText()).includes("Reading"),
-    10_000,
-  )
-  if (!named) say("the ready page never named the gateway's address")
-  const host = (await address.innerText()).trim()
-  await page.locator('[data-aws-action="connect"]').click()
-  const joining = page.locator('[data-devices-page="add-organization"]')
-  await joining.waitFor({ timeout: 10_000 })
-  const filled = await joining.locator("[data-organization-address]").inputValue()
-  if (filled !== host)
-    say(`Connect did not carry the address: ${JSON.stringify({ filled, host })}`)
-  await page.locator(css.devicesBackAction).click()
-  const open = (await ask("read")).setup
-  if (open) await ask("close", { setup: open.setup })
+  try {
+    await openDevices(page)
+    await page.locator(css.devicesAddAction).click()
+    await page.locator('[data-devices-add="cloud"]').click()
+    await page.locator('[data-devices-add-cloud="aws"]').click()
+    if (!(await shows("profiles"))) return
+    await page.locator(`[data-aws-profile="${AWS_PROFILE}"]`).click()
+    await page.locator('[data-aws-action="continue"]').click()
+    if (!(await shows("create"))) return
+    await page.locator('[data-aws-field="gateway-address"]').fill(FORM.gatewayAddress)
+    await page.locator('[data-aws-field="admin-email"]').fill(FORM.adminEmail)
+    const before = (await account.state()).executions
+    await page.locator('[data-aws-action="plan"]').click()
+    if (!(await shows("review"))) return
+    if ((await page.locator("[data-aws-part]").count()) === 0)
+      say("the window shows no part of what will be made")
+    if ((await account.state()).executions !== before)
+      say("the window applied a change before it was approved")
+    await page.locator('[data-aws-action="approve"]').click()
+    if (!(await shows("working"))) return
+    await cloud((state) => state.executions === before + 1, "the window's execution")
+    if (!(await account.settle("done"))) say("the stand-in had nothing to finish")
+    if (!(await shows("ready"))) return
+    const address = page.locator("[data-aws-address]")
+    const named = await waitFor(
+      async () => !(await address.innerText()).includes("Reading"),
+      10_000,
+    )
+    if (!named) say("the ready page never named the gateway's address")
+    const host = (await address.innerText()).trim()
+    await page.locator('[data-aws-action="connect"]').click()
+    const joining = page.locator('[data-devices-page="add-organization"]')
+    await joining.waitFor({ timeout: 10_000 })
+    const filled = await joining.locator("[data-organization-address]").inputValue()
+    if (filled !== host)
+      say(`Connect did not carry the address: ${JSON.stringify({ filled, host })}`)
+  } finally {
+    await page
+      .locator(css.devicesBackAction)
+      .click({ timeout: 2_000 })
+      .catch(() => {})
+    const open = (await ask("read")).setup
+    if (open) await ask("close", { setup: open.setup })
+  }
 }

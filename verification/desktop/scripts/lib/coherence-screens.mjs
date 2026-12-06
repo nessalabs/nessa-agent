@@ -1,3 +1,4 @@
+import { awsSetupPage, openAwsSetup } from "./aws-setup-fixture.mjs"
 import { seededSearch } from "./seeded-load.mjs"
 import {
   costLimits,
@@ -33,6 +34,20 @@ const teams = (view, files, query = "") => ({
     `${TEAMS}team-marks.tsx`,
     ...files.map((file) => (file.startsWith("src/") ? file : `${TEAMS}${file}`)),
   ],
+})
+
+const awsSetup = (state) => ({
+  name: `devices-aws-${state}`,
+  page: `/${awsSetupPage(state)}`,
+  ready: css.workspace,
+  size: { width: 1280, height: 860 },
+  sources: [
+    "verification/desktop/fixtures/aws-setup/",
+    "src/desktop/devices/ui/",
+    "src/desktop/devices/model/aws-setup.ts",
+    `${TEAMS}radio-list.tsx`,
+  ],
+  open: (page) => openAwsSetup(page, state),
 })
 
 const SHARES = "src/desktop/shares/"
@@ -348,6 +363,7 @@ export const screens = [
   },
   teams("access", ["project-access.tsx"]),
   teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
+  ...["cloud", "profiles", "create", "review-update", "working", "ready"].map(awsSetup),
   {
     name: "usage-and-limits",
     page: `/${costLimits.page}`,
