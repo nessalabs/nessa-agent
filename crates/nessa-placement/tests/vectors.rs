@@ -1,14 +1,14 @@
+use nessa_placement::infrastructure::schema;
 use nessa_placement::infrastructure::wire::{
-    WireDecision, WireDeployment, WireError, WireKey, WireResolveRequest, WireResolveResponse,
-    WireSnapshot, WireUpdate,
+    self, WireDecision, WireError, WireKey, WireSnapshot, WireUpdate,
 };
 use nessa_placement::{
-    apply, key_for_host, route, DeploymentPlacement, HostName, PlacementEpoch, PlacementSnapshot,
-    PlacementUpdate, RouteKey,
+    apply, key_for_host, route, HostName, PlacementSnapshot, PlacementUpdate, RouteKey,
 };
 use serde::Deserialize;
 use serde_json::Value;
 
+const WRAPPER: &str = "$serde_json::private::RawValue";
 const VECTORS: &str = include_str!("../../../protocol/router/vectors.json");
 
 #[derive(Deserialize)]
@@ -76,32 +76,21 @@ fn applied(updates: &[WireUpdate]) -> (PlacementSnapshot, Vec<bool>) {
     (cache, moved)
 }
 
-fn shape<T: for<'de> Deserialize<'de>>(value: &Value) -> Result<T, WireError> {
-    serde_json::from_value(value.clone()).map_err(|error| WireError(error.to_string()))
-}
-
 fn decodes(def: &str, value: &Value) -> Result<(), WireError> {
+    let text = value.to_string();
     match def {
-        "RouteKey" => RouteKey::try_from(&shape::<WireKey>(value)?).map(drop),
-        "PlacementUpdate" => PlacementUpdate::try_from(&shape::<WireUpdate>(value)?).map(drop),
-        "PlacementSnapshot" => {
-            PlacementSnapshot::try_from(&shape::<WireSnapshot>(value)?).map(drop)
-        }
-        "RouteDecision" => shape::<WireDecision>(value).map(drop),
-        "ResolveRequest" => {
-            let request = shape::<WireResolveRequest>(value)?;
-            RouteKey::try_from(&request.key)?;
-            PlacementEpoch::parse(&request.at_least)
-                .map(drop)
-                .map_err(|error| WireError(error.to_string()))
-        }
-        "ResolveResponse" => shape::<WireResolveResponse>(value)?
-            .placement
-            .as_ref()
-            .map(|placed: &WireDeployment| DeploymentPlacement::try_from(placed).map(drop))
-            .unwrap_or(Ok(())),
+        "RouteKey" => wire::decode_key(&text).map(drop),
+        "PlacementUpdate" => wire::decode_update(&text).map(drop),
+        "PlacementSnapshot" => wire::decode_snapshot(&text).map(drop),
+        "RouteDecision" => wire::decode_decision(&text).map(drop),
+        "ResolveRequest" => wire::decode_resolve_request(&text).map(drop),
+        "ResolveResponse" => wire::decode_resolve_response(&text).map(drop),
         other => panic!("no decoder for {other}"),
     }
+}
+
+fn in_schema(def: &str, value: &Value) -> bool {
+    schema::router().accepts(def, value).is_ok()
 }
 
 #[test]
@@ -138,11 +127,13 @@ fn the_decoder_accepts_exactly_what_the_wire_cases_say() {
     for case in vectors().wire {
         let decoded = decodes(&case.def, &case.value);
         assert_eq!(decoded.is_ok(), case.decoder, "{}: {decoded:?}", case.name);
-        assert!(
-            case.schema || !case.decoder,
-            "{}: the decoder accepts nothing the schema refuses",
+        assert_eq!(
+            in_schema(&case.def, &case.value),
+            case.schema,
+            "{}: the schema reader agrees with the case",
             case.name
         );
+        assert!(case.schema || !case.decoder, "{}", case.name);
     }
 }
 
@@ -193,6 +184,14 @@ fn mutations(value: &Value, out: &mut Vec<Value>, rebuild: &dyn Fn(Value) -> Val
         Value::String(text) => {
             out.push(rebuild(Value::from(7)));
             out.push(rebuild(Value::Array(vec![Value::from(text.as_str())])));
+            out.push(rebuild(serde_json::json!({ WRAPPER: format!("{value}") })));
+            for other in [
+                "", " ", "A b", "é", "0", "00", "-1", "a..b", ".", "x:0", "x:65536",
+            ] {
+                out.push(rebuild(Value::from(format!("{text}{other}"))));
+                out.push(rebuild(Value::from(format!("{other}{text}"))));
+                out.push(rebuild(Value::from(other)));
+            }
         }
         Value::Number(number) => {
             out.push(rebuild(Value::from(number.to_string())));
@@ -204,19 +203,40 @@ fn mutations(value: &Value, out: &mut Vec<Value>, rebuild: &dyn Fn(Value) -> Val
 }
 
 #[test]
-fn every_change_of_shape_to_an_accepted_value_is_refused() {
+fn a_changed_value_is_decoded_only_if_the_schema_takes_it() {
     let mut tried = 0;
+    let mut refused = 0;
     for case in vectors().wire.iter().filter(|case| case.decoder) {
         let mut changed = Vec::new();
         mutations(&case.value, &mut changed, &|next| next);
         for value in changed {
             tried += 1;
+            let decoded = decodes(&case.def, &value).is_ok();
+            let wrapped = value.to_string().contains(WRAPPER);
             assert!(
-                decodes(&case.def, &value).is_err(),
+                !decoded || (in_schema(&case.def, &value) && !wrapped),
                 "{}: accepted {value}",
                 case.name
             );
+            refused += usize::from(!decoded);
         }
     }
-    assert!(tried > 100, "{tried}");
+    assert!(tried > 1000, "{tried}");
+    assert!(refused * 2 > tried, "{refused} of {tried}");
+}
+
+#[test]
+fn a_value_the_parser_would_unwrap_is_refused() {
+    for case in vectors().wire.iter().filter(|case| case.decoder) {
+        let text = format!("{{\"{WRAPPER}\":{}}}", Value::from(case.value.to_string()));
+        let read = match case.def.as_str() {
+            "RouteKey" => wire::decode_key(&text).map(drop),
+            "PlacementUpdate" => wire::decode_update(&text).map(drop),
+            "PlacementSnapshot" => wire::decode_snapshot(&text).map(drop),
+            "RouteDecision" => wire::decode_decision(&text).map(drop),
+            "ResolveRequest" => wire::decode_resolve_request(&text).map(drop),
+            _ => wire::decode_resolve_response(&text).map(drop),
+        };
+        assert!(read.is_err(), "{}", case.name);
+    }
 }

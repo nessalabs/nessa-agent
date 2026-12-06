@@ -2419,6 +2419,28 @@
       "value": [null],
       "schema": false,
       "decoder": false
+    },
+    {
+      "name": "forward to a cell that is no label",
+      "def": "RouteDecision",
+      "value": {
+        "kind": "forward",
+        "cell": "EU 1",
+        "replica": "a"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "forward to a replica that is no label",
+      "def": "RouteDecision",
+      "value": {
+        "kind": "forward",
+        "cell": "eu1",
+        "replica": ""
+      },
+      "schema": false,
+      "decoder": false
     }
   ]
 }

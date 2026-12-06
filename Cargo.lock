@@ -4399,6 +4399,7 @@ dependencies = [
  "futures-util",
  "nessa-deployment",
  "nessa-placement",
+ "regex",
  "serde",
  "serde_json",
  "tokio",

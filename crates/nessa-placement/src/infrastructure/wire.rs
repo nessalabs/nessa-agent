@@ -3,7 +3,7 @@ use crate::{
     PlacementUpdate, ReplicaWeight, RouteAddress, RouteDecision, RouteKey,
 };
 use nessa_deployment::{CellId, DeploymentId, SlotId};
-use serde::{de::Error as _, Deserialize, Deserializer, Serialize, Serializer};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -22,12 +22,7 @@ fn bad(error: impl std::fmt::Display) -> WireError {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(
-    remote = "Self",
-    tag = "kind",
-    rename_all = "snake_case",
-    deny_unknown_fields
-)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WireKey {
     Deployment { deployment: String },
     Host { host: String },
@@ -35,7 +30,7 @@ pub enum WireKey {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(remote = "Self", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 pub struct WireReplica {
     pub replica: String,
     pub address: String,
@@ -43,7 +38,7 @@ pub struct WireReplica {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(remote = "Self", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 pub struct WireDeployment {
     pub deployment: String,
     pub cell: String,
@@ -51,14 +46,14 @@ pub struct WireDeployment {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(remote = "Self", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 pub struct WireRemoved {
     pub deployment: String,
     pub epoch: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(remote = "Self", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 pub struct WireCell {
     pub cell: String,
     pub epoch: String,
@@ -66,19 +61,14 @@ pub struct WireCell {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(remote = "Self", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 pub struct WireBinding {
     pub key: WireKey,
     pub deployment: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(
-    remote = "Self",
-    tag = "kind",
-    rename_all = "snake_case",
-    deny_unknown_fields
-)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WireUpdate {
     Deployment {
         deployment: String,
@@ -101,7 +91,7 @@ pub enum WireUpdate {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(remote = "Self", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 pub struct WireSnapshot {
     pub deployments: Vec<WireDeployment>,
     pub removed: Vec<WireRemoved>,
@@ -110,12 +100,7 @@ pub struct WireSnapshot {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(
-    remote = "Self",
-    tag = "kind",
-    rename_all = "snake_case",
-    deny_unknown_fields
-)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WireDecision {
     Forward { cell: String, replica: String },
     UnknownHost {},
@@ -123,14 +108,14 @@ pub enum WireDecision {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WireResolveRequest {
     pub key: WireKey,
     pub at_least: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(remote = "Self", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 pub struct WireResolveResponse {
     #[serde(deserialize_with = "nullable")]
     pub placement: Option<WireDeployment>,
@@ -143,40 +128,6 @@ where
 {
     Option::deserialize(deserializer)
 }
-
-macro_rules! objects_only {
-    ($($name:ident),*) => {$(
-        impl<'de> Deserialize<'de> for $name {
-            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-                let value = Value::deserialize(deserializer)?;
-                if !value.is_object() {
-                    return Err(D::Error::custom(concat!(stringify!($name), " is an object")));
-                }
-                $name::deserialize(value).map_err(D::Error::custom)
-            }
-        }
-
-        impl Serialize for $name {
-            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-                $name::serialize(self, serializer)
-            }
-        }
-    )*};
-}
-
-objects_only!(
-    WireKey,
-    WireReplica,
-    WireDeployment,
-    WireRemoved,
-    WireCell,
-    WireBinding,
-    WireUpdate,
-    WireSnapshot,
-    WireDecision,
-    WireResolveRequest,
-    WireResolveResponse
-);
 
 fn epoch(text: &str) -> Result<PlacementEpoch, WireError> {
     PlacementEpoch::parse(text).map_err(bad)
@@ -452,4 +403,59 @@ impl From<&RouteDecision> for WireDecision {
             RouteDecision::NoReplica => Self::NoReplica {},
         }
     }
+}
+
+impl TryFrom<&WireDecision> for RouteDecision {
+    type Error = WireError;
+
+    fn try_from(decision: &WireDecision) -> Result<Self, WireError> {
+        Ok(match decision {
+            WireDecision::Forward { cell, replica } => Self::Forward {
+                cell: cell_id(cell)?,
+                replica: SlotId::new(replica.as_str()).map_err(bad)?,
+            },
+            WireDecision::UnknownHost {} => Self::UnknownHost,
+            WireDecision::NoReplica {} => Self::NoReplica,
+        })
+    }
+}
+
+const REWRITTEN_BY_THE_PARSER: &str = "$serde_json::private::RawValue";
+
+fn shaped<T: DeserializeOwned>(def: &str, text: &str) -> Result<T, WireError> {
+    if text.contains(REWRITTEN_BY_THE_PARSER) {
+        return Err(WireError("a reserved name".into()));
+    }
+    let value: Value = serde_json::from_str(text).map_err(bad)?;
+    super::schema::router().accepts(def, &value).map_err(bad)?;
+    serde_json::from_value(value).map_err(bad)
+}
+
+pub fn decode_key(text: &str) -> Result<RouteKey, WireError> {
+    (&shaped::<WireKey>("RouteKey", text)?).try_into()
+}
+
+pub fn decode_update(text: &str) -> Result<PlacementUpdate, WireError> {
+    (&shaped::<WireUpdate>("PlacementUpdate", text)?).try_into()
+}
+
+pub fn decode_snapshot(text: &str) -> Result<PlacementSnapshot, WireError> {
+    (&shaped::<WireSnapshot>("PlacementSnapshot", text)?).try_into()
+}
+
+pub fn decode_decision(text: &str) -> Result<RouteDecision, WireError> {
+    (&shaped::<WireDecision>("RouteDecision", text)?).try_into()
+}
+
+pub fn decode_resolve_request(text: &str) -> Result<(RouteKey, PlacementEpoch), WireError> {
+    let request = shaped::<WireResolveRequest>("ResolveRequest", text)?;
+    Ok(((&request.key).try_into()?, epoch(&request.at_least)?))
+}
+
+pub fn decode_resolve_response(text: &str) -> Result<Option<DeploymentPlacement>, WireError> {
+    shaped::<WireResolveResponse>("ResolveResponse", text)?
+        .placement
+        .as_ref()
+        .map(TryInto::try_into)
+        .transpose()
 }
