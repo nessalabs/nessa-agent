@@ -70,11 +70,17 @@ impl fmt::Display for AdminError {
 
 impl std::error::Error for AdminError {}
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Recreated {
+    pub before: Option<LeaseTerm>,
+    pub after: LeaseTerm,
+}
+
 #[async_trait]
 pub trait DeploymentAdministration: Send + Sync + 'static {
     async fn schema_report(&self) -> Result<Vec<SchemaVersion>, AdminError>;
 
-    async fn recreate(&self, confirm: &DeploymentId) -> Result<LeaseTerm, AdminError>;
+    async fn recreate(&self, confirm: &DeploymentId) -> Result<Recreated, AdminError>;
 
     async fn adopt_restore(
         &self,

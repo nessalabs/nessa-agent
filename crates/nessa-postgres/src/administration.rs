@@ -10,7 +10,7 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use futures_util::{pin_mut, SinkExt, StreamExt};
 use nessa_deployment::application::{
-    AdminError, DeploymentAdministration, LeaseGrant, RestoreSource, SchemaVersion,
+    AdminError, DeploymentAdministration, LeaseGrant, Recreated, RestoreSource, SchemaVersion,
 };
 use nessa_deployment::{DeploymentId, Fenced, LeaseTerm, StoreIncarnation};
 use std::collections::{BTreeMap, BTreeSet};
@@ -601,7 +601,7 @@ impl DeploymentAdministration for PostgresAdministration {
         Ok(versions)
     }
 
-    async fn recreate(&self, confirm: &DeploymentId) -> Result<LeaseTerm, AdminError> {
+    async fn recreate(&self, confirm: &DeploymentId) -> Result<Recreated, AdminError> {
         if *confirm != self.deployment {
             return Err(AdminError::NotThisDeployment);
         }
@@ -609,6 +609,7 @@ impl DeploymentAdministration for PostgresAdministration {
         let transaction = client.transaction().await.map_err(unavailable)?;
         self.begin(&transaction).await.map_err(unavailable)?;
         let mut floor = 0;
+        let mut before = None;
         if has_table(&transaction, &self.home, lease::LEASE_TABLE)
             .await
             .map_err(unavailable)?
@@ -623,6 +624,16 @@ impl DeploymentAdministration for PostgresAdministration {
                     });
                 }
                 floor = standing.epoch;
+                before = u64::try_from(standing.epoch)
+                    .ok()
+                    .and_then(|epoch| nessa_deployment::Epoch::new(epoch).ok())
+                    .map(|epoch| {
+                        Ok::<_, AdminError>(LeaseTerm {
+                            store: StoreIncarnation::parse(&standing.store).map_err(corrupt)?,
+                            epoch,
+                        })
+                    })
+                    .transpose()?;
             }
         }
         let mut standing = Vec::new();
@@ -687,7 +698,10 @@ impl DeploymentAdministration for PostgresAdministration {
             epoch: next,
         };
         transaction.commit().await.map_err(unavailable)?;
-        Ok(term)
+        Ok(Recreated {
+            before,
+            after: term,
+        })
     }
 
     async fn adopt_restore(

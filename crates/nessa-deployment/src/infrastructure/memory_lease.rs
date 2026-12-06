@@ -77,7 +77,10 @@ impl MemoryLease {
         Ok(Some(store))
     }
 
-    pub(crate) fn recreate_if_free(&self, floor: u64) -> std::io::Result<Option<u64>> {
+    pub(crate) fn recreate_if_free(
+        &self,
+        floor: u64,
+    ) -> std::io::Result<Option<(Option<LeaseTerm>, u64)>> {
         let mut state = self.state();
         let now = clock::now();
         if state
@@ -87,12 +90,16 @@ impl MemoryLease {
         {
             return Ok(None);
         }
+        let before = Epoch::new(state.epoch).ok().map(|epoch| LeaseTerm {
+            store: state.store,
+            epoch,
+        });
         let store = super::fresh_incarnation()?;
         state.epoch = state.epoch.max(floor) + 1;
         state.store = store;
         state.holder = None;
         state.route = None;
-        Ok(Some(state.epoch))
+        Ok(Some((before, state.epoch)))
     }
 
     pub fn set_unavailable(&self, unavailable: bool) {

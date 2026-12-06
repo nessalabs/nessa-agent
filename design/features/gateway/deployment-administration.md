@@ -28,8 +28,8 @@ The restore order is the HostedRestore model
 
 - **DADM-004**: A restore ends every browser session of the deployment in one journal record with the reason `Restored`. Replay refuses a `Restored` record that leaves any session standing, and `remove_all` takes no other reason.
   Required scenarios: a-restore-ends-every-session-in-one-journal-record, a-restored-record-that-keeps-a-session-is-refused-on-replay
-- **DADM-005**: `deployment.recreated` and `deployment.restored` go to `AuditSink`, whose hosted rows live in `a_<D>`. No restore copies that schema and no recreate drops it. Every event names its initiator: an `AuditEvent` cannot be made without one, and the hosted row also stores the database user and client address the database itself saw. `nessa deployment recreate` reads the operator's login before it changes anything and refuses when there is none. It writes its event, with the new epoch and store incarnation, only after the recreate happened; a refused recreate writes none.
-  Required scenarios: audit-records-outlive-a-recreate-and-a-restore, recreate-needs-this-deployments-id-and-a-free-lease
+- **DADM-005**: `deployment.recreated` and `deployment.restored` go to `AuditSink`, whose hosted rows live in `a_<D>`. No restore copies that schema and no recreate drops it. Every event names its initiator: an `AuditEvent` cannot be made without one, and the hosted row also stores the database user and client address the database itself saw. `nessa deployment recreate` reads the operator's login before it changes anything and refuses when there is none. It writes its event only after the recreate happened, with the cause and the term before and after; a refused recreate writes none. The write gets 30 seconds. If the audit store refuses or does not answer, the recreate still stands, the command fails, says that the deployment was recreated and that its audit record was not written, and reports no success.
+  Required scenarios: audit-records-outlive-a-recreate-and-a-restore, recreate-needs-this-deployments-id-and-a-free-lease, an-audit-that-fails-or-stalls-fails-the-command-and-says-the-recreate-happened
 
 A gateway that finds a part from another version does not start and does not
 change the database. The stress step `schemaRefusal` (in `two-replica.mjs`)
@@ -84,6 +84,17 @@ now takes an `Initiator` to exist at all, so a later event cannot repeat this.
 The command has no signed-in principal (it holds only the database's
 credentials), so the initiator is the operator's login on the machine that ran
 it, and the row also keeps what the database saw: its user and client address.
+
+Codex round 3 asked for a test of the audit store failing. Rounds 2 and 3 were
+both one rule of CODING_STANDARDS "Audit evidence is part of the behavior" met
+one line at a time, so the recreate's audit was checked against the whole
+section instead: identity and the term before and after (`Recreated`), cause,
+initiator, a bounded delivery attempt, a failing and a stalled sink that fail
+the command without undoing or hiding the recreate, and no success line without
+its audit record. Durability: the row is committed by Postgres in `a_<D>`. The
+gap that remains: the row is written after the recreate commits, so a command
+killed between the two leaves a recreated deployment with no row. The new
+store incarnation on the lease row still shows that it happened.
 
 Known limits, recorded in the tracking issue: a store absent from both sides of
 a restore has no fence until its first open; a scratch copy that stalls holds the cell's locks until

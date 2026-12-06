@@ -47,6 +47,7 @@ type Transaction<'a> = tokio_postgres::Transaction<'a>;
 pub(crate) struct Standing {
     pub(crate) held: bool,
     pub(crate) epoch: i64,
+    pub(crate) store: String,
 }
 
 pub(crate) async fn standing(
@@ -59,7 +60,9 @@ pub(crate) async fn standing(
         .await?;
     let row = transaction
         .query_opt(
-            &format!("SELECT deadline >= clock_timestamp(), epoch FROM {table}"),
+            &format!(
+                "SELECT deadline >= clock_timestamp(), epoch, store_incarnation::text FROM {table}"
+            ),
             &[],
         )
         .await?;
@@ -67,6 +70,7 @@ pub(crate) async fn standing(
         Ok(Standing {
             held: row.try_get(0)?,
             epoch: row.try_get(1)?,
+            store: row.try_get(2)?,
         })
     })
     .transpose()

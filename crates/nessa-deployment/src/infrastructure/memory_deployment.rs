@@ -1,6 +1,6 @@
 use super::MemoryLease;
 use crate::application::{
-    AdminError, DeploymentAdministration, LeaseGrant, RestoreSource, SchemaVersion,
+    AdminError, DeploymentAdministration, LeaseGrant, Recreated, RestoreSource, SchemaVersion,
 };
 use crate::{DeploymentId, Epoch, Fenced, LeaseTerm};
 use async_trait::async_trait;
@@ -128,13 +128,13 @@ impl DeploymentAdministration for MemoryDeployment {
             .collect())
     }
 
-    async fn recreate(&self, confirm: &DeploymentId) -> Result<LeaseTerm, AdminError> {
+    async fn recreate(&self, confirm: &DeploymentId) -> Result<Recreated, AdminError> {
         if *confirm != self.id {
             return Err(AdminError::NotThisDeployment);
         }
         let mut state = self.state();
         let floor = state.stores.values().map(|store| store.fence).max();
-        let Some(epoch) = self
+        let Some((before, epoch)) = self
             .lease
             .recreate_if_free(floor.unwrap_or(0))
             .map_err(unavailable)?
@@ -149,9 +149,11 @@ impl DeploymentAdministration for MemoryDeployment {
                 rows: Vec::new(),
             };
         }
-        self.lease
+        let after = self
+            .lease
             .term()
-            .ok_or_else(|| AdminError::Unavailable("the recreated lease has no term".into()))
+            .ok_or_else(|| AdminError::Unavailable("the recreated lease has no term".into()))?;
+        Ok(Recreated { before, after })
     }
 
     async fn adopt_restore(

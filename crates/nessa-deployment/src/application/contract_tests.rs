@@ -357,7 +357,13 @@ pub async fn administration_contract(harness: &dyn AdministrationHarness, ttl: D
         Err(AdminError::NotThisDeployment)
     );
     rows(&["kept", "after"]).await;
-    admin.recreate(&harness.deployment()).await.unwrap();
+    let standing = harness.term().await;
+    let answer = admin.recreate(&harness.deployment()).await.unwrap();
+    assert_eq!(
+        answer.before, standing,
+        "recreate answers the term it ended"
+    );
+    assert_eq!(Some(answer.after), harness.term().await);
     rows(&[]).await;
     assert_eq!(harness.neighbour_rows().await, neighbour);
     let report = admin.schema_report().await.unwrap();

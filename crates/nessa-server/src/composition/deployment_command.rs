@@ -7,6 +7,8 @@ use nessa_deployment::DeploymentId;
 use nessa_gateway::cli::entrypoint::{DeploymentCommand, DEPLOYMENT_HELP};
 use std::io::Write;
 
+const AUDIT_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
 fn refused(error: &dyn std::fmt::Display) -> RunError {
     RunError::Agent(format!("nessa deployment: {error}"))
 }
@@ -62,24 +64,37 @@ pub(crate) async fn recreate(
     })?;
     let confirm =
         DeploymentId::new(confirm).map_err(|_| refused(&AdminError::NotThisDeployment))?;
-    let term = administration
+    let recreated = administration
         .recreate(&confirm)
         .await
         .map_err(|error| refused(&error))?;
+    let mut event = AuditEvent::new(DEPLOYMENT_RECREATED, initiator)
+        .with("deployment", confirm.as_str())
+        .with("cause", "nessa deployment recreate")
+        .with("epoch", recreated.after.epoch.get().to_string())
+        .with("store", recreated.after.store.to_string());
+    if let Some(before) = recreated.before {
+        event = event
+            .with("epoch_before", before.epoch.get().to_string())
+            .with("store_before", before.store.to_string());
+    }
+    let unwritten = |error: &dyn std::fmt::Display| {
+        refused(&format!(
+            "the deployment WAS recreated (epoch {}), but its audit record was not written: {error}",
+            recreated.after.epoch.get()
+        ))
+    };
+    match tokio::time::timeout(AUDIT_WAIT, audit.record(&event)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => return Err(unwritten(&error)),
+        Err(_) => return Err(unwritten(&"the audit store did not answer in time")),
+    }
     let _ = writeln!(
         out,
         "deployment {} was recreated: its records are gone and its next start begins a new store at a higher epoch",
         confirm.as_str()
     );
-    let event = AuditEvent::new(DEPLOYMENT_RECREATED, initiator)
-        .with("deployment", confirm.as_str())
-        .with("epoch", term.epoch.get().to_string())
-        .with("store", term.store.to_string());
-    audit.record(&event).await.map_err(|error| {
-        refused(&format!(
-            "the deployment was recreated, but the audit record was not written: {error}"
-        ))
-    })
+    Ok(())
 }
 
 struct SharedAudit<'a>(&'a nessa_gateway::env::SharedDeployment);
@@ -205,9 +220,63 @@ mod tests {
             events[0].fields,
             [
                 ("deployment", "acme".to_owned()),
+                ("cause", "nessa deployment recreate".to_owned()),
                 ("epoch", term.epoch.get().to_string()),
                 ("store", term.store.to_string()),
+                ("epoch_before", grant.epoch.get().to_string()),
+                ("store_before", grant.store.to_string()),
             ]
         );
+    }
+
+    struct Refusing;
+
+    #[async_trait::async_trait]
+    impl nessa_deployment::application::AuditSink for Refusing {
+        async fn record(
+            &self,
+            _: &nessa_deployment::application::AuditEvent,
+        ) -> std::io::Result<()> {
+            Err(std::io::Error::other("the audit store is down"))
+        }
+    }
+
+    struct Silent;
+
+    #[async_trait::async_trait]
+    impl nessa_deployment::application::AuditSink for Silent {
+        async fn record(
+            &self,
+            _: &nessa_deployment::application::AuditEvent,
+        ) -> std::io::Result<()> {
+            std::future::pending().await
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_dadm_005_an_audit_that_fails_or_stalls_fails_the_command_and_says_the_recreate_happened(
+    ) {
+        for sink in [
+            &Refusing as &dyn nessa_deployment::application::AuditSink,
+            &Silent,
+        ] {
+            let (_, cell) = cell();
+            cell.write("records", Epoch::FIRST, "kept");
+            let mut out = Vec::new();
+            let failed = recreate("acme", &cell, sink, operator(), &mut out)
+                .await
+                .unwrap_err()
+                .to_string();
+            assert!(failed.contains("WAS recreated"), "{failed}");
+            assert!(failed.contains("audit record was not written"), "{failed}");
+            assert!(
+                cell.rows("records").is_empty(),
+                "the recreate still happened"
+            );
+            assert!(
+                out.is_empty(),
+                "no success is reported without its audit record"
+            );
+        }
     }
 }
