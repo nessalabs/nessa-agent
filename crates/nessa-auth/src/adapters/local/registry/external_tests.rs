@@ -1,5 +1,6 @@
 use super::super::tests::{bootstrap, open_store, ready};
 use super::*;
+use crate::application::directory_feed::DirectoryMember;
 use crate::domain::MembershipRole;
 
 const ISSUER: &str = "https://idp.example";
@@ -17,8 +18,20 @@ fn identity(subject: &str, role: ExternalRole, issued_at: u64) -> ExternalIdenti
         subject: subject.into(),
         organization: ORG.into(),
         role,
+        profile: ExternalProfile::default(),
         issued_at,
         expires_at: issued_at + 300,
+    }
+}
+
+fn listed(subject: &str, role: ExternalRole, name: Option<&str>) -> DirectoryMember {
+    DirectoryMember {
+        subject: subject.into(),
+        role,
+        profile: ExternalProfile {
+            display_name: name.map(str::to_owned),
+            email: None,
+        },
     }
 }
 
@@ -31,21 +44,29 @@ fn admit(
     who: &ExternalIdentity,
     epoch: u64,
 ) -> Result<CredentialId, AccessError> {
-    admit_as(store, who, epoch, RoleOwner::Directory)
+    admit_as(store, who, epoch, MembershipSource::Feed)
 }
 
 fn admit_as(
     store: &LocalCredentialStore,
     who: &ExternalIdentity,
     epoch: u64,
-    roles: RoleOwner,
+    source: MembershipSource,
 ) -> Result<CredentialId, AccessError> {
-    let admission = Admission {
-        epoch,
-        roles,
-        at: 7_000,
-    };
-    ready(store.admit(who, &audience(), &admission))
+    match admit_at(store, who, epoch, source, 7_000)? {
+        Admitted::Credential(credential) => Ok(credential),
+        Admitted::Unlisted => panic!("only a listing answers unlisted"),
+    }
+}
+
+fn admit_at(
+    store: &LocalCredentialStore,
+    who: &ExternalIdentity,
+    epoch: u64,
+    source: MembershipSource,
+    at: u64,
+) -> Result<Admitted, AccessError> {
+    ready(store.admit(who, &audience(), &Admission { epoch, source, at }))
 }
 
 fn fact(subject: &str, organization: &str, change: MembershipChange, at: &str) -> DirectoryFact {
@@ -54,6 +75,7 @@ fn fact(subject: &str, organization: &str, change: MembershipChange, at: &str) -
         subject: subject.into(),
         organization: organization.into(),
         change,
+        profile: ExternalProfile::default(),
         cursor: FeedCursor::new(at).unwrap(),
     }
 }
@@ -90,7 +112,7 @@ fn a_first_sign_in_creates_the_person_once_with_the_tokens_role() {
             &AudienceId::new("gateway-2").unwrap(),
             &Admission {
                 epoch: 1,
-                roles: RoleOwner::Directory,
+                source: MembershipSource::Feed,
                 at: 7_000,
             }
         )),
@@ -194,7 +216,8 @@ fn a_resync_reconciles_with_the_list_and_refuses_older_tokens_of_strangers() {
     let snapshot = DirectorySnapshot {
         issuer: ISSUER.into(),
         organization: ORG.into(),
-        members: vec![("user_1".into(), ExternalRole::Admin)],
+        kind: SnapshotKind::Resync,
+        members: vec![listed("user_1", ExternalRole::Admin, None)],
         cursor: Some(FeedCursor::new("e9").unwrap()),
         taken_at: 1_000,
     };
@@ -230,9 +253,10 @@ fn snapshot(members: &[(&str, ExternalRole)], cursor: &str, taken_at: u64) -> Di
     DirectorySnapshot {
         issuer: ISSUER.into(),
         organization: ORG.into(),
+        kind: SnapshotKind::Resync,
         members: members
             .iter()
-            .map(|(subject, role)| ((*subject).into(), *role))
+            .map(|(subject, role)| listed(subject, *role, None))
             .collect(),
         cursor: Some(FeedCursor::new(cursor).unwrap()),
         taken_at,
@@ -335,7 +359,7 @@ fn every_change_of_standing_is_recorded_with_its_cause_initiator_and_time() {
 fn without_a_feed_the_newest_token_owns_the_role_and_an_older_one_changes_nothing() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory);
-    let token = RoleOwner::Token;
+    let token = MembershipSource::Token;
     let credential = admit_as(
         &store,
         &identity("user_1", ExternalRole::Admin, 100),
@@ -457,9 +481,9 @@ fn the_recorded_changes_replay_to_every_persons_standing_whatever_the_order() {
         let directory = tempfile::tempdir().unwrap();
         let store = store(&directory);
         let roles_owner = if round % 2 == 0 {
-            RoleOwner::Directory
+            MembershipSource::Feed
         } else {
-            RoleOwner::Token
+            MembershipSource::Token
         };
         let mut cursor: Option<String> = None;
         let mut position = 0u64;
@@ -533,4 +557,222 @@ fn the_recorded_changes_replay_to_every_persons_standing_whatever_the_order() {
             }
         }
     }
+}
+
+fn named(subject: &str, name: Option<&str>, issued_at: u64) -> ExternalIdentity {
+    ExternalIdentity {
+        profile: ExternalProfile {
+            display_name: name.map(str::to_owned),
+            email: None,
+        },
+        ..identity(subject, ExternalRole::Admin, issued_at)
+    }
+}
+
+fn listing(members: Vec<DirectoryMember>, digest: &str, taken_at: u64) -> DirectorySnapshot {
+    DirectorySnapshot {
+        issuer: ISSUER.into(),
+        organization: ORG.into(),
+        kind: SnapshotKind::Listing,
+        members,
+        cursor: Some(FeedCursor::listing(digest).unwrap()),
+        taken_at,
+    }
+}
+
+fn display_name(store: &LocalCredentialStore, credential: &CredentialId) -> Option<String> {
+    let member = membership(store, credential);
+    let registry = store.registry().unwrap();
+    people::name_of(registry.as_ref().unwrap(), member.principal_id().as_str())
+        .map(|name| name.as_str().to_owned())
+}
+
+#[test]
+fn under_a_listing_a_sign_in_never_creates_standing_and_a_listed_row_admits_with_its_standing() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    let source = MembershipSource::Listing;
+    let stranger = identity("user_1", ExternalRole::Admin, 5_000);
+    assert_eq!(
+        admit_at(&store, &stranger, 1, source, 7_000),
+        Ok(Admitted::Unlisted)
+    );
+    assert!(external(&store).is_empty(), "nothing was written");
+    let list = listing(
+        vec![
+            listed("user_1", ExternalRole::Member, Some("Listed Name")),
+            listed("user_2", ExternalRole::Admin, None),
+        ],
+        "aa",
+        6_000,
+    );
+    assert_eq!(
+        ready(store.resync(None, &list, 1)).unwrap(),
+        ApplyOutcome::Applied
+    );
+    let credential = admit_as(&store, &identity("user_1", ExternalRole::Admin, 100), 1, source)
+        .expect("the resync time does not gate a listing");
+    let member = membership(&store, &credential);
+    assert!(member.is_active());
+    assert_eq!(
+        member.role(),
+        MembershipRole::Member,
+        "the row's standing, never the token's role"
+    );
+    assert_eq!(
+        display_name(&store, &credential).as_deref(),
+        Some("Listed Name"),
+        "the listed name is kept on the row for the principal made later"
+    );
+    assert_eq!(
+        admit_as(&store, &identity("user_1", ExternalRole::Admin, 9_000), 1, source),
+        Ok(credential.clone())
+    );
+    assert_eq!(membership(&store, &credential).role(), MembershipRole::Member);
+    let expected = FeedCursor::listing("aa").unwrap();
+    let shorter = listing(vec![listed("user_2", ExternalRole::Admin, None)], "bb", 6_500);
+    assert_eq!(
+        ready(store.resync(Some(&expected), &shorter, 1)).unwrap(),
+        ApplyOutcome::Applied
+    );
+    assert_eq!(
+        admit_as(&store, &identity("user_1", ExternalRole::Admin, 9_500), 1, source),
+        Err(AccessError::InactiveMembership)
+    );
+    assert_eq!(
+        changes(&store)
+            .into_iter()
+            .map(|(subject, _, after, cause)| (subject, after, cause))
+            .collect::<Vec<_>>(),
+        vec![
+            (
+                "user_1".into(),
+                Standing::Member,
+                ExternalCause::Listing {
+                    cursor: Some("list:aa".into())
+                }
+            ),
+            (
+                "user_2".into(),
+                Standing::Admin,
+                ExternalCause::Listing {
+                    cursor: Some("list:aa".into())
+                }
+            ),
+            (
+                "user_1".into(),
+                Standing::Removed,
+                ExternalCause::Listing {
+                    cursor: Some("list:bb".into())
+                }
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_claim_raises_the_fence_so_a_deposed_write_is_refused_though_the_cursor_is_unchanged() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    let list = listing(vec![listed("user_1", ExternalRole::Member, None)], "aa", 1_000);
+    assert_eq!(ready(store.claim(1)).unwrap(), ApplyOutcome::Applied);
+    assert_eq!(
+        ready(store.resync(None, &list, 1)).unwrap(),
+        ApplyOutcome::Applied
+    );
+    let cursor = FeedCursor::listing("aa").unwrap();
+    let revision = store.registry().unwrap().as_ref().unwrap().revision;
+    assert_eq!(ready(store.claim(1)).unwrap(), ApplyOutcome::Applied);
+    assert_eq!(
+        store.registry().unwrap().as_ref().unwrap().revision,
+        revision,
+        "claiming the epoch already held writes nothing"
+    );
+    assert_eq!(ready(store.claim(2)).unwrap(), ApplyOutcome::Applied);
+    assert_eq!(
+        ready(store.feed_state()).unwrap().cursor,
+        Some(cursor.clone()),
+        "the claim moved no cursor"
+    );
+    assert_eq!(ready(store.claim(1)).unwrap(), ApplyOutcome::Deposed);
+    let stale = listing(vec![], "bb", 900);
+    assert_eq!(
+        ready(store.resync(Some(&cursor), &stale, 1)).unwrap(),
+        ApplyOutcome::Deposed
+    );
+    let late = fact("user_1", ORG, MembershipChange::Removed, "e1");
+    assert_eq!(
+        ready(store.apply(Some(&cursor), &late, ORG, 1, 8_000)).unwrap(),
+        ApplyOutcome::Deposed
+    );
+    let credential = admit_as(
+        &store,
+        &identity("user_1", ExternalRole::Member, 100),
+        2,
+        MembershipSource::Listing,
+    )
+    .unwrap();
+    assert!(membership(&store, &credential).is_active());
+    drop(store);
+    let reopened = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
+    assert_eq!(ready(reopened.claim(1)).unwrap(), ApplyOutcome::Deposed);
+}
+
+#[test]
+fn a_first_name_comes_from_the_profile_and_is_never_overwritten() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    let credential = admit(&store, &named("user_1", None, 100), 1).unwrap();
+    assert_eq!(display_name(&store, &credential), None);
+    admit(&store, &named("user_1", Some("x".repeat(65).as_str()), 200), 1).unwrap();
+    assert_eq!(display_name(&store, &credential), None, "an invalid name is no name");
+    admit(&store, &named("user_1", Some("Ada"), 300), 1).unwrap();
+    assert_eq!(display_name(&store, &credential).as_deref(), Some("Ada"));
+    admit(&store, &named("user_1", Some("Eve"), 400), 1).unwrap();
+    assert_eq!(display_name(&store, &credential).as_deref(), Some("Ada"));
+    let created = admit(&store, &named("user_2", Some("Grace"), 100), 1).unwrap();
+    assert_eq!(display_name(&store, &created).as_deref(), Some("Grace"));
+    let mut added = fact(
+        "user_3",
+        ORG,
+        MembershipChange::Active(ExternalRole::Member),
+        "e1",
+    );
+    added.profile.display_name = Some("From The Feed".into());
+    assert_eq!(apply(&store, None, &added, 1), ApplyOutcome::Applied);
+    let fed = admit(&store, &named("user_3", None, 100), 1).unwrap();
+    assert_eq!(display_name(&store, &fed).as_deref(), Some("From The Feed"));
+    drop(store);
+    let reopened = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
+    assert_eq!(display_name(&reopened, &credential).as_deref(), Some("Ada"));
+}
+
+#[test]
+fn a_resync_of_many_people_indexes_the_rows_once() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    let everyone: Vec<DirectoryMember> = (0..3_000)
+        .map(|at| listed(&format!("user_{at}"), ExternalRole::Member, None))
+        .collect();
+    assert_eq!(
+        ready(store.resync(None, &listing(everyone.clone(), "aa", 1_000), 1)).unwrap(),
+        ApplyOutcome::Applied
+    );
+    let half: Vec<DirectoryMember> = everyone.into_iter().step_by(2).collect();
+    let expected = FeedCursor::listing("aa").unwrap();
+    assert_eq!(
+        ready(store.resync(Some(&expected), &listing(half, "bb", 2_000), 1)).unwrap(),
+        ApplyOutcome::Applied
+    );
+    let state = external(&store);
+    assert_eq!(state.people.len(), 3_000);
+    assert_eq!(
+        state
+            .people
+            .iter()
+            .filter(|person| person.standing == Standing::Removed)
+            .count(),
+        1_500
+    );
+    assert_eq!(state.transitions.len(), KEPT_EXTERNAL_TRANSITIONS);
 }

@@ -31,6 +31,12 @@ pub enum ExternalRole {
     Member,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ExternalProfile {
+    pub display_name: Option<String>,
+    pub email: Option<String>,
+}
+
 /// A verified identity token. The verifier checked the issuer, signature,
 /// audience, organization and lifetime before returning it; nothing here is
 /// a Nessa id.
@@ -44,6 +50,7 @@ pub struct ExternalIdentity {
     pub organization: String,
     /// The role the provider gave this member when the token was issued.
     pub role: ExternalRole,
+    pub profile: ExternalProfile,
     /// When the provider issued the token, Unix seconds.
     pub issued_at: u64,
     /// Exclusive expiry, Unix seconds.
@@ -99,26 +106,14 @@ pub trait IdentityVerifier: Send + Sync {
 /// org-wide revision, so sign-ins never refuse a feed write
 /// (`docs/state/tla/services/auth/DirectoryFeed.tla`, `WriteIfUnchanged`).
 pub trait ExternalMembers: Send + Sync {
-    /// Find the credential bound to `identity` and return it, creating the
-    /// principal, membership and credential, with the token's role, only
-    /// while nothing is recorded for this (issuer, subject). Who changes a
-    /// known membership's role is `admission.roles`: with a directory feed
-    /// only the feed does, without one the newest token does (a token older
-    /// than the one that last set it changes nothing). A membership the
-    /// directory removed is refused (`InactiveMembership`): only a directory
-    /// fact brings it back. A write is refused below the fence of
-    /// `admission.epoch` (`Deposed` maps to `Unavailable`), and a create for a
-    /// token whose `issued_at` is before the last resync plus the clock skew
-    /// (the resync time is this gateway's clock, `iat` the provider's),
-    /// because a snapshot cannot record removals of people never seen. The
-    /// lookup key is (issuer, subject), the same key the feed's facts use.
-    /// Every change of standing is recorded with its cause and time.
     fn admit<'a>(
         &'a self,
         identity: &'a ExternalIdentity,
         audience: &'a AudienceId,
         admission: &'a Admission,
-    ) -> PortFuture<'a, CredentialId>;
+    ) -> PortFuture<'a, Admitted>;
+
+    fn claim(&self, epoch: u64) -> PortFuture<'_, ApplyOutcome>;
 
     /// How far the registry applied the feed.
     fn feed_state(&self) -> PortFuture<'_, FeedState>;
@@ -152,35 +147,29 @@ pub trait ExternalMembers: Send + Sync {
     ) -> PortFuture<'a, ApplyOutcome>;
 }
 
-/// Who changes a hosted membership's role once it exists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RoleOwner {
-    /// The directory feed: tokens never change it.
-    Directory,
-    /// No feed: the newest token's role.
+pub enum MembershipSource {
+    Feed,
+    Listing,
+    Roster,
     Token,
 }
 
-impl RoleOwner {
-    /// The one rule: a provider with a directory feed owns roles through it,
-    /// and one without has only its tokens to say what changed.
-    pub fn of_feed(has_feed: bool) -> Self {
-        if has_feed {
-            Self::Directory
-        } else {
-            Self::Token
-        }
-    }
-}
-
-/// What a sign-in's write is judged by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Admission {
-    /// The leader's epoch: a write from a deposed leader is refused.
     pub epoch: u64,
-    pub roles: RoleOwner,
-    /// This gateway's time, kept with any change's evidence.
+    pub source: MembershipSource,
     pub at: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Admitted {
+    Credential(CredentialId),
+    Unlisted,
+}
+
+pub trait ListingNudge: Send + Sync {
+    fn nudge(&self);
 }
 
 /// The hosted `CredentialVerifier`: an identity token in, the Nessa credential
@@ -192,7 +181,8 @@ pub struct HostedCredentials {
     pub clock: Arc<dyn super::ports::Clock>,
     /// The leader's epoch: a write from a deposed leader is refused.
     pub epoch: u64,
-    pub roles: RoleOwner,
+    pub source: MembershipSource,
+    pub nudge: Option<Arc<dyn ListingNudge>>,
     /// Set once this leader read the directory feed to its head. Until then
     /// no hosted sign-in is admitted (`NoAdmitAfterKnownRemoval`,
     /// `docs/state/tla/services/auth/DirectoryFeed.tla`).
@@ -213,10 +203,18 @@ impl CredentialVerifier for HostedCredentials {
             let identity = self.identity.verify(evidence, now).await?;
             let admission = Admission {
                 epoch: self.epoch,
-                roles: self.roles,
+                source: self.source,
                 at: now,
             };
-            let credential_id = self.members.admit(&identity, audience, &admission).await?;
+            let credential_id = match self.members.admit(&identity, audience, &admission).await? {
+                Admitted::Credential(credential_id) => credential_id,
+                Admitted::Unlisted => {
+                    if let Some(nudge) = &self.nudge {
+                        nudge.nudge();
+                    }
+                    return Err(AccessError::Unavailable);
+                }
+            };
             Ok(VerifiedCredential {
                 credential_id,
                 expires_at: Some(identity.expires_at),

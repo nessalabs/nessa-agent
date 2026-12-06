@@ -14,12 +14,13 @@
 #[cfg(test)]
 mod tests;
 
-use super::oidc::OidcSettings;
+use super::oidc::{default_name_claims, EmailTrust, OidcSettings, Tenancy};
 use crate::adapters::provider_json;
 use crate::application::directory_feed::{
-    DirectoryFact, DirectoryFeed, DirectoryRead, DirectorySnapshot, FeedCursor, MembershipChange,
+    DirectoryFact, DirectoryFeed, DirectoryMember, DirectoryRead, DirectorySnapshot, FeedCursor,
+    MembershipChange, SnapshotKind,
 };
-use crate::application::identity_verifier::{ExternalRole, PresentedToken};
+use crate::application::identity_verifier::{ExternalProfile, ExternalRole, PresentedToken};
 use crate::application::ports::{AccessError, PortFuture};
 use serde_json::Value;
 use std::sync::Arc;
@@ -70,10 +71,14 @@ impl WorkosSettings {
             client_id: self.client_id.clone(),
             token_audience: self.token_audience.clone(),
             audience: self.audience.clone(),
-            organization_claim: "org_id".into(),
-            organization: self.organization.clone(),
+            tenancy: Tenancy::Claim {
+                name: "org_id".into(),
+                value: self.organization.clone(),
+            },
             role_claim: Some("role".into()),
             admin_role: self.admin_role.clone(),
+            name_claims: default_name_claims(),
+            email_trust: EmailTrust::Claim,
             scopes: vec!["profile".into(), "email".into(), "offline_access".into()],
             authorize_parameters: vec![("organization_id".into(), self.organization.clone())],
             presented_token: PresentedToken::AccessToken,
@@ -139,6 +144,7 @@ impl WorkosDirectory {
             subject,
             organization,
             change,
+            profile: ExternalProfile::default(),
             cursor,
         }))
     }
@@ -191,7 +197,7 @@ fn iso8601(seconds: u64) -> String {
 impl DirectoryFeed for WorkosDirectory {
     fn read<'a>(&'a self, after: Option<&'a FeedCursor>) -> PortFuture<'a, DirectoryRead> {
         Box::pin(async move {
-            let Some(after) = after else {
+            let Some(after) = after.filter(|after| !after.is_listing()) else {
                 return Ok(DirectoryRead::CursorExpired);
             };
             let position = match after.as_str().strip_prefix(SINCE) {
@@ -254,7 +260,11 @@ impl DirectoryFeed for WorkosDirectory {
                         .get("user_id")
                         .and_then(Value::as_str)
                         .ok_or(AccessError::Unavailable)?;
-                    members.push((user.to_owned(), self.role(membership)));
+                    members.push(DirectoryMember {
+                        subject: user.to_owned(),
+                        role: self.role(membership),
+                        profile: ExternalProfile::default(),
+                    });
                 }
                 after = page
                     .get("list_metadata")
@@ -265,6 +275,7 @@ impl DirectoryFeed for WorkosDirectory {
                     return Ok(DirectorySnapshot {
                         issuer: self.settings.issuer.clone(),
                         organization: organization.to_owned(),
+                        kind: SnapshotKind::Resync,
                         members,
                         cursor: Some(FeedCursor::new(format!("{SINCE}{}", iso8601(now)))?),
                         taken_at: now,

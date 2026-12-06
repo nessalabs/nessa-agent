@@ -7,11 +7,13 @@
 //! ports implemented here.
 use nessa_agent_install::infrastructure::https_archives::install_tls_backend;
 use nessa_auth::adapters::local::LocalCredentialStore;
-use nessa_auth::adapters::oidc::{JsonFetch, OidcSettings, OidcVerifier};
+use nessa_auth::adapters::oidc::{
+    default_name_claims, EmailTrust, JsonFetch, OidcSettings, OidcVerifier, Tenancy,
+};
 use nessa_auth::adapters::workos::{ApiAnswer, WorkosApi, WorkosDirectory, WorkosSettings};
 use nessa_auth::application::directory_feed::{DirectoryFeed, FollowDirectory};
 use nessa_auth::application::identity_verifier::{
-    EitherCredential, HostedCredentials, IdentityVerifier, PresentedToken, RoleOwner,
+    EitherCredential, HostedCredentials, IdentityVerifier, MembershipSource, PresentedToken,
     SignInDescriptor,
 };
 use nessa_auth::application::ports::{AccessError, Clock, CredentialVerifier, PortFuture};
@@ -145,10 +147,14 @@ impl HostedSignIn {
                     client_id: settings.client_id.clone(),
                     token_audience: settings.client_id.clone(),
                     audience: audience.to_owned(),
-                    organization_claim: organization_claim.clone(),
-                    organization: settings.organization.clone(),
+                    tenancy: Tenancy::Claim {
+                        name: organization_claim.clone(),
+                        value: settings.organization.clone(),
+                    },
                     role_claim: role_claim.clone(),
                     admin_role: settings.admin_role.clone(),
+                    name_claims: default_name_claims(),
+                    email_trust: EmailTrust::Claim,
                     scopes: vec!["profile".into(), "offline_access".into()],
                     authorize_parameters: vec![],
                     presented_token: PresentedToken::IdToken,
@@ -187,7 +193,12 @@ impl HostedSignIn {
             members: members.clone(),
             clock,
             epoch,
-            roles: RoleOwner::of_feed(feed.is_some()),
+            source: if feed.is_some() {
+                MembershipSource::Feed
+            } else {
+                MembershipSource::Token
+            },
+            nudge: None,
             caught_up: caught_up.clone(),
         });
         Ok(Self {
