@@ -14,6 +14,7 @@ sources:
   - docs/state/tla/services/gateway/SandboxEc2Key.tla
   - crates/nessa-sandbox/src/infrastructure/ec2.rs
   - crates/nessa-sandbox/src/infrastructure/ec2/query.rs
+  - crates/nessa-aws/src/query.rs
   - crates/nessa-aws/src/sigv4.rs
   - crates/nessa-aws/src/credentials.rs
   - crates/nessa-sandbox/src/infrastructure/ec2/boot.rs
