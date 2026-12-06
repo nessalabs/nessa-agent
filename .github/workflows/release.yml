@@ -429,6 +429,8 @@ jobs:
       # Checked again on the exact files about to be uploaded, the way
       # `nessa host add` checks them: the signature against the key the app
       # trusts, then every archive's size and sha256.
+      - name: Add the AWS stack template
+        run: cp deploy/aws/cdk/template/nessa.template.json release-assets/nessa-aws.template.json
       - name: Check the host bundle the way a client will
         env:
           VERSION: ${{ needs.version.outputs.version }}
@@ -462,6 +464,10 @@ jobs:
           for any x86_64 Linux with glibc 2.28 or later, installed on a host by
           `nessa host add`. `host-manifest.json` lists each one's sha256 and is
           signed with the updater key (`host-manifest.json.sig`).
+
+          `nessa-aws.template.json` is the CloudFormation template of a team
+          gateway in your own AWS account (deploy/aws/cdk). The app deploys
+          the copy it was built with; this one is for deploying by hand.
 
           `latest.json` is the updater manifest. It only reaches installed apps
           once this release is published and is the newest non-prerelease.

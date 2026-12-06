@@ -136,6 +136,45 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct UtcDay(u64);
+
+impl UtcDay {
+    pub fn parse(text: &str) -> Option<Self> {
+        let bytes = text.as_bytes();
+        if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+            return None;
+        }
+        let number = |part: &str| -> Option<u32> {
+            part.bytes()
+                .all(|byte| byte.is_ascii_digit())
+                .then(|| part.parse().ok())?
+        };
+        let (year, month, day) = (
+            i64::from(number(text.get(0..4)?)?),
+            number(text.get(5..7)?)?,
+            number(text.get(8..10)?)?,
+        );
+        let days = days_from_civil(year, month, day);
+        (civil_from_days(days) == (year, month, day)).then(|| u64::try_from(days).ok().map(Self))?
+    }
+
+    pub fn start_ms(self) -> u64 {
+        self.0 * DAY_MS
+    }
+
+    pub fn days_until(self, later: Self) -> Option<u64> {
+        later.0.checked_sub(self.0)
+    }
+}
+
+impl std::fmt::Display for UtcDay {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (year, month, day) = civil_from_days(self.0 as i64);
+        write!(formatter, "{year:04}-{month:02}-{day:02}")
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CostLimit {
     pub scope: BudgetScope,
@@ -190,6 +229,42 @@ pub enum Admission {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_utc_day_reads_back_as_written() {
+        for days in 0..60_000u64 {
+            let day = UtcDay(days);
+            let text = day.to_string();
+            assert_eq!(UtcDay::parse(&text), Some(day), "{text}");
+            assert_eq!(day.start_ms(), days * DAY_MS);
+        }
+        assert_eq!(
+            UtcDay::parse("2026-12-06").unwrap().start_ms(),
+            1_796_515_200_000
+        );
+        for bad in [
+            "2026-02-30",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-01-00",
+            "1969-12-31",
+            "2026-1-01",
+            "2026-01-1",
+            "20260101",
+            "2026-01-01 ",
+            "+026-01-01",
+            "2026-0١-01",
+            "",
+        ] {
+            assert_eq!(UtcDay::parse(bad), None, "{bad}");
+        }
+        let (from, to) = (
+            UtcDay::parse("2026-01-01").unwrap(),
+            UtcDay::parse("2027-01-01").unwrap(),
+        );
+        assert_eq!(from.days_until(to), Some(365));
+        assert_eq!(to.days_until(from), None);
+    }
 
     #[test]
     fn periods_start_and_end_on_utc_boundaries() {

@@ -7259,7 +7259,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 252,
+  maxReadyMethods: 255,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7724,6 +7724,7 @@ export const ProductMethod = {
   BudgetSet: "budget.set",
   BudgetRemove: "budget.remove",
   ModelUsageList: "modelUsage.list",
+  UsageSummary: "usage.summary",
   ModelAccountGet: "modelAccount.get",
   ModelAccountSetKey: "modelAccount.setKey",
   ModelAccountClearKey: "modelAccount.clearKey",
@@ -7736,6 +7737,8 @@ export const ProductMethod = {
   ConnectorCreate: "connector.create",
   ConnectorRemove: "connector.remove",
   ConversationSetProfile: "conversation.setProfile",
+  ConnectorAuthorize: "connector.authorize",
+  ConnectorRevoke: "connector.revoke",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -7999,6 +8002,7 @@ export const productReadyMethods = [
   "budget.set",
   "budget.remove",
   "modelUsage.list",
+  "usage.summary",
   "modelAccount.get",
   "modelAccount.setKey",
   "modelAccount.clearKey",
@@ -8011,6 +8015,8 @@ export const productReadyMethods = [
   "connector.create",
   "connector.remove",
   "conversation.setProfile",
+  "connector.authorize",
+  "connector.revoke",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -8255,6 +8261,7 @@ export const productMethodGrants = {
   "budget.set": "budget.manage",
   "budget.remove": "budget.manage",
   "modelUsage.list": "usage.read",
+  "usage.summary": "usage.read",
   "modelAccount.get": "credential.manage",
   "modelAccount.setKey": "credential.manage",
   "modelAccount.clearKey": "credential.manage",
@@ -8267,4 +8274,6 @@ export const productMethodGrants = {
   "connector.create": "conversation.write",
   "connector.remove": "conversation.write",
   "conversation.setProfile": "conversation.write",
+  "connector.authorize": "conversation.write",
+  "connector.revoke": "conversation.write",
 } as const

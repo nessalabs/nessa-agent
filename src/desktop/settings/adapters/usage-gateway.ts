@@ -1,4 +1,4 @@
-import type { BudgetApi } from "@nessa/client"
+import type { BudgetApi, UsageApi } from "@nessa/client"
 import type {
   DayCost,
   LimitChange,
@@ -12,35 +12,13 @@ import type {
 
 export type BudgetScopeRef = Parameters<BudgetApi["set"]>[2]
 
-export interface WireUsageRow {
-  readonly subject: BudgetScopeRef
-  readonly costMicros: number
-  readonly chatsCreated: number
-  readonly issuesCreated: number
-  readonly issuesClosed: number
-}
-
-export interface UsageSummaryParams {
-  readonly from: string
-  readonly to: string
-  readonly by: "organization" | "team" | "person"
-  readonly teamId?: string
-}
-
-export interface UsageSummaryResult {
-  readonly total: WireUsageRow
-  readonly rows: readonly WireUsageRow[]
-  readonly unattributedMicros?: number
-  readonly next?: string
-}
-
-export interface UsageSummaryApi {
-  summary(params: UsageSummaryParams): Promise<UsageSummaryResult>
-}
+export type UsageSummaryParams = Parameters<UsageApi["summary"]>[0]
+export type UsageSummaryResult = Awaited<ReturnType<UsageApi["summary"]>>
+export type WireUsageRow = UsageSummaryResult["total"]
 
 export interface UsageClient {
   readonly budgets?: BudgetApi
-  readonly usage?: UsageSummaryApi
+  readonly usage?: UsageApi
 }
 
 export interface UsageGateway {

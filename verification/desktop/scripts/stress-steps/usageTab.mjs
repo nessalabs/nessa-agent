@@ -79,23 +79,21 @@ export default async function usageTabStep(run, step, failures) {
     if (await page.getByText("Last month", { exact: true }).isVisible())
       failures.push("the other periods show before the period button is pressed")
 
-    if (admin.usage) {
-      const at = new Date()
-      const from = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1))
-      const to = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1))
-      const day = (date) => date.toISOString().slice(0, 10)
-      const total = page.locator("[data-usage-total]")
-      const same = await waitFor(async () => {
-        const answer = await admin.usage.summary({
-          from: day(from),
-          to: day(to),
-          by: "organization",
-        })
-        const shown = (await total.textContent())?.trim()
-        return shown === money.format(answer.total.costMicros / 1_000_000)
-      }, 15_000)
-      if (!same) failures.push("the tab's total is not the gateway's usage.summary total")
-    }
+    const at = new Date()
+    const from = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1))
+    const to = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1))
+    const day = (date) => date.toISOString().slice(0, 10)
+    const total = page.locator("[data-usage-total]")
+    const same = await waitFor(async () => {
+      const answer = await admin.usage.summary({
+        from: day(from),
+        to: day(to),
+        by: "organization",
+      })
+      const shown = (await total.textContent())?.trim()
+      return shown === money.format(answer.total.costMicros / 1_000_000)
+    }, 15_000)
+    if (!same) failures.push("the tab's total is not the gateway's usage.summary total")
 
     await waitFor(async () => !(await cap.isDisabled()), 10_000)
     await cap.click()

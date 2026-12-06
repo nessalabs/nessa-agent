@@ -8340,6 +8340,7 @@ pub mod product_method {
     pub const BUDGET_SET: &str = "budget.set";
     pub const BUDGET_REMOVE: &str = "budget.remove";
     pub const MODEL_USAGE_LIST: &str = "modelUsage.list";
+    pub const USAGE_SUMMARY: &str = "usage.summary";
     pub const MODEL_ACCOUNT_GET: &str = "modelAccount.get";
     pub const MODEL_ACCOUNT_SET_KEY: &str = "modelAccount.setKey";
     pub const MODEL_ACCOUNT_CLEAR_KEY: &str = "modelAccount.clearKey";
@@ -8352,6 +8353,8 @@ pub mod product_method {
     pub const CONNECTOR_CREATE: &str = "connector.create";
     pub const CONNECTOR_REMOVE: &str = "connector.remove";
     pub const CONVERSATION_SET_PROFILE: &str = "conversation.setProfile";
+    pub const CONNECTOR_AUTHORIZE: &str = "connector.authorize";
+    pub const CONNECTOR_REVOKE: &str = "connector.revoke";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -8557,7 +8560,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 252
+                items.len() <= 255
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -8823,6 +8826,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "budget.set",
     "budget.remove",
     "modelUsage.list",
+    "usage.summary",
     "modelAccount.get",
     "modelAccount.setKey",
     "modelAccount.clearKey",
@@ -8835,6 +8839,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "connector.create",
     "connector.remove",
     "conversation.setProfile",
+    "connector.authorize",
+    "connector.revoke",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -9384,6 +9390,8 @@ pub enum ProductMethod {
     BudgetRemove,
     /// `modelUsage.list`
     ModelUsageList,
+    /// `usage.summary`
+    UsageSummary,
     /// `modelAccount.get`
     ModelAccountGet,
     /// `modelAccount.setKey`
@@ -9408,6 +9416,10 @@ pub enum ProductMethod {
     ConnectorRemove,
     /// `conversation.setProfile`
     ConversationSetProfile,
+    /// `connector.authorize`
+    ConnectorAuthorize,
+    /// `connector.revoke`
+    ConnectorRevoke,
 }
 
 impl ProductMethod {
@@ -9654,6 +9666,7 @@ impl ProductMethod {
         ProductMethod::BudgetSet,
         ProductMethod::BudgetRemove,
         ProductMethod::ModelUsageList,
+        ProductMethod::UsageSummary,
         ProductMethod::ModelAccountGet,
         ProductMethod::ModelAccountSetKey,
         ProductMethod::ModelAccountClearKey,
@@ -9666,6 +9679,8 @@ impl ProductMethod {
         ProductMethod::ConnectorCreate,
         ProductMethod::ConnectorRemove,
         ProductMethod::ConversationSetProfile,
+        ProductMethod::ConnectorAuthorize,
+        ProductMethod::ConnectorRevoke,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -9919,6 +9934,7 @@ impl ProductMethod {
             "budget.set" => Some(ProductMethod::BudgetSet),
             "budget.remove" => Some(ProductMethod::BudgetRemove),
             "modelUsage.list" => Some(ProductMethod::ModelUsageList),
+            "usage.summary" => Some(ProductMethod::UsageSummary),
             "modelAccount.get" => Some(ProductMethod::ModelAccountGet),
             "modelAccount.setKey" => Some(ProductMethod::ModelAccountSetKey),
             "modelAccount.clearKey" => Some(ProductMethod::ModelAccountClearKey),
@@ -9931,6 +9947,8 @@ impl ProductMethod {
             "connector.create" => Some(ProductMethod::ConnectorCreate),
             "connector.remove" => Some(ProductMethod::ConnectorRemove),
             "conversation.setProfile" => Some(ProductMethod::ConversationSetProfile),
+            "connector.authorize" => Some(ProductMethod::ConnectorAuthorize),
+            "connector.revoke" => Some(ProductMethod::ConnectorRevoke),
             _ => None,
         }
     }
@@ -10181,6 +10199,7 @@ impl ProductMethod {
             ProductMethod::BudgetSet => "budget.set",
             ProductMethod::BudgetRemove => "budget.remove",
             ProductMethod::ModelUsageList => "modelUsage.list",
+            ProductMethod::UsageSummary => "usage.summary",
             ProductMethod::ModelAccountGet => "modelAccount.get",
             ProductMethod::ModelAccountSetKey => "modelAccount.setKey",
             ProductMethod::ModelAccountClearKey => "modelAccount.clearKey",
@@ -10193,6 +10212,8 @@ impl ProductMethod {
             ProductMethod::ConnectorCreate => "connector.create",
             ProductMethod::ConnectorRemove => "connector.remove",
             ProductMethod::ConversationSetProfile => "conversation.setProfile",
+            ProductMethod::ConnectorAuthorize => "connector.authorize",
+            ProductMethod::ConnectorRevoke => "connector.revoke",
         }
     }
 
@@ -10441,6 +10462,7 @@ impl ProductMethod {
             ProductMethod::BudgetSet => Some("budget.manage"),
             ProductMethod::BudgetRemove => Some("budget.manage"),
             ProductMethod::ModelUsageList => Some("usage.read"),
+            ProductMethod::UsageSummary => Some("usage.read"),
             ProductMethod::ModelAccountGet => Some("credential.manage"),
             ProductMethod::ModelAccountSetKey => Some("credential.manage"),
             ProductMethod::ModelAccountClearKey => Some("credential.manage"),
@@ -10453,6 +10475,8 @@ impl ProductMethod {
             ProductMethod::ConnectorCreate => Some("conversation.write"),
             ProductMethod::ConnectorRemove => Some("conversation.write"),
             ProductMethod::ConversationSetProfile => Some("conversation.write"),
+            ProductMethod::ConnectorAuthorize => Some("conversation.write"),
+            ProductMethod::ConnectorRevoke => Some("conversation.write"),
         }
     }
 
@@ -10702,6 +10726,7 @@ impl ProductMethod {
             ProductMethod::BudgetSet => false,
             ProductMethod::BudgetRemove => false,
             ProductMethod::ModelUsageList => false,
+            ProductMethod::UsageSummary => false,
             ProductMethod::ModelAccountGet => false,
             ProductMethod::ModelAccountSetKey => false,
             ProductMethod::ModelAccountClearKey => false,
@@ -10714,6 +10739,8 @@ impl ProductMethod {
             ProductMethod::ConnectorCreate => false,
             ProductMethod::ConnectorRemove => false,
             ProductMethod::ConversationSetProfile => false,
+            ProductMethod::ConnectorAuthorize => false,
+            ProductMethod::ConnectorRevoke => false,
         }
     }
 
@@ -10961,6 +10988,7 @@ impl ProductMethod {
             ProductMethod::BudgetSet => ProductLane::Requests,
             ProductMethod::BudgetRemove => ProductLane::Requests,
             ProductMethod::ModelUsageList => ProductLane::Requests,
+            ProductMethod::UsageSummary => ProductLane::Requests,
             ProductMethod::ModelAccountGet => ProductLane::Requests,
             ProductMethod::ModelAccountSetKey => ProductLane::Requests,
             ProductMethod::ModelAccountClearKey => ProductLane::Requests,
@@ -10973,6 +11001,8 @@ impl ProductMethod {
             ProductMethod::ConnectorCreate => ProductLane::Requests,
             ProductMethod::ConnectorRemove => ProductLane::Requests,
             ProductMethod::ConversationSetProfile => ProductLane::Requests,
+            ProductMethod::ConnectorAuthorize => ProductLane::Requests,
+            ProductMethod::ConnectorRevoke => ProductLane::Requests,
         }
     }
 
@@ -11239,6 +11269,7 @@ impl ProductMethod {
             ProductMethod::BudgetSet => Some(&["BudgetChangeResult"]),
             ProductMethod::BudgetRemove => Some(&["BudgetChangeResult"]),
             ProductMethod::ModelUsageList => Some(&["ModelUsageListResult"]),
+            ProductMethod::UsageSummary => Some(&["UsageSummaryResult"]),
             ProductMethod::ModelAccountGet => Some(&["ModelAccountView"]),
             ProductMethod::ModelAccountSetKey => Some(&["ModelAccountChangeResult"]),
             ProductMethod::ModelAccountClearKey => Some(&["ModelAccountChangeResult"]),
@@ -11251,6 +11282,8 @@ impl ProductMethod {
             ProductMethod::ConnectorCreate => Some(&["ConnectorChangeResult"]),
             ProductMethod::ConnectorRemove => Some(&["ConnectorChangeResult"]),
             ProductMethod::ConversationSetProfile => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConnectorAuthorize => Some(&["ConnectorAuthorizeResult"]),
+            ProductMethod::ConnectorRevoke => Some(&["ConnectorChangeResult"]),
         }
     }
 
@@ -12047,6 +12080,9 @@ impl ProductMethod {
             ProductMethod::ModelUsageList => ProductParams::ModelUsageList(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::UsageSummary => ProductParams::UsageSummary(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ModelAccountGet => ProductParams::ModelAccountGet(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -12081,6 +12117,12 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ConversationSetProfile => ProductParams::ConversationSetProfile(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ConnectorAuthorize => ProductParams::ConnectorAuthorize(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ConnectorRevoke => ProductParams::ConnectorRevoke(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
         })
@@ -12334,6 +12376,7 @@ pub enum ProductParams {
     BudgetSet(BudgetSetParams),
     BudgetRemove(BudgetRemoveParams),
     ModelUsageList(ModelUsageListParams),
+    UsageSummary(UsageSummaryParams),
     ModelAccountGet(ModelAccountParams),
     ModelAccountSetKey(ModelAccountSetKeyParams),
     ModelAccountClearKey(ModelAccountClearKeyParams),
@@ -12346,6 +12389,8 @@ pub enum ProductParams {
     ConnectorCreate(ConnectorCreateParams),
     ConnectorRemove(ConnectorRefParams),
     ConversationSetProfile(ConversationSetProfileParams),
+    ConnectorAuthorize(ConnectorRefParams),
+    ConnectorRevoke(ConnectorRefParams),
 }
 
 impl ProductParams {
@@ -12617,6 +12662,7 @@ impl ProductParams {
             ProductParams::BudgetSet(_) => ProductMethod::BudgetSet,
             ProductParams::BudgetRemove(_) => ProductMethod::BudgetRemove,
             ProductParams::ModelUsageList(_) => ProductMethod::ModelUsageList,
+            ProductParams::UsageSummary(_) => ProductMethod::UsageSummary,
             ProductParams::ModelAccountGet(_) => ProductMethod::ModelAccountGet,
             ProductParams::ModelAccountSetKey(_) => ProductMethod::ModelAccountSetKey,
             ProductParams::ModelAccountClearKey(_) => ProductMethod::ModelAccountClearKey,
@@ -12629,6 +12675,8 @@ impl ProductParams {
             ProductParams::ConnectorCreate(_) => ProductMethod::ConnectorCreate,
             ProductParams::ConnectorRemove(_) => ProductMethod::ConnectorRemove,
             ProductParams::ConversationSetProfile(_) => ProductMethod::ConversationSetProfile,
+            ProductParams::ConnectorAuthorize(_) => ProductMethod::ConnectorAuthorize,
+            ProductParams::ConnectorRevoke(_) => ProductMethod::ConnectorRevoke,
         }
     }
 }

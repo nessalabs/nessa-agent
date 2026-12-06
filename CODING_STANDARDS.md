@@ -1053,9 +1053,13 @@ first place, and a key laundered through a cast looks closed to the compiler
 and to any type-aware lint rule.
 
 `nessa/inherited-lookups` refuses `key in table` for a key that is not written
-out at the call site. It is not the whole rule — ESLint does not lint `scripts`,
-and nothing mechanical catches a plain read with a laundered key — so the
-reviewer still has to ask where the key came from.
+out at the call site. It runs on `src`, `packages`, and `verification` from
+`eslint.config.js`, and on `scripts` from
+`scripts/eslint/inherited-lookups.config.mjs` (`pnpm lint` runs both; the app
+config ignores `scripts` globally, so a later block cannot turn the rule on
+there). It is not the whole rule — nothing mechanical catches a plain read
+with a laundered key — so the reviewer still has to ask where the key came
+from.
 
 ## Value objects
 

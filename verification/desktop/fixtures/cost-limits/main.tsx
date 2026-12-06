@@ -135,6 +135,9 @@ function row(subject: BudgetScopeRef, scale: number, teamId?: string): UsageRow 
   return {
     subject,
     costMicros: micros(sum(0) * scale),
+    requests: 0,
+    turns: 0,
+    chatsActive: 0,
     chatsCreated: Math.round(sum(1) * scale),
     issuesCreated: Math.round(sum(2) * scale),
     issuesClosed: Math.round(sum(3) * scale),
@@ -172,6 +175,10 @@ const usage = {
               )
               .map((each) => ({ kind: "person", id: each.id }))
     return {
+      from: params.from,
+      to: params.to,
+      asOfMs: 1,
+      reconciledThrough: null,
       ...(noTeam > 0 && params.by !== "organization"
         ? { unattributedMicros: noTeam }
         : {}),

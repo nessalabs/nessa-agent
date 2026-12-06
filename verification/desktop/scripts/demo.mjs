@@ -135,7 +135,8 @@ async function run() {
   })
   for (const signal of SIGNALS) process.on(signal, asked)
   const kept = withoutGitPlaces(process.env)
-  for (const key of Object.keys(process.env)) if (!(key in kept)) delete process.env[key]
+  for (const key of Object.keys(process.env))
+    if (!Object.hasOwn(kept, key)) delete process.env[key]
   const folder = mkdtempSync(join(tmpdir(), "nessa-demo-"))
   const scenario = join(folder, "scenario.json")
   writeFileSync(scenario, JSON.stringify(demoScenario()))
