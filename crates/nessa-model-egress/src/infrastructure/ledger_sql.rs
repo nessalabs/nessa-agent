@@ -26,9 +26,18 @@ enum LimitChange {
 
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "model_egress_ledger",
-    sqlite: concat!("PRAGMA user_version = 1;\n", include_str!("ledger.sql")),
-    postgres: include_str!("ledger.sql"),
+    sqlite: concat!(
+        "PRAGMA user_version = 1;\n",
+        include_str!("ledger.sql"),
+        include_str!("provider_days.sql")
+    ),
+    postgres: concat!(
+        include_str!("ledger.sql"),
+        include_str!("provider_days.sql")
+    ),
 };
+
+const PROVIDER_DAYS: &str = include_str!("provider_days.sql");
 
 const COLUMNS: &str = "request_id, seq, store_incarnation, conversation_id, turn_id, run_epoch, provider_request_id,
   organization_id, owning_group_id, initiator_id, origin_kind, payer_kind, payer_id, payer_fallback, provider, model,
@@ -96,6 +105,11 @@ pub struct Ledger(pub(crate) Arc<SqlLedger>);
 impl Ledger {
     pub fn over(store: SqlStore) -> Self {
         Self(Arc::new(SqlLedger::new(store)))
+    }
+
+    pub fn retrofitted(store: SqlStore) -> Result<Self, SqlError> {
+        store.write(|tx| tx.execute_batch(PROVIDER_DAYS))?;
+        Ok(Self::over(store))
     }
 }
 
@@ -838,6 +852,40 @@ impl SqlLedger {
         self.store.read(|tx| last_day_in(tx, days))
     }
 
+    fn first_day_now(
+        &self,
+        days: &PayerDays,
+        proposed: UtcDay,
+    ) -> Result<UtcDay, EgressStoreError> {
+        self.store.write(|tx| {
+            let key = params![
+                days.organization.clone(),
+                payer_kind_text(days.payer_kind),
+                days.payer_group.clone(),
+                provider_text(days.provider)
+            ];
+            tx.execute(
+                "INSERT INTO provider_day_starts(organization_id, payer_kind, payer_id, provider, first_day)
+                 VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING",
+                params![
+                    days.organization.clone(),
+                    payer_kind_text(days.payer_kind),
+                    days.payer_group.clone(),
+                    provider_text(days.provider),
+                    proposed.to_string()
+                ],
+            )?;
+            let first: String = tx
+                .query_one(
+                    "SELECT first_day FROM provider_day_starts
+                     WHERE organization_id = ?1 AND payer_kind = ?2 AND payer_id = ?3 AND provider = ?4",
+                    key,
+                )?
+                .get(0)?;
+            UtcDay::parse(&first).ok_or_else(|| corrupt("a first day"))
+        })
+    }
+
     fn record_day_now(
         &self,
         days: &PayerDays,
@@ -867,7 +915,25 @@ impl SqlLedger {
                     )?;
                     micros(found.get(0)?)?
                 }
-                None => CostMicros::ZERO,
+                None => {
+                    let first: Option<String> = tx
+                        .query_opt(
+                            "SELECT first_day FROM provider_day_starts
+                             WHERE organization_id = ?1 AND payer_kind = ?2 AND payer_id = ?3 AND provider = ?4",
+                            params![
+                                days.organization.clone(),
+                                payer_kind_text(days.payer_kind),
+                                days.payer_group.clone(),
+                                provider_text(days.provider)
+                            ],
+                        )?
+                        .map(|found| found.get(0))
+                        .transpose()?;
+                    if first.is_some_and(|first| first != day.to_string()) {
+                        return Ok(DayRecorded::Ahead);
+                    }
+                    CostMicros::ZERO
+                }
             };
             if tx
                 .query_opt(
@@ -1100,6 +1166,17 @@ impl ProviderDays for Ledger {
         let days = days.clone();
         self.0
             .blocking(move |ledger| ledger.last_day_now(&days))
+            .await
+    }
+
+    async fn first_day(
+        &self,
+        days: &PayerDays,
+        proposed: UtcDay,
+    ) -> Result<UtcDay, EgressStoreError> {
+        let days = days.clone();
+        self.0
+            .blocking(move |ledger| ledger.first_day_now(&days, proposed))
             .await
     }
 

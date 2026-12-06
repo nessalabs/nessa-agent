@@ -278,7 +278,7 @@ impl Place {
             nessa_local_storage::create_directory(directory)
                 .map_err(|error| failed("ledger")(&error))?;
             SqlStore::sqlite(&path, SCHEMA, Epoch::FIRST)
-                .map(Ledger::over)
+                .and_then(Ledger::retrofitted)
                 .map_err(|error| failed("ledger")(&error))
         })
         .await
@@ -478,6 +478,14 @@ impl CostLimitStore for LedgerOnUse {
 impl ProviderDays for LedgerOnUse {
     async fn last_day(&self, days: &PayerDays) -> Result<Option<UtcDay>, EgressStoreError> {
         self.ledger().await?.last_day(days).await
+    }
+
+    async fn first_day(
+        &self,
+        days: &PayerDays,
+        proposed: UtcDay,
+    ) -> Result<UtcDay, EgressStoreError> {
+        self.ledger().await?.first_day(days, proposed).await
     }
 
     async fn record(

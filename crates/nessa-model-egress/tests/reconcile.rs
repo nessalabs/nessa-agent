@@ -9,9 +9,10 @@ use axum::Router;
 use nessa_agent_launch::protocol::PayerKind;
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_model_egress::application::{
-    days_due, drift_alerts, DayRecord, EgressStore, EgressStoreError, Held, PayerDays, ProviderDay,
-    ProviderDays, ProviderKey, ProviderUsageReport, Reconciled, Reconciler, ReportAccess,
-    ReportAccount, ReportAccounts, ReportError, UsageGrouping, UsageQuery, UsageWindow,
+    days_due, drift_alerts, first_open, DayRecord, DayRecorded, EgressStore, EgressStoreError,
+    Held, PayerDays, ProviderDay, ProviderDays, ProviderKey, ProviderUsageReport, Reconciled,
+    Reconciler, ReportAccess, ReportAccount, ReportAccounts, ReportError, UsageGrouping,
+    UsageQuery, UsageWindow,
 };
 use nessa_model_egress::domain::{CostMicros, UtcDay};
 use nessa_model_egress::infrastructure::usage_reports::{
@@ -303,38 +304,36 @@ fn spec_recon_002_the_days_due_follow_the_last_written_day_up_to_the_last_final_
     let today = day("2025-12-10");
     let noon = today.start_ms() + DAY_MS / 2;
     let texts = |days: Vec<UtcDay>| days.iter().map(UtcDay::to_string).collect::<Vec<_>>();
+    let next = day("2025-12-07");
     assert_eq!(
-        texts(days_due(Some(day("2025-12-06")), noon, 0)),
+        texts(days_due(next, noon, 0)),
         ["2025-12-07", "2025-12-08", "2025-12-09"]
     );
-    assert_eq!(
-        texts(days_due(Some(day("2025-12-06")), noon, 2 * DAY_MS)),
-        ["2025-12-07"]
-    );
+    assert_eq!(texts(days_due(next, noon, 2 * DAY_MS)), ["2025-12-07"]);
     assert_eq!(
         texts(days_due(
-            Some(day("2025-12-06")),
+            next,
             today.start_ms() + 2 * DAY_MS - 1,
             2 * DAY_MS
         )),
         ["2025-12-07", "2025-12-08"]
     );
-    assert_eq!(texts(days_due(Some(day("2025-12-09")), noon, 0)), [""; 0]);
-    assert_eq!(texts(days_due(Some(day("2026-01-09")), noon, 0)), [""; 0]);
-    assert_eq!(texts(days_due(None, noon, 0)), ["2025-12-09"]);
-    assert_eq!(texts(days_due(None, noon, 2 * DAY_MS)), ["2025-12-07"]);
-    let behind = days_due(Some(day("2025-01-01")), noon, 0);
+    assert_eq!(texts(days_due(today, noon, 0)), [""; 0]);
+    assert_eq!(texts(days_due(day("2026-01-10"), noon, 0)), [""; 0]);
+    assert_eq!(first_open(noon, 0), today);
+    assert_eq!(first_open(noon, 2 * DAY_MS), day("2025-12-08"));
+    let behind = days_due(day("2025-01-02"), noon, 0);
     assert_eq!(behind.len(), 31);
     assert_eq!(behind[0].to_string(), "2025-01-02");
     assert_eq!(behind[30].to_string(), "2025-02-01");
     for final_after in [0, 1, DAY_MS - 1, DAY_MS, 3 * DAY_MS] {
         for at in [today.start_ms(), noon, today.end_ms() - 1] {
-            for due in days_due(None, at, final_after) {
+            for due in days_due(day("2025-12-01"), at, final_after) {
                 assert!(due.end_ms() + final_after <= at, "{due} {at} {final_after}");
             }
         }
     }
-    assert_eq!(days_due(None, 0, 2 * DAY_MS), Vec::new());
+    assert_eq!(first_open(0, 2 * DAY_MS), UtcDay::containing(0));
 }
 
 #[test]
@@ -539,6 +538,115 @@ async fn spec_recon_002_a_run_writes_each_final_day_in_order_and_stops_where_a_r
             waiting: 0,
             failed: 1
         }
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_recon_002_a_new_account_keeps_its_first_day_until_it_is_written() {
+    let directory = tempfile::tempdir().unwrap();
+    let ledger = ledger(&directory);
+    let now = day("2025-12-10").start_ms() + DAY_MS / 2;
+    ledger.set_store_clock(Some(now));
+    assert!(matches!(
+        ledger.hold(60_000).await.unwrap(),
+        Held::Holding { .. }
+    ));
+    let reports = Arc::new(FakeUsageReport::default());
+    let reconciler = Reconciler {
+        organization: ORG.into(),
+        accounts: Arc::new(Accounts(vec![(
+            PayerKind::Team,
+            "grp_red",
+            EgressProvider::Anthropic,
+            "wrkspc",
+        )])),
+        reports: reports.clone(),
+        days: Arc::new(ledger.clone()),
+        final_after_ms: DAY_MS,
+    };
+    let waiting = Reconciled {
+        written: 0,
+        waiting: 1,
+        failed: 0,
+    };
+    assert_eq!(reconciler.run(now).await, waiting);
+    let later = now + 2 * DAY_MS;
+    ledger.set_store_clock(Some(later));
+    assert_eq!(reconciler.run(later).await, waiting);
+    let first = (
+        EgressProvider::Anthropic,
+        "wrkspc".to_owned(),
+        day("2025-12-08"),
+    );
+    assert_eq!(reports.asked(), [first.clone(), first]);
+    let red = red(EgressProvider::Anthropic);
+    assert_eq!(
+        ledger
+            .record(&red, day("2025-12-09"), cost(1))
+            .await
+            .unwrap(),
+        DayRecorded::Ahead
+    );
+    for at in ["2025-12-08", "2025-12-09", "2025-12-10"] {
+        reports.set(EgressProvider::Anthropic, "wrkspc", day(at), Ok(cost(2)));
+    }
+    assert_eq!(
+        reconciler.run(later).await,
+        Reconciled {
+            written: 3,
+            waiting: 0,
+            failed: 0
+        }
+    );
+    assert_eq!(
+        ledger.last_day(&red).await.unwrap(),
+        Some(day("2025-12-10"))
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_recon_001_a_ledger_made_before_provider_days_gets_them_when_opened() {
+    const BEFORE: nessa_sql::SqlSchema = nessa_sql::SqlSchema {
+        name: SCHEMA.name,
+        sqlite: concat!(
+            "PRAGMA user_version = 1;\n",
+            include_str!("../src/infrastructure/ledger.sql")
+        ),
+        postgres: "",
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("egress").join("ledger.sqlite");
+    nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
+    let old = Ledger::over(
+        nessa_sql::SqlStore::sqlite(&path, BEFORE, nessa_deployment::Epoch::FIRST).unwrap(),
+    );
+    let red = red(EgressProvider::Anthropic);
+    assert!(old.last_day(&red).await.is_err());
+    drop(old);
+    let open = || {
+        Ledger::retrofitted(
+            nessa_sql::SqlStore::sqlite(&path, SCHEMA, nessa_deployment::Epoch::FIRST).unwrap(),
+        )
+        .unwrap()
+    };
+    let ledger = open();
+    ledger.set_store_clock(Some(day("2025-12-10").start_ms()));
+    assert!(matches!(
+        ledger.hold(60_000).await.unwrap(),
+        Held::Holding { .. }
+    ));
+    assert_eq!(ledger.last_day(&red).await.unwrap(), None);
+    assert!(matches!(
+        ledger
+            .record(&red, day("2025-12-08"), cost(3))
+            .await
+            .unwrap(),
+        DayRecorded::Written(_)
+    ));
+    drop(ledger);
+    assert_eq!(
+        open().last_day(&red).await.unwrap(),
+        Some(day("2025-12-08"))
     );
 }
 

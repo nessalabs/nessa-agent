@@ -20,9 +20,9 @@ pub use keys::{ModelKeyWriter, ModelKeys, ProviderKey};
 pub use limits::{CostLimitStore, LimitApplied};
 pub use proxy::{Answer, Egress, EgressParts, Incoming, Route};
 pub use reconcile::{
-    days_due, drift_alerts, DayRecord, DayRecorded, PayerDays, ProviderDay, ProviderDays,
-    ProviderUsageReport, Reconciled, Reconciler, ReportAccess, ReportAccount, ReportAccounts,
-    ReportError,
+    days_due, drift_alerts, first_open, DayRecord, DayRecorded, PayerDays, ProviderDay,
+    ProviderDays, ProviderUsageReport, Reconciled, Reconciler, ReportAccess, ReportAccount,
+    ReportAccounts, ReportError,
 };
 pub use request::{read_request, RequestShape, ShapeError};
 pub use store::{

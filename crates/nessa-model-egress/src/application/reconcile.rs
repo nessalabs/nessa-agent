@@ -93,6 +93,11 @@ pub enum DayRecorded {
 #[async_trait]
 pub trait ProviderDays: Send + Sync + 'static {
     async fn last_day(&self, days: &PayerDays) -> Result<Option<UtcDay>, EgressStoreError>;
+    async fn first_day(
+        &self,
+        days: &PayerDays,
+        proposed: UtcDay,
+    ) -> Result<UtcDay, EgressStoreError>;
     async fn record(
         &self,
         days: &PayerDays,
@@ -113,10 +118,13 @@ pub fn drift_alerts(record: &DayRecord) -> bool {
     drift > (record.provider.get() / 100).max(DRIFT_ALERT_FLOOR_MICROS)
 }
 
-pub fn days_due(last: Option<UtcDay>, now_ms: u64, final_after_ms: u64) -> Vec<UtcDay> {
-    let settled = now_ms.saturating_sub(final_after_ms);
-    let first_open = UtcDay::containing(settled);
-    let mut day = last.map_or_else(|| first_open.earlier(1), UtcDay::next);
+pub fn first_open(now_ms: u64, final_after_ms: u64) -> UtcDay {
+    UtcDay::containing(now_ms.saturating_sub(final_after_ms))
+}
+
+pub fn days_due(next: UtcDay, now_ms: u64, final_after_ms: u64) -> Vec<UtcDay> {
+    let first_open = first_open(now_ms, final_after_ms);
+    let mut day = next;
     let mut due = Vec::new();
     while day < first_open && due.len() < DAYS_A_RUN {
         due.push(day);
@@ -157,15 +165,23 @@ impl Reconciler {
             payer_group: account.payer_group.clone(),
             provider: account.access.provider,
         };
-        let last = match self.days.last_day(&days).await {
-            Ok(last) => last,
+        let next = match self.days.last_day(&days).await {
+            Ok(Some(last)) => Ok(last.next()),
+            Ok(None) => {
+                let newest = first_open(now_ms, self.final_after_ms).earlier(1);
+                self.days.first_day(&days, newest).await
+            }
+            Err(error) => Err(error),
+        };
+        let next = match next {
+            Ok(next) => next,
             Err(error) => {
                 tracing::warn!(%error, "the reconciled days could not be read");
                 done.failed += 1;
                 return;
             }
         };
-        for day in days_due(last, now_ms, self.final_after_ms) {
+        for day in days_due(next, now_ms, self.final_after_ms) {
             let reported = match self.reports.day(&account.access, day).await {
                 Ok(Some(reported)) => reported,
                 Ok(None) => {

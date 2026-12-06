@@ -45,9 +45,3 @@ CREATE TABLE budget_refusals(
 CREATE TABLE turn_revocations(
   store_incarnation text NOT NULL, conversation_id text NOT NULL, turn_id text NOT NULL, run_epoch bigint NOT NULL, at_ms bigint NOT NULL,
   PRIMARY KEY (store_incarnation, conversation_id, turn_id, run_epoch));
-CREATE TABLE provider_days(
-  organization_id text NOT NULL, payer_kind text NOT NULL, payer_id text NOT NULL, provider text NOT NULL, day text NOT NULL,
-  provider_micros bigint NOT NULL CHECK (provider_micros >= 0), ledger_micros bigint NOT NULL CHECK (ledger_micros >= 0),
-  unattributed_micros bigint NOT NULL CHECK (unattributed_micros >= 0),
-  carried_micros bigint NOT NULL CHECK (carried_micros >= 0 AND carried_micros <= ledger_micros), checked_at_ms bigint NOT NULL,
-  PRIMARY KEY (organization_id, payer_kind, payer_id, provider, day));
