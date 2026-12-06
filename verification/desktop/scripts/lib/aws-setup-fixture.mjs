@@ -6,6 +6,7 @@ export const awsSetupFixture = "verification/desktop/fixtures/aws-setup/index.ht
 export const awsSetupStates = {
   cloud: { state: "profiles", stop: "add-cloud" },
   profiles: { page: "profiles" },
+  "many-profiles": { page: "profiles" },
   looking: { page: "looking" },
   foreign: { page: "foreign" },
   create: {

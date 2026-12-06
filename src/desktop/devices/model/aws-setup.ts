@@ -15,6 +15,7 @@ export interface AwsChange {
 
 /** An AWS profile on the gateway's computer, as far as the page reads it. */
 export interface AwsProfile {
+  readonly name: string
   readonly region?: string
   readonly kind: "keys" | "singleSignOn" | "assumedRole" | "process" | "other"
 }
@@ -324,6 +325,30 @@ const kindWords: Readonly<Record<AwsProfile["kind"], string>> = {
   assumedRole: "assumes a role",
   process: "keys from a command",
   other: "another way of signing in",
+}
+
+/** The profiles the gateway read, and whether that is all of them. */
+export interface AwsProfileList<P extends AwsProfile = AwsProfile> {
+  readonly profiles: readonly P[]
+  readonly whole: boolean
+}
+
+/**
+ * The profile a setup begins with. A list that was cut short holds only its
+ * start, so a name can be typed and outranks the one picked; `listed` is
+ * absent for a name the list does not hold. A whole list takes no typed name.
+ */
+export function profileToBegin<P extends AwsProfile>(
+  list: AwsProfileList<P>,
+  chosen: string | undefined,
+  typed: string,
+): { readonly name: string; readonly listed?: P } | undefined {
+  const named = list.whole ? "" : typed.trim()
+  const name = named === "" ? chosen : named
+  if (name === undefined) return undefined
+  const listed = list.profiles.find((profile) => profile.name === name)
+  if (listed) return { name, listed }
+  return named === "" ? undefined : { name }
 }
 
 /** "us-west-2 · signs in with SSO": a profile's line under its name. */

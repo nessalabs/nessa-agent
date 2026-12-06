@@ -27,6 +27,8 @@ import {
   laterAnswer,
   partChangeWords,
   profileDetail,
+  profileToBegin,
+  type AwsProfileList,
   reviewWords,
   unread,
   untouchedParts,
@@ -49,7 +51,7 @@ function refusalWords(refusal: AwsSetupErrorCode | undefined): string {
     case AwsSetupErrorCode.AwsRegionNeeded:
       return "This profile names no region. Enter one, such as us-west-2."
     case AwsSetupErrorCode.AwsProfileUnknown:
-      return "That profile is no longer in the AWS files."
+      return "No profile of that name is in the AWS files."
     case AwsSetupErrorCode.AwsAuditUnavailable:
       return "Nessa could not keep its record of this change, so it did not go on. Check the disk, then start the setup again."
     case AwsSetupErrorCode.AwsStackStuck:
@@ -78,7 +80,8 @@ export function AwsSetup({
 }) {
   const [setup, setSetup] = useState<Read<AwsSetupView | undefined>>(unread)
   const view = setup.state === "known" ? setup.value : undefined
-  const [profiles, setProfiles] = useState<Read<readonly AwsProfile[]>>(unread)
+  const [profiles, setProfiles] = useState<Read<AwsProfileList<AwsProfile>>>(unread)
+  const [typed, setTyped] = useState("")
   const [tries, setTries] = useState({ profiles: 0, origin: 0 })
   const [lost, setLost] = useState(false)
   const [chosen, setChosen] = useState<string | undefined>()
@@ -170,7 +173,10 @@ export function AwsSetup({
         return
       }
       const list = answer.value.profiles
-      setProfiles({ state: "known", value: list })
+      setProfiles({
+        state: "known",
+        value: { profiles: list, whole: !answer.value.truncated },
+      })
       setChosen((last) =>
         last !== undefined && list.some((profile) => profile.name === last)
           ? last
@@ -223,9 +229,14 @@ export function AwsSetup({
   }
 
   const listed = profiles.state === "known" ? profiles.value : undefined
-  const picked = page === "looking" && view ? view.profile : chosen
-  const chosenProfile = listed?.find((profile) => profile.name === picked)
-  const needsRegion = chosenProfile !== undefined && chosenProfile.region === undefined
+  const beginsWith =
+    listed &&
+    profileToBegin(listed, page === "looking" && view ? view.profile : chosen, typed)
+  const picked = page === "looking" && view ? view.profile : beginsWith?.name
+  const unlisted = beginsWith !== undefined && beginsWith.listed === undefined
+  const needsRegion =
+    beginsWith !== undefined &&
+    (beginsWith.listed === undefined || beginsWith.listed.region === undefined)
   const form = formToSend(fields)
   const busy = pressed !== undefined
   const address =
@@ -306,21 +317,49 @@ export function AwsSetup({
             {profiles.refusal !== undefined &&
               ` ${refusalWords(profiles.refusal as AwsSetupErrorCode)}`}
           </p>
-        ) : profiles.value.length === 0 ? (
+        ) : profiles.value.profiles.length === 0 && profiles.value.whole ? (
           <p className="devices-muted" data-aws-empty>
             No AWS profiles are on this computer yet. Add one with the AWS command line
             tool (aws configure sso), then come back.
           </p>
         ) : (
-          <ProfileList
-            profiles={profiles.value}
-            chosen={picked}
-            disabled={held}
-            onChoose={setChosen}
-          />
+          <>
+            <ProfileList
+              profiles={profiles.value.profiles}
+              chosen={picked}
+              disabled={held}
+              onChoose={(name) => {
+                setTyped("")
+                setChosen(name)
+              }}
+            />
+            {!profiles.value.whole && (
+              <Field
+                label="Another profile"
+                note="This computer has more profiles than fit in this list. Type the name of one that is not shown."
+              >
+                <Input
+                  value={typed}
+                  placeholder="profile name"
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={held}
+                  onChange={(event) => setTyped(event.target.value)}
+                  data-aws-field="profile"
+                />
+              </Field>
+            )}
+          </>
         )}
         {needsRegion && (
-          <Field label="Region" note="This profile names none.">
+          <Field
+            label="Region"
+            note={
+              unlisted
+                ? "Leave it empty to use the region the profile names."
+                : "This profile names none."
+            }
+          >
             <Input
               value={page === "looking" && view ? view.region : region}
               placeholder="us-west-2"
@@ -349,12 +388,15 @@ export function AwsSetup({
               variant={profiles.state === "failed" ? "tinted" : "inverse"}
               size="30"
               disabled={
-                looking || !chosenProfile || (needsRegion && region.trim() === "")
+                looking ||
+                !beginsWith ||
+                (needsRegion && !unlisted && region.trim() === "")
               }
               onClick={() => {
-                if (!chosenProfile) return
-                const where = needsRegion ? region.trim() : undefined
-                void press("begin", () => gateway.begin(chosenProfile.name, where))
+                if (!beginsWith) return
+                const where =
+                  needsRegion && region.trim() !== "" ? region.trim() : undefined
+                void press("begin", () => gateway.begin(beginsWith.name, where))
               }}
               data-aws-action="continue"
             >

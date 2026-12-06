@@ -14,6 +14,7 @@ import {
   reviewWords,
   takesAway,
   workRows,
+  profileToBegin,
 } from "./aws-setup"
 
 const steps = [
@@ -159,9 +160,9 @@ it("files a resource kind it does not know, or one named like a built-in, under 
   ])
     expect(partOf(kind)).toBe("other")
   expect(changesByPart([change("constructor")]).map((part) => part.id)).toEqual(["other"])
-  expect(profileDetail({ kind: "constructor" as never, region: "us-west-2" })).toBe(
-    "us-west-2 · another way of signing in",
-  )
+  expect(
+    profileDetail({ name: "a", kind: "constructor" as never, region: "us-west-2" }),
+  ).toBe("us-west-2 · another way of signing in")
 })
 
 it("shows the step being worked on, the ones done and the ones waiting", () => {
@@ -175,10 +176,10 @@ it("shows the step being worked on, the ones done and the ones waiting", () => {
 })
 
 it("says a profile's region and how it signs in", () => {
-  expect(profileDetail({ region: "us-west-2", kind: "singleSignOn" })).toBe(
+  expect(profileDetail({ name: "a", region: "us-west-2", kind: "singleSignOn" })).toBe(
     "us-west-2 · signs in with SSO",
   )
-  expect(profileDetail({ kind: "keys" })).toBe("No region set · access keys")
+  expect(profileDetail({ name: "a", kind: "keys" })).toBe("No region set · access keys")
 })
 
 it("sends a form only once its needed fields are filled, trimmed", () => {
@@ -224,4 +225,31 @@ it("says where a stopped setup stopped, on the row it was working on", () => {
     "Deleting the stack by accident is turned off.",
     "Waiting for the gateway to answer on Nessa 1.2.0.",
   ])
+})
+
+it("begins with a typed profile only when the list was cut short", () => {
+  const profiles = [
+    { name: "default", region: "us-east-1", kind: "keys" as const },
+    { name: "sandbox", kind: "assumedRole" as const },
+  ]
+  const whole = { profiles, whole: true }
+  const start = { profiles, whole: false }
+  expect(profileToBegin(whole, "default", "zebra")).toEqual({
+    name: "default",
+    listed: profiles[0],
+  })
+  expect(profileToBegin(whole, "gone", "")).toBeUndefined()
+  expect(profileToBegin(whole, undefined, "zebra")).toBeUndefined()
+  expect(profileToBegin(start, "default", " zebra ")).toEqual({ name: "zebra" })
+  expect(profileToBegin(start, "default", "sandbox")).toEqual({
+    name: "sandbox",
+    listed: profiles[1],
+  })
+  expect(profileToBegin(start, "default", "  ")).toEqual({
+    name: "default",
+    listed: profiles[0],
+  })
+  expect(profileToBegin({ profiles: [], whole: false }, undefined, "zebra")).toEqual({
+    name: "zebra",
+  })
 })

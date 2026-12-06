@@ -64,6 +64,7 @@ const base: AwsSetupView = {
 }
 const views: Record<string, AwsSetupView | undefined> = {
   profiles: undefined,
+  "many-profiles": undefined,
   looking: base,
   foreign: { ...base, step: "foreign" },
   create: { ...base, step: "offering", offer: "create" },
@@ -103,7 +104,7 @@ const awsSetup: AwsSetupApi = {
       { name: "team-admin", region: "us-west-2", kind: "singleSignOn" },
       { name: "sandbox", kind: "assumedRole" },
     ],
-    truncated: false,
+    truncated: state === "many-profiles",
   }),
   begin: () => never,
   read: async () => open,
