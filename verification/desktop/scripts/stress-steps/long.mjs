@@ -236,7 +236,13 @@ async function readBackToStart(run, phrase, step, failures) {
         ),
       key,
     )
-  let found = await findStandIn()
+  let found = await waitFor(findStandIn, 30_000)
+  if (!found) {
+    failures.push(
+      `the long conversation never showed a turn not read yet; ${await describeScroller(run, scroller, phrase)}`,
+    )
+    return ""
+  }
   const end = Date.now() + 60_000
   let pages = 0
   while (found && Date.now() < end) {
