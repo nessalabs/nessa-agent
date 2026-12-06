@@ -6,6 +6,7 @@ pub enum ProviderKind {
     LocalProcess,
     Cloudflare,
     FlyMachines,
+    Ec2,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

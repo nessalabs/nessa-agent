@@ -39,6 +39,6 @@ pub use runner_tokens::{
     SESSION_RENEWAL, SESSION_TTL,
 };
 pub use secrets::{bootstrap_token, sandbox_root_ca, SandboxSecrets, SecretError};
-pub use snapshots::{PresignedDownload, SecretSource, SecretValue, SnapshotBlobs};
+pub use snapshots::{PresignedDownload, RunnerArchives, SecretSource, SecretValue, SnapshotBlobs};
 pub use store::{SandboxStore, SandboxStoreError, Stored};
 pub use workload::{IssueError, WorkloadCertificate, WorkloadIssuer, WORKLOAD_TTL};

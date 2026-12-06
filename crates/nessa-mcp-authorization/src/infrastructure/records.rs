@@ -510,7 +510,7 @@ fn delete_secret(directory: &Path, server: Uuid) -> Result<crate::domain::Deleti
     }
 }
 
-fn load_or_create_key(secrets: &Path) -> Result<Vec<u8>, RecordFailure> {
+pub(crate) fn load_or_create_key(secrets: &Path) -> Result<Vec<u8>, RecordFailure> {
     let path = secrets.join("key");
     if let Ok(bytes) = read_private(&path) {
         if bytes.len() == 32 {
@@ -577,7 +577,7 @@ fn material_of(bytes: &[u8]) -> Result<Option<TokenMaterial>, RecordFailure> {
 }
 
 /// `nonce || ciphertext || mac`. The mac covers the nonce and ciphertext.
-fn seal(key: &[u8], plain: &[u8]) -> Result<Vec<u8>, RecordFailure> {
+pub(crate) fn seal(key: &[u8], plain: &[u8]) -> Result<Vec<u8>, RecordFailure> {
     let mut nonce = [0_u8; 16];
     getrandom::fill(&mut nonce).map_err(|_| RecordFailure::Unavailable)?;
     let mut body = plain.to_vec();
@@ -589,7 +589,7 @@ fn seal(key: &[u8], plain: &[u8]) -> Result<Vec<u8>, RecordFailure> {
     Ok(sealed)
 }
 
-fn unseal(key: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn unseal(key: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
     if sealed.len() < 16 + 32 {
         return None;
     }

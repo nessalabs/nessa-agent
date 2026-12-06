@@ -13,6 +13,7 @@ adapter = true
 bytes = "1"
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-local-database = { path = "../nessa-local-database" }
+nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-postgres = { path = "../nessa-postgres" }
 tokio = { version = "1", features = ["sync", "rt", "rt-multi-thread"] }
 tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }

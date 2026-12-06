@@ -233,6 +233,7 @@ enum Provider {
     LocalProcess,
     Cloudflare,
     FlyMachines,
+    Ec2,
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -277,6 +278,7 @@ fn encode(record: &SandboxRecord) -> Result<Vec<u8>, SandboxStoreError> {
             ProviderKind::LocalProcess => Provider::LocalProcess,
             ProviderKind::Cloudflare => Provider::Cloudflare,
             ProviderKind::FlyMachines => Provider::FlyMachines,
+            ProviderKind::Ec2 => Provider::Ec2,
         },
         spec_digest: hex(&record.spec_digest),
         last_active_ms: record.last_active_ms,
@@ -335,6 +337,7 @@ fn decode(bytes: &[u8]) -> Result<SandboxRecord, SandboxStoreError> {
             Provider::LocalProcess => ProviderKind::LocalProcess,
             Provider::Cloudflare => ProviderKind::Cloudflare,
             Provider::FlyMachines => ProviderKind::FlyMachines,
+            Provider::Ec2 => ProviderKind::Ec2,
         },
         spec_digest: unhex32(&body.spec_digest)?,
         last_active_ms: body.last_active_ms,

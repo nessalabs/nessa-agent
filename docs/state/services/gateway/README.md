@@ -108,6 +108,7 @@ models link back to the source that owns those decisions.
 - [A lease whose runner was lost is let go once the sandbox accounts for it](sandbox-lost-lease.md) (proposed, ADR 1705)
 - [A lost wake leaves at most an orphan the leader refuses, and a restore never asks for a destroyed key](sandbox-lost-wake.md) (proposed, ADR 1705)
 - [The runner in a team chat's sandbox adopts one term and runs only its runs](sandbox-runner.md) (proposed, ADR 1705)
+- [One instance key at EC2: the client token makes one instance](sandbox-ec2-key.md) (ADR 1705)
 - [Restore one org deployment to a point in time, in place](hosted-restore.md) (proposed, ADR 1705)
 - [Hold every org, team and person cost limit at the egress proxy](cost-limits.md) (proposed, ADR 1705)
 

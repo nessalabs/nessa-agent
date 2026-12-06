@@ -8,10 +8,12 @@ import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
 import { probes as modelAccountKeys } from "./probes/model-account-keys.mjs"
+import { probes as deploymentSecrets } from "./probes/deployment-secrets.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
 import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
 import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
 import { probes as sandboxLostLease } from "./probes/sandbox-lost-lease.mjs"
+import { probes as sandboxEc2Key } from "./probes/sandbox-ec2-key.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
 import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
 import { probes as sandboxRuns } from "./probes/sandbox-runs.mjs"
@@ -25,10 +27,12 @@ const probes = [
   ...hostedRestore,
   ...egressLedgerHold,
   ...modelAccountKeys,
+  ...deploymentSecrets,
   ...modelEgress,
   ...sandboxController,
   ...sandboxLifecycle,
   ...sandboxLostLease,
+  ...sandboxEc2Key,
   ...sandboxProviderKey,
   ...sandboxRunner,
   ...sandboxRuns,
@@ -42,12 +46,14 @@ const pages = [
   "services/gateway/cost-limits.md",
   "services/gateway/egress-ledger-hold.md",
   "services/gateway/model-account-keys.md",
+  "services/gateway/deployment-secrets.md",
   "services/gateway/hosted-restore.md",
   "services/gateway/model-egress.md",
   "services/gateway/model-egress-budget.md",
   "services/gateway/sandbox-controller.md",
   "services/gateway/sandbox-controller-restore.md",
   "services/gateway/sandbox-controller-lost.md",
+  "services/gateway/sandbox-ec2-key.md",
   "services/gateway/sandbox-lifecycle.md",
   "services/gateway/sandbox-lost-lease.md",
   "services/gateway/sandbox-lost-wake.md",

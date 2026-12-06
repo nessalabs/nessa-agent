@@ -33,7 +33,11 @@ export const probes = [
     name: "An exit the runner could not confirm counts as gone at once",
     expectedRules: ["NoOpeningBesideTheRun"],
     mutate: (spec) =>
-      replaceOnce(spec, '\n  \\/ run = "exited"\n', '\n  \\/ run \\in {"exited", "unsure"}\n'),
+      replaceOnce(
+        spec,
+        '\n  \\/ run = "exited"\n',
+        '\n  \\/ run \\in {"exited", "unsure"}\n',
+      ),
   },
   {
     document: "gateway-sandbox-lost-lease",

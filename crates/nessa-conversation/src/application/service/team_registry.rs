@@ -479,6 +479,48 @@ impl ConversationService {
             .await
     }
 
+    pub async fn connector_present(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        id: &ConnectorId,
+    ) -> Result<bool, TeamRegistryError> {
+        let set = self
+            .team()?
+            .connectors
+            .read(organization)
+            .await
+            .map_err(store)?;
+        Ok(set.connectors.contains_key(id))
+    }
+
+    pub async fn connector_to_manage(
+        &self,
+        who: RegistryCaller<'_>,
+        expected: Revision,
+        id: &ConnectorId,
+    ) -> Result<TeamConnector, TeamRegistryError> {
+        let team = self.team()?;
+        let groups = self.organization_groups(who.caller).await?;
+        let set = team
+            .connectors
+            .read(&who.caller.organization_id)
+            .await
+            .map_err(store)?;
+        if set.revision != expected {
+            return Err(TeamRegistryError::Stale(set.revision));
+        }
+        let Some(kept) = set.connectors.get(id) else {
+            return Err(TeamRegistryError::Refused("connector_not_found"));
+        };
+        if !self.connector_allowed(who, AccessAction::ConnectorRead, kept, &groups)? {
+            return Err(TeamRegistryError::Refused("connector_not_found"));
+        }
+        if !self.connector_allowed(who, AccessAction::ConnectorManage, kept, &groups)? {
+            return Err(TeamRegistryError::Forbidden);
+        }
+        Ok(kept.clone())
+    }
+
     async fn connector_settled(
         &self,
         organization: &nessa_auth::domain::OrganizationId,
