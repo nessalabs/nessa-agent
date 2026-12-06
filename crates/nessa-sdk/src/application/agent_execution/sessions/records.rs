@@ -300,6 +300,8 @@ pub(super) enum ChangeUndo {
     NoteRetired(usize),
     /// A handoff appended; a switch also carries what it replaced.
     Handoff(Option<Box<SwitchUndo>>),
+    /// A turn's outcome appended.
+    TurnOutcome,
     /// The plan a newer one replaced.
     Plan(Option<super::PlanRecord>),
 }
@@ -568,6 +570,7 @@ impl continuation::Continuation {
                     notes: Vec::new(),
                     handoffs: Vec::new(),
                     plan: None,
+                    turn_outcomes: Vec::new(),
                     unreleased: Vec::new(),
                 });
             }
@@ -1135,6 +1138,18 @@ impl continuation::Continuation {
                 super::plans::admit_saved(snapshot, |turn| positions.contains_key(turn), record)?;
                 undo.push(ChangeUndo::Plan(snapshot.plan.replace(record.clone())));
             }
+            SessionChange::TurnOutcome(record) => {
+                let snapshot = candidate
+                    .as_mut()
+                    .ok_or_else(|| corrupt("turn outcome record precedes session open"))?;
+                super::turn_outcomes::admit_saved(
+                    snapshot,
+                    |turn| positions.contains_key(turn),
+                    record,
+                )?;
+                snapshot.turn_outcomes.push(record.clone());
+                undo.push(ChangeUndo::TurnOutcome);
+            }
         }
 
         Ok(())
@@ -1392,6 +1407,14 @@ impl continuation::Continuation {
             }
             ChangeUndo::Plan(previous) => {
                 self.snapshot.as_mut().expect("open").plan = previous;
+            }
+            ChangeUndo::TurnOutcome => {
+                self.snapshot
+                    .as_mut()
+                    .expect("open")
+                    .turn_outcomes
+                    .pop()
+                    .expect("turn outcome record");
             }
             ChangeUndo::Handoff(replaced) => {
                 let snapshot = self.snapshot.as_mut().expect("open");

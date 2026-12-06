@@ -1148,6 +1148,7 @@ async fn unfinished_saved_invocations_are_retained_without_automatic_replay() {
         artifacts: Vec::new(),
         handoffs: Vec::new(),
         plan: None,
+        turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         notes: Vec::new(),
     });
@@ -1289,6 +1290,7 @@ async fn restored_unresolved_admission_is_never_redispatched_by_retry() {
             artifacts: Vec::new(),
             handoffs: Vec::new(),
             plan: None,
+            turn_outcomes: Vec::new(),
             unreleased: Vec::new(),
             notes: Vec::new(),
         });

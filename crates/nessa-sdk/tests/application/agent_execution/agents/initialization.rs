@@ -687,6 +687,7 @@ async fn initialization_unit_left_unfinished_is_completed_by_the_next_opening() 
         artifacts: Vec::new(),
         handoffs: Vec::new(),
         plan: None,
+        turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         notes: Vec::new(),
     };
