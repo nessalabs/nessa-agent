@@ -1326,7 +1326,7 @@ R = required in a hosted cell, O = optional, — = must be unset in hosted. Owne
 | `NESSA_CELL_KMS_KEY_ID` | `nessa-kms-aws` (P2-H) | R | the cell key; seals cell-scope secrets only (§11.1) |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | `nessa-kms-aws` | O secret | set together, or left out to sign with the instance role; IAM: `kms:Encrypt` and `kms:Decrypt` on those two keys only (a verify-only process is denied Decrypt when the encryption context has `subject = deployment-signer`) |
 | `NESSA_KMS_ENDPOINT` | `nessa-kms-aws` | O | another KMS endpoint (the stress fake); default `https://kms.<region>.amazonaws.com` |
-| `NESSA_RESTORE_WINDOW_HOURS` | `composition::hosted` (P2-H); read by P2-3's collector | R | from the manifest |
+| `NESSA_RESTORE_WINDOW_HOURS` | `composition::hosted` (P2-H); read by P2-3's collector | R once the collector exists | nothing reads or writes it yet (§18 ask 5); the stack's boot script will write it from the database's backup retention |
 | `NESSA_LEDGER_DATABASE_URL` | P2-5 `nessa-model-egress` | R secret | `u_<D>`; never copied by a restore |
 | `NESSA_MODEL_EGRESS_URL` | P2-5 | R | `https://egress.A`, one per deployment origin; in P3 every deployment's `egress.A` reaches the cell's one egress process (§11) |
 | `NESSA_EGRESS_LISTEN` | P2-5 `nessa egress serve` | R | the egress listen address; the stress `egressProxy` fixture passes `127.0.0.1:<port>` |
@@ -1338,7 +1338,7 @@ R = required in a hosted cell, O = optional, — = must be unset in hosted. Owne
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `_HEADERS` | `nessa-telemetry` OtelSink | O (secret headers) | standard names |
 | `NESSA_SERVICE_GENERATION`, `NESSA_SOCKET_DIR`, `NESSA_INSTANCE` | desktop host | — | refused in hosted composition |
 
-A hosted cell is the AWS stack `Nessa` (`deploy/aws/cdk`). There is no container image and no cell manifest: the stack's boot script `deploy/aws/cdk/lib/boot/gateway-boot.sh` installs the gateway from its release and is the only writer of the env file `/etc/nessa/gateway.env`, from the stack's own outputs. The KMS names it writes are `NESSA_KMS_KEY_ID`, `NESSA_CELL_KMS_KEY_ID` and `NESSA_KMS_REGION`. It writes no runner endpoint.
+A hosted cell is the AWS stack `Nessa` (`deploy/aws/cdk`). There is no container image and no cell manifest: the stack's boot script `deploy/aws/cdk/lib/boot/gateway-boot.sh` installs the gateway from its release and is the only writer of the env file `/etc/nessa/gateway.env`, from the stack's own outputs. The KMS names it writes are `NESSA_KMS_KEY_ID`, `NESSA_CELL_KMS_KEY_ID` and `NESSA_KMS_REGION`. The sandbox rows above name the Fly provider; a cell on AWS uses the EC2 provider and the names in `docs/guides/hosted-gateway/`.
 
 ## 13. Restore semantics for each deployment
 
