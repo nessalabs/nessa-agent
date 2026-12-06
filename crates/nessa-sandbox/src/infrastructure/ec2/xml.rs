@@ -50,6 +50,7 @@ fn unescape(text: &str) -> Option<String> {
     Some(plain)
 }
 
+#[cfg(any(test, feature = "contract-tests"))]
 pub fn escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {
