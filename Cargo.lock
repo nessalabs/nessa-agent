@@ -1850,7 +1850,7 @@ dependencies = [
 [[package]]
 name = "event-stream"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/event-stream?rev=c7b827c91732d71b64f67127111faba1a764a326#c7b827c91732d71b64f67127111faba1a764a326"
+source = "git+https://github.com/nessalabs/event-stream?rev=6fd3752517f5ddb7492fa897bf0e415ff20cf6b1#6fd3752517f5ddb7492fa897bf0e415ff20cf6b1"
 dependencies = [
  "async-trait",
  "fs2",
@@ -4459,6 +4459,7 @@ name = "nessa-postgres"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "bytes",
  "event-stream",
  "futures-util",
  "nessa-deployment",

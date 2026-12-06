@@ -1,6 +1,13 @@
-import { execFileSync, spawn } from "node:child_process"
+import { execFileSync, spawn, spawnSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
@@ -87,6 +94,79 @@ export async function startReplicaPair({
     },
     connect(replica) {
       return connectClient({ url: replica.url, token: first.token }, instance)
+    },
+    sibling() {
+      const name = `stress-${randomBytes(6).toString("hex")}`
+      const certificates = workloadIdentity(name)
+      const data = mkdtempSync(join(tmpdir(), "nessa-sibling-"))
+      const config = join(
+        first.environment.NESSA_STAGE,
+        "instances",
+        instance,
+        "config.json",
+      )
+      mkdirSync(join(data, config, ".."), { recursive: true, mode: 0o700 })
+      cpSync(join(first.directory, config), join(data, config))
+      const env = {
+        ...first.environment,
+        NESSA_DATA_DIR: data,
+        NESSA_DEPLOYMENT_ID: name,
+        NESSA_WORKLOAD_IDENTITY_DIR: certificates,
+        NESSA_REPLICA_SLOT: "sibling",
+      }
+      const started = []
+      return {
+        deployment: name,
+        postgres,
+        async start() {
+          const port = await freePort()
+          const child = spawn(first.executable, ["server"], {
+            env: { ...env, NESSA_PORT: String(port) },
+            stdio: ["ignore", "pipe", "pipe"],
+          })
+          const replica = wrap("sibling", port, child)
+          started.push(replica)
+          return replica
+        },
+        provision() {
+          const token = join(
+            certificates,
+            `owner-${randomBytes(4).toString("hex")}.token`,
+          )
+          return this.command("auth", "init", "--local", "--owner-token-file", token)
+        },
+        command(...args) {
+          const ran = spawnSync(first.executable, args, {
+            env,
+            encoding: "utf8",
+            timeout: 60_000,
+          })
+          const text = `${ran.stdout ?? ""}${ran.stderr ?? ""}`
+          if (ran.status === null)
+            throw new Error(`nessa ${args.join(" ")} did not finish: ${text}`)
+          return { status: ran.status, text }
+        },
+        administer(...args) {
+          const ran = spawnSync(first.executable, ["deployment", ...args], {
+            env: {
+              PATH: process.env.PATH,
+              NESSA_DEPLOYMENT_DATABASE_URL: env.NESSA_DEPLOYMENT_DATABASE_URL,
+              NESSA_DEPLOYMENT_ID: name,
+            },
+            encoding: "utf8",
+            timeout: 60_000,
+          })
+          const text = `${ran.stdout ?? ""}${ran.stderr ?? ""}`
+          if (ran.status === null)
+            throw new Error(`nessa deployment ${args.join(" ")} did not finish: ${text}`)
+          return { status: ran.status, text }
+        },
+        async close() {
+          for (const replica of started) await replica.stop()
+          rmSync(certificates, { recursive: true, force: true })
+          rmSync(data, { recursive: true, force: true })
+        },
+      }
     },
     logs() {
       return replicas.map((each) => each.describe()).join("\n")

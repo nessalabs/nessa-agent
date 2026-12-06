@@ -35,17 +35,21 @@ impl fmt::Display for PostgresError {
 
 impl std::error::Error for PostgresError {}
 
-impl From<tokio_postgres::Error> for PostgresError {
-    fn from(error: tokio_postgres::Error) -> Self {
-        let Some(database) = error.as_db_error() else {
-            return Self::Unavailable(error.to_string());
-        };
-        let detail = format!(
+pub(crate) fn detail(error: &tokio_postgres::Error) -> String {
+    match error.as_db_error() {
+        Some(database) => format!(
             "{error}: {} ({})",
             database.message(),
             database.code().code()
-        );
-        if *database.code() == SqlState::INSUFFICIENT_PRIVILEGE {
+        ),
+        None => error.to_string(),
+    }
+}
+
+impl From<tokio_postgres::Error> for PostgresError {
+    fn from(error: tokio_postgres::Error) -> Self {
+        let detail = detail(&error);
+        if error.code() == Some(&SqlState::INSUFFICIENT_PRIVILEGE) {
             Self::Denied(detail)
         } else {
             Self::Unavailable(detail)
