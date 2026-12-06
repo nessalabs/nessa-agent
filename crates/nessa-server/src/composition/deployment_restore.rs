@@ -11,6 +11,8 @@ use std::{io::Write, time::Duration};
 
 const AUDIT_WAIT: Duration = Duration::from_secs(30);
 const COPY_ATTEMPTS: u32 = 3;
+const NOT_LEADING: &str =
+    "this command no longer leads the deployment, so it stopped before asking any other sandbox to go";
 const CAUSE: &str = "nessa deployment adopt-restore";
 
 fn refused(error: &dyn std::fmt::Display) -> RunError {
@@ -48,6 +50,7 @@ pub(crate) struct Restore<'a> {
     pub audit: &'a dyn AuditSink,
     pub initiator: Option<Initiator>,
     pub timing: DestroyTiming,
+    pub leading: &'a (dyn Fn() -> bool + Sync),
 }
 
 async fn standing(
@@ -73,10 +76,18 @@ pub(crate) async fn destroy_all(
     provider: &dyn SandboxProvider,
     deployment: &DeploymentId,
     timing: DestroyTiming,
+    leading: &(dyn Fn() -> bool + Sync),
 ) -> Destruction {
     let mut asked = std::collections::BTreeSet::new();
     let mut left = Vec::new();
+    let deposed = |asked| Destruction {
+        asked,
+        failure: Some(NOT_LEADING.to_owned()),
+    };
     for round in 0..=timing.rounds {
+        if !leading() {
+            return deposed(asked);
+        }
         let listed = match standing(provider, deployment).await {
             Ok(listed) => listed,
             Err(failure) => {
@@ -97,6 +108,9 @@ pub(crate) async fn destroy_all(
             break;
         }
         for key in listed {
+            if !leading() {
+                return deposed(asked);
+            }
             asked.insert(key.name());
             let _ = provider.destroy(&key).await;
         }
@@ -179,7 +193,13 @@ pub(crate) async fn run(restore: Restore<'_>, out: &mut dyn Write) -> Result<(),
     let mut owed = Vec::new();
     let mut destroyed = 0;
     if let Some(provider) = restore.sandboxes {
-        let destruction = destroy_all(provider, restore.deployment, restore.timing).await;
+        let destruction = destroy_all(
+            provider,
+            restore.deployment,
+            restore.timing,
+            restore.leading,
+        )
+        .await;
         destroyed = destruction.asked.len();
         if destroyed > 0 || destruction.failure.is_some() {
             let asked: Vec<&str> = destruction.asked.iter().map(String::as_str).collect();
@@ -282,6 +302,7 @@ mod tests {
     type Log = Arc<Mutex<Vec<String>>>;
 
     struct Sandboxes {
+        deposed_after: Option<Arc<std::sync::atomic::AtomicBool>>,
         log: Log,
         listed: Mutex<Vec<Listed>>,
         stubborn: AtomicUsize,
@@ -290,6 +311,7 @@ mod tests {
     impl Sandboxes {
         fn holding(log: &Log, deployment_keys: &[InstanceKey], stubborn: usize) -> Self {
             Self {
+                deposed_after: None,
                 log: log.clone(),
                 listed: Mutex::new(
                     deployment_keys
@@ -351,6 +373,9 @@ mod tests {
                 .lock()
                 .unwrap()
                 .push(format!("destroy {}", key.name()));
+            if let Some(deposed) = &self.deposed_after {
+                deposed.store(true, Ordering::SeqCst);
+            }
             let stubborn = self.stubborn.load(Ordering::SeqCst);
             if stubborn > 0 {
                 self.stubborn.store(stubborn - 1, Ordering::SeqCst);
@@ -456,6 +481,7 @@ mod tests {
 
     struct Case {
         log: Log,
+        deposed: Arc<std::sync::atomic::AtomicBool>,
         source: &'static str,
         deployment: DeploymentId,
         grant: LeaseGrant,
@@ -467,6 +493,7 @@ mod tests {
             let grant = grant().await;
             Self {
                 log: Log::default(),
+                deposed: Arc::default(),
                 source: "postgres://scratch",
                 deployment: DeploymentId::new("acme").unwrap(),
                 term: LeaseTerm {
@@ -524,6 +551,7 @@ mod tests {
                     audit,
                     initiator,
                     timing: QUICK,
+                    leading: &|| !self.deposed.load(Ordering::SeqCst),
                 },
                 &mut out,
             )
@@ -649,6 +677,40 @@ mod tests {
         assert!(error.contains("not gone yet"), "{error}");
         assert!(error.contains(&key(1).name()), "{error}");
         assert!(error.contains("audit store is down"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn spec_dadm_006_losing_the_lease_stops_the_destroying_at_once() {
+        let case = Case::new().await;
+        let mut sandboxes = Sandboxes::holding(&case.log, &[key(1), key(2)], 0);
+        sandboxes.deposed_after = Some(case.deposed.clone());
+        let audit = MemoryAudit::default();
+        let (done, out) = case
+            .run(
+                "acme",
+                Some(&sandboxes),
+                Ok(case.term),
+                Ok(0),
+                &audit,
+                dana(),
+            )
+            .await;
+        let error = done.unwrap_err().to_string();
+        assert!(error.contains("no longer leads the deployment"), "{error}");
+        assert!(error.contains("nothing was restored"), "{error}");
+        assert_eq!(
+            case.log().len(),
+            2,
+            "one check and one destroy: {:?}",
+            case.log()
+        );
+        let events = audit.events();
+        assert_eq!(events.len(), 1);
+        let recorded = fields(&events[0]);
+        assert_eq!(recorded[3].0, "sandboxes");
+        assert!(!recorded[3].1.contains(','), "{recorded:?}");
+        assert!(recorded[4].1.contains("no longer leads"), "{recorded:?}");
+        assert!(out.is_empty());
     }
 
     #[tokio::test]

@@ -425,6 +425,11 @@ impl Leader {
         self.term.epoch()
     }
 
+    pub(crate) fn leading(&self) -> impl Fn() -> bool + Send + Sync + 'static {
+        let standing = self.term.standing();
+        move || standing.leading_at().is_some()
+    }
+
     pub(crate) fn grant(&self) -> &nessa_deployment::application::LeaseGrant {
         self.term.grant()
     }

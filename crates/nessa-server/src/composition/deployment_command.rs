@@ -145,6 +145,7 @@ async fn restore(source_url: String, confirm: &str, out: &mut dyn Write) -> Resu
     )?);
     let administration = super::leader::administration(&database)?;
     let leader = super::leader::lead_now(&config).await?;
+    let leading = leader.leading();
     let done = async {
         let secrets = super::stores::secrets::DeploymentSecrets::compose(&config, &leader).await?;
         let sandboxes = super::sandboxes::provider(&config, secrets.as_ref())?;
@@ -166,6 +167,7 @@ async fn restore(source_url: String, confirm: &str, out: &mut dyn Write) -> Resu
                 audit: &SharedAudit(&database),
                 initiator,
                 timing: super::deployment_restore::DestroyTiming::default(),
+                leading: &leading,
             },
             out,
         )
