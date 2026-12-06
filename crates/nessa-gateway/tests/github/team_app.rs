@@ -723,6 +723,45 @@ async fn spec_conn_010_a_retried_request_keeps_its_attempt() {
     assert_ne!(registrations.begin(other, None, 0).unwrap(), first);
 }
 
+#[tokio::test]
+async fn spec_conn_010_a_converted_app_that_is_not_kept_is_audited() {
+    let api = Arc::new(Api::new(HOUR));
+    let audit = Arc::new(Audit::default());
+    let registrations = AppRegistrations::new(
+        site(),
+        api.clone(),
+        Arc::new(Registry::default()),
+        audit.clone(),
+    );
+    let (nonce, _, confirm) = pending_attempt(&registrations, &api).await;
+    assert_eq!(
+        registrations
+            .settle(&nonce, Some("someone-else"), &confirm, true)
+            .await
+            .err(),
+        Some(RegistrationRefusal::OtherBrowser)
+    );
+    pending_attempt(&registrations, &api).await;
+    registrations.begin(initiated(), None, 0).unwrap();
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    let outcomes: Vec<_> = audit
+        .records
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|record| (record.outcome, record.initiator.clone(), record.intent))
+        .collect();
+    assert_eq!(
+        outcomes,
+        [
+            ("other_browser", "principal:admin".to_owned(), false),
+            ("superseded", "principal:admin".to_owned(), false),
+        ]
+    );
+}
+
 mod git_credentials {
     use super::*;
     use crate::sandbox_runner::{

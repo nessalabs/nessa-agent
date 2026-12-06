@@ -135,32 +135,14 @@ fn github_login(name: &str) -> bool {
         && !name.contains("--")
 }
 
-fn live<'a>(
-    held: &'a mut Option<Attempt>,
-    nonce: &str,
-    binder: Option<&str>,
-) -> Result<&'a mut Attempt, RegistrationRefusal> {
-    if !held
-        .as_ref()
-        .is_some_and(|attempt| equal(&attempt.nonce, nonce))
-    {
-        return Err(RegistrationRefusal::NoSuchAttempt);
+fn ended_by(refusal: RegistrationRefusal) -> &'static str {
+    match refusal {
+        RegistrationRefusal::Expired => "expired",
+        RegistrationRefusal::OtherBrowser => "other_browser",
+        RegistrationRefusal::NoSuchAttempt
+        | RegistrationRefusal::ConversionFailed
+        | RegistrationRefusal::Unavailable => "ended",
     }
-    let refusal = held.as_ref().and_then(|attempt| {
-        if nessa_timer::clock::now() > attempt.deadline {
-            return Some(RegistrationRefusal::Expired);
-        }
-        let bound = matches!(
-            (attempt.binder.as_deref(), binder),
-            (Some(kept), Some(sent)) if equal(kept, sent)
-        );
-        (!bound).then_some(RegistrationRefusal::OtherBrowser)
-    });
-    if let Some(refusal) = refusal {
-        *held = None;
-        return Err(refusal);
-    }
-    held.as_mut().ok_or(RegistrationRefusal::NoSuchAttempt)
 }
 
 fn equal(left: &str, right: &str) -> bool {
@@ -186,6 +168,75 @@ impl AppRegistrations {
             audit,
             attempt: Mutex::new(None),
         }
+    }
+
+    fn live<'a>(
+        &self,
+        held: &'a mut Option<Attempt>,
+        nonce: &str,
+        binder: Option<&str>,
+    ) -> Result<&'a mut Attempt, RegistrationRefusal> {
+        if !held
+            .as_ref()
+            .is_some_and(|attempt| equal(&attempt.nonce, nonce))
+        {
+            return Err(RegistrationRefusal::NoSuchAttempt);
+        }
+        let refusal = held.as_ref().and_then(|attempt| {
+            if nessa_timer::clock::now() > attempt.deadline {
+                return Some(RegistrationRefusal::Expired);
+            }
+            let bound = matches!(
+                (attempt.binder.as_deref(), binder),
+                (Some(kept), Some(sent)) if equal(kept, sent)
+            );
+            (!bound).then_some(RegistrationRefusal::OtherBrowser)
+        });
+        if let Some(refusal) = refusal {
+            self.end(held.take(), ended_by(refusal));
+            return Err(refusal);
+        }
+        held.as_mut().ok_or(RegistrationRefusal::NoSuchAttempt)
+    }
+
+    fn end(&self, ended: Option<Attempt>, outcome: &'static str) {
+        if let Some(Attempt {
+            organization_id,
+            initiator,
+            step: Step::Pending(app),
+            ..
+        }) = ended
+        {
+            self.discarded(organization_id, initiator, app.app_id, outcome);
+        }
+    }
+
+    fn discarded(
+        &self,
+        organization_id: String,
+        initiator: String,
+        app_id: u64,
+        outcome: &'static str,
+    ) {
+        let audit = self.audit.clone();
+        let record = TeamAuditRecord {
+            organization: organization_id,
+            connector: AUDIT_SUBJECT.to_owned(),
+            initiator,
+            action: AUDIT_ACTION,
+            intent: false,
+            generation: app_id,
+            outcome,
+        };
+        tokio::spawn(async move {
+            if audit.record_team(&record).await.is_err() {
+                tracing::warn!(
+                    app_id = record.generation,
+                    outcome = record.outcome,
+                    "a discarded GitHub App registration could not be audited"
+                );
+            }
+        });
     }
 
     pub fn site(&self) -> &RegistrationSite {
@@ -222,7 +273,7 @@ impl AppRegistrations {
             deadline_ms: wall_ms
                 .saturating_add(u64::try_from(REGISTRATION_TTL.as_millis()).unwrap_or(u64::MAX)),
         };
-        *held = Some(Attempt {
+        let replaced = held.replace(Attempt {
             request: initiated.request,
             begun: begun.clone(),
             organization_id: initiated.organization_id,
@@ -235,6 +286,7 @@ impl AppRegistrations {
             deadline: nessa_timer::clock::now() + REGISTRATION_TTL,
             step: Step::Open,
         });
+        self.end(replaced, "superseded");
         Some(begun)
     }
 
@@ -243,7 +295,7 @@ impl AppRegistrations {
         let attempt = held.as_mut()?;
         let now = nessa_timer::clock::now();
         if now > attempt.deadline {
-            *held = None;
+            self.end(held.take(), "expired");
             return None;
         }
         if !attempt
@@ -287,14 +339,18 @@ impl AppRegistrations {
         })
     }
 
-    fn take_open(&self, nonce: &str, binder: Option<&str>) -> Result<(), RegistrationRefusal> {
+    fn take_open(
+        &self,
+        nonce: &str,
+        binder: Option<&str>,
+    ) -> Result<(String, String), RegistrationRefusal> {
         let mut held = self.attempt.lock().expect("registration attempt");
-        let attempt = live(&mut held, nonce, binder)?;
+        let attempt = self.live(&mut held, nonce, binder)?;
         if !matches!(attempt.step, Step::Open) {
             return Err(RegistrationRefusal::NoSuchAttempt);
         }
         attempt.step = Step::Converting;
-        Ok(())
+        Ok((attempt.organization_id.clone(), attempt.initiator.clone()))
     }
 
     pub async fn deliver(
@@ -303,13 +359,28 @@ impl AppRegistrations {
         binder: Option<&str>,
         code: &str,
     ) -> Result<String, RegistrationRefusal> {
-        self.take_open(nonce, binder)?;
+        let (organization_id, initiator) = self.take_open(nonce, binder)?;
         let converted = self.api.convert_manifest(code).await;
         let mut held = self.attempt.lock().expect("registration attempt");
-        let attempt = live(&mut held, nonce, binder)?;
-        if !matches!(attempt.step, Step::Converting) {
-            return Err(RegistrationRefusal::NoSuchAttempt);
-        }
+        let still = match self.live(&mut held, nonce, binder) {
+            Ok(attempt) if matches!(attempt.step, Step::Converting) => Ok(attempt),
+            Ok(_) => Err(RegistrationRefusal::NoSuchAttempt),
+            Err(refusal) => Err(refusal),
+        };
+        let attempt = match still {
+            Ok(attempt) => attempt,
+            Err(refusal) => {
+                if let Ok(app) = &converted {
+                    self.discarded(
+                        organization_id,
+                        initiator,
+                        app.app_id,
+                        "ended_while_converting",
+                    );
+                }
+                return Err(refusal);
+            }
+        };
         match converted {
             Ok(app) => {
                 attempt.step = Step::Pending(app);
@@ -326,7 +397,7 @@ impl AppRegistrations {
 
     pub fn pending(&self, nonce: &str, binder: Option<&str>) -> Option<PendingApp> {
         let mut held = self.attempt.lock().expect("registration attempt");
-        let attempt = live(&mut held, nonce, binder).ok()?;
+        let attempt = self.live(&mut held, nonce, binder).ok()?;
         match &attempt.step {
             Step::Pending(app) => Some(PendingApp {
                 slug: app.slug.clone(),
@@ -346,9 +417,9 @@ impl AppRegistrations {
     ) -> Result<Settled, RegistrationRefusal> {
         let attempt = {
             let mut held = self.attempt.lock().expect("registration attempt");
-            let attempt = live(&mut held, nonce, binder)?;
+            let attempt = self.live(&mut held, nonce, binder)?;
             if !equal(&attempt.confirm, confirm) {
-                *held = None;
+                self.end(held.take(), "other_browser");
                 return Err(RegistrationRefusal::OtherBrowser);
             }
             if !matches!(attempt.step, Step::Pending(_)) {
