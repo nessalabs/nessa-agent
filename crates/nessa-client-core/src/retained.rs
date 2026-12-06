@@ -777,6 +777,8 @@ impl GatewayStream for Socket {
 #[cfg(feature = "joined-record-pilot")]
 #[path = "retained/carrier.rs"]
 mod carrier;
+#[cfg(feature = "joined-record-pilot")]
+pub use carrier::{LiveRecordDelivery, RetainedLiveRecords};
 
 /// A complete frame continues the staged prefix only when it names the same
 /// snapshot. A replacement that fits in one frame would otherwise put the

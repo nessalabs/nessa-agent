@@ -347,7 +347,12 @@ pub(crate) fn select_joined_record_for_test(
     selection: JoinedRecordSelection,
     after_accepted: impl FnOnce(),
 ) -> std::result::Result<(), ReadFailure> {
-    with_selected_joined_record(selection, after_accepted, |_, _, _, _, _| Ok(()))
+    with_selected_joined_record(
+        selection,
+        RecordCarrierMode::Page,
+        after_accepted,
+        |_, _, _, _, _| Ok(()),
+    )
 }
 
 #[cfg(feature = "test-support")]
@@ -356,6 +361,7 @@ pub(super) fn read_joined_record_page_for_test(
 ) -> std::result::Result<Page, ReadFailure> {
     with_selected_joined_record(
         selection,
+        RecordCarrierMode::Page,
         || {},
         |transport, interrupt, scope, episode, wake| {
             super::carrier::read_selected_page_for_test(transport, interrupt, scope, || {
@@ -375,6 +381,7 @@ pub(super) fn retain_joined_record_page(
 ) -> std::result::Result<(u64, usize), ReadFailure> {
     with_selected_joined_record(
         selection,
+        RecordCarrierMode::Page,
         || {},
         |transport, interrupt, scope, episode, wake| {
             RetainedCache::retain_selected_page(transport, interrupt, scope, open_cache, |intent| {
@@ -388,8 +395,31 @@ pub(super) fn retain_joined_record_page(
     )
 }
 
+pub(super) fn retain_joined_live_pages(
+    selection: JoinedRecordSelection,
+    pages: std::num::NonZeroU8,
+    open: impl FnOnce() -> std::result::Result<RetainedCache, ReadFailure>,
+) -> std::result::Result<(u64, usize), ReadFailure> {
+    with_selected_joined_record(
+        selection,
+        RecordCarrierMode::LivePage,
+        || {},
+        |transport, interrupt, scope, episode, wake| {
+            RetainedCache::retain_selected_live_pages(
+                transport,
+                interrupt,
+                scope,
+                pages,
+                open,
+                || episode.claim_publication(wake),
+            )
+        },
+    )
+}
+
 fn with_selected_joined_record<T>(
     selection: JoinedRecordSelection,
+    mode: RecordCarrierMode,
     after_accepted: impl FnOnce(),
     use_transport: impl FnOnce(
         NativeTransport<DeadlineStream<JoinedStatusSocket>>,
@@ -418,7 +448,7 @@ fn with_selected_joined_record<T>(
             .map_err(|_| ReadFailure::Protocol)?,
         access_epoch: access.access_epoch,
         scope: scope.clone(),
-        mode: RecordCarrierMode::Page,
+        mode,
     });
     let envelope = encode_request(&request).map_err(|_| ReadFailure::Protocol)?;
     channel

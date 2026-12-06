@@ -51,6 +51,9 @@ use std::{
 };
 use uuid::Uuid;
 
+#[path = "record_head/live.rs"]
+mod live;
+
 #[cfg(unix)]
 #[path = "record_head/joined_swift.rs"]
 mod joined_swift;
@@ -762,6 +765,15 @@ fn assert_warm_native_session_record_pages(joined: bool, issued_owner: bool) {
 
 #[test]
 fn rust_app_export_commits_owner_pages_on_explicit_routes() {
+    assert_owner_app_export(false);
+}
+
+#[test]
+fn spec_livepage_003_selected_app() {
+    assert_owner_app_export(true);
+}
+
+fn assert_owner_app_export(live: bool) {
     use nessa_device_client::{
         NativeDeviceSession, NativeOwnerRecordCatchUp, NativeOwnerRecordRoute, NativeReadStop,
     };
@@ -831,28 +843,65 @@ fn rust_app_export_commits_owner_pages_on_explicit_routes() {
         assert_eq!(fetch().downloaded(), Some(before));
         gateway.commit_record_pilot();
 
-        for step in 1..=2 {
+        let expected_position = if live {
+            // The second independent save lands after the origin captured the
+            // first page. Reaching both in one call requires a second arm on
+            // the already selected session and a new durable starting cursor.
+            let pending = device.root.join("live-page.pending");
+            let observed = pending.with_extension("observed");
+            std::fs::write(pending, []).unwrap();
             let route = if joined {
-                NativeOwnerRecordRoute::Relay {
+                NativeOwnerRecordRoute::LiveRelay {
                     address: device.relay().as_str().to_owned(),
+                    pages: 2,
                 }
             } else {
-                NativeOwnerRecordRoute::Direct
+                NativeOwnerRecordRoute::LiveDirect { pages: 2 }
             };
-            let result = owner
-                .catch_up_owner_record(
-                    route,
-                    stamp.clone(),
-                    conversation.to_string(),
-                    Arc::new(NativeReadStop::new()),
-                )
-                .unwrap();
-            assert!(matches!(
-                result,
-                NativeOwnerRecordCatchUp::Page { downloaded, pages: 1, .. } if downloaded == before + step
-            ));
-            assert_eq!(fetch().downloaded(), Some(before + step));
-        }
+            let result = std::thread::scope(|threads| {
+                threads.spawn(|| {
+                    live::wait_for_capture(&observed);
+                    gateway.commit_record_pilot();
+                });
+                owner
+                    .catch_up_owner_record(
+                        route,
+                        stamp.clone(),
+                        conversation.to_string(),
+                        Arc::new(NativeReadStop::new()),
+                    )
+                    .unwrap()
+            });
+            assert!(
+                matches!(result, NativeOwnerRecordCatchUp::Page { downloaded, pages: 2, .. } if downloaded == before + 4)
+            );
+            assert_eq!(fetch().downloaded(), Some(before + 4));
+            before + 4
+        } else {
+            for step in 1..=2 {
+                let route = if joined {
+                    NativeOwnerRecordRoute::Relay {
+                        address: device.relay().as_str().to_owned(),
+                    }
+                } else {
+                    NativeOwnerRecordRoute::Direct
+                };
+                let result = owner
+                    .catch_up_owner_record(
+                        route,
+                        stamp.clone(),
+                        conversation.to_string(),
+                        Arc::new(NativeReadStop::new()),
+                    )
+                    .unwrap();
+                assert!(matches!(
+                    result,
+                    NativeOwnerRecordCatchUp::Page { downloaded, pages: 1, .. } if downloaded == before + step
+                ));
+                assert_eq!(fetch().downloaded(), Some(before + step));
+            }
+            before + 2
+        };
         owner.close().unwrap();
         drop(owner);
         let reopened = open();
@@ -866,14 +915,16 @@ fn rust_app_export_commits_owner_pages_on_explicit_routes() {
                 )
                 .unwrap()
                 .downloaded(),
-            Some(before + 2),
+            Some(expected_position),
         );
         reopened.close().unwrap();
         drop(reopened);
-        assert_eq!(
-            scoped_raw_rows_after(&cache_path, baseline.scope(), before),
-            expected_joined_rows(&device, baseline.scope(), before),
-        );
+        if !live {
+            assert_eq!(
+                scoped_raw_rows_after(&cache_path, baseline.scope(), before),
+                expected_joined_rows(&device, baseline.scope(), before),
+            );
+        }
     }
 }
 

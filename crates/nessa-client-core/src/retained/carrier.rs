@@ -1,32 +1,34 @@
-//! Selected native carrier adapter for one retained record page.
+//! Selected native carrier adapter for bounded retained record reads.
+#[path = "carrier/live.rs"]
+mod live;
 use super::{
     cache_failure, record_requires_reset, run_records, CacheError, ReadFailure, RetainedCache,
     Scope,
 };
-#[cfg(feature = "test-support")]
 use super::{
     failure, DeviceEvidence, GatewayConnector, GatewayStream, MonotonicClock, ReadStop,
     ReaderAccess, RelayRoute, StoppableConnector, Stopping, HANDSHAKE_MS,
     PASSIVE_MIN_REQUEST_TIMEOUT_MS,
 };
-#[cfg(feature = "test-support")]
 use crate::read_only_sync::infrastructure::gateway::select_native;
 use crate::read_only_sync::{
     application::driver::{RecordDriverCause, RecordDriverError},
     infrastructure::cache::RecordCommitIntent,
 };
+pub use live::{LiveRecordDelivery, RetainedLiveRecords};
 use nessa_auth::adapters::pairing::NativeTransport;
-#[cfg(feature = "test-support")]
 use nessa_auth::domain::CredentialId;
 use nessa_protocol::pairing::{
     wire::{decode_reply, NativePairingReply},
     NativeFrameError,
 };
 #[cfg(feature = "test-support")]
+use nessa_protocol::product::generated::{
+    MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES,
+};
 use nessa_protocol::{
     conversation::read_scope::validate_passive_read_selector,
     pairing::wire::{NativePairingRequest, RecordCarrierMode, RecordCarrierOpen},
-    product::generated::{MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES},
 };
 #[cfg(feature = "test-support")]
 use nessa_sync::replication::{
@@ -48,16 +50,13 @@ use std::{
     io::{Read, Result as IoResult, Write},
     sync::Arc,
 };
-#[cfg(feature = "test-support")]
 use std::{cell::RefCell, net::SocketAddr, sync::atomic::AtomicBool, time::Duration};
 
-#[cfg(feature = "test-support")]
 struct ConnectRecord {
     connector: StoppableConnector,
     interrupt: RefCell<Option<Arc<dyn SessionInterrupt>>>,
 }
 
-#[cfg(feature = "test-support")]
 impl GatewayConnector for ConnectRecord {
     fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<Box<dyn GatewayStream>> {
         let socket = self.connector.connect_socket(address, timeout)?;
@@ -216,6 +215,20 @@ impl RetainedCache {
         budget: Duration,
         cut: Option<&Cell<CutState>>,
     ) -> Result<(u64, usize), ReadFailure> {
+        let (inner, _) =
+            self.select_record_carrier(access, scope, stop, budget, RecordCarrierMode::Page)?;
+        let io = CutIo { inner, cut };
+        self.page_on_selected_carrier(scope, io)
+    }
+
+    fn select_record_carrier(
+        &self,
+        access: ReaderAccess<'_>,
+        scope: &Scope,
+        stop: Arc<ReadStop>,
+        budget: Duration,
+        mode: RecordCarrierMode,
+    ) -> Result<(RecordIo<crate::protected::DeadlineStream>, Arc<Stopping>), ReadFailure> {
         validate_passive_read_selector(access.receiver, access.access_epoch, scope)
             .map_err(|_| ReadFailure::Refused)?;
         let credential =
@@ -260,7 +273,7 @@ impl RetainedCache {
                 credential,
                 access_epoch: access.access_epoch,
                 scope: scope.clone(),
-                mode: RecordCarrierMode::Page,
+                mode,
             }),
         )
         .map_err(|error| match failure(error) {
@@ -272,22 +285,23 @@ impl RetainedCache {
         accept_selection(selected.receive_envelope())?;
         let mut transport = selected.into_transport();
         let stream = transport.stream_mut();
-        stream.begin_operation(
+        stream.begin_operation(if mode == RecordCarrierMode::LivePage {
+            deadline
+        } else {
             clock
                 .elapsed_ms()
-                .saturating_add(PASSIVE_MIN_REQUEST_TIMEOUT_MS),
-        );
-        let io = CutIo {
-            inner: RecordIo {
+                .saturating_add(PASSIVE_MIN_REQUEST_TIMEOUT_MS)
+        });
+        Ok((
+            RecordIo {
                 transport,
                 interrupt: connector
                     .interrupt
                     .into_inner()
                     .ok_or(ReadFailure::Protocol)?,
             },
-            cut,
-        };
-        self.page_on_selected_carrier(scope, io)
+            ending,
+        ))
     }
 
     #[cfg(feature = "test-support")]
