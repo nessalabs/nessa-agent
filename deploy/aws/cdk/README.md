@@ -1,0 +1,157 @@
+# The Nessa stack on AWS
+
+One CDK app with one stack, named `Nessa`. It holds everything a team gateway
+needs in the team's own AWS account. Nothing about the team is kept anywhere
+else. The rules it keeps, and the test for each, are in
+[the feature file](../../../design/features/gateway/aws-team-gateway.md).
+
+```mermaid
+flowchart LR
+  person([People]) -->|443| gateway
+  person -->|sign in| pool[(Cognito user pool<br/>invite only)]
+  subgraph stack [Stack Nessa]
+    subgraph vpc [VPC]
+      subgraph public [Public subnets]
+        gateway[Gateway instance<br/>its own role]
+        nat[NAT instance]
+      end
+      subgraph private [Private subnets]
+        sandbox[Sandbox per team chat<br/>no role]
+        db[(Postgres)]
+      end
+    end
+    blobs[(Blob bucket)]
+    key[(Cell key)]
+    pool
+    audit[(CloudTrail, flow logs,<br/>cost alarm)]
+  end
+  gateway --> db
+  gateway --> blobs
+  gateway --> key
+  gateway -->|invite, remove| pool
+  gateway -->|RunInstances, Stop, Terminate| sandbox
+  sandbox -->|443| gateway
+  sandbox --> nat
+```
+
+## How it is deployed
+
+The Nessa app deploys this stack for an admin: Add device, Add a cloud, AWS.
+It reads `template/nessa.template.json`, which is built into the app, and
+sends it to CloudFormation as a change set with the AWS profile the admin
+picked, so the admin sees every change before it is applied and needs no Node
+or CDK. Each release also publishes the same file as
+`nessa-aws.template.json`.
+
+That works because the template stands alone. It has no assets, no Lambda, no
+custom resources and needs no CDK bootstrap, and it is small enough to send in
+one request (51,200 bytes). `pnpm test` fails if any of that stops being true.
+
+Everything that differs between teams is a stack parameter:
+
+| Parameter | What it is |
+| --- | --- |
+| `GatewayAddress` | The name people reach the gateway at. |
+| `HostedZoneId` | The Route 53 zone holding that name. With it the stack makes the record. Empty, point the name at the `GatewayPublicAddress` output. |
+| `AdminEmail` | The first admin. Cognito emails them a one-time password. |
+| `NessaVersion`, `BundleUrl`, `BundleSha256` | The release the gateway runs: the host bundle named in that release's signed `host-manifest.json`. The app checks the signature and passes the address and the sha256, and the instance checks the sha256 again. |
+| `HostImageId` | The Amazon Linux 2023 x86_64 image for the gateway and the NAT instance. Keep the previous value on an update. |
+| `SandboxImage`, `SandboxInstanceTypes` | What the EC2 sandbox provider may launch. The default types are the provider's sizes. |
+| `GatewayInstanceType`, `DatabaseInstanceClass`, `DatabaseMultiAz`, `MonthlyBudgetUsd` | Sizes and the cost alarm. |
+| `DeploymentId`, `CellId` | Names. The deployment id scopes the gateway's permissions. |
+
+Tag the stack `nessa_deployment=<DeploymentId>` and `nessa_cell=<CellId>` when
+creating it. CloudFormation copies stack tags to every resource. The app finds
+an existing setup by the stack name and the `nessa_deployment` tag. Turn on
+termination protection once the stack exists; the app does both.
+
+By hand:
+
+```sh
+aws cloudformation deploy --stack-name Nessa \
+  --template-file nessa-aws.template.json \
+  --capabilities CAPABILITY_IAM \
+  --tags nessa_deployment=nessa nessa_cell=main \
+  --parameter-overrides \
+    GatewayAddress=team.example.com AdminEmail=you@example.com \
+    NessaVersion=0.2.2 BundleUrl=https://... BundleSha256=... \
+    HostImageId="$(aws ssm get-parameter --query Parameter.Value --output text \
+      --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64)"
+aws cloudformation update-termination-protection --stack-name Nessa \
+  --enable-termination-protection
+```
+
+## What an update changes
+
+A new release changes `NessaVersion`, `BundleUrl` and `BundleSha256`. They are
+in the gateway's user data, so CloudFormation stops and starts the gateway
+instance: it is not replaced and keeps its address. The boot script runs on
+every boot, installs the release it is told to and restarts the gateway.
+People reconnect after about a minute.
+
+`HostImageId` is a plain image id and not a "latest image" lookup, because a
+lookup is read again on every update and would replace both instances
+whenever Amazon publishes an image.
+
+## What is kept
+
+The database, both buckets, the cell key, the user pool and the first admin
+are kept if the stack is deleted, and the database and the pool also refuse
+deletion. A team that deletes the stack still has its data.
+
+A stack whose first creation fails is rolled back, and what is kept stays
+behind then too. Delete those leftovers by hand before trying again if you do
+not want to pay for them.
+
+## The gateway role
+
+Only the gateway instance's role acts for Nessa. Sandboxes have no role, and
+the role has no `iam:PassRole`, so it cannot give them one. Its statements are
+listed in `lib/gateway-policy.ts`, one per row of resource and condition, and
+`test/stack.test.ts` holds the exact list, so widening it shows in review.
+The role also carries `AmazonSSMManagedInstanceCore`, so an admin opens a
+session on the gateway with Session Manager. There is no SSH key and no open
+admin port.
+
+`cdk-nag` (the AWS Solutions rules) runs on every synth and fails it on a
+finding. Each finding we accept is acknowledged beside the construct it is
+about, with the reason.
+
+## What the gateway is handed
+
+The boot script (`lib/boot/gateway-boot.sh`) writes `/etc/nessa/gateway.env`
+from stack values and runs `nessa server` behind Caddy, which gets the
+certificate for `GatewayAddress`. A private hosted zone gives the same name
+the gateway's private address inside the VPC, so sandboxes reach the gateway
+without leaving the network.
+
+The database password is managed and rotated by RDS. The gateway's unit reads
+it from Secrets Manager each time it starts, and it restarts when it stops.
+
+The outputs name what the hosted gateway and the EC2 sandbox provider read:
+`Region`, `SandboxLaunchTemplateId`, `SandboxLaunchTemplateVersion`,
+`PrivateSubnetIds`, `BlobBucketName`, `BlobPrefix`, `CellKeyArn`,
+`DatabaseEndpoint`, `DatabaseSecretArn`, `GatewayPrivateAddress`,
+`UserPoolId`, `UserPoolClientId`, `UserPoolIssuer`.
+
+## Working on it
+
+```sh
+cd deploy/aws/cdk
+pnpm install --ignore-workspace
+pnpm synth      # writes template/nessa.template.json
+pnpm test       # cdk-nag, the template checks and the rules' tests
+pnpm typecheck
+```
+
+Commit the template with the change that causes it. The `AWS stack` workflow
+fails when the committed template is stale. `npx cdk diff` works too, with
+`cdk.json`.
+
+## Not proven yet
+
+Nothing here has run against a real account. The first live run should check:
+the stack creates and updates cleanly; Cognito accepts the loopback callback
+on any port; the gateway role can launch a sandbox (`RunInstances` with
+`DryRun`); and the hosted gateway starts from `/etc/nessa/gateway.env`, whose
+AWS-specific names follow the hosted composition once it lands.
