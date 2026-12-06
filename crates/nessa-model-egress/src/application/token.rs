@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use nessa_agent_launch::protocol::{TokenRefusal, TurnTokenClaims, SIGNING_DOMAIN, TOKEN_PREFIX};
+use nessa_agent_launch::protocol::{TokenRefusal, TurnTokenClaims, TOKEN_PREFIX};
 use nessa_deployment::{Epoch, LeaseTerm, StoreIncarnation};
 
 pub const MAX_TOKEN_BYTES: usize = 2048;
@@ -50,13 +50,6 @@ impl std::fmt::Display for MintError {
 
 impl std::error::Error for MintError {}
 
-fn signed(body: &[u8]) -> Vec<u8> {
-    let mut message = Vec::with_capacity(SIGNING_DOMAIN.len() + body.len());
-    message.extend_from_slice(SIGNING_DOMAIN);
-    message.extend_from_slice(body);
-    message
-}
-
 pub struct TokenMint {
     signer: Arc<dyn TokenSigner>,
 }
@@ -70,7 +63,7 @@ impl TokenMint {
 impl TurnTokenMint for TokenMint {
     fn mint(&self, claims: &TurnTokenClaims) -> Result<String, MintError> {
         let body = serde_json::to_vec(claims).map_err(|_| MintError::Unencodable)?;
-        let signature = self.signer.sign(&signed(&body))?;
+        let signature = self.signer.sign(&body)?;
         let token = format!(
             "{TOKEN_PREFIX}.{}.{}",
             URL_SAFE_NO_PAD.encode(&body),
@@ -140,7 +133,7 @@ impl TurnTokenVerifier for TokenVerifier {
         ) else {
             return Err(TokenRefusal::Malformed);
         };
-        if !self.signatures.verify(&signed(&body), &signature) {
+        if !self.signatures.verify(&body, &signature) {
             return Err(TokenRefusal::BadSignature);
         }
         let claims: TurnTokenClaims =

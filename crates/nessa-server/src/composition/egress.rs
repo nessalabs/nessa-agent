@@ -25,7 +25,7 @@ use nessa_model_egress::infrastructure::anthropic::{self, AnthropicGateway};
 use nessa_model_egress::infrastructure::openai::{self, OpenaiGateway};
 use nessa_model_egress::infrastructure::price_book;
 use nessa_model_egress::infrastructure::route_term::CachedTerm;
-use nessa_model_egress::infrastructure::signer::{Ed25519Check, SignerFiles};
+use super::stores::secrets::{StoredModelKeys, StoredTurnTokenCheck};
 use nessa_model_egress::infrastructure::usage_reports::{
     AnthropicCostReport, FileReportAccounts, OpenaiCostReport, ProviderReports,
 };
@@ -67,8 +67,7 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
     let place = Place::of(&config)?;
     let ledger = place.ledger().await?;
     let store: Arc<dyn EgressStore> = Arc::new(ledger);
-    let check = signer_check(place.signer_directory()).await?;
-    let keys = model_keys(config).await?;
+    let (check, keys) = secrets(config).await?;
     take_hold(store.as_ref()).await?;
     let renewing = tokio::spawn(keep_hold(Arc::clone(&store)));
     serve_holding(&place, &listen, prices, store, check, keys, renewing).await
@@ -79,7 +78,7 @@ async fn serve_holding(
     listen: &str,
     prices: Arc<PriceTable>,
     store: Arc<dyn EgressStore>,
-    check: Ed25519Check,
+    check: StoredTurnTokenCheck,
     keys: Arc<dyn ModelKeys>,
     mut renewing: tokio::task::JoinHandle<RunError>,
 ) -> Result<(), RunError> {
@@ -152,26 +151,16 @@ async fn serve_holding(
     ended
 }
 
-async fn model_keys(config: Environment) -> Result<Arc<dyn ModelKeys>, RunError> {
+async fn secrets(
+    config: Environment,
+) -> Result<(StoredTurnTokenCheck, Arc<dyn ModelKeys>), RunError> {
     let reader = tokio::task::spawn_blocking(move || super::stores::secrets::reader(&config))
         .await
-        .map_err(|error| failed("model keys")(&error))??;
-    Ok(Arc::new(super::stores::secrets::StoredModelKeys(reader)))
-}
-
-async fn signer_check(directory: PathBuf) -> Result<Ed25519Check, RunError> {
-    tokio::task::spawn_blocking(move || {
-        let files = SignerFiles::in_directory(&directory);
-        match files.check() {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => files
-                .signer()
-                .map(|signer| Ed25519Check::new(signer.public_key())),
-            found => found,
-        }
-    })
-    .await
-    .map_err(|error| failed("turn signer")(&error))?
-    .map_err(|error| failed("turn signer")(&error))
+        .map_err(|error| failed("deployment secrets")(&error))??;
+    Ok((
+        StoredTurnTokenCheck::new(reader.clone()),
+        Arc::new(StoredModelKeys(reader)),
+    ))
 }
 
 async fn take_hold(store: &dyn EgressStore) -> Result<(), RunError> {
@@ -257,11 +246,6 @@ impl Place {
 
     fn peer(&self) -> String {
         format!("local:{LOCAL_DEPLOYMENT}")
-    }
-
-    fn signer_directory(&self) -> PathBuf {
-        variable("NESSA_TURN_SIGNER_DIR")
-            .map_or_else(|| gateway_env::turn_signer(&self.namespace), PathBuf::from)
     }
 
     fn report_accounts(&self) -> PathBuf {

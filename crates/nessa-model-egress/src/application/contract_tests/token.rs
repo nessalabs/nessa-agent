@@ -7,7 +7,39 @@ use nessa_agent_launch::spec::EgressProvider;
 use nessa_deployment::{Epoch, LeaseTerm};
 
 use super::incarnation;
-use crate::application::{TurnTokenMint, TurnTokenVerifier};
+use crate::application::{MintError, SignatureCheck, TokenSigner, TurnTokenMint, TurnTokenVerifier};
+
+pub struct TestSigner(ring::signature::Ed25519KeyPair);
+
+impl TestSigner {
+    pub fn generate() -> Self {
+        let document =
+            ring::signature::Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new())
+                .unwrap();
+        Self(ring::signature::Ed25519KeyPair::from_pkcs8(document.as_ref()).unwrap())
+    }
+
+    pub fn check(&self) -> TestCheck {
+        use ring::signature::KeyPair;
+        TestCheck(self.0.public_key().as_ref().to_vec())
+    }
+}
+
+impl TokenSigner for TestSigner {
+    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, MintError> {
+        Ok(self.0.sign(message).as_ref().to_vec())
+    }
+}
+
+pub struct TestCheck(Vec<u8>);
+
+impl SignatureCheck for TestCheck {
+    fn verify(&self, message: &[u8], signature: &[u8]) -> bool {
+        ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, &self.0)
+            .verify(message, signature)
+            .is_ok()
+    }
+}
 
 pub const DEPLOYMENT: &str = "dep-acme";
 pub const PEER: &str = "sbx-01-0a0a0a0a-g1.sandboxes.dep-acme.nessa.internal";

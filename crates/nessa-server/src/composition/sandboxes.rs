@@ -15,15 +15,17 @@ use nessa_conversation::{
         OrgSandboxEnvironments,
     },
 };
-use nessa_deployment::application::Scheduler;
+use nessa_agent_launch::protocol::TurnFactsRecord;
+use nessa_deployment::application::{Scheduler, DEFAULT_LEASE_TTL};
+use nessa_model_egress::application::TokenMint;
 use nessa_deployment::{CellId, DeploymentId};
 use nessa_gateway::{
     core::served_origin::ServedOrigin,
     env::{Environment, SandboxProviderConfig},
     sandbox_runner::{
-        router, CedarEgressHosts, HubTiming, NoGithubInstallations, NoModelAccounts,
-        OrgSandboxService, RunTiming, RunnerHub, SandboxConversation, SandboxConversations,
-        SandboxRuns, SANDBOX_RUNNER_PATH,
+        router, CedarEgressHosts, HubTiming, NoGithubInstallations, OrgSandboxService,
+        RunTiming, RunnerHub, RunningTurnFacts, SandboxConversation, SandboxConversations,
+        SandboxRuns, TeamTurnTokens, SANDBOX_RUNNER_PATH,
     },
 };
 use nessa_sandbox::{
@@ -81,6 +83,14 @@ impl SandboxConversations for LateConversations {
             app_namespace: record.app_namespace().clone(),
             deleted: record.deletion().is_some(),
         }))
+    }
+}
+
+#[async_trait]
+impl RunningTurnFacts for LateConversations {
+    async fn facts(&self, conversation: &str, execution: &str) -> Option<TurnFactsRecord> {
+        let service = self.0.get()?;
+        service.running_turn_facts(conversation, execution).await
     }
 }
 
@@ -230,7 +240,11 @@ impl LeaderSandboxes {
         );
         let hub = Arc::new(RunnerHub::new(
             admission,
-            Arc::new(NoModelAccounts),
+            Arc::new(TeamTurnTokens::new(
+                conversations.clone(),
+                Arc::new(TokenMint::new(deployment_secrets.turn_tokens())),
+                DEFAULT_LEASE_TTL,
+            )),
             Arc::new(NoGithubInstallations),
             runs.clone(),
             HubTiming::default(),

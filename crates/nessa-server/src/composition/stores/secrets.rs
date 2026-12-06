@@ -6,7 +6,9 @@ use nessa_aws::{AwsCredentials, AwsKeys, InstanceRoleKeys, SecretValue, StaticKe
 use nessa_deployment::Epoch;
 use nessa_gateway::env::Environment;
 use nessa_kms_aws::{Kms, KmsConfig, DEFAULT_CALL_TIMEOUT};
-use nessa_model_egress::application::{EgressStoreError, ModelKeyWriter, ModelKeys, ProviderKey};
+use nessa_model_egress::application::{
+    EgressStoreError, MintError, ModelKeyWriter, ModelKeys, ProviderKey, SignatureCheck, TokenSigner,
+};
 use nessa_sandbox::application::{RunnerTokenSigner, SandboxSecrets, SignError};
 use nessa_secrets::{
     application::{
@@ -28,6 +30,7 @@ const ATTEMPTS: usize = 8;
 const CONNECTOR_ROW_KEY: &str = "connector-credentials-key";
 const SIGNING_KEY: &str = "the signing key did not open; the store was sealed with another key (restore that key, or remove the secrets store to start empty)";
 const RUNNER_TOKENS: SigningDomain = SigningDomain::new(b"nessa-sandbox-runner-token/v1");
+const TURN_TOKENS: SigningDomain = SigningDomain::new(nessa_agent_launch::protocol::SIGNING_DOMAIN);
 
 fn variable(name: &str) -> Option<String> {
     std::env::var(name)
@@ -199,6 +202,10 @@ impl DeploymentSecrets {
         Arc::new(self.clone())
     }
 
+    pub(crate) fn turn_tokens(&self) -> Arc<dyn TokenSigner> {
+        Arc::new(SignedTurnTokens(Arc::clone(&self.signer)))
+    }
+
     pub(crate) fn runner_tokens(&self) -> Arc<dyn RunnerTokenSigner> {
         Arc::new(SignedRunnerTokens {
             public: self.signer.public(),
@@ -362,6 +369,48 @@ impl ModelKeyWriter for DeploymentSecrets {
     ) -> Result<Option<ProviderKey>, EgressStoreError> {
         self.change_model_key(model_key(org, group, provider)?, None)
             .await
+    }
+}
+
+struct SignedTurnTokens(Arc<DeploymentSigner>);
+
+impl TokenSigner for SignedTurnTokens {
+    fn sign(&self, body: &[u8]) -> Result<Vec<u8>, MintError> {
+        Ok(self.0.sign(TURN_TOKENS, body))
+    }
+}
+
+pub(crate) struct StoredTurnTokenCheck {
+    reader: SecretReader,
+    public: std::sync::OnceLock<SignerPublic>,
+}
+
+impl StoredTurnTokenCheck {
+    pub(crate) fn new(reader: SecretReader) -> Self {
+        Self {
+            reader,
+            public: std::sync::OnceLock::new(),
+        }
+    }
+
+    fn public(&self) -> Option<&SignerPublic> {
+        if let Some(public) = self.public.get() {
+            return Some(public);
+        }
+        match blocking(|| SignerPublic::read(&self.reader)) {
+            Ok(public) => Some(self.public.get_or_init(|| public)),
+            Err(error) => {
+                tracing::warn!(%error, "a turn token was checked before the deployment's signing key could be read");
+                None
+            }
+        }
+    }
+}
+
+impl SignatureCheck for StoredTurnTokenCheck {
+    fn verify(&self, body: &[u8], signature: &[u8]) -> bool {
+        self.public()
+            .is_some_and(|public| public.verify(TURN_TOKENS, body, signature))
     }
 }
 

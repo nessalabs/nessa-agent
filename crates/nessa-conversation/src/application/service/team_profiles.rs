@@ -554,3 +554,18 @@ impl ConversationService {
         }
     }
 }
+
+impl ConversationService {
+    pub async fn running_turn_facts(
+        &self,
+        conversation: &str,
+        execution: &str,
+    ) -> Option<nessa_agent_launch::protocol::TurnFactsRecord> {
+        let id = ConversationId::new(conversation).ok()?;
+        let live = self.live(&id).await?;
+        let snapshot = live.agent.session_manager().snapshot().await?;
+        let record = super::running::running_invocation(&snapshot)
+            .filter(|record| record.request.execution_id.as_str() == execution)?;
+        nessa_agent_launch::protocol::TurnFactsRecord::decode(record.host_facts.as_ref()?.as_bytes())
+    }
+}
