@@ -3931,6 +3931,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-aws"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-timer",
+ "reqwest 0.13.4",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "time",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "nessa-backup"
 version = "0.1.0"
 dependencies = [
@@ -4273,6 +4290,23 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "nessa-kms-aws"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "nessa-aws",
+ "nessa-kms-aws",
+ "nessa-secrets",
+ "nessa-timer",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
+ "tokio",
+ "zeroize",
 ]
 
 [[package]]
