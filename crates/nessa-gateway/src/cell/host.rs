@@ -185,7 +185,12 @@ impl<R: Runtime> Inner<R> {
         });
     }
 
-    fn read(self: &Arc<Self>, deployment: &DeploymentId, row: Option<&OrgTenancy>) -> Read<R> {
+    fn read(
+        self: &Arc<Self>,
+        deployment: &DeploymentId,
+        row: Option<&OrgTenancy>,
+        joined: Option<&Outcome>,
+    ) -> Read<R> {
         let mut table = self.table();
         let next = table.next;
         if !serving(row) && !table.entries.contains_key(deployment) {
@@ -214,6 +219,9 @@ impl<R: Runtime> Inner<R> {
             }
             return Read::Refuse(misdirected(row));
         };
+        if joined.is_some_and(Outcome::failed) && !matches!(entry.slot, Slot::Running(_)) {
+            return Read::Refuse(Refusal::Unavailable);
+        }
         let (slot, effect) = step(entry.slot, Event::Serving { next });
         entry.slot = slot;
         match effect {
@@ -327,6 +335,7 @@ impl<R: Runtime> DeploymentHost<R> {
 
     pub async fn admit(&self, deployment: &DeploymentId) -> Result<Arc<R>, Refusal> {
         let mut stale = 0;
+        let mut joined: Option<Arc<Outcome>> = None;
         loop {
             let row = self
                 .inner
@@ -334,7 +343,7 @@ impl<R: Runtime> DeploymentHost<R> {
                 .read(deployment)
                 .await
                 .map_err(|_| Refusal::Unavailable)?;
-            let mut waiting = match self.inner.read(deployment, row.as_ref()) {
+            let mut waiting = match self.inner.read(deployment, row.as_ref(), joined.as_deref()) {
                 Read::Hand(runtime) => return Ok(runtime),
                 Read::Refuse(refusal) => return Err(refusal),
                 Read::Stale if stale < STALE_READS => {
@@ -348,9 +357,8 @@ impl<R: Runtime> DeploymentHost<R> {
                 }
                 Read::Wait(waiting) => waiting,
             };
-            let failed =
-                |outcome: &Option<Arc<Outcome>>| outcome.as_ref().is_some_and(|o| o.failed());
-            if waiting.turn.changed().await.is_err() || failed(&waiting.outcome) {
+            joined = waiting.outcome.or(joined);
+            if waiting.turn.changed().await.is_err() {
                 return Err(Refusal::Unavailable);
             }
         }
@@ -384,6 +392,7 @@ mod tests {
     use nessa_deployment::application::TenancyApplied;
     use nessa_deployment::infrastructure::MemoryTenancy;
     use std::collections::VecDeque;
+    use std::future::Future;
     use std::sync::atomic::AtomicUsize;
     use tokio::sync::Notify;
 
@@ -718,6 +727,147 @@ mod tests {
         factory.fail.store(false, Ordering::SeqCst);
         assert_eq!(first.await.err(), Some(Refusal::Unavailable));
         assert_eq!(factory.starts.load(Ordering::SeqCst), 1);
+    }
+
+    struct Stepped(MemoryTenancy);
+
+    #[async_trait]
+    impl TenancyStore for Stepped {
+        async fn read(
+            &self,
+            deployment: &DeploymentId,
+        ) -> Result<Option<OrgTenancy>, TenancyError> {
+            tokio::task::yield_now().await;
+            let row = self.0.read(deployment).await;
+            tokio::task::yield_now().await;
+            row
+        }
+
+        async fn list(&self) -> Result<Vec<OrgTenancy>, TenancyError> {
+            self.0.list().await
+        }
+
+        async fn put(
+            &self,
+            expected: Option<Revision>,
+            next: OrgTenancy,
+        ) -> Result<TenancyApplied, TenancyError> {
+            self.0.put(expected, next).await
+        }
+    }
+
+    const POLL: u8 = 0;
+    const LEAVE: u8 = 1;
+    const RETURN: u8 = 2;
+    const OBSERVE: u8 = 3;
+    const LAND_FAILED: u8 = 4;
+    const LAND_STARTED: u8 = 5;
+
+    async fn after_a_failed_start_the_request_starts_nothing(schedule: &[u8]) -> Option<bool> {
+        let store = MemoryTenancy::new();
+        let factory = Arc::new(Factory::default());
+        factory.gated.store(true, Ordering::SeqCst);
+        put(&store, TenancyState::Serving, 1).await;
+        let host = DeploymentHost::new(Arc::new(Stepped(store.clone())), factory.clone());
+        let acme = acme();
+        let mut request = Box::pin(host.admit(&acme));
+        let mut answer = None;
+        let mut serving = true;
+        let mut landed = 0;
+        let mut failed_at = None;
+        for action in schedule {
+            let flying = factory.starts.load(Ordering::SeqCst) > landed;
+            match *action {
+                POLL if answer.is_none() => {
+                    answer = std::future::poll_fn(|context| {
+                        std::task::Poll::Ready(match request.as_mut().poll(context) {
+                            std::task::Poll::Ready(answer) => Some(answer),
+                            std::task::Poll::Pending => None,
+                        })
+                    })
+                    .await;
+                }
+                LEAVE if serving => {
+                    put(&store, TenancyState::Suspended, 1).await;
+                    serving = false;
+                }
+                RETURN if !serving => {
+                    put(&store, TenancyState::Serving, 1).await;
+                    serving = true;
+                }
+                OBSERVE => host.observe().await.unwrap(),
+                LAND_FAILED | LAND_STARTED if flying => {
+                    let fail = *action == LAND_FAILED;
+                    factory.fail.store(fail, Ordering::SeqCst);
+                    landed += 1;
+                    if fail && failed_at.is_none() {
+                        failed_at = Some(landed);
+                    }
+                    factory.gate.notify_one();
+                }
+                _ => return None,
+            }
+            settled().await;
+        }
+        factory.fail.store(false, Ordering::SeqCst);
+        for _ in 0..64 {
+            if answer.is_some() {
+                break;
+            }
+            if factory.starts.load(Ordering::SeqCst) > landed {
+                landed += 1;
+                factory.gate.notify_one();
+            }
+            for made in factory.made.lock().unwrap().iter() {
+                made.release.notify_one();
+            }
+            settled().await;
+            answer = std::future::poll_fn(|context| {
+                std::task::Poll::Ready(match request.as_mut().poll(context) {
+                    std::task::Poll::Ready(answer) => Some(answer),
+                    std::task::Poll::Pending => None,
+                })
+            })
+            .await;
+        }
+        let answer = answer.unwrap_or_else(|| panic!("{schedule:?} never answered"));
+        if let Some(failed_at) = failed_at {
+            assert!(answer.is_err(), "{schedule:?} was handed a runtime");
+            assert_eq!(
+                factory.starts.load(Ordering::SeqCst),
+                failed_at,
+                "{schedule:?} started again"
+            );
+        }
+        for made in factory.made.lock().unwrap().iter() {
+            made.release.notify_one();
+        }
+        Some(failed_at.is_some())
+    }
+
+    #[tokio::test]
+    async fn spec_cellhost_001_in_every_order_a_request_whose_start_failed_starts_nothing_more() {
+        const DEPTH: usize = 10;
+        let mut schedules: Vec<Vec<u8>> = vec![vec![POLL, POLL, POLL]];
+        let mut failed = 0;
+        let mut walked = 0;
+        while let Some(schedule) = schedules.pop() {
+            let Some(failure) = after_a_failed_start_the_request_starts_nothing(&schedule).await
+            else {
+                continue;
+            };
+            walked += 1;
+            failed += usize::from(failure);
+            if schedule.len() < DEPTH {
+                for action in POLL..=LAND_STARTED {
+                    let mut next = schedule.clone();
+                    next.push(action);
+                    schedules.push(next);
+                }
+            }
+        }
+        assert!(walked > 10_000, "{walked}");
+        assert!(failed > 1_000, "{failed}");
     }
 
     #[tokio::test]
