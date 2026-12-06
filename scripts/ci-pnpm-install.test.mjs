@@ -38,9 +38,19 @@ test("workflow installs go through the shared pnpm action", () => {
       (step) =>
         step !== optional && step.includes("uses: ./.github/actions/pnpm-install"),
     ).length,
-    // frontend, both stress jobs, the Linux smoke and the Mac release check.
-    5,
+    // frontend, both stress jobs, the Linux smoke, the Mac release check and
+    // the AWS stack's own package.
+    6,
   )
+  const stack = localSteps.find((step) =>
+    step.startsWith("name: Install the Nessa stack's own dependencies"),
+  )
+  assert.ok(stack)
+  assert.match(stack, /uses: \.\/\.github\/actions\/pnpm-install/)
+  assert.match(stack, /directory: deploy\/aws\/cdk/)
+  assert.equal(stack.includes("save:"), false)
+  assert.match(action, /working-directory: \$\{\{ inputs\.directory \}\}/)
+  assert.match(action, /inputs\.directory != '\.' && '--ignore-workspace'/)
   assert.equal(
     localAuth.match(/save: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/g)?.length,
     2,
