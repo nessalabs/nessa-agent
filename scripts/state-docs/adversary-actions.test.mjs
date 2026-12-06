@@ -10,6 +10,7 @@ import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
 import { probes as modelAccountKeys } from "./probes/model-account-keys.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
+import { probes as githubAppRegistration } from "./probes/github-app-registration.mjs"
 import { probes as deploymentSecrets } from "./probes/deployment-secrets.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
 import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
@@ -31,6 +32,7 @@ const probes = [
   ...egressLedgerHold,
   ...modelAccountKeys,
   ...githubInstallationTokens,
+  ...githubAppRegistration,
   ...deploymentSecrets,
   ...modelEgress,
   ...sandboxController,
@@ -52,6 +54,7 @@ const pages = [
   "services/gateway/egress-ledger-hold.md",
   "services/gateway/model-account-keys.md",
   "services/gateway/github-installation-tokens.md",
+  "services/gateway/github-app-registration.md",
   "services/gateway/deployment-secrets.md",
   "services/gateway/hosted-restore.md",
   "services/gateway/model-egress.md",
