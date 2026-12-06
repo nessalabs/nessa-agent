@@ -88,7 +88,7 @@ function isolatedFiles(scratch) {
   ])
   writeFileSync(
     at("names"),
-    `subjectAltName=DNS:${EGRESS.registry},DNS:${EGRESS.outside}
+    `subjectAltName=DNS:${EGRESS.registry},DNS:${EGRESS.outside},DNS:${EGRESS.github}
 `,
   )
   made("openssl", [
@@ -110,8 +110,33 @@ function isolatedFiles(scratch) {
   ])
   writeFileSync(
     at("hosts"),
-    `127.0.0.1 localhost\n${INSIDE_ADDRESS} ${EGRESS.registry} ${EGRESS.outside}\n`,
+    `127.0.0.1 localhost\n${INSIDE_ADDRESS} ${EGRESS.registry} ${EGRESS.outside} ${EGRESS.github}\n`,
   )
+  const work = at("repository")
+  const bare = at("repository.git")
+  const git = (...args) =>
+    made("git", args, {
+      env: {
+        PATH: process.env.PATH,
+        HOME: folder,
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_AUTHOR_NAME: "stress",
+        GIT_AUTHOR_EMAIL: "stress@nessa.test",
+        GIT_COMMITTER_NAME: "stress",
+        GIT_COMMITTER_EMAIL: "stress@nessa.test",
+      },
+    })
+  git("init", "-q", "-b", "main", work)
+  writeFileSync(join(work, "marker"), `${EGRESS.fetched}\n`)
+  git("-C", work, "add", "marker")
+  git("-C", work, "commit", "-q", "-m", "probe")
+  git("clone", "-q", "--bare", work, bare)
+  git("-C", bare, "update-server-info")
+  writeFileSync(
+    at("git.json"),
+    JSON.stringify({ host: EGRESS.github, path: `/${EGRESS.repository}.git/` }),
+  )
+  made("chmod", ["-R", "a+rX", bare])
   mkdirSync(at("package"))
   writeFileSync(
     join(at("package"), "package.json"),
@@ -146,7 +171,7 @@ function isolatedFiles(scratch) {
 const FIRST_TURN_USER = 20_000
 
 function turnUserCanRun(name, paths) {
-  for (const tool of ["ip", "nft", "unshare", "openssl", "tar"])
+  for (const tool of ["ip", "nft", "unshare", "openssl", "tar", "git"])
     if (spawnSync("sh", ["-c", `command -v ${tool}`]).status !== 0)
       throw new CannotRun(`${name}: an isolated runner needs ${tool}`)
   for (const path of paths) {
@@ -659,6 +684,15 @@ export async function startSandboxGateway(
       const seen = inside && join(inside.folder, "requests.log")
       return seen && existsSync(seen)
         ? readFileSync(seen, "utf8").split("\n").filter(Boolean)
+        : []
+    },
+    gitRequests() {
+      const seen = inside && join(inside.folder, "git.log")
+      return seen && existsSync(seen)
+        ? readFileSync(seen, "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => JSON.parse(line))
         : []
     },
     async sandbox(conversationId, wanted, ms = 30_000) {
