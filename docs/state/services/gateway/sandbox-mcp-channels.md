@@ -126,6 +126,15 @@ Rules the model checks:
   test MCP server through the runner, the gateway keeps every call with its
   status, and the window shows the agent's answer.
 
+## A writer that waits for room
+
+The gateway side of a channel stops writing when the runner has not
+acknowledged 4 MiB of its bytes, and waits. What it waits for is "the answer
+to my next write may have changed", not "an acknowledgement arrived": the
+channel's end, the stand-in leaving and the run's end wake it too, and it
+then finds the channel gone and stops. This holds for the agent's own stream
+as well.
+
 ## Where the stand-in program is
 
 The agent protocol takes only an absolute command for an MCP server, and the

@@ -253,6 +253,7 @@ impl SandboxRuns {
                         } else {
                             pipe.channels.remove(&channel);
                         }
+                        pipe.acked.send_modify(|version| *version += 1);
                     }
                 }
                 Effect::Ended { run, ended } => {
@@ -851,6 +852,7 @@ impl RunnerFrames for SandboxRuns {
         let linked = matches!(frame, RunnerFrame::Hello(_) | RunnerFrame::Adopted(_));
         let acked = match &frame {
             RunnerFrame::Ack(ack) => Some(ack.run.clone()),
+            RunnerFrame::OutputClosed(closed) => Some(closed.run.clone()),
             _ => None,
         };
         let now = self.now_ms();

@@ -488,6 +488,11 @@ impl SandboxMcp for Arc<Shouting> {
                 match stream.read(&mut buffer).await {
                     Ok(0) | Err(_) => break,
                     Ok(read) if &buffer[..read] == b"bye" => break,
+                    Ok(read) if &buffer[..read] == b"flood" => {
+                        let chunk = vec![7u8; 64 * 1024];
+                        while stream.write_all(&chunk).await.is_ok() {}
+                        break;
+                    }
                     Ok(read) => {
                         if stream
                             .write_all(&buffer[..read].to_ascii_uppercase())
@@ -658,6 +663,40 @@ async fn a_stand_ins_channel_is_served_for_its_chat_and_ends_with_either_side() 
     .await;
     until("the run's end ended its last session", || {
         *shouting.ended.lock().unwrap() == ["mcptest", "issues", "background"]
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_writer_waiting_for_room_ends_when_its_stand_in_leaves() {
+    let world = World::with_runs(HubTiming::default(), RunTiming::default()).await;
+    let shouting = Arc::new(Shouting::default());
+    world.runs.as_ref().unwrap().serve_mcp(
+        Arc::new(shouting.clone()),
+        std::path::PathBuf::from(nessa_protocol::mcp_stand_in::IMAGE_PATH),
+    );
+    let (_run, _process, mut client) = started(&world).await;
+    stand_in_opens(&mut client, "mcp:0", "mcptest").await;
+    stand_in_says(&mut client, "mcp:0", 0, b"flood").await;
+    let mut held = 0u64;
+    while held < nessa_sandbox::domain::runs::MAX_UNACKED_INPUT_BYTES - 64 * 1024 {
+        if let LeaderFrame::Input(input) = channel_frame(&mut client).await {
+            held += input.data.0.len() as u64;
+        }
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(shouting.ended.lock().unwrap().is_empty());
+    send(
+        &mut client,
+        RunnerFrame::OutputClosed(OutputClosed {
+            run: LEASE.to_owned(),
+            cmd_epoch: 3,
+            channel: "mcp:0".to_owned(),
+        }),
+    )
+    .await;
+    until("the waiting writer ended with its stand-in", || {
+        *shouting.ended.lock().unwrap() == ["mcptest"]
     })
     .await;
 }
