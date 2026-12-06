@@ -14,7 +14,7 @@ export const probes = [
       replaceOnce(
         replaceOnce(spec, "\nInviteRequired == TRUE", "\nInviteRequired == FALSE"),
         "\nControlScope == TRUE",
-        '\nControlScope == scenario = "roster" /\\ epoch["b"] = 0' /\\ steps = 0',
+        '\nControlScope == scenario = "roster" /\\ epoch["b"] = 0 /\\ steps = 0',
       ),
   },
   {
