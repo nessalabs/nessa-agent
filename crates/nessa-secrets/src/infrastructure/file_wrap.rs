@@ -8,7 +8,7 @@ use ring::aead::NONCE_LEN;
 use zeroize::Zeroizing;
 
 use crate::{
-    application::{DataKey, KeyWrap, WrapContext, WrapError, DATA_KEY_BYTES},
+    application::{decrypt, encrypt, DataKey, KeyWrap, WrapContext, WrapError, DATA_KEY_BYTES},
     domain::ScopeClass,
 };
 
@@ -16,7 +16,6 @@ const WRAP_VERSION: &[u8] = b"nessa-key-wrap/v1";
 
 pub struct FileKeyWrap {
     class: ScopeClass,
-    principal: String,
     key: DataKey,
 }
 
@@ -32,7 +31,7 @@ fn stored(path: &Path) -> std::io::Result<Zeroizing<Vec<u8>>> {
 }
 
 impl FileKeyWrap {
-    pub fn open(directory: &Path, class: ScopeClass, principal: &str) -> Result<Self, WrapError> {
+    pub fn open(directory: &Path, class: ScopeClass) -> Result<Self, WrapError> {
         nessa_local_storage::create_directory(directory).map_err(unavailable)?;
         let path = directory.join(format!("{}.key", class.as_str()));
         let bytes = match stored(&path) {
@@ -55,50 +54,40 @@ impl FileKeyWrap {
         };
         Ok(Self {
             class,
-            principal: principal.to_owned(),
             key: DataKey::from_bytes(&bytes)
                 .map_err(|_| WrapError::Damaged(format!("{} is not a key", path.display())))?,
         })
     }
 }
 
-fn address(wrap: &dyn KeyWrap, context: &WrapContext<'_>) -> Vec<u8> {
-    crate::application::bound(&[
-        WRAP_VERSION,
-        wrap.class().as_str().as_bytes(),
-        wrap.principal().as_bytes(),
-        context.scope.as_str().as_bytes(),
-        context.subject.as_bytes(),
-    ])
+fn address(context: &WrapContext<'_>) -> Vec<u8> {
+    [WRAP_VERSION, context.bound().as_slice()].concat()
 }
 
 pub(super) fn wrap_with(
-    wrap: &dyn KeyWrap,
+    class: ScopeClass,
     master: &DataKey,
     context: &WrapContext<'_>,
     key: &DataKey,
 ) -> Result<Vec<u8>, WrapError> {
-    crate::application::admit(wrap, context)?;
-    let (mut wrapped, text) =
-        crate::application::encrypt(master, &address(wrap, context), key.expose())?;
+    context.admitted_by(class)?;
+    let (mut wrapped, text) = encrypt(master, &address(context), key.expose())?;
     wrapped.extend_from_slice(&text);
     Ok(wrapped)
 }
 
 pub(super) fn unwrap_with(
-    wrap: &dyn KeyWrap,
+    class: ScopeClass,
     master: &DataKey,
     context: &WrapContext<'_>,
     wrapped: &[u8],
 ) -> Result<DataKey, WrapError> {
-    crate::application::admit(wrap, context)?;
+    context.admitted_by(class)?;
     if wrapped.len() < NONCE_LEN + DATA_KEY_BYTES {
         return Err(WrapError::Damaged("a wrapped key that is too short".into()));
     }
     let (nonce, text) = wrapped.split_at(NONCE_LEN);
-    let key = crate::application::decrypt(master, &address(wrap, context), nonce, text)
-        .map_err(|_| WrapError::Damaged("the key was wrapped for another address".into()))?;
-    DataKey::from_bytes(&key)
+    DataKey::from_bytes(&decrypt(master, &address(context), nonce, text)?)
 }
 
 impl KeyWrap for FileKeyWrap {
@@ -106,15 +95,11 @@ impl KeyWrap for FileKeyWrap {
         self.class
     }
 
-    fn principal(&self) -> &str {
-        &self.principal
-    }
-
     fn wrap(&self, context: &WrapContext<'_>, key: &DataKey) -> Result<Vec<u8>, WrapError> {
-        wrap_with(self, &self.key, context, key)
+        wrap_with(self.class, &self.key, context, key)
     }
 
     fn unwrap(&self, context: &WrapContext<'_>, wrapped: &[u8]) -> Result<DataKey, WrapError> {
-        unwrap_with(self, &self.key, context, wrapped)
+        unwrap_with(self.class, &self.key, context, wrapped)
     }
 }

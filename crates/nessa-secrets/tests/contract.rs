@@ -4,9 +4,11 @@ use nessa_deployment::Epoch;
 use nessa_secrets::{
     application::{
         contract_tests::{
-            key_wrap_contract, secret_store_contract, signer_race_contract, StoreHarness,
+            key_wrap_contract, secret_store_contract, signer_race_contract, writer_race_contract,
+            StoreHarness,
         },
-        DeploymentSigner, KeyWrap, KeyWraps, SealedRows, SecretReader, SecretStore, SignerError,
+        DataKey, DeploymentSigner, KeyWrap, KeyWraps, SealedReads, SealedRows, SecretError,
+        SecretReader, SecretStore, SignerError, WrapContext, WrapError,
     },
     infrastructure::{
         FileKeyWrap, MemoryKeyWrap, MemorySealedRows, SqlSealedReads, SqlSealedRows, SCHEMA,
@@ -17,8 +19,10 @@ use nessa_sql::{BlockingDatabase, PoolOptions, PostgresTarget, SqlReader, SqlSto
 
 fn memory_wraps() -> KeyWraps {
     KeyWraps::new(
-        Arc::new(MemoryKeyWrap::generate(ScopeClass::Org, "org-1").unwrap()),
-        Arc::new(MemoryKeyWrap::generate(ScopeClass::Cell, "cell-1").unwrap()),
+        "org-1",
+        Arc::new(MemoryKeyWrap::generate(ScopeClass::Org).unwrap()),
+        "cell-1",
+        Arc::new(MemoryKeyWrap::generate(ScopeClass::Cell).unwrap()),
     )
     .unwrap()
 }
@@ -41,10 +45,6 @@ impl StoreHarness for Memory {
     fn reader(&self) -> SecretReader {
         SecretReader::new(Arc::new(self.rows.clone()), self.wraps.clone())
     }
-
-    fn public_reader(&self) -> SecretReader {
-        SecretReader::public_only(Arc::new(self.rows.clone()))
-    }
 }
 
 struct Sqlite {
@@ -55,8 +55,10 @@ struct Sqlite {
 impl Sqlite {
     fn wraps(&self) -> KeyWraps {
         KeyWraps::new(
-            Arc::new(FileKeyWrap::open(&self.keys, ScopeClass::Org, "org-1").unwrap()),
-            Arc::new(FileKeyWrap::open(&self.keys, ScopeClass::Cell, "cell-1").unwrap()),
+            "org-1",
+            Arc::new(FileKeyWrap::open(&self.keys, ScopeClass::Org).unwrap()),
+            "cell-1",
+            Arc::new(FileKeyWrap::open(&self.keys, ScopeClass::Cell).unwrap()),
         )
         .unwrap()
     }
@@ -70,13 +72,8 @@ impl StoreHarness for Sqlite {
     }
 
     fn reader(&self) -> SecretReader {
-        let reader = SqlReader::sqlite(&self.path).unwrap();
+        let reader = SqlReader::sqlite(&self.path);
         SecretReader::new(Arc::new(SqlSealedReads::new(reader)), self.wraps())
-    }
-
-    fn public_reader(&self) -> SecretReader {
-        let reader = SqlReader::sqlite(&self.path).unwrap();
-        SecretReader::public_only(Arc::new(SqlSealedReads::new(reader)))
     }
 }
 
@@ -97,8 +94,8 @@ fn sqlite(directory: &tempfile::TempDir) -> Sqlite {
 #[test]
 fn the_memory_key_wraps_keep_the_contract() {
     key_wrap_contract(
-        Arc::new(MemoryKeyWrap::generate(ScopeClass::Org, "org-1").unwrap()),
-        Arc::new(MemoryKeyWrap::generate(ScopeClass::Cell, "cell-1").unwrap()),
+        Arc::new(MemoryKeyWrap::generate(ScopeClass::Org).unwrap()),
+        Arc::new(MemoryKeyWrap::generate(ScopeClass::Cell).unwrap()),
     );
 }
 
@@ -107,8 +104,8 @@ fn the_file_key_wraps_keep_the_contract() {
     let directory = tempfile::tempdir().unwrap();
     let keys = private(&directory);
     key_wrap_contract(
-        Arc::new(FileKeyWrap::open(&keys, ScopeClass::Org, "org-1").unwrap()),
-        Arc::new(FileKeyWrap::open(&keys, ScopeClass::Cell, "cell-1").unwrap()),
+        Arc::new(FileKeyWrap::open(&keys, ScopeClass::Org).unwrap()),
+        Arc::new(FileKeyWrap::open(&keys, ScopeClass::Cell).unwrap()),
     );
 }
 
@@ -117,17 +114,76 @@ fn a_key_file_is_made_once_and_opens_what_an_earlier_open_wrapped() {
     let directory = tempfile::tempdir().unwrap();
     let keys = private(&directory);
     let at = SecretRef::new(SecretScope::Org, "model-key:team:anthropic").unwrap();
-    let context = nessa_secrets::application::WrapContext::of(&at);
-    let key = nessa_secrets::application::DataKey::generate().unwrap();
-    let first = FileKeyWrap::open(&keys, ScopeClass::Org, "org-1").unwrap();
+    let context = WrapContext::new("org-1", &at);
+    let key = DataKey::generate().unwrap();
+    let first = FileKeyWrap::open(&keys, ScopeClass::Org).unwrap();
     let wrapped = first.wrap(&context, &key).unwrap();
-    let second = FileKeyWrap::open(&keys, ScopeClass::Org, "org-1").unwrap();
+    let second = FileKeyWrap::open(&keys, ScopeClass::Org).unwrap();
     assert_eq!(
         second.unwrap(&context, &wrapped).unwrap().expose(),
         key.expose()
     );
-    let other = FileKeyWrap::open(&keys, ScopeClass::Org, "org-2").unwrap();
+    let elsewhere = private(&tempfile::tempdir().unwrap());
+    let other = FileKeyWrap::open(&elsewhere, ScopeClass::Org).unwrap();
     assert!(other.unwrap(&context, &wrapped).is_err());
+}
+
+struct LooseWrap(ScopeClass);
+
+impl KeyWrap for LooseWrap {
+    fn class(&self) -> ScopeClass {
+        self.0
+    }
+
+    fn wrap(&self, _: &WrapContext<'_>, key: &DataKey) -> Result<Vec<u8>, WrapError> {
+        Ok(key.expose().to_vec())
+    }
+
+    fn unwrap(&self, _: &WrapContext<'_>, wrapped: &[u8]) -> Result<DataKey, WrapError> {
+        DataKey::from_bytes(wrapped)
+    }
+}
+
+#[test]
+fn the_seal_refuses_a_moved_row_even_when_the_key_service_binds_nothing() {
+    let loose = |organization: &str| {
+        KeyWraps::new(
+            organization,
+            Arc::new(LooseWrap(ScopeClass::Org)),
+            "cell-1",
+            Arc::new(LooseWrap(ScopeClass::Cell)),
+        )
+        .unwrap()
+    };
+    let rows = MemorySealedRows::new();
+    let epoch = Epoch::new(1).unwrap();
+    rows.raise(epoch);
+    let store = SecretStore::new(Arc::new(rows.clone()), loose("org-1"));
+    let home = SecretRef::new(SecretScope::Org, "connector:c1").unwrap();
+    store
+        .apply(
+            epoch,
+            &home,
+            SecretRevision::ABSENT,
+            &SecretBody::new(b"token"),
+        )
+        .unwrap();
+    let (_, sealed) = rows.load(&home).unwrap().unwrap();
+    for moved in [
+        SecretRef::new(SecretScope::Org, "connector:c2").unwrap(),
+        SecretRef::new(SecretScope::Person, "connector:c1").unwrap(),
+        SecretRef::new(SecretScope::Cell, "connector:c1").unwrap(),
+    ] {
+        rows.apply(epoch, &moved, SecretRevision::ABSENT, Some(&sealed))
+            .unwrap();
+        assert!(
+            matches!(store.load(&moved), Err(SecretError::Wrap(_))),
+            "{moved}"
+        );
+    }
+    let other = SecretStore::new(Arc::new(rows), loose("org-2"));
+    assert!(matches!(other.load(&home), Err(SecretError::Wrap(_))));
+    assert_eq!(store.load(&home).unwrap().unwrap().body.expose(), b"token");
 }
 
 #[test]
@@ -136,18 +192,22 @@ fn the_memory_store_keeps_the_contract() {
         rows: MemorySealedRows::new(),
         wraps: memory_wraps(),
     });
-    signer_race_contract(&Memory {
-        rows: MemorySealedRows::new(),
-        wraps: memory_wraps(),
-    });
+    for race in [signer_race_contract, writer_race_contract] {
+        race(&Memory {
+            rows: MemorySealedRows::new(),
+            wraps: memory_wraps(),
+        });
+    }
 }
 
 #[test]
 fn the_sqlite_store_keeps_the_contract() {
     let directory = tempfile::tempdir().unwrap();
     secret_store_contract(&sqlite(&directory));
-    let directory = tempfile::tempdir().unwrap();
-    signer_race_contract(&sqlite(&directory));
+    for race in [signer_race_contract, writer_race_contract] {
+        let directory = tempfile::tempdir().unwrap();
+        race(&sqlite(&directory));
+    }
 }
 
 #[test]
@@ -177,7 +237,7 @@ fn a_store_opened_with_another_key_does_not_read_the_rows() {
             epoch,
             &at,
             SecretRevision::ABSENT,
-            &SecretBody::secret(b"token"),
+            &SecretBody::new(b"token"),
         )
         .unwrap();
     let second = SecretStore::new(Arc::new(rows), memory_wraps());
@@ -203,12 +263,6 @@ impl StoreHarness for Postgres {
         let reader = SqlReader::postgres(&self.target);
         SecretReader::new(Arc::new(SqlSealedReads::new(reader)), self.wraps.clone())
     }
-
-    fn public_reader(&self) -> SecretReader {
-        SecretReader::public_only(Arc::new(SqlSealedReads::new(SqlReader::postgres(
-            &self.target,
-        ))))
-    }
 }
 
 #[test]
@@ -218,7 +272,7 @@ fn the_postgres_store_keeps_the_contract() {
         return;
     };
     let database = BlockingDatabase::open(&url, PoolOptions::default()).unwrap();
-    for case in ["store", "race"] {
+    for case in ["store", "signers", "writers"] {
         let harness = Postgres {
             target: PostgresTarget {
                 database: database.clone(),
@@ -228,7 +282,8 @@ fn the_postgres_store_keeps_the_contract() {
         };
         match case {
             "store" => secret_store_contract(&harness),
-            _ => signer_race_contract(&harness),
+            "signers" => signer_race_contract(&harness),
+            _ => writer_race_contract(&harness),
         }
         let refused: Result<u64, nessa_sql::SqlError> = SqlReader::postgres(&harness.target)
             .read(|tx| tx.execute("DELETE FROM secrets", nessa_sql::params![]));

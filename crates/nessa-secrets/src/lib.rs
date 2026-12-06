@@ -6,5 +6,5 @@ pub mod infrastructure;
 
 pub use domain::{
     ScopeClass, SecretApplied, SecretBody, SecretRef, SecretRefError, SecretRevision, SecretScope,
-    Stored, StoredPublic,
+    Stored,
 };

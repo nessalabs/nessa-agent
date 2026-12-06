@@ -6,7 +6,10 @@ use nessa_deployment::Fenced;
 use nessa_local_database::rusqlite::{
     self, types::Value as SqliteValue, Connection, TransactionBehavior,
 };
-use std::{path::Path, sync::Mutex};
+use std::{
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 
 const FENCE: &str = "CREATE TABLE IF NOT EXISTS nessa_store_fence(
     singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
@@ -15,6 +18,63 @@ INSERT INTO nessa_store_fence(singleton, epoch) VALUES(1, 0) ON CONFLICT DO NOTH
 
 pub(crate) struct SqliteEngine {
     connection: Mutex<Connection>,
+    path: PathBuf,
+}
+
+pub(crate) struct SqliteReader {
+    path: PathBuf,
+    connection: Mutex<Option<Connection>>,
+}
+
+const READ_ONLY: &str = "a read-only handle does not write";
+
+impl SqliteReader {
+    pub(crate) fn new(path: &Path) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            connection: Mutex::new(None),
+        }
+    }
+}
+
+impl Engine for SqliteReader {
+    fn transaction(&self, fenced: Option<Epoch>, body: Body<'_>) -> Result<(), SqlError> {
+        if fenced.is_some() {
+            return Err(SqlError::Invalid(READ_ONLY.into()));
+        }
+        let mut held = self
+            .connection
+            .lock()
+            .map_err(|_| SqlError::Unavailable("a store read panicked".into()))?;
+        let connection = match held.as_mut() {
+            Some(connection) => connection,
+            None => {
+                if !self.path.is_file() {
+                    return Err(SqlError::Unopened);
+                }
+                held.insert(Connection::open_with_flags(
+                    &self.path,
+                    rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+                )?)
+            }
+        };
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
+        let mut tx = SqliteTx(&transaction, true);
+        body(&mut tx)?;
+        Ok(())
+    }
+
+    fn raise(&self, _: Epoch) -> Result<(), SqlError> {
+        Err(SqlError::Invalid(READ_ONLY.into()))
+    }
+
+    fn dialect(&self) -> Dialect {
+        Dialect::Sqlite
+    }
+
+    fn reader(&self) -> std::sync::Arc<dyn Engine> {
+        std::sync::Arc::new(Self::new(&self.path))
+    }
 }
 
 impl SqliteEngine {
@@ -24,20 +84,7 @@ impl SqliteEngine {
         connection.execute_batch(FENCE)?;
         Ok(Self {
             connection: Mutex::new(connection),
-        })
-    }
-
-    pub(crate) fn reader(path: &Path) -> Result<Self, SqlError> {
-        if !path.is_file() {
-            return Err(SqlError::Unavailable(format!(
-                "no store at {}",
-                path.display()
-            )));
-        }
-        let connection =
-            Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        Ok(Self {
-            connection: Mutex::new(connection),
+            path: path.to_path_buf(),
         })
     }
 
@@ -94,7 +141,7 @@ impl Engine for SqliteEngine {
                 return Err(SqlError::Deposed);
             }
         }
-        let mut tx = SqliteTx(&transaction);
+        let mut tx = SqliteTx(&transaction, false);
         if body(&mut tx)? {
             transaction.commit()?;
         }
@@ -117,9 +164,13 @@ impl Engine for SqliteEngine {
     fn dialect(&self) -> Dialect {
         Dialect::Sqlite
     }
+
+    fn reader(&self) -> std::sync::Arc<dyn Engine> {
+        std::sync::Arc::new(SqliteReader::new(&self.path))
+    }
 }
 
-struct SqliteTx<'a>(&'a rusqlite::Transaction<'a>);
+struct SqliteTx<'a>(&'a rusqlite::Transaction<'a>, bool);
 
 fn bound(params: &[&dyn ToSql]) -> Result<Vec<SqliteValue>, SqlError> {
     Ok(values(params)?
@@ -136,6 +187,9 @@ fn bound(params: &[&dyn ToSql]) -> Result<Vec<SqliteValue>, SqlError> {
 
 impl Tx for SqliteTx<'_> {
     fn execute(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<u64, SqlError> {
+        if self.1 {
+            return Err(SqlError::Invalid(READ_ONLY.into()));
+        }
         let params = bound(params)?;
         let mut statement = self.0.prepare(sql)?;
         let changed = statement.execute(rusqlite::params_from_iter(params))?;
@@ -165,6 +219,9 @@ impl Tx for SqliteTx<'_> {
     }
 
     fn execute_batch(&mut self, sql: &str) -> Result<(), SqlError> {
+        if self.1 {
+            return Err(SqlError::Invalid(READ_ONLY.into()));
+        }
         self.0.execute_batch(sql)?;
         Ok(())
     }

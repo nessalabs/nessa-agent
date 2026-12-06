@@ -5,6 +5,7 @@ pub enum SqlError {
     Open(nessa_local_database::OpenError),
     Unavailable(String),
     Deposed,
+    Unopened,
     NotFound,
     Constraint(String),
     Conversion(String),
@@ -18,6 +19,7 @@ impl fmt::Display for SqlError {
             Self::Open(error) => write!(formatter, "store could not be opened: {error}"),
             Self::Unavailable(detail) => write!(formatter, "store unavailable: {detail}"),
             Self::Deposed => formatter.write_str("a newer leader holds this store"),
+            Self::Unopened => formatter.write_str("no leader has opened this store yet"),
             Self::NotFound => formatter.write_str("no row"),
             Self::Constraint(detail) => write!(formatter, "constraint refused the write: {detail}"),
             Self::Conversion(detail) => {
@@ -51,6 +53,9 @@ impl From<nessa_local_database::rusqlite::Error> for SqlError {
             Error::FromSqlConversionFailure(..) | Error::InvalidColumnType(..) => {
                 Self::Conversion(error.to_string())
             }
+            Error::SqliteFailure(_, Some(message)) if message.starts_with("no such table") => {
+                Self::Unopened
+            }
             _ => Self::Unavailable(error.to_string()),
         }
     }
@@ -62,6 +67,7 @@ impl From<tokio_postgres::Error> for SqlError {
             Some(code) if code.code().starts_with("23") || code.code() == "P0001" => {
                 Self::Constraint(error.to_string())
             }
+            Some(code) if code.code() == "42P01" => Self::Unopened,
             _ => Self::Unavailable(error.to_string()),
         }
     }

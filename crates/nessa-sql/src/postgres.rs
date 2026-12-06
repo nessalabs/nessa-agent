@@ -28,16 +28,22 @@ pub struct PostgresTarget {
 
 pub(crate) struct PostgresEngine {
     database: BlockingDatabase,
+    schema: String,
     search_path: String,
     fence: Fence,
+    read_only: bool,
 }
+
+const READ_ONLY: &str = "a read-only handle does not write";
 
 impl PostgresEngine {
     pub(crate) fn open(target: &PostgresTarget, schema: SqlSchema) -> Result<Self, SqlError> {
         let engine = Self {
             database: target.database.clone(),
+            schema: target.schema.clone(),
             search_path: format!("SET LOCAL search_path TO \"{}\"", target.schema),
             fence: Fence::new(FENCE_TABLE),
+            read_only: false,
         };
         let version = i32::try_from(schema.stated()?.version())
             .map_err(|_| SqlError::Invalid("schema version too large".into()))?;
@@ -61,6 +67,8 @@ impl PostgresEngine {
     pub(crate) fn reader(target: &PostgresTarget) -> Self {
         Self {
             database: target.database.clone(),
+            schema: target.schema.clone(),
+            read_only: true,
             search_path: format!(
                 "SET TRANSACTION READ ONLY; SET LOCAL search_path TO \"{}\"",
                 target.schema
@@ -90,6 +98,9 @@ enum Command {
 
 impl Engine for PostgresEngine {
     fn transaction(&self, fenced: Option<Epoch>, body: Body<'_>) -> Result<(), SqlError> {
+        if self.read_only && fenced.is_some() {
+            return Err(SqlError::Invalid(READ_ONLY.into()));
+        }
         let (commands, mut receiver) = tokio::sync::mpsc::unbounded_channel::<Command>();
         let (started, start) = mpsc::sync_channel::<Result<(), SqlError>>(1);
         let pool = self.database.pool().clone();
@@ -171,6 +182,7 @@ impl Engine for PostgresEngine {
         let mut tx = PostgresTx {
             commands: commands.clone(),
             failed: false,
+            read_only: self.read_only,
         };
         let outcome = body(&mut tx);
         let commit = matches!(outcome, Ok(true)) && !tx.failed;
@@ -190,6 +202,9 @@ impl Engine for PostgresEngine {
     }
 
     fn raise(&self, epoch: Epoch) -> Result<(), SqlError> {
+        if self.read_only {
+            return Err(SqlError::Invalid(READ_ONLY.into()));
+        }
         let pool = self.database.pool().clone();
         let search_path = self.search_path.clone();
         let fence = self.fence.clone();
@@ -206,11 +221,19 @@ impl Engine for PostgresEngine {
     fn dialect(&self) -> Dialect {
         Dialect::Postgres
     }
+
+    fn reader(&self) -> std::sync::Arc<dyn Engine> {
+        std::sync::Arc::new(Self::reader(&PostgresTarget {
+            database: self.database.clone(),
+            schema: self.schema.clone(),
+        }))
+    }
 }
 
 struct PostgresTx {
     commands: tokio::sync::mpsc::UnboundedSender<Command>,
     failed: bool,
+    read_only: bool,
 }
 
 impl PostgresTx {
@@ -234,6 +257,9 @@ impl PostgresTx {
 
 impl Tx for PostgresTx {
     fn execute(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<u64, SqlError> {
+        if self.read_only {
+            return Err(SqlError::Invalid(READ_ONLY.into()));
+        }
         let params = values(params)?;
         let sql = numbered(sql);
         self.ask(|reply| Command::Execute(sql, params, reply))
@@ -246,6 +272,9 @@ impl Tx for PostgresTx {
     }
 
     fn execute_batch(&mut self, sql: &str) -> Result<(), SqlError> {
+        if self.read_only {
+            return Err(SqlError::Invalid(READ_ONLY.into()));
+        }
         let sql = sql.to_owned();
         self.ask(|reply| Command::Batch(sql, reply))
     }

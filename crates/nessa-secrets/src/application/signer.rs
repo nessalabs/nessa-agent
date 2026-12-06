@@ -3,19 +3,51 @@ use std::fmt;
 use nessa_deployment::Epoch;
 use ring::{
     rand::SystemRandom,
-    signature::{Ed25519KeyPair, KeyPair, UnparsedPublicKey, ED25519},
+    signature::{Ed25519KeyPair, KeyPair, UnparsedPublicKey, ED25519, ED25519_PUBLIC_KEY_LEN},
 };
 
 use super::store::{SecretError, SecretReader, SecretStore};
 use crate::domain::{SecretApplied, SecretBody, SecretRef, SecretRevision, SecretScope};
 
-pub const DEPLOYMENT_SIGNER_SUBJECT: &str = "deployment-signer";
+pub const SIGNER_SUBJECT: &str = "deployment-signer";
+pub const SIGNER_PUBLIC_SUBJECT: &str = "deployment-signer-public";
 
 const ATTEMPTS: usize = 4;
 
+fn fixed(subject: &str) -> SecretRef {
+    SecretRef::new(SecretScope::Deployment, subject)
+        .unwrap_or_else(|error| unreachable!("the signer subjects are fixed: {error}"))
+}
+
 pub fn signer_key() -> SecretRef {
-    SecretRef::new(SecretScope::Deployment, DEPLOYMENT_SIGNER_SUBJECT)
-        .unwrap_or_else(|error| unreachable!("the signer subject is fixed: {error}"))
+    fixed(SIGNER_SUBJECT)
+}
+
+pub fn signer_public_key() -> SecretRef {
+    fixed(SIGNER_PUBLIC_SUBJECT)
+}
+
+pub(crate) fn reserved(at: &SecretRef) -> bool {
+    at.scope() == SecretScope::Deployment
+        && [SIGNER_SUBJECT, SIGNER_PUBLIC_SUBJECT].contains(&at.subject())
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SigningDomain(&'static [u8]);
+
+impl SigningDomain {
+    pub const fn new(domain: &'static [u8]) -> Self {
+        assert!(!domain.is_empty(), "a signing domain names its protocol");
+        Self(domain)
+    }
+
+    pub fn as_bytes(self) -> &'static [u8] {
+        self.0
+    }
+
+    fn message(self, body: &[u8]) -> Vec<u8> {
+        [self.0, body].concat()
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -51,64 +83,69 @@ impl From<SecretError> for SignerError {
 
 pub struct DeploymentSigner {
     key: Ed25519KeyPair,
-    revision: SecretRevision,
 }
 
 fn parsed(body: &SecretBody) -> Result<Ed25519KeyPair, SignerError> {
-    let key = Ed25519KeyPair::from_pkcs8(&body.secret)
-        .map_err(|_| SignerError::Damaged("the stored key did not parse".into()))?;
-    if key.public_key().as_ref() != body.public.as_slice() {
-        return Err(SignerError::Damaged(
-            "the stored public half is not the key's".into(),
-        ));
-    }
-    Ok(key)
+    Ed25519KeyPair::from_pkcs8(body.expose())
+        .map_err(|_| SignerError::Damaged("the stored key did not parse".into()))
 }
 
 fn made() -> Result<SecretBody, SignerError> {
-    let document = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new())
-        .map_err(|_| SignerError::Damaged("no key could be made".into()))?;
-    let key = Ed25519KeyPair::from_pkcs8(document.as_ref())
-        .map_err(|_| SignerError::Damaged("a made key did not parse".into()))?;
-    Ok(SecretBody::with_public(
-        document.as_ref(),
-        key.public_key().as_ref(),
-    ))
+    Ed25519KeyPair::generate_pkcs8(&SystemRandom::new())
+        .map(|document| SecretBody::new(document.as_ref()))
+        .map_err(|_| SignerError::Damaged("no key could be made".into()))
+}
+
+fn stored_or_made(store: &SecretStore, epoch: Epoch) -> Result<Ed25519KeyPair, SignerError> {
+    let at = signer_key();
+    for _ in 0..ATTEMPTS {
+        if let Some(stored) = store.load(&at)? {
+            return parsed(&stored.body);
+        }
+        let body = made()?;
+        match store.create_or_replace(epoch, &at, SecretRevision::ABSENT, &body)? {
+            SecretApplied::Applied(_) => return parsed(&body),
+            SecretApplied::Stale(_) => {}
+            SecretApplied::Deposed => return Err(SignerError::Deposed),
+        }
+    }
+    Err(SignerError::Contended)
+}
+
+fn publish(store: &SecretStore, epoch: Epoch, public: &[u8]) -> Result<(), SignerError> {
+    let at = signer_public_key();
+    for _ in 0..ATTEMPTS {
+        let found = store.load(&at)?;
+        if found
+            .as_ref()
+            .is_some_and(|stored| stored.body.expose() == public)
+        {
+            return Ok(());
+        }
+        let expected = found.map_or(SecretRevision::ABSENT, |stored| stored.revision);
+        match store.create_or_replace(epoch, &at, expected, &SecretBody::new(public))? {
+            SecretApplied::Applied(_) => return Ok(()),
+            SecretApplied::Stale(_) => {}
+            SecretApplied::Deposed => return Err(SignerError::Deposed),
+        }
+    }
+    Err(SignerError::Contended)
 }
 
 impl DeploymentSigner {
     pub fn ensure(store: &SecretStore, epoch: Epoch) -> Result<Self, SignerError> {
-        let at = signer_key();
-        for _ in 0..ATTEMPTS {
-            if let Some(stored) = store.load(&at)? {
-                return Ok(Self {
-                    key: parsed(&stored.body)?,
-                    revision: stored.revision,
-                });
-            }
-            let body = made()?;
-            match store.apply(epoch, &at, SecretRevision::ABSENT, &body)? {
-                SecretApplied::Applied(revision) => {
-                    return Ok(Self {
-                        key: parsed(&body)?,
-                        revision,
-                    })
-                }
-                SecretApplied::Stale(_) => {}
-                SecretApplied::Deposed => return Err(SignerError::Deposed),
-            }
-        }
-        Err(SignerError::Contended)
+        let key = stored_or_made(store, epoch)?;
+        publish(store, epoch, key.public_key().as_ref())?;
+        Ok(Self { key })
     }
 
-    pub fn sign(&self, message: &[u8]) -> Vec<u8> {
-        self.key.sign(message).as_ref().to_vec()
+    pub fn sign(&self, domain: SigningDomain, body: &[u8]) -> Vec<u8> {
+        self.key.sign(&domain.message(body)).as_ref().to_vec()
     }
 
     pub fn public(&self) -> SignerPublic {
         SignerPublic {
             key: self.key.public_key().as_ref().to_vec(),
-            revision: self.revision,
         }
     }
 }
@@ -116,34 +153,30 @@ impl DeploymentSigner {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SignerPublic {
     key: Vec<u8>,
-    revision: SecretRevision,
 }
 
 impl SignerPublic {
     pub fn read(reader: &SecretReader) -> Result<Self, SignerError> {
-        let stored = reader.public(&signer_key())?.ok_or(SignerError::Missing)?;
-        if stored.public.len() != ring::signature::ED25519_PUBLIC_KEY_LEN {
+        let stored = reader
+            .load(&signer_public_key())?
+            .ok_or(SignerError::Missing)?;
+        if stored.body.expose().len() != ED25519_PUBLIC_KEY_LEN {
             return Err(SignerError::Damaged(
-                "the stored public half has the wrong length".into(),
+                "the stored public key has the wrong length".into(),
             ));
         }
         Ok(Self {
-            key: stored.public,
-            revision: stored.revision,
+            key: stored.body.expose().to_vec(),
         })
     }
 
-    pub fn verify(&self, message: &[u8], signature: &[u8]) -> bool {
+    pub fn verify(&self, domain: SigningDomain, body: &[u8], signature: &[u8]) -> bool {
         UnparsedPublicKey::new(&ED25519, &self.key)
-            .verify(message, signature)
+            .verify(&domain.message(body), signature)
             .is_ok()
     }
 
     pub fn bytes(&self) -> &[u8] {
         &self.key
-    }
-
-    pub fn revision(&self) -> SecretRevision {
-        self.revision
     }
 }

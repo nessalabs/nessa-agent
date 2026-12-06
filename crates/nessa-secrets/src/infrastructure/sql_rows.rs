@@ -5,7 +5,7 @@ use nessa_sql::{params, Row, SqlError, SqlReader, SqlSchema, SqlStore, Tx};
 
 use crate::{
     application::{SealedReads, SealedRow, SealedRows, SecretError},
-    domain::{ScopeClass, SecretApplied, SecretRef, SecretRevision},
+    domain::{SecretApplied, SecretRef, SecretRevision},
 };
 
 pub const SCHEMA: SqlSchema = SqlSchema {
@@ -19,11 +19,9 @@ CREATE TABLE secrets(
     scope TEXT NOT NULL,
     subject TEXT NOT NULL,
     revision INTEGER NOT NULL CHECK(revision > 0),
-    class TEXT NOT NULL,
     wrapped BLOB NOT NULL,
     nonce BLOB NOT NULL,
     ciphertext BLOB NOT NULL,
-    public BLOB NOT NULL,
     PRIMARY KEY(scope, subject));",
     postgres: "CREATE TABLE secret_revision(
     singleton bigint PRIMARY KEY CHECK(singleton = 1),
@@ -33,11 +31,9 @@ CREATE TABLE secrets(
     scope text NOT NULL,
     subject text NOT NULL,
     revision bigint NOT NULL CHECK(revision > 0),
-    class text NOT NULL,
     wrapped bytea NOT NULL,
     nonce bytea NOT NULL,
     ciphertext bytea NOT NULL,
-    public bytea NOT NULL,
     PRIMARY KEY(scope, subject));",
 };
 
@@ -46,27 +42,20 @@ fn unavailable(error: SqlError) -> SecretError {
 }
 
 const LOAD: &str =
-    "SELECT revision, class, wrapped, nonce, ciphertext, public FROM secrets WHERE scope = ?1 AND subject = ?2";
+    "SELECT revision, wrapped, nonce, ciphertext FROM secrets WHERE scope = ?1 AND subject = ?2";
 
 fn stored(at: &SecretRef, row: &Row) -> Result<(SecretRevision, SealedRow), SecretError> {
-    let read = || -> Result<(u64, String, SealedRow), SqlError> {
+    let read = || -> Result<(SecretRevision, SealedRow), SqlError> {
         Ok((
-            row.get(0)?,
-            row.get(1)?,
+            SecretRevision::new(row.get(0)?),
             SealedRow {
-                class: ScopeClass::Org,
-                wrapped: row.get(2)?,
-                nonce: row.get(3)?,
-                ciphertext: row.get(4)?,
-                public: row.get(5)?,
+                wrapped: row.get(1)?,
+                nonce: row.get(2)?,
+                ciphertext: row.get(3)?,
             },
         ))
     };
-    let (revision, class, sealed) =
-        read().map_err(|error| SecretError::Corrupt(format!("{at}: {error}")))?;
-    let class = ScopeClass::parse(&class)
-        .ok_or_else(|| SecretError::Corrupt(format!("{at}: key class {class:?}")))?;
-    Ok((SecretRevision::new(revision), SealedRow { class, ..sealed }))
+    read().map_err(|error| SecretError::Corrupt(format!("{at}: {error}")))
 }
 
 fn load(tx: &mut dyn Tx, at: &SecretRef) -> Result<Option<Row>, SqlError> {
@@ -86,11 +75,11 @@ impl SqlSealedReads {
 
 impl SealedReads for SqlSealedReads {
     fn load(&self, at: &SecretRef) -> Result<Option<(SecretRevision, SealedRow)>, SecretError> {
-        self.reader
-            .read(|tx| load(tx, at))
-            .map_err(unavailable)?
-            .map(|row| stored(at, &row))
-            .transpose()
+        match self.reader.read(|tx| load(tx, at)) {
+            Ok(row) => row.map(|row| stored(at, &row)).transpose(),
+            Err(SqlError::Unopened) => Ok(None),
+            Err(error) => Err(unavailable(error)),
+        }
     }
 }
 
@@ -136,50 +125,32 @@ fn write(
     expected: SecretRevision,
     row: Option<&SealedRow>,
 ) -> Result<SecretApplied, SqlError> {
-    let revision = next_revision(tx)?;
+    tx.execute("UPDATE secret_revision SET last = last", params![])?;
     let found = current(tx, at)?;
     if found != expected {
         return Ok(SecretApplied::Stale(found));
     }
     let scope = at.scope().as_str();
-    let changed = match row {
-        None => tx.execute(
-            "DELETE FROM secrets WHERE scope = ?1 AND subject = ?2 AND revision = ?3",
-            params![scope, at.subject(), expected.get()],
-        )?,
-        Some(row) if expected == SecretRevision::ABSENT => tx.execute(
-            "INSERT INTO secrets(scope, subject, revision, class, wrapped, nonce, ciphertext, public) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (scope, subject) DO NOTHING",
-            params![
-                scope,
-                at.subject(),
-                revision.get(),
-                row.class.as_str(),
-                row.wrapped.clone(),
-                row.nonce.clone(),
-                row.ciphertext.clone(),
-                row.public.clone()
-            ],
-        )?,
-        Some(row) => tx.execute(
-            "UPDATE secrets SET revision = ?1, class = ?2, wrapped = ?3, nonce = ?4, ciphertext = ?5, public = ?6 WHERE scope = ?7 AND subject = ?8 AND revision = ?9",
-            params![
-                revision.get(),
-                row.class.as_str(),
-                row.wrapped.clone(),
-                row.nonce.clone(),
-                row.ciphertext.clone(),
-                row.public.clone(),
-                scope,
-                at.subject(),
-                expected.get()
-            ],
-        )?,
+    let Some(row) = row else {
+        tx.execute(
+            "DELETE FROM secrets WHERE scope = ?1 AND subject = ?2",
+            params![scope, at.subject()],
+        )?;
+        return Ok(SecretApplied::Applied(SecretRevision::ABSENT));
     };
-    Ok(match (changed, row) {
-        (1, Some(_)) => SecretApplied::Applied(revision),
-        (1, None) => SecretApplied::Applied(SecretRevision::ABSENT),
-        _ => SecretApplied::Stale(current(tx, at)?),
-    })
+    let revision = next_revision(tx)?;
+    tx.execute(
+        "INSERT INTO secrets(scope, subject, revision, wrapped, nonce, ciphertext) VALUES(?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (scope, subject) DO UPDATE SET revision = excluded.revision, wrapped = excluded.wrapped, nonce = excluded.nonce, ciphertext = excluded.ciphertext",
+        params![
+            scope,
+            at.subject(),
+            revision.get(),
+            row.wrapped.clone(),
+            row.nonce.clone(),
+            row.ciphertext.clone()
+        ],
+    )?;
+    Ok(SecretApplied::Applied(revision))
 }
 
 impl SealedRows for SqlSealedRows {

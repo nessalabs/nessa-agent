@@ -158,45 +158,33 @@ pub enum SecretApplied {
     Deposed,
 }
 
-#[derive(Clone, Eq, PartialEq)]
-pub struct SecretBody {
-    pub secret: Zeroizing<Vec<u8>>,
-    pub public: Vec<u8>,
-}
+#[derive(Clone)]
+pub struct SecretBody(Zeroizing<Vec<u8>>);
 
 impl SecretBody {
-    pub fn secret(bytes: &[u8]) -> Self {
-        Self {
-            secret: Zeroizing::new(bytes.to_vec()),
-            public: Vec::new(),
-        }
+    pub fn new(bytes: &[u8]) -> Self {
+        Self(Zeroizing::new(bytes.to_vec()))
     }
 
-    pub fn with_public(bytes: &[u8], public: &[u8]) -> Self {
-        Self {
-            secret: Zeroizing::new(bytes.to_vec()),
-            public: public.to_vec(),
-        }
+    pub fn expose(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl From<Zeroizing<Vec<u8>>> for SecretBody {
+    fn from(bytes: Zeroizing<Vec<u8>>) -> Self {
+        Self(bytes)
     }
 }
 
 impl fmt::Debug for SecretBody {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("SecretBody")
-            .field("public", &self.public)
-            .finish_non_exhaustive()
+        formatter.write_str("SecretBody(..)")
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Stored {
     pub revision: SecretRevision,
     pub body: SecretBody,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct StoredPublic {
-    pub revision: SecretRevision,
-    pub public: Vec<u8>,
 }

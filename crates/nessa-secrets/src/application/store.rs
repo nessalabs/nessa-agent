@@ -4,13 +4,15 @@ use nessa_deployment::Epoch;
 
 use super::{
     seal::{open, seal, SealedRow},
+    signer::reserved,
     wrap::{KeyWraps, WrapError},
 };
-use crate::domain::{SecretApplied, SecretBody, SecretRef, SecretRevision, Stored, StoredPublic};
+use crate::domain::{SecretApplied, SecretBody, SecretRef, SecretRevision, Stored};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SecretError {
     Wrap(WrapError),
+    Reserved(SecretRef),
     Unavailable(String),
     Corrupt(String),
 }
@@ -19,6 +21,7 @@ impl fmt::Display for SecretError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Wrap(error) => write!(formatter, "secret store: {error}"),
+            Self::Reserved(at) => write!(formatter, "secret store: only the signer writes {at}"),
             Self::Unavailable(detail) => write!(formatter, "secret store unavailable: {detail}"),
             Self::Corrupt(detail) => {
                 write!(formatter, "secret store holds a damaged row: {detail}")
@@ -54,40 +57,21 @@ pub trait SealedRows: SealedReads {
 #[derive(Clone)]
 pub struct SecretReader {
     rows: Arc<dyn SealedReads>,
-    wraps: Option<KeyWraps>,
+    wraps: KeyWraps,
 }
 
 impl SecretReader {
     pub fn new(rows: Arc<dyn SealedReads>, wraps: KeyWraps) -> Self {
-        Self {
-            rows,
-            wraps: Some(wraps),
-        }
-    }
-
-    pub fn public_only(rows: Arc<dyn SealedReads>) -> Self {
-        Self { rows, wraps: None }
+        Self { rows, wraps }
     }
 
     pub fn load(&self, at: &SecretRef) -> Result<Option<Stored>, SecretError> {
-        let Some(wraps) = &self.wraps else {
-            return Err(SecretError::Wrap(WrapError::Refused(
-                "this handle reads public halves only".into(),
-            )));
-        };
         let Some((revision, row)) = self.rows.load(at)? else {
             return Ok(None);
         };
         Ok(Some(Stored {
             revision,
-            body: open(wraps.of(at.scope()), at, &row)?,
-        }))
-    }
-
-    pub fn public(&self, at: &SecretRef) -> Result<Option<StoredPublic>, SecretError> {
-        Ok(self.rows.load(at)?.map(|(revision, row)| StoredPublic {
-            revision,
-            public: row.public,
+            body: open(&self.wraps, at, &row)?,
         }))
     }
 }
@@ -95,18 +79,13 @@ impl SecretReader {
 #[derive(Clone)]
 pub struct SecretStore {
     rows: Arc<dyn SealedRows>,
-    wraps: KeyWraps,
     reader: SecretReader,
 }
 
 impl SecretStore {
     pub fn new(rows: Arc<dyn SealedRows>, wraps: KeyWraps) -> Self {
-        let reader = SecretReader::new(Arc::clone(&rows).reads(), wraps.clone());
-        Self {
-            rows,
-            wraps,
-            reader,
-        }
+        let reader = SecretReader::new(Arc::clone(&rows).reads(), wraps);
+        Self { rows, reader }
     }
 
     pub fn reader(&self) -> SecretReader {
@@ -124,7 +103,20 @@ impl SecretStore {
         expected: SecretRevision,
         body: &SecretBody,
     ) -> Result<SecretApplied, SecretError> {
-        let row = seal(self.wraps.of(at.scope()), at, body)?;
+        if reserved(at) {
+            return Err(SecretError::Reserved(at.clone()));
+        }
+        self.create_or_replace(epoch, at, expected, body)
+    }
+
+    pub(crate) fn create_or_replace(
+        &self,
+        epoch: Epoch,
+        at: &SecretRef,
+        expected: SecretRevision,
+        body: &SecretBody,
+    ) -> Result<SecretApplied, SecretError> {
+        let row = seal(&self.reader.wraps, at, body)?;
         self.rows.apply(epoch, at, expected, Some(&row))
     }
 
@@ -134,6 +126,9 @@ impl SecretStore {
         at: &SecretRef,
         expected: SecretRevision,
     ) -> Result<SecretApplied, SecretError> {
+        if reserved(at) {
+            return Err(SecretError::Reserved(at.clone()));
+        }
         self.rows.apply(epoch, at, expected, None)
     }
 }

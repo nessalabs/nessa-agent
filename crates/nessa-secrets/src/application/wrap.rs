@@ -6,7 +6,6 @@ use crate::domain::{ScopeClass, SecretRef, SecretScope};
 
 pub const DATA_KEY_BYTES: usize = 32;
 
-#[derive(Clone)]
 pub struct DataKey(Zeroizing<[u8; DATA_KEY_BYTES]>);
 
 impl DataKey {
@@ -31,17 +30,62 @@ impl DataKey {
     }
 }
 
+pub(crate) fn bound(fields: &[&[u8]]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for field in fields {
+        bytes.extend_from_slice(&(field.len() as u64).to_be_bytes());
+        bytes.extend_from_slice(field);
+    }
+    bytes
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct WrapContext<'a> {
-    pub scope: SecretScope,
-    pub subject: &'a str,
+    class: ScopeClass,
+    principal: &'a str,
+    scope: SecretScope,
+    subject: &'a str,
 }
 
 impl<'a> WrapContext<'a> {
-    pub fn of(at: &'a SecretRef) -> Self {
+    pub fn new(principal: &'a str, at: &'a SecretRef) -> Self {
         Self {
+            class: at.scope().class(),
+            principal,
             scope: at.scope(),
             subject: at.subject(),
+        }
+    }
+
+    pub fn class(&self) -> ScopeClass {
+        self.class
+    }
+
+    pub fn pairs(&self) -> [(&'static str, &'a str); 3] {
+        [
+            (self.class.as_str(), self.principal),
+            ("scope", self.scope.as_str()),
+            ("subject", self.subject),
+        ]
+    }
+
+    pub fn bound(&self) -> Vec<u8> {
+        bound(&[
+            self.class.as_str().as_bytes(),
+            self.principal.as_bytes(),
+            self.scope.as_str().as_bytes(),
+            self.subject.as_bytes(),
+        ])
+    }
+
+    pub fn admitted_by(&self, key: ScopeClass) -> Result<(), WrapError> {
+        if self.class == key {
+            Ok(())
+        } else {
+            Err(WrapError::WrongClass {
+                key,
+                scope: self.scope,
+            })
         }
     }
 }
@@ -63,7 +107,7 @@ impl fmt::Display for WrapError {
                 key.as_str()
             ),
             Self::Refused(detail) => write!(formatter, "the key service refused: {detail}"),
-            Self::Damaged(detail) => write!(formatter, "the wrapped key did not open: {detail}"),
+            Self::Damaged(detail) => write!(formatter, "the sealed secret did not open: {detail}"),
             Self::Unavailable(detail) => {
                 write!(formatter, "the key service is unavailable: {detail}")
             }
@@ -76,32 +120,24 @@ impl std::error::Error for WrapError {}
 pub trait KeyWrap: Send + Sync + 'static {
     fn class(&self) -> ScopeClass;
 
-    fn principal(&self) -> &str;
-
     fn wrap(&self, context: &WrapContext<'_>, key: &DataKey) -> Result<Vec<u8>, WrapError>;
 
     fn unwrap(&self, context: &WrapContext<'_>, wrapped: &[u8]) -> Result<DataKey, WrapError>;
 }
 
-pub fn admit(wrap: &dyn KeyWrap, context: &WrapContext<'_>) -> Result<(), WrapError> {
-    if context.scope.class() == wrap.class() {
-        Ok(())
-    } else {
-        Err(WrapError::WrongClass {
-            key: wrap.class(),
-            scope: context.scope,
-        })
-    }
-}
-
 #[derive(Clone)]
 pub struct KeyWraps {
-    org: Arc<dyn KeyWrap>,
-    cell: Arc<dyn KeyWrap>,
+    org: (Arc<str>, Arc<dyn KeyWrap>),
+    cell: (Arc<str>, Arc<dyn KeyWrap>),
 }
 
 impl KeyWraps {
-    pub fn new(org: Arc<dyn KeyWrap>, cell: Arc<dyn KeyWrap>) -> Result<Self, WrapError> {
+    pub fn new(
+        organization: &str,
+        org: Arc<dyn KeyWrap>,
+        cell_id: &str,
+        cell: Arc<dyn KeyWrap>,
+    ) -> Result<Self, WrapError> {
         for (wrap, class) in [(&org, ScopeClass::Org), (&cell, ScopeClass::Cell)] {
             if wrap.class() != class {
                 return Err(WrapError::Refused(format!(
@@ -111,13 +147,22 @@ impl KeyWraps {
                 )));
             }
         }
-        Ok(Self { org, cell })
+        if organization.is_empty() || cell_id.is_empty() {
+            return Err(WrapError::Refused(
+                "a key needs the organization or cell it belongs to".into(),
+            ));
+        }
+        Ok(Self {
+            org: (organization.into(), org),
+            cell: (cell_id.into(), cell),
+        })
     }
 
-    pub fn of(&self, scope: SecretScope) -> &dyn KeyWrap {
-        match scope.class() {
-            ScopeClass::Org => self.org.as_ref(),
-            ScopeClass::Cell => self.cell.as_ref(),
-        }
+    pub(crate) fn of<'a>(&'a self, at: &'a SecretRef) -> (WrapContext<'a>, &'a dyn KeyWrap) {
+        let (principal, wrap) = match at.scope().class() {
+            ScopeClass::Org => &self.org,
+            ScopeClass::Cell => &self.cell,
+        };
+        (WrapContext::new(principal, at), wrap.as_ref())
     }
 }

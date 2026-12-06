@@ -76,6 +76,8 @@ pub(crate) trait Engine: Send + Sync + 'static {
     fn raise(&self, epoch: Epoch) -> Result<(), SqlError>;
 
     fn dialect(&self) -> Dialect;
+
+    fn reader(&self) -> Arc<dyn Engine>;
 }
 
 #[derive(Clone)]
@@ -84,10 +86,10 @@ pub struct SqlReader {
 }
 
 impl SqlReader {
-    pub fn sqlite(path: &Path) -> Result<Self, SqlError> {
-        Ok(Self {
-            engine: Arc::new(sqlite::SqliteEngine::reader(path)?),
-        })
+    pub fn sqlite(path: &Path) -> Self {
+        Self {
+            engine: Arc::new(sqlite::SqliteReader::new(path)),
+        }
     }
 
     pub fn postgres(target: &PostgresTarget) -> Self {
@@ -141,7 +143,7 @@ impl SqlStore {
 
     pub fn reader(&self) -> SqlReader {
         SqlReader {
-            engine: Arc::clone(&self.engine),
+            engine: self.engine.reader(),
         }
     }
 

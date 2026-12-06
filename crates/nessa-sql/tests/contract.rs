@@ -153,17 +153,17 @@ fn a_sqlite_reader_reads_without_opening_the_schema_or_the_fence() {
     let private = directory.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("reader.sqlite3");
-    assert!(matches!(
-        nessa_sql::SqlReader::sqlite(&path),
-        Err(SqlError::Unavailable(_))
-    ));
+    let early = nessa_sql::SqlReader::sqlite(&path);
+    let unopened: Result<i64, SqlError> =
+        early.read(|tx| tx.query_one("SELECT n FROM items", params![])?.get(0));
+    assert!(matches!(unopened, Err(SqlError::Unopened)), "{unopened:?}");
     let store = SqlStore::sqlite(&path, SCHEMA, epoch(4)).unwrap();
     store
         .write(|tx| -> Result<u64, SqlError> {
             tx.execute("INSERT INTO items(id, n, f) VALUES('r', 7, 0)", params![])
         })
         .unwrap();
-    let reader = nessa_sql::SqlReader::sqlite(&path).unwrap();
+    let reader = nessa_sql::SqlReader::sqlite(&path);
     let read = |reader: &nessa_sql::SqlReader| -> i64 {
         reader
             .read(|tx| -> Result<i64, SqlError> {
@@ -175,7 +175,20 @@ fn a_sqlite_reader_reads_without_opening_the_schema_or_the_fence() {
     assert_eq!(read(&reader), 7);
     let refused: Result<u64, SqlError> =
         reader.read(|tx| tx.execute("UPDATE items SET n = 8 WHERE id = 'r'", params![]));
-    assert!(refused.is_err(), "a reader's connection cannot write");
+    assert!(matches!(refused, Err(SqlError::Invalid(_))), "{refused:?}");
+    let sneaked: Result<Vec<nessa_sql::Row>, SqlError> = reader.read(|tx| {
+        tx.query(
+            "UPDATE items SET n = 8 WHERE id = 'r' RETURNING n",
+            params![],
+        )
+    });
+    assert!(sneaked.is_err(), "a reader's connection cannot write");
+    assert_eq!(read(&early), 7);
+    let shared = store.reader();
+    assert_eq!(read(&shared), 7);
+    let through: Result<u64, SqlError> =
+        shared.read(|tx| tx.execute("DELETE FROM items", params![]));
+    assert!(matches!(through, Err(SqlError::Invalid(_))), "{through:?}");
     drop(SqlStore::sqlite(&path, SCHEMA, epoch(9)).unwrap());
     assert_eq!(read(&reader), 7);
     assert_eq!(SqlStore::sqlite_fence(&path).unwrap(), 9);

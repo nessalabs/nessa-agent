@@ -37,7 +37,7 @@ model:
 modelCheck:
   sourceRevision: "0a5d2a9beaf40a9a48fcaaecc03e08a33cd211e6"
   checker: tlc-1.7.4
-  date: 2026-12-06T07:39:11.803Z
+  date: 2026-12-06T07:57:36.998Z
   config: tla/services/gateway/DeploymentSecrets.cfg
   modelDigest: a90786248f4191e17218fe072ac282912f146d18ad4735783097851ff03d29bb
   states: 1200
@@ -55,9 +55,9 @@ modelCheck:
 A hosted gateway keeps team connector tokens, model provider keys, GitHub App
 keys, the sandbox root CA key and its own signing key in one store that every
 replica reaches (`SecretStore`: a fenced SQL store, Postgres when shared). A
-row is addressed by scope, owner and subject. Its body is sealed with a data
-key of its own, and that data key is wrapped by the `KeyWrap` of the row's
-scope class (AWS KMS when hosted, a key file on one machine).
+row is addressed by scope and subject. Its body is sealed with a data key of
+its own, and that data key is wrapped by the `KeyWrap` of the row's scope
+class (AWS KMS when hosted, a key file on one machine).
 
 ```mermaid
 stateDiagram-v2
@@ -80,17 +80,35 @@ stateDiagram-v2
   as stale drops the key it made and reads the stored one; a deposed caller
   stops signing.
 
-Two rules are held by types and the contract suite, not by this model. The
-key that seals a row is chosen by the row's scope alone: the cell key seals
-cell scope and nothing else, and the organization's key never seals a
-cell-scope row. A sealed body opens only under the address it was sealed for
-(the cell or organization, the scope, the owner and the subject are bound
-into both the wrap and the seal), so a row copied to another address does
-not open.
+`OneSigner` holds because nothing but the signer writes the signing key:
+`SecretStore::apply` and `remove` refuse its two subjects. A deposed caller
+makes no key; one that finds the key stored may still read it and sign, and
+what it signs is checked like any other signature.
 
-The public half of the signing key is stored beside the sealed half, in the
-clear. A process that only checks signatures (the model egress) reads it
-through a read-only handle that needs no lease and no `KeyWrap`.
+Rules held by types and the contract suite, not by this model:
+
+- The key that seals a row is chosen by the row's scope alone (`KeyWraps`):
+  the cell key seals cell scope and nothing else, and the organization's key
+  never seals a cell-scope row. An adapter refuses a scope of the other class.
+- A sealed body opens only at the address it was sealed for. The class, the
+  key's principal (the organization or the cell), the scope and the subject
+  are bound into the seal by the store and into the wrap by the adapter, from
+  one `WrapContext`. Person and profile rows are told apart by their
+  subjects; the address has no separate owner.
+- The public half of the signing key is a second sealed row,
+  `deployment-signer-public`, written by the signer from the key it holds
+  (and written again if it is missing or differs). A process that only checks
+  signatures (the model egress) reads that row through a reader that needs no
+  lease. It needs the key service to open it, so someone who can write the
+  database but cannot use the key service cannot put a key of their own
+  there.
+- A signature is over the signing domain followed by the body
+  (`sign(domain, body)`), so one key serves several token kinds.
+
+Not defended: someone who can write the database can put back an older
+sealed row at the same address (the revision is not bound into the seal),
+and a reader handle refuses writes in this code but is not a database
+permission; a process that must not write gets a role that cannot.
 
 ## Scenario
 
