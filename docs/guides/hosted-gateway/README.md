@@ -147,5 +147,7 @@ role: it uploads and downloads its workspace through an address the gateway
 signed for that one object. A snapshot counts only when the bucket holds an
 object of the size the runner reported.
 
-A sandbox whose runner is lost cannot be snapshotted on EC2, so its unsaved
-workspace is not kept.
+A sandbox whose runner is lost cannot be snapshotted on EC2. Until the
+controller can give such a sandbox up, its instance keeps running: look for
+instances tagged `nessa_key` whose chat shows no runner, and terminate them by
+hand.

@@ -59,6 +59,7 @@ function presigned(request, path, query) {
   const expires = Number(read("X-Amz-Expires"))
   if (read("X-Amz-Algorithm") !== ALGORITHM) return "the address names no algorithm"
   if (read("X-Amz-SignedHeaders") !== "host") return "the address signs other headers"
+  if (!(expires >= 1 && expires <= 604_800)) return "the address lasts too long"
   if (!(Date.now() < instant(amzDate) + expires * 1000)) return "the address has expired"
   const signed = pairs
     .filter(([key]) => key !== "X-Amz-Signature")
@@ -74,7 +75,7 @@ function presigned(request, path, query) {
   return same(hex, read("X-Amz-Signature") ?? "") ? null : "the signature does not match"
 }
 
-function authorized(request, path) {
+function authorized(request, path, query = "") {
   const header = request.headers.authorization ?? ""
   const part = (name) => new RegExp(`${name}=([^, ]+)`).exec(header)?.[1]
   const names = (part("SignedHeaders") ?? "").split(";")
@@ -90,7 +91,7 @@ function authorized(request, path) {
     .join("")
   const { scope, hex } = signature(
     amzDate,
-    `${request.method}\n${path}\n\n${headers}\n${names.join(";")}\n${request.headers["x-amz-content-sha256"]}`,
+    `${request.method}\n${path}\n${query}\n${headers}\n${names.join(";")}\n${request.headers["x-amz-content-sha256"]}`,
   )
   if (part("Credential") !== `${CELL.accessKey}/${scope}`)
     return "the request is for other keys"
@@ -112,8 +113,37 @@ function startBucket(authority) {
       request.on("data", (chunk) => chunks.push(chunk))
       request.on("end", () => {
         const finish = (status, body, headers = {}) => {
-          requests.push({ method: request.method, key, status, presigned: query !== "" })
+          requests.push({
+            method: request.method,
+            key,
+            status,
+            presigned: query.includes("X-Amz-Signature="),
+          })
           answer.writeHead(status, headers).end(body)
+        }
+        if (path === `/${CELL.bucket}` && request.method === "GET") {
+          const asked = new URLSearchParams(query)
+          const prefix = asked.get("prefix") ?? ""
+          const refusal =
+            asked.get("list-type") !== "2"
+              ? "the fake lists only with list-type=2"
+              : authorized(request, path, query)
+          if (refusal) return finish(403, refusal)
+          if (!prefix.startsWith(CELL.prefix))
+            return finish(403, "the role lists only the deployment's prefix")
+          const listed = [...objects.keys()]
+            .filter((each) => each.startsWith(prefix))
+            .sort()
+            .slice(0, Number(asked.get("max-keys") ?? 1000))
+            .map(
+              (each) =>
+                `<Contents><Key>${each}</Key><Size>${objects.get(each).length}</Size></Contents>`,
+            )
+          return finish(
+            200,
+            `<?xml version="1.0" encoding="UTF-8"?>\n<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>${CELL.bucket}</Name><Prefix>${prefix}</Prefix><KeyCount>${listed.length}</KeyCount>${listed.join("")}</ListBucketResult>`,
+            { "content-type": "application/xml" },
+          )
         }
         if (key === null) return finish(404)
         const byAddress = ["GET", "PUT"].includes(request.method) && query !== ""
@@ -134,7 +164,7 @@ function startBucket(authority) {
           objects.delete(key)
           return finish(204)
         }
-        if (!held) return finish(404)
+        if (!held) return finish(403, "the role may not learn that an object is missing")
         if (request.method === "HEAD")
           return finish(200, undefined, { "content-length": held.length })
         if (request.method === "GET") return finish(200, held)

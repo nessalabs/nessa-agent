@@ -19,15 +19,15 @@ runner reported, which is read by the upload's id and replaced by the next.
 
 - **HCMP-001**: With `NESSA_SANDBOX_PROVIDER=ec2` the gateway reads the names the cell stack writes (`NESSA_EC2_REGION`, `NESSA_EC2_LAUNCH_TEMPLATE`, `NESSA_EC2_LAUNCH_TEMPLATE_VERSION`, `NESSA_EC2_SUBNETS`, `NESSA_EC2_INSTANCE_TYPES`, `NESSA_SANDBOX_IMAGE`, `NESSA_BLOB_BUCKET`, `NESSA_BLOB_PREFIX`) and refuses to start when one is missing or unreadable. Only instance types the provider knows are offered. The address of a fake EC2 or bucket and static keys are read only in the `ci` stage; everywhere else the keys are the instance role's. A sandbox's egress allows the gateway's own address and the bucket's, and a team chat started on such a gateway runs, sleeps and wakes on instances of the cell.
   Required scenarios: the-ec2-provider-reads-its-launch-and-blob-settings, only-known-instance-types-are-offered, a-runner-may-reach-the-gateway-and-the-bucket
-- **HCMP-002**: A snapshot lives at `<prefix>sandbox-snapshots/<id>` in the cell's bucket. The gateway signs one address for one method and one object with Signature Version 4, valid no longer than asked, than seven days, or than the keys that signed it.
-  Required scenarios: the-published-presigned-url-example, a-signed-address-names-the-bucket-the-key-and-the-session, a-signed-address-never-outlives-the-keys-that-signed-it
-- **HCMP-003**: `RunnerArchives` on the hosted gateway answers what the runner reported for that upload id over its link, and only when the bucket holds an object of exactly that size and no larger than the bound. An upload no runner reported is not a snapshot; an object of another size, or too large, is deleted and refused.
-  Required scenarios: a-snapshot-is-what-the-runner-reported-and-the-bucket-holds, an-upload-the-runner-never-reported-is-not-a-snapshot, an-object-larger-or-other-than-reported-is-refused-and-deleted
+- **HCMP-002**: A snapshot lives at `<prefix>sandbox-snapshots/<id>` in the cell's bucket. The gateway signs one address for one method and one object with Signature Version 4, valid no longer than asked, than seven days, or than the keys that signed it. Whether an object is there, and its size, is read from a listing of exactly its key, because the gateway role may list its prefix and S3 answers 403, not 404, for a missing object to a role that may not list the whole bucket.
+  Required scenarios: the-published-presigned-url-example, a-signed-address-names-the-bucket-the-key-and-the-session, a-signed-address-never-outlives-the-keys-that-signed-it, a-signed-address-lasts-at-most-seven-days, an-object-is-there-only-when-the-listing-names-it
+- **HCMP-003**: `RunnerArchives` on the hosted gateway answers what the runner reported for that upload id, instance key and generation over its link, and only when the bucket holds an object of exactly that size and no larger than the bound. An upload no runner reported is not a snapshot; an object of another size, or too large, is deleted and refused. The controller ends every upload it asked for that became no snapshot (the runner did not answer, or the provider refused), and the hosted store deletes its object.
+  Required scenarios: a-snapshot-is-what-the-runner-reported-and-the-bucket-holds, an-upload-the-runner-never-reported-is-not-a-snapshot, an-object-larger-or-other-than-reported-is-refused-and-deleted, the-hub-answers-only-the-upload-its-runner-reported, an-upload-that-became-no-snapshot-is-abandoned
 
 The stress step `sandboxHosted` holds the three together end to end: a gateway
 on the EC2 provider, a fake EC2 (`nessa-local-sandbox-host --ec2-cell`) that
 starts the real runner from each instance's user data, and a fake bucket that
-verifies every signature itself. A team chat answers, sleeps into the bucket
+verifies every signature itself and refuses what the cell's role may not do (a key outside the prefix, a read of a missing object, an address that lasts over seven days). A team chat answers, sleeps into the bucket
 through the runner's upload, and the next generation wakes from the bucket
 with the first turn's file. A read with no signature is refused.
 
@@ -38,10 +38,19 @@ with the first turn's file. A read with no signature is refused.
 - [x] `archives` The hub records what a runner reported for an upload; `RunnerUploads` answers it after checking the bucket.
 - [x] `compose` `composition/hosted.rs` builds the provider, the snapshot store and the spec template; `sandboxes.rs` chooses the place once (`Placed`).
 - [x] `stress` step `sandboxHosted`.
-- [ ] `lost` A runner that is lost cannot be snapshotted on EC2 (there is no exec); its sweep fails for that sandbox and goes on. Owner: the sandbox controller.
+- [ ] `lost` A runner that is lost cannot be snapshotted on EC2 (there is no exec), so the lost-runner sweep fails for that sandbox on every pass and its instance keeps running. The controller needs a way to give up a generation with no new snapshot. Owner: the sandbox controller (P2-6). This must land before a live cell.
+- [ ] `late` A signed upload address stays usable for its fifteen minutes. A runner that writes again after the size check changes the object; the restore then fails its digest check instead of restoring other bytes. The instance is stopped right after the snapshot, which ends the runner.
+- [ ] `image` A cell whose stack has no sandbox image yet writes an empty `NESSA_SANDBOX_IMAGE`, and the gateway refuses to start. The stack should leave the provider unset until an image is built.
 - [ ] `cell` The instance tags carry the gateway's deployment and the cell `local`; `NESSA_CELL_ID` is not read yet.
-- [ ] `live` A run in a real account (H-C).
+- [ ] `live` A run in a real account (H-C). The production runner address (`wss://` on the public origin) and instance-role keys are run only there; the stress gateway has no public origin and uses static keys.
 
 ## Adversarial review
 
-Recorded per round in the pull request.
+Local round before the first push (one independent reviewer): no blocker.
+Fixed: the object check was a `HEAD`, which the cell's bucket policy answers
+with 403 for a missing object, and the fake bucket answered 404, so the fake
+held the adapter's assumption and not S3's (now a listing, and the fake
+refuses as the policy does); an upload that became no snapshot was left in
+the bucket with no owner (the controller now ends it); the bucket host and
+the snapshot limit each had a second copy. Open and listed in the plan:
+`lost`, `late`, `image`.

@@ -15,10 +15,10 @@ use nessa_sandbox::{
     application::{
         AdoptionConfig, Budgets, Closing, ControllerError, ControllerParts, ControllerTerm,
         EgressAllowSet, EgressCandidate, EgressError, EgressHostPolicy, EgressVerdict, Initiator,
-        InstanceState, NativeSnapshots, Presence, ProfileGitHosts, Refusal, RunnerAdmission,
-        RunnerLink, RunnerSnapshot, RunnerTokens, SandboxAction, SandboxController,
-        SandboxProvider, SandboxSecrets, SandboxState, SandboxStore, SpecTemplate, Woken,
-        BOOTSTRAP_TOKEN,
+        InstanceState, NativeSnapshots, Presence, PresignedUpload, ProfileGitHosts, Refusal,
+        RunnerAdmission, RunnerLink, RunnerSnapshot, RunnerTokens, SandboxAction,
+        SandboxController, SandboxProvider, SandboxSecrets, SandboxState, SandboxStore,
+        SnapshotUploads, SpecTemplate, Woken, BOOTSTRAP_TOKEN,
     },
     infrastructure::{
         write_test_root, MemoryProvider, MemoryRunnerTokenSigner, MemorySandboxAudit,
@@ -133,6 +133,28 @@ struct World {
     clock: Arc<AtomicU64>,
     root: String,
     audit: MemorySandboxAudit,
+    uploads: Arc<dyn SnapshotUploads>,
+}
+
+#[derive(Default)]
+struct SignedUploads {
+    abandoned: Mutex<Vec<String>>,
+}
+
+#[async_trait]
+impl SnapshotUploads for SignedUploads {
+    async fn presign(&self, key: &InstanceKey) -> Result<Option<PresignedUpload>, ControllerError> {
+        Ok(Some(PresignedUpload {
+            id: format!("{}-upload", key.name()),
+            url: "https://bucket.example/upload".to_owned(),
+            expires_at_ms: u64::MAX,
+            max_bytes: 1 << 20,
+        }))
+    }
+
+    async fn abandon(&self, upload: &PresignedUpload) {
+        self.abandoned.lock().unwrap().push(upload.id.clone());
+    }
 }
 
 fn incarnation(byte: u8) -> StoreIncarnation {
@@ -151,6 +173,7 @@ impl World {
             clock: Arc::new(AtomicU64::new(1_000_000)),
             root,
             audit: MemorySandboxAudit::new(),
+            uploads: Arc::new(NativeSnapshots),
         }
     }
 
@@ -174,7 +197,7 @@ impl World {
                 Arc::new(OpenPolicy),
                 Arc::new(self.audit.clone()),
             ),
-            uploads: Arc::new(NativeSnapshots),
+            uploads: self.uploads.clone(),
             template: SpecTemplate {
                 image: ImageRef {
                     repository: "ghcr.io/nessalabs/sandbox".to_owned(),
@@ -397,6 +420,56 @@ async fn sleep_commits_the_snapshot_and_the_next_wake_restores_it() {
     assert_eq!(second.generation.get(), 2);
     world.boot(&second).await;
     assert_eq!(world.provider.workspace_digest(&second).unwrap(), digest);
+}
+
+#[tokio::test]
+async fn spec_hcmp_003_an_upload_that_became_no_snapshot_is_abandoned() {
+    let uploads = Arc::new(SignedUploads::default());
+    let world = World {
+        uploads: uploads.clone(),
+        ..World::new()
+    };
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&first).await;
+    admission.admit(&world.hello(&first, 1)).await.unwrap();
+
+    struct SilentRunner(Link);
+    #[async_trait]
+    impl RunnerLink for SilentRunner {
+        fn presence(&self, key: &InstanceKey) -> Presence {
+            self.0.presence(key)
+        }
+        fn close(&self, key: &InstanceKey, why: Closing) {
+            self.0.close(key, why);
+        }
+        fn hold_runs(&self, key: &InstanceKey) -> Option<RunHold> {
+            self.0.hold_runs(key)
+        }
+        fn release_runs(&self, key: &InstanceKey, hold: RunHold) {
+            self.0.release_runs(key, hold);
+        }
+        async fn snapshot(
+            &self,
+            _key: &InstanceKey,
+            _hold: RunHold,
+            _upload: Option<PresignedUpload>,
+        ) -> Result<RunnerSnapshot, ControllerError> {
+            Err(ControllerError::Runner("no answer".to_owned()))
+        }
+    }
+    let link = SilentRunner(Link::default());
+    link.0.connect(&first);
+    assert!(matches!(
+        controller.sleep(CHAT, person(), &link).await,
+        Err(ControllerError::Runner(_))
+    ));
+    assert_eq!(
+        *uploads.abandoned.lock().unwrap(),
+        vec![format!("{}-upload", first.name())]
+    );
+    assert!(matches!(world.record().state, SandboxState::Awake { .. }));
 }
 
 #[tokio::test]

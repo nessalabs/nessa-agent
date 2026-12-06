@@ -7,7 +7,7 @@ use crate::{
     hex, install_tls_backend,
     sigv4::{self, Presign, Request, Signing},
     transport::{host_of, SendError},
-    AwsCredentials, AwsKeys,
+    xml, AwsCredentials, AwsKeys,
 };
 
 const SERVICE: &str = "s3";
@@ -173,8 +173,12 @@ impl S3Bucket {
         })
     }
 
-    async fn call(&self, method: reqwest::Method, key: &str) -> Result<reqwest::Response, S3Error> {
-        let path = self.path(key)?;
+    async fn call(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        query: &str,
+    ) -> Result<reqwest::Response, S3Error> {
         let (keys, amz_date) = self.keys().await?;
         let empty = hex(&Sha256::digest(b""));
         let mut headers = vec![
@@ -195,15 +199,20 @@ impl S3Bucket {
             },
             &Request {
                 method: method.as_str(),
-                path: &path,
-                query: "",
+                path,
+                query,
                 headers: &headers,
                 payload: b"",
             },
         );
+        let asked = if query.is_empty() {
+            format!("{}{path}", self.origin)
+        } else {
+            format!("{}{path}?{query}", self.origin)
+        };
         let mut request = self
             .client
-            .request(method, format!("{}{path}", self.origin))
+            .request(method, asked)
             .header("authorization", authorization);
         for (name, value) in headers.iter().filter(|(name, _)| *name != "host") {
             request = request.header(*name, *value);
@@ -218,7 +227,9 @@ impl S3Bucket {
     }
 
     pub async fn delete(&self, key: &str) -> Result<(), S3Error> {
-        let answer = self.call(reqwest::Method::DELETE, key).await?;
+        let answer = self
+            .call(reqwest::Method::DELETE, &self.path(key)?, "")
+            .await?;
         match answer.status().as_u16() {
             200..=299 | 404 => Ok(()),
             status => Err(S3Error::Refused { status }),
@@ -226,18 +237,45 @@ impl S3Bucket {
     }
 
     pub async fn size(&self, key: &str) -> Result<Option<u64>, S3Error> {
-        let answer = self.call(reqwest::Method::HEAD, key).await?;
-        match answer.status().as_u16() {
-            200..=299 => answer
-                .headers()
-                .get(reqwest::header::CONTENT_LENGTH)
-                .and_then(|length| length.to_str().ok())
-                .and_then(|length| length.parse().ok())
-                .map(Some)
-                .ok_or(S3Error::Refused { status: 200 }),
-            404 => Ok(None),
-            status => Err(S3Error::Refused { status }),
+        let query = sigv4::form(&[
+            ("list-type".to_owned(), "2".to_owned()),
+            ("max-keys".to_owned(), "1".to_owned()),
+            ("prefix".to_owned(), object_key(key)?.to_owned()),
+        ]);
+        let path = if self.root.is_empty() {
+            "/"
+        } else {
+            &self.root
+        };
+        let answer = self.call(reqwest::Method::GET, path, &query).await?;
+        let status = answer.status().as_u16();
+        if !(200..=299).contains(&status) {
+            return Err(S3Error::Refused { status });
         }
+        let listing = answer
+            .text()
+            .await
+            .map_err(|error| S3Error::Send(SendError::Lost(error.without_url().to_string())))?;
+        listed_size(&listing, key).ok_or(S3Error::Refused { status })
+    }
+
+    pub fn host(&self) -> &str {
+        &self.host
+    }
+}
+
+fn listed_size(listing: &str, key: &str) -> Option<Option<u64>> {
+    let listing = xml::parse(listing)?;
+    if listing.name != "ListBucketResult" {
+        return None;
+    }
+    match listing
+        .children
+        .iter()
+        .find(|child| child.name == "Contents")
+    {
+        Some(first) if first.text_of("Key") == key => first.text_of("Size").parse().ok().map(Some),
+        _ => Some(None),
     }
 }
 
@@ -311,6 +349,39 @@ mod tests {
             .presigned("PUT", "d_acme/s1", Duration::from_secs(900))
             .await
             .is_err());
+    }
+
+    #[tokio::test]
+    async fn spec_hcmp_002_a_signed_address_lasts_at_most_seven_days() {
+        let signed = bucket(None, None)
+            .presigned("GET", "d_acme/s1", Duration::from_secs(30 * 24 * 60 * 60))
+            .await
+            .unwrap();
+        assert!(signed.url.contains("&X-Amz-Expires=604800&"));
+    }
+
+    #[test]
+    fn spec_hcmp_002_an_object_is_there_only_when_the_listing_names_it() {
+        let listing = |contents: &str| {
+            format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>blobs</Name><Prefix>d_acme/s1</Prefix><KeyCount>1</KeyCount>{contents}</ListBucketResult>"
+            )
+        };
+        let named = |key: &str| format!("<Contents><Key>{key}</Key><Size>42</Size></Contents>");
+        assert_eq!(
+            listed_size(&listing(&named("d_acme/s1")), "d_acme/s1"),
+            Some(Some(42))
+        );
+        assert_eq!(
+            listed_size(&listing(&named("d_acme/s10")), "d_acme/s1"),
+            Some(None)
+        );
+        assert_eq!(listed_size(&listing(""), "d_acme/s1"), Some(None));
+        assert_eq!(
+            listed_size("<Error><Code>AccessDenied</Code></Error>", "d_acme/s1"),
+            None
+        );
+        assert_eq!(listed_size("not xml", "d_acme/s1"), None);
     }
 
     #[test]

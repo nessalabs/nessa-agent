@@ -27,7 +27,6 @@ use nessa_sandbox::{
 use crate::core::RunError;
 
 const SNAPSHOTS: &str = "sandbox-snapshots/";
-const SNAPSHOT_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const UPLOAD_TTL: Duration = Duration::from_secs(15 * 60);
 const DOWNLOAD_TTL: Duration = Duration::from_secs(15 * 60);
 const AWS_CALL: Duration = Duration::from_secs(60);
@@ -44,6 +43,7 @@ fn unavailable(error: S3Error) -> SandboxError {
 pub(crate) struct S3Snapshots {
     bucket: S3Bucket,
     prefix: String,
+    max_bytes: u64,
 }
 
 impl S3Snapshots {
@@ -96,10 +96,14 @@ impl SnapshotBlobs for S3Snapshots {
 impl SnapshotUploads for S3Snapshots {
     async fn presign(&self, key: &InstanceKey) -> Result<Option<PresignedUpload>, ControllerError> {
         let id = snapshot_id(key).map_err(ControllerError::Provider)?;
-        self.upload(&id, SNAPSHOT_MAX_BYTES)
+        self.upload(&id, self.max_bytes)
             .await
             .map(Some)
             .map_err(ControllerError::Provider)
+    }
+
+    async fn abandon(&self, upload: &PresignedUpload) {
+        self.discard(&upload.id).await;
     }
 }
 
@@ -127,7 +131,7 @@ impl Stored for S3Snapshots {
 
     async fn discard(&self, id: &str) {
         if let Err(error) = self.bucket.delete(&self.key(id)).await {
-            tracing::warn!(snapshot = id, %error, "a refused snapshot upload was not deleted");
+            tracing::warn!(snapshot = id, %error, "a snapshot upload that was not kept was not deleted");
         }
     }
 }
@@ -245,16 +249,7 @@ pub(crate) fn compose(
         AWS_CALL,
     )
     .map_err(failed("blob bucket"))?;
-    let blob_host = match &ec2.blob_endpoint {
-        Some(endpoint) => nessa_aws::transport::host_of(endpoint)
-            .ok_or_else(|| failed("blob bucket")(format!("{endpoint} is not an address")))?
-            .to_owned(),
-        None => format!("{}.s3.{}.amazonaws.com", ec2.blob_bucket, ec2.region),
-    };
-    let snapshots = Arc::new(S3Snapshots {
-        bucket,
-        prefix: ec2.blob_prefix.clone(),
-    });
+    let blob_host = bucket.host().to_owned();
     let offered = sizes(&ec2.instance_types).map_err(failed("instance types"))?;
     let smallest = offered
         .iter()
@@ -270,8 +265,12 @@ pub(crate) fn compose(
     }
     launch.subnets.clone_from(&ec2.subnets);
     launch.sizes = offered;
-    launch.snapshot_max_bytes = SNAPSHOT_MAX_BYTES;
     launch.call_timeout = AWS_CALL;
+    let snapshots = Arc::new(S3Snapshots {
+        bucket,
+        prefix: ec2.blob_prefix.clone(),
+        max_bytes: launch.snapshot_max_bytes,
+    });
     let runners = Arc::new(OnceLock::new());
     let provider = Ec2SandboxProvider::new(
         launch,

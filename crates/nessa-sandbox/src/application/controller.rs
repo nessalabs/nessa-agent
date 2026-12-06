@@ -70,6 +70,8 @@ pub fn wall_clock() -> Clock {
 #[async_trait]
 pub trait SnapshotUploads: Send + Sync + 'static {
     async fn presign(&self, key: &InstanceKey) -> Result<Option<PresignedUpload>, ControllerError>;
+
+    async fn abandon(&self, _upload: &PresignedUpload) {}
 }
 
 pub struct NativeSnapshots;
@@ -616,12 +618,14 @@ impl SandboxController {
             hold,
         };
         let upload = self.parts.uploads.presign(&key).await?;
-        let taken = link.snapshot(&key, hold, upload.clone()).await?;
-        let snapshot = self
-            .parts
-            .provider
-            .snapshot(&key, SnapshotRequest { upload })
-            .await?;
+        let taken = match link.snapshot(&key, hold, upload.clone()).await {
+            Ok(taken) => taken,
+            Err(error) => {
+                self.abandon(&upload).await;
+                return Err(error);
+            }
+        };
+        let snapshot = self.provider_snapshot(&key, upload).await?;
         if snapshot.bytes != taken.bytes || snapshot.sha256 != taken.sha256 {
             tracing::warn!(
                 sandbox = %key,
@@ -635,6 +639,29 @@ impl SandboxController {
             .await;
         drop(held);
         stopped
+    }
+
+    async fn abandon(&self, upload: &Option<PresignedUpload>) {
+        if let Some(upload) = upload {
+            self.parts.uploads.abandon(upload).await;
+        }
+    }
+
+    async fn provider_snapshot(
+        &self,
+        key: &InstanceKey,
+        upload: Option<PresignedUpload>,
+    ) -> Result<SnapshotRef, ControllerError> {
+        let request = SnapshotRequest {
+            upload: upload.clone(),
+        };
+        match self.parts.provider.snapshot(key, request).await {
+            Ok(snapshot) => Ok(snapshot),
+            Err(error) => {
+                self.abandon(&upload).await;
+                Err(error.into())
+            }
+        }
     }
 
     async fn stop_with(
@@ -964,11 +991,7 @@ impl SandboxController {
                     hold,
                 };
                 let upload = self.parts.uploads.presign(&key).await?;
-                let snapshot = self
-                    .parts
-                    .provider
-                    .snapshot(&key, SnapshotRequest { upload })
-                    .await?;
+                let snapshot = self.provider_snapshot(&key, upload).await?;
                 let stopped = self
                     .stop_with(trail, SandboxAction::RunnerLost, &stored, snapshot, link)
                     .await;
