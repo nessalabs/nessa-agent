@@ -174,13 +174,7 @@ mod unix_stub {
                         shells
                             .lock()
                             .unwrap_or_else(|poisoned| poisoned.into_inner())
-                            .insert(
-                                id.clone(),
-                                Shell {
-                                    pid,
-                                    spec,
-                                },
-                            );
+                            .insert(id.clone(), Shell { pid, spec });
                         if std::env::var_os("NESSA_STUB_HOLD_OPEN").is_some() {
                             Vec::new()
                         } else {

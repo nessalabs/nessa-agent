@@ -1508,12 +1508,9 @@ fn described(id: &str, life: ipc::SessionLife) -> ipc::InventorySession {
     }
 }
 
-
 #[test]
 fn a_cleared_program_status_is_gone_after_the_next_inventory() {
-    let mut session = described(
-        "t_live",
-        ipc::SessionLife::Running);
+    let mut session = described("t_live", ipc::SessionLife::Running);
     session.program_status = Some(ProgramStatus {
         state: ProgramStatusState::Working,
         kind: None,
@@ -1548,9 +1545,7 @@ fn a_cleared_program_status_is_gone_after_the_next_inventory() {
 
 #[test]
 fn a_pump_that_ended_is_not_adopted_again() {
-    let session = described(
-        "t_live",
-        ipc::SessionLife::Running);
+    let session = described("t_live", ipc::SessionLife::Running);
     let engine = Arc::new(SnapshotEngine {
         sessions: Mutex::new(vec![session.clone()]),
         omitted: Mutex::new(Vec::new()),
@@ -1579,9 +1574,7 @@ fn a_pump_that_ended_is_not_adopted_again() {
         .list(&owner("ana"))
         .iter()
         .all(|entry| entry.id != "t_live"));
-    let exited = described(
-        "t_screen",
-        ipc::SessionLife::Exited { status: Some(0) });
+    let exited = described("t_screen", ipc::SessionLife::Exited { status: Some(0) });
     hook(vec![exited], Vec::new());
     let listed = hub.list(&owner("ana"));
     assert!(listed.iter().all(|entry| entry.id != "t_live"));
@@ -1603,9 +1596,7 @@ fn snapshot_of(sessions: Vec<ipc::InventorySession>) -> Arc<SnapshotEngine> {
 
 #[test]
 fn restore_adopts_a_snapshot_once() {
-    let session = described(
-        "t_live",
-        ipc::SessionLife::Running);
+    let session = described("t_live", ipc::SessionLife::Running);
     let engine = snapshot_of(vec![session]);
     let hub = TerminalHub::new(Some(engine.clone()), Arc::new(Fixed));
     assert!(hub.restore());
@@ -1622,9 +1613,7 @@ fn restore_adopts_a_snapshot_once() {
 
 #[test]
 fn a_later_snapshot_replaces_the_size_and_the_title() {
-    let mut session = described(
-        "t_live",
-        ipc::SessionLife::Running);
+    let mut session = described("t_live", ipc::SessionLife::Running);
     let engine = Arc::new(SnapshotEngine {
         sessions: Mutex::new(vec![session.clone()]),
         omitted: Mutex::new(Vec::new()),
@@ -1654,9 +1643,7 @@ fn a_later_snapshot_replaces_the_size_and_the_title() {
 
 #[test]
 fn a_rename_the_record_refuses_leaves_the_row() {
-    let session = described(
-        "t_live",
-        ipc::SessionLife::Running);
+    let session = described("t_live", ipc::SessionLife::Running);
     let engine = Arc::new(SnapshotEngine {
         sessions: Mutex::new(vec![session.clone()]),
         omitted: Mutex::new(Vec::new()),
@@ -1713,9 +1700,7 @@ fn turning_resume_off_forgets_the_record_before_the_file_can_return() {
     closed.request_id = "r_t_closed".into();
     store.save(&closed).unwrap();
     let engine = Arc::new(SnapshotEngine {
-        sessions: Mutex::new(vec![described(
-            "t_live",
-            ipc::SessionLife::Running)]),
+        sessions: Mutex::new(vec![described("t_live", ipc::SessionLife::Running)]),
         omitted: Mutex::new(Vec::new()),
         starts: std::sync::atomic::AtomicUsize::new(0),
         hook: Mutex::new(None),
@@ -1760,8 +1745,6 @@ fn turning_resume_off_forgets_the_record_before_the_file_can_return() {
     assert!(store.saved().is_empty());
 }
 
-
-
 #[test]
 fn a_save_after_resume_is_off_stays_gone_when_resume_comes_back() {
     let store = Arc::new(MemoryResumeStore::default());
@@ -1790,9 +1773,7 @@ fn a_save_after_resume_is_off_stays_gone_when_resume_comes_back() {
         time: 2,
     };
     let engine = Arc::new(SnapshotEngine {
-        sessions: Mutex::new(vec![described(
-            "t_live",
-            ipc::SessionLife::Running)]),
+        sessions: Mutex::new(vec![described("t_live", ipc::SessionLife::Running)]),
         omitted: Mutex::new(Vec::new()),
         starts: std::sync::atomic::AtomicUsize::new(0),
         hook: Mutex::new(None),
@@ -1835,8 +1816,6 @@ fn a_save_after_resume_is_off_stays_gone_when_resume_comes_back() {
     hook(engine.sessions.lock().unwrap().clone(), Vec::new());
     assert!(store.saved().is_empty());
 }
-
-
 
 #[test]
 fn closing_while_the_gateway_is_frozen_still_forgets_the_record() {
@@ -1885,9 +1864,7 @@ fn a_reconnect_forgets_saves_when_settings_are_off() {
     let mut kept = kept_nvim();
     kept.id = "t_live".into();
     store.save(&kept).unwrap();
-    let engine = snapshot_of(vec![described(
-        "t_live",
-        ipc::SessionLife::Running)]);
+    let engine = snapshot_of(vec![described("t_live", ipc::SessionLife::Running)]);
     let hub = TerminalHub::with_resume(
         Some(engine.clone()),
         Arc::new(Fixed),
@@ -1903,7 +1880,6 @@ fn a_reconnect_forgets_saves_when_settings_are_off() {
     assert!(!hub.resume_settings().unwrap().enabled);
 }
 
-
 #[test]
 fn a_settings_commit_whose_audit_fails_leaves_the_mirror() {
     let store = Arc::new(MemoryResumeStore::default());
@@ -1914,9 +1890,7 @@ fn a_settings_commit_whose_audit_fails_leaves_the_mirror() {
         })
         .unwrap();
     store.save(&kept_nvim()).unwrap();
-    let engine = snapshot_of(vec![described(
-        "t_kept",
-        ipc::SessionLife::Running)]);
+    let engine = snapshot_of(vec![described("t_kept", ipc::SessionLife::Running)]);
     let hub = TerminalHub::with_resume(
         Some(engine.clone()),
         Arc::new(Fixed),
@@ -1999,7 +1973,6 @@ fn a_save_after_a_failed_forget_is_not_deleted_on_reconnect() {
     assert_eq!(store.saved()[0].record.argv, vec!["vim".to_owned()]);
 }
 
-
 #[test]
 fn a_rename_whose_file_commit_fails_restores_the_helper_title() {
     let store = Arc::new(MemoryResumeStore::default());
@@ -2054,9 +2027,7 @@ fn a_title_reconcile_does_not_overwrite_a_rename_that_committed() {
     let hook = engine.hook.lock().unwrap().clone().unwrap();
     let reconcile = std::thread::spawn(move || {
         hook(
-            vec![described(
-                "t_kept",
-                ipc::SessionLife::Running)],
+            vec![described("t_kept", ipc::SessionLife::Running)],
             Vec::new(),
         );
     });
@@ -2079,8 +2050,6 @@ fn a_title_reconcile_does_not_overwrite_a_rename_that_committed() {
     assert_eq!(store.saved()[0].title, "build");
     assert_eq!(hub.list(&owner("ana"))[0].title, "build");
 }
-
-
 
 #[test]
 fn a_disable_asks_the_helper_about_a_save_pending() {
@@ -2150,7 +2119,6 @@ fn a_title_whose_commits_all_fail_keeps_no_debt() {
     assert!(store.record().pending.is_empty());
     assert_eq!(store.saved()[0].title, "edit");
 }
-
 
 #[test]
 fn a_disable_forgets_a_committed_save_and_not_a_failed_one() {
@@ -2310,7 +2278,6 @@ fn a_replacement_session_still_forgets_the_saved_file() {
     assert_eq!(forget.initiator, "gateway");
 }
 
-
 #[test]
 fn an_unknown_close_is_audited_as_the_person_when_the_terminal_ends() {
     let store = Arc::new(MemoryResumeStore::default());
@@ -2396,7 +2363,6 @@ fn an_unknown_close_is_audited_as_the_person_when_the_terminal_ends() {
     assert_eq!(forget.initiator, "gateway");
 }
 
-
 #[test]
 fn a_disable_clears_a_helper_save_the_file_commit_missed() {
     let store = Arc::new(MemoryResumeStore::default());
@@ -2409,9 +2375,7 @@ fn a_disable_clears_a_helper_save_the_file_commit_missed() {
     let mut kept = kept_nvim();
     kept.generation = 1;
     store.save(&kept).unwrap();
-    let session = described(
-        "t_kept",
-        ipc::SessionLife::Running);
+    let session = described("t_kept", ipc::SessionLife::Running);
     let engine = Arc::new(SnapshotEngine {
         sessions: Mutex::new(vec![session]),
         omitted: Mutex::new(Vec::new()),
@@ -2541,9 +2505,7 @@ fn two_attaches_both_commit() {
 
 #[test]
 fn two_adoptions_bind_the_session_once() {
-    let engine = snapshot_of(vec![described(
-        "t_live",
-        ipc::SessionLife::Running)]);
+    let engine = snapshot_of(vec![described("t_live", ipc::SessionLife::Running)]);
     let hub = TerminalHub::new(Some(engine.clone()), Arc::new(Fixed));
     let left = Arc::clone(&hub);
     let right = Arc::clone(&hub);

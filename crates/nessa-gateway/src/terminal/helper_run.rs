@@ -639,8 +639,8 @@ fn send(sessions: &Mutex<HashMap<String, Record>>, id: &str, command: PumpComman
 #[cfg(test)]
 mod record_order {
     use super::{
-        begin_record, inventory, record_resize, record_title, store_pump,
-        HelperEvents, HelperMessage, Link, SessionLife,
+        begin_record, inventory, record_resize, record_title, store_pump, HelperEvents,
+        HelperMessage, Link, SessionLife,
     };
     use crate::terminal::{AcceptedRecord, EngineEvents, GridSize, ResumeChange, TerminalKind};
     use std::collections::HashMap;

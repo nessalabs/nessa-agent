@@ -145,7 +145,10 @@ impl TerminalHub {
         };
         match keeping {
             Some(_) => {
-                let next = resume.file_generation(terminal).map(|held| held + 1).unwrap_or(1);
+                let next = resume
+                    .file_generation(terminal)
+                    .map(|held| held + 1)
+                    .unwrap_or(1);
                 let Some(saved) = self.saved_terminal(terminal, Some(next)) else {
                     return;
                 };
@@ -517,9 +520,7 @@ impl TerminalHub {
                     let _hold = resume.hold();
                     self.reconcile_forget(resume, &id, generation, cause, &initiator);
                 }
-                ResumePending::Title { generation } => {
-                    self.reconcile_title(&id, generation)
-                }
+                ResumePending::Title { generation } => self.reconcile_title(&id, generation),
                 ResumePending::Save { generation } => {
                     let _hold = resume.hold();
                     self.reconcile_save(resume, &id, generation);
@@ -566,9 +567,11 @@ impl TerminalHub {
         if !still {
             return;
         }
-        let live = self.lock().terminals.iter().any(|live| {
-            live.entry.id == id && live.entry.ended.is_none()
-        });
+        let live = self
+            .lock()
+            .terminals
+            .iter()
+            .any(|live| live.entry.id == id && live.entry.ended.is_none());
         if live {
             if let Some(engine) = &self.engine {
                 engine.retry_close(id);
@@ -782,11 +785,7 @@ impl TerminalHub {
         }
     }
 
-    fn commit_resume_off_reconnect(
-        &self,
-        resume: &Resume,
-        initiator: &str,
-    ) -> Result<(), String> {
+    fn commit_resume_off_reconnect(&self, resume: &Resume, initiator: &str) -> Result<(), String> {
         let files: Vec<String> = resume
             .store
             .saved()

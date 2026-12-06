@@ -2686,10 +2686,7 @@ mod delivery {
                 program_status: None,
             },
         );
-        assert_eq!(
-            order.lock().unwrap().as_slice(),
-            ["inventory", "exited"]
-        );
+        assert_eq!(order.lock().unwrap().as_slice(), ["inventory", "exited"]);
     }
 
     #[test]
