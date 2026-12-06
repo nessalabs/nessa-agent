@@ -50,6 +50,7 @@ export function ChoiceMenu<T extends string>({
   describedBy,
   placeholder = "Choose",
   className,
+  tone,
   ...data
 }: {
   value: T | undefined
@@ -60,6 +61,7 @@ export function ChoiceMenu<T extends string>({
   describedBy?: string
   placeholder?: string
   className?: string
+  tone?: "quiet"
 } & { [data: `data-${string}`]: string | boolean | undefined }) {
   const current = options.find((option) => option.id === value)
   return (
@@ -67,9 +69,10 @@ export function ChoiceMenu<T extends string>({
       <DropdownMenuTrigger asChild>
         <Button
           {...data}
-          variant="secondary"
+          variant={tone === "quiet" ? "plain" : "secondary"}
           size="sm"
           className={className ? `choice-menu ${className}` : "choice-menu"}
+          data-tone={tone}
           disabled={disabled}
           aria-label={`${label}: ${current?.label ?? placeholder}`}
           aria-describedby={describedBy}
@@ -80,7 +83,7 @@ export function ChoiceMenu<T extends string>({
           {chevron}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={6}>
+      <DropdownMenuContent align={tone === "quiet" ? "start" : "end"} sideOffset={6}>
         <MenuRadioGroup
           value={value ?? ""}
           onValueChange={(next) => {

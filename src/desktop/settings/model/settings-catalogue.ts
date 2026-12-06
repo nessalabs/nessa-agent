@@ -81,8 +81,13 @@ export const settingsCategories = [
     tabs: [
       {
         id: "teams",
-        label: "Teams",
+        label: "All teams",
         keywords: "team teams group groups people members owner owns organization",
+      },
+      {
+        id: "usage",
+        label: "Usage & limits",
+        keywords: "usage cost spend spent limit limits budget dollars tasks chats",
       },
     ],
   },
@@ -333,6 +338,12 @@ export const settingsEntries = [
     tab: "teams",
     label: "Teams",
     keywords: "team group people members owner organization",
+  },
+  {
+    id: "usage",
+    tab: "usage",
+    label: "Usage & limits",
+    keywords: "usage cost spend limit budget dollars",
   },
   {
     id: "remembered-rules",
